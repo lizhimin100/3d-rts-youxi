@@ -194,6 +194,10 @@
 			"size": 24912
 		},
 		{
+			"path": "Screens/hud/卡牌动画层.gd.uid",
+			"size": 20
+		},
+		{
 			"path": "Screens/hud/卡牌动画层.tscn",
 			"size": 2185
 		},
@@ -230,8 +234,16 @@
 			"size": 3035
 		},
 		{
+			"path": "Screens/hud/手牌区.gd.uid",
+			"size": 20
+		},
+		{
 			"path": "Screens/hud/瞄准曲线.gd",
 			"size": 4686
+		},
+		{
+			"path": "Screens/hud/瞄准曲线.gd.uid",
+			"size": 19
 		},
 		{
 			"path": "Screens/hud/瞄准曲线.tscn",
@@ -506,6 +518,10 @@
 			"size": 18168
 		},
 		{
+			"path": "Model/Battle/Phase4Checks.cs.uid",
+			"size": 20
+		},
+		{
 			"path": "Model/Battle/RoundResolver.cs",
 			"size": 7971
 		},
@@ -660,6 +676,10 @@
 		{
 			"path": "Model/Planning/CardTargets.cs",
 			"size": 5050
+		},
+		{
+			"path": "Model/Planning/CardTargets.cs.uid",
+			"size": 20
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs",
@@ -1463,15 +1483,15 @@
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 28048
+			"size": 28496
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 27905
+			"size": 28321
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 32183
+			"size": 32791
 		},
 		{
 			"path": "Content/keys/assets.json",
