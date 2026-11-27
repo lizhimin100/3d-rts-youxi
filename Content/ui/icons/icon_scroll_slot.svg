@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="slotSheet" x1="0.04" y1="0" x2="0.96" y2="1">
+      <stop offset="0" stop-color="#F3E0B4"/>
+      <stop offset="0.40" stop-color="#D3B783"/>
+      <stop offset="1" stop-color="#9A7C4C"/>
+    </linearGradient>
+    <linearGradient id="slotRollBar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFEFC8"/>
+      <stop offset="0.45" stop-color="#D6B67E"/>
+      <stop offset="1" stop-color="#8A6C3C"/>
+    </linearGradient>
+  </defs>
+  <!-- 空槽底纹：**铺满整个 viewBox** 的一小片羊皮纸（文字线 + 上下卷边）。
+       槽位只有 16~24px，画"完整的卷轴"必然糊成一团；画"纸面本身"反而读得出来，
+       而且铺满后没有任何留白浪费 —— 这是 16px 下唯一能保住质感的选择。 -->
+  <g opacity="0.70">
+    <!-- 纸面：直接铺到边缘（微微圆角，避免像素角戳出槽外） -->
+    <rect x="1" y="1" width="62" height="62" rx="5"
+          fill="url(#slotSheet)" stroke="#1A1410" stroke-width="3"/>
+    <!-- 上下卷边：两条压深的横带，读作"纸被卷起来的两端" -->
+    <rect x="1" y="1" width="62" height="9" rx="4.5" fill="url(#slotRollBar)"
+          stroke="#1A1410" stroke-width="2.4"/>
+    <rect x="1" y="54" width="62" height="9" rx="4.5" fill="url(#slotRollBar)"
+          stroke="#1A1410" stroke-width="2.4"/>
+    <path d="M4 5.6 H60" stroke="#FFFAE6" stroke-width="1.2" opacity="0.55"/>
+    <path d="M4 58.4 H60" stroke="#6E5628" stroke-width="1.2" opacity="0.5"/>
+    <!-- 文字线：6 条长短不一的横线，缩放后就是"这张纸上有字" -->
+    <g stroke="#6B5328" stroke-width="3" stroke-linecap="round" opacity="0.42">
+      <path d="M13 19 H51"/>
+      <path d="M13 26 H44"/>
+      <path d="M13 33 H51"/>
+      <path d="M13 40 H38"/>
+      <path d="M13 47 H47"/>
+    </g>
+    <!-- 左边缘压暗：纸的一张薄厚 -->
+    <path d="M1 8 V56" stroke="#7A5E30" stroke-width="1.6" opacity="0.45"/>
+  </g>
+</svg>

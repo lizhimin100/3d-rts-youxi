@@ -24,6 +24,18 @@ const ENCOUNTERS_JSON := "res://Content/data/enemy_encounters.json"
 const BATTLE_JSON := "res://Content/data/battle.json"
 const STATUS_JSON := "res://Content/data/status_effects.json"
 
+## 统一 SVG 图标套件（第 4 棒）：11 个文件是"契约"，改名要同步这里与 HUD 场景。
+const UI_ICON_DIR := "res://Content/ui/icons"
+const UI_ICON_FILES := [
+	"icon_hp", "icon_gold", "icon_scroll_slot", "icon_map",
+	"icon_cp_orb", "icon_pop", "icon_draw_pile", "icon_discard_pile",
+	"status_berserk", "status_well_fed", "status_keen_vision",
+]
+## 旧的扁平占位图标：战役 HUD 不许再引用（文件可留给旧界面，但新套件必须全接管）
+const UI_ICON_RETIRED := ["heart.svg", "coin.svg", "pop.svg", "card.svg", "bones.svg", "region.svg"]
+## 图标 SVG 的最小体积：低于这个数基本就是"空壳占位"（真图标都带渐变/多段路径）
+const UI_ICON_MIN_BYTES := 400
+
 const UI_THEME := "res://Content/ui/main_theme.tres"
 const UI_SHOWCASE := "res://Screens/ui/ThemeShowcase.tscn"
 const UI_STYLE_GUIDE := "res://Content/docs/ui_style_guide.md"
@@ -139,6 +151,7 @@ func _run() -> void:
 	_check_cp_economy()
 	_check_status_effects()
 	_check_status_bar_scene()
+	_check_ui_icons()
 	_check_no_tutorial_text()
 	_check_screens()
 	_check_i18n()
@@ -1140,6 +1153,16 @@ func _check_squad_visuals() -> void:
 		src.contains("bob") and src.contains("lean") and src.contains("lunge"))
 	_ok("远程有简易弹道、受击有闪白",
 		src.contains("_fire_tracer") and src.contains("_mat_flash") and src.contains("material_override"))
+	# —— 弹道几何（第 4 棒）：必须是**三维窄体**，不是平面片 ——
+	# 平面 QuadMesh 的 AABB 在某一轴上是 0，从 58° 俯视时只剩一条边 ——
+	# 那就是"远程弹道在地面画成贴地亮条"的几何根源。这里拿真 mesh 的 AABB 验三轴厚度。
+	var layer: Node3D = (load(UNIT_LAYER) as Script).new() as Node3D
+	var bolt: ArrayMesh = layer.call("_make_bolt_mesh") as ArrayMesh
+	var bb: AABB = bolt.get_aabb()
+	_ok("远程弹道是三维菱形箭矢（三轴厚度 %.2f / %.2f / %.2f，不是平面片）" % [
+			bb.size.x, bb.size.y, bb.size.z],
+		bb.size.x > 0.1 and bb.size.y > 0.1 and bb.size.z > 0.8)
+	layer.free()
 	_ok("单兵层没有任何玩家指令入口（只画，不下令）",
 		not src.contains("Order") and not src.contains("order_selected"))
 	var bl := _read(BLOOD_LAYER)
@@ -1727,6 +1750,84 @@ func _check_status_bar_scene() -> void:
 
 
 # ===========================================================================
+# 6g. 统一 SVG 图标套件（第 4 棒）：文件真实存在 + viewBox 规范 + 引用闭环
+# ===========================================================================
+## 五条独立断言：
+##   ① 11 个 SVG 都在且不是空壳（体积 >= 400B）；
+##   ② 全部 `viewBox="0 0 64 64"`（同一套坐标系，母版可互换）；
+##   ③ 能被 Godot 4 原生 SVG 导入器**真加载**成 >=64px 纹理（不是"文件在但读不出"）；
+##   ④ `status_effects.json` 每个启用状态的 `icon_path` 都指向真实文件；
+##   ⑤ 战役 HUD 只引用新套件，不再摸旧的扁平占位图标。
+func _check_ui_icons() -> void:
+	var missing: Array[String] = []
+	var too_small: Array[String] = []
+	var bad_box: Array[String] = []
+	for n in UI_ICON_FILES:
+		var p := "%s/%s.svg" % [UI_ICON_DIR, n]
+		if not ResourceLoader.exists(p):
+			missing.append(n)
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			missing.append(n + "(打不开)")
+			continue
+		var txt := f.get_as_text()
+		if txt.length() < UI_ICON_MIN_BYTES:
+			too_small.append("%s=%dB" % [n, txt.length()])
+		if not txt.contains("viewBox=\"0 0 64 64\""):
+			bad_box.append(n)
+	_ok("Content/ui/icons 下 %d 个 SVG 全部存在且不是空壳（>=%dB）" % [
+			UI_ICON_FILES.size(), UI_ICON_MIN_BYTES],
+		missing.is_empty() and too_small.is_empty(),
+		"缺:%s 太小:%s" % [", ".join(missing), ", ".join(too_small)])
+	_ok("全部图标统一 viewBox=\"0 0 64 64\"（同一套坐标系，可整批替换）",
+		bad_box.is_empty(), ", ".join(bad_box))
+
+	var unloadable: Array[String] = []
+	for n in UI_ICON_FILES:
+		var tex: Texture2D = load("%s/%s.svg" % [UI_ICON_DIR, n]) as Texture2D
+		if tex == null or tex.get_width() < 64 or tex.get_height() < 64:
+			unloadable.append(n)
+	_ok("全部图标被 Godot 原生 SVG 导入器真加载（纹理 >= 64px，矢量清晰）",
+		unloadable.is_empty(), ", ".join(unloadable))
+
+	var doc := JsonFile.read_dict(STATUS_JSON, {})
+	var bad_path: Array[String] = []
+	var status_n := 0
+	for row in doc.get("statuses", []):
+		var s: Dictionary = row
+		if not bool(s.get("enabled", true)):
+			continue
+		status_n += 1
+		var ip := String(s.get("icon_path", ""))
+		if ip.is_empty() or not ResourceLoader.exists(ip):
+			bad_path.append("%s=%s" % [String(s.get("id", "?")), ip])
+	_ok("status_effects.json 的 %d 个启用状态 icon_path 全部闭环（无空值 / 无死链）" % status_n,
+		bad_path.is_empty() and status_n >= 3, ", ".join(bad_path))
+
+	var hud := _read(HUD_SCENE)
+	var refs: Array[String] = []
+	var re := RegEx.new()
+	re.compile("path=\"(res://Content/ui/icons/[^\"]+)\"")
+	for m in re.search_all(hud):
+		var rp := m.get_string(1)
+		if not refs.has(rp):
+			refs.append(rp)
+	var bad_ref: Array[String] = []
+	for rp in refs:
+		if not ResourceLoader.exists(rp):
+			bad_ref.append(rp)
+	_ok("战役HUD.tscn 引用了 %d 个新图标、路径全部有效" % refs.size(),
+		refs.size() >= 8 and bad_ref.is_empty(), "bad:" + ", ".join(bad_ref))
+	var retired: Array[String] = []
+	for n in UI_ICON_RETIRED:
+		if hud.contains("Content/art/图标/" + n):
+			retired.append(n)
+	_ok("战役HUD 不再引用旧扁平占位图标（heart/coin/pop/card/bones/region）",
+		retired.is_empty(), ", ".join(retired))
+
+
+# ===========================================================================
 # 6e. 全局去说明文字（规划期 / 倒计时 / 手牌区）
 # ===========================================================================
 func _check_no_tutorial_text() -> void:
@@ -1766,7 +1867,7 @@ func _check_planning_framing() -> void:
 		_ok("%dx%d 规划期 18 个战术格四角 100%% 可见" % [w, h],
 			int(rep.get("tiles", 0)) == 18 and int(rep.get("bad_corner", 99)) == 0,
 			"tiles=%d bad=%d" % [int(rep.get("tiles", 0)), int(rep.get("bad_corner", -1))])
-		_ok("%dx%d 规划期 18 格全落在黄金可视区（横向 6%%~94%% / 纵向 14%%~68%%）" % [w, h],
+		_ok("%dx%d 规划期 18 格全落在黄金可视区（横向 ±0.90 / 纵向 -0.40~+0.74）" % [w, h],
 			int(rep.get("bad_zone", 99)) == 0, "bad=%d ndc=%s..%s" % [
 				int(rep.get("bad_zone", -1)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
 		_ok("%dx%d 规划期与 HUD 贴边面板零重叠（手牌 / 顶栏 / 左右控制台）" % [w, h],
@@ -1778,6 +1879,20 @@ func _check_planning_framing() -> void:
 		var fr: Dictionary = rep.get("framing", {})
 		_ok("%dx%d 机位落在 55°~64° 俯角（实测 %.1f°）" % [w, h, float(fr.get("pitch", 0.0))],
 			float(fr.get("pitch", 0.0)) >= 55.0 and float(fr.get("pitch", 0.0)) <= 64.0)
+		# —— 构图三条量化断言（第 4 棒新增；数值全部来自探针实测，不在检查里重算）——
+		_ok("%dx%d 规划期 18 格左右严格居中（|min_x+max_x| <= 0.06）" % [w, h],
+			float(rep.get("sym_x", 9.0)) <= 0.06, "sym=%.4f ndc=%s..%s" % [
+				float(rep.get("sym_x", -1.0)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
+		_ok("%dx%d 规划期 18 格撑满画面（宽 >= 74%% 或 高 >= 50%%）" % [w, h],
+			float(rep.get("ratio_w", 0.0)) >= 0.74 or float(rep.get("ratio_h", 0.0)) >= 0.50,
+			"w=%.2f%% h=%.2f%%" % [float(rep.get("ratio_w", 0.0)) * 100.0,
+				float(rep.get("ratio_h", 0.0)) * 100.0])
+		_ok("%dx%d 规划期贴边轴填充率 >= 97%%（先贴 %s 轴）" % [w, h, str(rep.get("lead_axis", "?"))],
+			float(rep.get("fill", 0.0)) >= 0.97, "fill_x=%.3f fill_y=%.3f" % [
+				float(rep.get("fill_x", 0.0)), float(rep.get("fill_y", 0.0))])
+		_ok("%dx%d 规划期高建筑顶部不裁切（塔尖 ndc_y=%.3f <= 0.995）" % [
+				w, h, float(rep.get("roof_ndc_max", 9.0))],
+			float(rep.get("roof_ndc_max", 9.0)) <= 0.995)
 	# 反向验错：强行把镜头贴到脸上，探针必须判红（证明不是"永远绿灯"）
 	var bad_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
 		{"dist": 16.0, "x": -60.0, "z": 0.0})
@@ -1786,6 +1901,20 @@ func _check_planning_framing() -> void:
 		and (int(bad_rep.get("bad_corner", 0)) > 0 or int(bad_rep.get("bad_zone", 0)) > 0),
 		"bad_corner=%d bad_zone=%d" % [int(bad_rep.get("bad_corner", -1)),
 			int(bad_rep.get("bad_zone", -1))])
+	# 反向验错②：把注视点退回"含主堡的旧盒中心"（-72.5），居中断言必须判红
+	var skew_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
+		{"dist": 43.0, "x": -72.5, "z": 5.1})
+	_ok("反向验错：注视点偏左 6.25m（旧版含主堡的盒中心）时居中断言必须判红",
+		float(skew_rep.get("sym_x", 0.0)) > 0.06,
+		"sym=%.3f ndc=%s..%s" % [float(skew_rep.get("sym_x", -1.0)),
+			str(skew_rep.get("ndc_min")), str(skew_rep.get("ndc_max"))])
+	# 反向验错③：拉远到 130m，18 格占比必须掉到 74% / 50% 以下
+	var far_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
+		{"raw_dist": 130.0, "x": -66.25, "z": 5.1})
+	_ok("反向验错：机位拉到 130m 时「18 格撑满画面」断言必须判红",
+		not (float(far_rep.get("ratio_w", 1.0)) >= 0.74 or float(far_rep.get("ratio_h", 1.0)) >= 0.50),
+		"w=%.2f%% h=%.2f%%" % [float(far_rep.get("ratio_w", 1.0)) * 100.0,
+			float(far_rep.get("ratio_h", 1.0)) * 100.0])
 	inst.queue_free()
 	await process_frame
 

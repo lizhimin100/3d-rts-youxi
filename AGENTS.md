@@ -20,7 +20,7 @@ Content/    内容与资产：data/（JSON 唯一数值源）i18n/ keys/ art/ au
 Tests/      无窗口自检：checks/（--check 入口）sim/（--simulate）model/（规则用例）suites/（历史自检）。
 Tools/      稳定流程脚本：run-game.ps1（唯一入口）gen/ build/ qa/ migrate/。
 Documents/  设计真相与专题：concept.md / combat_formula.md / 战斗与规划.md / architecture.md / 专题与索引。
-addons/     Godot 编辑器插件：war_island_editor=数据工作台（默认）；map_shell_editor=3D 地图底壳编辑器（默认）。不进发行版。
+addons/     Godot 编辑器插件：war_island_editor=数据工作台；map_shell_editor=3D 地图底壳编辑器。不进发行版。
 ```
 
 ## 硬约定
@@ -64,12 +64,9 @@ addons/     Godot 编辑器插件：war_island_editor=数据工作台（默认�
 ./Tools/run-game.ps1 --shot squad _qa/squad.png # 真点训练牌 + 真右键移动（另有 squad_box/focus/hold/exec）
 ./Tools/run-game.ps1 --import                 # 新增 class_name / 场景 / 资源后跑一次
 dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
-# 本机无 Godot 时的纯 Model 跑分（_qa 已 gitignore；直接引用 WarIsland.Model）
-dotnet run -c Release --project _qa/phase1_harness -- --games=100
 ```
 
 - **通过判据**：`--check` 退出码 0 且输出 `CHECK 通过 N 项 / 失败 0`；`--shot` 退出码 0 且输出 `SHOT PASS`；`--simulate` 退出码 0 且有 `SIM {...}`。**不接受"0 条断言算通过"**。
-- 历史自检（`Tests/suites/`）：`godot --headless --path . --script Tests/suites/战斗自检.gd` 等；入口见 `Documents/索引/测试索引.md`。
 
 ## 拍板记录
 
@@ -77,6 +74,8 @@ dotnet run -c Release --project _qa/phase1_harness -- --games=100
 > 新增记录写日期；提案先放"建议"，试玩过再升"已确认"。
 
 ### 已确认
+
+- **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划构图矩形只取 18 个 `role=build` 格（主堡只作视觉伴随物），注视点 X = 棋盘几何中心（对称偏差 0.0000），二分 dist + dz 贴满安全区；② `Content/ui/icons/` 11 个 `viewBox="0 0 64 64"` SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
 
 - **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `Screens/hud/卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。
 

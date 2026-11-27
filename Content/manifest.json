@@ -227,7 +227,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 26047
+			"size": 27174
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -451,7 +451,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 54299
+			"size": 56169
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -467,7 +467,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役镜头.gd",
-			"size": 16980
+			"size": 21786
 		},
 		{
 			"path": "Screens/world/battle/战役镜头.gd.uid",
@@ -483,7 +483,7 @@
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd",
-			"size": 25945
+			"size": 32135
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd.uid",
@@ -1003,7 +1003,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 107692
+			"size": 114541
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1491,7 +1491,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 21047
+			"size": 22535
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1503,7 +1503,7 @@
 		},
 		{
 			"path": "Content/data/status_effects.json",
-			"size": 2228
+			"size": 2356
 		},
 		{
 			"path": "Content/data/units.json",
@@ -1519,15 +1519,15 @@
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 28788
+			"size": 28820
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 28937
+			"size": 29005
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 33087
+			"size": 33123
 		},
 		{
 			"path": "Content/keys/assets.json",

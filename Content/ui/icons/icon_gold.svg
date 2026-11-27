@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="coinFace" x1="0.22" y1="0.04" x2="0.78" y2="0.96">
+      <stop offset="0" stop-color="#FFF3C6"/>
+      <stop offset="0.26" stop-color="#F0CE74"/>
+      <stop offset="0.60" stop-color="#C1913A"/>
+      <stop offset="1" stop-color="#7A5216"/>
+    </linearGradient>
+    <linearGradient id="coinSide2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#A87C32"/>
+      <stop offset="1" stop-color="#4E320C"/>
+    </linearGradient>
+    <linearGradient id="coinFace2" x1="0.22" y1="0.04" x2="0.78" y2="0.96">
+      <stop offset="0" stop-color="#F2DA9C"/>
+      <stop offset="0.4" stop-color="#C79E52"/>
+      <stop offset="1" stop-color="#6E4914"/>
+    </linearGradient>
+    <radialGradient id="coinShine" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFEF4" stop-opacity="0.95"/>
+      <stop offset="0.55" stop-color="#FFE9A6" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#FFE9A6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 构图：**一枚正圆主币**压在"两枚露边的金币"上。
+       三枚都是同样大小的斜椭圆会在 20px 下糊成一条黄带 —— 正圆主币才有一个"圆"的剪影。 -->
+  <!-- 最底层（第三枚，只露下缘） -->
+  <path d="M6 44 A26 9 0 0 0 58 44 L58 48 A26 9 0 0 1 6 48 Z" fill="url(#coinSide2)"/>
+  <ellipse cx="32" cy="44" rx="26" ry="9" fill="url(#coinFace2)" stroke="#1A1410" stroke-width="3"/>
+  <!-- 第二枚 -->
+  <path d="M8 36 A24 8.4 0 0 0 56 36 L56 40.4 A24 8.4 0 0 1 8 40.4 Z" fill="#8A6524"/>
+  <ellipse cx="32" cy="36" rx="24" ry="8.4" fill="url(#coinFace)" stroke="#1A1410" stroke-width="3"/>
+  <!-- 主币：正圆，占画面左上 2/3（剪影 = 一枚金币） -->
+  <circle cx="30" cy="24" r="21" fill="url(#coinFace)" stroke="#1A1410" stroke-width="3.4"/>
+  <circle cx="30" cy="24" r="16.4" fill="none" stroke="#7A5216" stroke-width="1.8" opacity="0.65"/>
+  <!-- 币面浮雕：四角星徽 -->
+  <path d="M30 10.4 L32.6 21.4 L43.6 24 L32.6 26.6 L30 37.6 L27.4 26.6 L16.4 24 L27.4 21.4 Z"
+        fill="#6E4914" opacity="0.9"/>
+  <path d="M30 15.4 L31.4 22.6 L38.6 24 L31.4 25.4 L30 32.6 L28.6 25.4 L21.4 24 L28.6 22.6 Z"
+        fill="#F7E0A4" opacity="0.45"/>
+  <!-- 左上高光 -->
+  <ellipse cx="22" cy="15.6" rx="10" ry="4.4" fill="url(#coinShine)" transform="rotate(-28 22 15.6)"/>
+  <!-- 一枚飞散的金屑（读作"钱在流动"） -->
+  <circle cx="55.4" cy="13.4" r="2.6" fill="#F7E0A4" stroke="#1A1410" stroke-width="1.6"/>
+</svg>

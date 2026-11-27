@@ -5,8 +5,8 @@
 		{
 			"id": "berserk",
 			"i18n_name": "status.berserk.name",
-			"icon_path": "",
-			"badge_color": "#B23A2A",
+			"icon_path": "res://Content/ui/icons/status_berserk.svg",
+			"badge_color": "#8E2418",
 			"border_color": "#F0C86A",
 			"is_debuff": false,
 			"show_stacks": false,
@@ -21,8 +21,8 @@
 		{
 			"id": "well_fed",
 			"i18n_name": "status.well_fed.name",
-			"icon_path": "",
-			"badge_color": "#4C7A34",
+			"icon_path": "res://Content/ui/icons/status_well_fed.svg",
+			"badge_color": "#35591F",
 			"border_color": "#CBE08A",
 			"is_debuff": false,
 			"show_stacks": true,
@@ -39,8 +39,8 @@
 		{
 			"id": "keen_vision",
 			"i18n_name": "status.keen_vision.name",
-			"icon_path": "",
-			"badge_color": "#2E6E86",
+			"icon_path": "res://Content/ui/icons/status_keen_vision.svg",
+			"badge_color": "#1D5064",
 			"border_color": "#A8DCEA",
 			"is_debuff": false,
 			"show_stacks": true,

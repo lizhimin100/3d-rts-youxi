@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bladeRed" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#FF9A72"/>
+      <stop offset="0.3" stop-color="#E04A2C"/>
+      <stop offset="0.66" stop-color="#A22818"/>
+      <stop offset="1" stop-color="#5E100A"/>
+    </linearGradient>
+    <linearGradient id="haftWood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#BE9159"/>
+      <stop offset="0.5" stop-color="#704B24"/>
+      <stop offset="1" stop-color="#33200D"/>
+    </linearGradient>
+    <linearGradient id="fireMid" x1="0.5" y1="1" x2="0.5" y2="0">
+      <stop offset="0" stop-color="#C92A0C"/>
+      <stop offset="0.36" stop-color="#F26A18"/>
+      <stop offset="0.72" stop-color="#FFB13A"/>
+      <stop offset="1" stop-color="#FFE79A"/>
+    </linearGradient>
+    <linearGradient id="fireSide" x1="0.5" y1="1" x2="0.5" y2="0">
+      <stop offset="0" stop-color="#7E1606"/>
+      <stop offset="0.5" stop-color="#D93A18"/>
+      <stop offset="1" stop-color="#FF9A2A"/>
+    </linearGradient>
+    <linearGradient id="bandGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFEDB6"/>
+      <stop offset="0.52" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#8A6524"/>
+    </linearGradient>
+  </defs>
+  <!-- 背景火焰：三簇从底边烧上来，从 X 的四个象限里露出（斧柄只切成细缝） -->
+  <g stroke="#1A1410" stroke-width="2.2" stroke-linejoin="round">
+    <path d="M21.4 56.6 C14.6 50 15.4 41.2 21 32.4 C25.6 39.8 26.6 48.2 21.4 56.6 Z" fill="url(#fireSide)"/>
+    <path d="M42.6 56.6 C35.8 50 36.6 41.2 42.2 32.4 C46.8 39.8 47.8 48.2 42.6 56.6 Z" fill="url(#fireSide)"/>
+    <path d="M32 57.2 C24.2 47.8 25.2 35.6 32 21.4 C38.8 35.6 39.8 47.8 32 57.2 Z" fill="url(#fireMid)"/>
+  </g>
+  <path d="M32 54.4 C27.6 48.4 28 41.6 32 33.4 C36 41.6 36.4 48.4 32 54.4 Z" fill="#FFE79A" opacity="0.72"/>
+  <!-- 战斧（左下 → 右上）：柄先描粗黑边，再叠木色，得到统一的深褐黑外描边 -->
+  <g>
+    <path d="M16.6 50.6 L44.6 19.4" stroke="#1A1410" stroke-width="6.0" stroke-linecap="round"/>
+    <path d="M16.6 50.6 L44.6 19.4" stroke="url(#haftWood)" stroke-width="3.1" stroke-linecap="round"/>
+    <!-- 斧刃：从柄顶向外张开的新月，刃口朝上 -->
+    <path d="M43.4 20.6 C47.6 11.4 55.4 8.6 58.4 12.4 C54.6 15.4 50.8 20.2 48 26.2 Z"
+          fill="url(#bladeRed)" stroke="#1A1410" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M47.4 15.4 C51 13.2 54.4 12.4 56.6 13" fill="none"
+          stroke="#FFC7B4" stroke-width="1.5" opacity="0.6" stroke-linecap="round"/>
+    <!-- 斧刃与柄的绑绳 -->
+    <path d="M42.6 21.6 L46.4 24.6" stroke="#1A1410" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M42.6 21.6 L46.4 24.6" stroke="#B08048" stroke-width="1.7" stroke-linecap="round"/>
+  </g>
+  <!-- 第二把：整体水平镜像，形成对称的 X -->
+  <g transform="translate(64 0) scale(-1 1)">
+    <path d="M16.6 50.6 L44.6 19.4" stroke="#1A1410" stroke-width="6.0" stroke-linecap="round"/>
+    <path d="M16.6 50.6 L44.6 19.4" stroke="url(#haftWood)" stroke-width="3.1" stroke-linecap="round"/>
+    <path d="M43.4 20.6 C47.6 11.4 55.4 8.6 58.4 12.4 C54.6 15.4 50.8 20.2 48 26.2 Z"
+          fill="url(#bladeRed)" stroke="#1A1410" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M47.4 15.4 C51 13.2 54.4 12.4 56.6 13" fill="none"
+          stroke="#FFC7B4" stroke-width="1.5" opacity="0.42" stroke-linecap="round"/>
+    <path d="M42.6 21.6 L46.4 24.6" stroke="#1A1410" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M42.6 21.6 L46.4 24.6" stroke="#B08048" stroke-width="1.7" stroke-linecap="round"/>
+  </g>
+  <!-- 交叉处金绑带：把两把斧"绑"成一枚徽章 -->
+  <circle cx="32" cy="32" r="5.8" fill="url(#bandGold)" stroke="#1A1410" stroke-width="2.5"/>
+  <circle cx="32" cy="32" r="2.2" fill="#5E3E10"/>
+  <path d="M28 29 A5 5 0 0 1 33.6 27.8" fill="none"
+        stroke="#FFF6D4" stroke-width="1.4" opacity="0.75" stroke-linecap="round"/>
+</svg>

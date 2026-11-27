@@ -19,12 +19,21 @@ const YAW_DEG := 0.0
 const FOV := 42.0
 
 ## 安全边距（NDC）：规划期让「6×3 棋盘」整块落进**黄金可视区**
-##   横向 6%~94%（±0.88）｜纵向 14%~68%（上 0.72 / 下 -0.36）
+##   横向 ±0.90（左右各留 5% 呼吸）｜纵向 上 0.74 / 下 -0.40（顶栏下 / 手牌上）
 ## 这两组数就是 HUD 贴边控制台与手牌让出来的可视区；改 HUD 高度要同步改这里，
 ## 自检 `planning_framing_probe` 会用真实 HUD 矩形再验一次"零遮挡"。
-const MARGIN_PLAN_X := 0.88
-const MARGIN_PLAN_TOP := 0.72
-const MARGIN_PLAN_BOTTOM := -0.36
+const MARGIN_PLAN_X := 0.90
+const MARGIN_PLAN_TOP := 0.74
+const MARGIN_PLAN_BOTTOM := -0.40
+## 18 格包围盒的浮点余量（米）：只吸收格子描边与投影误差，**不参与构图尺度**。
+## 取 0.2m（≈画面 0.4%）——再大就是把"贴边"这件事提前让掉。
+const PLAN_RECT_PAD := 0.2
+## 建筑顶部探针高度（米）：哨塔 AABB 归一化后 **7.12m**（原始 17.34m × fit_scale 0.411），
+## 是 18 格上能出现的最高建筑（兵营 2.32m / 农场 1.94m）。取 7.4m 留 4% 余量。
+## **只要求塔尖不出画**（±0.995）——它可以压过顶栏的透明区，
+## 因为 18 格的"地面外框"才是必须完整落进黄金区的硬指标。
+const PLAN_TOP_PROBE_H := 7.4
+const PLAN_TOP_MARGIN := 0.995
 ## 规划期注视点向 +Z（屏幕下方）偏移的迭代次数：先按高度二分距离，再解"棋盘中心该落在
 ## 安全框纵向中线"，两件事互相耦合，所以定点迭代几次（6 次足够收敛到 0.4% 以内）。
 const PLAN_FOCUS_ITERS := 6
@@ -129,10 +138,14 @@ func apply_phase(phase: String, instant: bool = false) -> void:
 		_want_focus = _clamp_focus(_want_focus)
 
 
-## 玩家区构图矩形（世界 XZ）＝ **玩家所有格子的包围盒** + 3m 留白。
+## 规划期构图矩形（世界 XZ）＝ **18 个战术格（`role=build`）的外包框** + 0.4m 浮点余量。
 ##
-## 为什么不是"整个玩家区"：区深 40m、棋盘只占中间 23.6m，按整区构图会让棋盘缩成一条，
-## 上下全是空地。按"格子包围盒"构图，棋盘自然吃满画面核心，而区的边界仍在画面内 ——
+## 为什么**不含主堡**：主堡在棋盘左后方（x=-98.5、9×9），比最左一列（x=-90.5）还远 8m。
+## 把它算进包围盒，盒中心会从 -66.25 被拖到 -72.5 —— 屏幕上就是"18 格整体右偏 6.25m、
+## 左边空出一大片"。主堡本来就该是画面左上角的**视觉伴随物**，不参与居中，也不该换取景尺度。
+##
+## 为什么也不是"整个玩家区"：区深 40m、棋盘只占中间 23.6m，按整区构图会让棋盘缩成一条，
+## 上下全是空地。按"18 格外包框"构图，棋盘自然吃满画面核心，而区的边界仍在画面内 ——
 ## 于是"一个区刚好一屏、两个区装不下"这两条同时成立。
 func _player_rect() -> Rect2:
 	var min_x := 1e9
@@ -143,25 +156,43 @@ func _player_rect() -> Rect2:
 		var tile: Dictionary = t
 		if String(tile.get("side", "")) != "player":
 			continue
-		var hw := float(tile.get("w", 4.0)) * 0.5
-		var hd := float(tile.get("d", 4.0)) * 0.5
+		# 只要 18 个战术格：主堡（role=keep）是画面伴随物，不参与构图（见上面的注释）
+		if String(tile.get("role", "")) != "build":
+			continue
+		var hw := float(tile.get("w", 1.0)) * 0.5
+		var hd := float(tile.get("d", 1.0)) * 0.5
 		min_x = minf(min_x, float(tile.get("x", 0.0)) - hw)
 		max_x = maxf(max_x, float(tile.get("x", 0.0)) + hw)
 		min_z = minf(min_z, float(tile.get("z", 0.0)) - hd)
 		max_z = maxf(max_z, float(tile.get("z", 0.0)) + hd)
 	if min_x > max_x:
-		# 没有玩家格子（异常底壳）：退回战场矩形
+		# 没有战术格（异常底壳）：退回战场矩形
 		min_x = _playfield.position.x
 		max_x = float(_arena.get("player_zone_x", _playfield.end.x))
 		min_z = _playfield.position.y
 		max_z = _playfield.end.y
-	var pad := 3.0
+	var pad := PLAN_RECT_PAD
 	return Rect2(Vector2(min_x - pad, min_z - pad), Vector2((max_x - min_x) + pad * 2.0, (max_z - min_z) + pad * 2.0))
 
 
 func _fit_region_distance(x0: float, x1: float, z0: float, z1: float) -> float:
 	var rect := Rect2(Vector2(x0, z0), Vector2(x1 - x0, z1 - z0))
 	return _fit_distance(rect, MARGIN_BATTLE_X, MARGIN_BATTLE_Y, -MARGIN_BATTLE_Y)
+
+
+## 18 个战术格的**格心**（世界 XZ）—— 建筑顶部探针只用格心，不用包围盒角点。
+## 塔只能建在格心附近（模型水平占地 ≈ 单格 42%）；用角点算塔顶会平白多要
+## 0.2 NDC 的高度，等于把整块棋盘推远 15%（"棋盘显得小"的另一半原因）。
+func _tile_centers() -> Array:
+	var out: Array = []
+	for t in _arena.get("tiles", []):
+		var tile: Dictionary = t
+		if String(tile.get("side", "")) != "player":
+			continue
+		if String(tile.get("role", "")) != "build":
+			continue
+		out.append(Vector3(float(tile.get("x", 0.0)), 0.0, float(tile.get("z", 0.0))))
+	return out
 
 
 # ===========================================================================
@@ -177,30 +208,37 @@ func _fit_distance(rect: Rect2, margin_x: float, margin_top: float, margin_botto
 ## 探针仍然是矩形的真实四角 —— 否则"推注视点"会顺手把棋盘按比例缩掉。
 ##
 ## 两套判据（关键）：
-##   · **地面四角**必须落进黄金可视区（14%~68% / ±0.88）—— 这是"18 格全显"的硬指标；
-##   · **抬高 8m 的屋顶点**只要求别出屏幕（±0.985）—— 建筑可以压过 HUD 的透明区，
-##     但不能顶出画外。旧版把两者用同一套边距卡，结果为了几座塔把棋盘缩到屏幕 37% 宽。
+##   · **地面外框**（9 个点：四角 + 边中点）必须落进黄金可视区（±0.90 / 上 0.74 / 下 -0.40）
+##     —— 这是"18 格全显 + 撑满"的硬指标；
+##   · **建筑屋顶**（`tops`，规划期传格心 + 塔高）只要求别出屏幕（±0.995）
+##     —— 塔尖可以压过顶栏的透明区，但不能顶出画外。旧版把两者用同一套边距卡，
+##     结果为了几座塔把棋盘缩到屏幕 37% 宽。
 func _fit_distance_around(focus: Vector3, rect: Rect2, margin_x: float,
-		margin_top: float, margin_bottom: float) -> float:
+		margin_top: float, margin_bottom: float, tops: Array = []) -> float:
 	var cx := rect.position.x + rect.size.x * 0.5
 	var cz := rect.position.y + rect.size.y * 0.5
 	var hw := rect.size.x * 0.5
 	var hd := rect.size.y * 0.5
 	var ground: Array[Vector3] = []
-	var tops: Array[Vector3] = []
 	for dx in [-1.0, 0.0, 1.0]:
 		for dz in [-1.0, 0.0, 1.0]:
 			if dx == 0.0 and dz == 0.0:
 				continue
-			var p := Vector3(cx + hw * dx, 0.0, cz + hd * dz)
-			ground.append(p)
-			tops.append(p + Vector3(0.0, 8.0, 0.0))
+			ground.append(Vector3(cx + hw * dx, 0.0, cz + hd * dz))
+	var roof: Array[Vector3] = []
+	if tops.is_empty():
+		# 没传格心（攻防阶段的区构图）：退回"角点 + 名义 8m"，只保证不出画
+		for p in ground:
+			roof.append(p + Vector3(0.0, 8.0, 0.0))
+	else:
+		for p in tops:
+			roof.append((p as Vector3) + Vector3(0.0, PLAN_TOP_PROBE_H, 0.0))
 	var lo := DIST_MIN
 	var hi := DIST_MAX
 	for _i in 26:
 		var mid := (lo + hi) * 0.5
 		if _fits(focus, ground, mid, margin_x, margin_top, margin_bottom) \
-				and _fits(focus, tops, mid, 0.985, 0.985, -0.985):
+				and _fits(focus, roof, mid, PLAN_TOP_MARGIN, PLAN_TOP_MARGIN, -PLAN_TOP_MARGIN):
 			hi = mid
 		else:
 			lo = mid
@@ -209,16 +247,26 @@ func _fit_distance_around(focus: Vector3, rect: Rect2, margin_x: float,
 
 ## 规划期构图（唯一实现）：距离 + 注视点 +Z 偏移一起解。
 ##
-## 为什么不是"把矩形居中"：屏幕上下并不对称 —— 顶部要让给三段贴边栏，底部要让给手牌。
-## 所以目标是"棋盘中心落在安全框的纵向中线"（14% 与 68% 的中点 = 41% 屏高），
-## 用一次差分量出"注视点每往 +Z 走 1 米，棋盘在屏幕上移多少 NDC"，定点迭代 6 次。
+## 三条硬约束，按优先级：
+##   ① **水平严格居中**：yaw=0 时"注视点 X = 棋盘几何中心 X"⇔ 18 格左右对称
+##      投影（`|min_ndc_x + max_ndc_x| -> 0`）。这是几何恒等式，不是调参 —— 所以
+##      这里**不给 X 留任何自由度**（旧版让主堡把盒中心拉偏 6.25m，就是这么偏的）。
+##   ② **纵向居安全区中线**：屏幕上下不对称（顶栏 / 手牌），棋盘中心要落在
+##      `(top + bottom) / 2` 的 NDC 高度上；用一次差分量出"注视点每往 +Z 走 1 米，
+##      棋盘在屏幕上移多少 NDC"，定点迭代 6 次收敛到 0.4% 以内。
+##   ③ **距离二分到刚好装下**：每轮 dz 变化后都重解一次 `_fit_distance_around`，
+##      因为"推注视点"与"缩距离"互相耦合（推远了近排会顶出下边界）。
 func _planning_fit(rect: Rect2) -> Dictionary:
 	var center := Vector3(rect.position.x + rect.size.x * 0.5, 0.0,
 		rect.position.y + rect.size.y * 0.5)
 	var target_ny := (MARGIN_PLAN_TOP + MARGIN_PLAN_BOTTOM) * 0.5
+	var centers := _tile_centers()
 	var dz := 0.0
-	var dist := _fit_distance_around(center, rect, MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM)
-	for _i in PLAN_FOCUS_ITERS:
+	var dist := _fit_distance_around(center, rect, MARGIN_PLAN_X, MARGIN_PLAN_TOP,
+		MARGIN_PLAN_BOTTOM, centers)
+	# 迭代次数比旧版多一倍：现在解的是"投影袋"的中心（非线性更强），
+	# 6 次只够把格心点摆正，摆不正 18 格的外轮廓。
+	for _i in PLAN_FOCUS_ITERS * 2:
 		var vp := get_viewport()
 		if vp == null:
 			break
@@ -226,21 +274,49 @@ func _planning_fit(rect: Rect2) -> Dictionary:
 		if vs.y <= 1.0 or camera == null:
 			break
 		_place(center + Vector3(0.0, 0.0, dz), dist)
-		var ny := 1.0 - camera.unproject_position(center).y / vs.y * 2.0
-		var err := target_ny - ny
-		if absf(err) <= 0.004:
+		var cur := _proj_ny_span(rect)
+		var mid := (cur.x + cur.y) * 0.5
+		var err := target_ny - mid
+		if absf(err) <= 0.002:
 			break
-		# 差分量灵敏度：不推投影公式，直接把注视点挪 1 米再看棋盘走多少。
+		# 差分量灵敏度：不推投影公式，直接把注视点挪 1 米再看外轮廓走多少。
 		_place(center + Vector3(0.0, 0.0, dz + 1.0), dist)
-		var ny1 := 1.0 - camera.unproject_position(center).y / vs.y * 2.0
-		var per := ny1 - ny
+		var nxt := _proj_ny_span(rect)
+		var per := (nxt.x + nxt.y) * 0.5 - mid
 		if absf(per) < 1e-5:
 			break
 		dz += clampf(err / per, -40.0, 40.0)
 		dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
-			MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM)
+			MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM, centers)
+		# 距离一变，外轮廓的纵向跨度也变 —— 回到循环顶部重新量
 	_plan_dz = dz
-	return {"dist": dist, "focus": center + Vector3(0.0, 0.0, dz), "dz": dz}
+	# 收尾：用最终 dz 再解一次 dist，保证"最后一轮 dz"与"dist"是同一组解（不留半拍误差）
+	dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
+		MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM, centers)
+	# 注意 X 用 center.x **原值**，不叠加任何偏移 —— 这就是"严格居中"的唯一实现。
+	return {"dist": dist, "focus": Vector3(center.x, 0.0, center.z + dz), "dz": dz}
+
+
+## 18 格外框四角投影后的 NDC 纵向范围（`x`=下沿、`y`=上沿）。
+## 这是"棋盘在屏幕上到底占多高、中心落在哪"的唯一量法，规划期迭代用它。
+func _proj_ny_span(rect: Rect2) -> Vector2:
+	var lo := 1e9
+	var hi := -1e9
+	var vp := get_viewport()
+	if vp == null or camera == null:
+		return Vector2.ZERO
+	var vs := vp.get_visible_rect().size
+	if vs.y <= 1.0:
+		return Vector2.ZERO
+	for dx in [-1.0, 1.0]:
+		for dz in [-1.0, 1.0]:
+			var p := Vector3(
+				rect.position.x + (rect.size.x if dx > 0.0 else 0.0), 0.0,
+				rect.position.y + (rect.size.y if dz > 0.0 else 0.0))
+			var ny := 1.0 - camera.unproject_position(p).y / vs.y * 2.0
+			lo = minf(lo, ny)
+			hi = maxf(hi, ny)
+	return Vector2(lo, hi)
 
 
 func _fits(focus: Vector3, probes: Array[Vector3], dist: float,
@@ -321,6 +397,14 @@ func zoom_by(factor: float) -> void:
 ## 截图用：直接给一个机位距离（不等平滑）。上限仍受"一个区"约束，不许把镜头拉到能看两区。
 func set_distance(d: float) -> void:
 	_want_dist = clampf(d, DIST_MIN, maxf(_dist_fit, DIST_MIN + 1.0))
+	_dist = _want_dist
+
+
+## **只给自检反向验错用**：绕开"最大拉远 = 装下一个区"的夹取，强行给一个距离，
+## 用来证明"18 格撑满画面"这条断言不是永远绿灯（拉远到 130m 必须判红）。
+## 玩家入口与截图配方都碰不到它（`planning_framing_probe(force={"raw_dist":…})` 才调）。
+func set_distance_raw(d: float) -> void:
+	_want_dist = clampf(d, DIST_MIN, DIST_MAX)
 	_dist = _want_dist
 
 
@@ -414,6 +498,11 @@ func fit_distance() -> float:
 ## 规划期"黄金可视区"（NDC）—— 自检/报告读它，不在检查里重写这两个数。
 func planning_safe_zone() -> Dictionary:
 	return {"x": MARGIN_PLAN_X, "top": MARGIN_PLAN_TOP, "bottom": MARGIN_PLAN_BOTTOM}
+
+
+## 建筑屋顶探针高度（米）—— 自检用同一个数验"塔尖不出画"，不在检查里重写。
+func planning_top_probe_h() -> float:
+	return PLAN_TOP_PROBE_H
 
 
 ## 规划期机位读数（`dist` / `focus` / `dz` / `pitch`）。

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="wheatA" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#FFF6CE"/>
+      <stop offset="0.34" stop-color="#F5D986"/>
+      <stop offset="0.72" stop-color="#C69C44"/>
+      <stop offset="1" stop-color="#7A5216"/>
+    </linearGradient>
+    <linearGradient id="wheatB" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#E8BE68"/>
+      <stop offset="1" stop-color="#6E4914"/>
+    </linearGradient>
+    <linearGradient id="stalkG" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#C8D478"/>
+      <stop offset="0.5" stop-color="#83993F"/>
+      <stop offset="1" stop-color="#46561E"/>
+    </linearGradient>
+  </defs>
+  <!-- 口径（第 4 棒）：**为 12px 画，不为 64px 画**。
+       状态圆标里的图标实际只有 12~14px —— 麦粒数从 9 颗减到 5 颗、单颗放大 60%，
+       缩到 12px 时剪影还是一条"饱满的麦穗"，而不是一片黄噪点。 -->
+  <!-- 茎 -->
+  <path d="M31.6 58.4 C31.4 47.6 31.8 35.4 32.2 23" fill="none"
+        stroke="url(#stalkG)" stroke-width="4.6" stroke-linecap="round"/>
+  <!-- 底部叶 -->
+  <path d="M31.6 52.8 C24.6 50.4 20.8 45 21.4 39.2 C27 41.6 31 46.4 31.6 52.8 Z"
+        fill="url(#stalkG)" stroke="#1A1410" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- 5 颗大麦粒：左右各 2 + 顶 1 -->
+  <g stroke="#1A1410" stroke-width="2.4" stroke-linejoin="round">
+    <ellipse cx="24.4" cy="38.2" rx="6.6" ry="9.4" fill="url(#wheatB)" transform="rotate(-40 24.4 38.2)"/>
+    <ellipse cx="23.4" cy="25.6" rx="5.8" ry="8.2" fill="url(#wheatA)" transform="rotate(-33 23.4 25.6)"/>
+    <ellipse cx="39.6" cy="38.2" rx="6.6" ry="9.4" fill="url(#wheatA)" transform="rotate(40 39.6 38.2)"/>
+    <ellipse cx="40.6" cy="25.6" rx="5.8" ry="8.2" fill="url(#wheatB)" transform="rotate(33 40.6 25.6)"/>
+    <ellipse cx="32.2" cy="14" rx="5" ry="8" fill="url(#wheatA)" transform="rotate(-4 32.2 14)"/>
+  </g>
+  <!-- 麦芒两根 -->
+  <path d="M31.8 8.4 L29 3.2" stroke="#E7C268" stroke-width="2" stroke-linecap="round"/>
+  <path d="M33.6 8.6 L36.4 3.6" stroke="#E7C268" stroke-width="2" stroke-linecap="round"/>
+  <!-- 左上受光：只留两块，12px 下不会变成噪点 -->
+  <g fill="#FFFDEE" opacity="0.6">
+    <ellipse cx="22" cy="23.6" rx="1.8" ry="3.6" transform="rotate(-33 22 23.6)"/>
+    <ellipse cx="22.8" cy="36.4" rx="2" ry="3.8" transform="rotate(-40 22.8 36.4)"/>
+  </g>
+</svg>

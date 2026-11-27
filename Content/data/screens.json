@@ -530,8 +530,18 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
-				"battle_phase",
-				"combat_active"
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"tracer_peak_y",
+					">=1.0"
+				],
+				[
+					"tracer_min_y",
+					">=0.6"
+				]
 			],
 			"shot_camera": {
 				"focus_battle": true,
@@ -539,7 +549,7 @@
 				"pitch": 32.0
 			},
 			"wait_after": 0.3,
-			"$note": "3 秒倒计时 + 5.8 秒接敌 + 0.7 秒交手；近景看得到跳字与血条。",
+			"$note": "3 秒倒计时 + 5.8 秒接敌 + 0.7 秒交手；近景看得到跳字与血条。另外两条断言盯弹道：peak_y>=1.0 证明最近 2.5s 真有箭在飞（不是没开火就绿灯），min_y>=0.6 证明箭始终在空中、没有贴地亮条。",
 			"drag": [
 				{
 					"card": "TrainCard_recruit_footman",
@@ -835,6 +845,44 @@
 			],
 			"defer_camera": true,
 			"map_click_unit": true
+		},
+		"card_aim_col1": {
+			"description": "边缘格 Raycast（左）：指向牌瞄准**第 1 列**兵营格 tile 8，拉近机位后瞄准圈仍精准落格",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 8,
+				"steps": 10,
+				"hold": 0.3,
+				"capture": true,
+				"expect_state": [
+					"aim_probe",
+					"state=legal"
+				],
+				"action": "cancel",
+				"wait": 0.3
+			},
+			"$note": "最左一列：aim_probe 必须 state=legal 且落在 tile 8；action=cancel 不留副作用。"
+		},
+		"card_aim_col6": {
+			"description": "边缘格 Raycast（右）：指向牌瞄准**第 6 列**空格 tile 19，验证最远端格子的屏幕→世界反算",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 19,
+				"steps": 10,
+				"hold": 0.3,
+				"capture": true,
+				"expect_state": [
+					"aim_probe",
+					"tile=19"
+				],
+				"action": "cancel",
+				"wait": 0.3
+			},
+			"$note": "最右一列：征召牌指到 tile 19 会判 illegal（那儿没兵营），但只要 aim_probe 报 tile=19 就证明射线打中的正是那一格。"
 		}
 	}
 }

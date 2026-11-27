@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="disBack" x1="0.18" y1="0" x2="0.82" y2="1">
+      <stop offset="0" stop-color="#9C74BC"/>
+      <stop offset="0.5" stop-color="#6A4884"/>
+      <stop offset="1" stop-color="#3A2454"/>
+    </linearGradient>
+    <linearGradient id="disGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FBE6C4"/>
+      <stop offset="0.55" stop-color="#CFAF8C"/>
+      <stop offset="1" stop-color="#93724E"/>
+    </linearGradient>
+    <radialGradient id="disGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#B084E8" stop-opacity="0.28"/>
+      <stop offset="0.62" stop-color="#8E6BB0" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#8E6BB0" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 沉稳暗紫微光：弃牌堆的"终点"气质 -->
+  <ellipse cx="32" cy="33" rx="27" ry="25" fill="url(#disGlow)"/>
+  <!-- 散落的三张牌：**不同圆心 + 不同角度**，不是绕中心开花 -->
+  <!-- 左上那张（最底，被压住一角） -->
+  <g transform="translate(24.4 27.4) rotate(-26)">
+    <rect x="-9.6" y="-13.4" width="19.2" height="26.8" rx="2.5"
+          fill="#4A2F68" stroke="#1A1410" stroke-width="2.7"/>
+    <rect x="-7.2" y="-11" width="14.4" height="22" rx="1.6"
+          fill="none" stroke="url(#disGold)" stroke-width="1.2" opacity="0.45"/>
+    <path d="M0 -6.2 L4 0 L0 6.2 L-4 0 Z" fill="url(#disGold)" opacity="0.4"/>
+  </g>
+  <!-- 右下那张 -->
+  <g transform="translate(41.6 39.6) rotate(24)">
+    <rect x="-9.6" y="-13.4" width="19.2" height="26.8" rx="2.5"
+          fill="url(#disBack)" stroke="#1A1410" stroke-width="2.7"/>
+    <rect x="-7.2" y="-11" width="14.4" height="22" rx="1.6"
+          fill="none" stroke="url(#disGold)" stroke-width="1.2" opacity="0.5"/>
+    <path d="M0 -6.2 L4 0 L0 6.2 L-4 0 Z" fill="url(#disGold)" opacity="0.45"/>
+  </g>
+  <!-- 中间那张（完整卡背，压在两张散牌之上） -->
+  <g transform="translate(31.4 32.6) rotate(-3)">
+    <rect x="-10.8" y="-14.6" width="21.6" height="29.2" rx="2.7"
+          fill="url(#disBack)" stroke="#1A1410" stroke-width="2.9"/>
+    <rect x="-8.2" y="-12" width="16.4" height="24" rx="1.7"
+          fill="none" stroke="url(#disGold)" stroke-width="1.5" opacity="0.85"/>
+    <path d="M0 -7.6 L5.2 0 L0 7.6 L-5.2 0 Z" fill="url(#disGold)" opacity="0.72"/>
+    <path d="M0 -4.4 L2.7 0 L0 4.4 L-2.7 0 Z" fill="#241636"/>
+    <circle cx="0" cy="0" r="1" fill="#D9BAF2" opacity="0.75"/>
+    <circle cx="-5.4" cy="-9" r="0.95" fill="#C7A98E" opacity="0.7"/>
+    <circle cx="5.4" cy="-9" r="0.95" fill="#C7A98E" opacity="0.7"/>
+    <circle cx="-5.4" cy="9" r="0.95" fill="#C7A98E" opacity="0.7"/>
+    <circle cx="5.4" cy="9" r="0.95" fill="#C7A98E" opacity="0.7"/>
+    <path d="M-8 -8.6 L-8 -11.2 L-4.6 -11.2" fill="none"
+          stroke="#EBDDFA" stroke-width="1.4" opacity="0.5" stroke-linecap="round"/>
+  </g>
+  <!-- 一枚飞出去的牌角（暗示"刚被丢掉"） -->
+  <path d="M50.4 14.4 L57.2 12.2 L55 18.6 Z" fill="#8E6BB0" stroke="#1A1410" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M52 14.6 L55 13.6" stroke="#D9BAF2" stroke-width="1" opacity="0.5" stroke-linecap="round"/>
+</svg>

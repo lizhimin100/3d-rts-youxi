@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="ruby" x1="0.18" y1="0.02" x2="0.82" y2="1">
+      <stop offset="0" stop-color="#FF7558"/>
+      <stop offset="0.34" stop-color="#D43B27"/>
+      <stop offset="0.68" stop-color="#9E2418"/>
+      <stop offset="1" stop-color="#66120E"/>
+    </linearGradient>
+    <radialGradient id="gloss" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFEDE2" stop-opacity="0.92"/>
+      <stop offset="0.55" stop-color="#FFA890" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#FFA890" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldline" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE9AE"/>
+      <stop offset="0.55" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#8A6524"/>
+    </linearGradient>
+  </defs>
+  <!-- 心形本体：红宝石渐变 + 深褐黑外描边（徽章质感的第一层） -->
+  <path d="M32 55.2 C11 41.2 6.4 31.4 6.4 23.2 C6.4 14 13.4 7.8 21.4 7.8 C26.4 7.8 30 10.8 32 14.9 C34 10.8 37.6 7.8 42.6 7.8 C50.6 7.8 57.6 14 57.6 23.2 C57.6 31.4 53 41.2 32 55.2 Z"
+        fill="url(#ruby)" stroke="#1A1410" stroke-width="3.2" stroke-linejoin="round"/>
+  <!-- 内圈暗线：把宝石"刻"出厚度，避免大字面发平 -->
+  <path d="M32 50.6 C14.6 38.6 10.8 30.4 10.8 23.2 C10.8 15.8 16.4 11 22.2 11"
+        fill="none" stroke="#4A0C09" stroke-width="2.1" opacity="0.55" stroke-linecap="round"/>
+  <!-- 左上角受光：椭圆高光，rotate 让光斑顺着心形左瓣走 -->
+  <ellipse cx="20.4" cy="18.6" rx="8.6" ry="5.2" fill="url(#gloss)" transform="rotate(-26 20.4 18.6)"/>
+  <!-- 宝石切面：一条竖向浅色棱线，16px 下退化成"有一点亮"，32px 起才看得出 -->
+  <path d="M23.6 12.6 C21.8 19.4 21.8 26.6 24.8 32.6" fill="none"
+        stroke="#FFC3AE" stroke-width="1.7" opacity="0.34" stroke-linecap="round"/>
+  <!-- 底部压暗：一条贴着下缘的深色弧，模拟"光从左上打来" -->
+  <path d="M13.4 34.6 C19.6 44.4 26 50 32 54.4 C38 50 44.4 44.4 50.6 34.6 C48.6 42.8 42.6 49.6 32 55.2 C21.4 49.6 15.4 42.8 13.4 34.6 Z"
+        fill="#2A0704" opacity="0.42"/>
+  <!-- 金边小徽：心口一颗四角星，呼应暗金母版（不让整图只有红色） -->
+  <path d="M32 21.4 L33.9 27.1 L39.6 29 L33.9 30.9 L32 36.6 L30.1 30.9 L24.4 29 L30.1 27.1 Z"
+        fill="url(#goldline)" stroke="#1A1410" stroke-width="1.5" stroke-linejoin="round"/>
+  <path d="M32 23.6 L32 34.4" stroke="#FFF2CC" stroke-width="0.9" opacity="0.55"/>
+</svg>

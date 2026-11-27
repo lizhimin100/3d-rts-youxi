@@ -9,7 +9,7 @@ extends Control
 ##   · `show_names = true` 时在圆标下方补一行短名（详情面板用；头顶血条不显示名字）；
 ##   · 尺寸/间距/上限都是 `@export`，制作人可在编辑器里直接调，不用改脚本。
 
-@export var chip_px := 16.0
+@export var chip_px := 18.0
 @export var gap := 3.0
 @export var max_chips := 4
 @export var show_names := false

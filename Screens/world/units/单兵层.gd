@@ -63,9 +63,14 @@ var _warned: Dictionary = {}
 var _mat_flash: StandardMaterial3D = null
 var _mat_select: StandardMaterial3D = null
 var _ring_mesh: ArrayMesh = null
-var _shot_mesh: BoxMesh = null
+var _shot_mesh: ArrayMesh = null
 var _shot_mat: StandardMaterial3D = null
 var _fx_root: Node3D = null
+## 弹道池：飞行中的箭矢是**实体**（不是从射手到目标的整条亮线），
+## 命中就隐藏、下一次开火复用 —— 池满 64 根，永不 new 到爆。
+const TRACER_MAX := 64
+var _tracers: Array = []
+var _tracer_i := 0
 var _jump_root: Node3D = null
 var _jump_pool: Array = []
 var _jump_live := 0
@@ -84,13 +89,18 @@ func _ready() -> void:
 	_mat_select.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat_select.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_ring_mesh = _make_ring_mesh(0.52, 0.62, 0.02)
-	_shot_mesh = BoxMesh.new()
-	_shot_mesh.size = Vector3(0.16, 0.16, 1.0)
+	# 弹道 = 一根细长菱形箭矢（前后双尖 + 四个腰点），本地 -Z 是箭头方向。
+	# 长 1.0m、粗 0.144m：在 3~15m 的远程交战里是一根"看得见但不糊屏"的针。
+	_shot_mesh = _make_bolt_mesh()
 	_shot_mat = StandardMaterial3D.new()
 	_shot_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_shot_mat.albedo_color = SHOT_COLOR
 	_shot_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shot_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# 自发光：箭矢在草地 / 泥地 / 阴影里都是同一亮度，不会"偶尔看不见"
+	_shot_mat.emission_enabled = true
+	_shot_mat.emission = Color(1.0, 0.78, 0.34)
+	_shot_mat.emission_energy_multiplier = 1.35
 	_fx_root = Node3D.new()
 	_fx_root.name = "UnitFx"
 	add_child(_fx_root)
@@ -377,6 +387,55 @@ func _process(delta: float) -> void:
 		var rec: Dictionary = _units[sid]
 		if is_instance_valid(rec.get("root", null)):
 			_animate(rec, delta)
+	_sample_tracers(delta)
+
+
+## 弹道探针（截图 / 自检读运行时真值）：记录"最近 2.5 秒内飞行中箭矢"的最低高度。
+## 为什么要有它：贴地亮条是**偶发**的，截图常常正好没抓到；把最近一段时间的
+## 最低点记下来，断言就能稳定地说"这支箭从来没低到 0.6m 以下"。
+## 输出 `live=<当前在飞> min_y=<最近最低> peak_y=<最近最高>`。
+var _tracer_live := 0
+var _tracer_lo := 999.0
+var _tracer_hi := -999.0
+var _tracer_t := 99.0
+
+
+func _sample_tracers(delta: float) -> void:
+	_tracer_t += delta
+	var lo := 999.0
+	var hi := -999.0
+	var live := 0
+	for m in _tracers:
+		var mi: MeshInstance3D = m
+		if is_instance_valid(mi) and mi.visible:
+			live += 1
+			var y := mi.global_position.y
+			lo = minf(lo, y)
+			hi = maxf(hi, y)
+	_tracer_live = live
+	if live > 0:
+		# 每次"重新点火"（上一批已经飞完 2.5 秒）就把窗口重置，避免旧数据永远压着
+		if _tracer_t > 2.5:
+			_tracer_lo = lo
+			_tracer_hi = hi
+			_tracer_t = 0.0
+		else:
+			_tracer_lo = minf(_tracer_lo, lo)
+			_tracer_hi = maxf(_tracer_hi, hi)
+
+
+func tracer_report() -> String:
+	return "live=%d min_y=%.2f peak_y=%.2f" % [_tracer_live, _tracer_lo, _tracer_hi]
+
+
+## 最近 2.5 秒飞行中箭矢的最低高度（米）。"贴地亮条"会让它掉到 0.2 以下。
+func tracer_min_y() -> float:
+	return _tracer_lo
+
+
+## 最近 2.5 秒飞行中箭矢的最高高度（米）。只在"真的开过火"时才会 > 1.0。
+func tracer_peak_y() -> float:
+	return _tracer_hi
 
 
 func _animate(rec: Dictionary, delta: float) -> void:
@@ -607,30 +666,106 @@ func _collect_meshes(n: Node, out: Array) -> void:
 		_collect_meshes(c, out)
 
 
-## 简易弹道：从射手胸口朝目标拉一根 0.1 秒的亮条（远程单位开火时触发的唯一视觉）
+## 远程弹道：一支**真实飞行**的菱形箭矢（第 4 棒重写）。
+##
+## 修复的三个旧病（"偶尔在地面画成贴地亮条"的真正根因）：
+##   ① 旧版渲的是"射手→目标的整条线"，QuadMesh 是平面片，`look_at` 把平面法线转向飞行方向，
+##      俯视 58° 时这张片几乎侧对相机 —— 屏幕上就只剩一条贴地的亮边；
+##   ② `mi.scale = (1,1,d)` 写在 `look_at` **之前**，而 `look_at` 会重建整个 basis（丢掉缩放），
+##      所以"拉到目标"从来没发生过，只剩中点上一段 1m 长的亮块；
+##   ③ 起点/终点都用 `root.position + (0,1.1,0)`，但 `from` 与 `to` 的高度几乎相同 + 距离一近，
+##      `Basis.looking_at` 在方向接近竖直时会退化，基向量乱翻，方块就随机躺倒。
+##
+## 现在的口径：
+##   · 几何 = 菱形双锥（`_make_bolt_mesh`），任何视角都有厚度，本地 -Z 是箭头；
+##   · 起点 = 射手**武器高度**（+1.18m，不是脚底），终点 = 目标**躯干高度**（+1.0m）；
+##   · 轨迹 = 直线插值 + `4h·t(1-t)` 的轻微抛物线（h = 射程的 10%，最多 0.9m）；
+##   · 朝向 = 逐帧用**切线**重建 basis（含竖直分量），所以箭会"抬起来再扎下去"，绝不平躺；
+##   · 命中即隐：tween 走完 `visible = false` 归还池子，节点常驻、不 new 不 free。
 func _fire_tracer(rec: Dictionary) -> void:
 	var sq: Dictionary = rec["sq"]
 	var target := int(sq.get("target_id", -1))
 	if target < 0 or not _units.has(target):
 		return
+	var shooter: Node3D = rec.get("root", null)
 	var other: Dictionary = _units[target]
-	var to: Vector3 = (other["root"] as Node3D).position + Vector3(0, 1.1, 0)
-	var from: Vector3 = (rec["root"] as Node3D).position + Vector3(0, 1.15, 0)
-	var d := from.distance_to(to)
-	if d < 0.2:
+	var victim: Node3D = other.get("root", null)
+	if shooter == null or victim == null:
 		return
-	var mi := MeshInstance3D.new()
-	mi.mesh = _shot_mesh
-	mi.material_override = _shot_mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx_root.add_child(mi)
-	# 盒子长度沿本地 Z：把它居中在射手与目标的中点，再 look_at 目标 —— 两头就对上了
-	mi.scale = Vector3(1.0, 1.0, maxf(d, 0.5))
-	mi.position = (from + to) * 0.5
-	mi.look_at(to, Vector3.UP)
-	var t := create_tween()
-	t.tween_property(mi, "scale:z", 0.2, 0.1)
-	t.tween_callback(mi.queue_free)
+	if not is_instance_valid(shooter) or not is_instance_valid(victim):
+		return
+	var from: Vector3 = shooter.position + Vector3(0.0, 1.18, 0.0)
+	var to: Vector3 = victim.position + Vector3(0.0, 1.0, 0.0)
+	var d := from.distance_to(to)
+	if d < 0.3:
+		return
+	var mi := _take_tracer()
+	if mi == null:
+		return
+	var arc := minf(d * 0.10, 0.9)
+	var dur := clampf(d / 46.0, 0.06, 0.22)
+	var dir0 := to - from
+	dir0.y += arc * 4.0 * 0.06 * 0.94  # 起手就把"抛物线切向"算进去，第一帧不躺平
+	if dir0.length_squared() < 1e-6:
+		return
+	mi.visible = true
+	mi.transform = Transform3D(Basis.looking_at(dir0.normalized(), Vector3.UP), from)
+	var tw := create_tween()
+	mi.set_meta("tw", tw)
+	# 用 Callable.bind 而不是多行 lambda：把"每帧要用的额外参数"绑进去，
+	# 留在参数表里的只有 from/to/duration，读起来就是 tween 的三件套。
+	tw.tween_method(_bolt_step.bind(mi, from, to, arc), 0.0, 1.0, dur)
+	tw.tween_callback(_bolt_done.bind(mi))
+
+
+## 弹道逐帧：位置 = 直线插值 + `4h·t(1-t)` 的抛物线抬升；朝向 = 该点的**切线**（含竖直分量）。
+## 所以箭会"先抬起来、再扎下去"，任何一帧都不会平躺贴地。
+func _bolt_step(k: float, mi: MeshInstance3D, from: Vector3, to: Vector3, arc: float) -> void:
+	if not is_instance_valid(mi):
+		return
+	var p: Vector3 = from.lerp(to, k)
+	p.y += arc * 4.0 * k * (1.0 - k)
+	var kn: float = minf(k + 0.06, 1.0)
+	var pn: Vector3 = from.lerp(to, kn)
+	pn.y += arc * 4.0 * kn * (1.0 - kn)
+	var v: Vector3 = pn - p
+	if v.length_squared() > 1e-8:
+		mi.transform = Transform3D(Basis.looking_at(v.normalized(), Vector3.UP), p)
+	else:
+		mi.position = p
+
+
+## 命中即隐：归还池子（节点常驻，不 new 不 free）。
+func _bolt_done(mi: MeshInstance3D) -> void:
+	if is_instance_valid(mi):
+		mi.visible = false
+
+
+## 从池子里取一根空闲箭矢；池满且全在飞时，抢"最老"的那根（先掐掉它的 tween，
+## 否则两个 tween 会同时改同一个节点的 transform，箭会抽搐）。
+func _take_tracer() -> MeshInstance3D:
+	if _shot_mesh == null:
+		return null
+	for _i in _tracers.size():
+		_tracer_i = (_tracer_i + 1) % _tracers.size()
+		var m: MeshInstance3D = _tracers[_tracer_i]
+		if not m.visible:
+			return m
+	if _tracers.size() < TRACER_MAX:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _shot_mesh
+		mi.material_override = _shot_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visible = false
+		_fx_root.add_child(mi)
+		_tracers.append(mi)
+		_tracer_i = _tracers.size() - 1
+		return mi
+	var old: MeshInstance3D = _tracers[_tracer_i]
+	var prev: Variant = old.get_meta("tw", null)
+	if prev != null and prev is Tween and (prev as Tween).is_valid():
+		(prev as Tween).kill()
+	return old
 
 
 func _retire(sid: int, mass: bool) -> void:
@@ -694,4 +829,34 @@ func _make_ring_mesh(r_in: float, r_out: float, lift: float) -> ArrayMesh:
 				st.set_color(Color.WHITE)
 				st.set_normal(Vector3.UP)
 				st.add_vertex(v)
+	return st.commit()
+
+
+## 弹道箭矢：前后双尖 + 四个腰点的**菱形窄体**，本地 -Z 指向飞行方向。
+##
+## 为什么不用 QuadMesh / 细长 BoxMesh（旧版）：
+##   · QuadMesh 是一张平面片，`look_at` 之后平面法线跟着飞行方向转，
+##     从上方 58° 俯视时几乎只看到它的"边" —— 这就是"贴地亮条"的来源；
+##   · BoxMesh 的 `scale:z` 会被随后的 `look_at` 清掉（`Basis.looking_at` 重建了整个基），
+##     所以"拉长到目标"从来没生效过，只剩中点上一小截亮块。
+## 菱形双锥在**任意视角**都有厚度，且天然带"箭头朝前"的读感。
+func _make_bolt_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tip := Vector3(0.0, 0.0, -0.62)
+	var tail := Vector3(0.0, 0.0, 0.38)
+	var w := 0.072
+	var ring := [Vector3(w, 0.0, 0.0), Vector3(0.0, w, 0.0), Vector3(-w, 0.0, 0.0), Vector3(0.0, -w, 0.0)]
+	for i in 4:
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % 4]
+		# 前锥（尖 → 腰）
+		st.add_vertex(tip)
+		st.add_vertex(a)
+		st.add_vertex(b)
+		# 后锥（腰 → 尾尖）
+		st.add_vertex(tail)
+		st.add_vertex(b)
+		st.add_vertex(a)
+	st.generate_normals()
 	return st.commit()

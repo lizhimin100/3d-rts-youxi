@@ -141,6 +141,11 @@ var discard_count := 0
 var hand_probe := ""
 ## 3D 瞄准探针：`tile=8 state=legal ring=1`
 var aim_probe := ""
+## 远程弹道探针：`live=<在飞> min_y=<最近 2.5s 最低> peak_y=<最高>`（"贴地亮条"的运行时证据）
+var tracer_probe := ""
+## 同上，拆成数值字段：截图配方能用 `>=N` 直接断言"箭一直在空中"。
+var tracer_min_y := 999.0
+var tracer_peak_y := -999.0
 ## 三合一返牌事件序号（>0 = 本轮已经合过牌，HUD 用它触发金光飞入）
 var merge_fx_serial := 0
 var _merge_fx_tile := 0
@@ -579,6 +584,9 @@ func _refresh(force: bool) -> void:
 		aim_probe = String(_board.call("aim_report"))
 	if _squad_layer != null and is_instance_valid(_squad_layer):
 		anim_report = String(_squad_layer.call("anim_report"))
+		tracer_probe = String(_squad_layer.call("tracer_report"))
+		tracer_min_y = float(_squad_layer.call("tracer_min_y"))
+		tracer_peak_y = float(_squad_layer.call("tracer_peak_y"))
 	hand_count = int(_state.get("hand_count", 0))
 	draw_count = int(_state.get("draw_pile", 0))
 	discard_count = int(_state.get("discard_pile", 0))
@@ -1053,7 +1061,7 @@ func _tile_of(index: int) -> Dictionary:
 # 规划期 6×3 单屏全显探针（--check / 验收报告的唯一入口）
 # ===========================================================================
 ## 在**真实窗口尺寸**下量四件事（全部走真实代码，不读常量、不重推公式）：
-##   ① 18 个战术格的四角投影 100% 落在屏幕内，且落在 HUD 让出的黄金可视区（6%~94% / 14%~68%）；
+##   ① 18 个战术格的四角投影 100% 落在屏幕内，且落在 HUD 让出的黄金可视区（±0.90 / -0.40~+0.74）；
 ##   ② 与 HUD 四个贴边面板的矩形**零重叠**（拿节点的 get_global_rect 实测）；
 ##   ③ 每格中心点回打 Raycast，`aim_tile_at_screen` 必须命中同一格（换机位后瞄准仍准）；
 ##   ④ 屏幕四角射线都落在底壳地表范围内（不露虚空）。
@@ -1071,7 +1079,11 @@ func planning_framing_probe(w: int, h: int, force: Dictionary = {}) -> Dictionar
 	else:
 		# 反向验错用：强行给一个错机位（贴脸 / 瞄错点），探针必须判红。
 		_camera.call("stop_follow")
-		_camera.call("set_distance", float(force.get("dist", 30.0)))
+		if force.has("raw_dist"):
+			# 绕开"最大拉远 = 一个区"的夹取，专门验"拉太远 → 撑满断言必须判红"
+			_camera.call("set_distance_raw", float(force.get("raw_dist", 130.0)))
+		else:
+			_camera.call("set_distance", float(force.get("dist", 30.0)))
 		_camera.call("set_focus_world", float(force.get("x", -72.5)), float(force.get("z", 0.0)))
 	_camera.call("snap")
 	var report := _framing_measure()
@@ -1093,6 +1105,8 @@ func _framing_measure() -> Dictionary:
 	var zt := float(zone.get("top", 0.72))
 	var zb := float(zone.get("bottom", -0.36))
 	var hud_rects := _hud_rects()
+	var top_h := float(_camera.call("planning_top_probe_h"))
+	var roof_ndc_max := -2.0
 	var tiles := 0
 	var bad_corner := 0
 	var bad_zone := 0
@@ -1110,6 +1124,9 @@ func _framing_measure() -> Dictionary:
 		var hw := float(row.get("w", 1.0)) * 0.5
 		var hd := float(row.get("d", 1.0)) * 0.5
 		var ty := float(row.get("terrain_y", 0.0))
+		# 屋顶探针只用**格心**：塔只能建在格心附近，用角点算塔顶会平白多要 0.2 NDC
+		roof_ndc_max = maxf(roof_ndc_max,
+			1.0 - cam.unproject_position(Vector3(tx, ty + top_h, tz)).y / vp.y * 2.0)
 		for dx in [-1.0, 1.0]:
 			for dz in [-1.0, 1.0]:
 				var sp := cam.unproject_position(Vector3(tx + hw * dx, ty, tz + hd * dz))
@@ -1128,6 +1145,16 @@ func _framing_measure() -> Dictionary:
 		if int(hit.get("tile", 0)) != int(row.get("index", 0)):
 			bad_aim += 1
 	var corners_ok := _corners_on_ground(cam, vp)
+	# —— 构图量化（2026-11-27 第 4 棒新增）：三个数就是验收表的三个列 ——
+	#   ratio_w / ratio_h = 18 格在屏幕上的宽/高占比（NDC 全幅 = 2，所以差值乘 0.5）；
+	#   sym_x            = |min_x + max_x|，0 = 严格左右居中（<= 0.06 视为居中）；
+	#   fill             = 相对安全区的填充率，1.0 = 刚好贴边；max(fill_x, fill_y) 就是"先贴边轴"。
+	var ratio_w := (ndc_max.x - ndc_min.x) * 0.5
+	var ratio_h := (ndc_max.y - ndc_min.y) * 0.5
+	var sym_x := absf(ndc_min.x + ndc_max.x)
+	var safe_h := (zt - zb) * 0.5
+	var fill_x := ratio_w / maxf(zx, 1e-4)
+	var fill_y := ratio_h / maxf(safe_h, 1e-4)
 	var report := {
 		"ok": tiles == 18 and bad_corner == 0 and bad_zone == 0 and bad_overlap == 0 and bad_aim == 0 and corners_ok,
 		"vp": vp,
@@ -1138,6 +1165,14 @@ func _framing_measure() -> Dictionary:
 		"bad_aim": bad_aim,
 		"ndc_min": ndc_min,
 		"ndc_max": ndc_max,
+		"ratio_w": ratio_w,
+		"ratio_h": ratio_h,
+		"sym_x": sym_x,
+		"fill_x": fill_x,
+		"fill_y": fill_y,
+		"fill": maxf(fill_x, fill_y),
+		"lead_axis": "x" if fill_x >= fill_y else "y",
+		"roof_ndc_max": roof_ndc_max,
 		"corners_on_ground": corners_ok,
 		"framing": _camera.call("framing_report"),
 	}

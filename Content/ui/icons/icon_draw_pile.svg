@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="drawBack" x1="0.18" y1="0" x2="0.82" y2="1">
+      <stop offset="0" stop-color="#2F6C82"/>
+      <stop offset="0.5" stop-color="#1D4557"/>
+      <stop offset="1" stop-color="#0F2732"/>
+    </linearGradient>
+    <linearGradient id="drawGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8E1A4"/>
+      <stop offset="0.5" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#7A5620"/>
+    </linearGradient>
+    <radialGradient id="drawGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8FE6F6" stop-opacity="0.34"/>
+      <stop offset="0.65" stop-color="#5AB6D6" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#5AB6D6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 背后的青蓝微光：抽牌堆是"源头"，用冷光把它和弃牌堆（紫）区分开 -->
+  <ellipse cx="33" cy="33" rx="27" ry="25" fill="url(#drawGlow)"/>
+  <!-- 第三张（最底、最左、最暗）：制造"一叠"的厚度 -->
+  <g transform="translate(20.4 36.6) rotate(-19)">
+    <rect x="-10.6" y="-14.4" width="21.2" height="28.8" rx="2.6"
+          fill="#16323E" stroke="#1A1410" stroke-width="2.7"/>
+  </g>
+  <!-- 第二张（中间） -->
+  <g transform="translate(30.6 34.4) rotate(-6)">
+    <rect x="-11" y="-15" width="22" height="30" rx="2.7"
+          fill="url(#drawBack)" stroke="#1A1410" stroke-width="2.8"/>
+    <rect x="-8.4" y="-12.4" width="16.8" height="24.8" rx="1.7"
+          fill="none" stroke="url(#drawGold)" stroke-width="1.4" opacity="0.7"/>
+  </g>
+  <!-- 第一张（最上、最右、最亮）：卡背花纹完整 -->
+  <g transform="translate(41.4 27.6) rotate(9)">
+    <rect x="-11.6" y="-15.6" width="23.2" height="31.2" rx="2.9"
+          fill="url(#drawBack)" stroke="#1A1410" stroke-width="2.9"/>
+    <rect x="-9" y="-13" width="18" height="26" rx="1.9"
+          fill="none" stroke="url(#drawGold)" stroke-width="1.6"/>
+    <!-- 中心菱形徽 -->
+    <path d="M0 -8.2 L5.6 0 L0 8.2 L-5.6 0 Z" fill="url(#drawGold)" opacity="0.9"/>
+    <path d="M0 -4.8 L3 0 L0 4.8 L-3 0 Z" fill="#0F2732"/>
+    <circle cx="0" cy="0" r="1.1" fill="#8FE6F6" opacity="0.85"/>
+    <!-- 四角金点 -->
+    <circle cx="-5.8" cy="-9.6" r="1.05" fill="#EFD79A" opacity="0.85"/>
+    <circle cx="5.8" cy="-9.6" r="1.05" fill="#EFD79A" opacity="0.85"/>
+    <circle cx="-5.8" cy="9.6" r="1.05" fill="#EFD79A" opacity="0.85"/>
+    <circle cx="5.8" cy="9.6" r="1.05" fill="#EFD79A" opacity="0.85"/>
+    <!-- 左上受光：一小段 L 形亮边 -->
+    <path d="M-8.6 -9.4 L-8.6 -12.2 L-5 -12.2" fill="none"
+          stroke="#D8F8FF" stroke-width="1.5" opacity="0.55" stroke-linecap="round"/>
+  </g>
+</svg>

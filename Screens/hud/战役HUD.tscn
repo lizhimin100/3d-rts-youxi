@@ -1,13 +1,13 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/heart.svg" id="3_heart"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/coin.svg" id="4_coin"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/pop.svg" id="5_pop"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/card.svg" id="6_card"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/bones.svg" id="7_bones"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/region.svg" id="8_map"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_hp.svg" id="3_heart"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_gold.svg" id="4_coin"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_pop.svg" id="5_pop"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_draw_pile.svg" id="6_card"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_discard_pile.svg" id="7_bones"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_map.svg" id="8_map"]
 [ext_resource type="Script" path="res://Screens/hud/手牌区.gd" id="9_hand"]
 [ext_resource type="PackedScene" path="res://Screens/hud/卡牌动画层.tscn" id="10_anim"]
 [ext_resource type="PackedScene" path="res://Screens/hud/单位状态栏.tscn" id="11_status"]
@@ -24,6 +24,8 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/action_btn_pressed.tres" id="22_btn_p"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/ghost_btn_hover.tres" id="23_ghost"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_slot_narrow.tres" id="24_slot"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_scroll_slot.svg" id="25_scroll"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_cp_orb.svg" id="26_orb"]
 
 [node name="CampaignHUD" type="Control"]
 layout_mode = 3
@@ -107,7 +109,7 @@ mouse_filter = 2
 theme_override_constants/separation = 3
 
 [node name="HpIcon" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock/PlayerInfo/HpRow"]
-custom_minimum_size = Vector2(12, 12)
+custom_minimum_size = Vector2(14, 14)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -130,7 +132,7 @@ mouse_filter = 2
 theme_override_constants/separation = 3
 
 [node name="GoldIcon" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/GoldRow"]
-custom_minimum_size = Vector2(16, 16)
+custom_minimum_size = Vector2(20, 20)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -154,25 +156,49 @@ mouse_filter = 2
 theme_override_constants/separation = 3
 
 [node name="ScrollSlot1" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots"]
-custom_minimum_size = Vector2(14, 20)
+custom_minimum_size = Vector2(18, 24)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("24_slot")
+
+[node name="ScrollGlyph" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots/ScrollSlot1"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("25_scroll")
+expand_mode = 1
+stretch_mode = 0
+modulate = Color(1, 1, 1, 1)
 
 [node name="ScrollSlot2" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots"]
-custom_minimum_size = Vector2(14, 20)
+custom_minimum_size = Vector2(18, 24)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("24_slot")
 
+[node name="ScrollGlyph" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots/ScrollSlot2"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("25_scroll")
+expand_mode = 1
+stretch_mode = 0
+modulate = Color(1, 1, 1, 1)
+
 [node name="ScrollSlot3" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots"]
-custom_minimum_size = Vector2(14, 20)
+custom_minimum_size = Vector2(18, 24)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("24_slot")
+
+[node name="ScrollGlyph" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots/ScrollSlot3"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("25_scroll")
+expand_mode = 1
+stretch_mode = 0
+modulate = Color(1, 1, 1, 1)
 
 [node name="TopCenterDock" type="PanelContainer" parent="TopBar"]
 layout_mode = 1
@@ -430,7 +456,7 @@ mouse_filter = 2
 theme_override_constants/separation = 4
 
 [node name="PopIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/PopSlot/PopRow"]
-custom_minimum_size = Vector2(16, 16)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -469,7 +495,7 @@ theme_override_constants/separation = 4
 
 [node name="DrawIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/DrawSlot/DrawRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -507,6 +533,13 @@ offset_bottom = -102.0
 grow_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("18_orb")
+
+[node name="OrbGlyph" type="TextureRect" parent="CpOrb"]
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("26_orb")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="OrbCol" type="VBoxContainer" parent="CpOrb"]
 layout_mode = 2
@@ -592,7 +625,7 @@ theme_override_constants/separation = 4
 
 [node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/BRMargin/BRCol/BRRow/DiscardSlot/DiscardRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(18, 18)
+custom_minimum_size = Vector2(22, 22)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
