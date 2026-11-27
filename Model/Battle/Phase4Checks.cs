@@ -116,12 +116,12 @@ namespace WarIsland.Model
                 "被拒的那一次出牌没有副作用（CP / 手牌 / 弃牌堆 / 军队全不变）",
                 $"cp={board.Match.Cp}/{cpBefore} hand={board.Match.Hand.Count}/{handBefore}");
 
-            // ---- 5. 合法征召：只对这一格生效，产出 = 1 + 粮食 2 ----
+            // ---- 5. 合法征召：只对这一格生效，产出 = 2 + 粮食 2 ----
             int produced = 0;
             PlayResult ok = board.PlayAt(hand.Token, barracksTile);
             produced = ok.Produced;
-            report.Expect(ok.Ok && produced == 3,
-                "征召牌落到兵营格 → 产出 3 名（基础 1 + 农场夹心 2）", ok.Line());
+            report.Expect(ok.Ok && produced == 4,
+                "征召牌落到兵营格 → 产出 4 名（基础 2 + 农场夹心 2）", ok.Line());
 
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);
@@ -168,24 +168,28 @@ namespace WarIsland.Model
                 $"tile={stackAt} stack={(stacked != null ? stacked.Stack : -1)} n={buildBoard.Buildings.Count}");
 
             int next = buildBoard.NextFillTile();
-            CardInstance buildCard = string.IsNullOrEmpty(openingBuildToken)
-                ? null : buildBoard.Match.InstanceOf(openingBuildToken);
-            PlayResult placed = buildCard != null
-                ? buildBoard.PlayAt(buildCard.Token, 0)
+            // 3 CP 经济：上一步叠打已经花掉 2 CP，这一轮只剩 1 —— 自动顺位换一块新棋盘验（保持真规则，不改钱）。
+            BoardSession placeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 37, new List<string>());
+            placeBoard.BeginPlanning();
+            int placeNext = placeBoard.NextFillTile();
+            CardInstance placeCard = placeBoard.Match.InstanceOf("build_barracks");
+            PlayResult placed = placeCard != null
+                ? placeBoard.PlayAt(placeCard.Token, 0)
                 : new PlayResult { Reason = TargetReasons.NotInHand };
-            report.Expect(placed.Ok && placed.Tile == next,
+            report.Expect(placed.Ok && placed.Tile == placeNext,
                 "建造牌 none_global：不给格子也能按列顺位落子",
-                $"tile={placed.Tile} next={next}");
+                $"tile={placed.Tile} next={placeNext} cp={placeBoard.Match.Cp}");
 
             // ---- 8. 三合一免费高星牌：目标模式切到 empty_build_tile（特许落子权）----
             BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 41, new List<string>());
             freeBoard.BeginPlanning();
-            int freeBarracks = freeBoard.Arena.TileAt(0, 1);
+            // 用农场叠（1 CP/张）：3 CP 一轮正好叠满两张 → 升星；兵营要 2 CP/张，一轮只够一次。
+            int freeFarm = freeBoard.Arena.TileAt(0, 0);
             for (int i = 0; i < planning.MergeRequired - 1; i++)
             {
-                CardInstance c = freeBoard.Match.NewInstance("build_barracks", 1, false, false);
+                CardInstance c = freeBoard.Match.NewInstance("build_farm", 1, false, false);
                 freeBoard.Match.AddToHand(c);
-                if (freeBoard.PlaceBuild(c.Token, freeBarracks) <= 0) break;
+                if (freeBoard.PlaceBuild(c.Token, freeFarm) <= 0) break;
             }
             CardInstance free = FindFree(freeBoard.Match.Hand);
             report.Expect(free != null && free.FreeThisTurn, "叠打满 3 张 → 手牌里出现本轮免费高星牌");
@@ -206,7 +210,7 @@ namespace WarIsland.Model
                 report.Expect(far > 0 && farCheck.Ok,
                     "特许落子权：免费高星牌可以落到任意已解锁空格（不是顺位格也行）",
                     farCheck.Line());
-                TargetCheck occupied = freeBoard.CheckTarget(free.Token, freeBarracks);
+                TargetCheck occupied = freeBoard.CheckTarget(free.Token, freeFarm);
                 report.Expect(!occupied.Ok && occupied.Reason == TargetReasons.NotEmptyTile,
                     "反向验错：免费高星牌指向已占用的格子 → 拒绝", occupied.Line());
             }

@@ -186,23 +186,24 @@
 			"$note": "沙盘验收：低机位（24°）从战场内侧看出去 —— 近处是平整战术区，远侧是抬起来的土层斜坡与丘陵，能读出这块地是「有厚度的立体沙盘」而不是一张纸。"
 		},
 		"battle_plan": {
-			"description": "规划期开局：预设 1 基地 + 1 兵营 + 2 农场纵向夹心（兵营格「粮食充足 ×2」）",
+			"description": "规划期全景：6×3 棋盘 18 格**单屏全显**（相机自适应取景，无拖动）+ 贴边内嵌 HUD",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
-				"built_count",
-				"4"
+				[
+					"built_count",
+					"4"
+				],
+				[
+					"planning_probe",
+					"all_18=1"
+				]
 			],
-			"shot_camera": {
-				"focus_tile": 8,
-				"dist": 34.0,
-				"pitch": 52.0
-			},
 			"wait_after": 0.8,
-			"$note": "开局建筑数必须是 4（keep + barracks + farm + farm）。相机盯住 (0,1) 的兵营格。"
+			"$note": "开局建筑数 4（keep + barracks + 2 farm）；planning_probe 读的是运行时真值：18 格四角 100% 在可视区、与 HUD 零重叠、Raycast 精准、四角不露虚空。"
 		},
 		"battle_stack3": {
-			"description": "同一兵营格连打 3 张征召牌：9 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
+			"description": "同一兵营格连打 3 张征召牌：12 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -215,7 +216,7 @@
 				"pitch": 58.0
 			},
 			"wait_after": 0.9,
-			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×3 = 9 人全在同一格。",
+			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×4 = 12 人全在同一格（每张 2 基础 + 2 粮食）。",
 			"drag": [
 				{
 					"card": "TrainCard_recruit_footman",
@@ -439,7 +440,7 @@
 			]
 		},
 		"battle_train": {
-			"description": "真拖一张征召牌到兵营格：3 名新兵错峰空降，落在安全阵列区",
+			"description": "真拖一张征召牌到兵营格：4 名新兵错峰空降，落在安全阵列区",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -452,7 +453,7 @@
 				"pitch": 52.0
 			},
 			"wait_after": 0.5,
-			"$note": "基础 1 名 + 粮食 2 层 = 3 名；首轮起手固定含 2 张步兵。",
+			"$note": "基础 2 名 + 粮食 2 层 = 4 名；首轮起手固定含 2 张步兵。",
 			"drag": {
 				"card": "TrainCard_recruit_footman",
 				"to_tile": 8,
@@ -774,6 +775,66 @@
 			],
 			"wait_after": 0.0,
 			"$note": "收牌飞行（0.42s）之后才轮到洗牌残影：0.62s 处截停正好是卡背往回飞的中间帧。"
+		},
+		"battle_status": {
+			"description": "战斗中的单位状态栏：血条正下方圆形状态图标（粮食×2），详情面板复用同一数据源",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect_scene_state": [
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"status_chips",
+					">=1"
+				]
+			],
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 15.0,
+				"pitch": 36.0
+			},
+			"wait_after": 0.5,
+			"$note": "真拖 2 张征召牌 → 开战 → 真点一名我方单兵：血条下方最多 4 个圆形状态图标（超出折叠 +N），信息面板显示同一份状态数据。",
+			"drag": [
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=4"
+					],
+					"wait": 0.4
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=8"
+					],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 7.0
+				}
+			],
+			"defer_camera": true,
+			"map_click_unit": true
 		}
 	}
 }

@@ -28,7 +28,8 @@ namespace WarIsland.Model
             double playerBaseHp,
             double enemyBaseHp,
             int seed,
-            BattleTuning tuning)
+            BattleTuning tuning,
+            StatusCatalog statuses = null)
         {
             if (units == null) throw new ArgumentNullException(nameof(units));
             if (rules == null) throw new ArgumentNullException(nameof(rules));
@@ -38,7 +39,7 @@ namespace WarIsland.Model
             tuning = tuning ?? new BattleTuning();
             plan = plan ?? new ArmyPlan();
 
-            var battle = new BattleSim(units, rules, arena, planning, seed, tuning);
+            var battle = new BattleSim(units, rules, arena, planning, seed, tuning, statuses);
             battle.SetBaseHp(playerBaseHp, enemyBaseHp);
             battle.SetArmyModifiers(plan.Modifiers);
             SpawnArmy(battle, plan, level, tuning, arena);
@@ -102,7 +103,7 @@ namespace WarIsland.Model
                         tuning.FilePitch, tuning.RankPitch, tuning.LineGap);
                     Vec2 world = arena.LaneToWorld(lane.X, lane.Y);
                     int id = battle.AddUnit(0, def.Id, u.Star, world.X, world.Y,
-                        u.SourceBuilding, u.SourceTile, mods, u.RangeAdd);
+                        u.SourceBuilding, u.SourceTile, mods, u.RangeAdd, u.UnitsAdd);
                     if (id > 0) battle.OrderMarch(id, goal.X, goal.Y);
                 }
             }

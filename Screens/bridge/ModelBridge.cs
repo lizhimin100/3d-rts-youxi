@@ -144,6 +144,7 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary layoutDict,
             Godot.Collections.Dictionary encounterDict,
             Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusDict,
             int seed,
             bool instantTrain)
         {
@@ -151,6 +152,7 @@ namespace WarIsland.Bridge
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
             var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var statuses = StatusCatalog.FromDict(ToPlainDict(statusDict), notes);
             var arena = BattleArena.FromDict(
                 ToPlainDict(levelDict), ToPlainDict(shellDict), ToPlainDict(layoutDict),
                 ToPlainDict(encounterDict), units, ToPlainDict(tuningDict));
@@ -162,6 +164,7 @@ namespace WarIsland.Bridge
             errors.AddRange(planning.Validate(units));
             errors.AddRange(arena.Validate(units));
             errors.AddRange(BattleTuning.FromDict(ToPlainDict(tuningDict)).Validate(units));
+            errors.AddRange(statuses.Validate());
             if (errors.Count > 0)
             {
                 return new Godot.Collections.Dictionary
@@ -173,7 +176,7 @@ namespace WarIsland.Bridge
             }
 
             var session = new CampaignSession(units, rules, planning, arena, seed, instantTrain,
-                -1.0, -1.0, ToPlainDict(tuningDict));
+                -1.0, -1.0, ToPlainDict(tuningDict), statuses);
             int handle = _nextHandle++;
             _sessions[handle] = session;
             return new Godot.Collections.Dictionary
@@ -556,6 +559,8 @@ namespace WarIsland.Bridge
                     { "age", u.Age },
                     { "body_radius", u.BodyRadius },
                     { "attack_cooldown", u.AttackCooldown },
+                    { "statuses", StatusArray(u.Statuses) },
+                    { "status_text", u.StatusText },
                 });
             }
             return new Godot.Collections.Dictionary
@@ -574,6 +579,117 @@ namespace WarIsland.Bridge
                 { "units", units },
                 { "stats", StatsDict(view.Stats) },
             };
+        }
+
+        /// <summary>
+        /// 状态表自检（`Content/data/status_effects.json`）：字段完整性 + 非法 status_id 拦截。
+        /// `illegal_blocked = true` 表示"未注册的 id 一定被拒"这条闸真的在。
+        /// </summary>
+        public Godot.Collections.Dictionary StatusValidate(Godot.Collections.Dictionary statusDict)
+        {
+            var notes = new List<string>();
+            var cat = StatusCatalog.FromDict(ToPlainDict(statusDict), notes);
+            var errors = new List<string>(notes);
+            errors.AddRange(cat.Validate());
+            var rows = new Godot.Collections.Array();
+            foreach (StatusDef d in cat.All)
+            {
+                var costs = new Godot.Collections.Array();
+                rows.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", d.Id },
+                    { "i18n_name", d.I18nName },
+                    { "icon_path", d.IconPath },
+                    { "badge_color", d.BadgeColor },
+                    { "border_color", d.BorderColor },
+                    { "is_debuff", d.IsDebuff },
+                    { "show_stacks", d.ShowStacks },
+                    { "enabled", d.Enabled },
+                    { "trigger", d.Trigger },
+                    { "field", d.Field },
+                    { "sides", d.Sides },
+                    { "stacks", d.Stacks },
+                });
+            }
+            string first = cat.All.Count > 0 ? cat.All[0].Id : "";
+            bool knownOk = first.Length == 0 || cat.IsValidId(first);
+            bool unknownRejected = !cat.IsValidId("no_such_status__probe");
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", errors.Count == 0 && knownOk && unknownRejected },
+                { "count", cat.Count },
+                { "errors", ToGodotArray(errors) },
+                { "rows", rows },
+                { "illegal_blocked", unknownRejected && knownOk },
+            };
+        }
+
+        /// <summary>
+        /// 费用探针（3 CP 经济自检的唯一读数口）：给 planning.json（可带一份 star_cost_mult 覆盖），
+        /// 返回每张牌 1/2/3 星的真实费用 —— 计算全部走 <see cref="PlanningConfig.CostForStar"/>，桥不重算。
+        /// `starMultOverride` 传空数组 = 用表里的值；传 [1,9,9] 就是反向验错（看封顶有没有生效）。
+        /// </summary>
+        public Godot.Collections.Dictionary PlanningCostProbe(
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Array starMultOverride)
+        {
+            var notes = new List<string>();
+            var cfg = PlanningConfig.FromDict(ToPlainDict(planningDict), null, notes);
+            if (starMultOverride != null && starMultOverride.Count > 0)
+            {
+                var mult = new double[starMultOverride.Count];
+                for (int i = 0; i < starMultOverride.Count; i++)
+                    mult[i] = starMultOverride[i].AsDouble();
+                cfg.StarCostMult = mult;
+            }
+            var rows = new Godot.Collections.Array();
+            int maxRestored = 0;
+            foreach (var kv in cfg.Cards)
+            {
+                CardDef c = kv.Value;
+                var costs = new Godot.Collections.Array();
+                int maxCost = 0;
+                for (int star = 1; star <= Math.Max(cfg.MaxStar, 1); star++)
+                {
+                    int v = cfg.CostForStar(c.CostCp, star);
+                    costs.Add(v);
+                    if (v > maxCost) maxCost = v;
+                    if (c.Kind == CardKind.Build && v > maxRestored) maxRestored = v;
+                }
+                rows.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", c.Id },
+                    { "type", c.CardType },
+                    { "base_cost", c.CostCp },
+                    { "costs", costs },
+                    { "max_cost", maxCost },
+                });
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", notes.Count == 0 },
+                { "errors", ToGodotArray(notes) },
+                { "cp_start", cfg.CpStart },
+                { "cp_per_planning", cfg.CpPerPlanning },
+                { "cp_cap", cfg.CpCap },
+                { "max_restored_build_cost", maxRestored },
+                { "rows", rows },
+            };
+        }
+
+        private static Godot.Collections.Array StatusArray(List<ActiveStatus> list)
+        {
+            var arr = new Godot.Collections.Array();
+            if (list == null) return arr;
+            foreach (ActiveStatus st in list)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", st.StatusId },
+                    { "stacks", st.Stacks },
+                });
+            }
+            return arr;
         }
 
         /// <summary>手牌实例数组（token + 卡面数据）：UI 用它画卡，token 用来回调 Model。</summary>
@@ -1115,7 +1231,8 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary tuningDict,
             string levelId,
             int games,
-            int seedBase)
+            int seedBase,
+            Godot.Collections.Dictionary statusDict)
         {
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var notes = new List<string>();
@@ -1182,7 +1299,18 @@ namespace WarIsland.Bridge
                 };
             }
 
-            var sim = BattleSimulator.Run(units, rules, planning, arena, games, seedBase, ToPlainDict(tuningDict));
+            var statuses = StatusCatalog.FromDict(ToPlainDict(statusDict), notes);
+            errors.AddRange(statuses.Validate());
+            if (errors.Count > 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "errors", ToGodotArray(errors) },
+                };
+            }
+            var sim = BattleSimulator.Run(units, rules, planning, arena, games, seedBase,
+                ToPlainDict(tuningDict), statuses);
             var outDict = new Godot.Collections.Dictionary
             {
                 { "ok", sim.Ok },

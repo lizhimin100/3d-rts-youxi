@@ -72,6 +72,8 @@ namespace WarIsland.Model
         public int Units = 1;
         /// <summary>出生烙印：本格「视野提升」层数换算出的额外射程（游戏数值，非远程恒 0）。</summary>
         public double RangeAdd;
+        /// <summary>出生烙印：本格「粮食充足」层数（只用于状态栏显示 well_fed 的层数）。</summary>
+        public int UnitsAdd;
     }
 
     /// <summary>本轮生效的策略加成。</summary>

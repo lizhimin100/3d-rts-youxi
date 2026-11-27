@@ -115,7 +115,8 @@ namespace WarIsland.Model
             BattleArena arena,
             int games,
             int seedBase,
-            IDictionary<string, object> tuning = null)
+            IDictionary<string, object> tuning = null,
+            StatusCatalog statuses = null)
         {
             var summary = new SimSummary
             {
@@ -145,7 +146,7 @@ namespace WarIsland.Model
                 try
                 {
                     CampaignResult cr = CampaignRun.Run(units, combat, planning,
-                        arena.ShellDict, arena.LayoutDict, arena, arena.Level, seed, tuning);
+                        arena.ShellDict, arena.LayoutDict, arena, arena.Level, seed, tuning, statuses);
                     r = FromCampaign(cr, arena, seed);
                 }
                 catch (Exception e)

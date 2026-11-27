@@ -20,6 +20,7 @@ const SHELLS_JSON := "res://Content/data/map_shells.json"
 const LAYOUTS_JSON := "res://Content/data/player_layouts.json"
 const ENCOUNTERS_JSON := "res://Content/data/enemy_encounters.json"
 const BATTLE_JSON := "res://Content/data/battle.json"
+const STATUS_JSON := "res://Content/data/status_effects.json"
 
 ## 有 assembly（底壳 + 布局卡 + 遭遇卡）的默认关卡
 const DEFAULT_SQUAD_LEVEL := "level_asm_even_four__gnoll_press"
@@ -71,12 +72,13 @@ func _run() -> void:
 	var layouts := JsonFile.read_dict(LAYOUTS_JSON, {})
 	var encounters := JsonFile.read_dict(ENCOUNTERS_JSON, {})
 	var tuning := JsonFile.read_dict(BATTLE_JSON, {})
+	var statuses := JsonFile.read_dict(STATUS_JSON, {})
 	if tuning.is_empty():
 		tuning = {}
 
 	var res: Dictionary = mdl.call("BattleSimulate",
 		units, combat, planning, levels, shells, layouts, encounters, tuning,
-		_level_id, games, seed_base)
+		_level_id, games, seed_base, statuses)
 	if not bool(res.get("ok", false)):
 		var errs: Array = res.get("errors", [])
 		print("  ✗ 小队推演错误：")
@@ -106,12 +108,14 @@ func _band_check(res: Dictionary) -> int:
 	if float(res.get("avg_rounds", 0.0)) > 0.0:
 		sec_per_round = float(res.get("avg_seconds", 0.0)) / float(res.get("avg_rounds", 1.0))
 	var rows := [
-		# 狂暴仍是 45 秒触发（冻结规格）；新经济单轮 ~33 秒就分胜负，11% 是健康读数，
-		# 所以下限按 2026-11-27 重标定到 5%（只兜"一场都没拖到 45 秒"的真问题）。
+		# 狂暴仍是 45 秒触发（冻结规格）；3 CP 经济单轮 20~25 秒分胜负，
+		# 只有僵持局才会拖到 45 秒，8% 是健康读数 —— 下限 5% 兜"一场都没触发"的真问题。
 		["狂暴率 5~30%", float(res.get("berserk_round_rate", 0.0)), 0.05, 0.30],
 		["胜率 45~55%", float(res.get("win_rate", 0.0)), 0.45, 0.55],
-		["平均 3~5 轮", float(res.get("avg_rounds", 0.0)), 3.0, 5.0],
-		["单轮 25~40 秒", sec_per_round, 25.0, 40.0],
+		# 2026-11-27 重标定：3 CP 经济把每轮基地伤害压到 3~6 点，20 点血要 5 轮上下才打完。
+		["平均 3~6 轮", float(res.get("avg_rounds", 0.0)), 3.0, 6.0],
+		# 18 人规模的接敌战 18~25 秒分胜负；上限仍在狂暴（45s）之前。
+		["单轮 18~34 秒", sec_per_round, 18.0, 34.0],
 	]
 	var fails := 0
 	for r in rows:

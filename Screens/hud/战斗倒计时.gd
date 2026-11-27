@@ -3,7 +3,8 @@ extends Control
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
 ## 纪律：
-##   · 静态布局全在 `战斗倒计时.tscn` 里（节点名就是契约），脚本只写文本 / 播 Tween；
+##   · 静态布局全在 `战斗倒计时.tscn` 里（节点名就是契约），脚本只写数字 / 播 Tween；
+##   · **只有数字**：不显示任何副标题或说明句（2026-11-27 全局去说明文字）；
 ##   · **不自己数秒**：阶段与剩余秒数全部来自 Model 的 BattleView（phase / countdown_step）；
 ##   · 文案走 I18n（`battle.countdown.*`）；
 ##   · 倒计时期间不拦截鼠标（MOUSE_FILTER_IGNORE）—— 玩家要能点单位看信息。
@@ -20,7 +21,6 @@ var _pop: Tween
 
 @onready var _plate: PanelContainer = %Plate
 @onready var _big: Label = %BigNumber
-@onready var _caption: Label = %Caption
 
 
 func _ready() -> void:
@@ -52,7 +52,6 @@ func update_state(phase: String, step: int, _left: float) -> void:
 		if n != _last_step:
 			_last_step = n
 			_big.text = str(n)
-			_caption.text = I18n.t("battle.countdown.tip", {"n": n})
 			_punch(1.0)
 		return
 	if _mode == "count":
@@ -61,7 +60,6 @@ func update_state(phase: String, step: int, _left: float) -> void:
 		_go_left = GO_HOLD
 		visible = true
 		_big.text = I18n.t("battle.countdown.go")
-		_caption.text = I18n.t("battle.countdown.hint")
 		_punch(1.45)
 		return
 	if _mode == "hidden":

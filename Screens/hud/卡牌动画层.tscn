@@ -81,7 +81,7 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(1, 0.922, 0.749, 1)
 theme_override_font_sizes/font_size = 15
-text = "出牌判定线"
+text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
 

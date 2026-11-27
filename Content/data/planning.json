@@ -2,15 +2,15 @@
 	"version": 4.0,
 	"note": "规划阶段唯一数值源（2026-11-27 冻结版）。口径：① 短局只消耗 CP 出牌，**没有人口上限拦截**；② 棋盘严格 (col,row) 二维、每列固定 rows 格，普通建造牌按列从上到下填满才开下一列；③ 建筑效果全部走 Trigger & Effect 数据（grants / effects），代码里不许写 if(buildingId==...)；④ 卡牌由 card_type（recruit/build/strategy/general）+ lifecycle（normal/exhaust/power_persist/temp_free_this_turn）驱动；⑤ 三合一统一收口到 MergePipeline（手牌叠打 + 棋盘凑齐两条轨道），产物是本轮免费的高星建造牌，带特许落子权。单位的人口口径在 units.json 的 pop_weight（唯一字段）。 ⑥ 拖拽出牌的目标模式写在 cards[].target_mode（none_global / friendly_recruit_tile / empty_build_tile / any_building_tile）；本轮免费的高星建造牌走 target_mode_when_free 覆盖成 empty_build_tile（特许落子权）。界面不许按卡牌 id 写特判。",
 	"cp": {
-		"start": 12,
-		"per_planning": 12,
-		"cap": 30,
-		"note": "每次规划 12 CP：3 张建造（3+2+2）+ 2~3 张征召（2 CP/张）。不设人口上限，出多少兵只看 CP 与手牌。"
+		"start": 3,
+		"per_planning": 3,
+		"cap": 3,
+		"note": "【2026-11-27 StS 口径】每轮规划固定 3 CP：不跨轮结余（Cp 每次规划重置，start 必须等于 per_planning），cap 就是 3。全部卡 1 CP，只有建兵营 2 CP —— 一轮最多三张牌，逼玩家做取舍。"
 	},
 	"hand": {
 		"draw": 5,
 		"max": 10,
-		"note": "每轮开始抽 5 张；首轮用手写起手（3 张征召 + 2 张建造），保证「农场纵向夹心 → 每张征召 +2 人」在第一回合就能被看到，也让截图/自检可复现。规划结束弃光手牌（建造牌已 Exhaust，不回牌堆）。",
+		"note": "每轮开始抽 5 张；首轮用手写起手（3 张征召 + 2 张建造），保证「农场纵向夹心 → 每张征召 +2 人」在第一回合就能被看到，也让截图/自检可复现。规划结束弃光手牌（建造牌已 Exhaust，不回牌堆）。3 CP 下一轮最多打三张牌，起手故意给两种打法：「兵营(2)+征召(1)」换长期产能，或「农场(1)+两/三张征召(2~3)」换当轮战斗力。",
 		"opening": [
 			"recruit_footman",
 			"recruit_footman",
@@ -24,10 +24,11 @@
 		"max_star": 3,
 		"star_cost_mult": [
 			1.0,
-			2.0,
-			3.5
+			1.6,
+			2.4
 		],
-		"note": "同名同星 3 合 1（1→2 星、2→3 星）。产物是「本轮免费的高星建造牌」，落子无视按列填满（特许落子权）；本轮没打出就剥离免费标签，按 star_cost_mult 变成正常高费牌进弃牌堆。"
+		"cost_cap_follows_cp": true,
+		"note": "同名同星 3 合 1（1→2 星、2→3 星）。产物是「本轮免费的高星建造牌」，落子无视按列填满（特许落子权）；本轮没打出就剥离免费标签，按 star_cost_mult 变成正常高费牌进弃牌堆。**恢复后的费用一律封顶在 cp.cap（3 CP）**：1 CP 卡 2/3 星 = 2/2 CP，2 CP 兵营 2/3 星 = 3/3 CP —— 3 能量下永远打得出去，绝不产生死牌。"
 	},
 	"star": {
 		"attack_mult": [
@@ -227,9 +228,9 @@
 			"unit": "alliance_footman",
 			"target_tag": "recruit",
 			"target_mode": "friendly_recruit_tile",
-			"cost_cp": 2,
+			"cost_cp": 1,
 			"count": 5,
-			"units": 1,
+			"units": 2,
 			"units_mode": "per_cell",
 			"icon_path": "res://Content/art/图标/单位/footman.png"
 		},
@@ -241,9 +242,9 @@
 			"unit": "alliance_crossbowman",
 			"target_tag": "recruit",
 			"target_mode": "friendly_recruit_tile",
-			"cost_cp": 2,
+			"cost_cp": 1,
 			"count": 4,
-			"units": 1,
+			"units": 2,
 			"units_mode": "per_cell",
 			"icon_path": "res://Content/art/图标/单位/archer.png"
 		},
@@ -255,7 +256,7 @@
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "barracks",
-			"cost_cp": 3,
+			"cost_cp": 2,
 			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/兵营.png"
 		},
@@ -267,7 +268,7 @@
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "farm",
-			"cost_cp": 2,
+			"cost_cp": 1,
 			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/农场.png"
 		},
@@ -279,14 +280,14 @@
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "watchtower",
-			"cost_cp": 2,
+			"cost_cp": 1,
 			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/哨塔.png"
 		}
 	],
 	"deck": {
 		"size": 12,
-		"note": "初始 12 张：5 征召步兵 + 4 征召弩兵 + 3 建造（兵营/农场/哨塔）。不含策略牌；card.count 就是牌堆里的副本数。"
+		"note": "初始 12 张：5 征召步兵 + 4 征召弩兵 + 3 建造（兵营/农场/哨塔）。不含策略牌；card.count 就是牌堆里的副本数。征召牌每格产 2 名（units=2），农场夹心再 +2。"
 	},
 	"placement": {
 		"note": "战术格子上「建筑落位」的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%；anchor_u/v = 底座中心相对格中心的本地方向偏移（以格边长为单位，负 X / 负 Z = 格子左上象限）；facing_deg = 朝向增量（工程约定模型正面 -Z，玩家侧 +180 让它面向游玩镜头 +Z）。",

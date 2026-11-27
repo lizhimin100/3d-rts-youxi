@@ -637,6 +637,7 @@ namespace WarIsland.Model
                     SourceTile = cell,
                     Units = men,
                     RangeAdd = rangeAdd,
+                    UnitsAdd = buff.UnitsAdd,
                 };
                 Match.Army.Add(squad);
                 produced?.Add(squad);
@@ -671,6 +672,7 @@ namespace WarIsland.Model
                     SourceBuilding = sq.SourceBuilding,
                     SourceTile = sq.SourceTile,
                     RangeAdd = sq.RangeAdd,
+                    UnitsAdd = sq.UnitsAdd,
                 });
             }
 

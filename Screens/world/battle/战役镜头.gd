@@ -18,10 +18,16 @@ const PITCH_DEG := 58.0
 const YAW_DEG := 0.0
 const FOV := 42.0
 
-## 安全边距（NDC）：规划期底部要给手牌栏让位，顶部要给意图栏让位。
-const MARGIN_PLAN_X := 0.90
-const MARGIN_PLAN_TOP := 0.79
-const MARGIN_PLAN_BOTTOM := -0.73
+## 安全边距（NDC）：规划期让「6×3 棋盘」整块落进**黄金可视区**
+##   横向 6%~94%（±0.88）｜纵向 14%~68%（上 0.72 / 下 -0.36）
+## 这两组数就是 HUD 贴边控制台与手牌让出来的可视区；改 HUD 高度要同步改这里，
+## 自检 `planning_framing_probe` 会用真实 HUD 矩形再验一次"零遮挡"。
+const MARGIN_PLAN_X := 0.88
+const MARGIN_PLAN_TOP := 0.72
+const MARGIN_PLAN_BOTTOM := -0.36
+## 规划期注视点向 +Z（屏幕下方）偏移的迭代次数：先按高度二分距离，再解"棋盘中心该落在
+## 安全框纵向中线"，两件事互相耦合，所以定点迭代几次（6 次足够收敛到 0.4% 以内）。
+const PLAN_FOCUS_ITERS := 6
 const MARGIN_BATTLE_X := 0.94
 const MARGIN_BATTLE_Y := 0.80
 
@@ -52,6 +58,8 @@ const AUTO_FOLLOW_IDLE := 2.0
 var _manual_idle := 99.0
 var _follow_target: Vector3 = Vector3.ZERO
 var _has_follow := false
+## 规划期注视点相对棋盘中心的 +Z 偏移（米）——报告/自检读它。
+var _plan_dz := 0.0
 
 
 func _ready() -> void:
@@ -90,12 +98,11 @@ func apply_phase(phase: String, instant: bool = false) -> void:
 	match phase:
 		"planning":
 			_locked = true
-			var rect := _player_rect()
-			_want_dist = _fit_distance(rect, MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM)
-			_want_focus = Vector3(rect.position.x + rect.size.x * 0.5, 0.0,
-				rect.position.y + rect.size.y * 0.5)
+			var fit := _planning_fit(_player_rect())
+			_want_dist = float(fit.get("dist", 60.0))
+			_want_focus = fit.get("focus", Vector3.ZERO)
 			_dist_fit = _want_dist
-			_bounds = rect
+			_bounds = _player_rect()
 		"battle":
 			_locked = false
 			# 允许平移的范围 = 中立区 ∪ 敌方区（整片战场，不能移出去）
@@ -161,34 +168,84 @@ func _fit_region_distance(x0: float, x1: float, z0: float, z1: float) -> float:
 # 构图：二分距离，让地面矩形的角点全部落在安全 NDC 框里
 # ===========================================================================
 func _fit_distance(rect: Rect2, margin_x: float, margin_top: float, margin_bottom: float) -> float:
+	var center := Vector3(rect.position.x + rect.size.x * 0.5, 0.0,
+		rect.position.y + rect.size.y * 0.5)
+	return _fit_distance_around(center, rect, margin_x, margin_top, margin_bottom)
+
+
+## 同一条二分，但**注视点与矩形解耦**：规划期要把注视点往 +Z 推（让棋盘整体上移），
+## 探针仍然是矩形的真实四角 —— 否则"推注视点"会顺手把棋盘按比例缩掉。
+##
+## 两套判据（关键）：
+##   · **地面四角**必须落进黄金可视区（14%~68% / ±0.88）—— 这是"18 格全显"的硬指标；
+##   · **抬高 8m 的屋顶点**只要求别出屏幕（±0.985）—— 建筑可以压过 HUD 的透明区，
+##     但不能顶出画外。旧版把两者用同一套边距卡，结果为了几座塔把棋盘缩到屏幕 37% 宽。
+func _fit_distance_around(focus: Vector3, rect: Rect2, margin_x: float,
+		margin_top: float, margin_bottom: float) -> float:
 	var cx := rect.position.x + rect.size.x * 0.5
 	var cz := rect.position.y + rect.size.y * 0.5
-	var center := Vector3(cx, 0.0, cz)
 	var hw := rect.size.x * 0.5
 	var hd := rect.size.y * 0.5
-	# 采样点：四角 + 四边中点，各取"地面"与"抬高一截"两层（建筑不能顶出画面）
-	var probes: Array[Vector3] = []
+	var ground: Array[Vector3] = []
+	var tops: Array[Vector3] = []
 	for dx in [-1.0, 0.0, 1.0]:
 		for dz in [-1.0, 0.0, 1.0]:
 			if dx == 0.0 and dz == 0.0:
 				continue
-			var p := center + Vector3(hw * dx, 0.0, hd * dz)
-			probes.append(p)
-			probes.append(p + Vector3(0.0, 14.0, 0.0))
+			var p := Vector3(cx + hw * dx, 0.0, cz + hd * dz)
+			ground.append(p)
+			tops.append(p + Vector3(0.0, 8.0, 0.0))
 	var lo := DIST_MIN
 	var hi := DIST_MAX
 	for _i in 26:
 		var mid := (lo + hi) * 0.5
-		if _fits(center, probes, mid, margin_x, margin_top, margin_bottom):
+		if _fits(focus, ground, mid, margin_x, margin_top, margin_bottom) \
+				and _fits(focus, tops, mid, 0.985, 0.985, -0.985):
 			hi = mid
 		else:
 			lo = mid
 	return clampf(hi, DIST_MIN, DIST_MAX)
 
 
-func _fits(center: Vector3, probes: Array[Vector3], dist: float,
+## 规划期构图（唯一实现）：距离 + 注视点 +Z 偏移一起解。
+##
+## 为什么不是"把矩形居中"：屏幕上下并不对称 —— 顶部要让给三段贴边栏，底部要让给手牌。
+## 所以目标是"棋盘中心落在安全框的纵向中线"（14% 与 68% 的中点 = 41% 屏高），
+## 用一次差分量出"注视点每往 +Z 走 1 米，棋盘在屏幕上移多少 NDC"，定点迭代 6 次。
+func _planning_fit(rect: Rect2) -> Dictionary:
+	var center := Vector3(rect.position.x + rect.size.x * 0.5, 0.0,
+		rect.position.y + rect.size.y * 0.5)
+	var target_ny := (MARGIN_PLAN_TOP + MARGIN_PLAN_BOTTOM) * 0.5
+	var dz := 0.0
+	var dist := _fit_distance_around(center, rect, MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM)
+	for _i in PLAN_FOCUS_ITERS:
+		var vp := get_viewport()
+		if vp == null:
+			break
+		var vs := vp.get_visible_rect().size
+		if vs.y <= 1.0 or camera == null:
+			break
+		_place(center + Vector3(0.0, 0.0, dz), dist)
+		var ny := 1.0 - camera.unproject_position(center).y / vs.y * 2.0
+		var err := target_ny - ny
+		if absf(err) <= 0.004:
+			break
+		# 差分量灵敏度：不推投影公式，直接把注视点挪 1 米再看棋盘走多少。
+		_place(center + Vector3(0.0, 0.0, dz + 1.0), dist)
+		var ny1 := 1.0 - camera.unproject_position(center).y / vs.y * 2.0
+		var per := ny1 - ny
+		if absf(per) < 1e-5:
+			break
+		dz += clampf(err / per, -40.0, 40.0)
+		dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
+			MARGIN_PLAN_X, MARGIN_PLAN_TOP, MARGIN_PLAN_BOTTOM)
+	_plan_dz = dz
+	return {"dist": dist, "focus": center + Vector3(0.0, 0.0, dz), "dz": dz}
+
+
+func _fits(focus: Vector3, probes: Array[Vector3], dist: float,
 		margin_x: float, margin_top: float, margin_bottom: float) -> bool:
-	_place(center, dist)
+	_place(focus, dist)
 	var vp := get_viewport()
 	if vp == null:
 		return true
@@ -352,3 +409,20 @@ func playfield_rect() -> Rect2:
 
 func fit_distance() -> float:
 	return _dist_fit
+
+
+## 规划期"黄金可视区"（NDC）—— 自检/报告读它，不在检查里重写这两个数。
+func planning_safe_zone() -> Dictionary:
+	return {"x": MARGIN_PLAN_X, "top": MARGIN_PLAN_TOP, "bottom": MARGIN_PLAN_BOTTOM}
+
+
+## 规划期机位读数（`dist` / `focus` / `dz` / `pitch`）。
+func framing_report() -> Dictionary:
+	return {
+		"dist": _want_dist,
+		"focus_x": _want_focus.x,
+		"focus_z": _want_focus.z,
+		"dz": _plan_dz,
+		"pitch": _pitch_deg,
+		"fov": FOV,
+	}

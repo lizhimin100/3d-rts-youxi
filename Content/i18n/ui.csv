@@ -668,3 +668,14 @@ battle.reason.no_target,松手时没落在格子上,Dropped outside the board,�
 battle.reason.blocked,这一格不能打这张牌,Cannot play this card here,拖到非法格
 battle.play.done,打好 -> {tile} 号格,Played onto tile {tile},拖拽出牌回执
 battle.reason.need_drag,按住这张牌拖出去才能打出,Drag this card out to play it,点了一下没拖
+status.berserk.name,狂暴,Berserk,状态栏：45 秒狂暴（护甲归零 + 攻速提升）
+status.well_fed.name,饱食,Well Fed,状态栏：粮食充足（每层多产 1 人）
+status.keen_vision.name,视野提升,Keen Vision,状态栏：哨塔横向视野（远程射程 +100/层）
+battle.hud.draw_short,抽,Draw,HUD 抽牌堆极短标签（图标+数字）
+battle.hud.discard_short,弃,Disc,HUD 弃牌堆极短标签（图标+数字）
+battle.hud.round_short,R{n},R{n},顶栏回合号（极短）
+battle.hud.plan_short,规划,Plan,顶栏阶段（极短）
+battle.hud.exec_short,交战,Fight,顶栏阶段（极短）
+battle.intent.short,{name} ×{n},{name} ×{n},顶中敌方出兵条（极短标签）
+battle.intent.icons_tip,本轮来犯：{comp},Incoming: {comp},敌方出兵图标条的悬停提示
+battle.card.desc_cell,每格 {units} 名,Each cell: {units},征召牌卡面一行文案（已含粮食层数）

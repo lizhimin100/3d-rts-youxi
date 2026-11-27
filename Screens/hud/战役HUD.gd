@@ -1,27 +1,34 @@
 extends Control
-## 职责：战役 HUD —— **规划期可编辑 UI**（StS 风格）。
-##       顶部：玩家名 + 本体血量 / 金币 / 3 个卷轴槽 · 中间回合与阶段 · 右侧路线图按钮；
-##       底部左：CP 能量球（当前/上限）+ 人口 + 抽牌堆；底部右：开战/据点/倍速 + 弃牌堆；
-##       中间：**卡牌动画层**（`CardAnimationLayer`）——扇形手牌 + 抽/弃/洗牌飞行 + 双轨拖拽出牌。
+## 职责：战役 HUD —— **规划期可编辑 UI**（杀戮尖塔式 3 CP 经济）。
+##       顶部三段**贴边**栏：左（玩家名 / 红心血量 / 金币 / 卷轴暗槽）·
+##                          中（回合 R1 · 阶段 · 计时 + 极简敌方出兵图标条）·
+##                          右（地图图标键）；
+##       底部左：**贴边控制台**（CP 能量球半嵌在底座上方 + 人口 / 抽牌堆两块内嵌小板）；
+##       底部右：**贴边控制台**（结束规划暖金主按钮 + 倍速 + 弃牌堆内嵌小板）；
+##       中间：卡牌动画层（扇形手牌 + 抽/弃/洗牌飞行 + 双轨拖拽出牌）。
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
 ## 纪律：
 ##   · **静态布局一律在 `战役HUD.tscn` 里**（节点名就是契约）：本脚本只做四件事 ——
 ##     绑定引用、写文本/数值、把手牌增删交给动画层、把出牌请求交给 Model；
-##     要挪位置请在 Godot 编辑器改场景，不要在代码里 new Control 或写像素坐标；
 ##   · 位置/旋转/缩放/飞行**只由 `卡牌动画层.gd` 用 Tween 独占**（这里绝不碰卡牌的 transform）；
-##   · 文案全部走 I18n；卡名/描述来自 Content/data/*.json；
+##   · 文案全部走 I18n；**没有常驻说明文字**：只有图标 + 数字 + 极短标签，
+##     非法操作才弹 1 秒级 Toast；
 ##   · 卡牌能不能打只看 Model 给的 available / reason / target_mode，界面不自己推规则；
 ##   · 节点名是"可点击契约"（screens.json 的 click 指它），改名要同步 screens.json。
 
 const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
 const PHASE_PLANNING := "planning"
+## 结束规划按钮的悬停/按下微动效（比例与时长；想更张扬就在场景里改这两个数）
+const BTN_HOVER_SCALE := 1.035
+const BTN_PRESS_SCALE := 0.975
 
 var _root: Node = null
 
 var _hand_sig := ""
 var _toast_left := 0.0
 var _flash: Tween = null
+var _btn_tween: Tween = null
 var _was_planning := false
 var _farewell_done := false
 var _merge_serial := 0
@@ -39,10 +46,12 @@ var _last_status := ""
 @onready var _timer_label: Label = %TimerLabel
 @onready var _map_button: Button = %MapButton
 @onready var _intent_label: Label = %IntentLabel
+@onready var _intent_icons: HBoxContainer = %IntentIcons
 @onready var _cp_value: Label = %CpValue
 @onready var _cp_cap: Label = %CpCap
 @onready var _boost_badge: Label = %BoostBadge
 @onready var _pop_value: Label = %PopValue
+@onready var _pop_caption: Label = %PopCaption
 @onready var _draw_value: Label = %DrawValue
 @onready var _draw_caption: Label = %DrawCaption
 @onready var _draw_icon: TextureRect = %DrawIcon
@@ -62,6 +71,7 @@ var _last_status := ""
 @onready var _info_hp: Label = %InfoHp
 @onready var _info_stats: Label = %InfoStats
 @onready var _info_state: Label = %InfoState
+@onready var _info_status: Control = %InfoStatus
 @onready var _fx: Control = %FxLayer
 @onready var _anim: Control = %CardAnimationLayer
 
@@ -83,6 +93,7 @@ func _ready() -> void:
 	_wire_anim()
 	_result_panel.visible = false
 	_toast.visible = false
+	_info.visible = false
 
 
 ## 动画层只做表现：位置由它算，规则问 Model，格子问 3D 场景（本函数是唯一的接线处）。
@@ -130,21 +141,25 @@ func _localize_static() -> void:
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": 0, "max": 0})
 	_gold_value.text = "0"
 	_map_button.tooltip_text = I18n.t("battle.hud.map_tip")
-	_boost_badge.text = I18n.t("battle.boost.badge")
+	_boost_badge.text = ""
 	_toast_label.text = ""
 	_result_label.text = ""
 	_intent_label.text = ""
-	# 卷轴栏：3 个空槽（暂不接功能），只给提示
-	var idx := 0
-	for child in _scroll_slots.get_children():
-		idx += 1
-		if child is Control:
-			(child as Control).tooltip_text = I18n.t("battle.hud.scroll_tip")
-	_draw_caption.text = I18n.t("battle.hud.draw")
-	_discard_caption.text = I18n.t("battle.hud.discard")
+	_round_label.text = I18n.t("battle.hud.round_short", {"n": 1})
+	_phase_label.text = I18n.t("battle.hud.plan_short")
+	_pop_caption.text = I18n.t("battle.hud.pop")
+	_draw_caption.text = I18n.t("battle.hud.draw_short")
+	_discard_caption.text = I18n.t("battle.hud.discard_short")
 	_start_btn.text = I18n.t("battle.start")
 	_restart_btn.text = I18n.t("battle.restart")
 	_speed_btn.text = I18n.t("battle.speed_button", {"x": "1"})
+	# 卷轴栏：3 个空槽（暂不接功能），只给悬停提示
+	for child in _scroll_slots.get_children():
+		if child is Control:
+			(child as Control).tooltip_text = I18n.t("battle.hud.scroll_tip")
+	# 顶部敌方图标条：3 个固定槽，运行时按人数显示/隐藏
+	for c in _intent_icons.get_children():
+		(c as Control).visible = false
 
 
 func _wire_buttons() -> void:
@@ -155,6 +170,22 @@ func _wire_buttons() -> void:
 	_speed_btn.pressed.connect(_toggle_speed)
 	_restart_btn.pressed.connect(func() -> void: _call_root("restart"))
 	_map_button.pressed.connect(_on_map_pressed)
+	# 暖金主按钮的悬停/按下微动效（只动 scale，不动 position —— 布局归容器）
+	_start_btn.mouse_entered.connect(func() -> void: _btn_scale(BTN_HOVER_SCALE, 0.10))
+	_start_btn.mouse_exited.connect(func() -> void: _btn_scale(1.0, 0.12))
+	_start_btn.button_down.connect(func() -> void: _btn_scale(BTN_PRESS_SCALE, 0.06))
+	_start_btn.button_up.connect(func() -> void: _btn_scale(BTN_HOVER_SCALE, 0.10))
+
+
+func _btn_scale(target: float, dur: float) -> void:
+	if _start_btn == null:
+		return
+	if _btn_tween != null and _btn_tween.is_valid():
+		_btn_tween.kill()
+	_start_btn.pivot_offset = _start_btn.size * 0.5
+	_btn_tween = create_tween()
+	_btn_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_btn_tween.tween_property(_start_btn, "scale", Vector2.ONE * target, dur)
 
 
 func _call_root(method: String) -> void:
@@ -169,11 +200,10 @@ func _toggle_speed() -> void:
 	_root.call("set_time_scale", 2.0 if cur < 1.5 else 1.0)
 
 
-## 顶部右侧的"杀戮尖塔式路线图"按钮：本版只做外壳与点击反馈
-## （弹一下 + 提示），展开路线图等后续版本。
+## 顶部右侧的"杀戮尖塔式路线图"按钮：本版只做外壳与点击反馈。
 func _on_map_pressed() -> void:
 	_pulse(_map_button)
-	_show_toast(I18n.t("battle.hud.map_tip"), 1.6)
+	_show_toast(I18n.t("battle.hud.map_tip"), 1.2)
 
 
 func _pulse(c: Control) -> void:
@@ -212,29 +242,55 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 	var hp_max := int(round(float(view.get("player_hp_max", 0.0))))
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": hp, "max": hp_max})
 	_hp_value.add_theme_color_override("font_color",
-		Color(0.663, 0.231, 0.18) if hp_max <= 0 or hp > hp_max * 0.35 else Color(0.55, 0.28, 0.16))
+		Color(0.878, 0.404, 0.322) if hp_max <= 0 or hp > hp_max * 0.35
+		else Color(0.722, 0.322, 0.263))
 	_gold_value.text = str(int(extra.get("gold", 0)))
-	_round_label.text = I18n.t("battle.hud.round", {"n": int(state.get("planning_index", 1))})
+	_round_label.text = I18n.t("battle.hud.round_short",
+		{"n": int(state.get("planning_index", 1))})
 	match phase:
 		"battle":
-			_phase_label.text = I18n.t("battle.phase.battle",
-				{"n": int(state.get("round_index", 0)) + 1})
+			_phase_label.text = I18n.t("battle.hud.exec_short")
 			_timer_label.text = "%02d" % int(ceil(maxf(seconds, 0.0)))
 		"result":
 			_phase_label.text = I18n.t("battle.phase.result")
 			_timer_label.text = "--"
 		_:
-			_phase_label.text = I18n.t("battle.phase.planning")
+			_phase_label.text = I18n.t("battle.hud.plan_short")
 			_timer_label.text = "--"
+	_refresh_intent(extra)
+
+
+## 敌方出兵图标条：最多 3 个兵种图标 + 人数，剩余压成一句极短标签。
+func _refresh_intent(extra: Dictionary) -> void:
+	var rows: Array = extra.get("intent_icons", [])
+	var slots := _intent_icons.get_children()
+	var tip: Array[String] = []
+	for i in range(slots.size()):
+		var slot := slots[i] as Control
+		if i >= rows.size():
+			slot.visible = false
+			continue
+		var row: Dictionary = rows[i]
+		slot.visible = true
+		var tex: TextureRect = slot.get_node("Tex")
+		var cnt: Label = slot.get_node("Count")
+		var path := String(row.get("icon", ""))
+		tex.texture = load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
+		cnt.text = str(int(row.get("count", 0)))
+		tip.append("%s×%d" % [String(row.get("name", "")), int(row.get("count", 0))])
+	_intent_icons.tooltip_text = I18n.t("battle.intent.icons_tip", {"comp": " / ".join(tip)})
 	_intent_label.text = String(extra.get("intent", ""))
 
 
-## 选中信息（只读）：这是"选中己方/敌方单位"唯一会发生的事
+## 选中信息（只读）：这是"选中己方/敌方单位"唯一会发生的事。
+## 状态栏复用 `单位状态栏.tscn`（同一份数据源：UnitView.Statuses + status_effects.json）。
 func _refresh_info(extra: Dictionary) -> void:
 	var info: Dictionary = extra.get("selected_info", {})
 	var dragging := _anim != null and bool(_anim.call("is_dragging"))
 	_info.visible = not info.is_empty() and not dragging
 	if info.is_empty():
+		if _info_status != null:
+			_info_status.call("apply", [], {})
 		return
 	var side := int(info.get("side", 0))
 	var tag := I18n.t("battle.info.side.friend") if side == 0 else I18n.t("battle.info.side.enemy")
@@ -253,6 +309,8 @@ func _refresh_info(extra: Dictionary) -> void:
 		"march":
 			state_key = "battle.info.state.march"
 	_info_state.text = "%s · %s" % [tag, I18n.t(state_key)]
+	if _info_status != null:
+		_info_status.call("apply", info.get("statuses", []), extra.get("status_meta", {}))
 
 
 func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> void:
@@ -265,9 +323,9 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	var mult := float(state.get("train_count_mult", 1.0))
 	_boost_badge.visible = mult > 1.001
 	if _boost_badge.visible:
-		_boost_badge.text = I18n.t("battle.boost.badge")
-	# 兵力 = pop_weight 合计（没有上限，也就没有 "/cap"）；读数直接来自 Model。
-	_pop_value.text = I18n.t("battle.pop", {"used": int(extra.get("army_pop", 0))})
+		_boost_badge.text = "+%d%%" % int(round((mult - 1.0) * 100.0))
+	# 兵力 = pop_weight 合计（没有上限）；读数直接来自 Model。
+	_pop_value.text = str(int(extra.get("army_pop", 0)))
 	_draw_value.text = str(int(state.get("draw_pile", 0)))
 	_discard_value.text = str(int(state.get("discard_pile", 0)))
 	_draw_icon.tooltip_text = I18n.t("battle.hud.deck_tip", {"n": int(state.get("draw_pile", 0))})
@@ -287,6 +345,7 @@ func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> vo
 	_discard_icon.visible = true
 
 
+## 只有"非法操作 / 结算"这类 1 秒级提示会走 Toast；常驻说明文字一律没有。
 func _refresh_toast(extra: Dictionary) -> void:
 	var status := String(extra.get("status", ""))
 	if status.is_empty():
@@ -295,7 +354,7 @@ func _refresh_toast(extra: Dictionary) -> void:
 	if status == _last_status:
 		return
 	_last_status = status
-	_show_toast(status, 1.6)
+	_show_toast(status, 1.2)
 
 
 ## 三合一返牌：Model 一串"upgraded"事件后，新牌要从 3D 棋盘位置带金光飞进手牌。
@@ -332,7 +391,6 @@ func _show_toast(text: String, hold: float) -> void:
 	_toast.modulate.a = 0.0
 	var t := create_tween()
 	t.tween_property(_toast, "modulate:a", 1.0, 0.12)
-	# 状态文字的自动淡出靠 _process 计时（下面）
 	set_process(true)
 
 
@@ -395,8 +453,7 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 			continue
 		card.name = _card_node_name(cid)
 		# 先入树再 setup：@onready 的节点引用在 _ready 里才解析，提前 setup 全是 null。
-		# force_readable_name：同名副本（两张「征召进攻」）会叫 TrainCard_x2，
-		# 而不是 `@Control@119` —— 节点的名字是"可点击契约"，必须人能读。
+		# force_readable_name：同名副本会叫 TrainCard_x2，而不是 `@Control@119`。
 		_anim.call("attach", card, _anim.count())
 		card.set("card_id", cid)
 		_wire_card(card)
@@ -451,7 +508,7 @@ func _apply_card(card: Control, state: Dictionary, phase: String, extra: Diction
 
 
 ## 卡面数据：**唯一来源是 Model 给的 hand_cards 行**（token 可能带星级/免费后缀/目标模式）。
-## 界面不自己推"能不能打"——available / reason / target_mode 原样来自 Model。
+## 界面不自己推"能不能打"—— available / reason / target_mode 原样来自 Model。
 func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictionary) -> Dictionary:
 	var row: Dictionary = {}
 	for r in extra.get("hand_cards", []):
@@ -481,6 +538,7 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 	return {
 		"card_id": token,
 		"kind": kind,
+		"card_type": card_type,
 		"cost_cp": cost,
 		"units": units,
 		"available": available,
@@ -495,23 +553,30 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 	}
 
 
-## Model 的 card_type（recruit/build/strategy/general）→ 卡牌组件的 kind（train/build/strategy）。
+## Model 的 card_type（recruit/build/strategy/general）→ 卡牌组件的 kind。
 func _kind_of(card_type: String) -> String:
 	match card_type:
 		"build":
 			return "build"
 		"strategy":
 			return "strategy"
+		"general":
+			return "general"
 		_:
 			return "train"
 
 
+## 卡牌大类语义色（顶部色条 + 描边；卡面本体仍走浅色，保证手牌一眼可读）
 func _card_tint(kind: String) -> String:
-	if kind == "build":
-		return "#D5DCC4"
-	if kind == "strategy":
-		return "#EFDFB8"
-	return "#E9C9BA"
+	match kind:
+		"build":
+			return "#C08A4E"
+		"strategy":
+			return "#8E7BC0"
+		"general":
+			return "#E3D3A6"
+		_:
+			return "#4C8ECB"
 
 
 func _role_label(kind: String) -> String:
@@ -525,7 +590,8 @@ func _role_label(kind: String) -> String:
 func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
 		star: int = 1, free: bool = false) -> String:
 	if kind == "train":
-		var line := I18n.t("battle.card.desc_train", {"units": units, "role": _role_label(kind)})
+		# 卡面只留一行"每格 N 名"（派系条已经写了征召），116px 宽也一眼可读
+		var line := I18n.t("battle.card.desc_cell", {"units": units})
 		if star > 1:
 			line += "  ★%d" % star
 		if free:
@@ -538,8 +604,7 @@ func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
 		if free:
 			line += "  " + I18n.t("battle.hand.token_free")
 		return line
-	# 卡面写的是这张策略牌自己的倍率（不是"当前是否已生效"）——
-	# 打出去之前就要写 +50%，否则玩家读到的是 +0%，等于把牌的价值藏起来。
+	# 卡面写的是这张策略牌自己的倍率（不是"当前是否已生效"）。
 	var eff := String(d.get("effect", ""))
 	var sdef: Dictionary = (extra.get("strategies", {}) as Dictionary).get(eff, {})
 	var mult := float(sdef.get("train_count_mult", 1.5))
@@ -564,7 +629,7 @@ func _card_icon(kind: String, d: Dictionary, extra: Dictionary) -> String:
 func _on_card_pressed(card: Control) -> void:
 	if not bool(card.get("playable")):
 		card.call("shake")
-		_show_toast(I18n.t("battle.reason." + String(card.get("reason"))), 1.4)
+		_show_toast(I18n.t("battle.reason." + String(card.get("reason"))), 1.0)
 		return
 	_anim.call("press", card, get_viewport().get_mouse_position())
 
@@ -579,7 +644,7 @@ func _on_card_released(card: Control, at: Vector2, was_drag: bool) -> void:
 
 func _on_card_cancelled(card: Control) -> void:
 	_anim.call("cancel", card)
-	_show_toast(I18n.t("battle.drag.cancel"), 1.0)
+	_on_aim_changed(0, false)
 
 
 func _on_card_hovered(card: Control, on: bool) -> void:
@@ -592,11 +657,12 @@ func _on_play_requested(card: Control, tile: int) -> void:
 	if _root == null or not _root.has_method("play_card_at"):
 		return
 	var res: Dictionary = _root.call("play_card_at", token, tile)
+	_on_aim_changed(0, false)
 	var play: Dictionary = res.get("play", {})
 	if not bool(play.get("ok", false)):
 		card.call("shake")
 		var reason := String(play.get("reason", "blocked"))
-		_show_toast(I18n.t("battle.reason." + reason), 1.5)
+		_show_toast(I18n.t("battle.reason." + reason), 1.0)
 		_anim.call("return_card", card)
 		return
 	# 手牌同步可能已经把这张牌送去弃牌堆了（Model 状态先变），别重复飞第二遍
@@ -609,13 +675,12 @@ func _on_play_requested(card: Control, tile: int) -> void:
 
 
 func _on_play_rejected(_card: Control, reason: String) -> void:
-	_show_toast(I18n.t("battle.reason." + reason), 1.5)
+	_show_toast(I18n.t("battle.reason." + reason), 1.0)
 
 
-func _on_drag_changed(dragging: bool, mode: String) -> void:
-	if dragging:
-		var tip := "battle.drag.global" if mode == "none_global" else "battle.drag.target"
-		_show_toast(I18n.t(tip), 1.2)
+## 拖动开始**不再弹操作说明**（说明文字已经全局清零）；只在"非法"时由 Model 的 reason 弹提示。
+func _on_drag_changed(_dragging: bool, _mode: String) -> void:
+	pass
 
 
 # ===========================================================================
@@ -624,11 +689,12 @@ func _on_drag_changed(dragging: bool, mode: String) -> void:
 func probe_text() -> String:
 	var drag := "1" if (_anim != null and bool(_anim.call("is_dragging"))) else "0"
 	var p := String(_anim.call("probe")) if _anim != null else ""
-	return "cards=%d drag=%s line=%.0f hw=%.0f k=%.2f aim=%s" % [
+	var status := String(_info_status.call("probe_text")) if _info_status != null and _info_status.has_method("probe_text") else "0"
+	return "cards=%d drag=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s" % [
 		int(_anim.call("count")) if _anim != null else 0, drag,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
-		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p]
+		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status]
 
 
 ## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。count>0 = 只补最后几张。
@@ -638,7 +704,6 @@ func preview_draw_flight(count: int = 0) -> void:
 
 
 ## 截图用：重播一次"三合一返牌金光"（从 3D 棋盘投影点飞进手牌槽）。
-## 起点由 战役战场 按格子算好传进来；这里只做表现，不碰 Model。
 func preview_merge_grant(screen_from: Vector2) -> void:
 	if _anim == null:
 		return

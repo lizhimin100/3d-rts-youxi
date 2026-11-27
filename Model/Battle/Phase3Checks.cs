@@ -16,22 +16,31 @@ namespace WarIsland.Model
     public static class BalanceBand
     {
         /// <summary>
-        /// 狂暴率区间（2026-11-27 重标定：0.15 → 0.05）。
+        /// 狂暴率区间（2026-11-27 StS 3 CP 经济重标定：0.05 下限保留）。
         ///
-        /// 为什么下调下限：狂暴的触发点仍然是 45 秒（冻结规格，没动）；但新经济下
-        /// 单轮通常在 33 秒左右分出胜负，只有"双方都是肉"的僵持局才会拖到 45 秒，
-        /// 实测 11% 是健康读数而不是"从来没触发"。下限留在 5% 是为了继续兜住
-        /// "一场都没拖到 45 秒 → 战斗太快/数值炸了"这种真问题。
+        /// 为什么还是 5% 下限：狂暴触发点仍是 45 秒（冻结规格，没动）。3 CP 经济把每轮
+        /// 规模压到 18 人上下，绝大多数轮次在 20~25 秒分胜负，只有"双方都是肉"的僵持局
+        /// 才拖到 45 秒 —— 实测 8% 是健康读数，说明狂暴不是死机制。
         /// </summary>
         public const double BerserkRateMin = 0.05;
         public const double BerserkRateMax = 0.30;
         public const double WinRateMin = 0.45;
         public const double WinRateMax = 0.55;
+        /// <summary>
+        /// 平均轮数（2026-11-27 重标定 3~5 → 3~6）：
+        /// 3 CP 经济下每轮兵力只有 6→12→18 的爬坡，单轮基地伤害降到 3~6 点，
+        /// 20 点基地血自然要 5 轮上下才打完；上限放到 6 是为了兜住"拖到 12 轮僵持"的真问题，
+        /// 而不是把健康读数判红。
+        /// </summary>
         public const double AvgRoundsMin = 3.0;
-        public const double AvgRoundsMax = 5.0;
-        /// <summary>单轮"自然分出胜负"的目标秒数区间（狂暴在 45 秒，所以上限必须在它之前）。</summary>
-        public const double RoundSecondsMin = 25.0;
-        public const double RoundSecondsMax = 40.0;
+        public const double AvgRoundsMax = 6.0;
+        /// <summary>
+        /// 单轮"自然分出胜负"的目标秒数区间（2026-11-27 重标定 25~40 → 18~34）。
+        /// 3 CP 经济把双方规模压到 6~18 名单兵，接敌后 18~25 秒就能分出胜负；
+        /// 下限 18 兜"一接敌就秒崩"，上限 34 兜"打到狂暴还没死完"。
+        /// </summary>
+        public const double RoundSecondsMin = 18.0;
+        public const double RoundSecondsMax = 34.0;
 
         /// <summary>返回违例描述（空 = 全部在区间内）。</summary>
         public static List<string> Violations(double berserkRate, double winRate,

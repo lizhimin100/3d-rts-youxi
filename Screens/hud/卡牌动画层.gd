@@ -553,8 +553,8 @@ func _set_band(hot: bool, show: bool = false) -> void:
 	_band_fill.color = Color(_band_fill.color.r, _band_fill.color.g, _band_fill.color.b, a)
 	_band_edge.color = Color(_band_edge.color.r, _band_edge.color.g, _band_edge.color.b,
 		0.9 if hot else 0.22)
-	_band_label.text = I18n.t("battle.play_zone_release") if hot else I18n.t("battle.release_line")
-	_band_label.modulate.a = 1.0 if hot else 0.5
+	# 判定线只留"线"，不挂操作说明（2026-11-27 全局去说明文字）；label 节点保留给场景契约。
+	_band_label.text = ""
 
 
 # ===========================================================================

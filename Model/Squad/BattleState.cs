@@ -132,6 +132,13 @@ namespace WarIsland.Model
         public double BodyRadius = 0.45;
         /// <summary>攻击间隔（秒）—— 表现层按这个节拍重播攻击动作/弹道。</summary>
         public double AttackCooldown = 1.0;
+        /// <summary>
+        /// 当前激活状态（只读）—— 数据驱动（status_effects.json）+ 外部挂载的合并结果。
+        /// 表现层只按 `StatusId` 查展示元数据，**不许在这里判断规则**。
+        /// </summary>
+        public List<ActiveStatus> Statuses = new List<ActiveStatus>();
+        /// <summary>调试用：`id×n,id×n`（空 = "-"）。</summary>
+        public string StatusText = "-";
     }
 
     /// <summary>单个兵种在本次战斗里的统计（一名单兵 = 一个实体，不再有 Models/Squads 两级）。</summary>

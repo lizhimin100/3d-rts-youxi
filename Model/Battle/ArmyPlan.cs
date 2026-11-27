@@ -18,6 +18,8 @@ namespace WarIsland.Model
         /// 只对远程单位非 0；战斗里直接加到 MaxRange 上，**不再回头算建筑距离**。
         /// </summary>
         public double RangeAdd;
+        /// <summary>出生烙印：粮食层数（状态栏 well_fed 的层数来源，不影响伤害）。</summary>
+        public int UnitsAdd;
 
         public ArmyUnit Clone()
         {
@@ -29,6 +31,7 @@ namespace WarIsland.Model
                 SourceBuilding = SourceBuilding,
                 SourceTile = SourceTile,
                 RangeAdd = RangeAdd,
+                UnitsAdd = UnitsAdd,
             };
         }
     }

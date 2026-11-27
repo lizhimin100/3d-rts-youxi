@@ -12,9 +12,9 @@ extends Control
 ## 节点契约：本脚本只依赖自己的 rect（锚点由 战役HUD.tscn 定义）。
 
 ## 一张牌的设计宽度（与 卡牌.tscn 的 custom_minimum_size 对齐）
-@export var card_width: float = 112.0
+@export var card_width: float = 116.0
 ## 一张牌的设计高度（与 卡牌.tscn 对齐）
-@export var card_height: float = 164.0
+@export var card_height: float = 176.0
 ## 相邻牌的水平间隙
 @export var card_gap: float = 10.0
 ## 中间那张比两边抬高多少像素（扇形弧高）

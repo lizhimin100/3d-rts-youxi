@@ -1,20 +1,24 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/卡牌.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://Content/art/图标/单位/footman.png" id="3_art"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_recruit.tres" id="4_band"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_build.tres" id="5_band"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_strategy.tres" id="6_band"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_general.tres" id="7_band"]
 
 [sub_resource type="StyleBoxFlat" id="SB_card_body"]
-content_margin_left = 7.0
-content_margin_top = 6.0
-content_margin_right = 7.0
-content_margin_bottom = 6.0
+content_margin_left = 8.0
+content_margin_top = 10.0
+content_margin_right = 8.0
+content_margin_bottom = 7.0
 bg_color = Color(0.953, 0.925, 0.867, 0.97)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.42, 0.306, 0.188, 0.75)
+border_color = Color(0.298, 0.557, 0.796, 0.85)
 corner_radius_top_left = 9
 corner_radius_top_right = 9
 corner_radius_bottom_right = 9
@@ -28,12 +32,12 @@ content_margin_left = 2.0
 content_margin_top = 2.0
 content_margin_right = 2.0
 content_margin_bottom = 2.0
-bg_color = Color(0.66, 0.2, 0.16, 0.98)
+bg_color = Color(0.886, 0.698, 0.298, 0.98)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
-border_color = Color(0.953, 0.925, 0.867, 0.95)
+border_color = Color(0.541, 0.373, 0.086, 1)
 corner_radius_top_left = 20
 corner_radius_top_right = 20
 corner_radius_bottom_right = 20
@@ -52,7 +56,7 @@ border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.42, 0.306, 0.188, 0.35)
+border_color = Color(0.28, 0.251, 0.208, 0.35)
 corner_radius_top_left = 5
 corner_radius_top_right = 5
 corner_radius_bottom_right = 5
@@ -101,11 +105,11 @@ shadow_color = Color(0.86, 0.28, 0.24, 0.35)
 shadow_size = 10
 
 [node name="CardRoot" type="Control"]
-custom_minimum_size = Vector2(112, 164)
+custom_minimum_size = Vector2(116, 176)
 layout_mode = 3
 anchors_preset = 0
-offset_right = 112.0
-offset_bottom = 164.0
+offset_right = 116.0
+offset_bottom = 176.0
 theme = ExtResource("2_theme")
 script = ExtResource("1_card")
 
@@ -120,24 +124,42 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_card_body")
 
+[node name="TypeBand" type="Panel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 1.0
+offset_top = 1.0
+offset_right = -1.0
+offset_bottom = 7.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("4_band")
+
 [node name="Body" type="VBoxContainer" parent="Visual"]
 mouse_filter = 2
 layout_mode = 2
 theme_override_constants/separation = 3
 
-[node name="Title" type="Label" parent="Visual/Body"]
+[node name="TitlePad" type="MarginContainer" parent="Visual/Body"]
+mouse_filter = 2
+layout_mode = 2
+theme_override_constants/margin_left = 24
+
+[node name="Title" type="Label" parent="Visual/Body/TitlePad"]
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 14
-text = "征召进攻"
-horizontal_alignment = 1
+theme_override_font_sizes/font_size = 15
+text = "征召步兵"
+horizontal_alignment = 0
 
 [node name="ArtFrame" type="PanelContainer" parent="Visual/Body"]
 mouse_filter = 2
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_override_styles/panel = SubResource("SB_art")
 
@@ -156,8 +178,11 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
 theme_override_font_sizes/font_size = 11
-text = "在兵营格中心空降 6 名进攻单位"
+text = "每格 4 名"
+horizontal_alignment = 1
+vertical_alignment = 1
 autowrap_mode = 3
+max_lines_visible = 2
 
 [node name="Foot" type="HBoxContainer" parent="Visual/Body"]
 mouse_filter = 2
@@ -171,7 +196,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.663, 0.231, 0.18, 1)
 theme_override_font_sizes/font_size = 11
-text = "进攻"
+text = "征召"
 
 [node name="Units" type="Label" parent="Visual/Body/Foot"]
 mouse_filter = 2
@@ -179,17 +204,17 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
 theme_override_font_sizes/font_size = 11
-text = "6 名"
+text = "4 名"
 horizontal_alignment = 2
 
 [node name="CostOrb" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 0
-offset_left = -7.0
-offset_top = -7.0
-offset_right = 29.0
-offset_bottom = 29.0
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 30.0
+offset_bottom = 30.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_orb")
 
@@ -197,9 +222,9 @@ theme_override_styles/panel = SubResource("SB_orb")
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.965, 0.91, 1)
-theme_override_font_sizes/font_size = 18
-text = "2"
+theme_override_colors/font_color = Color(0.129, 0.094, 0.024, 1)
+theme_override_font_sizes/font_size = 19
+text = "1"
 horizontal_alignment = 1
 vertical_alignment = 1
 

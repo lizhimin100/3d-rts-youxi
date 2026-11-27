@@ -1,0 +1,59 @@
+{
+	"version": 1.0,
+	"note": "单位状态注册表（2026-11-27 新增，唯一的 Buff/Debuff 数据源）。口径：① 表现层不许硬编码任何状态逻辑 —— 圆标的底色/描边/图标/是否显示层数/是否负面全部读这张表；② 状态何时生效也走数据：apply.trigger 只支持 berserk（狂暴段）/ battle_time（计时）/ spawn_stat（出生烙印）/ always（常驻），求值实现只有 Model/Combat/StatusEffects.cs 一份；③ 非法 status_id 会在 StatusCatalog.Get/IsValidId 与 BattleSim.ApplyStatus 被拦截（自检有反向用例）；④ 加一个 Buff = 加一行，删一个 = 删一行，不需要改代码。i18n_name 是 ui.csv 的 key（文案零写死）。",
+	"statuses": [
+		{
+			"id": "berserk",
+			"i18n_name": "status.berserk.name",
+			"icon_path": "",
+			"badge_color": "#B23A2A",
+			"border_color": "#F0C86A",
+			"is_debuff": false,
+			"show_stacks": false,
+			"enabled": true,
+			"apply": {
+				"trigger": "berserk",
+				"sides": "both",
+				"stacks": 1
+			},
+			"note": "45 秒狂暴（真值在 battle.json 的 tuning：护甲归零 + 攻速提升）。整场只亮一次，不显示层数。"
+		},
+		{
+			"id": "well_fed",
+			"i18n_name": "status.well_fed.name",
+			"icon_path": "",
+			"badge_color": "#4C7A34",
+			"border_color": "#CBE08A",
+			"is_debuff": false,
+			"show_stacks": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "spawn_stat",
+				"field": "units_add",
+				"sides": "player",
+				"min": 1.0,
+				"stacks": "field"
+			},
+			"note": "出生烙印：这一格被农场纵向夹心（粮食层数 ≥1）→ 征召时多产人。层数 = 粮食层数，所以显示 2 就是「粮食充足 ×2」。"
+		},
+		{
+			"id": "keen_vision",
+			"i18n_name": "status.keen_vision.name",
+			"icon_path": "",
+			"badge_color": "#2E6E86",
+			"border_color": "#A8DCEA",
+			"is_debuff": false,
+			"show_stacks": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "spawn_stat",
+				"field": "range_add",
+				"sides": "player",
+				"min": 1.0,
+				"stacks": "field_div",
+				"divisor": 100.0
+			},
+			"note": "出生烙印：哨塔横向相邻（视野层数 ≥1）→ 远程单位射程 +100/层。层数 = 射程加成 / 100。"
+		}
+	]
+}

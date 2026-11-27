@@ -89,6 +89,8 @@ namespace WarIsland.Model
         public BattleSim Battle { get; private set; }
         public readonly bool InstantTrain;
         public readonly BattleTuning Tuning;
+        /// <summary>状态注册表（status_effects.json）：战斗内核每条快照都用它求值。</summary>
+        public readonly StatusCatalog Statuses;
 
         private readonly UnitCatalog _units;
         private readonly CombatRules _rules;
@@ -118,11 +120,13 @@ namespace WarIsland.Model
             bool instantTrain,
             double playerBaseHp = -1.0,
             double enemyBaseHp = -1.0,
-            IDictionary<string, object> tuning = null)
+            IDictionary<string, object> tuning = null,
+            StatusCatalog statuses = null)
         {
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             InstantTrain = instantTrain;
             Tuning = BattleTuning.FromDict(tuning);
+            Statuses = statuses ?? StatusCatalog.Empty;
 
             var notes = new List<string>();
             Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes);
@@ -156,7 +160,7 @@ namespace WarIsland.Model
         /// </summary>
         private BattleSim NewPlanningBattle()
         {
-            var battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ 0x5F3759DF, Tuning);
+            var battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ 0x5F3759DF, Tuning, Statuses);
             battle.PlanningMode = true;
             battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
             return battle;
@@ -196,7 +200,7 @@ namespace WarIsland.Model
                     int cell = sq.SourceTile;
                     if (cell <= 0) continue;
                     Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, cell, sq.SourceBuilding,
-                        Math.Max(sq.Units, 1), sq.RangeAdd);
+                        Math.Max(sq.Units, 1), sq.RangeAdd, sq.UnitsAdd);
                 }
             }
             _log.Add($"train:{token}->{n}");
@@ -226,7 +230,7 @@ namespace WarIsland.Model
                     PlannedSquad sq = Match.Army[i];
                     if (sq.SourceTile <= 0) continue;
                     Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, sq.SourceTile, sq.SourceBuilding,
-                        Math.Max(sq.Units, 1), sq.RangeAdd);
+                        Math.Max(sq.Units, 1), sq.RangeAdd, sq.UnitsAdd);
                 }
             }
             SyncArenaBuildings();
@@ -307,7 +311,7 @@ namespace WarIsland.Model
 
             // 每轮开场：新建一份战斗内核（不继承上一场的 finished/time/stats），
             // 棋盘建筑与基地血保留；部队由 ArmyPlan 重新落地。
-            Battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ (0x5F3759DF + index * 7919), Tuning);
+            Battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ (0x5F3759DF + index * 7919), Tuning, Statuses);
             Battle.PlanningMode = false;
             _plan = Board.BuildArmyPlan();
             Battle.SetModifiers(Match.Mods, null);

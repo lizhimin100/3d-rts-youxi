@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -10,32 +10,20 @@
 [ext_resource type="Texture2D" path="res://Content/art/图标/region.svg" id="8_map"]
 [ext_resource type="Script" path="res://Screens/hud/手牌区.gd" id="9_hand"]
 [ext_resource type="PackedScene" path="res://Screens/hud/卡牌动画层.tscn" id="10_anim"]
-
-[sub_resource type="StyleBoxFlat" id="SB_orb_big"]
-bg_color = Color(0.128, 0.098, 0.078, 0.96)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.749, 0.588, 0.271, 0.95)
-corner_radius_top_left = 48
-corner_radius_top_right = 48
-corner_radius_bottom_right = 48
-corner_radius_bottom_left = 48
-shadow_color = Color(0.09, 0.06, 0.04, 0.45)
-shadow_size = 12
-
-[sub_resource type="StyleBoxFlat" id="SB_slot"]
-bg_color = Color(0.298, 0.239, 0.184, 0.25)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.42, 0.306, 0.188, 0.6)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
+[ext_resource type="PackedScene" path="res://Screens/hud/单位状态栏.tscn" id="11_status"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_dock_top_left.tres" id="12_dock_tl"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_dock_top_center.tres" id="13_dock_tc"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_dock_top_right.tres" id="14_dock_tr"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_dock_left.tres" id="15_dock_bl"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_dock_right.tres" id="16_dock_br"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_inset.tres" id="17_inset"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/cp_orb.tres" id="18_orb"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plate.tres" id="19_plate"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/action_btn_normal.tres" id="20_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/action_btn_hover.tres" id="21_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/action_btn_pressed.tres" id="22_btn_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/ghost_btn_hover.tres" id="23_ghost"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_slot_narrow.tres" id="24_slot"]
 
 [node name="CampaignHUD" type="Control"]
 layout_mode = 3
@@ -48,19 +36,23 @@ mouse_filter = 2
 theme = ExtResource("2_theme")
 script = ExtResource("1_hud")
 
-[node name="TopBar" type="PanelContainer" parent="."]
+[node name="TopBar" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_left = 16.0
-offset_top = 10.0
-offset_right = -16.0
-offset_bottom = 78.0
+offset_bottom = 76.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_type_variation = &"HudPanel"
 
-[node name="TopMargin" type="MarginContainer" parent="TopBar"]
+[node name="TopLeftDock" type="PanelContainer" parent="TopBar"]
+layout_mode = 1
+anchors_preset = 0
+offset_right = 344.0
+offset_bottom = 66.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("12_dock_tl")
+
+[node name="TopLeftMargin" type="MarginContainer" parent="TopBar/TopLeftDock"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 14
@@ -68,58 +60,54 @@ theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 14
 theme_override_constants/margin_bottom = 6
 
-[node name="TopRow" type="HBoxContainer" parent="TopBar/TopMargin"]
+[node name="TopLeftRow" type="HBoxContainer" parent="TopBar/TopLeftDock/TopLeftMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 0
+theme_override_constants/separation = 10
 
-[node name="LeftCell" type="HBoxContainer" parent="TopBar/TopMargin/TopRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="PlayerBlock" type="HBoxContainer" parent="TopBar/TopMargin/TopRow/LeftCell"]
+[node name="PlayerBlock" type="HBoxContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="Avatar" type="PanelContainer" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock"]
-custom_minimum_size = Vector2(44, 44)
+[node name="Avatar" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock"]
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("17_inset")
+
+[node name="AvatarGlyph" type="Label" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock/Avatar"]
 layout_mode = 2
 mouse_filter = 2
-theme_type_variation = &"InsetPanel"
-
-[node name="AvatarGlyph" type="Label" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock/Avatar"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.749, 0.588, 0.271, 1)
-theme_override_font_sizes/font_size = 20
+theme_type_variation = &"BattleTitle"
+theme_override_font_sizes/font_size = 18
 text = "誓"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="PlayerInfo" type="VBoxContainer" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock"]
+[node name="PlayerInfo" type="VBoxContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="PlayerName" type="Label" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock/PlayerInfo"]
+[node name="PlayerName" type="Label" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock/PlayerInfo"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 16
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_font_sizes/font_size = 15
 text = "铁誓指挥官"
 
-[node name="HpRow" type="HBoxContainer" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock/PlayerInfo"]
+[node name="HpRow" type="HBoxContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock/PlayerInfo"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
-[node name="HpIcon" type="TextureRect" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock/PlayerInfo/HpRow"]
-custom_minimum_size = Vector2(16, 16)
+[node name="HpIcon" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock/PlayerInfo/HpRow"]
+custom_minimum_size = Vector2(12, 12)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -127,21 +115,22 @@ texture = ExtResource("3_heart")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="HpValue" type="Label" parent="TopBar/TopMargin/TopRow/LeftCell/PlayerBlock/PlayerInfo/HpRow"]
+[node name="HpValue" type="Label" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/PlayerBlock/PlayerInfo/HpRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.663, 0.231, 0.18, 1)
-theme_override_font_sizes/font_size = 14
-text = "72 / 72"
+mouse_filter = 2
+theme_type_variation = &"BattleHp"
+theme_override_font_sizes/font_size = 13
+text = "0 / 0"
 
-[node name="GoldRow" type="HBoxContainer" parent="TopBar/TopMargin/TopRow/LeftCell"]
+[node name="GoldRow" type="HBoxContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow"]
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
-[node name="GoldIcon" type="TextureRect" parent="TopBar/TopMargin/TopRow/LeftCell/GoldRow"]
-custom_minimum_size = Vector2(18, 18)
+[node name="GoldIcon" type="TextureRect" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/GoldRow"]
+custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -149,151 +138,240 @@ texture = ExtResource("4_coin")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="GoldValue" type="Label" parent="TopBar/TopMargin/TopRow/LeftCell/GoldRow"]
+[node name="GoldValue" type="Label" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/GoldRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.486, 0.329, 0.067, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleGold"
 theme_override_font_sizes/font_size = 15
 text = "0"
 
-[node name="ScrollSlots" type="HBoxContainer" parent="TopBar/TopMargin/TopRow/LeftCell"]
+[node name="ScrollSlots" type="HBoxContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
-[node name="ScrollSlot1" type="PanelContainer" parent="TopBar/TopMargin/TopRow/LeftCell/ScrollSlots"]
-custom_minimum_size = Vector2(18, 26)
+[node name="ScrollSlot1" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots"]
+custom_minimum_size = Vector2(14, 20)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_slot")
+theme_override_styles/panel = ExtResource("24_slot")
 
-[node name="ScrollSlot2" type="PanelContainer" parent="TopBar/TopMargin/TopRow/LeftCell/ScrollSlots"]
-custom_minimum_size = Vector2(18, 26)
+[node name="ScrollSlot2" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots"]
+custom_minimum_size = Vector2(14, 20)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_slot")
+theme_override_styles/panel = ExtResource("24_slot")
 
-[node name="ScrollSlot3" type="PanelContainer" parent="TopBar/TopMargin/TopRow/LeftCell/ScrollSlots"]
-custom_minimum_size = Vector2(18, 26)
+[node name="ScrollSlot3" type="PanelContainer" parent="TopBar/TopLeftDock/TopLeftMargin/TopLeftRow/ScrollSlots"]
+custom_minimum_size = Vector2(14, 20)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_slot")
+theme_override_styles/panel = ExtResource("24_slot")
 
-[node name="CenterCell" type="VBoxContainer" parent="TopBar/TopMargin/TopRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
+[node name="TopCenterDock" type="PanelContainer" parent="TopBar"]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -180.0
+offset_right = 180.0
+offset_bottom = 66.0
+grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/separation = 0
+theme_override_styles/panel = ExtResource("13_dock_tc")
 
-[node name="RoundLabel" type="Label" parent="TopBar/TopMargin/TopRow/CenterCell"]
-unique_name_in_owner = true
+[node name="CenterMargin" type="MarginContainer" parent="TopBar/TopCenterDock"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 17
-text = "回合 1"
-horizontal_alignment = 1
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 5
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 7
 
-[node name="PhaseRow" type="HBoxContainer" parent="TopBar/TopMargin/TopRow/CenterCell"]
+[node name="CenterCol" type="VBoxContainer" parent="TopBar/TopCenterDock/CenterMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="PhaseRow" type="HBoxContainer" parent="TopBar/TopCenterDock/CenterMargin/CenterCol"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 alignment = 1
 
-[node name="PhaseLabel" type="Label" parent="TopBar/TopMargin/TopRow/CenterCell/PhaseRow"]
+[node name="RoundLabel" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/PhaseRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.486, 0.329, 0.067, 1)
-theme_override_font_sizes/font_size = 13
-text = "规划阶段"
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_font_sizes/font_size = 15
+text = "R1"
 
-[node name="PhaseSep" type="Label" parent="TopBar/TopMargin/TopRow/CenterCell/PhaseRow"]
+[node name="PhaseSep" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/PhaseRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
-theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 12
 text = "·"
 
-[node name="TimerLabel" type="Label" parent="TopBar/TopMargin/TopRow/CenterCell/PhaseRow"]
+[node name="PhaseLabel" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/PhaseRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
+theme_override_font_sizes/font_size = 12
+text = "规划"
+
+[node name="PhaseSep2" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/PhaseRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 12
+text = "·"
+
+[node name="TimerLabel" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/PhaseRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
+theme_override_font_sizes/font_size = 12
 text = "--"
 
-[node name="RightCell" type="HBoxContainer" parent="TopBar/TopMargin/TopRow"]
+[node name="IntentPanel" type="HBoxContainer" parent="TopBar/TopCenterDock/CenterMargin/CenterCol"]
+unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="IntentIcons" type="HBoxContainer" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon1" type="HBoxContainer" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Tex" type="TextureRect" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons/Icon1"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 6
-alignment = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="MapButton" type="Button" parent="TopBar/TopMargin/TopRow/RightCell"]
+[node name="Count" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons/Icon1"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(52, 44)
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 12
+text = "0"
+
+[node name="Icon2" type="HBoxContainer" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Tex" type="TextureRect" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons/Icon2"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
-tooltip_text = "路线图（下一版展开）"
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons/Icon2"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 12
+text = "0"
+
+[node name="Icon3" type="HBoxContainer" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Tex" type="TextureRect" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons/Icon3"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Count" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel/IntentIcons/Icon3"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 12
+text = "0"
+
+[node name="IntentLabel" type="Label" parent="TopBar/TopCenterDock/CenterMargin/CenterCol/IntentPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
+theme_override_font_sizes/font_size = 12
+text = ""
+
+[node name="TopRightDock" type="PanelContainer" parent="TopBar"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -96.0
+offset_bottom = 66.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("14_dock_tr")
+
+[node name="MapButton" type="Button" parent="TopBar/TopRightDock"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 4
+tooltip_text = ""
 theme_type_variation = &"GhostButton"
+theme_override_styles/hover = ExtResource("23_ghost")
 icon = ExtResource("8_map")
 icon_alignment = 1
 expand_icon = true
-
-[node name="IntentPanel" type="PanelContainer" parent="."]
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -280.0
-offset_top = 84.0
-offset_right = 280.0
-offset_bottom = 112.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_type_variation = &"HudPanel"
-
-[node name="IntentMargin" type="MarginContainer" parent="IntentPanel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 2
-theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 2
-
-[node name="IntentLabel" type="Label" parent="IntentPanel/IntentMargin"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
-theme_override_font_sizes/font_size = 12
-text = "本轮敌情"
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="BottomLeftPanel" type="PanelContainer" parent="."]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -190.0
-offset_right = 312.0
-offset_bottom = -16.0
+offset_right = 352.0
+offset_top = -132.0
 grow_vertical = 0
 mouse_filter = 2
-theme_type_variation = &"HudPanel"
+theme_override_styles/panel = ExtResource("15_dock_bl")
 
 [node name="BLMargin" type="MarginContainer" parent="BottomLeftPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
 
 [node name="BLCol" type="VBoxContainer" parent="BottomLeftPanel/BLMargin"]
 layout_mode = 2
@@ -301,73 +379,57 @@ mouse_filter = 2
 theme_override_constants/separation = 6
 
 [node name="CpRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol"]
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 6
 
-[node name="CpOrb" type="PanelContainer" parent="BottomLeftPanel/BLMargin/BLCol/CpRow"]
-custom_minimum_size = Vector2(88, 88)
+[node name="OrbSpacer" type="Control" parent="BottomLeftPanel/BLMargin/BLCol/CpRow"]
+custom_minimum_size = Vector2(92, 0)
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_orb_big")
-
-[node name="CpStack" type="VBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol/CpRow/CpOrb"]
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_constants/separation = -4
-
-[node name="CpValue" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/CpRow/CpOrb/CpStack"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.955, 0.847, 0.478, 1)
-theme_override_font_sizes/font_size = 30
-text = "12"
-horizontal_alignment = 1
-
-[node name="CpCap" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/CpRow/CpOrb/CpStack"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.953, 0.925, 0.867, 0.75)
-theme_override_font_sizes/font_size = 11
-text = "/24"
-horizontal_alignment = 1
 
 [node name="CpSide" type="VBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol/CpRow"]
 layout_mode = 2
-size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 0
 
 [node name="CpCaption" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/CpRow/CpSide"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.486, 0.329, 0.067, 1)
-theme_override_font_sizes/font_size = 16
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
+theme_override_colors/font_color = Color(0.941, 0.784, 0.416, 1)
+theme_override_font_sizes/font_size = 14
 text = "CP"
 
 [node name="BoostBadge" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/CpRow/CpSide"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.663, 0.231, 0.18, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleHp"
 theme_override_font_sizes/font_size = 11
-text = "加快训练 +50%"
-autowrap_mode = 3
+text = ""
 
-[node name="StatRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol"]
+[node name="SlotRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol"]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="PopRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol/StatRow"]
+[node name="PopSlot" type="PanelContainer" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+theme_override_styles/panel = ExtResource("17_inset")
+
+[node name="PopRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/PopSlot"]
+layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="PopIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/StatRow/PopRow"]
+[node name="PopIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/PopSlot/PopRow"]
 custom_minimum_size = Vector2(16, 16)
 layout_mode = 2
 size_flags_vertical = 4
@@ -376,22 +438,38 @@ texture = ExtResource("5_pop")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="PopValue" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/StatRow/PopRow"]
+[node name="PopValue" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/PopSlot/PopRow"]
 unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 14
-text = "0 / 12"
-
-[node name="DrawRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol/StatRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
+theme_type_variation = &"BattlePop"
+theme_override_font_sizes/font_size = 18
+text = "0"
+vertical_alignment = 1
+
+[node name="PopCaption" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/PopSlot/PopRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="DrawSlot" type="PanelContainer" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("17_inset")
+
+[node name="DrawRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/DrawSlot"]
+layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="DrawIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/StatRow/DrawRow"]
+[node name="DrawIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/DrawSlot/DrawRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(16, 16)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -399,19 +477,61 @@ texture = ExtResource("6_card")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DrawCaption" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/StatRow/DrawRow"]
+[node name="DrawValue" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/DrawSlot/DrawRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
-theme_override_font_sizes/font_size = 12
-text = "抽牌堆"
-
-[node name="DrawValue" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/StatRow/DrawRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 14
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_type_variation = &"BattleLabel"
+theme_override_font_sizes/font_size = 18
 text = "0"
+vertical_alignment = 1
+
+[node name="DrawCaption" type="Label" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/DrawSlot/DrawRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="CpOrb" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = -198.0
+offset_right = 106.0
+offset_bottom = -102.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("18_orb")
+
+[node name="OrbCol" type="VBoxContainer" parent="CpOrb"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = -8
+alignment = 1
+
+[node name="CpValue" type="Label" parent="CpOrb/OrbCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleValue"
+theme_override_colors/font_color = Color(0.988, 0.898, 0.639, 1)
+theme_override_font_sizes/font_size = 34
+text = "3"
+horizontal_alignment = 1
+
+[node name="CpCap" type="Label" parent="CpOrb/OrbCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
+theme_override_font_sizes/font_size = 12
+text = "/3"
+horizontal_alignment = 1
 
 [node name="BottomRightPanel" type="PanelContainer" parent="."]
 layout_mode = 1
@@ -420,50 +540,59 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -232.0
-offset_top = -254.0
-offset_right = -16.0
-offset_bottom = -16.0
+offset_left = -352.0
+offset_top = -132.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
-theme_type_variation = &"HudPanel"
+theme_override_styles/panel = ExtResource("16_dock_br")
 
 [node name="BRMargin" type="MarginContainer" parent="BottomRightPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
 
 [node name="BRCol" type="VBoxContainer" parent="BottomRightPanel/BRMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
 [node name="StartButton" type="Button" parent="BottomRightPanel/BRMargin/BRCol"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
+theme_override_colors/font_color = Color(0.129, 0.094, 0.024, 1)
+theme_override_colors/font_hover_color = Color(0.086, 0.063, 0.016, 1)
+theme_override_colors/font_pressed_color = Color(0.129, 0.094, 0.024, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = ExtResource("20_btn_n")
+theme_override_styles/hover = ExtResource("21_btn_h")
+theme_override_styles/pressed = ExtResource("22_btn_p")
 text = "结束规划 · 开打"
 
-[node name="SpeedButton" type="Button" parent="BottomRightPanel/BRMargin/BRCol"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-theme_type_variation = &"GhostButton"
-text = "倍速 1x"
-
-[node name="DiscardRow" type="HBoxContainer" parent="BottomRightPanel/BRMargin/BRCol"]
+[node name="BRRow" type="HBoxContainer" parent="BottomRightPanel/BRMargin/BRCol"]
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/BRMargin/BRCol/DiscardRow"]
+[node name="DiscardSlot" type="PanelContainer" parent="BottomRightPanel/BRMargin/BRCol/BRRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("17_inset")
+
+[node name="DiscardRow" type="HBoxContainer" parent="BottomRightPanel/BRMargin/BRCol/BRRow/DiscardSlot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/BRMargin/BRCol/BRRow/DiscardSlot/DiscardRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
+custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -471,20 +600,31 @@ texture = ExtResource("7_bones")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DiscardCaption" type="Label" parent="BottomRightPanel/BRMargin/BRCol/DiscardRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
-theme_override_font_sizes/font_size = 12
-text = "弃牌堆"
-
-[node name="DiscardValue" type="Label" parent="BottomRightPanel/BRMargin/BRCol/DiscardRow"]
+[node name="DiscardValue" type="Label" parent="BottomRightPanel/BRMargin/BRCol/BRRow/DiscardSlot/DiscardRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 15
+mouse_filter = 2
+theme_type_variation = &"BattleLabel"
+theme_override_font_sizes/font_size = 18
 text = "0"
+vertical_alignment = 1
+
+[node name="DiscardCaption" type="Label" parent="BottomRightPanel/BRMargin/BRCol/BRRow/DiscardSlot/DiscardRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 10
+text = ""
+
+[node name="SpeedButton" type="Button" parent="BottomRightPanel/BRMargin/BRCol/BRRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 50)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+theme_override_styles/hover = ExtResource("23_ghost")
+text = "1x"
 
 [node name="HandArea" type="Control" parent="."]
 unique_name_in_owner = true
@@ -493,10 +633,10 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 328.0
+offset_left = 360.0
 offset_top = -212.0
-offset_right = -244.0
-offset_bottom = -10.0
+offset_right = -360.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -515,19 +655,20 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -260.0
-offset_top = -266.0
-offset_right = 260.0
-offset_bottom = -222.0
+offset_left = -220.0
+offset_top = -312.0
+offset_right = 220.0
+offset_bottom = -268.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_type_variation = &"FloatPanel"
+theme_override_styles/panel = ExtResource("19_plate")
 
 [node name="ToastLabel" type="Label" parent="Toast"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleLabel"
 theme_override_font_sizes/font_size = 14
 text = ""
 horizontal_alignment = 1
@@ -542,22 +683,24 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -260.0
-offset_top = -118.0
-offset_right = 260.0
-offset_bottom = 118.0
+offset_left = -230.0
+offset_top = -120.0
+offset_right = 230.0
+offset_bottom = 120.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_type_variation = &"FloatPanel"
+theme_override_styles/panel = ExtResource("19_plate")
 
 [node name="ResultCol" type="VBoxContainer" parent="ResultPanel"]
 layout_mode = 2
-theme_override_constants/separation = 12
+mouse_filter = 2
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="ResultTitle" type="Label" parent="ResultPanel/ResultCol"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
 theme_override_font_sizes/font_size = 22
 text = "本轮结算"
 horizontal_alignment = 1
@@ -565,17 +708,23 @@ horizontal_alignment = 1
 [node name="ResultLabel" type="Label" parent="ResultPanel/ResultCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.369, 0.29, 0.204, 1)
-theme_override_font_sizes/font_size = 15
+mouse_filter = 2
+theme_type_variation = &"BattleLabel"
+theme_override_font_sizes/font_size = 14
 text = ""
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="RestartButton" type="Button" parent="ResultPanel/ResultCol"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_type_variation = &"PrimaryButton"
+theme_override_colors/font_color = Color(0.129, 0.094, 0.024, 1)
+theme_override_colors/font_hover_color = Color(0.086, 0.063, 0.016, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("20_btn_n")
+theme_override_styles/hover = ExtResource("21_btn_h")
+theme_override_styles/pressed = ExtResource("22_btn_p")
 text = "重开一局"
 
 [node name="UnitInfo" type="PanelContainer" parent="."]
@@ -585,46 +734,66 @@ layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -326.0
-offset_right = 312.0
-offset_bottom = -198.0
+offset_left = 364.0
+offset_top = -406.0
+offset_right = 764.0
+offset_bottom = -234.0
 grow_vertical = 0
 mouse_filter = 2
-theme_type_variation = &"FloatPanel"
+theme_override_styles/panel = ExtResource("19_plate")
 
-[node name="InfoCol" type="VBoxContainer" parent="UnitInfo"]
+[node name="InfoMargin" type="MarginContainer" parent="UnitInfo"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
 
-[node name="InfoTitle" type="Label" parent="UnitInfo/InfoCol"]
+[node name="InfoCol" type="VBoxContainer" parent="UnitInfo/InfoMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="InfoTitle" type="Label" parent="UnitInfo/InfoMargin/InfoCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 15
-text = "单位信息"
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_font_sizes/font_size = 16
+text = ""
 
-[node name="InfoHp" type="Label" parent="UnitInfo/InfoCol"]
+[node name="InfoHp" type="Label" parent="UnitInfo/InfoMargin/InfoCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.663, 0.231, 0.18, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleHp"
 theme_override_font_sizes/font_size = 13
 text = ""
 
-[node name="InfoStats" type="Label" parent="UnitInfo/InfoCol"]
+[node name="InfoStats" type="Label" parent="UnitInfo/InfoMargin/InfoCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
 theme_override_font_sizes/font_size = 12
 text = ""
 
-[node name="InfoState" type="Label" parent="UnitInfo/InfoCol"]
+[node name="InfoState" type="Label" parent="UnitInfo/InfoMargin/InfoCol"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.369, 0.29, 0.204, 1)
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
 theme_override_font_sizes/font_size = 12
 text = ""
+
+[node name="InfoStatus" parent="UnitInfo/InfoMargin/InfoCol" instance=ExtResource("11_status")]
+unique_name_in_owner = true
+layout_mode = 2
+chip_px = 20.0
+gap = 4.0
+show_names = true
+label_size = 12
 
 [node name="FxLayer" type="Control" parent="."]
 unique_name_in_owner = true

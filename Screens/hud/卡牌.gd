@@ -38,6 +38,7 @@ var _dragging := false
 var _shake: Tween = null
 
 @onready var _visual: PanelContainer = %Visual
+@onready var _band: Panel = %TypeBand
 @onready var _title: Label = %Title
 @onready var _art: TextureRect = %Art
 @onready var _desc: Label = %Desc
@@ -86,23 +87,47 @@ func setup(meta: Dictionary) -> void:
 	tooltip_text = I18n.t("battle.reason." + reason) if not playable else String(meta.get("tip", ""))
 
 
+## 卡面配色（3 CP 经济）：**卡面本体保持浅色纸**（字最清楚），
+## 大类只染三处 —— 顶部 5px 色条、卡面细描边、费用球（可打暖金 / 不可打暗铜）。
+## 四种大类色条资源在 Content/ui/styles/card_band_*.tres，制作人可直接改。
+const BAND_PATHS := {
+	"train": "res://Content/ui/styles/card_band_recruit.tres",
+	"build": "res://Content/ui/styles/card_band_build.tres",
+	"strategy": "res://Content/ui/styles/card_band_strategy.tres",
+	"general": "res://Content/ui/styles/card_band_general.tres",
+}
+
+
 func _apply_tint(meta: Dictionary) -> void:
-	var tint := Color(String(meta.get("tint", "#E9DFCB"))) if meta.has("tint") else Color("#E9DFCB")
+	var tint := Color(String(meta.get("tint", "#4C8ECB")))
+	var band_path := String(BAND_PATHS.get(kind, BAND_PATHS["train"]))
+	var band := load(band_path) as StyleBoxFlat
+	if band != null:
+		var b := band.duplicate() as StyleBoxFlat
+		b.bg_color = tint
+		_band.add_theme_stylebox_override("panel", b)
 	var sb := _visual.get_theme_stylebox("panel")
 	if sb is StyleBoxFlat:
 		var flat := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-		flat.bg_color = Color(tint.r, tint.g, tint.b, 0.97)
+		flat.border_color = Color(tint.r, tint.g, tint.b, 0.85)
 		_visual.add_theme_stylebox_override("panel", flat)
 	var orb := _orb.get_theme_stylebox("panel")
 	if orb is StyleBoxFlat:
 		var of := (orb as StyleBoxFlat).duplicate() as StyleBoxFlat
-		of.bg_color = Color(tint.r * 0.55, tint.g * 0.42, tint.b * 0.36, 0.98)
+		if playable:
+			of.bg_color = Color(0.886, 0.698, 0.298, 0.98)
+			of.border_color = Color(0.541, 0.373, 0.086, 1.0)
+			_cost.add_theme_color_override("font_color", Color(0.129, 0.094, 0.024, 1.0))
+		else:
+			of.bg_color = Color(0.204, 0.173, 0.137, 0.95)
+			of.border_color = Color(0.365, 0.322, 0.263, 0.9)
+			_cost.add_theme_color_override("font_color", Color(0.616, 0.573, 0.502, 1.0))
 		_orb.add_theme_stylebox_override("panel", of)
 
 
 ## 打不出去：整张卡压暗（只压卡面，不动根节点 —— 根节点的 modulate 留给飞行金光）
 func _apply_disabled() -> void:
-	var c := Color(1, 1, 1, 1) if playable else Color(0.72, 0.70, 0.68, 0.9)
+	var c := Color(1, 1, 1, 1) if playable else Color(0.82, 0.80, 0.77, 0.95)
 	_visual.modulate = c
 	_orb.modulate = c
 
@@ -139,7 +164,7 @@ func set_drag_visual(on: bool) -> void:
 
 
 func _disabled_color() -> Color:
-	return Color(1, 1, 1, 1) if playable else Color(0.72, 0.70, 0.68, 0.9)
+	return Color(1, 1, 1, 1) if playable else Color(0.82, 0.80, 0.77, 0.95)
 
 
 ## 打不出去：左右抖动（"点一下直接生效"的反面）

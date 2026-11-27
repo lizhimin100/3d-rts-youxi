@@ -83,6 +83,12 @@ namespace WarIsland.Model
 
         public int SpawnTile;
         public string SourceBuilding = "";
+        /// <summary>出生烙印：产它的格子「粮食充足」层数（状态栏 well_fed 的层数来源）。</summary>
+        public int SpawnUnitsAdd;
+        /// <summary>出生烙印：产它的格子「视野提升」换算出的额外射程（游戏数值）。</summary>
+        public double SpawnRangeAdd;
+        /// <summary>外部挂载的状态（遗物/技能/测试钩子）；数据驱动算出来的状态不写这里。</summary>
+        public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
         /// <summary>轮末清场：被抹掉的单兵不再参与任何结算，也不再出现在快照里。</summary>
         public bool Purged;
         /// <summary>本 tick 是否"想动"（卡住检测只看它，交战中原地对砍不算卡住）。</summary>
@@ -175,6 +181,7 @@ namespace WarIsland.Model
         private readonly BattleArena _arena;
         private readonly PlanningConfig _planning;
         private readonly BattleTuning _tuning;
+        private readonly StatusCatalog _statuses;
         private readonly Rng _rng;
         private readonly SquadRouteGraph _route;
 
@@ -202,13 +209,14 @@ namespace WarIsland.Model
         private double _berserkAt = -1.0;
 
         public BattleSim(UnitCatalog units, CombatRules rules, BattleArena arena, PlanningConfig planning, int seed,
-            BattleTuning tuning = null)
+            BattleTuning tuning = null, StatusCatalog statuses = null)
         {
             _catalog = units ?? throw new ArgumentNullException(nameof(units));
             _rules = rules ?? throw new ArgumentNullException(nameof(rules));
             _arena = arena ?? throw new ArgumentNullException(nameof(arena));
             _planning = planning;
             _tuning = tuning ?? new BattleTuning();
+            _statuses = statuses ?? StatusCatalog.Empty;
             _rng = new Rng(seed);
             _route = arena.Route;
             _playerBaseHp = Math.Max(arena.PlayerBaseHp, 0.0);
@@ -417,7 +425,8 @@ namespace WarIsland.Model
         /// <paramref name="mods"/> = 该兵来源建筑的光环/遗物乘数；null = 无光环。
         /// </summary>
         public int AddUnit(int side, string unitId, int star, double worldX, double worldZ,
-            string sourceBuilding = "", int spawnTile = 0, ModifierSet mods = null, double rangeAdd = 0.0)
+            string sourceBuilding = "", int spawnTile = 0, ModifierSet mods = null, double rangeAdd = 0.0,
+            int unitsAdd = 0)
         {
             UnitDef def = _catalog.Get(unitId);
             if (def == null || !def.Enabled) return -1;
@@ -439,6 +448,8 @@ namespace WarIsland.Model
                 MaxRange = Math.Max(def.AttackRange + rangeAdd, 10.0),
                 SpawnTile = spawnTile,
                 SourceBuilding = sourceBuilding ?? "",
+                SpawnRangeAdd = rangeAdd,
+                SpawnUnitsAdd = Math.Max(unitsAdd, 0),
                 Static = def.Static,
             };
 
@@ -485,7 +496,7 @@ namespace WarIsland.Model
         ///   · 每次加人都重排整格（老单位平滑微调、新单位填空槽），**绝不压缩数量**。
         /// </summary>
         public int AddUnitsAtTile(int side, string unitId, int star, int tileIndex,
-            string sourceBuilding, int count, double rangeAdd = 0.0)
+            string sourceBuilding, int count, double rangeAdd = 0.0, int unitsAdd = 0)
         {
             Vec2 center = _arena.TileSpawnWorld(tileIndex);
             TacticalTile tile = _arena.Tile(tileIndex);
@@ -498,7 +509,7 @@ namespace WarIsland.Model
                 double x = center.X + slots[i].X;
                 double z = center.Y + slots[i].Y;
                 ModifierSet mods = side == 0 ? _playerArmyMods.ForSource(sourceBuilding, tileIndex) : null;
-                int id = AddUnit(side, unitId, star, x, z, sourceBuilding, tileIndex, mods, rangeAdd);
+                int id = AddUnit(side, unitId, star, x, z, sourceBuilding, tileIndex, mods, rangeAdd, unitsAdd);
                 if (id > 0) made += 1;
             }
             // 已有的人跟着新方阵一起微调（按 id 顺序占槽：老单位在上排、新兵落到后面的空槽）。
@@ -2055,6 +2066,42 @@ namespace WarIsland.Model
         // 快照
         // =================================================================
         /// <summary>
+        /// 给某名单兵挂一条状态（遗物/技能/测试钩子的唯一入口）。
+        ///
+        /// **非法 status_id 在这里被拦截**：未注册的 id 返回 false 且不改任何状态 ——
+        /// 这是"表现层不许自己编状态"的最后一道闸（自检有反向用例）。
+        /// </summary>
+        public bool ApplyStatus(int unitId, string statusId, int stacks = 1)
+        {
+            if (!_statuses.IsValidId(statusId)) return false;
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return false;
+            int n = Math.Max(stacks, 1);
+            int idx = unit.Statuses.FindIndex(x =>
+                string.Equals(x.StatusId, statusId, StringComparison.Ordinal));
+            if (idx < 0) unit.Statuses.Add(new ActiveStatus(statusId, n));
+            else if (n > unit.Statuses[idx].Stacks) unit.Statuses[idx] = new ActiveStatus(statusId, n);
+            return true;
+        }
+
+        /// <summary>某名单兵当前的状态（快照，找不到人返回空表）。</summary>
+        public List<ActiveStatus> StatusesOf(int unitId)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return new List<ActiveStatus>();
+            return StatusCatalog.Merge(
+                _statuses.Evaluate(new StatusQuery
+                {
+                    Time = _time,
+                    Berserk = _berserk,
+                    Side = unit.Side,
+                    SpawnUnitsAdd = unit.SpawnUnitsAdd,
+                    SpawnRangeAdd = unit.SpawnRangeAdd,
+                }),
+                unit.Statuses);
+        }
+
+        /// <summary>
         /// 战斗快照（世界米）。一名单兵一条 <see cref="UnitView"/>，
         /// 动画只读 `State / StateAge / Moving`，跳字只读 <see cref="DrainHits"/>。
         /// </summary>
@@ -2080,8 +2127,20 @@ namespace WarIsland.Model
                 BattleUnit s = _units[i];
                 if (!s.WasAlive || s.Purged) continue;
                 Vec2 w = _arena.LaneToWorld(s.X, s.Z);
+                var statuses = StatusCatalog.Merge(
+                    _statuses.Evaluate(new StatusQuery
+                    {
+                        Time = _time,
+                        Berserk = _berserk,
+                        Side = s.Side,
+                        SpawnUnitsAdd = s.SpawnUnitsAdd,
+                        SpawnRangeAdd = s.SpawnRangeAdd,
+                    }),
+                    s.Statuses);
                 list.Add(new UnitView
                 {
+                    Statuses = statuses,
+                    StatusText = StatusCatalog.Describe(statuses),
                     Id = s.Id,
                     Side = s.Side,
                     UnitId = s.Def.Id,

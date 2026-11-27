@@ -58,7 +58,8 @@ namespace WarIsland.Model
             BattleArena arena,
             LevelDef level,
             int seed,
-            IDictionary<string, object> tuningDict = null)
+            IDictionary<string, object> tuningDict = null,
+            StatusCatalog statuses = null)
         {
             var result = new CampaignResult
             {
@@ -100,7 +101,7 @@ namespace WarIsland.Model
 
                 RoundResult rr = BattleSession.Run(
                     units, rules, planning, arena, level, round, ri, plan,
-                    playerHp, enemyHp, seed + 7919 * (ri + 1), tuning);
+                    playerHp, enemyHp, seed + 7919 * (ri + 1), tuning, statuses);
 
                 result.RoundResults.Add(rr);
                 result.PlayerBaseDamageDealt += rr.PlayerBaseDamageApplied;

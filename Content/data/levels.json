@@ -307,8 +307,8 @@
 			"display_name": "平势 · 四台稳开 · 豺狼人 · 灰牙压上",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
-			"player_base_hp": 24.0,
-			"enemy_base_hp": 24.0,
+			"player_base_hp": 20.0,
+			"enemy_base_hp": 20.0,
 			"round_seconds": 60.0,
 			"lane": {
 				"length": 4000.0,
@@ -346,21 +346,21 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 10,
+									"count": 5,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 8,
+									"count": 4,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 4,
+									"count": 1,
 									"star": 1.0
 								}
 							],
-							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增。"
 						}
 					]
 				},
@@ -372,21 +372,21 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 12,
-									"star": 1.0
-								},
-								{
-									"unit": "bandit_marauder",
 									"count": 10,
 									"star": 1.0
 								},
 								{
+									"unit": "bandit_marauder",
+									"count": 7,
+									"star": 1.0
+								},
+								{
 									"unit": "bandit_chief",
-									"count": 4,
+									"count": 3,
 									"star": 1.0
 								}
 							],
-							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增。"
 						}
 					]
 				},
@@ -398,7 +398,7 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 14,
+									"count": 16,
 									"star": 1.0
 								},
 								{
@@ -408,11 +408,11 @@
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 5,
+									"count": 3,
 									"star": 1.0
 								}
 							],
-							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增。"
 						}
 					]
 				},
@@ -424,21 +424,21 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 15,
+									"count": 17,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 13,
+									"count": 12,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 6,
+									"count": 3,
 									"star": 1.0
 								}
 							],
-							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增。"
 						}
 					]
 				},
@@ -450,21 +450,21 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 17,
+									"count": 18,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 14,
+									"count": 12,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 7,
+									"count": 3,
 									"star": 1.0
 								}
 							],
-							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增。"
 						}
 					]
 				},
@@ -481,16 +481,16 @@
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 16,
+									"count": 13,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 7,
+									"count": 3,
 									"star": 1.0
 								}
 							],
-							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增。"
 						}
 					]
 				}

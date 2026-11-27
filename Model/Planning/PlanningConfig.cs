@@ -227,9 +227,13 @@ namespace WarIsland.Model
     /// </summary>
     public sealed class PlanningConfig
     {
-        public int CpStart = 12;
-        public int CpPerPlanning = 12;
-        public int CpCap = 30;
+        /// <summary>
+        /// 2026-11-27 StS 口径：每轮固定 3 CP，不跨轮结余。
+        /// `CpStart` 必须等于 `CpPerPlanning`（首轮也一样），`CpCap` = 3。
+        /// </summary>
+        public int CpStart = 3;
+        public int CpPerPlanning = 3;
+        public int CpCap = 3;
 
         public int Draw = 5;
         public int MaxHand = 10;
@@ -237,8 +241,11 @@ namespace WarIsland.Model
 
         public int MergeRequired = 3;
         public int MaxStar = 3;
-        /// <summary>三合一产物剥离免费标签后的费用倍率（按星级取）。</summary>
-        public double[] StarCostMult = { 1.0, 2.0, 3.5 };
+        /// <summary>
+        /// 三合一产物剥离免费标签后的费用倍率（按星级取）。
+        /// 1 CP 卡 → ★2/★3 = 2/2；2 CP 兵营 → ★2/★3 = 3/3（再高也封顶到 <see cref="CpCap"/>）。
+        /// </summary>
+        public double[] StarCostMult = { 1.0, 1.6, 2.4 };
 
         public double[] StarAttack = { 1.0, 1.35, 1.8 };
         public double[] StarHp = { 1.0, 1.4, 2.0 };
@@ -280,7 +287,13 @@ namespace WarIsland.Model
             return card.TargetMode;
         }
 
-        /// <summary>高星建造牌的正常费用（三合一产物剥离免费标签后用）。</summary>
+        /// <summary>
+        /// 高星建造牌的正常费用（三合一产物剥离免费标签后用）。
+        ///
+        /// **死牌保护**：结果一律封顶在 <see cref="CpCap"/>（3 CP）。
+        /// 3 能量下永远打得出去 —— 哪怕制作人把 star_cost_mult 调成 9 倍，
+        /// 校验层（<see cref="Validate"/>）与这里双保险，绝不产生"永远打不出"的废牌。
+        /// </summary>
         public int CostForStar(int baseCost, int star)
         {
             double mult = 1.0;
@@ -290,7 +303,9 @@ namespace WarIsland.Model
                 if (i >= StarCostMult.Length) i = StarCostMult.Length - 1;
                 mult = StarCostMult[i] > 0.0 ? StarCostMult[i] : 1.0;
             }
-            return Math.Max((int)Math.Round(baseCost * mult), baseCost);
+            int cost = Math.Max((int)Math.Round(baseCost * mult), baseCost);
+            if (CpCap > 0 && cost > CpCap) cost = CpCap;
+            return Math.Max(cost, 0);
         }
 
         private static double Pick(double[] arr, int star)
@@ -612,6 +627,9 @@ namespace WarIsland.Model
                 errors.Add($"cp 配置非法（start={CpStart} per={CpPerPlanning} cap={CpCap}）");
             if (CpStart > CpCap || CpPerPlanning > CpCap)
                 errors.Add($"cp start/per 不能超过 cap（{CpStart}/{CpPerPlanning} > {CpCap}）");
+            // 不跨轮结余：每轮都是"从 per_planning 满血开局"，首轮没有额外起手费。
+            if (CpStart != CpPerPlanning)
+                errors.Add($"cp.start={CpStart} 必须等于 cp.per_planning={CpPerPlanning}（3 CP 经济不跨轮结余）");
             if (Draw < 1 || MaxHand < Draw)
                 errors.Add($"hand 配置非法（draw={Draw} max={MaxHand}）");
 
@@ -727,6 +745,9 @@ namespace WarIsland.Model
                 if (string.IsNullOrWhiteSpace(c.DisplayName)) errors.Add($"卡 {c.Id} 缺 display_name");
                 if (c.Count < 1) errors.Add($"卡 {c.Id} 的 count<1");
                 if (c.CostCp < 0) errors.Add($"卡 {c.Id} 的 cost_cp<0");
+                // 3 CP 经济：单张牌的费用不能超过一轮的全部能量（否则抽到就是死牌）。
+                if (CpCap > 0 && c.CostCp > CpCap)
+                    errors.Add($"卡 {c.Id} 的 cost_cp={c.CostCp} 超过单轮 CP 上限 {CpCap}（会变成死牌）");
                 if (!CardLifecycles.IsValid(c.Lifecycle)) errors.Add($"卡 {c.Id} 的 lifecycle 非法");
                 // 拖拽出牌的目标模式：必须是 4 个合法枚举之一（缺省也算错 —— 界面不许猜）。
                 if (!CardTargetModes.IsValid(c.TargetMode))
@@ -770,6 +791,13 @@ namespace WarIsland.Model
                         }
                         if (c.Lifecycle != CardLifecycles.Exhaust)
                             errors.Add($"建造牌 {c.Id} 必须 lifecycle=exhaust（打出即移出本局）");
+                        // 死牌保护（反向验错靶子）：任意星级的恢复费用都必须 ≤ 单轮 CP 上限。
+                        for (int star = 1; star <= Math.Max(MaxStar, 1); star++)
+                        {
+                            int restored = CostForStar(c.CostCp, star);
+                            if (CpCap > 0 && restored > CpCap)
+                                errors.Add($"建造牌 {c.Id} 的 ★{star} 恢复费用 {restored} 超过 CP 上限 {CpCap}（死牌）");
+                        }
                         break;
 
                     case CardKind.Recruit:

@@ -211,6 +211,8 @@ namespace WarIsland.Model
             int starAfter = 1;
             for (int i = 0; i < planning.MergeRequired - 1; i++)
             {
+                // 3 CP 经济：叠打一张兵营要 2 CP，一轮只够一次 —— 跨轮继续叠（真实玩法也是这么走的）。
+                if (i > 0) stackBoard.BeginPlanning();
                 CardInstance c = stackBoard.Match.NewInstance("build_barracks", 1, false, false);
                 stackBoard.Match.AddToHand(c);
                 int at = stackBoard.PlaceBuild(c.Token, stackTile);
@@ -229,6 +231,8 @@ namespace WarIsland.Model
             mergeBoard.BeginPlanning();
             for (int i = 0; i < planning.MergeRequired; i++)
             {
+                // 每轮 3 CP 只够 1 座兵营（2 CP）—— 棋盘凑齐走三轮，与真实玩法一致。
+                if (i > 0) mergeBoard.BeginPlanning();
                 CardInstance c = mergeBoard.Match.NewInstance("build_barracks", 1, false, false);
                 mergeBoard.Match.AddToHand(c);
                 mergeBoard.PlaceBuild(c.Token);
@@ -297,8 +301,8 @@ namespace WarIsland.Model
             bool imprint = produced.Count > 0 && produced.TrueForAll(p => Math.Abs(p.RangeAdd - 100.0) < 1e-9);
             report.Expect(imprint, "出生烙印：哨塔横邻的兵营产出的弩兵自带 +100 射程",
                 produced.Count > 0 ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units}" : "no squad");
-            bool farmBonus = produced.Count > 0 && produced[0].Units >= 3;
-            report.Expect(farmBonus, "出生烙印：粮食 ×2 让每张征召产 3 名（1 + 2）",
+            bool farmBonus = produced.Count > 0 && produced[0].Units >= 4;
+            report.Expect(farmBonus, "出生烙印：粮食 ×2 让每张征召产 4 名（2 + 2）",
                 produced.Count > 0 ? $"units={produced[0].Units}" : "no squad");
 
             // ---- 12. 结算封顶 ----

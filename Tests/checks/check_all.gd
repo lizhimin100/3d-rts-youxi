@@ -22,6 +22,7 @@ const SHELLS_JSON := "res://Content/data/map_shells.json"
 const LAYOUTS_JSON := "res://Content/data/player_layouts.json"
 const ENCOUNTERS_JSON := "res://Content/data/enemy_encounters.json"
 const BATTLE_JSON := "res://Content/data/battle.json"
+const STATUS_JSON := "res://Content/data/status_effects.json"
 
 const UI_THEME := "res://Content/ui/main_theme.tres"
 const UI_SHOWCASE := "res://Screens/ui/ThemeShowcase.tscn"
@@ -135,6 +136,10 @@ func _run() -> void:
 	_check_scene_visuals()
 	_check_hud_rules()
 	_check_card_layer()
+	_check_cp_economy()
+	_check_status_effects()
+	_check_status_bar_scene()
+	_check_no_tutorial_text()
 	_check_screens()
 	_check_i18n()
 	_check_assets()
@@ -144,6 +149,7 @@ func _run() -> void:
 	_check_ui_theme()
 	_check_docs()
 	_check_legacy_removed()
+	await _check_planning_framing()
 	_finish()
 
 
@@ -229,10 +235,10 @@ func _check_hard_paths() -> void:
 func _check_json_tables() -> void:
 	var bad: Array[String] = []
 	for p in [COMBAT_JSON, UNITS_JSON, PLANNING_JSON, LEVELS_JSON, SHELLS_JSON,
-			LAYOUTS_JSON, ENCOUNTERS_JSON, BATTLE_JSON, SCREENS]:
+			LAYOUTS_JSON, ENCOUNTERS_JSON, BATTLE_JSON, STATUS_JSON, SCREENS]:
 		if JsonFile.read_dict(p, {}).is_empty():
 			bad.append(p.replace("res://", ""))
-	_ok("九张数据表都能解析且非空", bad.is_empty(), ", ".join(bad))
+	_ok("十张数据表都能解析且非空", bad.is_empty(), ", ".join(bad))
 
 	var v: Dictionary = _content()
 	if v.is_empty():
@@ -390,7 +396,7 @@ func _check_planning_data() -> void:
 	_ok("初始牌堆正好 12 张（5 征召步兵 + 4 征召弩兵 + 3 建造）",
 		deck == 12 and footman_copies == 5 and crossbow_copies == 4 and build == 3,
 		"deck=%d 步兵=%d 弩兵=%d 建造=%d" % [deck, footman_copies, crossbow_copies, build])
-	_ok("征召牌基础产出 = 1 名（农场层数叠加增产）", recruit_units == 1, "units=%d" % recruit_units)
+	_ok("征召牌基础产出 = 2 名（农场层数叠加增产）", recruit_units == 2, "units=%d" % recruit_units)
 
 	_ok("planning.json 已删除 pop 段（人口上限拦截取消）", not doc.has("pop"))
 
@@ -550,10 +556,11 @@ func _check_level_data() -> void:
 		var php := float(row2.get("player_base_hp", 0.0))
 		var ehp := float(row2.get("enemy_base_hp", 0.0))
 		# 2026-11-27：基地血 48→24。新经济每轮幸存者 pop_weight 合计约 5~8，
-		# 24 血刚好落在 3~5 轮（100 局实测 4.2 轮）；区间只兜"1 血秒杀 / 999 血僵持"。
-		if php < 20.0 or php > 120.0 or ehp < 20.0 or ehp > 120.0:
+		# 3 CP 经济下每轮基地伤害只有 3~6 点，20 点血刚好落在 4~5 轮（100 局实测 5.2 轮）；
+		# 区间只兜"1 血秒杀 / 999 血僵持"，不是拿来卡配平的（配平看 BalanceBand）。
+		if php < 18.0 or php > 120.0 or ehp < 18.0 or ehp > 120.0:
 			hp_bad.append("%s=%.0f/%.0f" % [String(row2.get("id", "?")), php, ehp])
-	_ok("双方基地血量在 20~120（单轮 pop_weight 结算）", hp_bad.is_empty(), ", ".join(hp_bad))
+	_ok("双方基地血量在 18~120（单轮 pop_weight 结算）", hp_bad.is_empty(), ", ".join(hp_bad))
 
 
 func _check_shell_data() -> void:
@@ -855,8 +862,8 @@ func _check_round_loop() -> void:
 	if card != "":
 		produced = int(mdl.call("CampaignTrain", h, card).get("produced", 0))
 	st = mdl.call("CampaignInfo", h)
-	# 开局 1 座兵营 + 农场纵向夹心 ×2 → 每张征召 1 + 2 = 3 名（出生烙印写在 Model 里）
-	_ok("一张征召牌产出 %d 名（基础 1 + 粮食层数 2）" % produced, produced == 3,
+	# 开局 1 座兵营 + 农场纵向夹心 ×2 → 每张征召 2 + 2 = 4 名（出生烙印写在 Model 里）
+	_ok("一张征召牌产出 %d 名（基础 2 + 粮食层数 2）" % produced, produced == 4,
 		"army_units=%d" % int(st.get("army_units", 0)))
 	_ok("规划期给出强制顺次填充位 (col,row)",
 		int(st.get("next_fill_col", -1)) >= 0 and int(st.get("next_fill_row", -1)) >= 0,
@@ -1012,13 +1019,13 @@ func _check_squad_sim() -> void:
 		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
 		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
 		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
-		"level_asm_even_four__gnoll_press", 3, 7)
+		"level_asm_even_four__gnoll_press", 3, 7, JsonFile.read_dict(STATUS_JSON, {}))
 	var b: Dictionary = mdl.call("BattleSimulate",
 		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
 		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
 		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
-		"level_asm_even_four__gnoll_press", 3, 7)
+		"level_asm_even_four__gnoll_press", 3, 7, JsonFile.read_dict(STATUS_JSON, {}))
 	_ok("3 局推演能跑完", bool(a.get("ok", false)) and int(a.get("games", 0)) == 3,
 		_err_text(a.get("errors", [])))
 	_ok("同 seed 同数据 = 同结果（确定性）",
@@ -1583,6 +1590,207 @@ func _count_anchored(root: Node) -> int:
 
 
 # ===========================================================================
+# 6c. 3 CP 经济（《杀戮尖塔》口径）：每轮 3 点、全 1 CP、兵营 2 CP、高星封顶
+# ===========================================================================
+func _check_cp_economy() -> void:
+	var doc := JsonFile.read_dict(PLANNING_JSON, {})
+	var cp: Dictionary = doc.get("cp", {})
+	var start := int(cp.get("start", -1))
+	var per := int(cp.get("per_planning", -1))
+	var cap := int(cp.get("cap", -1))
+	_ok("每轮固定回复 3 CP、上限 3、不跨轮结余（start=%d per=%d cap=%d）" % [start, per, cap],
+		start == 3 and per == 3 and cap == 3)
+
+	var bad: Array[String] = []
+	var deck := 0
+	for row in doc.get("cards", []):
+		var c: Dictionary = row
+		var cid := String(c.get("id", ""))
+		var cost := int(c.get("cost_cp", -1))
+		deck += int(c.get("count", 1))
+		var want := 2 if cid == "build_barracks" else 1
+		if cost != want:
+			bad.append("%s=%d(want %d)" % [cid, cost, want])
+	_ok("初始 12 张牌：只有建兵营 2 CP，其余全部 1 CP（实测 %d 张）" % deck,
+		bad.is_empty() and deck == 12, ", ".join(bad))
+
+	var mdl := _mdl()
+	if mdl == null:
+		return
+	var probe: Dictionary = mdl.call("PlanningCostProbe", doc, [])
+	var max_cost := int(probe.get("max_restored_build_cost", 99))
+	_ok("建造牌 1/2/3 星跨轮恢复费用都 ≤ 3 CP（实测最高 %d）" % max_cost,
+		max_cost <= 3 and max_cost >= 1, _err_text(probe.get("errors", [])))
+	# 反向验错：把倍率调到 9 倍，封顶必须仍然生效（否则会出现 3 能量永远打不出的死牌）
+	var hacked: Dictionary = mdl.call("PlanningCostProbe", doc, [1.0, 9.0, 9.0])
+	var hacked_max := int(hacked.get("max_restored_build_cost", 99))
+	_ok("反向验错：star_cost_mult 调成 9 倍也不会产出 >3 CP 的死牌（封顶实测 %d）" % hacked_max,
+		hacked_max <= 3)
+	# 每张牌 1 星费用必须等于数据（桥不重算、Model 只按表算）
+	var star1: Array[String] = []
+	for row in probe.get("rows", []):
+		var r: Dictionary = row
+		if int(r.get("base_cost", -1)) != int((r.get("costs", [0]) as Array)[0]):
+			star1.append(String(r.get("id", "?")))
+	_ok("费用探针与数据同源（1 星费用 = cost_cp）", star1.is_empty(), ", ".join(star1))
+
+	var h := _new_session(mdl)
+	if h <= 0:
+		return
+	var st: Dictionary = mdl.call("CampaignInfo", h)
+	_ok("实机首轮 CP = 3/3（cp / cp_start / cp_cap）",
+		int(st.get("cp", 0)) == 3 and int(st.get("cp_start", 0)) == 3
+		and int(st.get("cp_cap", 0)) == 3,
+		"cp=%d start=%d cap=%d" % [int(st.get("cp", 0)), int(st.get("cp_start", 0)),
+			int(st.get("cp_cap", 0))])
+	mdl.call("CampaignFree", h)
+
+
+# ===========================================================================
+# 6d. 单位状态注册表（数据驱动 Buff/Debuff）+ 状态栏场景
+# ===========================================================================
+func _check_status_effects() -> void:
+	var doc := JsonFile.read_dict(STATUS_JSON, {})
+	var rows: Array = doc.get("statuses", [])
+	_ok("状态表 status_effects.json 可解析（%d 条）" % rows.size(), rows.size() >= 3)
+	var mdl := _mdl()
+	if mdl == null:
+		return
+	var v: Dictionary = mdl.call("StatusValidate", doc)
+	var fields_ok := not (v.get("rows", []) as Array).is_empty()
+	for row in v.get("rows", []):
+		var d: Dictionary = row
+		for k in ["id", "i18n_name", "badge_color", "border_color", "is_debuff", "show_stacks"]:
+			if not d.has(k):
+				fields_ok = false
+		if not d.has("icon_path"):
+			fields_ok = false
+	_ok("状态字段完整（id / i18n_name / icon_path / badge_color / border_color / is_debuff / show_stacks）",
+		fields_ok)
+	_ok("状态表通过 Model 校验（触发词 / 颜色语法 / 文案 key）",
+		bool(v.get("ok", false)), _err_text(v.get("errors", [])))
+	_ok("非法 status_id 会被拦截（未注册 id 必须判假）",
+		bool(v.get("illegal_blocked", false)))
+
+	# 反向验错：坏触发词 + 坏颜色 + 缺文案，三条都必须被抓住
+	var bad: Dictionary = doc.duplicate(true)
+	var bad_rows: Array = bad.get("statuses", [])
+	if not bad_rows.is_empty():
+		var first: Dictionary = bad_rows[0]
+		var apply: Dictionary = first.get("apply", {})
+		apply["trigger"] = "not_a_trigger"
+		first["apply"] = apply
+		first["badge_color"] = "red"
+		first["i18n_name"] = ""
+		bad_rows[0] = first
+	var bv: Dictionary = mdl.call("StatusValidate", bad)
+	_ok("反向验错：坏 trigger / 坏颜色 / 缺 i18n_name 都会被 StatusValidate 抓住（%d 条错误）" %
+		(bv.get("errors", []) as Array).size(),
+		not bool(bv.get("ok", true)) and (bv.get("errors", []) as Array).size() >= 3,
+		_err_text(bv.get("errors", [])))
+
+	for sid in ["berserk", "well_fed", "keen_vision"]:
+		var hit := false
+		for row in rows:
+			if String((row as Dictionary).get("id", "")) == sid:
+				hit = true
+		_ok("真实机制已接进状态表：" + sid, hit)
+
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null:
+		for key in ["status.berserk.name", "status.well_fed.name", "status.keen_vision.name"]:
+			_ok("状态文案已定义：" + key, bool(i18n.call("has", key)))
+
+
+func _check_status_bar_scene() -> void:
+	var bar_path := "res://Screens/hud/单位状态栏.tscn"
+	var packed := load(bar_path) as PackedScene
+	var chip := load("res://Screens/hud/状态圆标.tscn") as PackedScene
+	_ok("单位状态栏 / 状态圆标 都是可编辑 .tscn", packed != null and chip != null, bar_path)
+	if packed == null:
+		return
+	var inst: Node = packed.instantiate()
+	var chips := inst.find_child("Chips", true, false)
+	_ok("状态栏单行 4 个圆标 + 1 个 +N 折叠位（共 %d 个槽）" %
+		(chips.get_child_count() if chips != null else -1),
+		chips != null and chips.get_child_count() == 5)
+	_ok("状态栏默认隐藏（无状态不占空间）", not (inst as Control).visible)
+	inst.free()
+	var sb := load("res://Content/ui/styles/status_chip.tres")
+	var radius_ok := false
+	if sb is StyleBoxFlat:
+		radius_ok = (sb as StyleBoxFlat).corner_radius_top_left >= 32
+	_ok("圆标底是共享 StyleBoxFlat（圆角 64 = 任意尺寸都是正圆，可在编辑器调色）", radius_ok)
+	var hud_scene := _read(HUD_SCENE)
+	_ok("详情面板复用同一份状态栏场景（同一数据源，不另画一套）",
+		hud_scene.contains("单位状态栏.tscn"))
+
+
+# ===========================================================================
+# 6e. 全局去说明文字（规划期 / 倒计时 / 手牌区）
+# ===========================================================================
+func _check_no_tutorial_text() -> void:
+	var cd := _read("res://Screens/hud/战斗倒计时.tscn")
+	_ok("战斗倒计时只剩数字：场景里没有 Caption 副标题", not cd.contains("Caption"))
+	_ok("倒计时脚本不再引用副标题（%Caption 已删）",
+		not _read("res://Screens/hud/战斗倒计时.gd").contains("Caption"))
+	var hud := _read(HUD_SCRIPT)
+	_ok("HUD 不再引用操作说明文案（battle.phase.battle_tip / battle.drag.*）",
+		not hud.contains("battle.phase.battle_tip") and not hud.contains("battle.drag."))
+	var field := _read(BATTLE_SCRIPT)
+	_ok("规划期不再常驻提示（pick_tile / info_only / battle_tip 三处已清零）",
+		not field.contains("battle.build.pick_tile") and not field.contains("battle.order.info_only")
+		and not field.contains("battle.phase.battle_tip"))
+	_ok("HUD 只有极短标签（抽 / 弃 / CP 走 I18n，不写长句）",
+		hud.contains("battle.hud.draw_short") and hud.contains("battle.hud.discard_short")
+		and hud.contains("battle.hud.plan_short"))
+
+
+# ===========================================================================
+# 6f. 规划期 6×3 单屏全显探针（18 格四角 + 零遮挡 + Raycast 精准 + 不露虚空）
+# ===========================================================================
+func _check_planning_framing() -> void:
+	var packed := load(BATTLE_SCENE) as PackedScene
+	if packed == null:
+		_ok("规划期取景探针：战役场景可加载", false, BATTLE_SCENE)
+		return
+	var inst: Node = packed.instantiate()
+	root.add_child(inst)
+	await process_frame
+	await process_frame
+	await process_frame
+	for size in [[1920, 1080], [1600, 720]]:
+		var w := int(size[0])
+		var h := int(size[1])
+		var rep: Dictionary = await inst.call("planning_framing_probe", w, h)
+		_ok("%dx%d 规划期 18 个战术格四角 100%% 可见" % [w, h],
+			int(rep.get("tiles", 0)) == 18 and int(rep.get("bad_corner", 99)) == 0,
+			"tiles=%d bad=%d" % [int(rep.get("tiles", 0)), int(rep.get("bad_corner", -1))])
+		_ok("%dx%d 规划期 18 格全落在黄金可视区（横向 6%%~94%% / 纵向 14%%~68%%）" % [w, h],
+			int(rep.get("bad_zone", 99)) == 0, "bad=%d ndc=%s..%s" % [
+				int(rep.get("bad_zone", -1)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
+		_ok("%dx%d 规划期与 HUD 贴边面板零重叠（手牌 / 顶栏 / 左右控制台）" % [w, h],
+			int(rep.get("bad_overlap", 99)) == 0, "bad=%d" % int(rep.get("bad_overlap", -1)))
+		_ok("%dx%d 规划期 18 格 Raycast 瞄准精准（点哪格 = 哪格）" % [w, h],
+			int(rep.get("bad_aim", 99)) == 0, "bad=%d" % int(rep.get("bad_aim", -1)))
+		_ok("%dx%d 规划期屏幕四角仍压在地表上（不露虚空）" % [w, h],
+			bool(rep.get("corners_on_ground", false)))
+		var fr: Dictionary = rep.get("framing", {})
+		_ok("%dx%d 机位落在 55°~64° 俯角（实测 %.1f°）" % [w, h, float(fr.get("pitch", 0.0))],
+			float(fr.get("pitch", 0.0)) >= 55.0 and float(fr.get("pitch", 0.0)) <= 64.0)
+	# 反向验错：强行把镜头贴到脸上，探针必须判红（证明不是"永远绿灯"）
+	var bad_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
+		{"dist": 16.0, "x": -60.0, "z": 0.0})
+	_ok("反向验错：贴脸机位下探针必须判红（18 格无法全显）",
+		not bool(bad_rep.get("ok", true))
+		and (int(bad_rep.get("bad_corner", 0)) > 0 or int(bad_rep.get("bad_zone", 0)) > 0),
+		"bad_corner=%d bad_zone=%d" % [int(bad_rep.get("bad_corner", -1)),
+			int(bad_rep.get("bad_zone", -1))])
+	inst.queue_free()
+	await process_frame
+
+
+# ===========================================================================
 # 7. 截图配方
 # ===========================================================================
 func _check_screens() -> void:
@@ -1859,10 +2067,10 @@ func _check_ui_theme() -> void:
 
 	var guide := _read(UI_STYLE_GUIDE)
 	var lack_hex: Array[String] = []
-	for h in ["#E9DFCB", "#38291C", "#A93B2E", "#2E5C93", "#C08A2E"]:
+	for h in ["#16120F", "#D9B55C", "#F0C86A", "#F2EFE3", "#4C8ECB"]:
 		if not guide.contains(String(h)):
 			lack_hex.append(String(h))
-	_ok("风格指南记录了色板 Hex 与 60 / 30 / 10 比例",
+	_ok("风格指南记录了战盘母版色板 Hex 与 60 / 30 / 10 比例",
 		lack_hex.is_empty() and guide.contains("60%")
 		and guide.contains("30%") and guide.contains("10%"), ", ".join(lack_hex))
 
@@ -1963,7 +2171,8 @@ func _new_session(mdl: RefCounted) -> int:
 	var res: Dictionary = mdl.call("CampaignNew",
 		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}), _json_level(), _json_shell(),
-		_json_layout(), _json_encounter(), JsonFile.read_dict(BATTLE_JSON, {}), 20261122, true)
+		_json_layout(), _json_encounter(), JsonFile.read_dict(BATTLE_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), 20261122, true)
 	if not bool(res.get("ok", false)):
 		print("  · 建会话失败：" + _err_text(res.get("errors", [])))
 		return 0

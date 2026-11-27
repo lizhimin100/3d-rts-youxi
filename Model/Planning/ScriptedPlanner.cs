@@ -60,6 +60,10 @@ namespace WarIsland.Model
             int producers = m.CountKind(BuildingKinds.Producer);
             int farms = m.CountTag("farm");
             int defenses = m.CountKind(BuildingKinds.Defense);
+            // 3 CP 经济（2026-11-27）：一轮最多三张牌，所以"先出兵还是先投资"是唯一决策。
+            // 场上还没有兵时，把最后一格能量花在建筑上等于本轮回合白送 —— 建筑分要打折。
+            int menSoFar = 0;
+            foreach (PlannedSquad s in m.Army) menSoFar += Math.Max(s.Units, 1);
 
             foreach (CardInstance inst in new List<CardInstance>(m.Hand))
             {
@@ -82,22 +86,25 @@ namespace WarIsland.Model
                         }
                         else if (card.Building == "barracks")
                         {
-                            // 第 1 座兵营是刚需；第 2 座开始不如先把手牌变成兵（5 张/轮、12 CP）。
-                            score = producers < 1 ? 128 : (producers < 2 ? 72 : 40);
+                            // 第 2 座兵营 = 同一张征召牌在 2 格各产一批，1 CP 变两倍兵 —— 3 CP 经济下最值钱。
+                            score = producers < 2 ? 200 : 55;
                         }
                         else if (card.Building == "farm")
                         {
-                            // 农场=增产（不是人口）：没有 2 座时最值钱；已经有了就先攒兵。
-                            score = farms < 2 ? 120 : (farms < 4 ? 48 : 20);
+                            // 农场是"每格多 1 人"，不是人口上限；3 座之内都还在增益区。
+                            score = farms < 3 ? 125 : 40;
                         }
                         else if (card.Building == "watchtower")
                         {
-                            score = defenses < 1 ? 62 : 18;
+                            // 哨塔=每轮白送一台 420 血 / 47 伤的固定炮台，第一座价值极高（后期不叠）。
+                            score = defenses < 1 ? 130 : 20;
                         }
                         else
                         {
                             score = 10;
                         }
+                        // 花光最后一格能量且场上还没兵 → 折价（先保证本轮回合有战斗力）。
+                        if (menSoFar == 0 && m.Cp - cost <= 0) score *= 0.25;
 
                         int stackTile = FindStackTarget(board, inst);
                         string cid = token;
@@ -121,8 +128,9 @@ namespace WarIsland.Model
                         {
                             if (s.UnitId == unit.Id) owned += Math.Max(s.Units, 1);
                         }
-                        double score = unit.Projectile ? 92.0 : 96.0;
-                        if (owned >= 24) score -= 18;
+                        // 征召牌是唯一"立刻变成战斗力"的牌；弩兵射程 850，先手更强一点。
+                        double score = unit.Projectile ? 104.0 : 100.0;
+                        if (owned >= 24) score -= 25;
                         string cid = token;
                         list.Add(new Candidate
                         {
@@ -151,14 +159,21 @@ namespace WarIsland.Model
             return list;
         }
 
-        /// <summary>轨道 1：找一座能叠这张牌的建筑（同名、同星、没满、叠打位没到）。</summary>
+        /// <summary>
+        /// 轨道 1：找一座能叠这张牌的建筑（同名、同星、没满、叠打位没到）。
+        ///
+        /// 3 CP 经济下**只在"这一张就能凑满三合一"时才去叠**：
+        /// 半途叠打会锁住 1~2 CP 却当轮毫无收益（3 能量只够三张牌），
+        /// 真实玩家也是"凑满才叠"。这是一条决策口径，不是规则。
+        /// </summary>
         private static int FindStackTarget(BoardSession board, CardInstance inst)
         {
             string building = board.BuildingIdOf(inst);
             if (string.IsNullOrEmpty(building)) return 0;
             foreach (BoardBuilding b in board.Buildings)
             {
-                if (MergePipeline.CanStack(board.Cfg, b, building, inst.Star)) return b.Tile;
+                if (!MergePipeline.CanStack(board.Cfg, b, building, inst.Star)) continue;
+                if (b.Stack + 1 >= board.Cfg.MergeRequired - 1) return b.Tile;
             }
             return 0;
         }

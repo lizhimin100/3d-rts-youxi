@@ -1,156 +1,143 @@
-# UI 风格指南 · 温润木石风（方案 B）
+# UI 风格指南 · 战盘控制台（2026-11-27 重构）
 
-> 唯一主题资源：`Content/ui/main_theme.tres`
-> 陈列室：`Screens/ui/ThemeShowcase.tscn`（`run-game --shot theme 输出.png`）
-> 本文只回答三件事：**颜色从哪来、为什么是这几个、要改该改哪一行**。
+> 母版：`Screens/hud/战斗倒计时.tscn` 的 `Plate`（制作人已认可的那块深色暖金底框）。
+> 共享样式：`Content/ui/styles/*.tres`（全部是 `StyleBoxFlat`，制作人可直接在编辑器里调色/调圆角）。
+> 主题变体：`Content/ui/main_theme.tres`（只放**文字**颜色与字号，面板样式一律走上面的 `.tres`）。
+> 陈列室：`Screens/ui/ThemeShowcase.tscn`（`run-game --shot theme 输出.png`）。
 
 ---
 
-## 1. 色系从哪里吸出来的（不是拍脑袋）
+## 1. 一句话口径
 
-扫描了工程里真正决定 3D 观感的四类源文件：
+**贴边锚定 + 独立小板 + 内嵌凹槽**：HUD 不再是一堆"浮在屏幕上的提示弹窗"，
+而是**贴着屏幕四边、像战盘控制台一样长出来**的三段顶栏与两块底角底座；
+面板内部必须有"主底板 / 内嵌槽 / 焦点徽章"三层，不许糊成一块。
 
-| 来源 | 文件 | 提取到的代表色 |
+## 2. 母版参数（从 `战斗倒计时.tscn` 的 Plate 提取）
+
+| 项 | 值 | 说明 |
 | --- | --- | --- |
-| 建筑调色板（程序化建模的唯一色表） | `Content/art/调色板/联盟调色板.tres` | 灰泥 `#E3D8BC`、浅石 `#C4B796`、石 `#ADA180`、木 `#7A5230`、深木 `#553720`、金 `#E2B34C`、红瓦 `#7C3A32`、蓝布 `#2B5FB0` |
-| 地形着色器 | `Content/art/材质/地形材质.tres` | 草 tint `#7A9E66`、泥 tint `#AD9478`、岩 tint `#565350` |
-| 战斗环境（光照 / 雾 / 调色） | `Content/art/环境/战斗环境.tres` | 主光暖白 `#FFF0D4`、天际暖橙 `#DBB380`、雾 `#8C7D6B`、环境冷蓝 `#788FCC`、对比 1.36 / 饱和 1.34 |
-| 既有 HUD 设计令牌 | `Screens/hud/界面规格.gd` | 金 `#D9B55C`、玩家蓝 `#4C9EFF`、敌方红 `#FF5242`、字 `#F2EFE3` |
+| 主底色 | `#16120F` @ 86% | 暖黑（不是纯黑），透出一点 3D 战场 |
+| 主描边 | `#D9B55C` @ 55% | 2px 暖金细描边，母版同款 |
+| 圆角 | 18（浮窗）/ 14~16（贴边内侧）/ 0（贴屏那几条边） | 贴边处必须直角，否则像贴纸 |
+| 阴影 | `#0F0B08` @ 45%，16px，offset (0,4) | 柔和外扩，不用纯黑硬阴影 |
 
-结论：工程的 3D 底色是**暖石材 + 木构 + 午后暖光**，只有阵营标识是高饱和红/蓝。
-所以 UI 底板不能再用纯灰，也不能把 3D 的红蓝直接搬上来——**底板抽石材，强调色抽阵营**。
+对应资源：`hud_plate.tres`（浮窗/倒计时）、`hud_dock_top_left/center/right.tres`（顶栏三段）、
+`hud_dock_left/right.tres`（底部左右底座）、`hud_inset.tres`（内嵌凹槽）、
+`hud_slot_narrow.tres`（卷轴窄槽）、`cp_orb.tres`（CP 能量球）、
+`action_btn_normal/hover/pressed.tres`（结束规划主按钮三态）、`ghost_btn_hover.tres`（幽灵键悬停）、
+`status_chip.tres`（状态圆标底）、`card_band_*.tres`（卡牌大类色条）。
 
-字体与图标（复用，不新增二进制）：
-- 字体：`SystemFont` 系统字体栈（Noto Sans SC → Source Han Sans SC → 微软雅黑 → 苹方 → 文泉驿），
-  中英混排走同一族，**不打包字体文件**（系统字体本身可免费使用，发行包也不增加体积）。
-- 图标：`Content/art/图标/*.svg`（64×64 单色白描边），在主题里只做配色容器，靠 `modulate` 上色。
+## 3. 克制的 60 / 30 / 10 色板（深色版）
 
----
-
-## 2. 克制的 60 / 30 / 10 色板
-
-### 60% —— 低饱和底板（石材）
+### 60% —— 主底板与内嵌层（暖黑）
 
 | 名称 | Hex | 用途 |
 | --- | --- | --- |
-| `sand_0` 浮窗纸 | `#F3ECDD` | 唤出浮窗、卡面内页（最亮，离眼睛最近） |
-| `sand_1` 常驻板 | `#E9DFCB` | 常驻 HUD 底板（85% 哑光） |
-| `sand_2` 凹槽 | `#DCCFB4` | 进度槽、输入框、未激活页签 |
-| `sand_3` 压深 | `#CBB998` | 按下态、分隔条、滑轨 |
+| `plate_0` 主底板 | `#16120F` | 顶栏三段 / 底部底座 / 浮窗 / 倒计时 |
+| `plate_1` 内嵌槽 | `#080706` | 人口 / 抽牌堆 / 弃牌堆 / 卷轴槽（比底板深一阶） |
+| `plate_2` 槽边 | `#4A3F2E` | 内嵌槽的细亮边（1px，制造"凹进去"的立体感） |
 
-### 30% —— 高对比文字 / 细边框（深棕墨）
+### 30% —— 文字与辅助线（暖白）
 
-| 名称 | Hex | 对比度（对 `sand_1`） | 用途 |
+| 名称 | Hex | 对比度（对 `plate_0`） | 用途 |
 | --- | --- | --- | --- |
-| `ink` 正文墨 | `#38291C` | **10.6 : 1** | 标题、正文、按钮字 |
-| `ink_soft` 次级墨 | `#5E4A34` | **6.3 : 1** | 说明、单位名 |
-| `ink_muted` 角标墨 | `#6F5B43` | **4.9 : 1** | 角标/提示（12px 仍可读） |
-| `line` 描边 | `#6B4E30` | 5.8 : 1 | 1~2px 主描边 |
-| `line_soft` 细线 | `#A98D66` | 2.4 : 1（仅装饰） | 内分隔、卡面细边 |
+| `ink` 正文 | `#F2EFE3` | **13.8 : 1** | 标题、数值、按钮字 |
+| `ink_soft` 次级 | `#B8AE9B` | 7.2 : 1 | 说明、状态名、阶段 |
+| `ink_dim` 角标 | `#8A8272` | 4.6 : 1 | 极短标签（抽 / 弃 / 人口） |
 
-### 10% —— 功能强调（只给语义，不给装饰）
+### 10% —— 语义焦点色（只给状态，不给装饰）
 
 | 名称 | Hex | 语义 | 用法 |
 | --- | --- | --- | --- |
-| `attack` 进攻红 | `#A93B2E` | 进攻 / 敌方 / 危险 | `AttackButton`、`AttackLabel`、倒计时告急 |
-| `defense` 防守蓝 | `#2E5C93` | 防守 / 我方 / 冷静 | `DefenseButton`、`DefenseLabel` |
-| `cp_gold` 资源金 | `#C08A2E` | CP / 金币 / 关键数值 | 边线、图标、进度填充 |
-| `gold_deep` 数值金 | `#7C5411` | 金色**文字**（5.1 : 1） | `ValueLabel` 的 CP/人口/小队数 |
-| `good` 生命绿 | `#4E7A3A` | 血条 / 正向 | `ProgressBar` 填充（只做填充，不做字） |
+| `gold` 暖金 | `#D9B55C` | 主描边 / 焦点 | 顶栏描边、倒计时边 |
+| `gold_hi` 亮金 | `#F0C86A` | **CP 能量球 / 结束规划按钮** | 玩家一眼锁定"还能打几张牌" |
+| `gold_deep` 数值金 | `#B8862A` | 金色实心块（按下态） | 按钮按下、CP 球的暗部 |
+| `hp` 暖红 | `#E06752` | 基地血量 | 顶左血量数字 / 低血警告 |
+| `coin` 金黄 | `#F2CA5C` | 金币 | 顶左金币 |
+| `pop` 青白 | `#B3DAE8` | 人口 | 左下人口读数 |
+| `pile` 钢蓝 | `#6C8FBF` | 抽牌堆角标 | 抽牌图标 |
+| `discard` 暗紫 | `#8C6FA8` | 弃牌堆角标 | 弃牌图标 |
 
-> **金色文字必须用 `gold_deep`，不能用 `cp_gold`**：`#C08A2E` 在米色底上只有 2.3 : 1，
-> 12~16px 会糊；`#C08A2E` 只配做边线、图标、填充块。
+### 卡牌大类语义色（`card_band_*.tres` + 卡面描边）
 
-### 禁用 / 悬停的推导规则
+| 大类 | Hex | 备注 |
+| --- | --- | --- |
+| `recruit` 征召 | `#4C8ECB` 钢蓝 | 顶部 5px 色条 + 卡面描边 |
+| `build` 建造 | `#C08A4E` 暖铜 | 同上 |
+| `strategy` 策略 | `#8E7BC0` 秘银紫 | 同上 |
+| `general` 通用 | `#E3D3A6` 象牙金 | 同上 |
 
-- 悬停：底色向 `sand_0` 提亮 **+6%**，描边换 `cp_gold` 或对应强调色。
-- 按下：底色压到 `sand_3`，描边加到 2px。
-- 禁用：底色 `sand_2` × 0.62 alpha，字 `#7E6A52`（3.3 : 1，明确“不可用”但不刺眼）。
-- **禁止**：荧光青/品红、纯 `#808080` 灰、饱和度过 60% 的大面积色块。
+> 卡面本体仍是**浅色纸**（`#F3ECDD`）：字最清楚，也让手牌在深色 HUD 上"跳出来"。
+> 费用徽章：可打 = 暖金实心 + 深墨字（6.9 : 1）；CP 不够 = 暗铜 + 灰字（读作"现在打不出"）。
+
+### 禁用 / 悬停 / 按下的推导
+
+- 悬停：主按钮底色 `#F2CD6F`，外发光 +8%；幽灵键浮出 `#F0C86A` @16% 底。
+- 按下：主按钮压到 `#B8862A`，描边 2px，整体 scale 0.975（手感，不是变色）。
+- 禁用：底色 ×0.55 alpha、字 `#7E7666`；**不要**用纯灰。
 
 ---
 
-## 3. 字体与栅格
+## 4. 字体与栅格
 
 | 档位 | 字号 | 主题类型 | 场景 |
 | --- | --- | --- | --- |
-| 标题大号 | **28** | `TitleLabel` / `HeaderLabel` | 面板标题、浮窗队名、陈列室大标题 |
-| 正文/卡牌中号 | **18** | `Label` / `Button` / `RichTextLabel` | 按钮、正文、卡牌名 |
-| 角标/提示小号 | **14** | `CaptionLabel` / `TooltipLabel` / `ProgressBar` | CP 角标、兵种数、进度条内百分比 |
+| 标题 | **28** | `TitleLabel` / `HeaderLabel` | 结算标题、陈列室大标题 |
+| 正文 | **18** | `Label` / `Button` | 按钮、正文 |
+| 角标 | **14** | `CaptionLabel` | 顶部阶段/计时 |
+| 战场专用 | 20 / 15 / 13 / 12 / 11 | `BattleTitle` / `BattleLabel` / `BattleCaption` / `BattleDim` / `BattleValue` | 战役 HUD 的贴边栏与卡面（深色底专用变体） |
 
-- 栅格：**8px**（内边距 16/12/8，行距 4 的倍数），与 `界面规格.gd` 同源。
-- 圆角：按钮 6、常驻板 10、浮窗 12、卡面 8、槽 5、进度条 3。
-- 描边：常驻 1px、浮窗 2px、按钮 1px（按下 2px）、焦点 2px 金色 55%。
-- 底板 alpha：常驻 **0.88**、浮窗 **0.94**、卡面 **0.96** —— 保留“能看见一点 3D”的通透感。
-- 阴影：暖棕 `#2A1B0F`，常驻 10/3、浮窗 18/6，透明度 0.18~0.24，**不用纯黑硬阴影**。
-
-低中端手机（1600×720）：设计画布是 1920×1080，`canvas_items` 拉伸系数 0.833，
-因此三档字号落到屏幕上是 **23.3 / 15 / 11.7 px**；正文 15px 是 720p 的舒适下限，
-角标 11.7px 只用于不承载操作的信息。最小点击高度 **44px**（缩放后 36.7px，仍是拇指可点）。
-陈列室在 1600×720 下必须仍能一屏放下（`run-game --shot theme … --shot-res=1600x720`）。
+- 栅格 **8px**；圆角：浮窗 18、底座内侧 14~16、内嵌槽 8、按钮 10、圆标 64（= 正圆）。
+- 描边：贴边栏 1px、浮窗/倒计时 2px、按钮 1px（按下 2px）、圆标 2px（负面状态）/1px（正面）。
+- 底板 alpha：贴边 0.90~0.94、浮窗 0.86、CP 球 0.98。
+- 1600×720（逻辑 2400×1080 拉伸）：三档字号落到屏幕上是 23.3 / 15 / 11.7 px；
+  战役 HUD 的 11~13px 角标只承载"抽/弃/人口"这类**不承载操作**的信息。
 
 ---
 
-## 4. 主题变体清单（`main_theme.tres`）
+## 5. HUD 分区（`Screens/hud/战役HUD.tscn`）
 
-陈列室一眼要能看全这五块：
+| 分区 | 节点 | 贴边方式 | 内容 |
+| --- | --- | --- | --- |
+| 顶左 | `TopLeftDock` | 贴左上（顶/左直角） | 头像 + 玩家名 + 红心血量 + 金币 + 3 个卷轴窄槽 |
+| 顶中 | `TopCenterDock` | 贴顶（顶部直角） | `R1 · 规划 · 计时` + 极简敌方出兵图标条（最多 3 兵种 + 人数） |
+| 顶右 | `TopRightDock` | 贴右上 | 地图图标键（幽灵按钮） |
+| 左下 | `BottomLeftPanel` + `CpOrb` | 贴左下（左/下直角） | **CP 能量球半嵌在底座上方**；下栏两块独立内嵌小板：人口 / 抽牌堆 |
+| 右下 | `BottomRightPanel` | 贴右下（右/下直角） | 结束规划暖金主按钮（悬停/按下微动效）+ 倍速 + 弃牌堆内嵌小板 |
+| 中间 | `HandArea` + `CardAnimationLayer` | 底边中段 | 扇形手牌（transform 只归动画层） |
+| 浮窗 | `UnitInfo` / `Toast` / `ResultPanel` | 居中/底部 | 只读信息、1 秒级提示、结算 |
 
-1. **常驻 HUD 样例**：CP / 人口 / 剩余小队 / 主基地血条 / 敌方意图（红蓝双卡）/ 60 秒倒计时；
-2. **选中唤出浮窗**：小队名 + 人数 + 聚合生命 + 集火（红）/ 防守（蓝）/ 重置（幽灵）；
-3. **底栏命令格**：进攻 / 防守 / 建造三格（证明语义色在真实 HUD 里不打架）；
-4. **控件图鉴**：按钮四态（按下态用 toggle 常驻）、四种语义变体、两种进度条、三档字号；
-5. **配色比例**：60/30/10 的实物条 + 五色 Hex 角标。
-
-| 基类 | 变体 | 说明 |
-| --- | --- | --- |
-| `PanelContainer` | *（默认）* | 常驻极简 HUD 底板 |
-| | `HudPanel` | 与默认同款，语义化别名（常驻） |
-| | `FloatPanel` | 选中唤出浮窗：更亮、2px 深棕边、更大阴影 |
-| | `CardPanel` | 卡牌内页（最亮、细边） |
-| | `InsetPanel` | 凹槽（资源槽、列表底） |
-| `Button` | *（默认）* | 普通四态：normal / hover / pressed / disabled + focus 金边 |
-| | `AttackButton` | 进攻红点缀（米白字） |
-| | `DefenseButton` | 防守蓝点缀（米白字） |
-| | `PrimaryButton` | CP 金实心主行动（深墨字，6.9 : 1） |
-| | `GhostButton` | 无底透明，悬停才浮出底板 |
-| `ProgressBar` | *（默认）* | 小队聚合血条（生命绿填充） |
-| | `CountdownBar` | 60 秒倒计时（资源金填充，槽更浅） |
-| `Label` | *（默认）* | 正文 16 墨色 |
-| | `TitleLabel` | 24 标题 |
-| | `HeaderLabel` | 24 标题 + 米色描边（压在 3D 实景上也不糊） |
-| | `ValueLabel` | 24 数值金（CP / 人口 / 剩余小队） |
-| | `CaptionLabel` | 12 角标 |
-| | `AttackLabel` / `DefenseLabel` | 16 红 / 蓝语义文字 |
-| `Panel` / `RichTextLabel` / `TooltipPanel` / `TooltipLabel` | *（默认）* | 兜底，避免出现引擎默认灰 |
-
-> 类型变体在 Godot 里的写法：`theme_type_variation = &"FloatPanel"`。
-> 变体只覆盖“不同的地方”，没写的属性自动回落到基类。
+**全局去说明文字**：界面只有「图标 + 数字 + 极短标签」，没有常驻教学句；
+非法操作（CP 不足 / 目标不合法）才弹 1 秒 Toast。战斗倒计时只有 `3 → 2 → 1 → 开战！`。
 
 ---
 
-## 5. 要微调，改这几个地方
+## 6. 要微调，改这几个地方
 
-1. **整体色温**：`main_theme.tres` 里所有 `bg_color` 的 `sand_*` 四处；
-   改 `sand_1` 一处即可让整个 HUD 变冷/变暖（其余按 ±4% 明度跟）。
-2. **强调色**：搜 `SB_atk_*` / `SB_def_*` / `SB_pri_*` 三组，各 3 个颜色（normal/hover/pressed）。
-3. **字号**：`default_font_size` + `TitleLabel/font_sizes/font_size` + `CaptionLabel/…`，
-   **只改这三个**，其余控件都从这三档继承。
-4. **通透度**：`SB_hud/bg_color.a`、`SB_float/bg_color.a`（0.85~0.96 之间）。
-5. **圆角/描边**：`corner_radius_*` 与 `border_width_*`；不要超过 2px，否则会从“木石”变成“卡通”。
+1. **整体色温**：`Content/ui/styles/hud_plate.tres` 的 `bg_color` → 所有贴边底座按 ±4% 明度跟。
+2. **CP 球/主按钮**：`cp_orb.tres`、`action_btn_*.tres` 三个文件。
+3. **内嵌槽深浅**：`hud_inset.tres` 的 `bg_color`（越深越"凹"）与 `border_color`（亮边）。
+4. **字色/字号**：`main_theme.tres` 里的 `BattleLabel` / `BattleCaption` / `BattleDim` / `BattleValue`。
+5. **卡牌大类色**：`card_band_recruit/build/strategy/general.tres` + `战役HUD.gd` 的 `_card_tint()` 返回的 Hex
+   （两处必须一致：色条用资源，描边用 Hex）。
+6. **状态圆标**：`status_chip.tres`（形状）+ `Content/data/status_effects.json`（每个状态的 badge/border）。
 
-改完直接开 `Screens/ui/ThemeShowcase.tscn`（F6）看效果，再跑：
+改完跑：
 
 ```powershell
-./Tools/run-game.ps1 --shot theme _qa/theme_1080.png --shot-res=1920x1080
-./Tools/run-game.ps1 --shot theme _qa/theme_720.png  --shot-res=1600x720
+./Tools/run-game.ps1 --shot battle_plan  .artifacts/shots/battle_plan_1920x1080.png --shot-res=1920x1080
+./Tools/run-game.ps1 --shot battle_plan  .artifacts/shots/battle_plan_1600x720.png  --shot-res=1600x720
+./Tools/run-game.ps1 --shot theme        .artifacts/shots/theme_1920x1080.png       --shot-res=1920x1080
 ```
 
 ---
 
-## 6. 与现有 HUD 的关系（重要）
+## 7. 与旧"温润木石风"的关系
 
-- `Content/art/主题/游戏主题.tres`（深色 + 暖金）**仍是游戏内 HUD 的现行主题**，本次不动它，
-  避免在没有出浅色 HUD 版截图评审前推翻整套界面。
-- `main_theme.tres` 是新 UI 的唯一入口；`ThemeShowcase.tscn` 用它做“UI 压 3D 实景”的违和感检验。
-- 若要全局切换：`project.godot` → `gui/theme/custom="res://Content/ui/main_theme.tres"`，
-  但必须先给 HUD 的 `浮雕底板.gd` / `界面规格.gd` 出一版浅色映射，否则会出现深色自绘底板 + 浅色控件的夹生效果。
+- 旧浅色主题（`#E9DFCB` 米色底 + 深棕字）是 2026-11-22 的"温润木石风"，已被本轮**深色战盘**取代：
+  浅色底压不住 3D 战场，所有面板都像"钉在屏幕上的提示弹窗"。
+- `main_theme.tres` 仍保留旧的 `HudPanel` / `FloatPanel` / `CardPanel` 等变体：
+  数据工作台（`Screens/editor/*`）与主题陈列室还在用它们，**不要把这几处一并改深**。
+- 战役 HUD 只用 `Battle*` 文字变体 + `Content/ui/styles/*.tres` 面板样式；
+  两套配色互不干扰，改动互不影响。
