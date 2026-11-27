@@ -631,10 +631,10 @@ func probe_text() -> String:
 		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p]
 
 
-## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。
-func preview_draw_flight() -> void:
+## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。count>0 = 只补最后几张。
+func preview_draw_flight(count: int = 0) -> void:
 	if _anim != null:
-		_anim.call("preview_draw_flight")
+		_anim.call("preview_draw_flight", count)
 
 
 ## 截图用：重播一次"三合一返牌金光"（从 3D 棋盘投影点飞进手牌槽）。

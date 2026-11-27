@@ -677,10 +677,16 @@ func _trail_to_local(global_pos: Vector2) -> Vector2:
 
 
 ## 截图/自检用：重播"抽牌飞行"（纯表现重放，不改任何规则状态）。
-func preview_draw_flight() -> void:
-	var i := 0
+## `count > 0` 时只重播最后 count 张 —— 这样剩下的牌还留在扇形里，
+## 截出来的画面才是"手牌在补牌"，而不是"整排手牌凭空消失"。
+func preview_draw_flight(count: int = 0) -> void:
+	var list: Array[Control] = []
 	for c in _cards:
-		if not is_instance_valid(c):
-			continue
+		if is_instance_valid(c):
+			list.append(c)
+	if count > 0 and count < list.size():
+		list = list.slice(list.size() - count)
+	var i := 0
+	for c in list:
 		fly_from_draw(c, float(i) * draw_stagger)
 		i += 1

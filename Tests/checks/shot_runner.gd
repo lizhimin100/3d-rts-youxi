@@ -400,7 +400,7 @@ func _run() -> void:
 		if not _scene.has_method("preview_draw_flight"):
 			_fail("场景没有 preview_draw_flight，抓不到抽牌飞行")
 			return
-		_scene.call("preview_draw_flight")
+		_scene.call("preview_draw_flight", int(recipe.get("draw_fly_count", 0)))
 		await get_tree().create_timer(float(recipe.get("draw_fly_wait", 0.14))).timeout
 		print("[shot] draw_fly 重播")
 

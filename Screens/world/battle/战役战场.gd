@@ -1036,9 +1036,9 @@ func set_aim_tile(tile: int, state: String) -> void:
 
 
 ## 截图用：重播一次抽牌飞行（纯表现，不动任何规则状态）。
-func preview_draw_flight() -> void:
+func preview_draw_flight(count: int = 0) -> void:
 	if _hud != null and is_instance_valid(_hud):
-		_hud.call("preview_draw_flight")
+		_hud.call("preview_draw_flight", count)
 
 
 ## 截图用：重播一次"三合一返牌金光"——起点取兵营格的 3D 投影点（和真实触发时同一个坐标）。
