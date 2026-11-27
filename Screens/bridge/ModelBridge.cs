@@ -237,12 +237,88 @@ namespace WarIsland.Bridge
             return arr;
         }
 
+        /// <summary>
+        /// 可落子格：`privileged=true` = 三合一产物的**特许落子权**（任意已解锁空格）。
+        /// 界面高亮与自检都用这一个入口，不在 GDScript 里重推规则。
+        /// </summary>
+        public Godot.Collections.Array CampaignPlaceableTiles(int handle, bool privileged)
+        {
+            var arr = new Godot.Collections.Array();
+            var session = Session(handle);
+            if (session == null) return arr;
+            foreach (int t in session.Board.PlaceableTiles(privileged)) arr.Add(t);
+            return arr;
+        }
+
+        /// <summary>当前棋盘（(col,row) + 星级 + 叠打进度）：HUD/自检读这一份。</summary>
+        public Godot.Collections.Array CampaignBoard(int handle)
+        {
+            var arr = new Godot.Collections.Array();
+            var session = Session(handle);
+            if (session == null) return arr;
+            var list = new List<BoardBuilding>(session.Board.Buildings);
+            list.Sort((a, b) => session.Board.Arena.OrderOf(a.Tile).CompareTo(session.Board.Arena.OrderOf(b.Tile)));
+            foreach (BoardBuilding b in list)
+            {
+                CellBuff buff = session.Board.BuffAt(b.Tile);
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "tile", b.Tile },
+                    { "col", session.Board.Arena.ColumnOf(b.Tile) },
+                    { "row", session.Board.Arena.RowOf(b.Tile) },
+                    { "id", b.DefId },
+                    { "star", b.Star },
+                    { "stack", b.Stack },
+                    { "source", b.Source },
+                    { "layers", buff.Describe() },
+                    { "units_add", buff.UnitsAdd },
+                    { "range_add", buff.RangeAdd },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>
+        /// 格子内方阵探针（世界尺寸是真量的，不是读配置）：
+        /// `tile / inside / overlap / n / pitch / scale`。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignTileProbe(int handle, int tile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            string report = session.Battle.TileFormationReport(tile);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "tile", tile },
+                { "report", report },
+            };
+        }
+
+        /// <summary>三段状态机的当前段与倒计时（HUD 只读这个，不自己数秒）。</summary>
+        public Godot.Collections.Dictionary BattleFormationInfo(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BattleSim b = session.Battle;
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "phase", b.Phase },
+                { "countdown_left", Math.Round(b.CountdownLeft * 100.0) / 100.0 },
+                { "countdown_total", b.CountdownTotal },
+                { "countdown_step", b.CountdownStep },
+                { "frozen", b.Frozen },
+                { "planning_mode", b.PlanningMode },
+            };
+        }
+
         /// <summary>打一张策略牌（只影响本轮）。</summary>
         public Godot.Collections.Dictionary CampaignStrategy(int handle, string cardId)
         {
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
-            bool ok = session.Match.PlayStrategy(cardId);
+            bool ok = session.Board.PlayStrategy(cardId);
             var d = InfoDict(session);
             d["played"] = ok;
             return d;
@@ -323,23 +399,6 @@ namespace WarIsland.Bridge
         {
             CampaignInfo st = session.State();
             var cards = new Godot.Collections.Array();
-            foreach (TrainCardEntry c in st.TrainCards)
-            {
-                cards.Add(new Godot.Collections.Dictionary
-                {
-                    { "card_id", c.CardId },
-                    { "display_name", c.DisplayName },
-                    { "unit_id", c.UnitId },
-                    { "unit_name", c.UnitName },
-                    { "tag", c.Tag },
-                    { "cost_cp", c.CostCp },
-                    { "units", c.Units },
-                    { "buildings", c.Buildings },
-                    { "in_hand", c.InHand },
-                    { "available", c.Available },
-                    { "reason", c.Reason },
-                });
-            }
             return new Godot.Collections.Dictionary
             {
                 { "ok", true },
@@ -351,9 +410,8 @@ namespace WarIsland.Bridge
                 { "cp", st.Cp },
                 { "cp_start", st.CpStart },
                 { "cp_cap", st.CpCap },
-                { "pop_used", st.PopUsed },
-                { "pop_cap", st.PopCap },
-                { "pop_blocked", st.PopBlocked },
+                { "army_pop", st.ArmyPop },
+                { "merge_cards", st.MergeCards },
                 { "army_units", st.ArmyUnits },
                 { "next_fill_tile", st.NextFillTile },
                 { "next_fill_col", st.NextFillCol },
@@ -363,6 +421,8 @@ namespace WarIsland.Bridge
                 { "discard_pile", st.DiscardPile },
                 { "hand_count", st.HandCount },
                 { "hand", ToGodotArray(st.Hand) },
+                { "hand_cards", HandCardsArray(st.HandCards) },
+                { "enemy_comp", ToGodotArray(st.EnemyComp) },
                 { "train_cards", cards },
                 { "log", ToGodotArray(st.Log) },
                 { "outcome", st.Outcome },
@@ -455,6 +515,9 @@ namespace WarIsland.Bridge
                 { "time", view.Time },
                 { "finished", view.Finished },
                 { "outcome", view.Outcome },
+                { "phase", view.Phase },
+                { "countdown_left", view.CountdownLeft },
+                { "countdown_step", view.CountdownStep },
                 { "player_hp", view.PlayerBaseHp },
                 { "player_hp_max", view.PlayerBaseHpMax },
                 { "enemy_hp", view.EnemyBaseHp },
@@ -462,6 +525,37 @@ namespace WarIsland.Bridge
                 { "units", units },
                 { "stats", StatsDict(view.Stats) },
             };
+        }
+
+        /// <summary>手牌实例数组（token + 卡面数据）：UI 用它画卡，token 用来回调 Model。</summary>
+        private static Godot.Collections.Array HandCardsArray(List<HandCardEntry> cards)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (HandCardEntry c in cards)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "token", c.Token },
+                    { "card_id", c.CardId },
+                    { "display_name", c.DisplayName },
+                    { "card_type", c.CardType },
+                    { "lifecycle", c.Lifecycle },
+                    { "unit_id", c.UnitId },
+                    { "unit_name", c.UnitName },
+                    { "building_id", c.BuildingId },
+                    { "target_tag", c.TargetTag },
+                    { "star", c.Star },
+                    { "cost_cp", c.CostCp },
+                    { "units", c.Units },
+                    { "cells", c.Cells },
+                    { "in_hand", c.InHand },
+                    { "available", c.Available },
+                    { "free_this_turn", c.FreeThisTurn },
+                    { "reason", c.Reason },
+                    { "stack_tile", c.StackTile },
+                });
+            }
+            return arr;
         }
 
         private static Godot.Collections.Dictionary StatsDict(BattleStats st)
@@ -1026,6 +1120,9 @@ namespace WarIsland.Bridge
                 { "round_seconds_p50", sim.RoundSecondsP50 },
                 { "round_seconds_in_band_rate", sim.RoundSecondsInBandRate },
                 { "avg_player_base_damage_dealt", sim.AvgPlayerBaseDamageDealt },
+                { "build_cards_drawn", sim.BuildCardsDrawn },
+                { "build_cards_stuck", sim.BuildCardsStuck },
+                { "build_card_stuck_rate", sim.BuildCardStuckRate },
                 { "berserk_rounds", sim.TotalBerserkRounds },
                 { "berserk_round_rate", sim.BerserkRoundRate },
                 { "tie_diff_rounds", sim.TotalTieDiffRounds },
@@ -1071,7 +1168,6 @@ namespace WarIsland.Bridge
                     { "berserk_rounds", r.BerserkRounds },
                     { "tie_diff_rounds", r.TieDiffRounds },
                     { "cp_left", r.CpLeft },
-                    { "pop_blocked", r.PopBlocked },
                     { "top_reason", r.TopReason },
                 });
             }
@@ -1092,7 +1188,7 @@ namespace WarIsland.Bridge
                     { "base_damage_dealt", Math.Round(s.PlayerBaseDamageDealt) },
                     { "berserk_rounds", s.BerserkRounds },
                     { "tie_diff_rounds", s.TieDiffRounds },
-                    { "defeat_record", s.DefeatRecord },
+                    { "defeat_record", "" },
                     { "army", s.PlayerUnitsProduced },
                     { "reviews", ToGodotArray(s.Reviews) },
                     { "review_codes", ToGodotArray(s.ReviewCodes) },
@@ -1393,12 +1489,12 @@ namespace WarIsland.Bridge
             int n = 0;
             foreach (var c in cfg.Cards.Values)
             {
-                if (c.Kind != CardKind.Train) continue;
+                if (c.Kind != CardKind.Recruit) continue;
                 bool matched = false;
                 foreach (var b in cfg.Buildings.Values)
                 {
-                    if (b.Kind != BuildingKinds.Producer) continue;
-                    if (b.Tag == c.BuildingTag && b.Trains.Contains(c.Unit)) matched = true;
+                    if (!b.HasGrant(c.TargetTag)) continue;
+                    if (b.Trains.Contains(c.Unit)) matched = true;
                 }
                 if (matched) n++;
             }

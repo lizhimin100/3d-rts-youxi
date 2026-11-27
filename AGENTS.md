@@ -78,9 +78,11 @@ dotnet run -c Release --project _qa/phase1_harness -- --games=100
 
 ### 已确认
 
+- **2026-11-27 冻结版核心**：① 只花 CP，**删人口上限**，单位权重唯一字段 `units.json.pop_weight`（1/2/3 星，塔全 0；兼作人口计数与扣血权重）；② 棋盘 `(col,row)` 6×3，按列填满，`BoardArena.GetNeighbors(col,row,AxisMask)` 唯一邻接；开局 1 基地 + 1 兵营(0,1) + 2 农场(0,0)/(0,2) 夹心；③ 建筑只填数据（`grants` / `effects`），`TriggerBus` 在征召瞬间烙印，战斗不算距离；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`（叠打 + 凑齐），产物本轮免费高星牌；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区（10% 内边距 / 避开底座 / 0.62→0.38 微缩 / 全员真实落位）；⑦ 三段状态机 `FormationCountdown(3s 冻结) → CombatActive(60s) → Settlement`，第 0 帧全员列阵、归零同帧解冻冲锋。**细则见 `Documents/单兵制.md` §7。**
+
 - **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒；45 秒狂暴；按幸存 `base_damage` 差值扣基地血；护甲/攻击各 4 类 + 跳字；棋盘每列 3 格、填满才开下一列。Phase 1 已落运动学。详见 `Documents/单兵制.md`。
 
-- **2026-11-22 单兵制（推翻「真小队」）**：`units.json` 删掉 `squad_size/formation/squad_radius`，`SquadFormation.cs` 物理删除；一张征召牌产 N 名**独立单兵**。~~攻击态（射程内有活目标）位置冻结，敌我友军碰撞跳过它（根治接敌被推走）~~（**2026-11-24 作废**：改为 `invMass=0`，推不动但仍推别人；硬核在所有情况下生效）。玩家指令白名单**清空**。基地 72 血、占区 `zone_dps_per_unit=0.45`。详见 `Documents/单兵制.md`。
+- **2026-11-22 单兵制（推翻「真小队」）**：一张征召牌产 N 名**独立单兵**，`SquadFormation.cs` 物理删除；玩家指令白名单**清空**（只观察）。详见 `Documents/单兵制.md`。
 
 - ~~**2026-11-20 正式转型《战争原岛》**~~（2026-11-24 作废"攻防双场/局部微操"）：单通道 3D；规划打牌/建造/升星三合一。
 - **2026-11-20 距离铁律 `R1 = 0.015`**：`Model/` 只认游戏数值，`Screens/` 才乘 R1 换米；真值只在 `Model/Core/RtsUnits.cs`。
@@ -91,10 +93,8 @@ dotnet run -c Release --project _qa/phase1_harness -- --games=100
 - **2026-11-20 `run-game` 是唯一入口**：先 `dotnet build`，再 `--check/--simulate/--shot`。
 - **2026-11-21 新战斗内核**：6 步伤害唯一实现在 `Model/Combat/CombatCalculator.cs`（命中→暴击→穿透→承伤→6×6 克制→最终），表在 `Content/data/combat.json`；旧 `Model/Core/Damage.cs` 只服务旧 GDScript 战斗层，新代码不许调。
 - **2026-11-21 12 兵种进 `Content/data/units.json`**：三大阵营各 4；距离全用游戏数值；近战无投射物、远程有；默认命中/闪避/暴击 100/0/0；弩兵 `35%+3` 破甲；`bandit_lord` 暂 `enabled=false`；鱼人走占位网格。
-- **2026-11-21 规划与双 60 秒**：`planning.json` 管 CP/人口/卡牌/3 合 1；`levels.json` 管第 1 关两轮波次；建造牌 Exhaust、训练牌按 Tag 全场产兵、策略牌循环；轮末清场，定性复盘按 code 聚合。详见 `Documents/战斗与规划.md`。
+- **2026-11-21 规划与双 60 秒**（2026-11-27 部分被上文取代：人口上限、按 Tag 产兵、两轮波次已作废）：`planning.json` 管 CP/卡牌/3 合 1；轮末清场，定性复盘按 code 聚合。详见 `Documents/战斗与规划.md`。
 - **2026-11-21 地图底壳 × 玩家布局卡 × 敌人遭遇卡 三分离**：旧 3D 地图编辑器下线，换成 `addons/map_shell_editor`（只做地形/地表笔刷、纯视觉装饰、弯曲脊线、三块势力区域多边形、战术格子）。玩家激活哪几个格子与开局建筑写 `Content/data/player_layouts.json`；敌方阵营/基地血量/格子固定建筑/按轮次权重的攻防意图池写 `Content/data/enemy_encounters.json`；`levels.json` 只放 `assembly = {shell, player_layout, enemy_encounter}` 与组合生成的关卡。未激活格子局内状态为 `ruin`（唯一实现在 `Game/map/关卡装配.gd`）。详见 `Documents/地图底壳与关卡组装.md`。
-- **2026-11-21 底壳编辑器重构（取代赛道圆环 + 候选石台）**：① 删除 4 个分割环，`regions` 存玩家/中立/敌方三块 **XZ 多边形**，点在多边形内与校验的唯一实现在 `Model/Map/RegionPolygon.cs`（桥转发 `RegionContains / RegionValidate`）；② 候选石台改 **TacticalTile**，唯一定义在 `Model/Map/TacticalTile.cs`：`BuildingAnchor = 左上角`、`SquadSpawnAnchor = 正中心`，格间边到边间隙 ≥ 1.0 m；③ 编辑器支持多选/拖动/删除/撤销，选中脚下复用 `Content/art/特效/选中圈.tscn`；④ 装饰只准实例化 `Content/docs/asset_manifest.md` 登记的现有资产，**禁止**现拼占位树/水/地面材质。
-- ~~**2026-11-21 真小队（Squad）重建**~~（**2026-11-22 作废**：单兵制删除编制）：`Model/Squad/` 曾是唯一小队实体，质心沿 `spine.points` A*、成员跟弹性槽位；现已被单兵制取代。详见 `Documents/小队系统.md`（历史）。
 - **2026-11-22 3D 战场视觉规格（地表纹理 / 棋盘 / 落位 / 布光 / 兵种可见范围）**：观感旋钮全部在 `map_shells.json` 的 `look` 块，代码只读。① 地表必须走 `地形材质.tres → 地形.gdshader`，底材是**低对比图**（std 0.9%），靠 `base_contrast` / `base_tile_m` / `detail_gain` 放大回可见，**两张草地贴图按 1.0 / 0.61 双尺度混合**打散复读；② 棋盘是一层**半透明纯色漆**（`fill_alpha 0.30`，不吃贴图）+ 4×4 网格化软边，相邻格 9% 冷暖微差；③ 建筑按 AABB 归一化到单格 41%，底座锚在左上象限（-0.26 格），玩家侧正面朝 +Z；④ 战术区外留 6m 草地再抬 4m 土坎，着色器把陡面画成岩壁；⑤ 雾**必须深度模式**，指数雾会让 60m 处发白。**断言必须量运行时真值**（`space_probe` / `terrain_probe` / `board_probe` / `visual_probe`），不许再靠 `src.contains("...")`。详见 `Documents/美术规范.md` §6。
 - **2026-11-22 UI 主题（温润木石风）**：新 UI 统一用 `Content/ui/main_theme.tres`（浅暖灰底 `#E9DFCB` + 深棕墨 `#38291C` + 进攻红 `#A93B2E` / 防守蓝 `#2E5C93` / CP 金 `#C08A2E`；字号只三档 28/18/14；变体 `HudPanel/FloatPanel/CardPanel/InsetPanel`、`AttackButton/DefenseButton/PrimaryButton/GhostButton`、`CountdownBar`、`Title/Value/Caption/Attack/DefenseLabel`）。陈列室 `Screens/ui/ThemeShowcase.tscn`（`--shot theme`，真点多按钮）。**不动**现役深色 HUD 的 `Content/art/主题/游戏主题.tres`；全局切换前必须先给 HUD 出浅色映射。色板与调参见 `Content/docs/ui_style_guide.md`。
 - **2026-11-14 按「七块砖」重排**：`Engine/Model/Screens/Game/Content/Tests/Tools/Documents` 八目录（七块砖 + 迁移期 Game/）。

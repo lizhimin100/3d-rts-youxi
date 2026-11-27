@@ -213,6 +213,81 @@ func _run() -> void:
 		print("[shot] 地图悬停 (%.0f, %.0f)" % [hp3.x, hp3.y])
 
 	# --- 可选：在地图上再点一次（验收"二段式部署"这类交互的第二步） ---
+	# 真点"下一个顺次填充格"：坐标由场景按 next_fill_tile 算出来，点仍然是真输入事件。
+	if recipe.has("map_click_fill") and _scene != null and _scene.has_method("screen_pos_of_next_fill"):
+		var fp: Vector2 = _scene.call("screen_pos_of_next_fill")
+		if fp.x < 0.0:
+			_fail("map_click_fill：场景没有可落子的 next-fill 格")
+			return
+		print("[shot] map_click_fill at %s" % str(fp))
+		var vp1 := get_viewport()
+		var m1 := InputEventMouseMotion.new()
+		m1.position = fp
+		m1.global_position = fp
+		vp1.push_input(m1, true)
+		await get_tree().process_frame
+		var d1 := InputEventMouseButton.new()
+		d1.button_index = MOUSE_BUTTON_LEFT
+		d1.pressed = true
+		d1.position = fp
+		d1.global_position = fp
+		vp1.push_input(d1, true)
+		await get_tree().process_frame
+		var u1: InputEventMouseButton = d1.duplicate()
+		u1.pressed = false
+		vp1.push_input(u1, true)
+		await get_tree().create_timer(float(recipe.get("fill_wait", 0.6))).timeout
+
+	# 真点某一格（截图/自检用）：点仍然是真输入事件，落点由场景按格子坐标算。
+	if recipe.has("map_click_tile") and _scene != null and _scene.has_method("screen_pos_of_tile"):
+		var tp: Vector2 = _scene.call("screen_pos_of_tile", int(recipe["map_click_tile"]))
+		if tp.x < 0.0:
+			_fail("map_click_tile：找不到格子 %s" % str(recipe["map_click_tile"]))
+			return
+		print("[shot] map_click_tile at %s" % str(tp))
+		var vpt := get_viewport()
+		var mt := InputEventMouseMotion.new()
+		mt.position = tp
+		mt.global_position = tp
+		vpt.push_input(mt, true)
+		await get_tree().process_frame
+		var dt2 := InputEventMouseButton.new()
+		dt2.button_index = MOUSE_BUTTON_LEFT
+		dt2.pressed = true
+		dt2.position = tp
+		dt2.global_position = tp
+		vpt.push_input(dt2, true)
+		await get_tree().process_frame
+		var ut := dt2.duplicate() as InputEventMouseButton
+		ut.pressed = false
+		vpt.push_input(ut, true)
+		await get_tree().create_timer(float(recipe.get("tile_wait", 0.5))).timeout
+
+	# 真点我方第一名单兵（用于验"选中只弹只读信息"）。
+	if recipe.has("map_click_unit") and _scene != null and _scene.has_method("screen_pos_of_friend_unit"):
+		var up: Vector2 = _scene.call("screen_pos_of_friend_unit")
+		if up.x < 0.0:
+			_fail("map_click_unit：场上没有我方单位")
+			return
+		print("[shot] map_click_unit at %s" % str(up))
+		var vpu := get_viewport()
+		var mu := InputEventMouseMotion.new()
+		mu.position = up
+		mu.global_position = up
+		vpu.push_input(mu, true)
+		await get_tree().process_frame
+		var du := InputEventMouseButton.new()
+		du.button_index = MOUSE_BUTTON_LEFT
+		du.pressed = true
+		du.position = up
+		du.global_position = up
+		vpu.push_input(du, true)
+		await get_tree().process_frame
+		var uu := du.duplicate() as InputEventMouseButton
+		uu.pressed = false
+		vpu.push_input(uu, true)
+		await get_tree().create_timer(0.5).timeout
+
 	if recipe.has("map_click"):
 		var frac: Array = recipe["map_click"]
 		var vp2 := get_viewport()

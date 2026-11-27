@@ -3,21 +3,32 @@ using System.Collections.Generic;
 
 namespace WarIsland.Model
 {
-    /// <summary>训练牌一行（给 UI 画卡 + 可用性原因）。</summary>
-    public sealed class TrainCardEntry
+    /// <summary>一张手牌（给 UI 画卡 + 可用性原因）。征召/建造/策略都用它。</summary>
+    public sealed class HandCardEntry
     {
+        /// <summary>手牌实例标识（普通牌就是 card_id；三合一产物带 @星级/+f/#序号）。</summary>
+        public string Token = "";
         public string CardId = "";
         public string DisplayName = "";
+        /// <summary>recruit / build / strategy / general。</summary>
+        public string CardType = "";
+        /// <summary>normal / exhaust / power_persist / temp_free_this_turn。</summary>
+        public string Lifecycle = "";
         public string UnitId = "";
         public string UnitName = "";
-        public string Tag = "";
+        public string BuildingId = "";
+        public string TargetTag = "";
+        public int Star = 1;
         public int CostCp;
-        /// <summary>这张牌现在打出去会产几名单兵（已含本回合「加快训练」倍率与 per_building 建筑数）。</summary>
+        /// <summary>这张牌现在打出去会产几名单兵（已含粮食层数与「加快训练」倍率）。</summary>
         public int Units;
-        public int Buildings;
-        public bool InHand;
+        public int Cells;
+        public bool InHand = true;
         public bool Available;
+        public bool FreeThisTurn;
         public string Reason = "ok";
+        /// <summary>空 = 普通落子；非空 = 叠打目标格（轨道 1）。</summary>
+        public int StackTile;
     }
 
     /// <summary>规划/执行阶段的会话快照（UI 只读这个 + BattleView）。</summary>
@@ -27,47 +38,46 @@ namespace WarIsland.Model
         public string Phase = "planning";
         /// <summary>"" = 还没开打；battle = 正在打本轮；done = 本轮已结算。</summary>
         public string RoundKind = "";
-        /// <summary>当前轮次（从 0 起）。</summary>
         public int RoundIndex;
         public int PlanningIndex;
         public int Cp;
         public int CpStart;
         public int CpCap;
-        public int PopUsed;
-        public int PopCap;
-        public int PopBlocked;
-        /// <summary>本轮军队人数（ArmyPlan 合计）。</summary>
+        /// <summary>战场人口（pop_weight 合计）。**没有上限**，只做读数。</summary>
+        public int ArmyPop;
         public int ArmyUnits;
-        /// <summary>强制顺次填充格：tile / col / row（-1 = 棋盘已满）。</summary>
+        /// <summary>强制顺次填充格：tile / col / row（0 / -1 = 棋盘已满）。</summary>
         public int NextFillTile;
         public int NextFillCol;
         public int NextFillRow;
+        /// <summary>本轮的免费高星建造牌张数（三合一产物）。</summary>
+        public int MergeCards;
         public double TrainCountMult = 1.0;
         public int DrawPile;
         public int DiscardPile;
         public int HandCount;
-        /// <summary>本局已结算的轮数。</summary>
         public int RoundsPlayed;
         public string Outcome = "";
         public double PlayerBaseHp;
         public double EnemyBaseHp;
-        /// <summary>战败简报（只有战败非空）。</summary>
         public string DefeatRecord = "";
+        /// <summary>本轮敌方出兵构成（明牌；只有兵种/人数/定位，不给战力数字）。</summary>
+        public readonly List<string> EnemyComp = new List<string>();
         public readonly List<string> Hand = new List<string>();
-        public readonly List<TrainCardEntry> TrainCards = new List<TrainCardEntry>();
+        public readonly List<HandCardEntry> HandCards = new List<HandCardEntry>();
         public readonly List<string> Log = new List<string>();
     }
 
     /// <summary>
     /// 一局战役的"规划 + 单场战斗"会话（UI 的唯一入口）。
     ///
-    /// 2026-11-24 起规则全部下沉：
-    ///   · 规划/建造/升星 → <see cref="BoardSession"/>（竖列顺序、3 合 1、光环/经济）；
-    ///   · 单场 60 秒死斗 → <see cref="BattleSession"/> / <see cref="BattleSim"/>；
-    ///   · 幸存 base_damage 结算 → <see cref="RoundResolver"/>。
+    /// 2026-11-27 冻结后规则全部下沉：
+    ///   · 规划/建造/升星/征召 → <see cref="BoardSession"/>（按列填满 / 叠打 / 三合一 / 出生烙印）；
+    ///   · 三段状态机（布阵倒计时 → 死斗 → 结算）→ <see cref="BattleSim"/>；
+    ///   · 幸存 pop_weight 结算 → <see cref="RoundResolver"/>。
     ///
-    /// 这个类只做三件事：把 UI 的调用翻译成上面三层的调用、保持旧方法名、维护
-    /// "每轮开场清场 + 从 ArmyPlan 重新落地"的会话状态。它**不写任何战斗/规划公式**。
+    /// 这个类只做三件事：把 UI 的调用翻译成上面三层的调用、维护"每轮开场重建战斗内核"的会话状态、
+    /// 组装只读快照。它**不写任何战斗/规划公式**。
     /// </summary>
     public sealed class CampaignSession
     {
@@ -125,8 +135,7 @@ namespace WarIsland.Model
             _playerHpMax = Math.Max(_playerHp, arena.Level != null ? arena.Level.PlayerBaseHp : _playerHp);
             _enemyHpMax = Math.Max(_enemyHp, arena.Level != null ? arena.Level.EnemyBaseHp : _enemyHp);
 
-            Battle = new BattleSim(units, rules, arena, planning, seed ^ 0x5F3759DF, Tuning);
-            Battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
+            Battle = NewPlanningBattle();
             SyncArenaBuildings();
         }
 
@@ -134,11 +143,22 @@ namespace WarIsland.Model
         public IReadOnlyList<string> Log => _log;
         /// <summary>"" = 规划中；battle = 本轮战斗中；done = 本轮已结算。</summary>
         public string RoundKind { get; private set; } = "";
-        /// <summary>当前轮次（0 起）；-1 = 还没开打。</summary>
         public int RoundIndex => _roundIndex;
         public string Outcome => _outcome;
         public IReadOnlyList<RoundResult> Rounds => _roundResults;
         public string DefeatRecord { get; private set; } = "";
+
+        /// <summary>
+        /// 规划期的战斗内核：**整场冻结**（PlanningMode=true），只用来在格子里陈列、
+        /// 让玩家看到"这一格现在站了多少人"。它不会推进、不会互相推挤。
+        /// </summary>
+        private BattleSim NewPlanningBattle()
+        {
+            var battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ 0x5F3759DF, Tuning);
+            battle.PlanningMode = true;
+            battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
+            return battle;
+        }
 
         // =================================================================
         // 规划
@@ -150,56 +170,48 @@ namespace WarIsland.Model
             RoundKind = "";
             Board.BeginPlanning();
             _plan = new ArmyPlan();
+            Battle = NewPlanningBattle();
+            Battle.SetArmyModifiers(_plan.Modifiers);
             _log.Add($"planning:{Match.PlanningIndex}:eco+{Board.LastEconomyCp}");
         }
 
         /// <summary>
-        /// 打一张训练牌。即时模式：产出的每批立刻落到对应格子的小阵列（表现层预览）；
+        /// 打一张征召牌。即时模式下产出的每批立刻落到对应格子的安全阵列区（表现层预览）；
         /// 真正的军队在每轮开场由 ArmyPlan 统一落地。
         /// </summary>
-        public int PlayTrainCard(string cardId)
+        public int PlayTrainCard(string token)
         {
             if (_executing) return 0;
             var produced = new List<PlannedSquad>();
-            int n = Board.PlayTrain(cardId, produced);
+            int n = Board.PlayTrain(token, produced);
             if (InstantTrain && n > 0)
             {
+                Battle.PlanningMode = true;
                 for (int i = 0; i < produced.Count; i++)
                 {
                     PlannedSquad sq = produced[i];
                     int tile = sq.SourceTile;
                     if (tile <= 0) continue;
-                    Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, tile, sq.SourceBuilding, Math.Max(sq.Units, 1));
+                    Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, tile, sq.SourceBuilding,
+                        Math.Max(sq.Units, 1), sq.RangeAdd);
                 }
             }
-            _log.Add($"train:{cardId}->{n}");
+            _log.Add($"train:{token}->{n}");
             return n;
         }
 
-        /// <summary>
-        /// 打一张建造牌。tile=0 表示按列顺序自动挑下一个填充位；
-        /// 非顺序格会被 BoardSession 拒绝（AllowFreePlacement 钩子可放开）。
-        /// </summary>
-        public bool PlayBuildCardAt(string cardId, int tileIndex)
+        /// <summary>打一张建造牌。tile=0 = 按列顺序自动挑下一个填充位（或自动叠打）。</summary>
+        public bool PlayBuildCardAt(string token, int tileIndex)
         {
             if (_executing) return false;
-            int tile = Board.PlaceBuild(cardId, tileIndex);
+            int tile = Board.PlaceBuild(token, tileIndex);
             if (tile <= 0) return false;
             SyncArenaBuildings();
-            _log.Add($"build:{cardId}@{tile}");
+            _log.Add($"build:{token}@{tile}");
             return true;
         }
 
-        public bool PlayBuildCard(string cardId) => PlayBuildCardAt(cardId, 0);
-
-        /// <summary>3 合 1（拖放）：目标格保留，来源格清空。</summary>
-        public int MergeBuildings(int targetTile, int sourceTile)
-        {
-            if (_executing) return 0;
-            int star = Board.Merge(targetTile, sourceTile);
-            if (star > 0) SyncArenaBuildings();
-            return star;
-        }
+        public bool PlayBuildCard(string token) => PlayBuildCardAt(token, 0);
 
         /// <summary>拆除：空出的格子成为下一个顺次填充位。</summary>
         public bool DemolishBuilding(int tile)
@@ -222,14 +234,7 @@ namespace WarIsland.Model
         }
 
         // =================================================================
-        // 执行：**每轮一场**（CampaignRun 的唯一循环）
-        //
-        //   规划(第 N 轮) → EndPlanning → BeginRound → 60 秒死斗
-        //   → SettleRound（幸存 base_damage 扣基地）→ 若还没分出胜负 →
-        //   回到规划(第 N+1 轮)，重新打牌/建造/升星。
-        //
-        // 2026-11-25 Phase 3 删除：BeginAttack / BeginDefend / EndRound / BeginExecution
-        // —— 那是"规划一次、attack+defend 连打两场"的旧两段式，单轮死斗里不存在。
+        // 执行：**每轮一场**（三段状态机）
         // =================================================================
         /// <summary>开打本轮（第 N 轮的第一场，也是唯一一场）。</summary>
         public void BeginRound()
@@ -259,6 +264,7 @@ namespace WarIsland.Model
             // 每轮开场：新建一份战斗内核（不继承上一场的 finished/time/stats），
             // 棋盘建筑与基地血保留；部队由 ArmyPlan 重新落地。
             Battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ (0x5F3759DF + index * 7919), Tuning);
+            Battle.PlanningMode = false;
             _plan = Board.BuildArmyPlan();
             Battle.SetModifiers(Match.Mods, null);
             Battle.SetArmyModifiers(_plan.Modifiers);
@@ -271,7 +277,11 @@ namespace WarIsland.Model
                 : new LevelRound { Label = $"第 {index + 1} 轮" };
             BattleSession.ScheduleEnemyWaves(Battle, round, level, Arena);
 
-            _log.Add($"round:begin{index + 1}:{kind}:army={_plan.UnitCount}:towers={_plan.Towers.Count}");
+            // 第 0 帧：一次性全部落场 + 敌我确定性方阵 + 冻结 + 倒计时。
+            Battle.BeginFormation(Tuning.FormationSeconds);
+
+            _log.Add($"round:begin{index + 1}:{kind}:army={_plan.UnitCount}:towers={_plan.Towers.Count}" +
+                     $":formation={Tuning.FormationSeconds:0.#}s");
         }
 
         private void SettleCurrent(bool timeUp)
@@ -345,13 +355,12 @@ namespace WarIsland.Model
                 Cp = Match.Cp,
                 CpStart = Match.CpAtStart,
                 CpCap = Board.Cfg.CpCap,
-                PopUsed = Match.PopUsed(),
-                PopCap = Match.PopCap(),
-                PopBlocked = Match.PopBlocked,
+                ArmyPop = Match.ArmyPop,
                 ArmyUnits = _plan != null && _plan.UnitCount > 0 ? _plan.UnitCount : ArmyCount(),
                 NextFillTile = Board.NextFillTile(),
                 NextFillCol = Board.NextFillCol,
                 NextFillRow = Board.NextFillRow,
+                MergeCards = Board.MergeCardsGranted,
                 RoundIndex = Math.Max(_roundIndex, 0),
                 TrainCountMult = Match.Mods.TrainCountMult,
                 DrawPile = Match.DrawPile.Count,
@@ -363,43 +372,106 @@ namespace WarIsland.Model
                 EnemyBaseHp = _enemyHp,
                 DefeatRecord = DefeatRecord,
             };
-            for (int i = 0; i < Match.Hand.Count; i++) state.Hand.Add(Match.Hand[i]);
 
-            var cards = new List<CardDef>(Board.Cfg.Cards.Values);
-            cards.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
-            foreach (CardDef card in cards)
+            var buffs = Board.CellBuffs();
+            for (int i = 0; i < Match.Hand.Count; i++)
             {
-                if (card.Kind != CardKind.Train) continue;
-                UnitDef def = Match.Units.Get(card.Unit);
-                int buildings = CountProducers(card.BuildingTag);
-                bool inHand = Match.Hand.Contains(card.Id);
-                bool available = Match.CanPlayTrain(card.Id);
-                string reason = "ok";
-                if (!inHand) reason = "not_in_hand";
-                else if (Match.Cp < card.CostCp) reason = "no_cp";
-                else if (buildings <= 0) reason = "no_building";
-                else if (!available) reason = "no_pop";
-
-                int units = Match.Mods.UnitsOf(card);
-                if (card.PerBuilding) units *= Math.Max(buildings, 0);
-
-                state.TrainCards.Add(new TrainCardEntry
+                CardInstance inst = Match.Hand[i];
+                if (!Board.Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                state.Hand.Add(inst.Token);
+                int cells = 0;
+                if (card.Kind == CardKind.Recruit)
                 {
+                    foreach (BoardBuilding b in Board.Buildings)
+                    {
+                        if (!Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef bd)) continue;
+                        if (bd.HasGrant(card.TargetTag) && bd.Trains.Contains(card.Unit)) cells += 1;
+                    }
+                }
+                int units = card.Kind == CardKind.Recruit ? Match.Mods.UnitsOf(card) : 0;
+                if (cells > 0)
+                {
+                    int extra = 0;
+                    foreach (BoardBuilding b in Board.Buildings)
+                    {
+                        if (!Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef bd)) continue;
+                        if (!bd.HasGrant(card.TargetTag) || !bd.Trains.Contains(card.Unit)) continue;
+                        if (buffs.TryGetValue(b.Tile, out CellBuff cb)) extra += cb.UnitsAdd;
+                    }
+                    units += extra;
+                }
+
+                var entry = new HandCardEntry
+                {
+                    Token = inst.Token,
                     CardId = card.Id,
                     DisplayName = card.DisplayName,
+                    CardType = card.CardType,
+                    Lifecycle = card.Lifecycle,
                     UnitId = card.Unit,
-                    UnitName = def != null ? def.DisplayName : card.Unit,
-                    Tag = card.BuildingTag,
-                    CostCp = card.CostCp,
+                    UnitName = Board.Units.Get(card.Unit) != null ? Board.Units.Get(card.Unit).DisplayName : card.Unit,
+                    BuildingId = card.Building,
+                    TargetTag = card.TargetTag,
+                    Star = inst.Star,
+                    CostCp = Match.CostOf(inst),
                     Units = units,
-                    Buildings = buildings,
-                    InHand = inHand,
-                    Available = available,
-                    Reason = reason,
-                });
+                    Cells = cells,
+                    FreeThisTurn = inst.FreeThisTurn,
+                    Available = true,
+                    Reason = "ok",
+                    StackTile = FindStackTile(inst),
+                };
+
+                if (Match.Cp < entry.CostCp) { entry.Available = false; entry.Reason = "no_cp"; }
+                else if (card.Kind == CardKind.Recruit && cells <= 0)
+                {
+                    entry.Available = false;
+                    entry.Reason = "no_cell";
+                }
+                state.HandCards.Add(entry);
             }
+
+            CollectEnemyComp(state);
             state.Log.AddRange(_log);
             return state;
+        }
+
+        private int FindStackTile(CardInstance inst)
+        {
+            string building = Board.BuildingIdOf(inst);
+            if (string.IsNullOrEmpty(building)) return 0;
+            foreach (BoardBuilding b in Board.Buildings)
+            {
+                if (MergePipeline.CanStack(Board.Cfg, b, building, inst.Star)) return b.Tile;
+            }
+            return 0;
+        }
+
+        /// <summary>敌方本轮出兵构成（明牌）：兵种 + 人数 + 定位，**不给战力数字**。</summary>
+        private void CollectEnemyComp(CampaignInfo state)
+        {
+            LevelDef level = Arena.Level;
+            if (level == null || level.Rounds.Count == 0) return;
+            LevelRound round = level.Rounds[Math.Min(Math.Max(_roundIndex, 0), level.Rounds.Count - 1)];
+            var order = new List<string>();
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (Wave w in round.Waves)
+            {
+                foreach (WaveSquad sq in w.Squads)
+                {
+                    if (!counts.ContainsKey(sq.Unit)) order.Add(sq.Unit);
+                    counts.TryGetValue(sq.Unit, out int n);
+                    counts[sq.Unit] = n + Math.Max(sq.Count, 1);
+                }
+            }
+            foreach (string id in order)
+            {
+                UnitDef def = Board.Units.Get(id);
+                string name = def != null ? def.DisplayName : id;
+                string role = def != null && def.Projectile ? "远程" : "近战";
+                string armor = def != null ? CombatTypes.ArmorName(def.ArmorType) : "";
+                state.EnemyComp.Add($"{name}×{counts[id]}（{role}·{armor}）");
+            }
         }
 
         private int ArmyCount()
@@ -409,23 +481,16 @@ namespace WarIsland.Model
             return n;
         }
 
-        private int CountProducers(string tag)
-        {
-            int n = 0;
-            foreach (PlanBuilding b in Match.Buildings)
-            {
-                BuildingDef def = Match.DefOf(b);
-                if (def != null && def.Kind == BuildingKinds.Producer && def.Tag == tag) n++;
-            }
-            return n;
-        }
-
         public List<int> FreePlayerTiles() => Board.PlaceableTiles();
 
-        public int PlayerTileOfPlot(int plot)
+        /// <summary>当前手牌里有没有本轮免费的高星牌（HUD 高亮用）。</summary>
+        public bool HasFreeCard()
         {
-            _ = plot;
-            return 0;
+            for (int i = 0; i < Match.Hand.Count; i++)
+            {
+                if (Match.Hand[i].FreeThisTurn) return true;
+            }
+            return false;
         }
     }
 }

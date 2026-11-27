@@ -14,7 +14,7 @@ namespace WarIsland.Model
         public double Seconds;
         public int PlayerSurvivors;
         public int EnemySurvivors;
-        /// <summary>按幸存单位 base_damage 算出的"应扣伤害"（已封顶）。</summary>
+        /// <summary>按幸存单位 pop_weight 算出的"应扣伤害"（已封顶）。</summary>
         public double PlayerBaseDamage;
         public double EnemyBaseDamage;
         /// <summary>实际落到基地血上的伤害（差值结算后可能小于应扣）。</summary>
@@ -48,10 +48,10 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// 单轮结算（唯一实现）：60 秒到点或一方全灭后，按幸存单位的 base_damage 扣基地血。
+    /// 单轮结算（唯一实现）：60 秒到点或一方全灭后，按幸存单位的 pop_weight 扣基地血。
     ///
     /// 规则（2026-11-24 冻结）：
-    ///   · 只有一方有幸存 → 该方按幸存单位 base_damage 之和扣对方；
+    ///   · 只有一方有幸存 → 该方按幸存单位 pop_weight 之和扣对方；
     ///   · 双方都有幸存（极端 60 秒）→ 按两边总和**差值**扣少的一方（相等不扣）；
     ///   · 双方都没有 → 0 / 0；
     ///   · 单方单轮封顶 `settle.base_damage_cap`（36 名 3 星 = 108，必须封顶）。
@@ -149,7 +149,7 @@ namespace WarIsland.Model
                 }
                 else
                 {
-                    r.Notes.Add($"60 秒双方幸存 base_damage 相等（{pRaw:0.#}），本轮不扣血");
+                    r.Notes.Add($"60 秒双方幸存 pop_weight 相等（{pRaw:0.#}），本轮不扣血");
                 }
             }
             else if (pRaw > 0.0)
@@ -176,10 +176,10 @@ namespace WarIsland.Model
         {
             r.EnemyFatalUnits.Clear();
             List<BattleUnit> list = battle.Survivors(1);
-            list.Sort((a, b) => b.Def.BaseDamageOf(b.Star).CompareTo(a.Def.BaseDamageOf(a.Star)));
+            list.Sort((a, b) => b.Def.PopWeightOf(b.Star).CompareTo(a.Def.PopWeightOf(a.Star)));
             foreach (BattleUnit s in list)
             {
-                double dmg = s.Def.BaseDamageOf(s.Star);
+                double dmg = s.Def.PopWeightOf(s.Star);
                 if (dmg <= 0.0) continue;
                 r.EnemyFatalUnits.Add($"{s.Def.DisplayName}★{s.Star}({dmg:0.#})");
                 if (r.EnemyFatalUnits.Count >= 6) break;

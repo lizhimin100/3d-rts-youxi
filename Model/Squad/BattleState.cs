@@ -70,6 +70,32 @@ namespace WarIsland.Model
         public const string Dead = "dead";
     }
 
+    /// <summary>
+    /// 战斗三段状态机（2026-11-27 冻结，**唯一时间轴**）：
+    ///
+    ///   `FormationCountdown`（战前布阵）——
+    ///      第 0 帧把敌我**全部**参战单位一次性放到确定性方阵坐标（近战前排 / 远程后排、
+    ///      中轴向外对称、超宽折行），然后**彻底冻结**移动/索敌/攻击，只播待机；
+    ///   `CombatActive`（正式死斗）——
+    ///      倒计时归零的同一帧全军解冻，同步冲锋/齐射；60 秒上限，45 秒狂暴；
+    ///   `CombatSettlement`（结算）——
+    ///      由 <see cref="RoundResolver"/> 按幸存 pop_weight 扣基地血。
+    ///
+    /// 为什么要显式状态而不是"spawn 完就开始跑"：老口径下敌人按波次时间陆续进场，
+    /// 玩家看到的是"一波一波冲 + 阵型散乱"。冻结 + 一次性布阵把这两件事一起解决。
+    /// </summary>
+    public static class BattlePhases
+    {
+        public const string FormationCountdown = "formation_countdown";
+        public const string CombatActive = "combat_active";
+        public const string CombatSettlement = "combat_settlement";
+
+        public static bool IsValid(string p)
+        {
+            return p == FormationCountdown || p == CombatActive || p == CombatSettlement;
+        }
+    }
+
     /// <summary>一名独立单兵的快照（世界坐标，米）。</summary>
     public sealed class UnitView
     {
@@ -196,6 +222,12 @@ namespace WarIsland.Model
         public double Time;
         public bool Finished;
         public string Outcome = "";
+        /// <summary>formation_countdown / combat_active / combat_settlement（见 <see cref="BattlePhases"/>）。</summary>
+        public string Phase = BattlePhases.CombatActive;
+        /// <summary>布阵倒计时剩余秒数（非倒计时恒 0）。</summary>
+        public double CountdownLeft;
+        /// <summary>倒计时整数跳（3 → 2 → 1 → 0 = 开战），HUD 直接拿来显示。</summary>
+        public int CountdownStep;
         public double PlayerBaseHp;
         public double PlayerBaseHpMax;
         public double EnemyBaseHp;

@@ -23,32 +23,24 @@ namespace WarIsland.Model
         public double Seconds;
         public int StuckEvents;
         public int CpLeft;
-        public int PopBlocked;
         public string TopReason = "";
-        /// <summary>本局峰值：深度重叠对数。</summary>
         public int OverlapPairsMax;
-        /// <summary>本局峰值：最大重叠深度（游戏数值）。</summary>
         public double OverlapDepthMax;
         public double OverlapWorstTime = -1.0;
         public int OverlapWorstA = -1;
         public int OverlapWorstB = -1;
-        /// <summary>本局峰值：分离之后仍残留的深度重叠。</summary>
         public int OverlapPairsAfterMax;
         public double OverlapDepthAfterMax;
-        /// <summary>本局：分离之后仍有深度重叠的 tick 数。</summary>
         public int OverlapAfterTicks;
-        /// <summary>本局累计：已进攻击态却打不出去的"人·秒"。</summary>
         public double UnfiredEngagedSeconds;
-        /// <summary>本局朝向反转次数 / 战斗秒数。</summary>
         public double HeadingFlipsPerSec;
-        // ---- 2026-11-24：单轮死斗 ----
         public int Rounds;
         public double BaseDamageDealt;
         public int BerserkRounds;
         public int TieDiffRounds;
     }
 
-    /// <summary>一批小队推演的汇总（--simulate 的返回）。</summary>
+    /// <summary>一批推演的汇总（--simulate 的返回）。</summary>
     public sealed class SimSummary
     {
         public bool Ok;
@@ -76,43 +68,31 @@ namespace WarIsland.Model
         public double AvgStuckEvents;
         public int TotalPlayerKills;
         public int TotalEnemyKills;
-        /// <summary>均值：本局峰值深度重叠对数。</summary>
         public double AvgOverlapPairsMax;
-        /// <summary>均值：本局峰值最大重叠深度（米）。</summary>
         public double AvgOverlapDepthMaxMeters;
-        /// <summary>均值：分离之后仍残留的深度重叠对数。</summary>
         public double AvgOverlapPairsAfterMax;
-        /// <summary>均值：分离之后的最大重叠深度（米）。</summary>
         public double AvgOverlapDepthAfterMaxMeters;
-        /// <summary>均值：分离之后仍有深度重叠的 tick 数。</summary>
         public double AvgOverlapAfterTicks;
-        /// <summary>均值：本局累计"已进攻击态却打不出去"的人·秒。</summary>
         public double AvgUnfiredEngagedSeconds;
-        /// <summary>均值：朝向反转次数 / 战斗秒数。</summary>
         public double AvgHeadingFlipsPerSec;
-        // ---- 2026-11-24：单轮死斗汇总 ----
-        /// <summary>平均每局轮数。</summary>
         public double AvgRounds;
-        /// <summary>每轮战斗时长中位数（秒）——"自然分出胜负"的主读数。</summary>
         public double RoundSecondsP50;
-        /// <summary>落在 25~40 秒区间的轮次占比。</summary>
         public double RoundSecondsInBandRate;
-        /// <summary>平均每轮我方对基地造成的伤害。</summary>
         public double AvgRoundBaseDamage;
-        /// <summary>狂暴触发率（触发狂暴的轮数 / 总轮数）。</summary>
         public double BerserkRoundRate;
-        /// <summary>60 秒双方幸存差值结算率（差值结算轮数 / 总轮数）。</summary>
         public double TieDiffRoundRate;
         public int TotalRounds;
         public int TotalBerserkRounds;
         public int TotalTieDiffRounds;
         public double AvgPlayerBaseDamageDealt;
-        /// <summary>总回合数分布：轮数 → 局数（报告"多少局打了几轮"）。</summary>
+        /// <summary>建造牌卡手：抽到几张 / 打不出去几张 / 比例。</summary>
+        public int BuildCardsDrawn;
+        public int BuildCardsStuck;
+        public double BuildCardStuckRate;
         public readonly Dictionary<int, int> RoundHistogram = new Dictionary<int, int>();
         public readonly Dictionary<string, int> ReviewCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         public readonly Dictionary<string, UnitStat> PlayerByUnit = new Dictionary<string, UnitStat>(StringComparer.Ordinal);
         public readonly Dictionary<string, UnitStat> EnemyByUnit = new Dictionary<string, UnitStat>(StringComparer.Ordinal);
-        /// <summary>所有轮次的战斗时长（秒），用于分位数/区间占比。</summary>
         public readonly List<double> RoundSeconds = new List<double>();
         public readonly List<SimRow> Rows = new List<SimRow>();
         public readonly List<MatchResult> Samples = new List<MatchResult>();
@@ -120,8 +100,11 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// 小队对局批量推演：每局独立种子，跑完整两轮 60 秒（规划 + 出兵 + 脊线推进 + 6 步结算）。
-    /// 纯 Model，不读引擎时间/帧率；同 seed + 同配置 = 同结果。
+    /// 批量推演（--simulate）：每局独立种子，整局交给 <see cref="CampaignRun.Run"/>。
+    ///
+    /// 2026-11-27 关键改动：这里**不再有第二套规则**。以前 MatchRun 自己排波次、自己结算，
+    /// 与新内核越漂越远；现在只做"多跑几次 + 聚合读数"，规则永远只有 CampaignRun 一份。
+    /// 无头推演会跳过布阵倒计时（BattleSim.BeginFormation(0)），100 局零等待。
     /// </summary>
     public static class BattleSimulator
     {
@@ -144,14 +127,13 @@ namespace WarIsland.Model
             if (arena == null)
             {
                 summary.Ok = false;
-                summary.Errors.Add("缺少小队战场数据");
+                summary.Errors.Add("缺少战场数据");
                 return summary;
             }
 
             var winSamples = new List<MatchResult>();
             double totalSeconds = 0.0;
             double totalMemberSeconds = 0.0;
-            double totalSquadSeconds = 0.0;
             double totalPath = 0.0;
             double totalStraight = 0.0;
             int pathGames = 0;
@@ -162,7 +144,9 @@ namespace WarIsland.Model
                 MatchResult r;
                 try
                 {
-                    r = MatchRun.Run(units, combat, planning, arena, seed, tuning);
+                    CampaignResult cr = CampaignRun.Run(units, combat, planning,
+                        arena.ShellDict, arena.LayoutDict, arena, arena.Level, seed, tuning);
+                    r = FromCampaign(cr, arena, seed);
                 }
                 catch (Exception e)
                 {
@@ -182,13 +166,8 @@ namespace WarIsland.Model
                 summary.AvgEnemyUnits += r.EnemyUnitsProduced;
                 summary.AvgPlayerUnitsLost += r.PlayerUnitsLost;
                 summary.AvgEnemyUnitsLost += r.EnemyUnitsLost;
-                
                 summary.AvgPlayerDamage += r.PlayerDamage;
                 summary.AvgStuckEvents += r.StuckEvents;
-                
-                
-                
-                
                 summary.AvgOverlapPairsMax += r.OverlapPairsMax;
                 summary.AvgOverlapDepthMaxMeters += r.OverlapDepthMax * RtsUnits.R1;
                 summary.AvgOverlapPairsAfterMax += r.OverlapPairsAfterMax;
@@ -200,16 +179,14 @@ namespace WarIsland.Model
                 summary.TotalBerserkRounds += r.BerserkRounds;
                 summary.TotalTieDiffRounds += r.TieDiffRounds;
                 summary.AvgPlayerBaseDamageDealt += r.PlayerBaseDamageDealt;
+                summary.BuildCardsDrawn += r.BuildCardsDrawn;
+                summary.BuildCardsStuck += r.BuildCardsStuck;
                 summary.RoundHistogram.TryGetValue(r.RoundsPlayed, out int roundCount);
                 summary.RoundHistogram[r.RoundsPlayed] = roundCount + 1;
                 summary.TotalPlayerKills += r.PlayerKills;
                 summary.TotalEnemyKills += r.EnemyKills;
                 totalSeconds += r.Seconds;
-                foreach (var kv in r.PlayerByUnit)
-                {
-                    totalMemberSeconds += kv.Value.AliveSeconds;
-                    
-                }
+                foreach (var kv in r.PlayerByUnit) totalMemberSeconds += kv.Value.AliveSeconds;
                 if (r.AvgPathLength > 0.0)
                 {
                     totalPath += r.AvgPathLength;
@@ -218,16 +195,14 @@ namespace WarIsland.Model
                 }
                 MergeUnits(summary.PlayerByUnit, r.PlayerByUnit);
                 MergeUnits(summary.EnemyByUnit, r.EnemyByUnit);
-
-                for (int q = 0; q < r.Rounds.Count; q++)
-                    summary.RoundSeconds.Add(r.Rounds[q].Seconds);
+                for (int q = 0; q < r.Rounds.Count; q++) summary.RoundSeconds.Add(r.Rounds[q].Seconds);
                 foreach (string code in r.ReviewCodes)
                 {
                     summary.ReviewCounts.TryGetValue(code, out int n);
                     summary.ReviewCounts[code] = n + 1;
                 }
 
-                var row = new SimRow
+                summary.Rows.Add(new SimRow
                 {
                     Index = i + 1,
                     Seed = seed,
@@ -245,25 +220,20 @@ namespace WarIsland.Model
                     DpsPerMember = Math.Round(DpsOf(r.PlayerByUnit), 2),
                     Seconds = r.Seconds,
                     StuckEvents = r.StuckEvents,
-                    CpLeft = (r.AttackPlan?.CpLeft ?? 0) + (r.DefendPlan?.CpLeft ?? 0),
-                    PopBlocked = (r.AttackPlan?.PopBlocked ?? 0) + (r.DefendPlan?.PopBlocked ?? 0),
+                    CpLeft = 0,
                     TopReason = r.TopReason,
                     OverlapPairsMax = r.OverlapPairsMax,
                     OverlapDepthMax = Math.Round(r.OverlapDepthMax * RtsUnits.R1, 3),
                     OverlapPairsAfterMax = r.OverlapPairsAfterMax,
                     OverlapDepthAfterMax = Math.Round(r.OverlapDepthAfterMax * RtsUnits.R1, 3),
                     OverlapAfterTicks = r.OverlapAfterTicks,
-                    OverlapWorstTime = r.OverlapWorstTime,
-                    OverlapWorstA = r.OverlapWorstA,
-                    OverlapWorstB = r.OverlapWorstB,
                     UnfiredEngagedSeconds = Math.Round(r.UnfiredEngagedSeconds, 1),
                     HeadingFlipsPerSec = r.HeadingFlipsPerSec,
                     Rounds = r.RoundsPlayed,
                     BaseDamageDealt = Math.Round(r.PlayerBaseDamageDealt, 1),
                     BerserkRounds = r.BerserkRounds,
                     TieDiffRounds = r.TieDiffRounds,
-                };
-                summary.Rows.Add(row);
+                });
 
                 if (summary.Samples.Count < 3 && r.Outcome != "win") summary.Samples.Add(r);
                 else if (winSamples.Count < 3 && r.Outcome == "win") winSamples.Add(r);
@@ -272,52 +242,53 @@ namespace WarIsland.Model
             int nGames = summary.Games;
             summary.Ok = summary.Errors.Count == 0;
             summary.WinRate = Math.Round((double)summary.Wins / nGames * 1000.0) / 1000.0;
-            summary.AvgPlayerHp = Math.Round(summary.AvgPlayerHp / nGames * 10.0) / 10.0;
-            summary.AvgEnemyHp = Math.Round(summary.AvgEnemyHp / nGames * 10.0) / 10.0;
+            summary.AvgPlayerHp = Round1(summary.AvgPlayerHp / nGames);
+            summary.AvgEnemyHp = Round1(summary.AvgEnemyHp / nGames);
             summary.AvgPlayerHpPct = Math.Round(summary.AvgPlayerHpPct / nGames * 1000.0) / 10.0;
-            summary.AvgSeconds = Math.Round(summary.AvgSeconds / nGames * 10.0) / 10.0;
-            summary.AvgPlayerUnits = Math.Round(summary.AvgPlayerUnits / nGames * 10.0) / 10.0;
-            summary.AvgEnemyUnits = Math.Round(summary.AvgEnemyUnits / nGames * 10.0) / 10.0;
-            summary.AvgPlayerUnitsLost = Math.Round(summary.AvgPlayerUnitsLost / nGames * 10.0) / 10.0;
-            summary.AvgEnemyUnitsLost = Math.Round(summary.AvgEnemyUnitsLost / nGames * 10.0) / 10.0;
-            summary.AvgPlayerDamage = Math.Round(summary.AvgPlayerDamage / nGames * 10.0) / 10.0;
-            summary.AvgStuckEvents = Math.Round(summary.AvgStuckEvents / nGames * 10.0) / 10.0;
-
-            summary.AvgOverlapPairsMax = Math.Round(summary.AvgOverlapPairsMax / nGames * 10.0) / 10.0;
+            summary.AvgSeconds = Round1(summary.AvgSeconds / nGames);
+            summary.AvgPlayerUnits = Round1(summary.AvgPlayerUnits / nGames);
+            summary.AvgEnemyUnits = Round1(summary.AvgEnemyUnits / nGames);
+            summary.AvgPlayerUnitsLost = Round1(summary.AvgPlayerUnitsLost / nGames);
+            summary.AvgEnemyUnitsLost = Round1(summary.AvgEnemyUnitsLost / nGames);
+            summary.AvgPlayerDamage = Round1(summary.AvgPlayerDamage / nGames);
+            summary.AvgStuckEvents = Round1(summary.AvgStuckEvents / nGames);
+            summary.AvgOverlapPairsMax = Round1(summary.AvgOverlapPairsMax / nGames);
             summary.AvgOverlapDepthMaxMeters = Math.Round(summary.AvgOverlapDepthMaxMeters / nGames * 1000.0) / 1000.0;
-            summary.AvgOverlapPairsAfterMax = Math.Round(summary.AvgOverlapPairsAfterMax / nGames * 10.0) / 10.0;
+            summary.AvgOverlapPairsAfterMax = Round1(summary.AvgOverlapPairsAfterMax / nGames);
             summary.AvgOverlapDepthAfterMaxMeters = Math.Round(summary.AvgOverlapDepthAfterMaxMeters / nGames * 1000.0) / 1000.0;
-            summary.AvgOverlapAfterTicks = Math.Round(summary.AvgOverlapAfterTicks / nGames * 10.0) / 10.0;
-            summary.AvgUnfiredEngagedSeconds = Math.Round(summary.AvgUnfiredEngagedSeconds / nGames * 10.0) / 10.0;
+            summary.AvgOverlapAfterTicks = Round1(summary.AvgOverlapAfterTicks / nGames);
+            summary.AvgUnfiredEngagedSeconds = Round1(summary.AvgUnfiredEngagedSeconds / nGames);
             summary.AvgHeadingFlipsPerSec = Math.Round(summary.AvgHeadingFlipsPerSec / nGames * 100.0) / 100.0;
             double totalBaseDealt = summary.AvgPlayerBaseDamageDealt;
-            summary.AvgPlayerBaseDamageDealt = Math.Round(totalBaseDealt / nGames * 10.0) / 10.0;
-            summary.AvgRounds = Math.Round((double)summary.TotalRounds / nGames * 10.0) / 10.0;
+            summary.AvgPlayerBaseDamageDealt = Round1(totalBaseDealt / nGames);
+            summary.AvgRounds = Round1((double)summary.TotalRounds / nGames);
+            summary.BuildCardStuckRate = summary.BuildCardsDrawn > 0
+                ? Math.Round((double)summary.BuildCardsStuck / summary.BuildCardsDrawn * 1000.0) / 1000.0
+                : 0.0;
+
             if (summary.RoundSeconds.Count > 0)
             {
                 var sorted = new List<double>(summary.RoundSeconds);
                 sorted.Sort();
-                summary.RoundSecondsP50 = Math.Round(sorted[sorted.Count / 2] * 10.0) / 10.0;
+                summary.RoundSecondsP50 = Round1(sorted[sorted.Count / 2]);
                 int inBand = 0;
                 foreach (double sec in sorted)
                     if (sec >= BalanceBand.RoundSecondsMin && sec <= BalanceBand.RoundSecondsMax) inBand += 1;
-                summary.RoundSecondsInBandRate =
-                    Math.Round((double)inBand / sorted.Count * 1000.0) / 1000.0;
+                summary.RoundSecondsInBandRate = Math.Round((double)inBand / sorted.Count * 1000.0) / 1000.0;
             }
-            summary.AvgRoundBaseDamage = summary.TotalRounds > 0
-                ? Math.Round(totalBaseDealt / summary.TotalRounds * 10.0) / 10.0
-                : 0.0;
+            summary.AvgRoundBaseDamage = summary.TotalRounds > 0 ? Round1(totalBaseDealt / summary.TotalRounds) : 0.0;
             summary.BerserkRoundRate = summary.TotalRounds > 0
                 ? Math.Round((double)summary.TotalBerserkRounds / summary.TotalRounds * 1000.0) / 1000.0
                 : 0.0;
             summary.TieDiffRoundRate = summary.TotalRounds > 0
                 ? Math.Round((double)summary.TotalTieDiffRounds / summary.TotalRounds * 1000.0) / 1000.0
                 : 0.0;
-            summary.AvgPlayerDps = totalSeconds > 1e-6 ? Math.Round(summary.AvgPlayerDamage * nGames / totalSeconds * 10.0) / 10.0 : 0.0;
+            summary.AvgPlayerDps = totalSeconds > 1e-6
+                ? Round1(summary.AvgPlayerDamage * nGames / totalSeconds) : 0.0;
             summary.AvgPlayerDpsPerMember = totalMemberSeconds > 1e-6
                 ? Math.Round(SumDamage(summary.PlayerByUnit) / totalMemberSeconds * 100.0) / 100.0
                 : 0.0;
-            summary.AvgPathLength = pathGames > 0 ? Math.Round(totalPath / pathGames * 10.0) / 10.0 : 0.0;
+            summary.AvgPathLength = pathGames > 0 ? Round1(totalPath / pathGames) : 0.0;
             if (pathGames > 0 && totalStraight > 1e-6)
                 summary.AvgPathStraightRatio = Math.Round(totalPath / totalStraight * 1000.0) / 1000.0;
 
@@ -329,9 +300,98 @@ namespace WarIsland.Model
                     summary.Samples.Add(r);
                 }
             }
-            _ = totalSquadSeconds;
             return summary;
         }
+
+        /// <summary>`CampaignResult` → 报告 DTO（**纯搬运，不重算任何规则**）。</summary>
+        private static MatchResult FromCampaign(CampaignResult cr, BattleArena arena, int seed)
+        {
+            var r = new MatchResult
+            {
+                ArenaId = arena != null ? arena.Id : "",
+                ArenaName = arena != null ? arena.DisplayName : "",
+                Seed = seed,
+                Outcome = cr.Outcome,
+                OutcomeText = cr.OutcomeText,
+                PlayerBaseHp = cr.PlayerBaseHp,
+                EnemyBaseHp = cr.EnemyBaseHp,
+                PlayerBaseHpStart = cr.PlayerBaseHpStart,
+                EnemyBaseHpStart = cr.EnemyBaseHpStart,
+                Seconds = cr.Seconds,
+                PlayerUnitsProduced = cr.PlayerUnitsProduced,
+                EnemyUnitsProduced = cr.EnemyUnitsSpawned,
+                RoundsPlayed = cr.Rounds,
+                BerserkRounds = cr.BerserkRounds,
+                TieDiffRounds = cr.TieDiffRounds,
+                PlayerBaseDamageDealt = cr.PlayerBaseDamageDealt,
+                BuildCardsDrawn = cr.BuildCardsDrawn,
+                BuildCardsStuck = cr.BuildCardsStuck,
+                TopReason = cr.Outcome,
+            };
+
+            double path = 0.0;
+            double straight = 0.0;
+            int pathN = 0;
+            var codes = new HashSet<string>(StringComparer.Ordinal);
+            foreach (RoundResult rr in cr.RoundResults)
+            {
+                r.Rounds.Add(new MatchRound
+                {
+                    Label = rr.Label,
+                    Seconds = rr.Seconds,
+                    PlayerBaseHp = rr.PlayerBaseHpAfter,
+                    EnemyBaseHp = rr.EnemyBaseHpAfter,
+                    PlayerBaseDamage = rr.PlayerBaseDamageApplied,
+                    EnemyBaseDamage = rr.EnemyBaseDamageApplied,
+                    TieDiffUsed = rr.TieDiffUsed,
+                    BerserkTriggered = rr.BerserkTriggered,
+                    Stats = rr.Stats,
+                });
+                if (rr.Stats != null)
+                {
+                    r.PlayerDamage += rr.Stats.PlayerDamage;
+                    r.EnemyDamage += rr.Stats.EnemyDamage;
+                    r.PlayerKills += rr.Stats.PlayerKills;
+                    r.EnemyKills += rr.Stats.EnemyKills;
+                    r.PlayerUnitsLost += rr.Stats.PlayerUnitsLost;
+                    r.EnemyUnitsLost += rr.Stats.EnemyUnitsLost;
+                    r.StuckEvents += rr.Stats.StuckEvents;
+                    if (rr.Stats.OverlapPairsMax > r.OverlapPairsMax) r.OverlapPairsMax = rr.Stats.OverlapPairsMax;
+                    if (rr.Stats.OverlapDepthMax > r.OverlapDepthMax) r.OverlapDepthMax = rr.Stats.OverlapDepthMax;
+                    if (rr.Stats.OverlapPairsAfterMax > r.OverlapPairsAfterMax)
+                        r.OverlapPairsAfterMax = rr.Stats.OverlapPairsAfterMax;
+                    if (rr.Stats.OverlapDepthAfterMax > r.OverlapDepthAfterMax)
+                        r.OverlapDepthAfterMax = rr.Stats.OverlapDepthAfterMax;
+                    r.OverlapAfterTicks += rr.Stats.OverlapAfterTicks;
+                    r.UnfiredEngagedSeconds += rr.Stats.UnfiredEngagedSeconds;
+                    if (rr.Stats.AvgPathLength > 0.0)
+                    {
+                        path += rr.Stats.AvgPathLength;
+                        straight += rr.Stats.AvgStraightLength;
+                        pathN += 1;
+                    }
+                    MergeUnits(r.PlayerByUnit, rr.Stats.PlayerByUnit);
+                    MergeUnits(r.EnemyByUnit, rr.Stats.EnemyByUnit);
+                }
+                if (rr.BerserkTriggered) codes.Add("berserk");
+                if (rr.TieDiffUsed) codes.Add("tie_diff");
+                if (rr.PlayerWiped) codes.Add("player_wiped");
+                if (rr.EnemyWiped) codes.Add("enemy_wiped");
+                foreach (string note in rr.Notes) if (r.Reviews.Count < 12) r.Reviews.Add(note);
+            }
+            if (cr.Outcome == "win") codes.Add("win");
+            else if (cr.Outcome == "lose") codes.Add("lose");
+            else codes.Add("draw");
+            foreach (string c in codes) r.ReviewCodes.Add(c);
+            if (pathN > 0)
+            {
+                r.AvgPathLength = Math.Round(path / pathN, 1);
+                r.AvgStraightLength = Math.Round(straight / pathN, 1);
+            }
+            return r;
+        }
+
+        private static double Round1(double v) => Math.Round(v * 10.0) / 10.0;
 
         private static void MergeUnits(Dictionary<string, UnitStat> dst, Dictionary<string, UnitStat> src)
         {
@@ -344,12 +404,10 @@ namespace WarIsland.Model
                 }
                 UnitStat b = kv.Value;
                 a.Units += b.Units;
-                
                 a.Kills += b.Kills;
                 a.Losses += b.Losses;
                 a.Damage += b.Damage;
                 a.AliveSeconds += b.AliveSeconds;
-                
             }
         }
 

@@ -1,6 +1,6 @@
 {
-	"version": 2.0,
-	"note": "三大阵营 12 兵种 + 2 种哨塔实体。**一个卡面 = 一名独立单兵**（2026-11-22 起）：没有 squad_size / formation / squad_radius 这些编制字段，产出数量写在 planning.json 的卡牌 units 上。距离一律是游戏数值（R1 = 0.015 米/单位）。render：true = 场上有真实 3D 模型，false = 只实现逻辑不上场。base_damage = 幸存时对敌方基地的伤害（1/2/3 星，唯一消费点 RoundResolver）；static = 战场实体塔/障碍（不移动、invMass=0、不贡献基地伤害）。2026-11-24 护甲/攻击收成 4×4。",
+	"version": 3.0,
+	"note": "三大阵营 12 兵种 + 2 种哨塔实体。**一个卡面 = 一名独立单兵**（2026-11-22 起）：没有 squad_size / formation / squad_radius 这些编制字段，产出数量写在 planning.json 的卡牌 units 上。距离一律是游戏数值（R1 = 0.015 米/单位）。render：true = 场上有真实 3D 模型，false = 只实现逻辑不上场。**pop_weight = 单一权重字段（1/2/3 星数组）**：既是战场人口计数，也是幸存时对敌方基地的扣血权重（唯一消费点 RoundResolver）；static 塔全 0；static = 战场实体塔/障碍（不移动、invMass=0、不贡献基地伤害）。2026-11-24 护甲/攻击收成 4×4。",
 	"factions": {
 		"alliance": {
 			"display_name": "联盟",
@@ -40,11 +40,10 @@
 			"body_radius": 0.45,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -76,11 +75,10 @@
 			"body_radius": 0.45,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -112,11 +110,10 @@
 			"body_radius": 0.42,
 			"projectile": true,
 			"projectile_speed": 26.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -148,11 +145,10 @@
 			"body_radius": 0.42,
 			"projectile": true,
 			"projectile_speed": 32.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -184,11 +180,10 @@
 			"body_radius": 0.42,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -221,11 +216,10 @@
 			"body_radius": 0.5,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -257,11 +251,10 @@
 			"body_radius": 0.44,
 			"projectile": true,
 			"projectile_speed": 24.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -294,11 +287,10 @@
 			"body_radius": 0.65,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
-				1,
+			"pop_weight": [
 				2,
-				3
+				4,
+				8
 			],
 			"static": false,
 			"passive_trait": null,
@@ -330,11 +322,10 @@
 			"body_radius": 0.38,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -367,11 +358,10 @@
 			"body_radius": 0.44,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -404,11 +394,10 @@
 			"body_radius": 0.4,
 			"projectile": true,
 			"projectile_speed": 24.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				1,
 				2,
-				3
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -441,11 +430,10 @@
 			"body_radius": 0.62,
 			"projectile": false,
 			"projectile_speed": 0.0,
-			"pop_cost": 0,
-			"base_damage": [
-				1,
+			"pop_weight": [
 				2,
-				3
+				4,
+				8
 			],
 			"static": false,
 			"passive_trait": null,
@@ -478,8 +466,7 @@
 			"body_radius": 0.55,
 			"projectile": true,
 			"projectile_speed": 34.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				0,
 				0,
 				0
@@ -513,8 +500,7 @@
 			"body_radius": 0.5,
 			"projectile": true,
 			"projectile_speed": 34.0,
-			"pop_cost": 0,
-			"base_damage": [
+			"pop_weight": [
 				0,
 				0,
 				0

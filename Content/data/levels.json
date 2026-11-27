@@ -295,11 +295,11 @@
 			},
 			"note": "单轮单场死斗：rounds 按回合序给出每轮敌军波次。",
 			"battlefield": {
-				"deploy_player": 10300,
-				"deploy_enemy": 16400,
+				"deploy_player": 12000,
+				"deploy_enemy": 15000,
 				"width": 13333,
 				"edge": 300,
-				"note": "部署线 = 双方可建造区内缘（玩家格最右 -45.5m / 敌方格最左 +46m）；width 只用于算每排人数。"
+				"note": "2026-11-27：两条部署线从 10300/16400 收到 12000/15000（相距 45 m）。原来 91 m 要走 10 秒才接敌，占掉 60 秒单场的 1/6，观感就是「先跑半分钟」。45 m ≈ 5.8 秒接敌，双方整条横排同时撞上。"
 			}
 		},
 		{
@@ -307,8 +307,8 @@
 			"display_name": "平势 · 四台稳开 · 豺狼人 · 灰牙压上",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
-			"player_base_hp": 48.0,
-			"enemy_base_hp": 48.0,
+			"player_base_hp": 24.0,
+			"enemy_base_hp": 24.0,
 			"round_seconds": 60.0,
 			"lane": {
 				"length": 4000.0,
@@ -346,65 +346,21 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 7,
+									"count": 10,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 4,
-									"star": 1.0
-								}
-							]
-						},
-						{
-							"t": 3.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 4,
+									"count": 8,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 3,
-									"star": 1.0
-								}
-							]
-						},
-						{
-							"t": 7.0,
-							"squads": [
-								{
-									"unit": "bandit_scout",
-									"count": 7,
-									"star": 1.0
-								},
-								{
-									"unit": "bandit_marauder",
 									"count": 4,
 									"star": 1.0
-								},
-								{
-									"unit": "bandit_chief",
-									"count": 3,
-									"star": 1.0
 								}
-							]
-						},
-						{
-							"t": 10.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 4,
-									"star": 1.0
-								},
-								{
-									"unit": "bandit_chief",
-									"count": 3,
-									"star": 1.0
-								}
-							]
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
 						}
 					]
 				},
@@ -416,70 +372,125 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 8,
+									"count": 12,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
-								}
-							]
-						},
-						{
-							"t": 3.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
+									"count": 10,
+									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 3,
-									"star": 2
+									"count": 4,
+									"star": 1.0
 								}
-							]
-						},
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 3 轮",
+					"enemy_waves": [
 						{
-							"t": 7.0,
+							"t": 0.0,
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 8,
+									"count": 14,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
-								}
-							]
-						},
-						{
-							"t": 10.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
+									"count": 11,
+									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 3,
-									"star": 2
+									"count": 5,
+									"star": 1.0
 								}
-							]
-						},
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 4 轮",
+					"enemy_waves": [
 						{
-							"t": 14.0,
+							"t": 0.0,
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 8,
+									"count": 15,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_marauder",
+									"count": 13,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_chief",
+									"count": 6,
 									"star": 1.0
 								}
-							]
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 5 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 17,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_marauder",
+									"count": 14,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_chief",
+									"count": 7,
+									"star": 1.0
+								}
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 6 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 19,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_marauder",
+									"count": 16,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_chief",
+									"count": 7,
+									"star": 1.0
+								}
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
 						}
 					]
 				}
@@ -606,20 +617,22 @@
 			},
 			"note": "单轮单场死斗：rounds 按回合序给出每轮敌军波次。",
 			"battlefield": {
-				"deploy_player": 10300,
-				"deploy_enemy": 16400,
+				"deploy_player": 12000,
+				"deploy_enemy": 15000,
 				"width": 13333,
 				"edge": 300,
-				"note": "部署线 = 双方可建造区内缘（玩家格最右 -45.5m / 敌方格最左 +46m）；width 只用于算每排人数。"
-			}
+				"note": "2026-11-27：两条部署线从 10300/16400 收到 12000/15000（相距 45 m）。原来 91 m 要走 10 秒才接敌，占掉 60 秒单场的 1/6，观感就是「先跑半分钟」。45 m ≈ 5.8 秒接敌，双方整条横排同时撞上。"
+			},
+			"rounds_note": "6 轮递增：18 / 22 / 26 / 30 / 34 / 38 名，每轮一条波次（第 0 帧全员列阵）。",
+			"base_hp_note": "2026-11-27：基地血 48→24。新经济下每轮幸存者 pop_weight 合计约 5~8，48 血会拖到 10+ 轮；24 实测 4.2 轮（100 局）。自检区间 20~120。"
 		},
 		{
 			"id": "level_asm_disadvantage_three__gnoll_press",
 			"display_name": "劣势 · 三台死守 · 豺狼人 · 灰牙压上",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
-			"player_base_hp": 48.0,
-			"enemy_base_hp": 48.0,
+			"player_base_hp": 24.0,
+			"enemy_base_hp": 24.0,
 			"round_seconds": 60.0,
 			"lane": {
 				"length": 4000.0,
@@ -657,65 +670,21 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 7,
+									"count": 10,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 4,
-									"star": 1.0
-								}
-							]
-						},
-						{
-							"t": 3.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 4,
+									"count": 8,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 3,
-									"star": 1.0
-								}
-							]
-						},
-						{
-							"t": 7.0,
-							"squads": [
-								{
-									"unit": "bandit_scout",
-									"count": 7,
-									"star": 1.0
-								},
-								{
-									"unit": "bandit_marauder",
 									"count": 4,
 									"star": 1.0
-								},
-								{
-									"unit": "bandit_chief",
-									"count": 3,
-									"star": 1.0
 								}
-							]
-						},
-						{
-							"t": 10.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 4,
-									"star": 1.0
-								},
-								{
-									"unit": "bandit_chief",
-									"count": 3,
-									"star": 1.0
-								}
-							]
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
 						}
 					]
 				},
@@ -727,70 +696,125 @@
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 8,
+									"count": 12,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
-								}
-							]
-						},
-						{
-							"t": 3.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
+									"count": 10,
+									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 3,
-									"star": 2
+									"count": 4,
+									"star": 1.0
 								}
-							]
-						},
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 3 轮",
+					"enemy_waves": [
 						{
-							"t": 7.0,
+							"t": 0.0,
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 8,
+									"count": 14,
 									"star": 1.0
 								},
 								{
 									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
-								}
-							]
-						},
-						{
-							"t": 10.5,
-							"squads": [
-								{
-									"unit": "bandit_marauder",
-									"count": 5,
-									"star": 2
+									"count": 11,
+									"star": 1.0
 								},
 								{
 									"unit": "bandit_chief",
-									"count": 3,
-									"star": 2
+									"count": 5,
+									"star": 1.0
 								}
-							]
-						},
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 4 轮",
+					"enemy_waves": [
 						{
-							"t": 14.0,
+							"t": 0.0,
 							"squads": [
 								{
 									"unit": "bandit_scout",
-									"count": 8,
+									"count": 15,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_marauder",
+									"count": 13,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_chief",
+									"count": 6,
 									"star": 1.0
 								}
-							]
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 5 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 17,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_marauder",
+									"count": 14,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_chief",
+									"count": 7,
+									"star": 1.0
+								}
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
+						}
+					]
+				},
+				{
+					"label": "第 6 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 19,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_marauder",
+									"count": 16,
+									"star": 1.0
+								},
+								{
+									"unit": "bandit_chief",
+									"count": 7,
+									"star": 1.0
+								}
+							],
+							"note": "开场即全员列阵（3 秒倒计时），一次性全参战；人数随轮次递增，抵消玩家升星/扩建带来的增长。"
 						}
 					]
 				}
@@ -911,12 +935,14 @@
 			},
 			"note": "单轮单场死斗：rounds 按回合序给出每轮敌军波次。",
 			"battlefield": {
-				"deploy_player": 10300,
-				"deploy_enemy": 16400,
+				"deploy_player": 12000,
+				"deploy_enemy": 15000,
 				"width": 13333,
 				"edge": 300,
-				"note": "部署线 = 双方可建造区内缘（玩家格最右 -45.5m / 敌方格最左 +46m）；width 只用于算每排人数。"
-			}
+				"note": "2026-11-27：两条部署线从 10300/16400 收到 12000/15000（相距 45 m）。原来 91 m 要走 10 秒才接敌，占掉 60 秒单场的 1/6，观感就是「先跑半分钟」。45 m ≈ 5.8 秒接敌，双方整条横排同时撞上。"
+			},
+			"rounds_note": "6 轮递增：18 / 22 / 26 / 30 / 34 / 38 名，每轮一条波次（第 0 帧全员列阵）。",
+			"base_hp_note": "2026-11-27：基地血 48→24。新经济下每轮幸存者 pop_weight 合计约 5~8，48 血会拖到 10+ 轮；24 实测 4.2 轮（100 局）。自检区间 20~120。"
 		},
 		{
 			"id": "level_asm_even_four__murloc_tide",
@@ -1217,11 +1243,11 @@
 			"assembly": {},
 			"note": "2026-11-22：鱼人阵营只实现逻辑、没有模型，这个关卡暂时不可组装（assembly 置空 → 选关时自动跳过）。等鱼人美术就绪再填回来。",
 			"battlefield": {
-				"deploy_player": 10300,
-				"deploy_enemy": 16400,
+				"deploy_player": 12000,
+				"deploy_enemy": 15000,
 				"width": 13333,
 				"edge": 300,
-				"note": "部署线 = 双方可建造区内缘（玩家格最右 -45.5m / 敌方格最左 +46m）；width 只用于算每排人数。"
+				"note": "2026-11-27：两条部署线从 10300/16400 收到 12000/15000（相距 45 m）。原来 91 m 要走 10 秒才接敌，占掉 60 秒单场的 1/6，观感就是「先跑半分钟」。45 m ≈ 5.8 秒接敌，双方整条横排同时撞上。"
 			}
 		}
 	],

@@ -30,6 +30,9 @@ namespace WarIsland.Model
 
         public int BerserkRounds;
         public int TieDiffRounds;
+        /// <summary>建造牌卡手率：抽到的建造牌里，规划结束时还攥在手里的比例。</summary>
+        public int BuildCardsDrawn;
+        public int BuildCardsStuck;
         public double PlayerBaseDamageDealt;
         public double PlayerBaseDamageTaken;
     }
@@ -83,7 +86,9 @@ namespace WarIsland.Model
             for (int ri = 0; ri < MaxRounds && playerHp > 0.0 && enemyHp > 0.0; ri++)
             {
                 board.BeginPlanning();
+                CountBuildCards(board, result, true);
                 ScriptedPlanner.Plan(board);
+                CountBuildCards(board, result, false);
                 board.EndPlanning();
                 ArmyPlan plan = board.BuildArmyPlan();
                 result.PlayerUnitsProduced += plan.UnitCount;
@@ -137,6 +142,23 @@ namespace WarIsland.Model
                 result.OutcomeText = $"僵持 · {MaxRounds} 轮仍未分出胜负（我方 {result.PlayerBaseHp:0} / 敌方 {result.EnemyBaseHp:0}）";
             }
             return result;
+        }
+
+        /// <summary>
+        /// 建造牌卡手读数（before=true 记"抽到几张"，false 记"打不出去剩几张"）。
+        /// 只看手牌里的 build 卡，不碰规则。
+        /// </summary>
+        private static void CountBuildCards(BoardSession board, CampaignResult result, bool before)
+        {
+            int n = 0;
+            foreach (CardInstance inst in board.Match.Hand)
+            {
+                if (!board.Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                if (card.Kind != CardKind.Build) continue;
+                n += 1;
+            }
+            if (before) result.BuildCardsDrawn += n;
+            else result.BuildCardsStuck += n;
         }
 
         /// <summary>

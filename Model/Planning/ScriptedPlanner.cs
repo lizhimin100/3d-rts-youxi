@@ -7,10 +7,11 @@ namespace WarIsland.Model
     /// 脚本化规划器（--simulate 与自动对局用）。
     ///
     /// 它不是"聪明 AI"，只是一套**可复现的决策顺序**，用来证明规划规则能跑通：
-    ///   兵营 → 加快训练 → 征召 → 经济/光环 → 3 合 1 → 哨塔。
+    ///   免费高星牌（必须打）→ 兵营/农场/哨塔 → 征召 → 叠打升星 → 收手。
     /// 所有选择只依赖当前 BoardSession 状态与牌面，不读引擎时间/帧率。
     ///
-    /// 2026-11-24 起只规划**一场**（单轮死斗），不再区分进攻/防守角色。
+    /// 2026-11-27：人口上限取消后，决策只看 CP 与"场上缺什么"；
+    /// 叠打（轨道 1）在这里被显式使用 —— 没有它，三合一在推演里永远触发不了。
     /// </summary>
     public static class ScriptedPlanner
     {
@@ -25,7 +26,7 @@ namespace WarIsland.Model
         {
             if (board == null) return;
             var blocked = new HashSet<string>(StringComparer.Ordinal);
-            for (int guard = 0; guard < 64; guard++)
+            for (int guard = 0; guard < 96; guard++)
             {
                 var list = BuildCandidates(board, blocked);
                 if (list.Count == 0) return;
@@ -57,80 +58,62 @@ namespace WarIsland.Model
             PlanningConfig cfg = board.Cfg;
 
             int producers = m.CountKind(BuildingKinds.Producer);
-            int rangedProducers = CountProducersOfTag(m, "ranged");
-            int economy = m.CountKind(BuildingKinds.Economy);
-            int supports = m.CountKind(BuildingKinds.Support);
+            int farms = m.CountTag("farm");
             int defenses = m.CountKind(BuildingKinds.Defense);
 
-            // ---- 3 合 1：同名建筑 ≥3 且人口吃紧时，把产线升星（少占格、保人口） ----
-            if (m.PopFree() < 6)
+            foreach (CardInstance inst in new List<CardInstance>(m.Hand))
             {
-                var groups = new Dictionary<string, List<BoardBuilding>>(StringComparer.Ordinal);
-                foreach (BoardBuilding b in board.Buildings)
-                {
-                    if (string.Equals(b.DefId, "keep", StringComparison.Ordinal)) continue;
-                    if (!groups.TryGetValue(b.DefId, out List<BoardBuilding> g))
-                    {
-                        g = new List<BoardBuilding>();
-                        groups[b.DefId] = g;
-                    }
-                    g.Add(b);
-                }
-                foreach (var kv in groups)
-                {
-                    if (kv.Value.Count < 3) continue;
-                    kv.Value.Sort((a, b) => board.Arena.OrderOf(a.Tile).CompareTo(board.Arena.OrderOf(b.Tile)));
-                    int target = kv.Value[0].Tile;
-                    int source = kv.Value[1].Tile;
-                    int second = kv.Value[2].Tile;
-                    string key = $"merge:{target}+{source}+{second}";
-                    if (blocked.Contains(key)) continue;
-                    list.Add(new Candidate
-                    {
-                        Score = 86,
-                        Key = key,
-                        Run = () => board.Merge(target, source) > 0 && board.Merge(target, second) > 0,
-                    });
-                }
-            }
-
-            foreach (string id in new List<string>(m.Hand))
-            {
-                if (!cfg.Cards.TryGetValue(id, out CardDef card)) continue;
-                if (blocked.Contains("card:" + id)) continue;
+                if (inst == null) continue;
+                string token = inst.Token;
+                if (!cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                if (blocked.Contains("card:" + token)) continue;
+                int cost = m.CostOf(inst);
 
                 switch (card.Kind)
                 {
                     case CardKind.Build:
                     {
-                        if (m.Cp < card.CostCp) break;
-                        double score = 10;
-                        if (card.Building == "barracks")
-                            score = producers < 1 ? 120 : (producers < 2 ? 108 : (m.Cp >= card.CostCp + 4 ? 58 : 18));
-                        else if (card.Building == "archery_range")
-                            score = rangedProducers < 1 && HasTrainCard(m, "ranged") ? 112 : (m.Cp >= card.CostCp + 4 ? 44 : 12);
-                        else if (card.Building == "lumbermill")
-                            score = economy < 1 ? 74 : (m.Cp >= card.CostCp + 6 ? 52 : 16);
-                        else if (card.Building == "blacksmith")
-                            score = supports < 1 && producers > 0 ? 70 : (m.Cp >= card.CostCp + 6 ? 40 : 8);
-                        else if (card.Building == "watchtower")
-                            score = defenses < 2 && m.Cp >= card.CostCp + 5 ? 48 : 12;
+                        if (m.Cp < cost) break;
+                        double score;
+                        if (inst.FreeThisTurn)
+                        {
+                            // 三合一产物：本轮不打就作废，优先级最高。
+                            score = 300;
+                        }
+                        else if (card.Building == "barracks")
+                        {
+                            // 第 1 座兵营是刚需；第 2 座开始不如先把手牌变成兵（5 张/轮、12 CP）。
+                            score = producers < 1 ? 128 : (producers < 2 ? 72 : 40);
+                        }
                         else if (card.Building == "farm")
-                            score = m.PopFree() < 8 ? 95 : 20;
+                        {
+                            // 农场=增产（不是人口）：没有 2 座时最值钱；已经有了就先攒兵。
+                            score = farms < 2 ? 120 : (farms < 4 ? 48 : 20);
+                        }
+                        else if (card.Building == "watchtower")
+                        {
+                            score = defenses < 1 ? 62 : 18;
+                        }
+                        else
+                        {
+                            score = 10;
+                        }
 
-                        string cid = id;
+                        int stackTile = FindStackTarget(board, inst);
+                        string cid = token;
+                        int st = stackTile;
                         list.Add(new Candidate
                         {
-                            Score = score,
-                            Key = "card:" + id,
-                            Run = () => board.PlaceBuild(cid) > 0,
+                            Score = score + (stackTile > 0 ? 12 : 0),
+                            Key = "card:" + token,
+                            Run = () => board.PlaceBuild(cid, st) > 0,
                         });
                         break;
                     }
 
-                    case CardKind.Train:
+                    case CardKind.Recruit:
                     {
-                        if (!m.CanPlayTrain(id)) break;
+                        if (m.Cp < cost) break;
                         UnitDef unit = m.Units.Get(card.Unit);
                         if (unit == null) break;
                         int owned = 0;
@@ -138,17 +121,13 @@ namespace WarIsland.Model
                         {
                             if (s.UnitId == unit.Id) owned += Math.Max(s.Units, 1);
                         }
-                        double score;
-                        if (unit.Id == "alliance_footman") score = owned == 0 ? 96 : 90;
-                        else if (unit.Id == "alliance_archer") score = 82;
-                        else if (unit.Id == "alliance_pikeman") score = 80;
-                        else score = 76;
-                        if (owned >= 18) score -= 14;
-                        string cid = id;
+                        double score = unit.Projectile ? 92.0 : 96.0;
+                        if (owned >= 24) score -= 18;
+                        string cid = token;
                         list.Add(new Candidate
                         {
                             Score = score,
-                            Key = "card:" + id,
+                            Key = "card:" + token,
                             Run = () => board.PlayTrain(cid) > 0,
                         });
                         break;
@@ -156,17 +135,13 @@ namespace WarIsland.Model
 
                     case CardKind.Strategy:
                     {
-                        if (!m.CanPlayStrategy(id)) break;
-                        double score;
-                        if (card.Effect == "train_boost")
-                            score = HasTrainCard(m, null) ? 130 : 0;
-                        else
-                            score = m.Army.Count > 0 ? 62 : 0;
-                        string cid = id;
+                        if (m.Cp < cost) break;
+                        double score = m.Army.Count > 0 ? 62 : 0;
+                        string cid = token;
                         list.Add(new Candidate
                         {
                             Score = score,
-                            Key = "card:" + id,
+                            Key = "card:" + token,
                             Run = () => board.PlayStrategy(cid),
                         });
                         break;
@@ -176,26 +151,16 @@ namespace WarIsland.Model
             return list;
         }
 
-        private static bool HasTrainCard(PlanningMatch m, string buildingTag)
+        /// <summary>轨道 1：找一座能叠这张牌的建筑（同名、同星、没满、叠打位没到）。</summary>
+        private static int FindStackTarget(BoardSession board, CardInstance inst)
         {
-            foreach (string hid in m.Hand)
+            string building = board.BuildingIdOf(inst);
+            if (string.IsNullOrEmpty(building)) return 0;
+            foreach (BoardBuilding b in board.Buildings)
             {
-                if (!m.Cfg.Cards.TryGetValue(hid, out CardDef hc)) continue;
-                if (hc.Kind != CardKind.Train) continue;
-                if (string.IsNullOrEmpty(buildingTag) || hc.BuildingTag == buildingTag) return true;
+                if (MergePipeline.CanStack(board.Cfg, b, building, inst.Star)) return b.Tile;
             }
-            return false;
-        }
-
-        private static int CountProducersOfTag(PlanningMatch m, string tag)
-        {
-            int n = 0;
-            foreach (PlanBuilding b in m.Buildings)
-            {
-                BuildingDef def = m.DefOf(b);
-                if (def != null && def.Kind == BuildingKinds.Producer && def.Tag == tag) n++;
-            }
-            return n;
+            return 0;
         }
     }
 }

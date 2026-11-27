@@ -1,36 +1,33 @@
 {
-	"version": 3.0,
-	"note": "规划阶段唯一数值源：CP / 人口 / 手牌 / 建筑 / 卡牌 / 升星 / 光环 / 经济。2026-11-24 冻结：单轮单场死斗；训练牌 units_mode=per_building（每座匹配 building_tag 的建筑各产一批）；卡牌不再有 role（攻防两轮已取消）；建筑用 kind 分类、aura/economy/defense 声明效果，由 MechanicBus 在 planning_end 统一结算（不许在代码里写 if buildingId==...）。建造牌打出即 Exhaust；训练/策略牌循环。棋盘按竖列 3 格顺序填充（BoardSession 唯一实现）。",
+	"version": 4.0,
+	"note": "规划阶段唯一数值源（2026-11-27 冻结版）。口径：① 短局只消耗 CP 出牌，**没有人口上限拦截**；② 棋盘严格 (col,row) 二维、每列固定 rows 格，普通建造牌按列从上到下填满才开下一列；③ 建筑效果全部走 Trigger & Effect 数据（grants / effects），代码里不许写 if(buildingId==...)；④ 卡牌由 card_type（recruit/build/strategy/general）+ lifecycle（normal/exhaust/power_persist/temp_free_this_turn）驱动；⑤ 三合一统一收口到 MergePipeline（手牌叠打 + 棋盘凑齐两条轨道），产物是本轮免费的高星建造牌，带特许落子权。单位的人口口径在 units.json 的 pop_weight（唯一字段）。",
 	"cp": {
 		"start": 12,
 		"per_planning": 12,
-		"cap": 24,
-		"note": "每次规划 12 CP：建造 3 + 加速 1 + 4 张征召 8；经济建筑（伐木场）每轮额外产 CP。"
-	},
-	"pop": {
-		"base": 12,
-		"note": "基地自带 12；兵营/靶场各占 1。征召牌只吃 CP 不吃人口，没有农场也不会卡死。"
+		"cap": 30,
+		"note": "每次规划 12 CP：3 张建造（3+2+2）+ 2~3 张征召（2 CP/张）。不设人口上限，出多少兵只看 CP 与手牌。"
 	},
 	"hand": {
-		"draw": 9,
+		"draw": 5,
 		"max": 10,
+		"note": "每轮开始抽 5 张；首轮用手写起手（3 张征召 + 2 张建造），保证「农场纵向夹心 → 每张征召 +2 人」在第一回合就能被看到，也让截图/自检可复现。规划结束弃光手牌（建造牌已 Exhaust，不回牌堆）。",
 		"opening": [
+			"recruit_footman",
+			"recruit_footman",
+			"recruit_crossbow",
 			"build_barracks",
-			"build_blacksmith",
-			"train_boost",
-			"train_footman",
-			"train_footman",
-			"train_footman",
-			"train_footman",
-			"train_crossbow",
-			"train_crossbow"
-		],
-		"note": "起手 9 张：2 建造 + 1 加快训练 + 4 步兵 + 2 弓手。单轮死斗只准备一场，不再分进攻/防守。"
+			"build_farm"
+		]
 	},
 	"merge": {
 		"required": 3,
 		"max_star": 3,
-		"note": "同名未满星建筑拖放 3 合 1：星级 = 累计建筑数，封顶 3；目标格保留，来源格空出并成为下一个优先填充位。"
+		"star_cost_mult": [
+			1.0,
+			2.0,
+			3.5
+		],
+		"note": "同名同星 3 合 1（1→2 星、2→3 星）。产物是「本轮免费的高星建造牌」，落子无视按列填满（特许落子权）；本轮没打出就剥离免费标签，按 star_cost_mult 变成正常高费牌进弃牌堆。"
 	},
 	"star": {
 		"attack_mult": [
@@ -50,102 +47,72 @@
 		]
 	},
 	"board": {
-		"plots": 18,
+		"cols": 6,
+		"rows": 3,
+		"note": "严格二维：col ∈ [0,cols) 由西向东、row ∈ [0,rows) 由北向南。每列固定 3 格，禁止用一维 index±1 推相邻。tile 序号只是底壳数据的物理编号。",
 		"start": [
 			{
 				"building": "keep",
-				"plot": 0
-			},
-			{
-				"building": "farm",
-				"plot": 1
-			},
-			{
-				"building": "farm",
-				"plot": 2
+				"role": "keep"
 			},
 			{
 				"building": "barracks",
-				"plot": 3
+				"col": 0,
+				"row": 1
+			},
+			{
+				"building": "farm",
+				"col": 0,
+				"row": 0
+			},
+			{
+				"building": "farm",
+				"col": 0,
+				"row": 2
 			}
 		],
-		"platforms": [
-			{
-				"plot": 0.0,
-				"x": 0.34,
-				"y": 0.5,
-				"radius": 0.078,
-				"kind": "keep"
-			},
-			{
-				"plot": 1.0,
-				"x": 0.17,
-				"y": 0.26,
-				"radius": 0.052,
-				"kind": "farm"
-			},
-			{
-				"plot": 2.0,
-				"x": 0.17,
-				"y": 0.74,
-				"radius": 0.052,
-				"kind": "farm"
-			},
-			{
-				"plot": 3.0,
-				"x": 0.48,
-				"y": 0.26,
-				"radius": 0.058,
-				"kind": "barracks"
-			},
-			{
-				"plot": 4.0,
-				"x": 0.09,
-				"y": 0.5,
-				"radius": 0.045,
-				"kind": ""
-			},
-			{
-				"plot": 5.0,
-				"x": 0.3,
-				"y": 0.15,
-				"radius": 0.042,
-				"kind": ""
-			},
-			{
-				"plot": 6.0,
-				"x": 0.3,
-				"y": 0.85,
-				"radius": 0.042,
-				"kind": ""
-			},
-			{
-				"plot": 7.0,
-				"x": 0.49,
-				"y": 0.74,
-				"radius": 0.045,
-				"kind": ""
-			},
-			{
-				"plot": 8.0,
-				"x": 0.61,
-				"y": 0.5,
-				"radius": 0.045,
-				"kind": ""
-			},
-			{
-				"plot": 9.0,
-				"x": 0.59,
-				"y": 0.88,
-				"radius": 0.042,
-				"kind": ""
-			}
+		"start_note": "开局预设：1 基地 + 1 兵营（col0,row1）+ 2 农场纵向夹住兵营（col0,row0 / col0,row2）。首回合就能直观看到「粮食充足 ×2 → 每张征召 +2 人」。"
+	},
+	"axes": {
+		"vertical": [
+			[
+				0,
+				-1
+			],
+			[
+				0,
+				1
+			]
 		],
-		"camp_m": [
-			28.0,
-			16.0
+		"horizontal": [
+			[
+				-1,
+				0
+			],
+			[
+				1,
+				0
+			]
 		],
-		"note": "竖列组织：每列 3 格（共 6 列 18 格）；新建筑必须按列顺序从上到下填满，填满一列才开下一列。"
+		"all": [
+			[
+				0,
+				-1
+			],
+			[
+				0,
+				1
+			],
+			[
+				-1,
+				0
+			],
+			[
+				1,
+				0
+			]
+		],
+		"note": "邻接查询 GetNeighbors(col,row,AxisMask) 的唯一数据源；轴是「同列邻行」= vertical，「同行邻列」= horizontal。"
 	},
 	"buildings": [
 		{
@@ -156,50 +123,11 @@
 			"armor": 8,
 			"armor_type": "重甲",
 			"hp": 4000,
-			"pop": 0,
 			"buildable": false,
 			"trains": [],
 			"model_path": "res://Content/art/模型/大本营.glb",
 			"model_scale": 0.5,
-			"use_placeholder_mesh": false,
-			"star_output": [
-				{
-					"pop": 0,
-					"train_slots": 0,
-					"drain_reduction": 0
-				},
-				{
-					"pop": 0,
-					"train_slots": 0,
-					"drain_reduction": 0
-				},
-				{
-					"pop": 0,
-					"train_slots": 0,
-					"drain_reduction": 0
-				}
-			]
-		},
-		{
-			"id": "farm",
-			"display_name": "农场",
-			"kind": "economy",
-			"tag": "farm",
-			"armor": 4,
-			"armor_type": "重甲",
-			"hp": 450,
-			"pop": 10,
-			"buildable": true,
-			"trains": [],
-			"economy": {
-				"cp_per_planning": [
-					0,
-					0,
-					0
-				],
-				"note": "农场只产人口；CP 由伐木场产。"
-			},
-			"icon_path": "res://Content/art/图标/建筑/农场.png"
+			"use_placeholder_mesh": false
 		},
 		{
 			"id": "barracks",
@@ -209,76 +137,49 @@
 			"armor": 6,
 			"armor_type": "重甲",
 			"hp": 900,
-			"pop": 1,
 			"buildable": true,
 			"trains": [
 				"alliance_footman",
-				"alliance_pikeman"
+				"alliance_crossbowman"
 			],
-			"icon_path": "res://Content/art/图标/建筑/兵营.png"
+			"grants": [
+				"recruit"
+			],
+			"grants_note": "本格子获得「征召训练」标签：征召牌只在带这个标签的格子上产兵。",
+			"icon_path": "res://Content/art/图标/建筑/兵营.png",
+			"model_path": "res://Content/art/模型/兵营.glb",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false
 		},
 		{
-			"id": "archery_range",
-			"display_name": "靶场",
-			"kind": "producer",
-			"tag": "ranged",
-			"armor": 4,
-			"armor_type": "中甲",
-			"hp": 700,
-			"pop": 1,
-			"buildable": true,
-			"trains": [
-				"alliance_crossbowman",
-				"alliance_archer"
-			],
-			"icon_path": "res://Content/art/图标/建筑/靶场.png"
-		},
-		{
-			"id": "lumbermill",
-			"display_name": "伐木场",
+			"id": "farm",
+			"display_name": "农场",
 			"kind": "economy",
-			"tag": "economy",
+			"tag": "farm",
 			"armor": 4,
 			"armor_type": "重甲",
-			"hp": 520,
-			"pop": 0,
+			"hp": 450,
 			"buildable": true,
 			"trains": [],
-			"economy": {
-				"cp_per_planning": [
-					1,
-					2,
-					3
-				],
-				"note": "每次规划开始额外产 CP；星级越高越多。"
-			}
-		},
-		{
-			"id": "blacksmith",
-			"display_name": "铁匠铺",
-			"kind": "support",
-			"tag": "forge",
-			"armor": 6,
-			"armor_type": "重甲",
-			"hp": 800,
-			"pop": 1,
-			"buildable": true,
-			"trains": [],
-			"aura": {
-				"scope": "adjacent",
-				"radius": 1,
-				"attack_mult": [
-					1.03,
-					1.06,
-					1.1
-				],
-				"armor_add": [
-					1,
-					2,
-					3
-				],
-				"note": "空间光环：本格 + 上下左右相邻 1 格内建筑产出的单兵获得加成；多座铁匠铺叠乘。"
-			}
+			"effects": [
+				{
+					"id": "food",
+					"trigger": "on_recruit",
+					"grant": "food",
+					"scope": "neighbors",
+					"axis": "vertical",
+					"radius": 1,
+					"include_self": false,
+					"effect": {
+						"units_add": 1
+					},
+					"note": "上下相邻格子各得 1 层「粮食充足」；每层让该格征召时多产 1 名单位，无叠加上限。"
+				}
+			],
+			"icon_path": "res://Content/art/图标/建筑/农场.png",
+			"model_path": "res://Content/art/模型/农场.glb",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false
 		},
 		{
 			"id": "watchtower",
@@ -288,122 +189,96 @@
 			"armor": 8,
 			"armor_type": "重甲",
 			"hp": 650,
-			"pop": 0,
 			"buildable": true,
 			"trains": [],
 			"defense": {
 				"unit": "watchtower_bolt",
 				"count_per_building": 1,
-				"anchor": "flank",
-				"note": "每场战斗把 1 台静止弩炮投射到己方部署线后方两翼；算己方单位、可被摧毁、不影响棋盘。"
-			}
+				"anchor": "flank"
+			},
+			"effects": [
+				{
+					"id": "vision",
+					"trigger": "on_recruit",
+					"grant": "vision",
+					"scope": "neighbors",
+					"axis": "horizontal",
+					"radius": 1,
+					"include_self": false,
+					"effect": {
+						"range_add": 100,
+						"ranged_only": true
+					},
+					"note": "左右相邻格子各得 1 层「视野提升」；每层让该格产出的远程单位射程 +100 游戏数值（1.5 m），无叠加上限。"
+				}
+			],
+			"icon_path": "res://Content/art/图标/建筑/哨塔.png",
+			"model_path": "res://Content/art/模型/哨塔.glb",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false
 		}
 	],
-	"strategies": {
-		"train_boost": {
-			"display_name": "加快训练",
-			"train_count_mult": 1.5,
-			"note": "本回合所有征召牌产出 +50%（向上取整）；不占人口、不跨回合。"
-		}
-	},
 	"cards": [
+		{
+			"id": "recruit_footman",
+			"display_name": "征召步兵",
+			"card_type": "recruit",
+			"lifecycle": "normal",
+			"unit": "alliance_footman",
+			"target_tag": "recruit",
+			"cost_cp": 2,
+			"count": 5,
+			"units": 1,
+			"units_mode": "per_cell",
+			"icon_path": "res://Content/art/图标/单位/footman.png"
+		},
+		{
+			"id": "recruit_crossbow",
+			"display_name": "征召弩兵",
+			"card_type": "recruit",
+			"lifecycle": "normal",
+			"unit": "alliance_crossbowman",
+			"target_tag": "recruit",
+			"cost_cp": 2,
+			"count": 4,
+			"units": 1,
+			"units_mode": "per_cell",
+			"icon_path": "res://Content/art/图标/单位/archer.png"
+		},
 		{
 			"id": "build_barracks",
 			"display_name": "建造兵营",
-			"kind": "build",
+			"card_type": "build",
+			"lifecycle": "exhaust",
 			"building": "barracks",
 			"cost_cp": 3,
-			"exhaust": true,
-			"count": 1
+			"count": 1,
+			"icon_path": "res://Content/art/图标/建筑/兵营.png"
 		},
 		{
-			"id": "build_archery_range",
-			"display_name": "建造靶场",
-			"kind": "build",
-			"building": "archery_range",
-			"cost_cp": 3,
-			"exhaust": true,
-			"count": 1
-		},
-		{
-			"id": "build_lumbermill",
-			"display_name": "建造伐木场",
-			"kind": "build",
-			"building": "lumbermill",
+			"id": "build_farm",
+			"display_name": "建造农场",
+			"card_type": "build",
+			"lifecycle": "exhaust",
+			"building": "farm",
 			"cost_cp": 2,
-			"exhaust": true,
-			"count": 1
-		},
-		{
-			"id": "build_blacksmith",
-			"display_name": "建造铁匠铺",
-			"kind": "build",
-			"building": "blacksmith",
-			"cost_cp": 3,
-			"exhaust": true,
-			"count": 1
+			"count": 1,
+			"icon_path": "res://Content/art/图标/建筑/农场.png"
 		},
 		{
 			"id": "build_watchtower",
 			"display_name": "建造哨塔",
-			"kind": "build",
+			"card_type": "build",
+			"lifecycle": "exhaust",
 			"building": "watchtower",
 			"cost_cp": 2,
-			"exhaust": true,
-			"count": 1
-		},
-		{
-			"id": "train_footman",
-			"display_name": "征召步兵",
-			"kind": "train",
-			"unit": "alliance_footman",
-			"building_tag": "infantry",
-			"cost_cp": 2,
-			"exhaust": false,
-			"count": 5,
-			"units": 3,
-			"units_mode": "per_building"
-		},
-		{
-			"id": "train_crossbow",
-			"display_name": "征召弩手",
-			"kind": "train",
-			"unit": "alliance_crossbowman",
-			"building_tag": "ranged",
-			"cost_cp": 2,
-			"exhaust": false,
-			"count": 3,
-			"units": 4,
-			"units_mode": "per_building"
-		},
-		{
-			"id": "train_boost",
-			"display_name": "加快训练",
-			"kind": "strategy",
-			"effect": "train_boost",
-			"cost_cp": 1,
-			"exhaust": false,
-			"count": 1
+			"count": 1,
+			"icon_path": "res://Content/art/图标/建筑/哨塔.png"
 		}
 	],
 	"deck": {
-		"size": 13,
-		"start": [
-			"build_barracks",
-			"train_footman",
-			"train_footman",
-			"train_footman",
-			"train_footman",
-			"train_footman",
-			"train_crossbow",
-			"train_crossbow",
-			"train_crossbow",
-			"train_boost",
-			"build_lumbermill",
-			"build_blacksmith",
-			"build_watchtower"
-		],
-		"note": "13 张：建造 5（兵营/靶场/伐木场/铁匠铺/哨塔，各 Exhaust）+ 征召 8（步兵 5 / 弓手 3）+ 加快训练 1。"
+		"size": 12,
+		"note": "初始 12 张：5 征召步兵 + 4 征召弩兵 + 3 建造（兵营/农场/哨塔）。不含策略牌；card.count 就是牌堆里的副本数。"
 	},
 	"placement": {
 		"note": "战术格子上「建筑落位」的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%；anchor_u/v = 底座中心相对格中心的本地方向偏移（以格边长为单位，负 X / 负 Z = 格子左上象限）；facing_deg = 朝向增量（工程约定模型正面 -Z，玩家侧 +180 让它面向游玩镜头 +Z）。",

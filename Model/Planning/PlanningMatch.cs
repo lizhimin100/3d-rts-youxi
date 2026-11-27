@@ -3,16 +3,61 @@ using System.Collections.Generic;
 
 namespace WarIsland.Model
 {
+    /// <summary>
+    /// 牌堆里的一张**牌实例**（不是卡的定义）。
+    ///
+    /// 为什么需要实例：三合一产出的牌是"★2 兵营、本轮免费、带特许落子权"，
+    /// 而 card 定义里只有"★1 兵营、3 CP"。同一个 defId 在同一时刻可以有
+    /// 不同星级 / 免费状态的两个副本，所以手牌必须是实例列表而不是字符串列表。
+    ///
+    /// `Token` 是给 UI / 桥用的稳定标识：普通牌就是 defId（老调用点不用改），
+    /// 特殊牌才带后缀（`@2` 星级、`+f` 本轮免费、`#n` 序号）。
+    /// </summary>
+    public sealed class CardInstance
+    {
+        public string DefId = "";
+        public int Star = 1;
+        /// <summary>本轮免费（三合一产物）：不打就作废，打出去 0 CP。</summary>
+        public bool FreeThisTurn;
+        /// <summary>三合一产物：收牌时要走"剥离免费标签 → 正常高费牌"的通道。</summary>
+        public bool FromMerge;
+        public int Serial;
+
+        public string Token => BuildToken(DefId, Star, FreeThisTurn, FromMerge, Serial);
+
+        public static string BuildToken(string defId, int star, bool free, bool fromMerge, int serial)
+        {
+            if (!free && !fromMerge && star <= 1) return defId ?? "";
+            string starPart = star > 1 ? "@" + star.ToString() : "";
+            string freePart = free ? "+f" : "";
+            return $"{defId}{starPart}{freePart}#{serial}";
+        }
+
+        public CardInstance Clone()
+        {
+            return new CardInstance
+            {
+                DefId = DefId,
+                Star = Star,
+                FreeThisTurn = FreeThisTurn,
+                FromMerge = FromMerge,
+                Serial = Serial,
+            };
+        }
+    }
+
     /// <summary>棋盘上的一座建筑（不是场上单位）。</summary>
     public sealed class PlanBuilding
     {
         public int Plot;
         public string DefId = "";
-
-        /// <summary>累计吃掉的同名建筑数（1 = 刚造出来，3 = 满 3 星）。</summary>
-        public int MergedBuildings = 1;
-
-        public int Star => MergedBuildings < 1 ? 1 : MergedBuildings;
+        /// <summary>1 / 2 / 3 星（三合一的唯一产物）。</summary>
+        public int Star = 1;
+        /// <summary>
+        /// 本星级下已"叠打"进来的同名同星建造牌数（0 = 还没有人叠）。
+        /// 叠到 `merge.required - 1` 张就升一星并把 Stack 归零。
+        /// </summary>
+        public int Stack;
     }
 
     /// <summary>规划阶段产出的一批兵（还没落到战场）。一批 = 一座建筑产出的 N 名单兵。</summary>
@@ -23,9 +68,10 @@ namespace WarIsland.Model
         public string SourceBuilding = "";
         public int SourcePlot;
         public int SourceTile;
-        public int PopCost;
-        /// <summary>这一批出几名独立单兵（卡面 units × 本回合加快训练倍率，向上取整）。</summary>
+        /// <summary>这一批出几名独立单兵（卡面 units + 本格粮食层数，再乘「加快训练」）。</summary>
         public int Units = 1;
+        /// <summary>出生烙印：本格「视野提升」层数换算出的额外射程（游戏数值，非远程恒 0）。</summary>
+        public double RangeAdd;
     }
 
     /// <summary>本轮生效的策略加成。</summary>
@@ -34,7 +80,7 @@ namespace WarIsland.Model
         public double MoveMult = 1.0;
         public double ArmorMult = 1.0;
         public double CritAdd;
-        /// <summary>本回合征召牌产出数量倍率（「加快训练」= 1.5；只在本回合内有效）。</summary>
+        /// <summary>本回合征召牌产出数量倍率（只在本回合内有效）。</summary>
         public double TrainCountMult = 1.0;
         /// <summary>打过的策略牌名字（给 HUD 显示"本回合生效中"）。</summary>
         public readonly List<string> Active = new List<string>();
@@ -58,7 +104,7 @@ namespace WarIsland.Model
             Active.Add(s.DisplayName);
         }
 
-        /// <summary>这张训练牌本回合实际产几名（向上取整，1.5 倍：6→9 / 5→8）。</summary>
+        /// <summary>这张征召牌每个格子本回合产几名（向上取整）。</summary>
         public int UnitsOf(CardDef card)
         {
             if (card == null) return 0;
@@ -72,38 +118,36 @@ namespace WarIsland.Model
     {
         public int CpStart;
         public int CpLeft;
-        public int PopCap;
-        public int PopUsed;
-        public int PopBlocked;
+        /// <summary>战场人口（pop_weight 合计）。没有上限，只做读数。</summary>
+        public int ArmyPop;
         public int Buildings;
         public int Barracks;
         public int Farms;
         public int Towers;
-        public int ArmySquads;
         public int ArmyModels;
-        /// <summary>单兵制：训练牌一共打出了几批（每座建筑一批）。</summary>
         public int ArmyCards;
-        public double DrainReduction;
         public readonly List<string> Army = new List<string>();
         public readonly List<string> Actions = new List<string>();
         public readonly List<string> Strategies = new List<string>();
     }
 
     /// <summary>
-    /// 一场比赛的规划状态：建筑、牌堆、手牌、CP、人口、训练出来的部队。
+    /// 一场比赛的规划状态：建筑、牌堆、手牌、CP、训练出来的部队。
     ///
-    /// 与战斗完全解耦：这里只产出 <see cref="Army"/> 与 <see cref="Mods"/>，
-    /// LaneBattle 拿过去跑 60 秒。规划本身无限时，所有操作都是纯函数式状态变更。
+    /// 2026-11-27 冻结：
+    ///   · **没有人口上限**：出牌只花 CP。pop_weight 只做战场计数与扣血权重；
+    ///   · 手牌/牌堆/弃牌堆都是 <see cref="CardInstance"/>（三合一要带星级与免费标签）；
+    ///   · 建筑/空间效果全部委托 <see cref="BoardSession"/> + <see cref="TriggerBus"/>。
     /// </summary>
     public sealed class PlanningMatch
     {
         public readonly PlanningConfig Cfg;
         public readonly UnitCatalog Units;
         public readonly List<PlanBuilding> Buildings = new List<PlanBuilding>();
-        public readonly List<string> DrawPile = new List<string>();
-        public readonly List<string> Discard = new List<string>();
-        public readonly List<string> Exhaust = new List<string>();
-        public readonly List<string> Hand = new List<string>();
+        public readonly List<CardInstance> DrawPile = new List<CardInstance>();
+        public readonly List<CardInstance> Discard = new List<CardInstance>();
+        public readonly List<CardInstance> Exhaust = new List<CardInstance>();
+        public readonly List<CardInstance> Hand = new List<CardInstance>();
         public readonly List<PlannedSquad> Army = new List<PlannedSquad>();
         public readonly RoundModifiers Mods = new RoundModifiers();
         public readonly List<string> Actions = new List<string>();
@@ -111,15 +155,15 @@ namespace WarIsland.Model
         public int PlanningIndex { get; private set; }
         public int Cp { get; private set; }
         public int CpAtStart { get; private set; }
-        public int PopBlocked { get; private set; }
 
         /// <summary>
-        /// 即时出兵（CampaignSession 的"训练牌立刻在格子中心生成整队"）占的人口。
-        /// 这些队不进 <see cref="Army"/>（已经落地了），但人口必须照算，否则会无限刷兵。
+        /// 即时出兵（规划期就在格子里陈列的兵）占的战场人口。
+        /// 它们不进 <see cref="Army"/>（已经落地了），但计数要算上，否则 HUD 读数是假的。
         /// </summary>
         public int ExtraPop { get; private set; }
 
         private readonly Rng _rng;
+        private int _serial;
 
         public PlanningMatch(PlanningConfig cfg, UnitCatalog units, int seed)
         {
@@ -127,17 +171,19 @@ namespace WarIsland.Model
             Units = units ?? throw new ArgumentNullException(nameof(units));
             _rng = new Rng(seed);
 
-            foreach (var sb in cfg.StartBuildings)
-            {
-                Buildings.Add(new PlanBuilding
-                {
-                    Plot = sb.Plot,
-                    DefId = sb.Building,
-                    MergedBuildings = 1,
-                });
-            }
-            DrawPile.AddRange(cfg.MakeDeck());
+            foreach (CardInstance c in BuildStartingDeck()) DrawPile.Add(c);
             Shuffle(DrawPile);
+        }
+
+        private List<CardInstance> BuildStartingDeck()
+        {
+            var list = new List<CardInstance>();
+            List<string> ids = Cfg.MakeDeck();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                list.Add(new CardInstance { DefId = ids[i], Star = 1, Serial = ++_serial });
+            }
+            return list;
         }
 
         // =================================================================
@@ -153,7 +199,6 @@ namespace WarIsland.Model
             Army.Clear();
             Mods.Reset();
             Actions.Clear();
-            PopBlocked = 0;
             ExtraPop = 0;
             Hand.Clear();
 
@@ -161,7 +206,8 @@ namespace WarIsland.Model
             {
                 foreach (var id in Cfg.OpeningHand)
                 {
-                    if (TakeFromDrawPile(id)) Hand.Add(id);
+                    CardInstance inst = TakeFromDrawPile(id);
+                    if (inst != null) Hand.Add(inst);
                     else Actions.Add("missing_opening:" + id);
                 }
             }
@@ -171,10 +217,26 @@ namespace WarIsland.Model
             }
         }
 
-        /// <summary>收牌：未打出的手牌与循环牌一起洗回牌堆；建造牌已进 Exhaust，不回。</summary>
+        /// <summary>
+        /// 收牌：未打出的手牌进弃牌堆并洗回牌堆；建造牌已 Exhaust，不回。
+        /// 三合一产物如果本轮没打出去 → **剥离免费标签**，作为正常高费高星牌进弃牌堆。
+        /// </summary>
         public void EndPlanning()
         {
-            foreach (var id in Hand) Discard.Add(id);
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                CardInstance inst = Hand[i];
+                if (inst.FreeThisTurn)
+                {
+                    CardInstance normal = inst.Clone();
+                    normal.FreeThisTurn = false;
+                    normal.Serial = ++_serial;
+                    Actions.Add($"merge_card_discarded:{normal.DefId}@{normal.Star}");
+                    Discard.Add(normal);
+                    continue;
+                }
+                Discard.Add(inst);
+            }
             Hand.Clear();
 
             if (Discard.Count > 0)
@@ -208,18 +270,21 @@ namespace WarIsland.Model
             return drawn;
         }
 
-        private bool TakeFromDrawPile(string id)
+        private CardInstance TakeFromDrawPile(string defId)
         {
-            int idx = DrawPile.IndexOf(id);
-            if (idx >= 0)
+            for (int i = 0; i < DrawPile.Count; i++)
             {
-                DrawPile.RemoveAt(idx);
-                return true;
+                if (string.Equals(DrawPile[i].DefId, defId, StringComparison.Ordinal))
+                {
+                    CardInstance inst = DrawPile[i];
+                    DrawPile.RemoveAt(i);
+                    return inst;
+                }
             }
-            return false;
+            return null;
         }
 
-        private void Shuffle(List<string> list)
+        private void Shuffle(List<CardInstance> list)
         {
             for (int i = list.Count - 1; i > 0; i--)
             {
@@ -231,7 +296,25 @@ namespace WarIsland.Model
         // =================================================================
         // 查询
         // =================================================================
-        public bool HasCard(string cardId) => Hand.Contains(cardId);
+        /// <summary>手牌里有这张牌（按 token 或者按 defId 都能查到）。</summary>
+        public bool HasCard(string tokenOrDefId)
+        {
+            return InstanceOf(tokenOrDefId) != null;
+        }
+
+        public CardInstance InstanceOf(string tokenOrDefId)
+        {
+            if (string.IsNullOrEmpty(tokenOrDefId)) return null;
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                if (string.Equals(Hand[i].Token, tokenOrDefId, StringComparison.Ordinal)) return Hand[i];
+            }
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                if (string.Equals(Hand[i].DefId, tokenOrDefId, StringComparison.Ordinal)) return Hand[i];
+            }
+            return null;
+        }
 
         public BuildingDef DefOf(PlanBuilding b)
         {
@@ -262,32 +345,28 @@ namespace WarIsland.Model
             return n;
         }
 
-        public int PopCap()
+        /// <summary>战场人口（pop_weight 合计，含已落地的即时出兵）。**没有上限**。</summary>
+        public int ArmyPop
         {
-            int cap = Cfg.BasePop;
-            foreach (var b in Buildings)
+            get
             {
-                var def = DefOf(b);
-                if (def == null || def.Kind == BuildingKinds.Keep) continue;
-                cap += (int)Math.Round(def.Pop * Cfg.StarPopMult(b.Star));
+                int pop = ExtraPop;
+                for (int i = 0; i < Army.Count; i++)
+                {
+                    PlannedSquad sq = Army[i];
+                    UnitDef def = Units.Get(sq.UnitId);
+                    if (def == null) continue;
+                    pop += def.PopCountOf(sq.Star) * Math.Max(sq.Units, 1);
+                }
+                return pop;
             }
-            return cap;
         }
-
-        public int PopUsed()
-        {
-            int used = ExtraPop;
-            foreach (var s in Army) used += s.PopCost;
-            return used;
-        }
-
-        public int PopFree() => Math.Max(PopCap() - PopUsed(), 0);
 
         public int FirstFreePlot()
         {
             var used = new HashSet<int>();
             foreach (var b in Buildings) used.Add(b.Plot);
-            for (int i = 0; i < Cfg.Plots; i++)
+            for (int i = 0; i < Cfg.Cols * Cfg.Rows; i++)
             {
                 if (!used.Contains(i)) return i;
             }
@@ -303,7 +382,7 @@ namespace WarIsland.Model
             return null;
         }
 
-        /// <summary>拆掉一个规划块（BoardSession.Demolish 的唯一入口）；返回是否真的移除了。</summary>
+        /// <summary>拆掉一个规划块；返回是否真的移除了。</summary>
         public bool RemoveBuilding(int plot)
         {
             for (int i = 0; i < Buildings.Count; i++)
@@ -317,168 +396,8 @@ namespace WarIsland.Model
         }
 
         // =================================================================
-        // 操作
+        // 手牌 / 钱包 / 建筑的原子操作（BoardSession 是唯一编排者）
         // =================================================================
-        public bool CanPlayBuild(string cardId, int plot = -1)
-        {
-            if (!Cfg.Cards.TryGetValue(cardId, out CardDef card) || card.Kind != CardKind.Build) return false;
-            if (!HasCard(cardId) || Cp < card.CostCp) return false;
-            if (!Cfg.Buildings.TryGetValue(card.Building, out BuildingDef def) || !def.Buildable) return false;
-            int p = plot >= 0 ? plot : FirstFreePlot();
-            if (p < 0 || p >= Cfg.Plots) return false;
-            if (BuildingAt(p) != null) return false;
-            return true;
-        }
-
-        public bool PlayBuild(string cardId, int plot = -1)
-        {
-            if (!CanPlayBuild(cardId, plot)) return false;
-            var card = Cfg.Cards[cardId];
-            int p = plot >= 0 ? plot : FirstFreePlot();
-            Cp -= card.CostCp;
-            Buildings.Add(new PlanBuilding { Plot = p, DefId = card.Building, MergedBuildings = 1 });
-            Hand.Remove(cardId);
-            Exhaust.Add(cardId);
-            Actions.Add($"build:{card.Building}@{p}");
-            return true;
-        }
-
-        public bool CanMerge(int targetPlot, int sourcePlot)
-        {
-            if (targetPlot == sourcePlot) return false;
-            var target = BuildingAt(targetPlot);
-            var source = BuildingAt(sourcePlot);
-            if (target == null || source == null) return false;
-            if (target.DefId != source.DefId) return false;
-            var def = DefOf(target);
-            if (def == null || def.Tag == "base") return false;
-            int merged = target.MergedBuildings + source.MergedBuildings;
-            if (merged > Cfg.MaxStar || merged > Cfg.MergeRequired) return false;
-            return true;
-        }
-
-        /// <summary>拖同名建筑 3 合 1：目标吃掉来源，星级 = 累计建筑数（封顶 3）。</summary>
-        public bool Merge(int targetPlot, int sourcePlot)
-        {
-            if (!CanMerge(targetPlot, sourcePlot)) return false;
-            var target = BuildingAt(targetPlot);
-            var source = BuildingAt(sourcePlot);
-            target.MergedBuildings += source.MergedBuildings;
-            Buildings.Remove(source);
-            Actions.Add($"merge:{target.DefId}@{targetPlot}={target.Star}star");
-            return true;
-        }
-
-        public bool CanPlayTrain(string cardId)
-        {
-            if (!Cfg.Cards.TryGetValue(cardId, out CardDef card) || card.Kind != CardKind.Train) return false;
-            if (!HasCard(cardId) || Cp < card.CostCp) return false;
-            var unit = Units.Get(card.Unit);
-            if (unit == null || !unit.Enabled) return false;
-
-            int buildings = 0;
-            foreach (var b in Buildings)
-            {
-                var def = DefOf(b);
-                if (def == null || def.Kind != BuildingKinds.Producer) continue;
-                if (def.Tag == card.BuildingTag) buildings += 1;
-            }
-            if (buildings <= 0) return false;
-
-            // 人口按总人数算：per_building = units × 建筑数，split = units
-            int batch = Math.Max(Mods.UnitsOf(card), 1);
-            int totalMen = card.PerBuilding ? batch * buildings : batch;
-            return PopFree() >= unit.PopCost * totalMen;
-        }
-
-        /// <summary>规划期增加 CP（经济建筑结算；唯一钱包仍然只有 <see cref="Cp"/>）。</summary>
-        public void AddCp(int amount)
-        {
-            if (amount <= 0) return;
-            Cp = Math.Min(Cp + amount, Cfg.CpCap);
-        }
-
-        /// <summary>训练牌（简化入口：产出直接进 Army）。</summary>
-        public int PlayTrain(string cardId) => PlayTrainOut(cardId, null, true);
-
-        /// <summary>
-        /// 训练牌：默认 **每座匹配 building_tag 的建筑各产 units 名**（units_mode=per_building），
-        /// 也支持 split（一张牌总数分摊，兼容旧口径）。
-        ///
-        /// 为什么 per_building 是默认：否则"多造一座兵营"对同一张牌毫无意义，
-        /// 建筑数量就只剩人口/光环价值。代价是总产出随建筑数增长，必须靠 CP/人口配平。
-        /// 人口按总人数 × pop_cost 计，不够就整张牌打不出（不半途产出）。
-        /// </summary>
-        public int PlayTrainOut(string cardId, List<PlannedSquad> produced, bool addToArmy)
-        {
-            if (!CanPlayTrain(cardId)) return 0;
-            var card = Cfg.Cards[cardId];
-            var unit = Units.Get(card.Unit);
-            int batch = Math.Max(Mods.UnitsOf(card), 1);
-            Cp -= card.CostCp;
-            Hand.Remove(cardId);
-            Discard.Add(cardId);
-
-            // 1) 先收集所有匹配 Tag 的产兵建筑（按 plot 稳定排序，结果可复现）
-            var targets = new List<PlanBuilding>();
-            foreach (var b in Buildings)
-            {
-                var def = DefOf(b);
-                if (def == null || def.Kind != BuildingKinds.Producer) continue;
-                if (def.Tag != card.BuildingTag) continue;
-                targets.Add(b);
-            }
-            targets.Sort((a, b) => a.Plot.CompareTo(b.Plot));
-            if (targets.Count == 0) return 0;
-
-            bool perBuilding = card.PerBuilding;
-            int totalMen = perBuilding ? batch * targets.Count : batch;
-
-            // 2) 人口不够就整张牌打不出（不半途产出，避免"点一下只出一半"）
-            int popTotal = unit.PopCost * totalMen;
-            if (PopUsed() + popTotal > PopCap())
-            {
-                PopBlocked += 1;
-                return 0;
-            }
-
-            // 3) 产出：per_building = 每座各 batch；split = 总数分摊（前面的建筑各多分 1 名）
-            int n = 0;
-            int share = batch / targets.Count;
-            int extra = batch % targets.Count;
-            for (int i = 0; i < targets.Count; i++)
-            {
-                int men = perBuilding ? batch : share + (i < extra ? 1 : 0);
-                if (men <= 0) continue;
-                var squad = new PlannedSquad
-                {
-                    UnitId = unit.Id,
-                    Star = targets[i].Star,
-                    SourceBuilding = targets[i].DefId,
-                    SourcePlot = targets[i].Plot,
-                    PopCost = unit.PopCost * men,
-                    Units = men,
-                };
-                if (addToArmy) Army.Add(squad);
-                else ExtraPop += squad.PopCost;
-                produced?.Add(squad);
-                n += men;
-            }
-            Actions.Add($"train:{unit.Id}x{n}");
-            return n;
-        }
-
-        public bool CanPlayStrategy(string cardId)
-        {
-            if (!Cfg.Cards.TryGetValue(cardId, out CardDef card) || card.Kind != CardKind.Strategy) return false;
-            if (!HasCard(cardId) || Cp < card.CostCp) return false;
-            return Cfg.Strategies.ContainsKey(card.Effect);
-        }
-
-        /// <summary>
-        /// 直接扣 CP（据点占领这类"不来自卡牌"的规划动作）。
-        /// CP 只有一个钱包，所有花费都必须经过这里，不许别处直接改 Cp。
-        /// </summary>
         public bool SpendCp(int amount)
         {
             if (amount < 0) return false;
@@ -487,16 +406,80 @@ namespace WarIsland.Model
             return true;
         }
 
-        public bool PlayStrategy(string cardId)
+        public void AddCp(int amount)
         {
-            if (!CanPlayStrategy(cardId)) return false;
-            var card = Cfg.Cards[cardId];
-            Cp -= card.CostCp;
-            Hand.Remove(cardId);
-            Discard.Add(cardId);
-            Mods.Apply(Cfg.Strategies[card.Effect]);
-            Actions.Add($"strategy:{card.Effect}");
-            return true;
+            if (amount <= 0) return;
+            Cp = Math.Min(Cp + amount, Cfg.CpCap);
+        }
+
+        public void RemoveFromHand(CardInstance inst)
+        {
+            if (inst == null) return;
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                if (ReferenceEquals(Hand[i], inst))
+                {
+                    Hand.RemoveAt(i);
+                    return;
+                }
+            }
+        }
+
+        public void ToDiscard(CardInstance inst)
+        {
+            if (inst != null) Discard.Add(inst);
+        }
+
+        public void ToExhaust(CardInstance inst)
+        {
+            if (inst != null) Exhaust.Add(inst);
+        }
+
+        public void AddToHand(CardInstance inst)
+        {
+            if (inst == null) return;
+            if (Hand.Count >= Cfg.MaxHand)
+            {
+                // 手牌满了：三合一产物不能凭空消失，直接进弃牌堆（并记一条日志给复盘）。
+                Actions.Add($"merge_card_overflow:{inst.DefId}@{inst.Star}");
+                Discard.Add(inst);
+                return;
+            }
+            Hand.Add(inst);
+        }
+
+        public CardInstance NewInstance(string defId, int star, bool free, bool fromMerge)
+        {
+            return new CardInstance
+            {
+                DefId = defId,
+                Star = Math.Max(star, 1),
+                FreeThisTurn = free,
+                FromMerge = fromMerge,
+                Serial = ++_serial,
+            };
+        }
+
+        public PlanBuilding AddBuilding(int plot, string defId, int star)
+        {
+            var pb = new PlanBuilding
+            {
+                Plot = plot,
+                DefId = defId,
+                Star = Math.Clamp(star, 1, Cfg.MaxStar),
+                Stack = 0,
+            };
+            Buildings.Add(pb);
+            return pb;
+        }
+
+        /// <summary>某张建造牌此刻的真实费用（免费牌 = 0；高星牌按 star_cost_mult 抬价）。</summary>
+        public int CostOf(CardInstance inst)
+        {
+            if (inst == null) return 0;
+            if (inst.FreeThisTurn) return 0;
+            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) return 0;
+            return Cfg.CostForStar(card.CostCp, inst.Star);
         }
 
         // =================================================================
@@ -508,24 +491,17 @@ namespace WarIsland.Model
             {
                 CpStart = CpAtStart,
                 CpLeft = Cp,
-                PopCap = PopCap(),
-                PopUsed = PopUsed(),
-                PopBlocked = PopBlocked,
+                ArmyPop = ArmyPop,
                 Buildings = Buildings.Count,
                 Barracks = CountKind(BuildingKinds.Producer),
                 Farms = CountTag("farm"),
                 Towers = CountKind(BuildingKinds.Defense),
-                ArmySquads = Army.Count,
             };
-            // 2026-11-24：占区抽血/减伤已删除，DrainReduction 恒 0（字段保留给桥契约）。
-            snap.DrainReduction = 0.0;
             var groups = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var s in Army)
             {
-                // 2026-11-22 单兵制：一批有多少名就记多少名（ArmyModels 与 ArmySquads 都是"人"）。
                 int men = Math.Max(s.Units, 1);
                 snap.ArmyModels += men;
-                snap.ArmySquads += men;
                 snap.ArmyCards += 1;
                 string key = $"{s.UnitId}★{s.Star}";
                 groups.TryGetValue(key, out int n);

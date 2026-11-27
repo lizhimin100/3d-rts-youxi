@@ -43,6 +43,8 @@ namespace WarIsland.Model
             battle.SetArmyModifiers(plan.Modifiers);
             SpawnArmy(battle, plan, level, tuning, arena);
             ScheduleEnemyWaves(battle, round, level, arena);
+            // 无头推演：布阵倒计时整体跳过（100 局不必等 3 秒 × 100），但阵型照摆。
+            battle.BeginFormation(0.0);
 
             double seconds = level.RoundSeconds > 0.0 ? level.RoundSeconds : LevelDef.RoundSecondsSpec;
             battle.Run(seconds);
@@ -100,7 +102,7 @@ namespace WarIsland.Model
                         tuning.FilePitch, tuning.RankPitch, tuning.LineGap);
                     Vec2 world = arena.LaneToWorld(lane.X, lane.Y);
                     int id = battle.AddUnit(0, def.Id, u.Star, world.X, world.Y,
-                        u.SourceBuilding, u.SourceTile, mods);
+                        u.SourceBuilding, u.SourceTile, mods, u.RangeAdd);
                     if (id > 0) battle.OrderMarch(id, goal.X, goal.Y);
                 }
             }

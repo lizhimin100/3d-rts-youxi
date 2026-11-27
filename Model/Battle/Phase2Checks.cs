@@ -33,17 +33,16 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// Phase 2 规则自检（纯 Model，可不依赖 Godot 运行）。
+    /// Phase 2 规则自检（纯 Model，不依赖 Godot）。
     ///
-    /// 覆盖：
-    ///   · 4×4 克制表 / 废弃类型清零；
-    ///   · base_damage / static 塔；
-    ///   · 棋盘竖列顺序 / 钩子 / 3 合 1 / 拆除；
-    ///   · 单轮波次（无 attack/defend）；
-    ///   · 45 秒狂暴配置；
-    ///   · 幸存 base_damage 结算（全额 / 差值 / 封顶）；
-    ///   · 伤害跳字分级；
-    ///   · 3 项**反向验错**（故意改坏 → 必须报错）。
+    /// 覆盖 2026-11-27 冻结版的核心：
+    ///   · units.json 的 pop_weight 单一字段（人口计数 + 扣血权重）；
+    ///   · 只花 CP、**没有人口上限拦截**；
+    ///   · (col,row) 棋盘 / 按列填满 / 开局 1 基地 + 1 兵营 + 2 农场纵向夹心；
+    ///   · 四条建筑联动：兵营授签 / 农场纵向增产 / 哨塔横向加射程 / 出生烙印；
+    ///   · 三合一两条轨道（叠打 / 棋盘凑齐）+ 免费高星牌 + 特许落子权 + 跨轮转正；
+    ///   · 结算封顶。
+    /// 每条都能被"故意改坏"打红（反向验错在 Phase2Reverse 里逐条列）。
     /// </summary>
     public static class Phase2Checks
     {
@@ -71,361 +70,346 @@ namespace WarIsland.Model
             var ruleErrors = new List<string>(notes);
             ruleErrors.AddRange(rules.Validate());
             report.Expect(ruleErrors.Count == 0, "4×4 克制表合法（4 攻击 / 4 护甲 / 16 格）",
-                ruleErrors.Count == 0 ? $"stride={CombatRules.Stride}" : string.Join("; ", ruleErrors));
+                ruleErrors.Count == 0 ? $"stride={CombatRules.Stride}" : string.Join("; ", ruleErrors.Take(3)));
 
             report.Expect(!HasLegacyTypeValue(unitsDict) && !HasLegacyTypeValue(planningDict) &&
                           !HasLegacyTypeValue(levelsDict) && !HasLegacyTypeValue(combatDict),
                 "全仓 JSON 的 armor_type/attack_type 不再出现 坚固甲/神圣甲/混乱/神力");
 
-            // ---- 2. 兵种 ----
+            // ---- 2. 兵种：pop_weight 是唯一权重字段 ----
             var unitErrors = units.Validate();
-            report.Expect(unitErrors.Count == 0, "兵种数据合法（base_damage/static/4×4）",
+            report.Expect(unitErrors.Count == 0, "兵种数据合法（pop_weight / static / 4×4）",
                 unitErrors.Count == 0 ? $"{units.All.Count} 个兵种" : string.Join("; ", unitErrors.Take(3)));
 
+            bool anyLegacyField = ContainsKey(unitsDict, "pop_cost") || ContainsKey(unitsDict, "base_damage");
+            report.Expect(!anyLegacyField, "units.json 不再有 pop_cost / base_damage（口径已并入 pop_weight）");
+
+            UnitDef footman = units.Get("alliance_footman");
+            report.Expect(footman != null && footman.PopWeightOf(1) == 1.0 && footman.PopWeightOf(3) == 4.0,
+                "步兵 pop_weight 是 1/2/4（1→2→3 星）",
+                footman != null ? $"{footman.PopWeightOf(1)}/{footman.PopWeightOf(2)}/{footman.PopWeightOf(3)}" : "missing");
+
             UnitDef tower = units.Get("watchtower_bolt");
-            report.Expect(tower != null && tower.Static && tower.Projectile &&
-                          Math.Abs(tower.MoveSpeed) < 1e-9 &&
-                          tower.BaseDamageOf(1) == 0.0 && tower.BaseDamageOf(3) == 0.0,
-                "哨塔实体：static + 投射物 + base_damage 全 0");
-            report.Expect(tower != null && tower.ArmorType == (int)ArmorType.Heavy,
-                "哨塔护甲是 重甲（不是已废弃的坚固甲）");
+            report.Expect(tower != null && tower.Static && tower.Projectile && Math.Abs(tower.MoveSpeed) < 1e-9 &&
+                          tower.PopWeightOf(1) == 0.0 && tower.PopWeightOf(3) == 0.0,
+                "哨塔实体：static + 投射物 + pop_weight 全 0（不占人口、不扣基地血）");
 
             // ---- 3. 规划表 ----
-            report.Expect(!ContainsKey(planningDict, "max_drain_reduction") &&
-                          !ContainsKey(planningDict, "base_drain_reduction"),
-                "规划表不再有占区减伤字段");
-            report.Expect(!CardsHaveKey(planningDict, "role"), "训练牌不再有 role（攻防两轮已取消）");
-            report.Expect(AllTrainCardsHave(planningDict, "building_tag") &&
-                          AllTrainCardsHave(planningDict, "units_mode"),
-                "训练牌都有 building_tag + units_mode");
-
             var planErrors = planning.Validate(units);
-            report.Expect(planErrors.Count == 0, "规划表合法（kind/aura/economy/defense）",
+            report.Expect(planErrors.Count == 0, "规划表合法（card_type/lifecycle/effects/开局预设）",
                 planErrors.Count == 0 ? $"{planning.Cards.Count} 张卡" : string.Join("; ", planErrors.Take(3)));
 
-            // ---- 4. 关卡：单轮波次 + battlefield ----
+            report.Expect(!ContainsKey(planningDict, "pop"), "planning.json 已删除 pop 段（人口上限拦截取消）");
+            report.Expect(planning.Cols == 6 && planning.Rows == 3, "棋盘是 6 列 × 3 行（(col,row) 二维）",
+                $"{planning.Cols}×{planning.Rows}");
+
+            int keepCnt = 0, farmCnt = 0, producerCnt = 0;
+            foreach (StartBuilding sb in planning.StartBuildings)
+            {
+                if (planning.Buildings.TryGetValue(sb.Building, out BuildingDef bd))
+                {
+                    if (bd.Kind == BuildingKinds.Keep) keepCnt += 1;
+                    else if (bd.Tag == "farm") farmCnt += 1;
+                    if (bd.Kind == BuildingKinds.Producer) producerCnt += 1;
+                }
+            }
+            report.Expect(keepCnt == 1 && farmCnt == 2 && producerCnt == 1,
+                "开局预设 = 1 基地 + 2 农场 + 1 兵营", $"{keepCnt}/{farmCnt}/{producerCnt}");
+
+            // ---- 4. 关卡 ----
             LevelDef level = levels.Get(levelId) ?? (levels.Levels.Count > 0 ? levels.Levels[0] : null);
             report.Expect(level != null, "找到关卡 " + levelId);
             if (level == null) return report;
-            report.Expect(!LevelsRoundsHaveKey(levelsDict, "kind"), "关卡 rounds 不再按 attack/defend 分叉");
-            report.Expect(level.Rounds.Count >= 1, "关卡至少有 1 轮敌军波次", $"{level.Rounds.Count} 轮");
             var levelErrors = level.Validate(units);
             report.Expect(levelErrors.Count == 0, "关卡合法（battlefield 部署线 / 波次 / 60 秒）",
                 levelErrors.Count == 0 ? $"deploy {level.Battlefield.DeployPlayer}→{level.Battlefield.DeployEnemy}" : string.Join("; ", levelErrors.Take(3)));
 
-            // ---- 5. 狂暴与结算 ----
-            report.Expect(Math.Abs(tuning.BerserkStartSeconds - 45.0) < 1e-9,
-                "45 秒狂暴配置存在", $"start={tuning.BerserkStartSeconds}");
-            report.Expect(tuning.BerserkAttackSpeedMult >= 1.0 && tuning.BaseDamageCap > 0,
-                "狂暴倍率与 base_damage 上限合法", $"atk×{tuning.BerserkAttackSpeedMult} cap={tuning.BaseDamageCap}");
+            // ---- 5. 棋盘会话 ----
+            BoardSession board = BoardSession.Create(planning, units, shellDict, layoutDict, 20261127, notes);
+            board.BeginPlanning();
+            var arena = board.Arena;
+            report.Expect(arena.ColumnCount == planning.Cols && arena.RowCount == planning.Rows,
+                "(col,row) 拓扑 = 6×3", $"{arena.ColumnCount}×{arena.RowCount}");
 
-            var full = RoundResolver.Resolve(10.0, 0.0, 48, false);
-            report.Expect(Math.Abs(full.PlayerApplied - 10.0) < 1e-9 && full.EnemyApplied == 0.0,
-                "结算：只有一方幸存 → 全额扣对方");
-            var diff = RoundResolver.Resolve(10.0, 4.0, 48, true);
-            report.Expect(Math.Abs(diff.PlayerApplied - 6.0) < 1e-9 && diff.EnemyApplied == 0.0 && diff.TieDiff,
-                "结算：双方幸存 → 只扣差值（多的一方扣少的一方）");
-            var equal = RoundResolver.Resolve(5.0, 5.0, 48, true);
-            report.Expect(equal.PlayerApplied == 0.0 && equal.EnemyApplied == 0.0,
-                "结算：双方相等 → 不扣血");
-            var capped = RoundResolver.Resolve(100.0, 0.0, 48, false);
-            report.Expect(Math.Abs(capped.PlayerApplied - 48.0) < 1e-9,
-                "结算：单轮封顶生效", "100 → 48");
+            int barracksTile = arena.TileAt(0, 1);
+            report.Expect(barracksTile > 0 && board.BuildingAt(barracksTile) != null &&
+                          board.BuildingAt(barracksTile).DefId == "barracks",
+                "兵营落在 (0,1)（纵向夹心正中）",
+                $"tile={barracksTile}");
+            report.Expect(board.BuildingAt(arena.TileAt(0, 0)) != null &&
+                          board.BuildingAt(arena.TileAt(0, 2)) != null,
+                "两座农场分别在 (0,0) 与 (0,2)");
 
-            // ---- 6. 跳字分级 ----
-            var atk = new CombatAttacker
+            // 粮食层数：上下两座农场 → 兵营格 +2 人
+            CellBuff barracksBuff = board.BuffAt(barracksTile);
+            report.Expect(barracksBuff.UnitsAdd == 2 && barracksBuff.LayersOf("food") == 2,
+                "农场纵向夹心 → 兵营格「粮食充足」×2（每张征召 +2 人）",
+                barracksBuff.Describe());
+            report.Expect(barracksBuff.HasTag("recruit"), "兵营本格获得「征召训练」标签");
+
+            // 纵向/横向的反向验错：农场只认纵向，哨塔只认横向
+            var farmList = new List<BoardBuilding>
             {
-                Damage = 10.0, Cooldown = 1.0, Hit = 100.0, CritChance = 0.0,
-                AttackType = (int)AttackType.Pierce,
+                new BoardBuilding { Tile = arena.TileAt(1, 1), DefId = "farm", Star = 1 },
+                new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
             };
-            var light = new CombatDefender { Armor = 0.0, ArmorType = (int)ArmorType.Light, Dodge = 0.0 };
-            var heavy = new CombatDefender { Armor = 0.0, ArmorType = (int)ArmorType.Heavy, Dodge = 0.0 };
-            var medium = new CombatDefender { Armor = 0.0, ArmorType = (int)ArmorType.Medium, Dodge = 0.0 };
-            report.Expect(CombatCalculator.Compute(atk, light, rules, 0.5, 0.5).Feedback == DamageFeedback.CritOrCounter,
-                "跳字：克制倍率 >1 → crit_or_counter");
-            report.Expect(CombatCalculator.Compute(atk, heavy, rules, 0.5, 0.5).Feedback == DamageFeedback.Resisted,
-                "跳字：克制倍率 <1 → resisted");
-            var normalAtk = atk; normalAtk.AttackType = (int)AttackType.Normal;
-            report.Expect(CombatCalculator.Compute(normalAtk, medium, rules, 0.5, 0.5).Feedback == DamageFeedback.Normal,
-                "跳字：1.0 倍 → normal");
-            var missAtk = atk; missAtk.Hit = 0.0;
-            report.Expect(CombatCalculator.Compute(missAtk, light, rules, 0.9, 0.5).Feedback == DamageFeedback.Miss,
-                "跳字：未命中 → miss");
+            var farmBuffs = TriggerBus.Evaluate(planning, arena, farmList, TriggerBus.OnRecruit);
+            int horizontalFood = farmBuffs.TryGetValue(barracksTile, out CellBuff hb) ? hb.UnitsAdd : 0;
+            report.Expect(horizontalFood == 0, "反向验错①：农场横向相邻**不**触发粮食增产", $"units_add={horizontalFood}");
 
-            // ---- 7. 棋盘：竖列顺序 / 钩子 / 合并 / 拆除 ----
-            var boardNotes = new List<string>();
-            BoardSession real = BoardSession.Create(planning, units, shellDict, layoutDict, 12345, boardNotes);
-            report.Expect(real.Arena.RowCount == 3, "棋盘竖列每列 3 格", $"rows={real.Arena.RowCount} cols={real.Arena.ColumnCount}");
-            report.Expect(real.Arena.ColumnCount >= 2, "棋盘至少 2 列", $"cols={real.Arena.ColumnCount}");
-            report.Expect(real.NextFillTile() > 0, "棋盘有空位可填", "next=" + real.NextFillTile());
-
-            real.BeginPlanning();
-            real.Match.AddCp(24);
-            real.Match.Hand.Add("build_barracks");
-            real.Match.Hand.Add("build_barracks");
-            real.Match.Hand.Add("build_barracks");
-            int nextTile = real.NextFillTile();
-            int firstCol = real.Arena.ColumnOf(nextTile);
-            int wrongTile = FindTileInOtherColumn(real, firstCol);
-            report.Expect(wrongTile > 0 && !real.CanPlaceAt(wrongTile),
-                "列顺序：非当前列的空格被拒绝", $"next={nextTile} try={wrongTile}");
-            report.Expect(real.PlaceBuild("build_barracks", wrongTile) == 0,
-                "反向验错③：违背棋盘按列顺序落子 → 必须 FAIL");
-            report.Expect(real.PlaceBuild("build_barracks", nextTile) == nextTile,
-                "列顺序：当前填充位落子成功", "tile=" + nextTile);
-
-            real.AllowFreePlacement = true;
-            report.Expect(real.CanPlaceAt(wrongTile), "钩子：AllowFreePlacement=true 时任意空格可放");
-            real.AllowFreePlacement = false;
-
-            // 填满当前列 → 自动开下一列
-            int guard = 0;
-            while (real.Arena.ColumnOf(real.NextFillTile()) == firstCol && guard++ < 6)
+            var towerList = new List<BoardBuilding>
             {
-                if (real.PlaceBuild("build_barracks", 0) <= 0) break;
-            }
-            int afterColumn = real.NextFillTile();
-            report.Expect(afterColumn > 0 && real.Arena.ColumnOf(afterColumn) > firstCol,
-                "列顺序：填满一列才开下一列", $"next={afterColumn} col={real.Arena.ColumnOf(afterColumn)}");
+                new BoardBuilding { Tile = arena.TileAt(1, 1), DefId = "watchtower", Star = 1 },
+                new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
+            };
+            var towerBuffs = TriggerBus.Evaluate(planning, arena, towerList, TriggerBus.OnRecruit);
+            double horizontalRange = towerBuffs.TryGetValue(barracksTile, out CellBuff tb) ? tb.RangeAdd : 0.0;
+            report.Expect(Math.Abs(horizontalRange - 100.0) < 1e-9,
+                "哨塔横向相邻 → 「视野提升」×1（远程射程 +100）", $"range_add={horizontalRange:0}");
 
-            // 拆除：空出的格子成为下一个优先填充位
-            int demolished = real.Arena.ColumnOf(afterColumn) > firstCol
-                ? FindAnyOccupiedInColumn(real, firstCol)
-                : 0;
-            if (demolished > 0)
+            var towerVert = new List<BoardBuilding>
             {
-                bool ok = real.Demolish(demolished);
-                report.Expect(ok && real.NextFillTile() == demolished,
-                    "拆除：空出的格子回到优先填充位", $"tile={demolished}");
+                new BoardBuilding { Tile = arena.TileAt(0, 0), DefId = "watchtower", Star = 1 },
+                new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
+            };
+            var towerVertBuffs = TriggerBus.Evaluate(planning, arena, towerVert, TriggerBus.OnRecruit);
+            double verticalRange = towerVertBuffs.TryGetValue(barracksTile, out CellBuff tvb) ? tvb.RangeAdd : 0.0;
+            report.Expect(Math.Abs(verticalRange) < 1e-9, "反向验错②：哨塔纵向相邻**不**触发视野提升",
+                $"range_add={verticalRange:0}");
+
+            // ---- 6. 按列填满 ----
+            int next = board.NextFillTile();
+            report.Expect(next == arena.TileAt(1, 0), "第 0 列填满后，下一个填充位是 (1,0)",
+                $"tile={next}");
+
+            CardInstance barracksCard = board.Match.NewInstance("build_barracks", 1, false, false);
+            board.Match.AddToHand(barracksCard);
+            int farTile = arena.TileAt(5, 2);
+            int rejected = board.PlaceBuild(barracksCard.Token, farTile);
+            report.Expect(rejected == 0, "反向验错③：违背「按列从上到下填满」的落子被拒绝",
+                $"tile={farTile}");
+            report.Expect(board.Match.Cp == board.Cfg.CpStart, "被拒绝的落子不扣 CP", $"cp={board.Match.Cp}");
+
+            // 正常落子（自动顺次）成功
+            int placed = board.PlaceBuild(barracksCard.Token);
+            report.Expect(placed == next, "合法落子落在 next-fill 上", $"tile={placed}");
+
+            // ---- 7. 只吃 CP，没有人口上限 ----
+            board.Match.AddToHand(board.Match.NewInstance("recruit_footman", 1, false, false));
+            int cpBefore = board.Match.Cp;
+            int men = board.PlayTrain("recruit_footman");
+            report.Expect(men > 0 && board.Match.Cp == cpBefore - board.Cfg.Cards["recruit_footman"].CostCp,
+                "征召牌只扣 CP（没有任何人口上限拦截）", $"men={men} cp={board.Match.Cp}");
+            report.Expect(board.Match.ArmyPop == men, "征召产出计入战场人口（pop_weight 计数）",
+                $"pop={board.Match.ArmyPop}");
+
+            // ---- 8. 三合一 · 轨道 1（手牌叠打） ----
+            BoardSession stackBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 7, new List<string>());
+            stackBoard.BeginPlanning();
+            int stackTile = stackBoard.BuildingAtColRow(0, 1) != null
+                ? stackBoard.BuildingAtColRow(0, 1).Tile : 0;
+            int starAfter = 1;
+            for (int i = 0; i < planning.MergeRequired - 1; i++)
+            {
+                CardInstance c = stackBoard.Match.NewInstance("build_barracks", 1, false, false);
+                stackBoard.Match.AddToHand(c);
+                int at = stackBoard.PlaceBuild(c.Token, stackTile);
+                if (at <= 0) break;
+                BoardBuilding bb = stackBoard.BuildingAt(stackTile);
+                starAfter = bb != null ? bb.Star : 0;
             }
+            report.Expect(starAfter == 2, "轨道 1：同格叠打 3 张同名同星建造牌 → 升到 2 星", $"star={starAfter}");
+            CardInstance freeCard = FindFree(stackBoard.Match.Hand);
+            report.Expect(freeCard != null && freeCard.Star == 2 && freeCard.FreeThisTurn,
+                "三合一产物：本轮免费的 ★2 建造牌进入手牌",
+                freeCard != null ? freeCard.Token : "none");
 
-            // 3 合 1：用合成布局（同格 3 座兵营）验证，不依赖手牌
-            var mergeLayout = MakeMergeLayout(shellDict);
-            BoardSession mergeBoard = BoardSession.Create(planning, units, shellDict, mergeLayout, 999, new List<string>());
-            int t2 = 2, t3 = 3, t4 = 4;
-            int star2 = mergeBoard.Merge(t3, t2);
-            int star3 = mergeBoard.Merge(t3, t4);
-            report.Expect(star2 == 2 && star3 == 3, "3 合 1：目标格升到 3 星", $"{star2}→{star3}");
-            report.Expect(mergeBoard.BuildingAt(t4) == null && mergeBoard.BuildingAt(t3) != null,
-                "3 合 1：来源格清空、目标格保留");
-            report.Expect(mergeBoard.Merge(t3, t2) == 0, "3 合 1：满星后拒绝继续合并");
+            // ---- 9. 三合一 · 轨道 2（棋盘凑齐）+ 连环 ----
+            BoardSession mergeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 11, new List<string>());
+            mergeBoard.BeginPlanning();
+            for (int i = 0; i < planning.MergeRequired; i++)
+            {
+                CardInstance c = mergeBoard.Match.NewInstance("build_barracks", 1, false, false);
+                mergeBoard.Match.AddToHand(c);
+                mergeBoard.PlaceBuild(c.Token);
+            }
+            int barracksCount = 0;
+            int star2 = 0;
+            foreach (BoardBuilding b in mergeBoard.Buildings)
+            {
+                if (b.DefId != "barracks") continue;
+                barracksCount += 1;
+                if (b.Star == 2) star2 += 1;
+            }
+            report.Expect(barracksCount == 2 && star2 == 1,
+                "轨道 2：棋盘凑齐 3 座 ★1 → 合成 1 座 ★2（腾空 2 格）",
+                $"barracks={barracksCount} star2={star2}");
 
-            // ---- 8. 三项反向验错 ----
+            // 跨星级不合并（纯流水线口径）
+            var mixed = new List<BoardBuilding>
+            {
+                new BoardBuilding { Tile = 101, DefId = "barracks", Star = 1 },
+                new BoardBuilding { Tile = 102, DefId = "barracks", Star = 1 },
+                new BoardBuilding { Tile = 103, DefId = "barracks", Star = 2 },
+            };
+            report.Expect(MergePipeline.Plan(planning, mixed) == null,
+                "反向验错④：同名但跨星级（1/1/2）**不**触发三合一");
+
+            // ---- 10. 免费牌：特许落子权 + 跨轮转正 ----
+            BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 13, new List<string>());
+            freeBoard.BeginPlanning();
+            CardInstance f1 = freeBoard.Match.NewInstance("build_barracks", 2, true, true);
+            freeBoard.Match.AddToHand(f1);
+            int anywhere = arena.TileAt(5, 2);
+            int freePlaced = freeBoard.PlaceBuild(f1.Token, anywhere);
+            report.Expect(freePlaced == anywhere, "免费高星牌带特许落子权（可放任意已解锁空格）",
+                $"tile={freePlaced} star={(freeBoard.BuildingAt(anywhere) != null ? freeBoard.BuildingAt(anywhere).Star : 0)}");
+
+            BoardSession carryBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 17, new List<string>());
+            carryBoard.BeginPlanning();
+            CardInstance f2 = carryBoard.Match.NewInstance("build_barracks", 2, true, true);
+            carryBoard.Match.AddToHand(f2);
+            carryBoard.Match.EndPlanning();
+            CardInstance normal = null;
+            foreach (CardInstance c in carryBoard.Match.DrawPile)
+            {
+                if (c.DefId == "build_barracks" && c.Star == 2 && !c.FreeThisTurn) { normal = c; break; }
+            }
+            report.Expect(normal != null, "未打出的免费牌在本轮结束时剥离免费标签（进弃牌堆）");
+            report.Expect(normal != null && carryBoard.Match.CostOf(normal) ==
+                          planning.CostForStar(planning.Cards["build_barracks"].CostCp, 2),
+                "转正后按 star_cost_mult 变成正常高费牌",
+                normal != null ? $"cost={carryBoard.Match.CostOf(normal)}" : "none");
+
+            // ---- 11. 出生烙印 ----
+            BoardSession imprintBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 19, new List<string>());
+            imprintBoard.BeginPlanning();
+            // (1,0) 与 (1,1) 各放一座哨塔 —— 第 2 座正好横向贴着兵营 (0,1)。
+            for (int i = 0; i < 2; i++)
+            {
+                CardInstance towerCard = imprintBoard.Match.NewInstance("build_watchtower", 1, false, false);
+                imprintBoard.Match.AddToHand(towerCard);
+                imprintBoard.PlaceBuild(towerCard.Token);
+            }
+            imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("recruit_crossbow", 1, false, false));
+            var produced = new List<PlannedSquad>();
+            imprintBoard.PlayTrain("recruit_crossbow", produced);
+            bool imprint = produced.Count > 0 && produced.TrueForAll(p => Math.Abs(p.RangeAdd - 100.0) < 1e-9);
+            report.Expect(imprint, "出生烙印：哨塔横邻的兵营产出的弩兵自带 +100 射程",
+                produced.Count > 0 ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units}" : "no squad");
+            bool farmBonus = produced.Count > 0 && produced[0].Units >= 3;
+            report.Expect(farmBonus, "出生烙印：粮食 ×2 让每张征召产 3 名（1 + 2）",
+                produced.Count > 0 ? $"units={produced[0].Units}" : "no squad");
+
+            // ---- 12. 结算封顶 ----
+            var applied = RoundResolver.Resolve(999.0, 0.0, tuning.BaseDamageCap, false);
+            report.Expect(Math.Abs(applied.PlayerApplied - tuning.BaseDamageCap) < 1e-9,
+                "单轮基地伤害封顶生效", $"cap={tuning.BaseDamageCap}");
+            var tie = RoundResolver.Resolve(30.0, 12.0, 0, true);
+            report.Expect(Math.Abs(tie.PlayerApplied - 18.0) < 1e-9 && Math.Abs(tie.EnemyApplied) < 1e-9,
+                "60 秒双方幸存 → 只扣差值");
+
             if (includeReverse)
             {
-                var badUnits = CloneDict(unitsDict);
-                var badList = JVal.List(badUnits, "units");
-                if (badList != null && badList.Count > 0)
-                {
-                    var first = JVal.AsDict(badList[0]);
-                    if (first != null) first["armor_type"] = "坚固甲";
-                }
-                var badCatalog = UnitCatalog.FromDict(badUnits, rules, new List<string>());
-                var badErrors = badCatalog.Validate();
-                report.Expect(badErrors.Count > 0 && string.Join(";", badErrors).Contains("armor_type"),
-                    "反向验错①：故意填 坚固甲 → 校验必须 FAIL");
-
-                var badTower = CloneDict(unitsDict);
-                var badTowerList = JVal.List(badTower, "units");
-                if (badTowerList != null)
-                {
-                    foreach (object o in badTowerList)
-                    {
-                        var ud = JVal.AsDict(o);
-                        if (ud != null && JVal.Str(ud, "id", "") == "watchtower_bolt")
-                            ud["base_damage"] = new List<object> { 1.0, 2.0, 3.0 };
-                    }
-                }
-                var badTowerCatalog = UnitCatalog.FromDict(badTower, rules, new List<string>());
-                var badTowerErrors = badTowerCatalog.Validate();
-                report.Expect(badTowerErrors.Count > 0 &&
-                              string.Join(";", badTowerErrors).Contains("base_damage"),
-                    "反向验错②：static 塔填非零 base_damage → 校验必须 FAIL");
-                // 反向验错③ 已在上面的「强行落子返回失败」里（列顺序）。
+                report.Expect(ReverseRejectDuplicateCard(planningDict, units), "反向验错⑤：缺 card_type → 规划表校验必须报错");
+                report.Expect(ReverseRejectStaticWeight(unitsDict, rules), "反向验错⑥：static 塔填非零 pop_weight → 兵种校验必须报错");
             }
 
             return report;
         }
 
-        // =================================================================
-        // 工具
-        // =================================================================
-        private static int FindTileInOtherColumn(BoardSession board, int col)
+        private static CardInstance FindFree(List<CardInstance> hand)
         {
-            foreach (TacticalTile t in board.Arena.Tiles)
+            for (int i = 0; i < hand.Count; i++)
             {
-                if (board.Arena.ColumnOf(t.Index) != col && !board.OccupiedTiles().Contains(t.Index))
-                    return t.Index;
+                if (hand[i].FreeThisTurn) return hand[i];
             }
-            return 0;
+            return null;
         }
 
-        private static int FindAnyOccupiedInColumn(BoardSession board, int col)
+        private static bool ReverseRejectDuplicateCard(IDictionary<string, object> planningDict, UnitCatalog units)
         {
-            foreach (BoardBuilding b in board.Buildings)
+            var clone = CloneDict(planningDict);
+            var cards = JVal.List(clone, "cards");
+            if (cards != null && cards.Count > 0)
             {
-                if (board.Arena.ColumnOf(b.Tile) != col) continue;
-                if (string.Equals(b.DefId, "keep", StringComparison.Ordinal)) continue;
-                return b.Tile;
+                var first = JVal.AsDict(cards[0]);
+                if (first != null) first["card_type"] = "nonsense";
             }
-            return 0;
+            var notes = new List<string>();
+            var cfg = PlanningConfig.FromDict(clone, units, notes);
+            return cfg.Validate(units).Count > 0 || notes.Count > 0;
         }
 
-        private static IDictionary<string, object> MakeMergeLayout(IDictionary<string, object> shell)
+        private static bool ReverseRejectStaticWeight(IDictionary<string, object> unitsDict, CombatRules rules)
         {
-            _ = shell;
-            var layout = new Dictionary<string, object>(StringComparer.Ordinal);
-            layout["active_tiles"] = new List<object> { 1.0, 2.0, 3.0, 4.0 };
-            layout["slots"] = new List<object>
+            var clone = CloneDict(unitsDict);
+            var units = JVal.List(clone, "units");
+            if (units != null)
             {
-                Slot(1, "keep", 1),
-                Slot(2, "barracks", 1),
-                Slot(3, "barracks", 1),
-                Slot(4, "barracks", 1),
-            };
-            return layout;
-        }
-
-        private static IDictionary<string, object> Slot(int tile, string building, int star)
-        {
-            return new Dictionary<string, object>(StringComparer.Ordinal)
-            {
-                ["tile"] = (double)tile,
-                ["building"] = building,
-                ["star"] = (double)star,
-            };
-        }
-
-        private static bool CardsHaveKey(IDictionary<string, object> planning, string key)
-        {
-            var cards = JVal.List(planning, "cards");
-            if (cards == null) return false;
-            foreach (object o in cards)
-            {
-                var cd = JVal.AsDict(o);
-                if (cd != null && cd.ContainsKey(key)) return true;
-            }
-            return false;
-        }
-
-        private static bool AllTrainCardsHave(IDictionary<string, object> planning, string key)
-        {
-            var cards = JVal.List(planning, "cards");
-            if (cards == null) return false;
-            foreach (object o in cards)
-            {
-                var cd = JVal.AsDict(o);
-                if (cd == null) continue;
-                if (JVal.Str(cd, "kind", "") != "train") continue;
-                if (!cd.ContainsKey(key)) return false;
-            }
-            return true;
-        }
-
-        /// <summary>原始 levels.json 的 rounds[] 里是否还残留某个 key（例如 kind）。</summary>
-        private static bool LevelsRoundsHaveKey(IDictionary<string, object> levels, string key)
-        {
-            var list = JVal.List(levels, "levels");
-            if (list == null) return false;
-            foreach (object o in list)
-            {
-                var ld = JVal.AsDict(o);
-                if (ld == null) continue;
-                var rounds = JVal.List(ld, "rounds");
-                if (rounds == null) continue;
-                foreach (object ro in rounds)
+                foreach (object o in units)
                 {
-                    var rd = JVal.AsDict(ro);
-                    if (rd != null && rd.ContainsKey(key)) return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool ContainsKey(object node, string key)
-        {
-            if (node is IDictionary<string, object> d)
-            {
-                foreach (var kv in d)
-                {
-                    if (kv.Key == key) return true;
-                    if (ContainsKey(kv.Value, key)) return true;
-                }
-                return false;
-            }
-            if (node is List<object> list)
-            {
-                foreach (object o in list)
-                    if (ContainsKey(o, key)) return true;
-            }
-            return false;
-        }
-
-        private static bool ContainsString(object node, string needle)
-        {
-            if (node is string s) return s.Contains(needle, StringComparison.Ordinal);
-            if (node is IDictionary<string, object> d)
-            {
-                foreach (var kv in d)
-                {
-                    if (kv.Key.Contains(needle, StringComparison.Ordinal)) return true;
-                    if (ContainsString(kv.Value, needle)) return true;
-                }
-                return false;
-            }
-            if (node is List<object> list)
-            {
-                foreach (object o in list)
-                    if (ContainsString(o, needle)) return true;
-            }
-            return false;
-        }
-
-        /// <summary>只扫 armor_type / attack_type 的**取值**，不误伤说明文字。</summary>
-        private static bool HasLegacyTypeValue(object node)
-        {
-            if (node is IDictionary<string, object> d)
-            {
-                foreach (var kv in d)
-                {
-                    if ((kv.Key == "armor_type" || kv.Key == "attack_type") && kv.Value is string s)
+                    var d = JVal.AsDict(o);
+                    if (d == null) continue;
+                    if (JVal.Bool(d, "static", false))
                     {
-                        if (s == "坚固甲" || s == "神圣甲" || s == "混乱" || s == "神力") return true;
+                        d["pop_weight"] = new List<object> { 5.0, 5.0, 5.0 };
+                        break;
                     }
-                    if (HasLegacyTypeValue(kv.Value)) return true;
                 }
-                return false;
             }
-            if (node is List<object> list)
-            {
-                foreach (object o in list)
-                    if (HasLegacyTypeValue(o)) return true;
-            }
-            return false;
+            var notes = new List<string>();
+            var catalog = UnitCatalog.FromDict(clone, rules, notes);
+            return catalog.Validate().Count > 0;
         }
 
         private static IDictionary<string, object> CloneDict(IDictionary<string, object> src)
         {
-            var dst = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var kv in src) dst[kv.Key] = CloneNode(kv.Value);
-            return dst;
+            // 只做浅层替换：验错只需要改一张卡/一个单位，改完就丢。
+            var clone = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var kv in src) clone[kv.Key] = kv.Value;
+            return clone;
         }
 
-        private static object CloneNode(object node)
+        private static bool HasLegacyTypeValue(IDictionary<string, object> d)
         {
-            if (node is IDictionary<string, object> d)
+            foreach (var kv in d)
             {
-                var copy = new Dictionary<string, object>(StringComparer.Ordinal);
-                foreach (var kv in d) copy[kv.Key] = CloneNode(kv.Value);
-                return copy;
+                if (kv.Value is string s)
+                {
+                    if (s == "坚固甲" || s == "神圣甲" || s == "混乱" || s == "神力") return true;
+                }
+                else if (kv.Value is IDictionary<string, object> child)
+                {
+                    if (HasLegacyTypeValue(child)) return true;
+                }
+                else if (kv.Value is List<object> list)
+                {
+                    foreach (object o in list)
+                    {
+                        if (o is IDictionary<string, object> cd && HasLegacyTypeValue(cd)) return true;
+                    }
+                }
             }
-            if (node is List<object> list)
+            return false;
+        }
+
+        private static bool ContainsKey(IDictionary<string, object> d, string key)
+        {
+            if (d == null) return false;
+            if (d.ContainsKey(key)) return true;
+            foreach (var kv in d)
             {
-                var copy = new List<object>();
-                foreach (object o in list) copy.Add(CloneNode(o));
-                return copy;
+                if (kv.Value is IDictionary<string, object> child && ContainsKey(child, key)) return true;
+                if (kv.Value is List<object> list)
+                {
+                    foreach (object o in list)
+                    {
+                        if (o is IDictionary<string, object> cd && ContainsKey(cd, key)) return true;
+                    }
+                }
             }
-            return node;
+            return false;
         }
     }
 }

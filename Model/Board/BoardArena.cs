@@ -3,18 +3,20 @@ using System.Collections.Generic;
 
 namespace WarIsland.Model
 {
-    /// <summary>棋盘上的一座建筑（tile 为唯一位置；star 由 3 合 1 提升）。</summary>
+    /// <summary>棋盘上的一座建筑（tile 为唯一位置；star 由三合一提，stack 记叠打进度）。</summary>
     public sealed class BoardBuilding
     {
         public int Tile;
         public string DefId = "";
         public int Star = 1;
+        /// <summary>本星级下已叠打进来的同名同星建造牌数（到 `required-1` 就升星）。</summary>
+        public int Stack;
         /// <summary>layout（开局预设）/ build（规划期打牌）/ test（自检）。</summary>
         public string Source = "build";
 
         public BoardBuilding Clone()
         {
-            return new BoardBuilding { Tile = Tile, DefId = DefId, Star = Star, Source = Source };
+            return new BoardBuilding { Tile = Tile, DefId = DefId, Star = Star, Stack = Stack, Source = Source };
         }
     }
 
@@ -191,6 +193,55 @@ namespace WarIsland.Model
                 case 3: return Offset(tile, 1, 0);
                 default: return 0;
             }
+        }
+
+        /// <summary>(col,row) 处的格子序号；不存在 / 未激活返回 0。</summary>
+        public int TileAt(int col, int row)
+        {
+            if (col < 0 || row < 0 || col >= ColumnCount || row >= RowCount) return 0;
+            return _cellToTile.TryGetValue(Key(col, row), out int tile) ? tile : 0;
+        }
+
+        /// <summary>
+        /// **唯一的邻接查询**：`GetNeighbors(col, row, AxisMask)`。
+        ///   · Vertical   —— 同列、行 ±radius；
+        ///   · Horizontal —— 同行、列 ±radius；
+        ///   · All        —— 四邻（先竖后横，结果稳定有序）。
+        /// 不存在的格子直接跳过；**绝不用 tile 序号 ±1 推相邻**（那会跨列串行）。
+        /// </summary>
+        public List<int> GetNeighbors(int col, int row, AxisMask mask, int radius = 1)
+        {
+            var list = new List<int>();
+            if (mask == AxisMask.None) return list;
+            int r = Math.Max(radius, 1);
+            for (int step = 1; step <= r; step++)
+            {
+                if ((mask & AxisMask.Vertical) != 0)
+                {
+                    AddIf(list, col, row - step);
+                    AddIf(list, col, row + step);
+                }
+                if ((mask & AxisMask.Horizontal) != 0)
+                {
+                    AddIf(list, col - step, row);
+                    AddIf(list, col + step, row);
+                }
+            }
+            return list;
+        }
+
+        private void AddIf(List<int> list, int col, int row)
+        {
+            int t = TileAt(col, row);
+            if (t > 0) list.Add(t);
+        }
+
+        /// <summary>某个格子 (col,row) 的坐标；调试/自检用。</summary>
+        public bool ColRowOf(int tile, out int col, out int row)
+        {
+            col = ColumnOf(tile);
+            row = RowOf(tile);
+            return col >= 0 && row >= 0;
         }
 
         /// <summary>跨格偏移（列 +dc、行 +dr）；目标不存在 / 未激活返回 0。</summary>

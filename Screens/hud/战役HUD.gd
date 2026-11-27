@@ -227,7 +227,8 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	_boost_badge.visible = mult > 1.001
 	if _boost_badge.visible:
 		_boost_badge.text = I18n.t("battle.boost.badge")
-	_pop_value.text = I18n.t("battle.pop", {"used": int(state.get("pop_used", 0)), "cap": int(state.get("pop_cap", 0))})
+	# 兵力 = pop_weight 合计（没有上限，也就没有 "/cap"）；读数直接来自 Model。
+	_pop_value.text = I18n.t("battle.pop", {"used": int(extra.get("army_pop", 0))})
 	_draw_value.text = str(int(state.get("draw_pile", 0)))
 	_discard_value.text = str(int(state.get("discard_pile", 0)))
 	_draw_icon.tooltip_text = I18n.t("battle.hud.deck_tip", {"n": int(state.get("draw_pile", 0))})
@@ -345,13 +346,20 @@ func _wire_card(card: Control) -> void:
 		card.card_released.connect(_on_card_released)
 
 
-## 节点名 = 可点击契约（screens.json / 自检按名字点）
-func _card_node_name(card_id: String) -> String:
-	if card_id.begins_with("build_"):
-		return "BuildCard_" + card_id
-	if card_id.begins_with("strategy_"):
-		return "StrategyCard_" + card_id
-	return "TrainCard_" + card_id
+## 节点名 = 可点击契约（screens.json / 自检按名字点）。
+## token 可能带后缀（`build_barracks@2+f#7`）：节点名只取 defId + 星级，保持可读。
+func _card_node_name(token: String) -> String:
+	var base := token.split("@")[0].split("+")[0].split("#")[0]
+	var star := 1
+	if token.contains("@"):
+		var rest := token.split("@")[1]
+		star = int(rest.split("+")[0].split("#")[0])
+	var suffix := "" if star <= 1 else "_s%d" % star
+	if base.begins_with("build_"):
+		return "BuildCard_" + base + suffix
+	if base.begins_with("strategy_"):
+		return "StrategyCard_" + base + suffix
+	return "TrainCard_" + base + suffix
 
 
 func _apply_card(card: Control, state: Dictionary, phase: String, extra: Dictionary) -> void:
@@ -363,42 +371,58 @@ func _apply_card(card: Control, state: Dictionary, phase: String, extra: Diction
 	card.call("setup", meta)
 
 
-func _card_meta(card_id: String, state: Dictionary, phase: String, extra: Dictionary) -> Dictionary:
+## 卡面数据：**唯一来源是 Model 给的 hand_cards 行**（token 可能带星级/免费后缀）。
+## 界面不自己推"能不能打"——available / reason 原样来自 Model。
+func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictionary) -> Dictionary:
+	var row: Dictionary = {}
+	for r in extra.get("hand_cards", []):
+		var e: Dictionary = r
+		if String(e.get("token", "")) == token:
+			row = e
+			break
+	var card_id := String(row.get("card_id", token))
 	var defs: Dictionary = extra.get("cards", {})
 	var d: Dictionary = defs.get(card_id, {})
-	var kind := String(d.get("kind", "train"))
-	var cost := int(d.get("cost_cp", 0))
-	var units := 0
-	var available := phase == PHASE_PLANNING and int(state.get("cp", 0)) >= cost
-	var reason := "no_cp"
-	if kind == "train":
-		for e in state.get("train_cards", []):
-			var row: Dictionary = e
-			if String(row.get("card_id", "")) != card_id:
-				continue
-			units = int(row.get("units", 0))
-			available = phase == PHASE_PLANNING and bool(row.get("available", false))
-			reason = String(row.get("reason", "ok"))
-			break
-	elif available:
-		reason = "ok"
-	if kind == "strategy":
-		units = 0
+	var card_type := String(row.get("card_type", d.get("card_type", "recruit")))
+	var kind := _kind_of(card_type)
+	var cost := int(row.get("cost_cp", d.get("cost_cp", 0)))
+	var units := int(row.get("units", 0))
+	var star := int(row.get("star", 1))
+	var free := bool(row.get("free_this_turn", false))
+	var available := phase == PHASE_PLANNING and bool(row.get("available", true))
+	var reason := String(row.get("reason", "ok"))
+	if not row.is_empty() and phase != PHASE_PLANNING:
+		reason = "not_in_hand"
 	var tint := _card_tint(kind)
 	var tag_line := _role_label(kind)
+	if star > 1:
+		tag_line += " ★%d" % star
+	if free:
+		tag_line += " · " + I18n.t("battle.hand.token_free")
 	return {
-		"card_id": card_id,
+		"card_id": token,
 		"kind": kind,
 		"cost_cp": cost,
 		"units": units,
 		"available": available,
 		"reason": reason,
-		"display_name": String(d.get("display_name", card_id)),
+		"display_name": String(row.get("display_name", d.get("display_name", card_id))),
 		"tag_line": tag_line,
-		"desc": _card_desc(kind, units, d, extra),
+		"desc": _card_desc(kind, units, d, extra, star, free),
 		"art": _card_icon(kind, d, extra),
 		"tint": tint,
 	}
+
+
+## Model 的 card_type（recruit/build/strategy/general）→ 卡牌组件的 kind（train/build/strategy）。
+func _kind_of(card_type: String) -> String:
+	match card_type:
+		"build":
+			return "build"
+		"strategy":
+			return "strategy"
+		_:
+			return "train"
 
 
 func _card_tint(kind: String) -> String:
@@ -417,13 +441,22 @@ func _role_label(kind: String) -> String:
 	return I18n.t("battle.card.train")
 
 
-func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary) -> String:
+func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
+		star: int = 1, free: bool = false) -> String:
 	if kind == "train":
-		return I18n.t("battle.card.desc_train", {"units": units, "role": _role_label(kind)})
+		var line := I18n.t("battle.card.desc_train", {"units": units, "role": _role_label(kind)})
+		if star > 1:
+			line += "  ★%d" % star
+		if free:
+			line += "  " + I18n.t("battle.hand.token_free")
+		return line
 	if kind == "build":
-		var bid := String(d.get("building", ""))
-		var b: Dictionary = (extra.get("buildings", {}) as Dictionary).get(bid, {})
-		return I18n.t("battle.card.desc_build", {"pop": int(b.get("pop", 1))})
+		var line := I18n.t("battle.card.desc_build")
+		if star > 1:
+			line += "  ★%d" % star
+		if free:
+			line += "  " + I18n.t("battle.hand.token_free")
+		return line
 	# 卡面写的是这张策略牌自己的倍率（不是"当前是否已生效"）——
 	# 打出去之前就要写 +50%，否则玩家读到的是 +0%，等于把牌的价值藏起来。
 	var eff := String(d.get("effect", ""))

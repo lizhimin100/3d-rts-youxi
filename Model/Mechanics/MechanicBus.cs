@@ -4,13 +4,14 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// 机制触发时机（唯一枚举）。新增卡牌/遗物只加数据，不加 if 分支。
+    /// 机制触发时机（全局机制用；建筑效果走 <see cref="TriggerBus"/> 的同名时机）。
+    /// 新增卡牌/遗物只加数据，不加 if 分支。
     /// </summary>
     public static class MechanicTriggers
     {
-        public const string OnBuild = "on_build";
-        public const string PlanningEnd = "planning_end";
-        public const string BattleStart = "battle_start";
+        public const string OnBuild = TriggerBus.OnBuild;
+        public const string PlanningEnd = TriggerBus.PlanningEnd;
+        public const string BattleStart = TriggerBus.BattleStart;
         public const string OnUnitSpawn = "on_unit_spawn";
         public const string OnKill = "on_kill";
         public const string RoundEnd = "round_end";
@@ -51,19 +52,14 @@ namespace WarIsland.Model
         }
     }
 
-    /// <summary>
-    /// 机制定义：触发时机 + 来源（kind/tag）+ 作用域 + 原子效果。
-    /// 来源只写大类（support/economy/defense），**不许写具体建筑 id**。
-    /// </summary>
+    /// <summary>机制定义：触发时机 + 来源（kind/tag）+ 作用域 + 原子效果。来源只写大类，不写建筑 id。</summary>
     public sealed class MechanicDef
     {
         public string Id = "";
         public string Trigger = MechanicTriggers.PlanningEnd;
-        /// <summary>来源建筑大类（留空 = 不限制）。</summary>
         public string SourceKind = "";
-        /// <summary>来源建筑 Tag（留空 = 不限制）。</summary>
         public string SourceTag = "";
-        /// <summary>army / adjacent / column / self。</summary>
+        /// <summary>army / adjacent / column / self（只有 army 当前实现）。</summary>
         public string Scope = "army";
         public int Radius = 1;
         public MechanicEffect Effect = new MechanicEffect();
@@ -71,16 +67,12 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// 机制总线 —— 把"数据修饰器"按触发时机灌进 ArmyModifiers。
+    /// 机制总线 —— **全局**数据修饰器的唯一入口。
     ///
-    /// 为什么要有这一层：建筑光环、经济、被动将来会越来越多；
-    /// 如果写成 `if (buildingId == "blacksmith")`，每加一张卡就要改一次战斗/规划代码。
-    /// 现在只有一条链路：
-    ///   数据（planning.json 的 aura/economy/defense/mechanics）
-    ///     → MechanicDef（触发时机 + 来源大类 + 作用域 + 原子效果）
-    ///     → BoardSession 在 planning_end 求值
-    ///     → ArmyPlan.Modifiers 进战斗。
-    /// 战斗内核只认乘数，不认识任何建筑 id。
+    /// 与 <see cref="TriggerBus"/> 的分工（别混）：
+    ///   · TriggerBus   —— 建筑给的**格子账本**（粮食层数 / 视野层数），征召瞬间烙印到单位上；
+    ///   · MechanicBus  —— 全局被动（遗物/关卡规则），按 trigger 乘到整支军队的修饰器上。
+    /// 两个都不认识具体建筑 id，也都不会在战斗里算距离。
     /// </summary>
     public static class MechanicBus
     {
@@ -130,83 +122,33 @@ namespace WarIsland.Model
             return errors;
         }
 
-        /// <summary>
-        /// 从建筑数据生成机制定义（唯一来源 = planning.json 的 aura/economy/defense）。
-        /// 星级在这里传入，因为数值是数组（1/2/3 星）。
-        /// </summary>
-        public static List<MechanicDef> FromBuildings(PlanningConfig cfg, IReadOnlyList<BoardBuilding> buildings)
-        {
-            var defs = new List<MechanicDef>();
-            if (cfg == null || buildings == null) return defs;
-            foreach (BoardBuilding b in buildings)
-            {
-                if (!cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
-                if (def.Aura != null)
-                {
-                    defs.Add(new MechanicDef
-                    {
-                        Id = $"aura:{def.Id}@{b.Tile}",
-                        Trigger = MechanicTriggers.PlanningEnd,
-                        SourceKind = def.Kind,
-                        SourceTag = def.Tag,
-                        Scope = def.Aura.Scope,
-                        Radius = def.Aura.Radius,
-                        Effect = new MechanicEffect
-                        {
-                            AttackMult = def.Aura.AttackOf(b.Star),
-                            ArmorAdd = def.Aura.ArmorOf(b.Star),
-                        },
-                    });
-                }
-            }
-            if (cfg.Mechanics != null) defs.AddRange(cfg.Mechanics);
-            return defs;
-        }
-
-        /// <summary>
-        /// 规划结束：把所有 planning_end 机制灌进 ArmyModifiers。
-        /// 空间作用域按棋盘格距判定，不认建筑 id：
-        ///   · 先找**来源建筑**（kind/tag 匹配的、带 aura 的那几座）；
-        ///   · 再找落在它们作用域里的**受益建筑**；
-        ///   · 按受益建筑的 defId@tile 记账，同种建筑不同格子可以吃不同光环。
-        /// </summary>
+        /// <summary>规划结束：把 trigger=planning_end 的全局机制乘进军队修饰器。</summary>
         public static void ApplyPlanningEnd(
             PlanningConfig cfg,
             BoardArena arena,
             IReadOnlyList<BoardBuilding> buildings,
             ArmyModifiers into)
         {
-            if (into == null || cfg == null || buildings == null) return;
-            List<MechanicDef> defs = FromBuildings(cfg, buildings);
-
-            // 全局机制（来自 planning.json 的 mechanics[]）
-            foreach (MechanicDef m in defs)
+            if (into == null || cfg == null) return;
+            _ = arena;
+            _ = buildings;
+            foreach (MechanicDef m in cfg.Mechanics)
             {
                 if (m.Trigger != MechanicTriggers.PlanningEnd) continue;
                 if (m.Effect == null || m.Effect.IsIdentity) continue;
-                if (m.Scope == "army")
-                    into.Global.Multiply(m.Effect.ToModifierSet());
+                if (m.Scope == "army") into.Global.Multiply(m.Effect.ToModifierSet());
             }
+        }
 
-            // 建筑光环（scope = adjacent/column/self）：来源只认 kind/tag
-            foreach (BoardBuilding src in buildings)
+        /// <summary>战斗开场才生效的机制（遗物/关卡规则），由 ArmyPlan 组装时统一问一次。</summary>
+        public static void ApplyBattleStart(PlanningConfig cfg, ArmyModifiers into)
+        {
+            if (into == null || cfg == null) return;
+            foreach (MechanicDef m in cfg.Mechanics)
             {
-                if (!cfg.Buildings.TryGetValue(src.DefId, out BuildingDef sdef)) continue;
-                if (sdef.Aura == null) continue;
-                var mod = new ModifierSet
-                {
-                    AttackMult = Math.Max(sdef.Aura.AttackOf(src.Star), 0.01),
-                    ArmorAdd = sdef.Aura.ArmorOf(src.Star),
-                };
-                if (Math.Abs(mod.AttackMult - 1.0) < 1e-9 && Math.Abs(mod.ArmorAdd) < 1e-9) continue;
-
-                string scope = sdef.Aura.Scope;
-                int radius = Math.Max(sdef.Aura.Radius, 1);
-                foreach (BoardBuilding target in buildings)
-                {
-                    if (!InScope(arena, src, target, scope, radius)) continue;
-                    into.AddSource(target.DefId, target.Tile, mod);
-                }
+                if (m.Trigger != MechanicTriggers.BattleStart) continue;
+                if (m.Effect == null || m.Effect.IsIdentity) continue;
+                if (m.Scope == "army") into.Global.Multiply(m.Effect.ToModifierSet());
             }
         }
 
@@ -222,26 +164,6 @@ namespace WarIsland.Model
                 cp += def.Economy.CpOf(b.Star);
             }
             return cp;
-        }
-
-        /// <summary>来源建筑 src 的光环是否覆盖 target。</summary>
-        private static bool InScope(
-            BoardArena arena,
-            BoardBuilding src,
-            BoardBuilding target,
-            string scope,
-            int radius)
-        {
-            if (target.Tile == src.Tile) return true;          // 本格永远吃自己的光环
-            if (arena == null) return false;
-            if (scope == "self") return false;                  // 只作用自己产出的兵
-
-            int dist = arena.Manhattan(src.Tile, target.Tile);
-            if (dist == int.MaxValue) return false;
-
-            if (scope == "adjacent") return dist <= radius;
-            if (scope == "column") return arena.ColumnOf(src.Tile) == arena.ColumnOf(target.Tile);
-            return false;
         }
     }
 }

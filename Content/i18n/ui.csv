@@ -579,17 +579,17 @@ battle.base.enemy,敌方基地 {hp}/{max},Enemy base {hp}/{max},战役 HUD 顶�
 battle.phase.planning,规划阶段,Planning,战役 HUD 阶段
 battle.phase.battle,第 {n} 轮 · 交战,Round {n} · Battle,战役 HUD 阶段
 battle.phase.battle_tip,交战开始：单兵自动接战，你只观察,Battle begins: units fight automatically,战役 HUD 提示
-battle.intent.round,第 {round} 轮 · {name} 派 {waves} 名来犯,Round {round} · {name}: {waves} incoming,战役 HUD 意图栏
+battle.intent.round,第 {round} 轮 · {name} 来犯：{comp},Round {round} · {name}: {comp},战役 HUD 意图栏（明牌：兵种+人数+定位，不显战力）
 battle.round.next,第 {n} 轮规划：重新打牌 / 建造 / 升星,Round {n} planning: redraw, build, upgrade,战役 HUD 提示
 battle.info.state.fight,交战中,Fighting,选中单位状态
 battle.info.state.march,推进中,Advancing,选中单位状态
 battle.card.train,征召,Recruit,卡面派系条：征召
 battle.phase.result,本轮结算,Round over,战役 HUD 阶段
 battle.cp,CP {cp},CP {cp},战役 HUD 顶栏
-battle.pop,人口 {used}/{cap},Pop {used}/{cap},战役 HUD 顶栏
+battle.pop,兵力 {used},Forces {used},战役 HUD 顶栏（pop_weight 合计，没有上限）
 battle.selected,已选 {n} 名,{n} units selected,战役 HUD 顶栏
 battle.card_cost,{name} · {cost},{name} · {cost},战役 HUD 卡牌
-battle.spawned,已空降 {n} 名（落在兵营格中心）,Dropped {n} units at the barracks,战役 HUD 回执
+battle.spawned,已空降 {n} 名（落在兵营格的安全阵列区）,Dropped {n} units into the barracks safe grid,战役 HUD 回执
 battle.start,结束规划 · 开打,End planning · Fight,战役 HUD 按钮
 battle.restart,重开一局,Restart,战役 HUD 按钮
 battle.speed_button,倍速 {x}x,Speed {x}x,战役 HUD 按钮
@@ -641,8 +641,8 @@ battle.hand.empty,手牌打完了 · 按「规划结束」开战,Hand empty · e
 battle.hud.deck_tip,抽牌堆 {n} 张,Draw pile: {n},抽牌堆提示
 battle.hud.discard_tip,弃牌堆 {n} 张,Discard pile: {n},弃牌堆提示
 battle.hud.phase_sep,·,·,顶部阶段分隔符
-battle.card.desc_train,兵营空降 {units} 名{role}单位,Drop {units} {role} units at the barracks,训练牌描述
-battle.card.desc_build,占 1 格 · 人口 {pop},1 tile · {pop} pop,建造牌描述
+battle.card.desc_train,每个征召格产 {units} 名{role},Each recruit cell: {units} {role},征召牌描述（每格人数，已含粮食层数）
+battle.card.desc_build,占 1 格 · 按列填满,Takes 1 tile · fills columns in order,建造牌描述
 battle.card.desc_strategy,本回合征召产出 +{pct}%,+{pct}% recruits this turn,策略牌描述
 battle.order.info_only,只能查看单位信息（本作不做战斗微操）,View only — no micro control,右键提示
 battle.info.title,单位信息,Unit info,选中信息面板标题
@@ -650,3 +650,10 @@ battle.info.stats,攻 {dmg} · 护甲 {armor} · 间隔 {cd}s,ATK {dmg} · ARM {
 battle.info.state.idle,待命,Idle,选中单位状态
 battle.info.side.friend,我方,Ally,选中信息阵营
 battle.info.side.enemy,敌方,Enemy,选中信息阵营
+battle.countdown.go,开战！,Fight!,倒计时结束
+battle.countdown.hint,敌我已列阵，点击单位可查看信息,Both sides formed. Click a unit to inspect,倒计时副标题
+battle.countdown.tip,{n} 秒后开战,Engage in {n}s,倒计时副标题
+battle.merge.free,三合一：{name} ★{star}（本轮免费·可落任意空格）,Merge: {name} ★{star} (free this turn · any cell),三合一返牌提示
+battle.card.recruit_units,召 {units} 名,Summon {units},卡面：每个征召格产几名
+battle.reason.no_cell,没有可征召的格子（先造兵营）,No recruit cell (build a barracks first),卡牌不可用原因
+battle.hand.token_free,免费,Free,卡面角标

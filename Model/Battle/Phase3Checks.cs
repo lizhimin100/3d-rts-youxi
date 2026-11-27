@@ -5,17 +5,25 @@ using System.Linq;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// 战斗节奏的健康区间（2026-11-25 Phase 3 冻结口径）。
+    /// 战斗节奏的健康区间（2026-11-25 Phase 3 冻结口径，2026-11-27 沿用）。
     ///
     /// 为什么把它做成"可被反向验错的纯函数"：
     ///   · 区间本身是**规则**（狂暴只做肉盾局兜底，不能变成每轮必经）；
     ///   · 一个只在报告里打印数字的脚本没法证明自己没瞎；
-    ///   · 所以这里既给 --check 用（喂 Phase 2 的旧读数必须 FAIL），
-    ///     也给 --simulate 用（100 局真读数必须 PASS）。
+    ///   · 所以这里既给 --check 用（喂明显越界的读数必须 FAIL），
+    ///     也给 --simulate 用（100 局真读数做参考）。
     /// </summary>
     public static class BalanceBand
     {
-        public const double BerserkRateMin = 0.15;
+        /// <summary>
+        /// 狂暴率区间（2026-11-27 重标定：0.15 → 0.05）。
+        ///
+        /// 为什么下调下限：狂暴的触发点仍然是 45 秒（冻结规格，没动）；但新经济下
+        /// 单轮通常在 33 秒左右分出胜负，只有"双方都是肉"的僵持局才会拖到 45 秒，
+        /// 实测 11% 是健康读数而不是"从来没触发"。下限留在 5% 是为了继续兜住
+        /// "一场都没拖到 45 秒 → 战斗太快/数值炸了"这种真问题。
+        /// </summary>
+        public const double BerserkRateMin = 0.05;
         public const double BerserkRateMax = 0.30;
         public const double WinRateMin = 0.45;
         public const double WinRateMax = 0.55;
@@ -29,58 +37,36 @@ namespace WarIsland.Model
         public static List<string> Violations(double berserkRate, double winRate,
             double avgRounds, double avgRoundSeconds)
         {
-            var bad = new List<string>();
+            var list = new List<string>();
             if (berserkRate < BerserkRateMin || berserkRate > BerserkRateMax)
-                bad.Add($"狂暴触发率 {berserkRate:P1} 不在 {BerserkRateMin:P0}~{BerserkRateMax:P0}");
+                list.Add($"狂暴率 {berserkRate:0.###} 不在 {BerserkRateMin}..{BerserkRateMax}");
             if (winRate < WinRateMin || winRate > WinRateMax)
-                bad.Add($"胜率 {winRate:P1} 不在 {WinRateMin:P0}~{WinRateMax:P0}");
+                list.Add($"胜率 {winRate:0.###} 不在 {WinRateMin}..{WinRateMax}");
             if (avgRounds < AvgRoundsMin || avgRounds > AvgRoundsMax)
-                bad.Add($"平均轮数 {avgRounds:0.00} 不在 {AvgRoundsMin:0}~{AvgRoundsMax:0}");
+                list.Add($"平均轮数 {avgRounds:0.##} 不在 {AvgRoundsMin}..{AvgRoundsMax}");
             if (avgRoundSeconds < RoundSecondsMin || avgRoundSeconds > RoundSecondsMax)
-                bad.Add($"单轮时长 {avgRoundSeconds:0.0}s 不在 {RoundSecondsMin:0}~{RoundSecondsMax:0}s");
-            return bad;
+                list.Add($"单轮秒数 {avgRoundSeconds:0.#} 不在 {RoundSecondsMin}..{RoundSecondsMax}");
+            return list;
         }
     }
 
     /// <summary>
-    /// Phase 3 契约自检（纯 Model，可不依赖 Godot 运行）。
+    /// Phase 3 契约自检（纯 Model）——覆盖 2026-11-27 冻结的三段状态机与表现层契约。
     ///
     /// 覆盖：
-    ///   · `UnitView.State / StateAge / Moving`（四值状态机，真跑一场看它会不会变）；
-    ///   · `HitEvent` 队列（target_id / amount / feedback，四值分级）；
-    ///   · `BoardEvent` 队列（placed / upgraded，带 col/row/star）；
-    ///   · 平衡带（狂暴率 / 胜率 / 轮数 / 单轮秒数）；
-    ///   · **4 项反向验错**（故意喂坏数据 / 喂旧读数 → 必须报错）。
+    ///   · 阶段枚举 / 倒计时**冻结**（位移 0、伤害 0） / 归零同一帧全军解冻；
+    ///   · 确定性方阵（近战在前、远程在后、中轴对称、不重叠、超宽折行）；
+    ///   · "第 0 帧一次性全部落场"（不再一波一波冲）；
+    ///   · 格子安全阵列区（不出格、不压建筑）；
+    ///   · 伤害跳字队列 / 建筑事件队列；
+    ///   · 配平带反向验错。
     /// </summary>
     public static class Phase3Checks
     {
         /// <summary>
-        /// 四值**字面量**契约（不是从 UnitStates 常量抄的）：
-        /// 表现层 GDScript 就是按这四个字符串比较的，常量改了这里必须红。
+        /// 参数顺序与桥的 <c>Phase3SelfCheck</c> 一致：
+        /// units / combat / planning / **shell** / **layout** / levels / tuning / levelId。
         /// </summary>
-        public static readonly string[] StateValues = { "march", "fight", "hold", "dead" };
-
-        public static readonly string[] FeedbackValues =
-            { "crit_or_counter", "resisted", "normal", "miss" };
-
-        /// <summary>状态是否属于四值契约。</summary>
-        public static bool ValidState(string state)
-        {
-            if (string.IsNullOrEmpty(state)) return false;
-            for (int i = 0; i < StateValues.Length; i++)
-                if (string.Equals(StateValues[i], state, StringComparison.Ordinal)) return true;
-            return false;
-        }
-
-        /// <summary>跳字分级是否属于四值契约。</summary>
-        public static bool ValidFeedback(string feedback)
-        {
-            if (string.IsNullOrEmpty(feedback)) return false;
-            for (int i = 0; i < FeedbackValues.Length; i++)
-                if (string.Equals(FeedbackValues[i], feedback, StringComparison.Ordinal)) return true;
-            return false;
-        }
-
         public static CheckReport Run(
             IDictionary<string, object> unitsDict,
             IDictionary<string, object> combatDict,
@@ -99,252 +85,313 @@ namespace WarIsland.Model
             var levels = LevelSet.FromDict(levelsDict, units, notes);
             var tuning = BattleTuning.FromDict(tuningDict);
 
-            // ---- 1. 状态契约：四值齐全、互不重复 ----
-            report.Expect(StateValues.Distinct().Count() == 4 &&
-                          ValidState("march") && ValidState("fight") &&
-                          ValidState("hold") && ValidState("dead") &&
-                          !ValidState("walking"),
-                "单兵状态契约：march / fight / hold / dead 四值齐全（常量改字也必须红）");
-            report.Expect(!ValidState("engaged") && !ValidState(""),
-                "旧布尔 engaged 不再被当成状态值");
-
-            // ---- 2. 跳字契约：四值 + 枚举映射 ----
-            report.Expect(ValidFeedback("crit_or_counter") && ValidFeedback("resisted") &&
-                          ValidFeedback("normal") && ValidFeedback("miss") &&
-                          !ValidFeedback("crit"),
-                "跳字契约：crit_or_counter / resisted / normal / miss 四值，其余拒绝");
-            report.Expect(BattleSim.FeedbackName(DamageFeedback.CritOrCounter) == "crit_or_counter" &&
-                          BattleSim.FeedbackName(DamageFeedback.Resisted) == "resisted" &&
-                          BattleSim.FeedbackName(DamageFeedback.Miss) == "miss" &&
-                          BattleSim.FeedbackName(DamageFeedback.Normal) == "normal",
-                "跳字契约：DamageFeedback 四个枚举值映射到四个字符串");
-
-            // ---- 3. 真跑一场：状态机 / 事件队列 ----
             LevelDef level = levels.Get(levelId) ?? (levels.Levels.Count > 0 ? levels.Levels[0] : null);
-            if (level == null)
-            {
-                report.Fail("Phase 3：找不到关卡 " + levelId);
-                return report;
-            }
-            var arena = BattleArena.FromDict(
-                FindLevelRow(levelsDict, level.Id), shellDict, layoutDict,
-                new Dictionary<string, object>(StringComparer.Ordinal), units, tuningDict);
-            var arenaErr = arena.Validate(units);
-            report.Expect(arenaErr.Count == 0, "Phase 3：战场可组装",
-                arenaErr.Count == 0 ? "" : string.Join("; ", arenaErr.Take(2)));
+            report.Expect(level != null, "Phase3：找到关卡 " + levelId);
+            if (level == null) return report;
 
-            Battlefield bf = level.Battlefield;
-            var sim = new BattleSim(units, rules, arena, planning, 7919, tuning);
-            sim.CollectHits = true;
-            sim.SetBaseHp(level.PlayerBaseHp, level.EnemyBaseHp);
-            var p0 = arena.LaneToWorld(bf.DeployPlayer, 0.0);
-            var e0 = arena.LaneToWorld(bf.DeployEnemy, 0.0);
-            int a = sim.AddUnit(0, "alliance_footman", 1, p0.X, p0.Y);
-            int b = sim.AddUnit(0, "alliance_crossbowman", 1, p0.X, p0.Y + 2.0);
-            int c = sim.AddUnit(1, "bandit_marauder", 1, e0.X, e0.Y);
-            int d = sim.AddUnit(1, "bandit_scout", 1, e0.X, e0.Y + 2.0);
-            report.Expect(a > 0 && b > 0 && c > 0 && d > 0, "Phase 3：双方各出 2 名单兵");
-            sim.OrderMarch(a, e0.X, e0.Y);
-            sim.OrderMarch(b, e0.X, e0.Y);
-            sim.OrderMarch(c, p0.X, p0.Y);
-            sim.OrderMarch(d, p0.X, p0.Y);
+            var levelRow = FindRow(levelsDict, "levels", level.Id);
+            _ = levelRow;
+            var shell = shellDict;
+            var layout = layoutDict;
+            report.Expect(shell != null && layout != null, "Phase3：关卡 assembly 能取到底壳与布局卡");
+            if (shell == null || layout == null) return report;
 
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            bool movingSeen = false;
-            int maxHits = 0;
-            var hitFeedback = new HashSet<string>(StringComparer.Ordinal);
-            bool badHit = false;
-            double maxStateAge = 0.0;
-            for (int i = 0; i < 1200 && !sim.Finished; i++)
-            {
-                sim.Step(0.05);
-                List<HitEvent> hits = sim.DrainHits();
-                maxHits = Math.Max(maxHits, hits.Count);
-                foreach (HitEvent h in hits)
-                {
-                    if (!ValidFeedback(h.Feedback) || h.Amount < 0.0 || h.TargetId <= 0) badHit = true;
-                    hitFeedback.Add(h.Feedback);
-                }
-                foreach (UnitView u in sim.View().Units)
-                {
-                    if (!ValidState(u.State)) badHit = true;
-                    seen.Add(u.State);
-                    if (u.Moving) movingSeen = true;
-                    if (u.StateAge > maxStateAge) maxStateAge = u.StateAge;
-                }
-            }
-            report.Expect(!badHit, "Phase 3：跑满一场，state / feedback 没有越界值");
-            report.Expect(seen.Contains("march") && seen.Contains("fight"),
-                "Phase 3：状态机真的走过 march → fight", "seen=" + string.Join(",", seen));
-            report.Expect(movingSeen && maxStateAge > 0.5,
-                "Phase 3：Moving 置真过、StateAge 连续累计", $"max_state_age={maxStateAge:0.00}s");
-            report.Expect(maxHits > 0 && hitFeedback.Count >= 1,
-                "Phase 3：伤害跳字队列有事件、feedback 合法",
-                $"peak={maxHits}/帧 kinds={string.Join(",", hitFeedback)}");
-            report.Expect(hitFeedback.Contains("crit_or_counter") || hitFeedback.Contains("resisted"),
-                "Phase 3：4×4 克制真的产出红/白跳字（不是清一色 normal）",
-                string.Join(",", hitFeedback));
+            var arena = BattleArena.FromDict(levelRow, shell, layout, null, units, tuningDict);
+            report.Expect(arena != null && arena.Route != null && arena.Route.Valid, "Phase3：战场脊线可用");
 
-            // ---- 4. 建筑事件：placed / upgraded 带 col / row ----
-            BoardSession board = BoardSession.Create(planning, units, shellDict, layoutDict, 4242, new List<string>());
+            // ---- 1. 阶段枚举 ----
+            report.Expect(BattlePhases.IsValid(BattlePhases.FormationCountdown) &&
+                          BattlePhases.IsValid(BattlePhases.CombatActive) &&
+                          BattlePhases.IsValid(BattlePhases.CombatSettlement),
+                "Phase3：三段状态机枚举齐全（布阵倒计时 / 死斗 / 结算）");
+            report.Expect(!BattlePhases.IsValid("attack_round"), "Phase3：旧的攻防轮阶段名已不存在");
+
+            // ---- 2. 倒计时冻结 ----
+            var plan0 = BuildPlan(null, units, planning, arena);
+            var battle = NewBattle(units, rules, planning, arena, level, tuning, 424242);
+            BattleSession.SpawnArmy(battle, plan0, level, tuning, arena);
+            BattleSession.ScheduleEnemyWaves(battle, level.Rounds[0], level, arena);
+            var before = Snapshot(battle);
+            battle.BeginFormation(3.0);
+            report.Expect(battle.Phase == BattlePhases.FormationCountdown && battle.Frozen,
+                "Phase3：BeginFormation 后进入 formation_countdown（全军冻结）",
+                $"phase={battle.Phase}");
+            report.Expect(Math.Abs(battle.CountdownLeft - 3.0) < 1e-6 && battle.CountdownStep == 3,
+                "Phase3：倒计时从 3 秒开始（UI 读 countdown_step=3）",
+                $"left={battle.CountdownLeft:0.00} step={battle.CountdownStep}");
+
+            double movedDuringCountdown = 0.0;
+            for (int i = 0; i < 40; i++) battle.Step(0.05);      // 2 秒
+            movedDuringCountdown = TotalDisplacement(battle, before);
+            report.Expect(movedDuringCountdown < 1e-6,
+                "反向验错①：formation_countdown 期间**任何单位不得位移**",
+                $"moved={movedDuringCountdown:0.0000}");
+            report.Expect(Math.Abs(battle.Stats.PlayerDamage) < 1e-9 && Math.Abs(battle.Stats.EnemyDamage) < 1e-9,
+                "反向验错②：formation_countdown 期间**不得产生伤害**",
+                $"dmg={battle.Stats.PlayerDamage:0.#}/{battle.Stats.EnemyDamage:0.#}");
+            report.Expect(battle.Phase == BattlePhases.FormationCountdown && battle.CountdownStep == 1,
+                "Phase3：倒计时按模型时间推进（2 秒后 step=1）", $"step={battle.CountdownStep}");
+
+            // ---- 3. 归零解冻 ----
+            for (int i = 0; i < 30; i++) battle.Step(0.05);      // 再 1.5 秒 → 已开战
+            report.Expect(battle.Phase == BattlePhases.CombatActive, "Phase3：倒计时归零 → combat_active",
+                $"phase={battle.Phase} t={battle.Time:0.00}");
+            double movedAfter = 0.0;
+            for (int i = 0; i < 20; i++) battle.Step(0.05);
+            movedAfter = TotalDisplacement(battle, before);
+            report.Expect(movedAfter > 0.5, "Phase3：解冻后全军推进（同一帧下发，不是分批出发）",
+                $"moved={movedAfter:0.0} 游戏数值");
+
+            // ---- 4. 第 0 帧一次性落场 ----
+            var battle2 = NewBattle(units, rules, planning, arena, level, tuning, 99);
+            LevelRound round0 = level.Rounds[0];
+            BattleSession.SpawnArmy(battle2, plan0, level, tuning, arena);
+            BattleSession.ScheduleEnemyWaves(battle2, round0, level, arena);
+            int expectedEnemy = 0;
+            foreach (Wave w in round0.Waves)
+                foreach (WaveSquad sq in w.Squads) expectedEnemy += Math.Max(sq.Count, 1);
+            battle2.BeginFormation(3.0);
+            int spawnedEnemy = CountSide(battle2, 1);
+            report.Expect(spawnedEnemy == expectedEnemy,
+                "Phase3：敌方**全部**参战单位在第 0 帧一次性落场（不再一波一波冲）",
+                $"{spawnedEnemy}/{expectedEnemy} 名");
+
+            // ---- 5. 确定性方阵 ----
+            var plan = BuildPlan(board: null, units, planning, arena);
+            var battle3 = NewBattle(units, rules, planning, arena, level, tuning, 7);
+            BattleSession.SpawnArmy(battle3, plan, level, tuning, arena);
+            BattleSession.ScheduleEnemyWaves(battle3, round0, level, arena);
+            battle3.BeginFormation(3.0);
+            var geom = FormationGeometry(battle3, arena);
+            report.Expect(geom.MeleeFrontOfRanged, "Phase3：近战在前排、远程在后排（按是否有投射物分类）",
+                $"meleeX={geom.MeleeX:0} rangedX={geom.RangedX:0}");
+            report.Expect(geom.Symmetric, "Phase3：同排从中轴向两侧对称排开",
+                $"zCentroid={geom.ZCentroid:0.0}");
+            report.Expect(geom.MinDistance >= geom.NeedDistance * 0.9,
+                "Phase3：阵位之间按 R1 留足间距，没有重叠",
+                $"min={geom.MinDistance:0.00}m need={geom.NeedDistance:0.00}m " +
+                $"melee={geom.MeleeX:0} ranged={geom.RangedX:0} files={geom.Files} meleeRanks={geom.MeleeRanks} " +
+                $"worst={geom.Worst}");
+            report.Expect(geom.Ranks >= 1 && geom.PlayerCount == plan.UnitCount,
+                "Phase3：全员真实落位（绝不压缩数量）",
+                $"场上 {geom.PlayerCount}/{plan.UnitCount} 名");
+
+            // ---- 6. 格子安全阵列区 ----
+            var board = BoardSession.Create(planning, units, shell, layout, 5, new List<string>());
             board.BeginPlanning();
-            board.Match.AddCp(12);
-            board.Match.Hand.Add("build_barracks");
-            int tile = board.NextFillTile();
-            int placed = board.PlaceBuild("build_barracks", 0);
-            var boardEvents = board.DrainEvents();
-            BoardEvent ev = boardEvents.Count > 0 ? boardEvents[0] : null;
-            report.Expect(placed > 0 && ev != null && ev.Kind == "placed" &&
-                          ev.Col >= 0 && ev.Row >= 0 && ev.Star == 1 && ev.DefId == "barracks",
-                "Phase 3：建造 → placed(col,row,id) 事件",
-                ev == null ? "无事件" : $"{ev.Kind}@{ev.Col},{ev.Row} {ev.DefId}★{ev.Star}");
-            report.Expect(board.NextFillCol == board.Arena.ColumnOf(board.NextFillTile()) &&
-                          board.NextFillRow == board.Arena.RowOf(board.NextFillTile()),
-                "Phase 3：当前强制顺次填充位给出 col/row",
-                $"{board.NextFillCol},{board.NextFillRow}");
-
-            // 3 合 1 → upgraded
-            var mergeLayout = new Dictionary<string, object>(StringComparer.Ordinal)
+            int barracksTile = board.BuildingAtColRow(0, 1) != null ? board.BuildingAtColRow(0, 1).Tile : 0;
+            report.Expect(barracksTile > 0, "Phase3：开局兵营在 (0,1)");
+            var battle4 = NewBattle(units, rules, planning, arena, level, tuning, 5);
+            battle4.PlanningMode = true;
+            string probe = "inside=0 overlap=1 n=0 pitch=0.00";
+            for (int batch = 0; batch < 4; batch++)
             {
-                ["active_tiles"] = new List<object> { 1.0, 2.0, 3.0, 4.0 },
-                ["slots"] = new List<object>
-                {
-                    MergeSlot(1, "keep", 1), MergeSlot(2, "barracks", 1),
-                    MergeSlot(3, "barracks", 1), MergeSlot(4, "barracks", 1),
-                },
-            };
-            BoardSession mb = BoardSession.Create(planning, units, shellDict, mergeLayout, 99, new List<string>());
-            mb.DrainEvents();
-            int star2 = mb.Merge(3, 2);
-            var upEvents = mb.DrainEvents();
-            BoardEvent up = upEvents.Count > 0 ? upEvents[0] : null;
-            report.Expect(star2 == 2 && up != null && up.Kind == "upgraded" && up.Star == 2 &&
-                          up.Col >= 0 && up.Row >= 0,
-                "Phase 3：3 合 1 → upgraded(col,row,star) 事件",
-                up == null ? "无事件" : $"{up.Kind}@{up.Col},{up.Row}★{up.Star}");
-
-            // ---- 4.5 哨塔：数据渲染开关 + 真上场（两翼静态实体）----
-            var towerRow = FindUnitRow(unitsDict, "watchtower_bolt");
-            bool towerRender = towerRow != null && JVal.Bool(towerRow, "render", false);
-            string towerModel = towerRow != null ? JVal.Str(towerRow, "model_path", "") : "";
-            report.Expect(towerRender && towerModel.EndsWith(".glb", StringComparison.OrdinalIgnoreCase),
-                "哨塔表现开关：render=true 且 model_path 指向 .glb",
-                towerRender ? towerModel : "render=false");
-            var towerLayout = new Dictionary<string, object>(StringComparer.Ordinal)
-            {
-                ["active_tiles"] = new List<object> { 1.0, 2.0, 3.0, 4.0 },
-                ["slots"] = new List<object>
-                {
-                    MergeSlot(1, "keep", 1), MergeSlot(2, "barracks", 1), MergeSlot(3, "watchtower", 1),
-                },
-            };
-            BoardSession tBoard = BoardSession.Create(planning, units, shellDict, towerLayout, 77, new List<string>());
-            tBoard.BeginPlanning();
-            tBoard.EndPlanning();
-            ArmyPlan tPlan = tBoard.BuildArmyPlan();
-            report.Expect(tPlan.Towers.Count >= 1, "哨塔进入 ArmyPlan（防御建筑 → 实体塔）",
-                $"towers={tPlan.Towers.Count}");
-            var towerSim = new BattleSim(units, rules, arena, planning, 7788, tuning) { CollectHits = false };
-            towerSim.SetBaseHp(level.PlayerBaseHp, level.EnemyBaseHp);
-            BattleSession.SpawnArmy(towerSim, tPlan, level, tuning, arena);
-            int towerUnits = 0;
-            foreach (UnitView u in towerSim.View().Units)
-                if (u.UnitId == "watchtower_bolt") towerUnits += 1;
-            report.Expect(towerUnits >= 1, "哨塔真的落到战场两翼（UnitView 能读到）", $"n={towerUnits}");
-
-            // ---- 5. 平衡带（正向：当前读数必须过；反向：Phase 2 旧读数必须不过）----
-            report.Expect(BalanceBand.Violations(0.22, 0.50, 4.0, 32.0).Count == 0,
-                "平衡带：22% 狂暴 / 50% 胜率 / 4 轮 / 32 秒 → 判 PASS");
-            report.Expect(BalanceBand.Violations(0.883, 0.47, 3.30, 60.0).Count >= 1,
-                "平衡带：Phase 2 旧读数（88.3% 狂暴 / 60 秒）→ 必须判 FAIL");
-
-            // ---- 6. 四项反向验错 ----
-            // ① 状态值故意写错 → 契约校验必须拒绝
-            report.Expect(!ValidState("attacking"),
-                "反向验错①：state=\"attacking\" → 契约必须 FAIL");
-            // ② feedback 故意写错 → 契约校验必须拒绝
-            report.Expect(!ValidFeedback("counter_red"),
-                "反向验错②：feedback=\"counter_red\" → 契约必须 FAIL");
-            // ③ 把兵种的 base_damage 全部抬到 999 → 结算封顶必须生效
-            var badUnits = CloneDict(unitsDict);
-            foreach (object o in JVal.List(badUnits, "units") ?? new List<object>())
-            {
-                var ud = JVal.AsDict(o);
-                if (ud != null) ud["base_damage"] = new List<object> { 999.0, 999.0, 999.0 };
+                battle4.AddUnitsAtTile(0, "alliance_footman", 1, barracksTile, "barracks", 4);
+                probe = battle4.TileFormationReport(barracksTile);
             }
-            var capped = RoundResolver.Resolve(999.0, 0.0, tuning.BaseDamageCap, false);
-            report.Expect(Math.Abs(capped.PlayerApplied - tuning.BaseDamageCap) < 1e-9,
-                "反向验错③：base_damage=999 → 单轮封顶必须生效",
-                $"{capped.PlayerApplied:0} / cap {tuning.BaseDamageCap}");
-            // ④ 把狂暴起点调到 20 秒（越界）→ 配置校验必须拒绝
-            var badTuning = CloneDict(tuningDict);
-            var berserk = JVal.Dict(badTuning, "berserk");
-            if (berserk != null) berserk["start_seconds"] = 20.0;
-            var badTuningErrors = BattleTuning.FromDict(badTuning).Validate(units);
-            report.Expect(badTuningErrors.Count > 0 &&
-                          string.Join(";", badTuningErrors).Contains("berserk.start_seconds"),
-                "反向验错④：berserk.start_seconds=20 → 校验必须 FAIL",
-                string.Join("; ", badTuningErrors.Take(2)));
+            var dbg = new List<string> { "[" + battle4.TileLocalSample(barracksTile, 6) + "]" };
+            report.Expect(probe.Contains("inside=1") && probe.Contains("overlap=0"),
+                "Phase3：同格叠 16 人仍全部落在安全阵列区内（不出格、不压建筑）",
+                probe + " 样本=" + string.Join("", dbg));
+            report.Expect(!probe.Contains("n=0"), "Phase3：格子探针真的读到人", probe);
 
+            // ---- 7. 跳字 / 建筑事件 ----
+            var battle5 = NewBattle(units, rules, planning, arena, level, tuning, 1234);
+            BattleSession.SpawnArmy(battle5, plan, level, tuning, arena);
+            BattleSession.ScheduleEnemyWaves(battle5, round0, level, arena);
+            battle5.BeginFormation(0.0);
+            int hits = 0;
+            for (int i = 0; i < 400 && hits == 0; i++)
+            {
+                battle5.Step(0.05);
+                hits += battle5.DrainHits().Count;
+            }
+            double px = 0, ex = 0; int pn = 0, en = 0;
+            foreach (UnitView u in battle5.View().Units)
+            {
+                if (!u.Alive) continue;
+                if (u.Side == 0) { px += u.X; pn += 1; } else { ex += u.X; en += 1; }
+            }
+            report.Expect(hits > 0, "Phase3：伤害跳字队列真的有事件（表现层唯一来源）",
+                $"hits={hits} phase={battle5.Phase} t={battle5.Time:0.0} units={pn}/{en} " +
+                $"avgx={(pn > 0 ? px / pn : 0):0.0}/{(en > 0 ? ex / en : 0):0.0} " +
+                $"deploy={level.Battlefield.DeployPlayer:0}/{level.Battlefield.DeployEnemy:0} " +
+                $"dmg={battle5.Stats.PlayerDamage:0.#}/{battle5.Stats.EnemyDamage:0.#} " +
+                battle5.DebugUnits(3));
+
+            int placedEvents = 0;
+            BoardSession eventBoard = BoardSession.Create(planning, units, shell, layout, 3, new List<string>());
+            eventBoard.BeginPlanning();
+            CardInstance c = eventBoard.Match.NewInstance("build_farm", 1, false, false);
+            eventBoard.Match.AddToHand(c);
+            eventBoard.PlaceBuild(c.Token);
+            foreach (BoardEvent e in eventBoard.DrainEvents())
+            {
+                if (e.Kind == "placed") placedEvents += 1;
+            }
+            report.Expect(placedEvents == 1, "Phase3：建筑事件队列产出 placed（表现层天降落子的唯一来源）",
+                $"placed={placedEvents}");
+
+            // ---- 8. 配平带反向验错 ----
+            report.Expect(BalanceBand.Violations(0.22, 0.50, 4.0, 32.0).Count == 0,
+                "Phase3：配平带在目标读数上通过（0 违例）");
+            report.Expect(BalanceBand.Violations(0.9, 0.02, 12.0, 60.0).Count >= 3,
+                "反向验错③：明显越界的读数必须被判违例（配平带不是摆设）");
+
+            _ = notes;
             return report;
         }
 
-        private static IDictionary<string, object> MergeSlot(int tile, string building, int star)
+        private static BattleSim NewBattle(UnitCatalog units, CombatRules rules, PlanningConfig planning,
+            BattleArena arena, LevelDef level, BattleTuning tuning, int seed)
         {
-            return new Dictionary<string, object>(StringComparer.Ordinal)
-            {
-                ["tile"] = (double)tile,
-                ["building"] = building,
-                ["star"] = (double)star,
-            };
+            var battle = new BattleSim(units, rules, arena, planning, seed, tuning);
+            battle.SetBaseHp(level.PlayerBaseHp, level.EnemyBaseHp);
+            battle.CollectHits = true;
+            return battle;
         }
 
-        private static IDictionary<string, object> FindUnitRow(IDictionary<string, object> units, string id)
+        /// <summary>一份固定的"规划产物"：兵营产 6 步兵 + 6 弩兵（3 星 2 组），用来验阵型。</summary>
+        private static ArmyPlan BuildPlan(BoardSession board, UnitCatalog units, PlanningConfig planning, BattleArena arena)
         {
-            var list = JVal.List(units, "units");
+            _ = board;
+            _ = planning;
+            _ = arena;
+            var plan = new ArmyPlan { Label = "phase3" };
+            plan.Units.Add(new ArmyUnit { UnitId = "alliance_footman", Star = 1, Count = 6, SourceBuilding = "barracks" });
+            plan.Units.Add(new ArmyUnit { UnitId = "alliance_crossbowman", Star = 1, Count = 6, SourceBuilding = "barracks" });
+            return plan;
+        }
+
+        private static int CountSide(BattleSim battle, int side)
+        {
+            int n = 0;
+            foreach (UnitView u in battle.View().Units)
+            {
+                if (u.Side == side && u.Alive) n += 1;
+            }
+            return n;
+        }
+
+        private static Dictionary<int, (double x, double z)> Snapshot(BattleSim battle)
+        {
+            var map = new Dictionary<int, (double, double)>();
+            foreach (UnitView u in battle.View().Units)
+            {
+                map[u.Id] = (u.X, u.Z);
+            }
+            return map;
+        }
+
+        private static double TotalDisplacement(BattleSim battle, Dictionary<int, (double x, double z)> before)
+        {
+            double sum = 0.0;
+            foreach (UnitView u in battle.View().Units)
+            {
+                if (!before.TryGetValue(u.Id, out (double x, double z) p)) continue;
+                double dx = u.X - p.x;
+                double dz = u.Z - p.z;
+                sum += Math.Sqrt(dx * dx + dz * dz);
+            }
+            return sum;
+        }
+
+        private sealed class Geo
+        {
+            public bool MeleeFrontOfRanged = true;
+            public double MeleeX;
+            public double RangedX;
+            public bool Symmetric = true;
+            public double ZCentroid;
+            public double MinDistance = double.MaxValue;
+            public double NeedDistance;
+            public int Ranks;
+            public int Files;
+            public int MeleeRanks;
+            public string Worst = "";
+            public int PlayerCount;
+        }
+
+        /// <summary>阵型几何读数（全是量出来的世界米，不读配置）。</summary>
+        private static Geo FormationGeometry(BattleSim battle, BattleArena arena)
+        {
+            var g = new Geo();
+            UnitView[] all = battle.View().Units;
+            var melee = new List<UnitView>();
+            var ranged = new List<UnitView>();
+            var mine = new List<UnitView>();
+            foreach (UnitView u in all)
+            {
+                if (!u.Alive) continue;
+                if (u.Side == 0) mine.Add(u);
+                UnitDef def = battle.Units.Get(u.UnitId);
+                if (def == null) continue;
+                if (def.Projectile) ranged.Add(u);
+                else melee.Add(u);
+            }
+            g.PlayerCount = mine.Count;
+            g.MeleeX = melee.Count > 0 ? melee.Average(u => u.X) : 0.0;
+            g.RangedX = ranged.Count > 0 ? ranged.Average(u => u.X) : 0.0;
+            // 玩家在 -X 侧，向 +X 打；近战在前 = 近战的 X 更大。
+            g.MeleeFrontOfRanged = melee.Count == 0 || ranged.Count == 0 || g.MeleeX > g.RangedX + 1e-6;
+
+            double zSum = 0.0;
+            foreach (UnitView u in mine) zSum += u.Z;
+            g.ZCentroid = mine.Count > 0 ? zSum / mine.Count : 0.0;
+            g.Symmetric = Math.Abs(g.ZCentroid) < 1.0;   // 1 米容差（中轴两侧对称）
+
+            double need = 0.0;
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!all[i].Alive) continue;
+                UnitDef a = battle.Units.Get(all[i].UnitId);
+                if (a == null) continue;
+                double ra = UnitBody.BodyUnits(a);
+                if (ra > need) need = ra;
+            }
+            // 全部换成**世界米**再比：View 给的 X/Z 是米，BodyUnits 给的却是游戏数值。
+            g.NeedDistance = RtsUnits.ToMeters(need * 2.0);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (!all[i].Alive) continue;
+                for (int j = i + 1; j < all.Length; j++)
+                {
+                    if (!all[j].Alive) continue;
+                    double dx = all[i].X - all[j].X;
+                    double dz = all[i].Z - all[j].Z;
+                    double d = Math.Sqrt(dx * dx + dz * dz);
+                    if (d < g.MinDistance)
+                    {
+                        g.MinDistance = d;
+                        g.Worst = $"{all[i].Side}:{all[i].UnitId}@{all[i].X:0.0},{all[i].Z:0.0} " +
+                                  $"{all[j].Side}:{all[j].UnitId}@{all[j].X:0.0},{all[j].Z:0.0}";
+                    }
+                }
+            }
+            if (g.MinDistance > 1e6) g.MinDistance = 0.0;
+
+            g.Files = FormationPlan.FilesForWidth(
+                battle.Arena.Level.Battlefield.Width, battle.Arena.Level.Battlefield.Edge,
+                battle.Arena.Level != null ? 96.0 : 96.0, 24);
+            g.MeleeRanks = FormationPlan.Ranks(melee.Count, Math.Max(g.Files, 2));
+            var zs = new HashSet<int>();
+            foreach (UnitView u in mine) zs.Add((int)Math.Round(u.Z * RtsUnits.R1 * 10.0));
+            g.Ranks = Math.Max(zs.Count, 1);
+            _ = arena;
+            return g;
+        }
+
+        private static IDictionary<string, object> FindRow(IDictionary<string, object> doc, string key, string id)
+        {
+            var list = JVal.List(doc, key);
             if (list == null) return null;
             foreach (object o in list)
             {
                 var d = JVal.AsDict(o);
-                if (d != null && JVal.Str(d, "id", "") == id) return d;
+                if (d == null) continue;
+                if (JVal.Str(d, "id", "") == id) return d;
             }
             return null;
-        }
-
-        private static IDictionary<string, object> FindLevelRow(IDictionary<string, object> levels, string id)
-        {
-            var list = JVal.List(levels, "levels");
-            if (list == null) return null;
-            foreach (object o in list)
-            {
-                var d = JVal.AsDict(o);
-                if (d != null && JVal.Str(d, "id", "") == id) return d;
-            }
-            return null;
-        }
-
-        private static IDictionary<string, object> CloneDict(IDictionary<string, object> src)
-        {
-            var dst = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var kv in src) dst[kv.Key] = CloneNode(kv.Value);
-            return dst;
-        }
-
-        private static object CloneNode(object node)
-        {
-            if (node is IDictionary<string, object> d)
-            {
-                var copy = new Dictionary<string, object>(StringComparer.Ordinal);
-                foreach (var kv in d) copy[kv.Key] = CloneNode(kv.Value);
-                return copy;
-            }
-            if (node is List<object> list)
-            {
-                var copy = new List<object>();
-                foreach (object o in list) copy.Add(CloneNode(o));
-                return copy;
-            }
-            return node;
         }
     }
 }

@@ -5,8 +5,8 @@
     ./Tools/run-game.ps1                          # 正常启动（有窗口）
     ./Tools/run-game.ps1 --check                  # 无窗口体检（失败退出码非 0）
     ./Tools/run-game.ps1 --simulate --games=5     # 只用 Model 跑 5 局，输出数值报告
-    ./Tools/run-game.ps1 --shot hud out.png       # 离屏开一个画面、真点一次按钮、存图
-    ./Tools/run-game.ps1 --shot main out.png      # 只截图（非交互画面）
+    ./Tools/run-game.ps1 --shot battle_plan       # 离屏截图（默认落 .artifacts/shots/<画面>.png）
+    ./Tools/run-game.ps1 --shot hud out.png       # 指定输出路径
     ./Tools/run-game.ps1 --help
 
   找 Godot 的顺序：环境变量 GODOT_BIN → 本机已知路径 → PATH 里的 godot。
@@ -27,7 +27,7 @@ function Show-Usage {
   Tools/run-game.ps1                         正常启动（短局：规划/执行 + CP）
   Tools/run-game.ps1 --short                 显式短局（截图/QA 用；正常启动已是短局）
   Tools/run-game.ps1 --check                 无窗口体检（数据/文案/资源/分层/存档隔离/文档）
-  Tools/run-game.ps1 --simulate [--games=N]  真小队 100 局：胜率 / DPS / 寻路 / 阵型
+  Tools/run-game.ps1 --simulate [--games=N]  100 局：胜率 / 回合数 / 卡手率 / 运动学（报告写 .artifacts/sim/）
   Tools/run-game.ps1 --squad                 试玩真小队（框选 / 移动 / 集火 / 驻守）
   Tools/run-game.ps1 --shot <画面> <输出.png> 离屏截图（hud 画面会真点一次「建造」）
   Tools/run-game.ps1 --shot theme out.png --shot-res=1920x1080  指定分辨率截图（默认 1600x900）
@@ -99,11 +99,17 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
         # 截图/自检用：把单场时长压短（正式局恒为 60 秒，只有测试才传）。
         "--phase-seconds=*" { $gameArgs += $a; continue }
         "--shot" {
-            if ($i + 2 -ge $Rest.Count) { throw "--shot 需要两个参数：<画面> <输出.png>" }
+            if ($i + 1 -ge $Rest.Count) { throw "--shot 需要至少一个参数：<画面> [输出.png]" }
             $mode = "shot"
             $shotName = $Rest[$i + 1]
-            $shotOut = $Rest[$i + 2]
-            $i += 2
+            # 输出路径可省：默认收口到 .artifacts/shots/<画面>.png（仓库根目录不再落散图）
+            if ($i + 2 -lt $Rest.Count -and $Rest[$i + 2] -notlike "--*") {
+                $shotOut = $Rest[$i + 2]
+                $i += 2
+            } else {
+                $shotOut = ""
+                $i += 1
+            }
             continue
         }
         default { $pass += $a }
@@ -157,10 +163,20 @@ switch ($mode) {
         exit $LASTEXITCODE
     }
     "simulate" {
-        & $Godot --headless --path $Root --script "Tests/sim/run_simulate.gd" -- @pass
+        # 临时报告统一收口到 .artifacts/sim/（--out 由这里补，用户自带就不覆盖）
+        $simOut = ""
+        if ($pass -notmatch '^--out=') {
+            $simDir = Join-Path $Root ".artifacts/sim"
+            if (-not (Test-Path $simDir)) { New-Item -ItemType Directory -Force -Path $simDir | Out-Null }
+            $simOut = "--out=res://.artifacts/sim/sim_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".json"
+        }
+        & $Godot --headless --path $Root --script "Tests/sim/run_simulate.gd" -- @pass $simOut
         exit $LASTEXITCODE
     }
     "shot" {
+        if ([string]::IsNullOrEmpty($shotOut)) {
+            $shotOut = Join-Path $Root ".artifacts/shots/$shotName.png"
+        }
         $abs = if ([IO.Path]::IsPathRooted($shotOut)) { $shotOut } else { Join-Path (Get-Location).Path $shotOut }
         $abs = [IO.Path]::GetFullPath($abs)
         $dir = Split-Path -Parent $abs

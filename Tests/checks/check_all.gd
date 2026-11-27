@@ -281,22 +281,38 @@ func _check_units_data() -> void:
 	# --- 2026-11-22 单兵制：一批编制字段必须**物理不存在**，只留 body_radius ---
 	var leftovers: Array[String] = []
 	var bodies: Array[String] = []
-	var pops: Array[String] = []
+	var weights: Array[String] = []
+	var legacy: Array[String] = []
+	var pop_sum := 0
 	for u in units:
 		var row: Dictionary = u
 		var uid := String(row.get("id", "?"))
 		for k in ["squad_size", "formation", "squad_radius"]:
 			if row.has(k):
 				leftovers.append("%s.%s" % [uid, k])
+		for k in ["pop_cost", "base_damage"]:
+			if row.has(k):
+				legacy.append("%s.%s" % [uid, k])
 		var b := float(row.get("body_radius", 0.0))
 		if b < 0.15 - 0.0001 or b > 1.2 + 0.0001:
 			bodies.append("%s=%.2f" % [uid, b])
-		if int(row.get("pop_cost", -1)) != 0:
-			pops.append("%s=%d" % [uid, int(row.get("pop_cost", -1))])
+		var pw: Array = row.get("pop_weight", [])
+		if pw.size() != 3:
+			weights.append("%s 缺 3 项 pop_weight" % uid)
+			continue
+		pop_sum += int(pw[2])
+		var is_static := bool(row.get("static", false))
+		for v in pw:
+			if float(v) < 0.0 or float(v) > 24.0:
+				weights.append("%s 权重越界 %.1f" % [uid, float(v)])
+			if is_static and float(v) > 0.0001:
+				weights.append("%s 是塔但 pop_weight 非 0" % uid)
 	_ok("单位卡没有小队编制字段（一个卡面 = 一名单兵）", leftovers.is_empty(), ", ".join(leftovers))
 	_ok("单兵身位 body_radius 在 0.15~1.2 米（%d 个兵种）" % units.size(), bodies.is_empty(),
 		", ".join(bodies))
-	_ok("征召只吃 CP 不吃人口（所有兵种 pop_cost = 0）", pops.is_empty(), ", ".join(pops))
+	_ok("pop_weight 是唯一权重字段（3 项、static 塔全 0）", weights.is_empty(), ", ".join(weights))
+	_ok("不再有 pop_cost / base_damage 旧字段", legacy.is_empty(), ", ".join(legacy))
+	_ok("权重口径可加总（全部 3 星 pop_weight 合计 %d）" % pop_sum, pop_sum > 0)
 	var placeholder: Array[String] = []
 	for u in units:
 		var row: Dictionary = u
@@ -316,74 +332,152 @@ func _visible_count(units: Array, faction: String, want_static: bool = false) ->
 
 
 func _check_planning_data() -> void:
+	# 2026-11-27 冻结版：card_type + lifecycle + 12 张初始牌 + (col,row) 开局预设 + Trigger&Effect。
 	var doc := JsonFile.read_dict(PLANNING_JSON, {})
 	var bad: Array[String] = []
-	var train_cards := 0
-	var build_cards := 0
-	var strategy_cards := 0
-	var train_units := 0
+	var recruit := 0
+	var build := 0
+	var strategy := 0
+	var deck := 0
+	var recruit_units := 0
+	var footman_copies := 0
+	var crossbow_copies := 0
 	for c in doc.get("cards", []):
 		var row: Dictionary = c
-		var kind := String(row.get("kind", ""))
 		var cid := String(row.get("id", "?"))
+		var ctype := String(row.get("card_type", ""))
+		var life := String(row.get("lifecycle", ""))
 		if row.has("role"):
 			bad.append(cid + " 仍有 role")
-		if kind == "train":
-			train_cards += 1
-			train_units = maxi(train_units, int(row.get("units", 0)))
-			if String(row.get("building_tag", "")).is_empty():
-				bad.append(cid + " 缺 building_tag")
-			if String(row.get("units_mode", "")) not in ["per_building", "split"]:
-				bad.append(cid + " units_mode 非法")
-			if bool(row.get("exhaust", true)):
-				bad.append(cid + " 训练牌不该 exhaust")
-		elif kind == "build":
-			build_cards += 1
-			if not bool(row.get("exhaust", false)):
-				bad.append(cid + " 建造牌必须 exhaust")
-		elif kind == "strategy":
-			strategy_cards += 1
-		else:
-			bad.append(cid + " kind 非法")
-	_ok("卡组：训练 ×%d / 建造 ×%d / 策略 ×%d（无 role）" % [train_cards, build_cards, strategy_cards],
-		train_cards >= 1 and build_cards >= 1 and strategy_cards >= 1 and bad.is_empty(),
-		", ".join(bad))
-	_ok("训练牌一次产出（per_building）×%d 名" % train_units, train_units >= 1)
+		if row.has("kind"):
+			bad.append(cid + " 仍用旧字段 kind")
+		if life not in ["normal", "exhaust", "power_persist", "temp_free_this_turn"]:
+			bad.append(cid + " lifecycle 非法：" + life)
+		var copies := int(row.get("count", 1))
+		deck += copies
+		match ctype:
+			"recruit":
+				recruit += 1
+				recruit_units = maxi(recruit_units, int(row.get("units", 0)))
+				if String(row.get("target_tag", "")).is_empty():
+					bad.append(cid + " 缺 target_tag")
+				if life != "normal":
+					bad.append(cid + " 征召牌必须 normal")
+				if String(row.get("units_mode", "")) not in ["per_cell", "per_building", "split"]:
+					bad.append(cid + " units_mode 非法")
+				if cid == "recruit_footman":
+					footman_copies = copies
+				elif cid == "recruit_crossbow":
+					crossbow_copies = copies
+			"build":
+				build += 1
+				if life != "exhaust":
+					bad.append(cid + " 建造牌必须 exhaust")
+			"strategy":
+				strategy += 1
+			_:
+				bad.append(cid + " card_type 非法：" + ctype)
+	_ok("卡组四类口径：征召 ×%d / 建造 ×%d / 策略 ×%d（无 role / 无旧 kind）" % [recruit, build, strategy],
+		recruit >= 2 and build >= 3 and strategy == 0 and bad.is_empty(), ", ".join(bad))
+	_ok("初始牌堆正好 12 张（5 征召步兵 + 4 征召弩兵 + 3 建造）",
+		deck == 12 and footman_copies == 5 and crossbow_copies == 4 and build == 3,
+		"deck=%d 步兵=%d 弩兵=%d 建造=%d" % [deck, footman_copies, crossbow_copies, build])
+	_ok("征召牌基础产出 = 1 名（农场层数叠加增产）", recruit_units == 1, "units=%d" % recruit_units)
 
-	var hand: Array = (doc.get("hand", {}) as Dictionary).get("opening", [])
-	_ok("起手牌 %d 张（单轮死斗只准备一场）" % hand.size(), hand.size() >= 5 and hand.size() <= 10)
-
-	var boost: Dictionary = (doc.get("strategies", {}) as Dictionary).get("train_boost", {})
-	_ok("「加快训练」= 本回合征召 ×1.5", is_equal_approx(float(boost.get("train_count_mult", 0.0)), 1.5), str(boost))
+	_ok("planning.json 已删除 pop 段（人口上限拦截取消）", not doc.has("pop"))
 
 	var cp: Dictionary = doc.get("cp", {})
 	_ok("CP 上限 ≥ 单次规划投入（%d / %d）" % [int(cp.get("cap", 0)), int(cp.get("start", 0))],
 		int(cp.get("cap", 0)) >= int(cp.get("start", 0)))
 
-	var pop: Dictionary = doc.get("pop", {})
-	var base_pop := int(pop.get("base", 0))
-	var producer_pop := 0
-	for b in doc.get("buildings", []):
-		var row2: Dictionary = b
-		if String(row2.get("kind", "")) == "producer":
-			producer_pop = maxi(producer_pop, int(row2.get("pop", 0)))
-	_ok("基地自带人口 %d ≥ 产兵建筑所需 %d（无农场牌也不会卡死）" % [base_pop, producer_pop],
-		base_pop >= maxi(producer_pop, 1))
+	var hand: Dictionary = doc.get("hand", {})
+	_ok("每轮抽 %d 张、手牌上限 %d" % [int(hand.get("draw", 0)), int(hand.get("max", 0))],
+		int(hand.get("draw", 0)) == 5 and int(hand.get("max", 0)) >= 5)
+
+	var merge: Dictionary = doc.get("merge", {})
+	_ok("三合一：3 张合 1、封顶 3 星、产物按 star_cost_mult 抬价",
+		int(merge.get("required", 0)) == 3 and int(merge.get("max_star", 0)) == 3
+			and (merge.get("star_cost_mult", []) as Array).size() == 3)
+
+	var board: Dictionary = doc.get("board", {})
+	_ok("棋盘 6 列 × 3 行（(col,row) 二维，每列固定 3 格）",
+		int(board.get("cols", 0)) == 6 and int(board.get("rows", 0)) == 3,
+		"%dx%d" % [int(board.get("cols", 0)), int(board.get("rows", 0))])
+	var start: Array = board.get("start", [])
+	var keep := 0
+	var farms := 0
+	var producers := 0
+	var cell_bad: Array[String] = []
+	var build_defs := {}
+	for b3 in doc.get("buildings", []):
+		build_defs[String((b3 as Dictionary).get("id", ""))] = b3
+	for sb in start:
+		var row3: Dictionary = sb
+		var bid := String(row3.get("building", ""))
+		var def: Dictionary = build_defs.get(bid, {})
+		if String(def.get("kind", "")) == "keep":
+			keep += 1
+			continue
+		if String(def.get("tag", "")) == "farm":
+			farms += 1
+		if String(def.get("kind", "")) == "producer":
+			producers += 1
+		var col := int(row3.get("col", -1))
+		var rw := int(row3.get("row", -1))
+		if col < 0 or col >= 6 or rw < 0 or rw >= 3:
+			cell_bad.append("%s(%d,%d)" % [bid, col, rw])
+	_ok("开局预设 = 1 基地 + 2 农场 + 1 兵营（坐标都在 (col,row) 内）",
+		keep == 1 and farms == 2 and producers >= 1 and cell_bad.is_empty(),
+		"基%d 农%d 产%d %s" % [keep, farms, producers, ", ".join(cell_bad)])
+
+	# 农场纵向夹心：兵营的 (col,row±1) 必须是那两座农场
+	var barracks_cell: Array = []
+	var farm_cells: Array = []
+	for sb2 in start:
+		var r4: Dictionary = sb2
+		if String(r4.get("building", "")) == "barracks":
+			barracks_cell = [int(r4.get("col", -1)), int(r4.get("row", -1))]
+		elif String(r4.get("building", "")) == "farm":
+			farm_cells.append([int(r4.get("col", -1)), int(r4.get("row", -1))])
+	var sandwich := false
+	if barracks_cell.size() == 2 and farm_cells.size() == 2:
+		var up := [barracks_cell[0], barracks_cell[1] - 1]
+		var down := [barracks_cell[0], barracks_cell[1] + 1]
+		sandwich = (farm_cells[0] == up and farm_cells[1] == down) 			or (farm_cells[0] == down and farm_cells[1] == up)
+	_ok("农场纵向夹住兵营（首回合就能看到「粮食充足 ×2」）", sandwich,
+		"兵营%s 农场%s" % [str(barracks_cell), str(farm_cells)])
 
 	var kinds := {}
 	var effect_bad: Array[String] = []
 	for b2 in doc.get("buildings", []):
 		var bd: Dictionary = b2
 		var kind2 := String(bd.get("kind", ""))
+		var bid2 := String(bd.get("id", "?"))
 		kinds[kind2] = int(kinds.get(kind2, 0)) + 1
-		if kind2 == "support" and not bd.has("aura"):
-			effect_bad.append(String(bd.get("id", "?")) + " 缺 aura")
-		if kind2 == "economy" and not bd.has("economy"):
-			effect_bad.append(String(bd.get("id", "?")) + " 缺 economy")
+		if kind2 == "producer" and (bd.get("grants", []) as Array).is_empty():
+			effect_bad.append(bid2 + " 缺 grants（征召训练标签）")
+		if kind2 == "economy" and (bd.get("effects", []) as Array).is_empty():
+			effect_bad.append(bid2 + " 缺 effects")
 		if kind2 == "defense" and not bd.has("defense"):
-			effect_bad.append(String(bd.get("id", "?")) + " 缺 defense")
-	_ok("建筑大类齐全（keep/producer/economy/support/defense）", kinds.size() >= 5, str(kinds))
-	_ok("光环/经济/防御效果都写在数据里（不是代码分支）", effect_bad.is_empty(), ", ".join(effect_bad))
+			effect_bad.append(bid2 + " 缺 defense")
+	for e in (build_defs.get("farm", {}) as Dictionary).get("effects", []):
+		var ed: Dictionary = e
+		if String(ed.get("axis", "")) != "vertical":
+			effect_bad.append("farm 的增产轴必须是 vertical")
+		if bool(ed.get("include_self", true)):
+			effect_bad.append("farm 不该给自己加粮食")
+	for e2 in (build_defs.get("watchtower", {}) as Dictionary).get("effects", []):
+		var ed2: Dictionary = e2
+		if String(ed2.get("axis", "")) != "horizontal":
+			effect_bad.append("watchtower 的视野轴必须是 horizontal")
+	_ok("建筑效果全部写在数据里（grants / effects / defense，不走代码分支）",
+		effect_bad.is_empty(), ", ".join(effect_bad))
+	_ok("建筑大类齐全（keep/producer/economy/defense）", kinds.size() >= 4, str(kinds))
+
+	var axes: Dictionary = doc.get("axes", {})
+	_ok("邻接轴表齐全（vertical / horizontal / all）",
+		axes.has("vertical") and axes.has("horizontal") and axes.has("all"))
+
 	_ok("不再有占区减伤字段 max_drain_reduction", not doc.has("max_drain_reduction"))
 
 	# 建筑落位规格：唯一消费者是 RtsTileSpec；这里只核对数据在合法区间里
@@ -447,9 +541,11 @@ func _check_level_data() -> void:
 			continue
 		var php := float(row2.get("player_base_hp", 0.0))
 		var ehp := float(row2.get("enemy_base_hp", 0.0))
-		if php < 30.0 or php > 120.0 or ehp < 30.0 or ehp > 120.0:
+		# 2026-11-27：基地血 48→24。新经济每轮幸存者 pop_weight 合计约 5~8，
+		# 24 血刚好落在 3~5 轮（100 局实测 4.2 轮）；区间只兜"1 血秒杀 / 999 血僵持"。
+		if php < 20.0 or php > 120.0 or ehp < 20.0 or ehp > 120.0:
 			hp_bad.append("%s=%.0f/%.0f" % [String(row2.get("id", "?")), php, ehp])
-	_ok("双方基地血量在 30~120（单轮 base_damage 结算）", hp_bad.is_empty(), ", ".join(hp_bad))
+	_ok("双方基地血量在 20~120（单轮 pop_weight 结算）", hp_bad.is_empty(), ", ".join(hp_bad))
 
 
 func _check_shell_data() -> void:
@@ -747,11 +843,13 @@ func _check_round_loop() -> void:
 	var st: Dictionary = mdl.call("CampaignInfo", h)
 	var card := _first_train_card(st)
 	_ok("起手牌里有可打的征召牌", card != "", card)
+	var produced := 0
 	if card != "":
-		mdl.call("CampaignTrain", h, card)
+		produced = int(mdl.call("CampaignTrain", h, card).get("produced", 0))
 	st = mdl.call("CampaignInfo", h)
-	_ok("一张征召牌产出 %d 名（per_building：每座建筑各一批）" % int(st.get("army_units", 0)),
-		int(st.get("army_units", 0)) >= 3, str(st.get("train_cards", [])))
+	# 开局 1 座兵营 + 农场纵向夹心 ×2 → 每张征召 1 + 2 = 3 名（出生烙印写在 Model 里）
+	_ok("一张征召牌产出 %d 名（基础 1 + 粮食层数 2）" % produced, produced == 3,
+		"army_units=%d" % int(st.get("army_units", 0)))
 	_ok("规划期给出强制顺次填充位 (col,row)",
 		int(st.get("next_fill_col", -1)) >= 0 and int(st.get("next_fill_row", -1)) >= 0,
 		"%d,%d (tile %d)" % [int(st.get("next_fill_col", -1)),
@@ -782,9 +880,10 @@ func _check_round_loop() -> void:
 	_ok("反向验错：快照里不再有 role / active（攻防时空字段已删）",
 		not snap.has("role") and not snap.has("active"))
 
-	# 部署线相距 18 米、行军 4.4 m/s → 接敌约 4~5 秒；给 12 秒窗口（240 tick）再断言跳字
+	# 部署线相距 18 米、行军 4.4 m/s → 接敌约 5~7 秒；**再加 3 秒布阵倒计时**（三段状态机第一段），
+	# 所以窗口给到 20 秒（400 tick）再断言跳字。
 	var events := 0
-	for i in 240:
+	for i in 400:
 		var step: Dictionary = mdl.call("BattleStep", h, 0.05)
 		events += (step.get("events", []) as Array).size()
 	_ok("BattleStep 返回伤害跳字事件（12 秒内 ≥ 1 条）", events > 0, "%d 条" % events)
@@ -1738,11 +1837,14 @@ func _arena_dict(mdl: RefCounted, h: int) -> Dictionary:
 	return mdl.call("BattleArenaInfo", h)
 
 
+## 起手第一张"能打的征召牌"的 **token**（普通牌 = card_id；三合一产物带 @星级 后缀）。
 func _first_train_card(state: Dictionary) -> String:
-	for c in state.get("train_cards", []):
+	for c in state.get("hand_cards", []):
 		var card: Dictionary = c
-		if bool(card.get("in_hand", false)) and bool(card.get("available", false)):
-			return String(card.get("card_id", ""))
+		if String(card.get("card_type", "")) != "recruit":
+			continue
+		if bool(card.get("available", false)):
+			return String(card.get("token", ""))
 	return ""
 
 

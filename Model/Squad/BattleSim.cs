@@ -178,9 +178,6 @@ namespace WarIsland.Model
         private readonly Rng _rng;
         private readonly SquadRouteGraph _route;
 
-        /// <summary>每格已用到的阵位号：同一格连出多批时继续往后排，绝不回到同一组点。</summary>
-        private readonly Dictionary<int, int> _tileCursor = new Dictionary<int, int>();
-
         private readonly List<BattleUnit> _units = new List<BattleUnit>();
         private readonly List<BattleShot> _shots = new List<BattleShot>();
         private readonly List<WaveEntry> _waves = new List<WaveEntry>();
@@ -225,6 +222,39 @@ namespace WarIsland.Model
         public double Time => _time;
         public bool Finished => _finished;
         public string Outcome => _outcome;
+
+        /// <summary>
+        /// 规划期陈列模式：整个 Step 直接不动（**关闭单位间物理推挤**），
+        /// 位置只由 <see cref="AddUnitsAtTile"/> / <see cref="ArrangeTile"/> 的安全阵列区决定。
+        /// 规划结束进战斗前必须置回 false。
+        /// </summary>
+        public bool PlanningMode;
+
+        // =================================================================
+        // 三段状态机（formation_countdown → combat_active → combat_settlement）
+        //
+        // 2026-11-27 冻结口径：
+        //   · 战前布阵阶段**彻底冻结**（不推进模型时间、不移动、不索敌、不出手）；
+        //   · 倒计时归零的同一帧全军解冻并同步冲锋；
+        //   · 无头推演可以整体跳过倒计时（`SkipCountdown`），100 局不必等 3 秒 × 100。
+        // =================================================================
+        private string _phase = BattlePhases.CombatActive;
+        /// <summary>是否已下发过"全军冲锋"（StartCombat 只接一次，重复调用无副作用）。</summary>
+        private bool _started;
+        private double _countdownLeft;
+        private double _countdownTotal = BattleTuning.DefaultFormationSeconds;
+
+        /// <summary>当前阶段（<see cref="BattlePhases"/>）。</summary>
+        public string Phase => _phase;
+        /// <summary>战前布阵倒计时剩余秒数（非倒计时阶段恒 0）。</summary>
+        public double CountdownLeft => Math.Max(_countdownLeft, 0.0);
+        public double CountdownTotal => _countdownTotal;
+        /// <summary>是否处于"冻结"（布阵倒计时）阶段。</summary>
+        public bool Frozen => _phase == BattlePhases.FormationCountdown;
+        /// <summary>倒计时还剩几秒"整数跳"（3 → 2 → 1 → 0=开战），UI 直接读它。</summary>
+        public int CountdownStep => _phase == BattlePhases.FormationCountdown
+            ? Math.Max((int)Math.Ceiling(_countdownLeft - 1e-9), 0)
+            : 0;
 
         // =================================================================
         // 时间倍率（1x / 2x）
@@ -387,7 +417,7 @@ namespace WarIsland.Model
         /// <paramref name="mods"/> = 该兵来源建筑的光环/遗物乘数；null = 无光环。
         /// </summary>
         public int AddUnit(int side, string unitId, int star, double worldX, double worldZ,
-            string sourceBuilding = "", int spawnTile = 0, ModifierSet mods = null)
+            string sourceBuilding = "", int spawnTile = 0, ModifierSet mods = null, double rangeAdd = 0.0)
         {
             UnitDef def = _catalog.Get(unitId);
             if (def == null || !def.Enabled) return -1;
@@ -406,7 +436,7 @@ namespace WarIsland.Model
                 Z = lane.Y,
                 Heading = side == 0 ? 0.0 : Math.PI,
                 Radius = radius,
-                MaxRange = Math.Max(def.AttackRange, 10.0),
+                MaxRange = Math.Max(def.AttackRange + rangeAdd, 10.0),
                 SpawnTile = spawnTile,
                 SourceBuilding = sourceBuilding ?? "",
                 Static = def.Static,
@@ -446,35 +476,151 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 在战术格子的出兵锚点（格子正中心）生成一整批单兵。
+        /// 在战术格子里产出 N 名单兵（规划期陈列的唯一入口）。
         ///
-        /// 2026-11-24 起不再用黄金角环（`SpawnRing(6)` 自身最小点距只有 0.744 m，
-        /// 小于身位直径，一张牌就会互叠）。改为 <see cref="FormationPlan.TileSlot"/>：
-        /// 每格维护一个只增不减的 slot 游标，同格连出多批继续往后排；列距 96 / 排距 144，
-        /// 起点在格子右下象限（+60,+60），构造上避开左上建筑占地。
+        /// 2026-11-27 冻结：位置不再"从格子右下角往后排队"（人数一多就出格 + 穿建筑），
+        /// 而是交给 <see cref="TileFormation"/> 的**安全阵列区方阵**：
+        ///   · 四边留 ≥10% 内边距，整块避开左上角建筑底座；
+        ///   · 按 K 动态算行列（2×2 / 3×3 / 4×4…），全员真实落位；
+        ///   · 每次加人都重排整格（老单位平滑微调、新单位填空槽），**绝不压缩数量**。
         /// </summary>
         public int AddUnitsAtTile(int side, string unitId, int star, int tileIndex,
-            string sourceBuilding, int count)
+            string sourceBuilding, int count, double rangeAdd = 0.0)
         {
             Vec2 center = _arena.TileSpawnWorld(tileIndex);
-            _tileCursor.TryGetValue(tileIndex, out int slot);
-            int made = 0;
+            TacticalTile tile = _arena.Tile(tileIndex);
             int n = Math.Max(count, 1);
-            for (int i = 0; i < n; i++)
+            List<Vec2> slots = TileSlots(n, tile);
+
+            int made = 0;
+            for (int i = 0; i < n && i < slots.Count; i++)
             {
-                Vec2 off = FormationPlan.TileSlot(slot, _tuning.TileFiles, _tuning.FilePitch, _tuning.RankPitch);
-                double x = center.X + off.X * RtsUnits.R1;
-                double z = center.Y + off.Y * RtsUnits.R1;
+                double x = center.X + slots[i].X;
+                double z = center.Y + slots[i].Y;
                 ModifierSet mods = side == 0 ? _playerArmyMods.ForSource(sourceBuilding, tileIndex) : null;
-                int id = AddUnit(side, unitId, star, x, z, sourceBuilding, tileIndex, mods);
-                if (id > 0)
-                {
-                    made += 1;
-                    slot += 1;
-                }
+                int id = AddUnit(side, unitId, star, x, z, sourceBuilding, tileIndex, mods, rangeAdd);
+                if (id > 0) made += 1;
             }
-            _tileCursor[tileIndex] = slot;
+            // 已有的人跟着新方阵一起微调（按 id 顺序占槽：老单位在上排、新兵落到后面的空槽）。
+            ArrangeTile(tileIndex);
             return made;
+        }
+
+        /// <summary>一格内"安全阵列区"的本地坐标（米）。参数来自 planning.json 的 placement。</summary>
+        private List<Vec2> TileSlots(int count, TacticalTile tile)
+        {
+            double w = tile != null && tile.Width > 0.0 ? tile.Width : 7.0;
+            double d = tile != null && tile.Depth > 0.0 ? tile.Depth : 7.0;
+            double fp = _planning != null ? _planning.FootprintRatio : 0.41;
+            double au = _planning != null ? _planning.AnchorU : -0.26;
+            double av = _planning != null ? _planning.AnchorV : -0.26;
+            return TileFormation.Slots(count, w, d, fp, au, av);
+        }
+
+        /// <summary>
+        /// 重排某一格里的**全部**己方待命单位（按 id 顺序占槽）。
+        /// 只在规划期调用；战斗期位置由阵型/寻路负责，这里一进来就是错的。
+        /// </summary>
+        public int ArrangeTile(int tileIndex)
+        {
+            if (tileIndex <= 0) return 0;
+            var list = new List<BattleUnit>();
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != 0) continue;
+                if (s.SpawnTile != tileIndex) continue;
+                list.Add(s);
+            }
+            if (list.Count == 0) return 0;
+            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+
+            Vec2 center = _arena.TileSpawnWorld(tileIndex);
+            List<Vec2> slots = TileSlots(list.Count, _arena.Tile(tileIndex));
+            int n = 0;
+            for (int i = 0; i < list.Count && i < slots.Count; i++)
+            {
+                BattleUnit s = list[i];
+                // 世界米 → lane（游戏数值）：BattleUnit 内部一律存 lane，别把米混进去。
+                Vec2 lane = _arena.WorldToLane(center.X + slots[i].X, center.Y + slots[i].Y);
+                lane = _route.ClampPoint(lane, s.Radius);
+                s.X = lane.X;
+                s.Z = lane.Y;
+                s.LastX = s.X;
+                s.LastZ = s.Z;
+                s.OrderX = s.X;
+                s.OrderZ = s.Z;
+                s.Path.Clear();
+                s.PathIndex = 0;
+                s.WantsMove = false;
+                n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>调试：前 n 个单位的指令/路径/速度读数。</summary>
+        public string DebugUnits(int n = 6)
+        {
+            var parts = new List<string>();
+            int k = 0;
+            for (int i = 0; i < _units.Count && k < n; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive) continue;
+                parts.Add($"[{s.Id}/{s.Def.Id}/side{s.Side} ord={s.Order} path={s.Path.Count}@{s.PathIndex} " +
+                          $"spd={s.Speed:0.0} mv={s.Moving} wants={s.WantsMove} lock={s.Locked} " +
+                          $"x={s.X:0.0} tgt={s.MoveTarget}/{s.AttackTarget}]");
+                k += 1;
+            }
+            return string.Join(" ", parts);
+        }
+
+        /// <summary>调试：某格前 n 个人的本地坐标（米，相对格中心）。</summary>
+        public string TileLocalSample(int tileIndex, int n)
+        {
+            TacticalTile tile = _arena.Tile(tileIndex);
+            Vec2 center = _arena.TileSpawnWorld(tileIndex);
+            var parts = new List<string>();
+            int k = 0;
+            for (int i = 0; i < _units.Count && k < n; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Side != 0 || s.SpawnTile != tileIndex) continue;
+                parts.Add($"({s.X:0.0},{s.Z:0.0}→{s.X * RtsUnits.R1 + _arena.OriginX - center.X:0.00},{s.Z * RtsUnits.R1 + _arena.OriginZ - center.Y:0.00})");
+                k += 1;
+            }
+            var cl = _arena.WorldToLane(center.X, center.Y);
+            return $"cx={center.X:0.0} cz={center.Y:0.0} ox={_arena.OriginX:0.0} w={(tile != null ? tile.Width : -1):0.0} " +
+                   $"lane_of_center={cl.X:0.0},{cl.Y:0.0} to_units_1={RtsUnits.ToUnits(1.0):0.000} r1={RtsUnits.R1} " +
+                   string.Join(" ", parts);
+        }
+
+        /// <summary>探针：某一格的方阵读数（是否出格 / 是否压建筑 / 最小间距）。</summary>
+        public string TileFormationReport(int tileIndex)
+        {
+            var list = new List<BattleUnit>();
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != 0) continue;
+                if (s.SpawnTile != tileIndex) continue;
+                list.Add(s);
+            }
+            TacticalTile tile = _arena.Tile(tileIndex);
+            double w = tile != null && tile.Width > 0.0 ? tile.Width : 7.0;
+            double d = tile != null && tile.Depth > 0.0 ? tile.Depth : 7.0;
+            double fp = _planning != null ? _planning.FootprintRatio : 0.41;
+            double au = _planning != null ? _planning.AnchorU : -0.26;
+            double av = _planning != null ? _planning.AnchorV : -0.26;
+            Vec2 center = _arena.TileSpawnWorld(tileIndex);
+            var local = new List<Vec2>();
+            for (int i = 0; i < list.Count; i++)
+            {
+                local.Add(new Vec2((float)(list[i].X * RtsUnits.R1 + _arena.OriginX - center.X),
+                    (float)(list[i].Z * RtsUnits.R1 + _arena.OriginZ - center.Y)));
+            }
+            return $"tile={tileIndex} " + TileFormation.Report(local, w, d, fp, au, av) +
+                   $" scale={TileFormation.DisplayScale(list.Count):0.00}";
         }
 
         /// <summary>
@@ -514,10 +660,27 @@ namespace WarIsland.Model
         /// <summary>
         /// 前压/后撤：把某一方的单兵整体挪到指定世界点附近。
         /// 2026-11-24 起用 <see cref="FormationPlan.BattleSlot"/>：
-        /// 近战在前、远程在后（按 `projectile` 判定），中轴向外对称、超宽折行；
-        /// 近战线占 `meleeRanks` 排，远程线整体再后退 `meleeRanks×rank_pitch + line_gap`。
+        /// 近战在前、远程在后（按 `projectile` 判定），中轴向外对称、超宽折行。
         /// </summary>
         public int StageSide(int side, double worldX, double worldZ)
+        {
+            var lane = _arena.WorldToLane(worldX, worldZ);
+            int files = Math.Max(_tuning.MaxFiles, 2);
+            int dirX = side == 0 ? -1 : 1;
+            return StageSideLane(side, lane.X, dirX, files);
+        }
+
+        /// <summary>
+        /// 确定性方阵（lane 坐标）：近战前排 / 远程后排、中轴向外对称、超宽自动折行。
+        ///
+        /// 口径（2026-11-27 冻结）：
+        ///   · 分类只认 `projectile`（长枪兵无投射物 → 仍在近战前排）；
+        ///   · 同排内按**生成顺序**（`_units` 里的先后 = 出牌顺序）从中轴向两侧对称铺开；
+        ///   · 排宽超过 `files` 就整齐地向后方开第 2 排、第 3 排，间距由 file/rank pitch 定，
+        ///     严格按 R1 换成米，杜绝重叠；
+        ///   · 远程线整体再后退 `meleeRanks×rank_pitch + line_gap`。
+        /// </summary>
+        public int StageSideLane(int side, double frontX, int dirX, int files)
         {
             var units = new List<BattleUnit>();
             int melee = 0;
@@ -530,10 +693,8 @@ namespace WarIsland.Model
             }
             if (units.Count == 0) return 0;
 
-            int files = Math.Max(_tuning.MaxFiles, 2);
-            int meleeRanks = FormationPlan.Ranks(melee, files);
-            Vec2 anchor = _arena.WorldToLane(worldX, worldZ);
-            int dirX = side == 0 ? -1 : 1;
+            int f = Math.Max(files, 2);
+            int meleeRanks = FormationPlan.Ranks(melee, f);
             int slotMelee = 0;
             int slotRanged = 0;
             int n = 0;
@@ -542,7 +703,7 @@ namespace WarIsland.Model
                 BattleUnit s = units[i];
                 UnitLine line = FormationPlan.LineOf(s.Def);
                 int slot = line == UnitLine.Melee ? slotMelee++ : slotRanged++;
-                Vec2 lane = FormationPlan.BattleSlot(anchor.X, anchor.Y, dirX, line, slot, files, meleeRanks,
+                Vec2 lane = FormationPlan.BattleSlot(frontX, 0.0, dirX, line, slot, f, meleeRanks,
                     _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
                 lane = _route.ClampPoint(lane, s.Radius);
                 s.X = lane.X;
@@ -565,6 +726,7 @@ namespace WarIsland.Model
                 s.StuckTimer = 0.0;
                 s.State = UnitStates.Hold;
                 s.StateAge = 0.0;
+                s.Moving = false;
                 n += 1;
             }
             return n;
@@ -694,6 +856,14 @@ namespace WarIsland.Model
             s.PathLength = Dist(s.X, s.Z, s.Path[1].X, s.Path[1].Y);
             s.OrderX = s.Path[1].X;
             s.OrderZ = s.Path[1].Y;
+            // 读数口径与 PlanPath 一致：直线行军的路径长度也要计入"平均路径/直线比"，
+            // 否则推演报告里永远是 0（看起来像寻路没生效）。
+            if (s.PathLength > 1e-6)
+            {
+                _stats.PlannedPathLength += s.PathLength;
+                _stats.StraightLengthSum += s.PathLength;
+                _stats.PathSamples += 1;
+            }
             return true;
         }
 
@@ -873,6 +1043,8 @@ namespace WarIsland.Model
         public void Step(double dt)
         {
             if (_finished || dt <= 0.0) return;
+            // 规划期：整个内核不动 —— 关闭单位间物理推挤，位置只由安全阵列区决定。
+            if (PlanningMode) return;
             // 倍速只乘在"这一帧推进了多少模型时间"上；固定步长 Dt 与所有数值不动。
             _acc += Math.Min(dt * _timeScale, 0.25 * _timeScale);
             int guard = 0;
@@ -896,8 +1068,105 @@ namespace WarIsland.Model
             return _stats;
         }
 
+        // =================================================================
+        // 战前布阵（三段状态机的入口）
+        // =================================================================
+        /// <summary>
+        /// 切进中立对战场景的**第 0 帧**调用：
+        ///   ① 把所有还没出场的波次**一次性**落场（对手有多少出多少，不压缩）；
+        ///   ② 敌我双方按确定性方阵站位（近战前排 / 远程后排、中轴向外对称、超宽折行）；
+        ///   ③ 冻结全军（不推进模型时间、不移动、不索敌、不出手），开始倒计时。
+        /// </summary>
+        public void BeginFormation(double seconds = -1.0)
+        {
+            if (seconds < 0.0) seconds = _tuning != null ? _tuning.FormationSeconds : BattleTuning.DefaultFormationSeconds;
+            SpawnAllPendingWaves();
+            StageAllForBattle();
+            _countdownTotal = Math.Max(seconds, 0.0);
+            _countdownLeft = _countdownTotal;
+            if (_countdownTotal <= Eps)
+            {
+                StartCombat();
+                return;
+            }
+            _phase = BattlePhases.FormationCountdown;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                if (!_units[i].Alive) continue;
+                _units[i].State = UnitStates.Hold;
+                _units[i].StateAge = 0.0;
+                _units[i].Moving = false;
+            }
+        }
+
+        /// <summary>无头推演：跳过倒计时（100 局不必等 3 秒 × 100）。</summary>
+        public void SkipCountdown()
+        {
+            if (_phase == BattlePhases.FormationCountdown) StartCombat();
+        }
+
+        /// <summary>倒计时归零那一帧：全军解冻 + 同步冲锋（同一帧下发，不许分批）。</summary>
+        public void StartCombat()
+        {
+            _countdownLeft = 0.0;
+            _phase = BattlePhases.CombatActive;
+            // 注意：不能拿 Phase 当"是否已下发冲锋令"的哨兵 —— 战斗内核的默认阶段本来就是
+            // combat_active（给不走布阵的旧路径用），那样 StartCombat 会立刻早退、全军原地不动。
+            if (_started) return;
+            _started = true;
+            // 冲锋目标**保留各自的横向位置**：所有人朝同一个点走会把方阵挤成一条纵队
+            // （那正是"一波一波冲、阵型散乱"的观感来源）。这里让每条纵列沿自己的 Z 平推，
+            // 接敌时仍然是一条完整的横排。
+            Battlefield bf = _arena.Level != null ? _arena.Level.Battlefield : new Battlefield();
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged) continue;
+                if (s.Static)
+                {
+                    OrderHold(s.Id);
+                    continue;
+                }
+                double frontX = s.Side == 0 ? bf.DeployEnemy : bf.DeployPlayer;
+                Vec2 goal = _arena.LaneToWorld(frontX, s.Z);
+                OrderMarch(s.Id, goal.X, goal.Y);
+            }
+        }
+
+        /// <summary>把所有还没出场的波次一次性落场（布阵阶段的第 ① 步）。</summary>
+        public int SpawnAllPendingWaves()
+        {
+            int before = _units.Count;
+            while (_nextWave < _waves.Count)
+            {
+                WaveEntry w = _waves[_nextWave];
+                _nextWave += 1;
+                SpawnWave(w);
+            }
+            return _units.Count - before;
+        }
+
+        /// <summary>敌我双方各摆一次确定性方阵（部署线取关卡 battlefield）。</summary>
+        public void StageAllForBattle()
+        {
+            Battlefield bf = _arena.Level != null ? _arena.Level.Battlefield : new Battlefield();
+            int files = FormationPlan.FilesForWidth(bf.Width, bf.Edge, _tuning.FilePitch, _tuning.MaxFiles);
+            StageSideLane(0, bf.DeployPlayer, -1, files);
+            StageSideLane(1, bf.DeployEnemy, 1, files);
+        }
+
         private void Tick(double dt)
         {
+            // 布阵倒计时：**只推进倒计时**。模型时间不动、位置不动、索敌/出手全不跑。
+            if (_phase == BattlePhases.FormationCountdown)
+            {
+                _countdownLeft -= dt;
+                if (_countdownLeft <= Eps) StartCombat();
+                else UpdateStates(0.0);
+                return;
+            }
+            if (_phase == BattlePhases.CombatSettlement) return;
+
             _time += dt;
             UpdateBerserk();
             SpawnDueWaves(_time);
@@ -911,7 +1180,7 @@ namespace WarIsland.Model
             UpdateStates(dt);
             CheckAnnihilation();
             // 2026-11-24：基地血量不再由战场逐 tick 抽取；
-            // 60 秒后由 RoundResolver 按幸存者 base_damage 一次性结算。
+            // 60 秒后由 RoundResolver 按幸存者 pop_weight 一次性结算。
         }
 
         /// <summary>
@@ -956,6 +1225,7 @@ namespace WarIsland.Model
         private void CheckAnnihilation()
         {
             if (_finished) return;
+            if (_phase != BattlePhases.CombatActive) return;
             if (Survivors(0).Count == 0)
             {
                 _outcome = "lose";
@@ -1664,7 +1934,7 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 幸存单位的 base_damage 之和（结算唯一口径；static 单位 base_damage 恒 0）。
+        /// 幸存单位的 pop_weight 之和（结算唯一口径；static 单位 pop_weight 恒 0）。
         /// <paramref name="cap"/> &lt;= 0 表示不封顶。
         /// </summary>
         public double SurvivorBaseDamage(int side, int cap = 0)
@@ -1675,7 +1945,7 @@ namespace WarIsland.Model
             {
                 BattleUnit s = list[i];
                 if (s.Static) continue;
-                sum += s.Def.BaseDamageOf(s.Star);
+                sum += s.Def.PopWeightOf(s.Star);
             }
             if (cap > 0 && sum > cap) sum = cap;
             return sum;
@@ -1687,6 +1957,7 @@ namespace WarIsland.Model
             if (_finished) return;
             _outcome = outcome ?? "";
             _finished = true;
+            if (_phase == BattlePhases.CombatActive) _phase = BattlePhases.CombatSettlement;
         }
 
         private void UpdateStats(double dt)
@@ -1794,6 +2065,9 @@ namespace WarIsland.Model
                 Time = Round2(_time),
                 Finished = _finished,
                 Outcome = _outcome,
+                Phase = _phase,
+                CountdownLeft = Round2(CountdownLeft),
+                CountdownStep = CountdownStep,
                 PlayerBaseHp = Math.Max(_playerBaseHp, 0.0),
                 PlayerBaseHpMax = _playerBaseHpMax,
                 EnemyBaseHp = Math.Max(_enemyBaseHp, 0.0),

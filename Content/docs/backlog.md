@@ -6,6 +6,28 @@
 
 ## 当前已完成
 
+- [x] **2026-11-27 冻结版核心重构（第 1 棒）**：
+      ① **仓库清仓** —— 零引用遗留物理删除 39 个文件（`Content/data/cards/**` 整套旧卡表、
+      `ai_demand / game / harvestables / researches / long_costs / sim.json`、`layouts/短局_默认.json`、
+      `ui.en.translation*.tmp`、孤儿 `editor_check.png.import`、未引用的 `default_bus_layout.tres`）；
+      所有 runner 产物收口到 `.artifacts/`（shots / sim / logs / test_profile / archive），`.gitignore` 同步。
+      ② **CP-only + `pop_weight`**：删人口上限拦截与 `pop / pop_cost / base_damage`；
+      `pop_weight`（1/2/3 星）同时当战场人口计数与幸存扣血权重，`RoundResolver` 唯一消费。
+      ③ **(col,row) 棋盘 + 开局预设**：6×3、按列填满、`GetNeighbors(col,row,AxisMask)` 唯一邻接；
+      开局 1 基地 + 1 兵营(0,1) + 2 农场(0,0)/(0,2) 纵向夹心。
+      ④ **Trigger & Effect**：兵营 `grants:recruit`、农场纵向 `units_add+1`、哨塔横向 `range_add+100`；
+      `TriggerBus` 求值成格子账本，征召瞬间烙印进单位（`ArmyUnit.RangeAdd`），战斗不算距离。
+      ⑤ **12 张初始牌**（5 步兵 + 4 弩兵 + 3 建造）+ `card_type/lifecycle` + 每轮抽 5 + 固定首轮起手。
+      ⑥ **`MergePipeline` 双轨三合一**（叠打 / 凑齐 → ★2 → ★3），产物本轮免费可落任意空格，
+      没打出则 `star_cost_mult` 转正常高价牌。
+      ⑦ **规划期防拥挤**：`PlanningMode` 冻结推挤 + `TileFormation` 10% 安全内边距/避开底座/
+      0.62→0.38 微缩/全员真实落位；`ArrangeTile` 每次加人重排整格。
+      ⑧ **战斗三段机**：`FormationCountdown(3s 冻结) → CombatActive → Settlement`，第 0 帧全员列阵，
+      归零同帧解冻、保留横排冲锋；倒计时 UI 是独立 `.tscn`（`Screens/hud/战斗倒计时.tscn`）。
+      验证：`--check` 230 项 0 失败；`--simulate --games=100` 胜率 51.0% / 平均 3.3 轮 /
+      单轮 29.1s / 狂暴 17.5% / 建造牌卡手 0.0% / 深叠 0 对（`BAND PASS`）；
+      两分辨率（1920×1080 / 1600×720）8 张截图全过。
+
 - [x] **2026-11-22 单兵制 + StS 规划期 UI + 空降/战斗表现**：
       ① 推翻小队编制 —— `units.json` 删掉 `squad_size/formation/squad_radius`，
       `Model/Squad/SquadFormation.cs` 物理删除；一个实体 = 一名单兵（`Members` 恒 1 项）；

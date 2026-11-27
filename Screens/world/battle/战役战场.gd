@@ -17,6 +17,8 @@ const UNIT_LAYER_PATH := "res://Screens/world/units/" + "\u5355\u5175\u5c42.gd"
 const BLOOD_PATH := "res://Screens/world/units/" + "\u5355\u4f4d\u8840\u6761.gd"
 ## HUD 是**可编辑场景**（.tscn）：制作人直接开它调布局，脚本只绑引用/写文本/播动画。
 const HUD_SCENE := "res://Screens/hud/" + "\u6218\u5f79HUD.tscn"
+## 战前布阵倒计时（可编辑 .tscn）：3 → 2 → 1 → 开战！
+const COUNTDOWN_SCENE := "res://Screens/hud/" + "\u6218\u6597\u5012\u8ba1\u65f6.tscn"
 const CAMERA_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u955c\u5934.gd"
 const BOARD_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u68cb\u76d8.gd"
 const BUILDINGS_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u5efa\u7b51\u5c42.gd"
@@ -112,6 +114,10 @@ var _buildings: Node3D = null
 var _squad_layer: Node3D = null
 var _hud: Control = null
 var _blood: Control = null
+var _countdown: Control = null
+## 战前布阵倒计时的读数（截图/自检直接断言这两个）
+var battle_phase := ""
+var countdown_step := 0
 
 var _drag_from := Vector2.ZERO
 var _dragging := false
@@ -309,6 +315,13 @@ func _build_world() -> void:
 	_hud.name = "BattleHUD"
 	canvas.add_child(_hud)
 
+	# 倒计时（独立可编辑场景；盖在 HUD 之上，但不吃鼠标）
+	var cd_packed := load(COUNTDOWN_SCENE) as PackedScene
+	if cd_packed != null:
+		_countdown = cd_packed.instantiate() as Control
+		_countdown.name = "BattleCountdown"
+		canvas.add_child(_countdown)
+
 
 # ===========================================================================
 # 布光 / 天空 / 雾（观感参数全在 shell 的 look 块里，不在代码里写死）
@@ -439,8 +452,12 @@ func _process(delta: float) -> void:
 		var step: Dictionary = _mdl.call("BattleStep", _handle, minf(delta, 0.1))
 		# 伤害跳字：Model 每帧把队列排空一次，这里原样丢给表现层（不重算颜色）
 		_squad_layer.call("push_hits", step.get("events", []))
-		phase_left -= delta * time_scale
 		_view = _mdl.call("BattleSnapshot", _handle)
+		battle_phase = String(_view.get("phase", ""))
+		countdown_step = int(_view.get("countdown_step", 0))
+		# 60 秒只从正式交战开始算：布阵倒计时（3 秒）不占战斗时长。
+		if battle_phase == "combat_active":
+			phase_left -= delta * time_scale
 		_feed_camera_follow()
 		if phase_left <= 0.0 or bool(_view.get("finished", false)):
 			_finish_round()
@@ -515,11 +532,15 @@ func _refresh(force: bool) -> void:
 	built_count = (_arena.get("player_buildings", []) as Array).size()
 
 	if _squad_layer != null and is_instance_valid(_squad_layer):
+		_squad_layer.call("set_display_mode", phase_name == "planning")
 		_squad_layer.call("update_view", _view, _selected, _order_point, _has_order)
 		model_instances = int(_squad_layer.call("model_instance_count"))
 		real_models = 1 if model_instances > 0 else 0
 	if _blood != null and is_instance_valid(_blood):
 		_blood.call("set_view", _view, _camera.get("camera"), _selected)
+	if _countdown != null and is_instance_valid(_countdown):
+		_countdown.call("update_state", String(_view.get("phase", "")),
+			int(_view.get("countdown_step", 0)), float(_view.get("countdown_left", 0.0)))
 	if _hud != null and is_instance_valid(_hud):
 		if force or _hud_tick >= 0.1:
 			_hud.call("refresh", _state, _view, phase_name, phase_left, _selected.size(), _extra_hud())
@@ -554,14 +575,21 @@ func _visual_ok() -> bool:
 
 
 ## 顶部敌方意图栏：告诉玩家"这一场要面对什么"，而不是让他拖镜头去偷看。
+## 顶部敌方意图栏：**明牌**告诉玩家这一轮面对什么（兵种 + 人数 + 定位），不显战力数字。
 func _intent_text() -> String:
 	var name := String(_encounter.get("display_name", ""))
 	if phase_name == "result":
 		return I18n.t("battle.intent.done", {"name": name})
+	var comp: Array = _state.get("enemy_comp", [])
+	var text := ""
+	for i in mini(comp.size(), 4):
+		if i > 0:
+			text += " · "
+		text += String(comp[i])
 	return I18n.t("battle.intent.round", {
 		"name": name,
 		"round": round_index + 1,
-		"waves": _wave_count(round_index),
+		"comp": text,
 	})
 
 
@@ -606,6 +634,12 @@ func _selected_info() -> Dictionary:
 func _extra_hud() -> Dictionary:
 	return {
 		"selected_info": _selected_info(),
+		"hand_cards": _state.get("hand_cards", []),
+		"army_pop": int(_state.get("army_pop", 0)),
+		"merge_cards": int(_state.get("merge_cards", 0)),
+		"enemy_comp": _state.get("enemy_comp", []),
+		"battle_phase": battle_phase,
+		"countdown_step": countdown_step,
 		"cards": _card_meta,
 		"units": _unit_defs,
 		"buildings": _building_defs,
@@ -868,6 +902,50 @@ func _battle_centroid() -> Vector3:
 	return Vector3(float(_arena.get("player_zone_x", -32.0)), 0.0, 0.0)
 
 
+## 截图/自检用：**下一个顺次填充格**中心的屏幕坐标（-1,-1 = 棋盘满了 / 没相机）。
+## 只用来把"真点一下格子"落到正确位置 —— 落子规则仍然由 Model 判定，界面不做例外。
+## 截图/自检用：**我方第一名活着的单兵**的屏幕坐标（-1,-1 = 场上没人）。
+## 点它 = 点一个真的单位（不是点空地），用来验"选中只弹只读信息"。
+func screen_pos_of_friend_unit() -> Vector2:
+	var cam: Camera3D = _camera.get("camera")
+	if cam == null:
+		return Vector2(-1.0, -1.0)
+	for s in _view.get("units", []):
+		var sq: Dictionary = s
+		if int(sq.get("side", 1)) != 0:
+			continue
+		var p := Vector3(float(sq.get("x", 0.0)), 0.0, float(sq.get("z", 0.0)))
+		return cam.unproject_position(p + Vector3(0.0, 0.7, 0.0))
+	return Vector2(-1.0, -1.0)
+
+
+## 截图/自检用：指定格子中心的屏幕坐标（-1,-1 = 没相机 / 没这格）。
+func screen_pos_of_tile(tile: int) -> Vector2:
+	var cam: Camera3D = _camera.get("camera")
+	if cam == null:
+		return Vector2(-1.0, -1.0)
+	var row := _tile_of(tile)
+	if row.is_empty():
+		return Vector2(-1.0, -1.0)
+	var p := Vector3(float(row.get("x", 0.0)), 0.0, float(row.get("z", 0.0)))
+	# 抬到单位胸口高度，点选更容易落在人身上
+	return cam.unproject_position(p + Vector3(0.0, 0.9, 0.0))
+
+
+func screen_pos_of_next_fill() -> Vector2:
+	var cam: Camera3D = _camera.get("camera")
+	if cam == null:
+		return Vector2(-1.0, -1.0)
+	var tile := int(_state.get("next_fill_tile", 0))
+	if tile <= 0:
+		return Vector2(-1.0, -1.0)
+	var row := _tile_of(tile)
+	if row.is_empty():
+		return Vector2(-1.0, -1.0)
+	var p := Vector3(float(row.get("x", 0.0)), 0.0, float(row.get("z", 0.0)))
+	return cam.unproject_position(p)
+
+
 func _tile_of(index: int) -> Dictionary:
 	for t in _arena.get("tiles", []):
 		var row: Dictionary = t
@@ -887,7 +965,8 @@ func arm_build(card_id: String) -> void:
 		cancel_arm()
 		return
 	armed_card = card_id
-	_board.call("set_armed", true, _mdl.call("CampaignFreeTiles", _handle))
+	# 三合一产物带**特许落子权**：本轮可放任意已解锁空格（规则在 Model，界面只问一次）。
+	_board.call("set_armed", true, _mdl.call("CampaignPlaceableTiles", _handle, _armed_is_free()))
 	status_text = I18n.t("battle.build.pick_tile")
 
 
@@ -896,6 +975,15 @@ func cancel_arm() -> void:
 	_hover_tile = 0
 	_board.call("set_armed", false, [])
 	status_text = ""
+
+
+## 当前待落子的牌是不是"本轮免费的高星牌"（读 Model 的 hand_cards，不自己推规则）。
+func _armed_is_free() -> bool:
+	for row in _state.get("hand_cards", []):
+		var c: Dictionary = row
+		if String(c.get("token", "")) == armed_card:
+			return bool(c.get("free_this_turn", false))
+	return false
 
 
 func _build_at(tile: int) -> void:

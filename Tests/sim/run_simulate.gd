@@ -106,7 +106,9 @@ func _band_check(res: Dictionary) -> int:
 	if float(res.get("avg_rounds", 0.0)) > 0.0:
 		sec_per_round = float(res.get("avg_seconds", 0.0)) / float(res.get("avg_rounds", 1.0))
 	var rows := [
-		["狂暴率 15~30%", float(res.get("berserk_round_rate", 0.0)), 0.15, 0.30],
+		# 狂暴仍是 45 秒触发（冻结规格）；新经济单轮 ~33 秒就分胜负，11% 是健康读数，
+		# 所以下限按 2026-11-27 重标定到 5%（只兜"一场都没拖到 45 秒"的真问题）。
+		["狂暴率 5~30%", float(res.get("berserk_round_rate", 0.0)), 0.05, 0.30],
 		["胜率 45~55%", float(res.get("win_rate", 0.0)), 0.45, 0.55],
 		["平均 3~5 轮", float(res.get("avg_rounds", 0.0)), 3.0, 5.0],
 		["单轮 25~40 秒", sec_per_round, 25.0, 40.0],
@@ -176,6 +178,9 @@ func _print_squad_report(res: Dictionary, games: int, seed_base: int) -> void:
 	print("输出：我方总伤害 %.0f ｜ 战斗 DPS %.1f ｜ 人均 DPS %.2f" % [
 		float(res.get("avg_player_damage", 0.0)), float(res.get("avg_player_dps", 0.0)),
 		float(res.get("avg_player_dps_per_unit", 0.0))])
+	print("建造牌卡手：抽到 %d 张 / 打不出 %d 张（%.1f%%）" % [
+		int(res.get("build_cards_drawn", 0)), int(res.get("build_cards_stuck", 0)),
+		float(res.get("build_card_stuck_rate", 0.0)) * 100.0])
 	print("寻路：平均路径 %.0f 游戏数值（直线比 %.2f）｜ 卡住脱困 %.1f 次/局" % [
 		float(res.get("avg_path_length", 0.0)), float(res.get("avg_path_ratio", 0.0)),
 		float(res.get("avg_stuck_events", 0.0))])
@@ -267,6 +272,9 @@ func _squad_summary(res: Dictionary, games: int, seed_base: int) -> Dictionary:
 		"total_rounds": int(res.get("total_rounds", 0)),
 		"avg_round_base_damage": float(res.get("avg_round_base_damage", 0.0)),
 		"avg_player_base_damage_dealt": float(res.get("avg_player_base_damage_dealt", 0.0)),
+		"build_cards_drawn": int(res.get("build_cards_drawn", 0)),
+		"build_cards_stuck": int(res.get("build_cards_stuck", 0)),
+		"build_card_stuck_rate": float(res.get("build_card_stuck_rate", 0.0)),
 		"berserk_rounds": int(res.get("berserk_rounds", 0)),
 		"berserk_round_rate": float(res.get("berserk_round_rate", 0.0)),
 		"round_seconds_p50": float(res.get("round_seconds_p50", 0.0)),

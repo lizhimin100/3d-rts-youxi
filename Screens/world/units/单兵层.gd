@@ -41,8 +41,19 @@ const ENEMY_COLOR := Color(0.92, 0.42, 0.34)
 const SELECT_COLOR := Color(0.98, 0.96, 0.84, 0.95)
 const SHOT_COLOR := Color(1.0, 0.86, 0.45, 0.9)
 
+## 规划期微缩沙盘：展示比例 0.62 → 0.38（人越多越缩），战斗期回到 1.0。
+## 口径与 Model/Board/TileFormation.cs 的 DisplayScale 一致（那边是规则的唯一实现，
+## 这里只是把它画出来；改比例要两边一起改，数值不许各写一份）。
+const PLAN_SCALE_MAX := 0.62
+const PLAN_SCALE_MIN := 0.38
+const PLAN_SCALE_FULL_AT := 16
+
 var _units_configured: Dictionary = {}
 var _units: Dictionary = {}
+## 规划期陈列模式（true = 微缩 + 不播行走动画）
+var _planning := false
+## 每格的单位数（规划期每帧重算，只用来决定缩放）
+var _tile_counts: Dictionary = {}
 var _arena: Dictionary = {}
 var _view: Dictionary = {}
 var _selected: Array = []
@@ -98,6 +109,24 @@ func configure(units: Dictionary) -> void:
 
 func set_arena(arena: Dictionary) -> void:
 	_arena = arena
+
+
+## 切"规划期陈列 / 战斗"两种显示模式（缩放与动画口径都在这里）。
+func set_display_mode(planning: bool) -> void:
+	_planning = planning
+
+
+func _planning_scale(count: int) -> float:
+	var t := clampf(float(count - 4) / float(PLAN_SCALE_FULL_AT - 4), 0.0, 1.0)
+	return lerpf(PLAN_SCALE_MAX, PLAN_SCALE_MIN, t)
+
+
+func _rebuild_tile_counts() -> void:
+	_tile_counts.clear()
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		var tile := int((rec.get("sq", {}) as Dictionary).get("spawn_tile", 0))
+		_tile_counts[tile] = int(_tile_counts.get(tile, 0)) + 1
 
 
 # ===========================================================================
@@ -342,6 +371,8 @@ func _hide_helper_meshes(root: Node) -> void:
 # ===========================================================================
 func _process(delta: float) -> void:
 	_t += delta
+	if _planning:
+		_rebuild_tile_counts()
 	for sid in _units.keys():
 		var rec: Dictionary = _units[sid]
 		if is_instance_valid(rec.get("root", null)):
@@ -352,6 +383,14 @@ func _animate(rec: Dictionary, delta: float) -> void:
 	var root: Node3D = rec["root"]
 	var model: Node3D = rec.get("model", null)
 	var sq: Dictionary = rec.get("sq", {})
+
+	# ---- ⓪ 缩放：规划期是"微缩棋子"，战斗期回到 1.0（平滑过渡，不跳变）----
+	# 放在空降之前：新兵从半空落下的那一刻就已经是微缩比例，不会先大后小。
+	var want_scale := 1.0
+	if _planning:
+		var tile_idx := int(sq.get("spawn_tile", 0))
+		want_scale = _planning_scale(int(_tile_counts.get(tile_idx, 1)))
+	root.scale = root.scale.lerp(Vector3.ONE * want_scale, 1.0 - exp(-9.0 * delta))
 
 	# ---- ① 空降：等自己的那一拍 → 自由落体 → 压扁回弹 + 光圈 ----
 	if not bool(rec["landed"]):

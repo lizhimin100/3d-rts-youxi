@@ -32,6 +32,11 @@ namespace WarIsland.Model
         public double BerserkAttackSpeedMult = 2.0;
         public bool BerserkArmorZero = true;
 
+        // ---- 战前布阵（三段状态机的第一段）----
+        /// <summary>战前布阵倒计时默认 3 秒（battle.json 的 formation.countdown_seconds）。</summary>
+        public const double DefaultFormationSeconds = 3.0;
+        public double FormationSeconds = DefaultFormationSeconds;
+
         // ---- 结算 ----
         public int BaseDamageCap = 48;
 
@@ -48,6 +53,7 @@ namespace WarIsland.Model
                 t.LineGap = JVal.Double(formation, "line_gap", t.LineGap);
                 t.MaxFiles = JVal.Int(formation, "max_files", t.MaxFiles);
                 t.TileFiles = JVal.Int(formation, "tile_files", t.TileFiles);
+                t.FormationSeconds = JVal.Double(formation, "countdown_seconds", t.FormationSeconds);
             }
 
             var combat = JVal.Dict(d, "combat");
@@ -88,6 +94,8 @@ namespace WarIsland.Model
                 errors.Add($"battle.json：formation.max_files={MaxFiles} 越界（2..64）");
             if (TileFiles < 2 || TileFiles > 12)
                 errors.Add($"battle.json：formation.tile_files={TileFiles} 越界（2..12）");
+            if (FormationSeconds < 0.0 || FormationSeconds > 8.0)
+                errors.Add($"battle.json：formation.countdown_seconds={FormationSeconds} 越界（0..8）");
             if (HardCoreFactor < 0.80 || HardCoreFactor >= 1.0)
                 errors.Add($"battle.json：combat.hard_core_factor={HardCoreFactor} 越界（0.80..0.99）");
             if (StandOffRatio < 0.80 || StandOffRatio >= 1.0)

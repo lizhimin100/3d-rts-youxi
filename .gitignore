@@ -11,7 +11,20 @@ _test_*.txt
 *.stderr.log
 *.log
 
-# 验收截图 / 临时 QA 产物（每次跑都会重出一批，需要留档的放 Documents/图/）
+# ============================================================================
+# 临时产物总收口（2026-11-27 冻结）
+#
+# **所有** runner 生成物都只许写进 `.artifacts/`，仓库根目录与 Content/ 下不再允许出现：
+#   .artifacts/shots/    —— run-game --shot 的截图
+#   .artifacts/sim/      —— run-game --simulate 的报告（json / txt）
+#   .artifacts/logs/     —— 运行日志（stdout/stderr 重定向）
+#   .artifacts/test_profile/ —— 测试模式隔离存档（App.test_mode）
+#   .artifacts/archive/  —— 一次性归档（旧截图等，随时可删）
+# 需要长期留档的图请手动放 Documents/图/。
+# ============================================================================
+.artifacts/
+
+# 验收截图 / 临时 QA 产物（历史目录，保留忽略；新产物请写 .artifacts/）
 _qa/
 # VAT 烘焙产物：由 Tools/烘焙VAT.gd 从 GLB 生成，单件 3~15MB，不进库（一条命令可重建）
 Content/art/VAT/
@@ -49,7 +62,7 @@ Content/maps/_编辑器链路自检.tres
 
 # WorkBuddy agent 元文件（.workbuddy/memory 等）：本机工作记录，不属于工程内容
 .workbuddy/
-# 测试模式的隔离存档（run-game --check/--simulate/--shot 写这里）
+# 测试模式的隔离存档（历史路径；新路径 = .artifacts/test_profile/）
 .test_profile/
 # 发行/演示副本（脚本生成，不进库）
 dist/

@@ -53,16 +53,20 @@ namespace WarIsland.Model
         public bool Projectile;
         public double ProjectileSpeed;
 
-        public int PopCost;
         public string PassiveTrait = "";
         public bool UsePlaceholderMesh;
         public string Note = "";
 
         /// <summary>
-        /// 幸存时对敌方基地的伤害（1/2/3 星）。唯一消费点是 RoundResolver；
-        /// 长度为 3、非负；<see cref="Static"/> 单位必须全 0。
+        /// **单一权重字段（2026-11-27 冻结）**：1/2/3 星数组。
+        ///
+        /// 它同时承担两件事，所以只有一份数据、没有第二张表：
+        ///   · 战场人口实时计数（ArmyPlan / HUD 的"兵力"）；
+        ///   · 幸存时对敌方基地的扣血权重（唯一消费点 <see cref="RoundResolver"/>）。
+        ///
+        /// 口径：长度 3、非负；<see cref="Static"/> 单位必须全 0（塔不贡献基地伤害、也不占人口）。
         /// </summary>
-        public double[] BaseDamage = { 1.0, 2.0, 3.0 };
+        public double[] PopWeight = { 1.0, 2.0, 4.0 };
 
         /// <summary>
         /// 静止单位（哨塔/箭塔/障碍）：不参与布阵、不移动、invMass=0。
@@ -74,15 +78,18 @@ namespace WarIsland.Model
 
         public string Role => IsMelee ? "melee" : "ranged";
 
-        /// <summary>幸存时按星级取基地伤害；越界夹到 3 项。</summary>
-        public double BaseDamageOf(int star)
+        /// <summary>按星级取 pop_weight（人口计数 + 基地伤害权重，唯一的取值入口）。</summary>
+        public double PopWeightOf(int star)
         {
-            if (BaseDamage == null || BaseDamage.Length == 0) return 0.0;
+            if (PopWeight == null || PopWeight.Length == 0) return 0.0;
             int i = star - 1;
             if (i < 0) i = 0;
-            if (i >= BaseDamage.Length) i = BaseDamage.Length - 1;
-            return BaseDamage[i] > 0.0 ? BaseDamage[i] : 0.0;
+            if (i >= PopWeight.Length) i = PopWeight.Length - 1;
+            return PopWeight[i] > 0.0 ? PopWeight[i] : 0.0;
         }
+
+        /// <summary>人口计数用整数口径（四舍五入，负数按 0）。</summary>
+        public int PopCountOf(int star) => (int)Math.Round(PopWeightOf(star));
 
         /// <summary>导航半径（游戏数值）—— 单兵只有身位，没有小队半径。</summary>
         public double NavRadius => UnitBody.NavRadius(this);
@@ -187,16 +194,18 @@ namespace WarIsland.Model
                 if (!CombatTypes.IsValidArmor(u.ArmorType))
                     errors.Add($"{tag}：armor_type 非法（只允许 无甲/轻甲/中甲/重甲）");
 
-                if (u.BaseDamage == null || u.BaseDamage.Length != 3)
+                if (u.PopWeight == null || u.PopWeight.Length != 3)
                 {
-                    errors.Add($"{tag}：base_damage 必须是 3 项（1/2/3 星）");
+                    errors.Add($"{tag}：pop_weight 必须是 3 项（1/2/3 星）");
                 }
                 else
                 {
-                    for (int i = 0; i < u.BaseDamage.Length; i++)
+                    for (int i = 0; i < u.PopWeight.Length; i++)
                     {
-                        if (double.IsNaN(u.BaseDamage[i]) || u.BaseDamage[i] < 0.0)
-                            errors.Add($"{tag}：base_damage[{i}]={u.BaseDamage[i]} 必须 >= 0");
+                        if (double.IsNaN(u.PopWeight[i]) || u.PopWeight[i] < 0.0)
+                            errors.Add($"{tag}：pop_weight[{i}]={u.PopWeight[i]} 必须 >= 0");
+                        if (u.PopWeight[i] > 24.0)
+                            errors.Add($"{tag}：pop_weight[{i}]={u.PopWeight[i]} 越界（0..24）");
                     }
                 }
 
@@ -204,12 +213,12 @@ namespace WarIsland.Model
                 {
                     if (u.MoveSpeed > 1e-9)
                         errors.Add($"{tag}：static=true 的单位 move_speed 必须为 0（现在是 {u.MoveSpeed}）");
-                    if (u.BaseDamage != null)
+                    if (u.PopWeight != null)
                     {
-                        for (int i = 0; i < u.BaseDamage.Length; i++)
+                        for (int i = 0; i < u.PopWeight.Length; i++)
                         {
-                            if (u.BaseDamage[i] > 1e-9)
-                                errors.Add($"{tag}：static=true 的单位 base_damage 必须全 0（塔/障碍不贡献基地伤害）");
+                            if (u.PopWeight[i] > 1e-9)
+                                errors.Add($"{tag}：static=true 的单位 pop_weight 必须全 0（塔不占人口、不贡献基地伤害）");
                         }
                     }
                     if (!u.Projectile)
@@ -250,9 +259,7 @@ namespace WarIsland.Model
                 if (u.Projectile && u.ProjectileSpeed <= 0.0)
                     errors.Add($"{tag}：远程投射物速度必须 > 0");
 
-                if (u.PopCost < 0 || u.PopCost > 12)
-                    errors.Add($"{tag}：pop_cost={u.PopCost} 越界（0..12；0 = 征召牌只吃 CP 不吃人口）");
-
+                // 2026-11-27：人口上限拦截已取消 —— 征召牌只吃 CP；pop_weight 只做战场计数与扣血权重。
                 // 主动技能已取消；最多预留 1 个自动触发的 passive_trait，当前一律留空
                 if (!string.IsNullOrEmpty(u.PassiveTrait))
                     errors.Add($"{tag}：passive_trait={u.PassiveTrait} 尚未实现（当前必须为 null）");
@@ -386,13 +393,12 @@ namespace WarIsland.Model
                     BodyRadius = JVal.Double(ud, "body_radius", 0.45),
                     Projectile = JVal.Bool(ud, "projectile", false),
                     ProjectileSpeed = JVal.Double(ud, "projectile_speed", 0.0),
-                    PopCost = JVal.Int(ud, "pop_cost", 0),
                     PassiveTrait = JVal.Str(ud, "passive_trait", ""),
                     Static = JVal.Bool(ud, "static", false),
                     Note = JVal.Str(ud, "note", ""),
                 };
-                double[] baseDamage = JVal.DoubleArray(ud, "base_damage", 3);
-                if (baseDamage != null) u.BaseDamage = baseDamage;
+                double[] popWeight = JVal.DoubleArray(ud, "pop_weight", 3);
+                if (popWeight != null) u.PopWeight = popWeight;
 
                 string attackName = JVal.Str(ud, "attack_type", "");
                 u.AttackType = CombatTypes.TryParseAttack(attackName, out int at) ? at : -1;

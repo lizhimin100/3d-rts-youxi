@@ -13,6 +13,11 @@ namespace WarIsland.Model
         public string SourceBuilding = "";
         /// <summary>产它的棋盘格（表现层落位/调试用）。</summary>
         public int SourceTile;
+        /// <summary>
+        /// 出生烙印：产它的格子上「视野提升」层数换算出的额外射程（游戏数值）。
+        /// 只对远程单位非 0；战斗里直接加到 MaxRange 上，**不再回头算建筑距离**。
+        /// </summary>
+        public double RangeAdd;
 
         public ArmyUnit Clone()
         {
@@ -23,6 +28,7 @@ namespace WarIsland.Model
                 Count = Count,
                 SourceBuilding = SourceBuilding,
                 SourceTile = SourceTile,
+                RangeAdd = RangeAdd,
             };
         }
     }
