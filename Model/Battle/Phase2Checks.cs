@@ -293,7 +293,7 @@ namespace WarIsland.Model
             }
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("recruit_crossbow", 1, false, false));
             var produced = new List<PlannedSquad>();
-            imprintBoard.PlayTrain("recruit_crossbow", produced);
+            imprintBoard.PlayTrain("recruit_crossbow", 0, produced);
             bool imprint = produced.Count > 0 && produced.TrueForAll(p => Math.Abs(p.RangeAdd - 100.0) < 1e-9);
             report.Expect(imprint, "出生烙印：哨塔横邻的兵营产出的弩兵自带 +100 射程",
                 produced.Count > 0 ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units}" : "no squad");

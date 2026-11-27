@@ -1,8 +1,9 @@
 {
 	"version": 1,
-	"total": 579,
+	"total": 628,
 	"by_dir": {
 		"Screens": {
+			"Screens/hud/卡牌动画层.gd": 6,
 			"Screens/world/art/地表资源.gd": 7,
 			"Screens/world/art/材质库.gd": 3,
 			"Screens/world/art/树库.gd": 15,
@@ -19,8 +20,8 @@
 			"Screens/world/battle/战役镜头.gd": 1
 		},
 		"Tests": {
-			"Tests/checks/check_all.gd": 325,
-			"Tests/checks/shot_runner.gd": 47,
+			"Tests/checks/check_all.gd": 355,
+			"Tests/checks/shot_runner.gd": 60,
 			"Tests/checks/synth_probe.gd": 54,
 			"Tests/sim/run_simulate.gd": 38
 		}

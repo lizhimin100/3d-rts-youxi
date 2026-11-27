@@ -38,6 +38,12 @@ const BLOOD_LAYER := "res://Screens/world/units/单位血条.gd"
 const HUD_SCRIPT := "res://Screens/hud/战役HUD.gd"
 const HUD_SCENE := "res://Screens/hud/战役HUD.tscn"
 const CARD_SCENE := "res://Screens/hud/卡牌.tscn"
+const CARD_SCRIPT := "res://Screens/hud/卡牌.gd"
+const CARD_LAYER_SCENE := "res://Screens/hud/卡牌动画层.tscn"
+const CARD_LAYER_SCRIPT := "res://Screens/hud/卡牌动画层.gd"
+const AIM_SCENE := "res://Screens/hud/瞄准曲线.tscn"
+const CARD_BACK_SCENE := "res://Screens/hud/卡背.tscn"
+const HAND_SCRIPT := "res://Screens/hud/手牌区.gd"
 const BACKLOG := "res://Content/docs/backlog.md"
 
 const TOP_DIRS := ["Engine", "Model", "Screens", "Game", "Content", "Tests", "Tools", "Documents"]
@@ -119,6 +125,7 @@ func _run() -> void:
 	_check_round_loop()
 	_check_phase2_rules()
 	_check_phase3_rules()
+	_check_phase4_rules()
 	_check_squad_sim()
 	_check_phase1_kinematics()
 	_check_battle_scene()
@@ -127,6 +134,7 @@ func _run() -> void:
 	_check_board_rules()
 	_check_scene_visuals()
 	_check_hud_rules()
+	_check_card_layer()
 	_check_screens()
 	_check_i18n()
 	_check_assets()
@@ -961,6 +969,40 @@ func _check_phase2_rules() -> void:
 				print("  · " + String(line))
 
 
+func _check_phase4_rules() -> void:
+	# 第 2 棒：拖拽出牌 / 目标模式。规则断言全部在 C# Phase4Checks（含 8 项反向验错），
+	# GDScript 只喂数据读结果 —— 绝不在检查里重推一遍目标判定。
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("Phase 4 规则自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("Phase4SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	_ok("Phase 4 出牌契约自检（4 种 target_mode / 非法格被拒 / CP 不足不消耗卡牌）%d 项" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 15,
+		_err_text(res.get("errors", [])))
+	if not bool(res.get("ok", true)):
+		for line in lines:
+			if String(line).begins_with("FAIL"):
+				print("  · " + String(line))
+	# 数据侧：每张卡的 target_mode 必须能在 planning.json 里被看见（不是代码默认值）
+	var doc := JsonFile.read_dict(PLANNING_JSON, {})
+	var per_card: Array[String] = []
+	var miss: Array[String] = []
+	for row in doc.get("cards", []):
+		var c: Dictionary = row
+		var mode := String(c.get("target_mode", ""))
+		per_card.append("%s=%s" % [String(c.get("id", "")), mode])
+		if not ["none_global", "friendly_recruit_tile", "empty_build_tile", "any_building_tile"].has(mode):
+			miss.append(String(c.get("id", "")) + ":" + mode)
+	_ok("planning.json 每张卡都写了合法 target_mode（%s）" % ", ".join(per_card),
+		miss.is_empty(), "非法/缺失：" + ", ".join(miss))
+
+
 func _check_squad_sim() -> void:
 	var mdl := _mdl()
 	if mdl == null:
@@ -1377,17 +1419,20 @@ func _check_hud_rules() -> void:
 	if packed == null:
 		return
 	var inst: Node = packed.instantiate()
-	# --- ② 分区节点齐全（顶部左/中/右、底部左/右、手牌、出牌区、信息、结算） ---
-	var lack: Array[String] = []
-	for n in ["TopBar", "PlayerBlock", "PlayerName", "HpValue", "GoldValue", "ScrollSlots",
+	# --- ② 分区节点齐全（顶部左/中/右、底部左/右、手牌、动画层、信息、结算） ---
+	var need_nodes: Array[String] = ["TopBar", "PlayerBlock", "PlayerName", "HpValue", "GoldValue", "ScrollSlots",
 			"RoundLabel", "PhaseLabel", "TimerLabel", "MapButton", "IntentPanel", "IntentLabel",
 			"BottomLeftPanel", "CpOrb", "CpValue", "CpCap", "BoostBadge", "PopValue",
 			"DrawValue", "DrawIcon", "BottomRightPanel", "StartButton",
-			"SpeedButton", "DiscardValue", "DiscardIcon", "HandArea", "HandRow", "PlayZone",
-			"Toast", "ResultPanel", "UnitInfo"]:
+			"SpeedButton", "DiscardValue", "DiscardIcon", "HandArea",
+			"CardAnimationLayer", "Cards", "ReleaseBand", "Aim",
+			"Toast", "ResultPanel", "UnitInfo"]
+	var lack: Array[String] = []
+	for n in need_nodes:
 		if inst.find_child(String(n), true, false) == null:
 			lack.append(String(n))
-	_ok("HUD 场景分区节点齐全（%d 个命名节点）" % 31, lack.is_empty(), "缺：" + ", ".join(lack))
+	_ok("HUD 场景分区节点齐全（%d 个命名节点：手牌区 + 卡牌动画层 + 判定线 + 瞄准曲线）" % need_nodes.size(),
+		lack.is_empty(), "缺：" + ", ".join(lack))
 	# --- ③ 只用容器 + 锚点：真实节点树里要有 Margin/HBox/VBox/PanelContainer，且没有裸像素根 ---
 	var n_panel := _count_class(inst, "PanelContainer")
 	var n_box := _count_class(inst, "HBoxContainer") + _count_class(inst, "VBoxContainer")
@@ -1427,16 +1472,94 @@ func _check_hud_rules() -> void:
 	_ok("HUD 有开战 / 倍速 / 重开三个按钮（据点按钮已随占区玩法删除）",
 		src.contains("StartButton") and src.contains("SpeedButton")
 		and src.contains("RestartButton") and not src.contains("OutpostButton"))
-	_ok("HUD 卡牌可用性只读 Model 的 available/reason（不自己推规则）",
-		src.contains("\"available\"") and src.contains("\"reason\""))
-	_ok("HUD 有抽牌/弃牌飞行 + 出牌区判定（Tween，不是瞬移）",
-		src.contains("_fly_from_draw") and src.contains("_fly_to_discard") and src.contains("_is_over_play_zone"))
+	_ok("HUD 卡牌可用性只读 Model 的 available/reason/target_mode（不自己推规则）",
+		src.contains("\"available\"") and src.contains("\"reason\"") and src.contains("\"target_mode\""))
+	_ok("HUD 把抽牌/弃牌飞行交给动画层（Tween，不是瞬移）",
+		src.contains("_anim.call(\"fly_from_draw\"") and src.contains("_anim.call(\"fly_to_discard\"")
+		and src.contains("preview_draw_flight"))
+	_ok("HUD 不再自己写第二套卡牌 transform（位置/旋转/缩放全在动画层）",
+		not src.contains("card.global_position") and not src.contains("card.scale")
+		and not src.contains("card.rotation"))
 	_ok("HUD 打出失败会抖动回弹（不是点一下就生效）",
-		src.contains("shake") and src.contains("_return_card"))
+		src.contains("shake") and src.contains("play_rejected") and src.contains("_anim.call(\"cancel\""))
 	_ok("HUD 零写死中文文案", _count_cjk_literals(src) == 0, "实测 %d 处" % _count_cjk_literals(src))
 	var card_src := _read("res://Screens/hud/卡牌.gd")
 	_ok("卡牌脚本零写死中文", _count_cjk_literals(card_src) == 0,
 		"实测 %d 处" % _count_cjk_literals(card_src))
+
+
+# ===========================================================================
+# 6b. 卡牌动画层（第 2 棒）：可编辑场景 / 判定线高度 / 手感参数 / 双轨拖拽
+# ===========================================================================
+func _check_card_layer() -> void:
+	var packed := load(CARD_LAYER_SCENE) as PackedScene
+	var aim_packed := load(AIM_SCENE) as PackedScene
+	var back_packed := load(CARD_BACK_SCENE) as PackedScene
+	_ok("卡牌动画层 / 瞄准曲线 / 卡背 都是可编辑 .tscn（编辑器里能直接调）",
+		packed != null and aim_packed != null and back_packed != null,
+		"%s / %s / %s" % [CARD_LAYER_SCENE, AIM_SCENE, CARD_BACK_SCENE])
+	if packed == null:
+		return
+	var inst: Node = packed.instantiate()
+	# --- ① 节点树契约：自由定位的卡牌父节点 / 残影层 / 判定线 / 瞄准曲线 ---
+	var lack: Array[String] = []
+	for n in ["Cards", "Trail", "ReleaseBand", "BandFill", "BandEdge", "BandLabel", "Aim"]:
+		if inst.find_child(String(n), true, false) == null:
+			lack.append(String(n))
+	_ok("动画层节点树齐全（Cards / Trail / ReleaseBand / Aim）", lack.is_empty(), "缺：" + ", ".join(lack))
+	# 卡牌父节点必须是**自由定位**（不是 HBoxContainer —— 容器会把手牌位置写回去）
+	var cards_node := inst.find_child("Cards", true, false)
+	_ok("卡牌父节点不是排版容器（自由定位才能做飞行/扇形）",
+		cards_node != null and not (cards_node is BoxContainer) and not (cards_node is Container))
+	# --- ② 判定线高度：距底 26%~30%（量场景锚点，不是读代码常量）---
+	var band := inst.find_child("ReleaseBand", true, false) as Control
+	var from_bottom := 0.0
+	if band != null:
+		from_bottom = 1.0 - band.anchor_top
+	_ok("出牌判定线在距底 26%%~30%% 处（实测 %.0f%%）" % (from_bottom * 100.0),
+		from_bottom >= 0.26 and from_bottom <= 0.30, "anchor_top=%.2f" % (band.anchor_top if band != null else -1.0))
+	# --- ③ 手感参数落在规格上：0.07 错峰 / 0.24 飞入 / 0.05 错峰 / 0.22 飞出 / 洗牌 3~5 ---
+	var stag := float(inst.get("draw_stagger"))
+	var fly := float(inst.get("draw_duration"))
+	var dstag := float(inst.get("discard_stagger"))
+	var dfly := float(inst.get("discard_duration"))
+	var shuf := int(inst.get("shuffle_count"))
+	var shuf_dur := float(inst.get("shuffle_duration"))
+	_ok("抽牌：错峰 %.2fs / 时长 %.2fs（规格 0.07 / 0.24）" % [stag, fly],
+		is_equal_approx(stag, 0.07) and is_equal_approx(fly, 0.24))
+	_ok("弃牌：错峰 %.2fs / 时长 %.2fs（规格 0.05 / 0.22）" % [dstag, dfly],
+		is_equal_approx(dstag, 0.05) and is_equal_approx(dfly, 0.22))
+	_ok("洗牌残影 %d 张 / %.2fs（规格 3~5 张、约 0.3s）" % [shuf, shuf_dur],
+		shuf >= 3 and shuf <= 5 and shuf_dur >= 0.25 and shuf_dur <= 0.36)
+	_ok("悬停上浮/放大/让位是编辑器可调参数（%.2f 倍 / %.0fpx / %.0fpx）" % [
+		float(inst.get("hover_scale")), float(inst.get("hover_lift")), float(inst.get("neighbor_push"))],
+		float(inst.get("hover_scale")) > 1.0 and float(inst.get("hover_lift")) > 0.0
+		and float(inst.get("neighbor_push")) > 0.0)
+	inst.free()
+
+	# --- ④ 双轨：轨道 A 按 none_global 分叉，轨道 B 走瞄准曲线 ---
+	var layer_src := _read(CARD_LAYER_SCRIPT)
+	_ok("双轨拖拽：none_global 走\"跟手 + 判定线\"，其余走\"停靠 + 贝塞尔瞄准\"",
+		layer_src.contains("\"none_global\"") and layer_src.contains("release_line_y")
+		and layer_src.contains("park_margin") and layer_src.contains("set_aim"))
+	_ok("松手结算只有一条通路：先问 Model 再 emit play_requested（界面不自己判规则）",
+		layer_src.contains("play_requested.emit") and layer_src.contains("_check")
+		and layer_src.contains("_last_reason") and layer_src.contains("play_rejected.emit"))
+	_ok("右键取消 + 触控兼容（同一条按下/移动/松开状态机）",
+		layer_src.contains("func cancel") and _read(CARD_SCRIPT).contains("InputEventScreenTouch")
+		and _read(CARD_SCRIPT).contains("card_moved.emit"))
+	# --- ⑤ 卡牌自己不再动位置（transform 只有一个主人）---
+	var card_src := _read(CARD_SCRIPT)
+	_ok("卡牌脚本不做位移（只转发输入 + 切光晕，位置归动画层独占）",
+		not card_src.contains("global_position =") and not card_src.contains("card_moved(self"))
+	_ok("卡牌有三种边框光晕节点（可释放金 / 合法翠绿 / 非法暗红）",
+		card_src.contains("GlowHot") and card_src.contains("GlowOk") and card_src.contains("GlowBad"))
+	# --- ⑥ 手牌区只算几何 ---
+	var hand_src := _read(HAND_SCRIPT)
+	_ok("手牌区只算锚点/弧度/旋转（不创建卡牌、不播 Tween）",
+		hand_src.contains("slot_center_global") and hand_src.contains("slot_rotation")
+		and hand_src.contains("arc_lift") and hand_src.contains("max_rotation_deg")
+		and not hand_src.contains("instantiate") and not hand_src.contains("create_tween"))
 
 
 func _count_class(root: Node, cls: String) -> int:
@@ -1467,6 +1590,7 @@ func _check_screens() -> void:
 	var recipes: Dictionary = doc.get("screens", {})
 	var bad: Array[String] = []
 	var clicks := 0
+	var drags_n := 0
 	for name in recipes.keys():
 		var rec: Dictionary = recipes[name]
 		var scene := String(rec.get("scene", ""))
@@ -1483,10 +1607,25 @@ func _check_screens() -> void:
 				bad.append("%s 的 clicks 缺 click" % name)
 			elif not (j.has("expect") or j.has("expect_state")):
 				bad.append("%s/%s 点了没断言" % [name, String(j.get("click", ""))])
-	_ok("截图配方 %d 条、真实点击 %d 次、每次都有断言" % [recipes.size(), clicks],
-		bad.is_empty() and recipes.size() >= 10, ", ".join(bad.slice(0, 6)))
+		# 拖拽也必须配断言：拖一张牌只证明"手指动了"，不证明"牌打出去了"
+		var drags: Variant = rec.get("drag", [])
+		var drag_list: Array = drags if drags is Array else ([drags] if drags != null and not (drags is Array) else [])
+		for d in drag_list:
+			drags_n += 1
+			var jd: Dictionary = d
+			var card := String(jd.get("card", ""))
+			if card.is_empty():
+				bad.append("%s 的 drag 缺 card" % name)
+			elif not (jd.has("expect_state") or jd.has("expect_after")):
+				bad.append("%s/%s 拖了没断言" % [name, card])
+			if not (jd.has("to") or jd.has("to_tile")):
+				bad.append("%s/%s 没写拖到哪" % [name, card])
+	_ok("截图配方 %d 条、真实点击 %d 次、真实拖拽 %d 次，每次都有断言" % [recipes.size(), clicks, drags_n],
+		bad.is_empty() and recipes.size() >= 10 and drags_n >= 8, ", ".join(bad.slice(0, 6)))
 	for need in ["battle_plan", "battle_build", "battle_train", "battle_fight",
-			"battle_info", "battle_models", "battle_airdrop", "battle_combat"]:
+			"battle_info", "battle_models", "battle_airdrop", "battle_combat",
+			"card_fan", "card_draw", "card_drag_global", "card_drag_target",
+			"card_drag_cancel", "card_discard"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
 
 

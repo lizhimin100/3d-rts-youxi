@@ -165,6 +165,16 @@ namespace WarIsland.Model
         public string Unit = "";
         /// <summary>征召牌匹配的格子标签（2026-11-27 由 building_tag 改名：规则认"格子有标签"，不认建筑 id）。</summary>
         public string TargetTag = "recruit";
+        /// <summary>
+        /// 拖拽出牌的目标模式（<see cref="CardTargetModes"/>）。**必填**，缺了就报错：
+        /// 界面按它决定走"轨道 A（拖出判定线）"还是"轨道 B（贝塞尔瞄准格子）"。
+        /// </summary>
+        public string TargetMode = "";
+        /// <summary>
+        /// 本轮免费牌（三合一产物）生效时的目标模式覆盖；空 = 沿用 <see cref="TargetMode"/>。
+        /// 例：普通建造牌是 `none_global`（自动顺位），免费高星牌是 `empty_build_tile`（任意空格）。
+        /// </summary>
+        public string TargetModeFree = "";
         public string Effect = "";
         public int CostCp;
         /// <summary>卡组里的副本数（一张卡 = 几张牌）。</summary>
@@ -258,6 +268,17 @@ namespace WarIsland.Model
         public double StarAttackMult(int star) => Pick(StarAttack, star);
         public double StarHpMult(int star) => Pick(StarHp, star);
         public double StarPopMult(int star) => Pick(StarPop, star);
+
+        /// <summary>
+        /// 这张牌**此刻**生效的目标模式：本轮免费牌走 `target_mode_when_free` 覆盖，其余走 `target_mode`。
+        /// 界面只读它 —— 不许按卡牌 id 写特判。
+        /// </summary>
+        public string TargetModeOf(CardDef card, bool freeThisTurn)
+        {
+            if (card == null) return "";
+            if (freeThisTurn && !string.IsNullOrEmpty(card.TargetModeFree)) return card.TargetModeFree;
+            return card.TargetMode;
+        }
 
         /// <summary>高星建造牌的正常费用（三合一产物剥离免费标签后用）。</summary>
         public int CostForStar(int baseCost, int star)
@@ -539,6 +560,8 @@ namespace WarIsland.Model
                         // 兼容旧字段：tag → building_tag → target_tag
                         TargetTag = JVal.Str(cd, "target_tag",
                             JVal.Str(cd, "building_tag", JVal.Str(cd, "tag", "recruit"))),
+                        TargetMode = JVal.Str(cd, "target_mode", ""),
+                        TargetModeFree = JVal.Str(cd, "target_mode_when_free", ""),
                         Effect = JVal.Str(cd, "effect", ""),
                         CostCp = JVal.Int(cd, "cost_cp", 0),
                         Count = JVal.Int(cd, "count", 1),
@@ -705,6 +728,27 @@ namespace WarIsland.Model
                 if (c.Count < 1) errors.Add($"卡 {c.Id} 的 count<1");
                 if (c.CostCp < 0) errors.Add($"卡 {c.Id} 的 cost_cp<0");
                 if (!CardLifecycles.IsValid(c.Lifecycle)) errors.Add($"卡 {c.Id} 的 lifecycle 非法");
+                // 拖拽出牌的目标模式：必须是 4 个合法枚举之一（缺省也算错 —— 界面不许猜）。
+                if (!CardTargetModes.IsValid(c.TargetMode))
+                {
+                    errors.Add($"卡 {c.Id} 的 target_mode='{c.TargetMode}' 非法（必须是 {CardTargetModes.List()}）");
+                }
+                if (!string.IsNullOrEmpty(c.TargetModeFree) && !CardTargetModes.IsValid(c.TargetModeFree))
+                {
+                    errors.Add($"卡 {c.Id} 的 target_mode_when_free='{c.TargetModeFree}' 非法（必须是 {CardTargetModes.List()}）");
+                }
+                else if (!string.IsNullOrEmpty(c.TargetModeFree) && c.Kind != CardKind.Build)
+                {
+                    errors.Add($"卡 {c.Id} 写了 target_mode_when_free，但它不是建造牌（本轮免费牌只会是建造牌）");
+                }
+                if (c.Kind == CardKind.Recruit && c.TargetMode != CardTargetModes.FriendlyRecruitTile)
+                {
+                    errors.Add($"征召牌 {c.Id} 的 target_mode 必须是 {CardTargetModes.FriendlyRecruitTile}（要指向兵营格）");
+                }
+                if (c.Kind == CardKind.Build && c.TargetMode == CardTargetModes.FriendlyRecruitTile)
+                {
+                    errors.Add($"建造牌 {c.Id} 不能用 {CardTargetModes.FriendlyRecruitTile}（那是征召牌的落点口径）");
+                }
                 if ((int)c.Kind < 0)
                 {
                     errors.Add($"卡 {c.Id} 的 card_type 非法");

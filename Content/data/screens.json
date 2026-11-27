@@ -205,32 +205,6 @@
 			"description": "同一兵营格连打 3 张征召牌：9 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=3"
-					],
-					"wait": 0.5
-				},
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=6"
-					],
-					"wait": 0.5
-				},
-				{
-					"click": "TrainCard_recruit_crossbow",
-					"expect_state": [
-						"army_units",
-						">=9"
-					],
-					"wait": 0.5
-				}
-			],
 			"expect_scene_state": [
 				"model_instances",
 				">=9"
@@ -241,22 +215,50 @@
 				"pitch": 58.0
 			},
 			"wait_after": 0.9,
-			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×3 = 9 人全在同一格。"
+			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×3 = 9 人全在同一格。",
+			"drag": [
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=3"
+					],
+					"wait": 0.5
+				},
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=6"
+					],
+					"wait": 0.5
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=9"
+					],
+					"wait": 0.5
+				}
+			]
 		},
 		"battle_build": {
-			"description": "真点建造牌 → 真点 next-fill 格 → 第 5 座建筑落位",
+			"description": "拖建造牌过判定线松手 → 第 5 座建筑按列顺位落位",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
-				{
-					"click": "BuildCard_build_barracks",
-					"expect_state": [
-						"armed_card",
-						"build_barracks"
-					]
-				}
-			],
-			"map_click_fill": true,
 			"expect_scene_state": [
 				"built_count",
 				"5"
@@ -267,46 +269,27 @@
 				"pitch": 46.0
 			},
 			"wait_after": 0.9,
-			"$note": "普通建造牌只能按列填满：next-fill = (1,0)。点别处会被 Model 拒绝。"
+			"$note": "普通建造牌只能按列填满：next-fill = (1,0)。点别处会被 Model 拒绝。",
+			"drag": {
+				"card": "BuildCard_build_barracks",
+				"to": [
+					0.5,
+					0.4
+				],
+				"steps": 8,
+				"hold": 0.28,
+				"action": "release",
+				"expect_after": [
+					"built_count",
+					"5"
+				],
+				"wait": 0.7
+			}
 		},
 		"battle_countdown": {
 			"description": "战前布阵倒计时：敌我双排对称方阵全部列阵待命，屏幕中上方显示 3",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=3"
-					],
-					"wait": 0.3
-				},
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=6"
-					],
-					"wait": 0.3
-				},
-				{
-					"click": "TrainCard_recruit_crossbow",
-					"expect_state": [
-						"army_units",
-						">=9"
-					],
-					"wait": 0.3
-				},
-				{
-					"click": "StartButton",
-					"expect_state": [
-						"phase_name",
-						"battle"
-					],
-					"wait": 0.5
-				}
-			],
 			"expect_scene_state": [
 				"battle_phase",
 				"formation_countdown"
@@ -321,38 +304,49 @@
 				]
 			},
 			"wait_after": 0.15,
-			"$note": "倒计时 3 秒内全军冻结（位置/伤害都不动），相机拉到能看全双方阵型的机位。"
-		},
-		"battle_fight": {
-			"description": "倒计时结束正式交战：全军解冻对冲 / 齐射，跳字与血条出现",
-			"scene": "res://Screens/scenes/战役.tscn",
-			"delay": 7.0,
-			"clicks": [
+			"$note": "倒计时 3 秒内全军冻结（位置/伤害都不动），相机拉到能看全双方阵型的机位。",
+			"drag": [
 				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
 						"army_units",
 						">=3"
 					],
-					"wait": 0.35
+					"wait": 0.4
 				},
 				{
-					"click": "TrainCard_recruit_crossbow",
-					"expect_state": [
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
 						"army_units",
 						">=6"
 					],
-					"wait": 0.35
-				},
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
 				{
 					"click": "StartButton",
 					"expect_state": [
 						"phase_name",
 						"battle"
 					],
-					"wait": 9.0
+					"wait": 0.5
 				}
 			],
+			"defer_camera": true
+		},
+		"battle_fight": {
+			"description": "倒计时结束正式交战：全军解冻对冲 / 齐射，跳字与血条出现",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
 			"expect_scene_state": [
 				"battle_phase",
 				"combat_active"
@@ -363,30 +357,49 @@
 				"pitch": 34.0
 			},
 			"wait_after": 0.35,
-			"$note": "开战 14 秒（3 秒倒计时 + 约 10 秒接敌 + 1 秒交手）：两军整条横排接敌，跳字与血条出现。"
-		},
-		"battle_models": {
-			"description": "近距离：真实 GLB 单兵在格子里排成微缩方阵（规划期 0.62→0.38 缩放）",
-			"scene": "res://Screens/scenes/战役.tscn",
-			"delay": 7.0,
-			"clicks": [
+			"$note": "开战 14 秒（3 秒倒计时 + 约 10 秒接敌 + 1 秒交手）：两军整条横排接敌，跳字与血条出现。",
+			"drag": [
 				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
 						"army_units",
 						">=3"
 					],
 					"wait": 0.4
 				},
 				{
-					"click": "TrainCard_recruit_crossbow",
-					"expect_state": [
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
 						"army_units",
 						">=6"
 					],
 					"wait": 0.4
 				}
 			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 9.0
+				}
+			],
+			"defer_camera": true
+		},
+		"battle_models": {
+			"description": "近距离：真实 GLB 单兵在格子里排成微缩方阵（规划期 0.62→0.38 缩放）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
 			"expect_scene_state": [
 				"real_models",
 				"1"
@@ -397,22 +410,38 @@
 				"pitch": 46.0
 			},
 			"wait_after": 0.6,
-			"$note": "证明不是纯色占位：近距看得到方块人的四肢与阵营色。"
-		},
-		"battle_train": {
-			"description": "真点一张征召牌：3 名新兵错峰空降，落在兵营格的安全阵列区",
-			"scene": "res://Screens/scenes/战役.tscn",
-			"delay": 7.0,
-			"clicks": [
+			"$note": "证明不是纯色占位：近距看得到方块人的四肢与阵营色。",
+			"drag": [
 				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
 						"army_units",
 						">=3"
 					],
-					"wait": 0.9
+					"wait": 0.45
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=6"
+					],
+					"wait": 0.45
 				}
-			],
+			]
+		},
+		"battle_train": {
+			"description": "真拖一张征召牌到兵营格：3 名新兵错峰空降，落在安全阵列区",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
 			"expect_scene_state": [
 				"model_instances",
 				">=3"
@@ -423,44 +452,52 @@
 				"pitch": 52.0
 			},
 			"wait_after": 0.5,
-			"$note": "基础 1 名 + 粮食 2 层 = 3 名；首轮起手固定含 2 张步兵。"
+			"$note": "基础 1 名 + 粮食 2 层 = 3 名；首轮起手固定含 2 张步兵。",
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 8,
+				"steps": 8,
+				"hold": 0.28,
+				"expect_state": [
+					"aim_probe",
+					"state=legal"
+				],
+				"action": "release",
+				"expect_after": [
+					"army_units",
+					">=3"
+				],
+				"wait": 0.7
+			}
 		},
 		"battle_airdrop": {
 			"description": "空降瞬间：新兵从格子上方带重力落下（错峰 0.065s）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=3"
-					],
-					"wait": 0.0
-				}
-			],
 			"shot_camera": {
 				"focus_tile": 8,
 				"dist": 15.0,
 				"pitch": 50.0
 			},
-			"wait_after": 0.1,
-			"$note": "截停在半空：anim_report 的 drop 计数应 >0。"
+			"wait_after": 0.08,
+			"$note": "截停在半空：anim_report 的 drop 计数应 >0。",
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 8,
+				"steps": 8,
+				"hold": 0.28,
+				"action": "release",
+				"wait": 0.05,
+				"expect_after": [
+					"real_models",
+					"1"
+				]
+			}
 		},
 		"battle_info": {
 			"description": "选中一名单兵 → 只读信息面板（名称/血量/攻防/状态），没有任何指令入口",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=3"
-					],
-					"wait": 0.9
-				}
-			],
 			"expect": "UnitInfo",
 			"expect_scene_state": [
 				"selected_count",
@@ -473,38 +510,24 @@
 			},
 			"wait_after": 0.6,
 			"$note": "真点我方第一名单兵 → Model 的 PickUnit 命中 → HUD 弹只读面板（没有任何指令入口）。",
-			"map_click_unit": true
+			"map_click_unit": true,
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 8,
+				"steps": 8,
+				"hold": 0.28,
+				"action": "release",
+				"expect_after": [
+					"army_units",
+					">=3"
+				],
+				"wait": 0.9
+			}
 		},
 		"battle_combat": {
 			"description": "交战近景：横排对冲 / 齐射、受击闪白、伤害跳字与血条",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
-				{
-					"click": "TrainCard_recruit_footman",
-					"expect_state": [
-						"army_units",
-						">=3"
-					],
-					"wait": 0.3
-				},
-				{
-					"click": "TrainCard_recruit_crossbow",
-					"expect_state": [
-						"army_units",
-						">=6"
-					],
-					"wait": 0.3
-				},
-				{
-					"click": "StartButton",
-					"expect_state": [
-						"phase_name",
-						"battle"
-					],
-					"wait": 9.5
-				}
-			],
 			"expect_scene_state": [
 				"battle_phase",
 				"combat_active"
@@ -515,7 +538,241 @@
 				"pitch": 32.0
 			},
 			"wait_after": 0.3,
-			"$note": "3 秒倒计时 + 5.8 秒接敌 + 0.7 秒交手；近景看得到跳字与血条。"
+			"$note": "3 秒倒计时 + 5.8 秒接敌 + 0.7 秒交手；近景看得到跳字与血条。",
+			"drag": [
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=3"
+					],
+					"wait": 0.4
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=6"
+					],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 9.5
+				}
+			],
+			"defer_camera": true
+		},
+		"card_fan": {
+			"description": "完整扇形手牌态：5 张牌按手牌区宽度铺开、中间最高、两端带倾斜角",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect_scene_state": [
+				"hand_probe",
+				"cards=5"
+			],
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 40.0,
+				"pitch": 56.0
+			},
+			"wait_after": 0.3,
+			"$note": "手牌不再是 HBox 里的一排方块：位置/旋转由 手牌区.gd 算、卡牌动画层 用 Tween 摆；断言读 hand_probe 的运行时真值。"
+		},
+		"card_draw": {
+			"description": "抽牌飞行途中：5 张牌从抽牌堆图标错峰飞出（0.07s 间隔 / 0.24s 时长 / 起始 0.2 缩放）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"draw_fly": true,
+			"draw_fly_wait": 0.1,
+			"expect_scene_state": [
+				"hand_probe",
+				"cards=5"
+			],
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 40.0,
+				"pitch": 56.0
+			},
+			"$note": "重播抽牌飞行（纯表现，不改规则状态），在 0.13s 处截停 = 前两张已飞出、后两张还在路上。"
+		},
+		"card_drag_global": {
+			"description": "轨道 A：全局建造牌拖过判定线 → 卡牌外框亮起金色可释放光晕，松手即落子",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": {
+				"card": "BuildCard_build_barracks",
+				"to": [
+					0.5,
+					0.4
+				],
+				"steps": 8,
+				"hold": 0.28,
+				"capture": true,
+				"expect_state": [
+					"hand_probe",
+					"drag=1"
+				],
+				"action": "release",
+				"expect_after": [
+					"built_count",
+					"5"
+				],
+				"wait": 1.0
+			},
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 34.0,
+				"pitch": 52.0
+			},
+			"$note": "松手前（capture）截的是拖拽态；松手后 Model 按列顺位把兵营放到 (1,0)，建筑数 4 → 5。"
+		},
+		"card_drag_target": {
+			"description": "轨道 B：指向牌停靠 + 贝塞尔箭节曲线 + 兵营格翠绿高亮（松手空降 3 名）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 8,
+				"steps": 10,
+				"hold": 0.28,
+				"capture": true,
+				"expect_state": [
+					"aim_probe",
+					"state=legal"
+				],
+				"action": "release",
+				"expect_after": [
+					"army_units",
+					">=3"
+				],
+				"wait": 0.7
+			},
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 26.0,
+				"pitch": 48.0
+			},
+			"$note": "松手前截的是瞄准态：aim_probe 必须 state=legal（指向兵营格），松手后 army_units ≥ 3。"
+		},
+		"card_drag_cancel": {
+			"description": "拖拽中右键取消：箭头收起、卡牌平滑弹回手牌槽（不扣 CP、不丢牌）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": {
+				"card": "TrainCard_recruit_footman",
+				"to_tile": 8,
+				"steps": 8,
+				"hold": 0.22,
+				"expect_state": [
+					"aim_probe",
+					"state=legal"
+				],
+				"action": "cancel",
+				"expect_after": [
+					[
+						"hand_count",
+						"5"
+					],
+					[
+						"army_units",
+						"0"
+					]
+				],
+				"wait": 0.7
+			},
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 30.0,
+				"pitch": 50.0
+			},
+			"wait_after": 0.4,
+			"$note": "取消之后手牌还是 5 张、军队还是 0 —— 证明取消不是打出去再撤销。"
+		},
+		"card_discard": {
+			"description": "结束规划：整排手牌依次飞向弃牌堆，弃牌堆图标弹一下，随后卡背残影洗回抽牌堆",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"clicks": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 0.13
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_count",
+					"0"
+				],
+				[
+					"draw_count",
+					">=10"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "0.34s 处截停 = 前几张已落进弃牌堆、后面几张还在飞；EndPlanning 会把弃牌堆洗回抽牌堆（Model 的真实规则），所以断言读 draw_count>=10 而不是弃牌堆张数。"
+		},
+		"card_merge_grant": {
+			"description": "三合一返牌：免费高星建造牌从棋盘投影点带金光飞进手牌槽",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"merge_fly": true,
+			"merge_fly_wait": 0.16,
+			"expect_scene_state": [
+				"hand_probe",
+				"cards=5"
+			],
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 30.0,
+				"pitch": 50.0
+			},
+			"$note": "重播（纯表现）：起点就是兵营格 (0,1) 投影到屏幕的那个点，落点是手牌槽 —— 和真正三合一时的路径完全一致。"
+		},
+		"card_shuffle": {
+			"description": "空堆洗牌：弃牌堆 → 抽牌堆的卡背残影（4 张，0.045s 错峰 / 0.3s 弧线）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"clicks": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 0.62
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_count",
+					"0"
+				],
+				[
+					"draw_count",
+					">=10"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "收牌飞行（0.42s）之后才轮到洗牌残影：0.62s 处截停正好是卡背往回飞的中间帧。"
 		}
 	}
 }

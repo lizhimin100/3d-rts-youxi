@@ -78,6 +78,8 @@ dotnet run -c Release --project _qa/phase1_harness -- --games=100
 
 ### 已确认
 
+- **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `Screens/hud/卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。
+
 - **2026-11-27 冻结版核心**：① 只花 CP，**删人口上限**，单位权重唯一字段 `units.json.pop_weight`（1/2/3 星，塔全 0；兼作人口计数与扣血权重）；② 棋盘 `(col,row)` 6×3，按列填满，`BoardArena.GetNeighbors(col,row,AxisMask)` 唯一邻接；开局 1 基地 + 1 兵营(0,1) + 2 农场(0,0)/(0,2) 夹心；③ 建筑只填数据（`grants` / `effects`），`TriggerBus` 在征召瞬间烙印，战斗不算距离；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`（叠打 + 凑齐），产物本轮免费高星牌；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区（10% 内边距 / 避开底座 / 0.62→0.38 微缩 / 全员真实落位）；⑦ 三段状态机 `FormationCountdown(3s 冻结) → CombatActive(60s) → Settlement`，第 0 帧全员列阵、归零同帧解冻冲锋。**细则见 `Documents/单兵制.md` §7。**
 
 - **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒；45 秒狂暴；按幸存 `base_damage` 差值扣基地血；护甲/攻击各 4 类 + 跳字；棋盘每列 3 格、填满才开下一列。Phase 1 已落运动学。详见 `Documents/单兵制.md`。

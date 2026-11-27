@@ -14,6 +14,8 @@ const SCREENS := "res://Content/data/screens.json"
 var _screen := "main"
 var _out := ""
 var _scene: Node = null
+## 拖拽中已经截过图了吗（拖拽态才是验收目标时，最后不再重复覆盖）
+var _captured := false
 
 
 func _ready() -> void:
@@ -164,40 +166,15 @@ func _run() -> void:
 	# 每项：{click, expect?, expect_state?[属性, 子串], wait?}
 	# 纪律：每一项都要有自己的断言（expect 或 expect_state），不许"只点不验"。
 	if recipe.has("clicks"):
-		var jobs: Array = recipe["clicks"]
-		if jobs.is_empty():
-			_fail("clicks 是空数组（配了就要点）")
+		if not await _run_clicks(recipe["clicks"] as Array):
 			return
-		for job in jobs:
-			var jd: Dictionary = job
-			var click_name := String(jd.get("click", ""))
-			if click_name.is_empty():
-				_fail("clicks 里有一项没写 click")
-				return
-			if not await _click_control(click_name):
-				return
-			var expect_name := String(jd.get("expect", ""))
-			if not expect_name.is_empty():
-				if not _shown(expect_name):
-					_fail("点了 %s 但 %s 没出现（点不动 / 事件没进去）" % [click_name, expect_name])
-					return
-				print("[shot] 交互通过：点击 %s → %s 出现" % [click_name, expect_name])
-			if jd.has("expect_state"):
-				if not _assert_state(jd["expect_state"] as Array):
-					return
-			if expect_name.is_empty() and not jd.has("expect_state"):
-				_fail("clicks 里的 %s 没有 expect / expect_state（点了拿什么判定？）" % click_name)
-				return
-			await get_tree().create_timer(float(jd.get("wait", 0.25))).timeout
 
 	# --- 可选：摆一个固定机位（证明"地块有厚度"这类需要低机位的验收） ---
-	if recipe.has("shot_camera"):
-		if not _scene.has_method("apply_shot_camera"):
-			_fail("scene has no apply_shot_camera")
+	# defer_camera=true 时推迟到"拖完牌 / 点完开战"之后再摆 —— 否则 focus_battle 取景时
+	# 场上还没有人，wide 机位还会把兵营格的屏幕坐标推到画外（to_tile 会指不到）。
+	if recipe.has("shot_camera") and not bool(recipe.get("defer_camera", false)):
+		if not await _apply_camera(recipe["shot_camera"] as Dictionary):
 			return
-		_scene.call("apply_shot_camera", recipe["shot_camera"])
-		await get_tree().create_timer(0.4).timeout
-		print("[shot] camera applied")
 
 	# --- 可选：只把鼠标移到地图上（不点）—— 验收"部署预览跟着鼠标画" ---
 	if recipe.has("hover_map"):
@@ -262,31 +239,6 @@ func _run() -> void:
 		ut.pressed = false
 		vpt.push_input(ut, true)
 		await get_tree().create_timer(float(recipe.get("tile_wait", 0.5))).timeout
-
-	# 真点我方第一名单兵（用于验"选中只弹只读信息"）。
-	if recipe.has("map_click_unit") and _scene != null and _scene.has_method("screen_pos_of_friend_unit"):
-		var up: Vector2 = _scene.call("screen_pos_of_friend_unit")
-		if up.x < 0.0:
-			_fail("map_click_unit：场上没有我方单位")
-			return
-		print("[shot] map_click_unit at %s" % str(up))
-		var vpu := get_viewport()
-		var mu := InputEventMouseMotion.new()
-		mu.position = up
-		mu.global_position = up
-		vpu.push_input(mu, true)
-		await get_tree().process_frame
-		var du := InputEventMouseButton.new()
-		du.button_index = MOUSE_BUTTON_LEFT
-		du.pressed = true
-		du.position = up
-		du.global_position = up
-		vpu.push_input(du, true)
-		await get_tree().process_frame
-		var uu := du.duplicate() as InputEventMouseButton
-		uu.pressed = false
-		vpu.push_input(uu, true)
-		await get_tree().create_timer(0.5).timeout
 
 	if recipe.has("map_click"):
 		var frac: Array = recipe["map_click"]
@@ -443,6 +395,70 @@ func _run() -> void:
 		await get_tree().create_timer(0.35).timeout
 		print("[shot] map right click (%.0f, %.0f)" % [rpos.x, rpos.y])
 
+	# --- 可选：重播一次抽牌飞行（截图要抓"牌正在飞"的那一帧） ---
+	if recipe.has("draw_fly"):
+		if not _scene.has_method("preview_draw_flight"):
+			_fail("场景没有 preview_draw_flight，抓不到抽牌飞行")
+			return
+		_scene.call("preview_draw_flight")
+		await get_tree().create_timer(float(recipe.get("draw_fly_wait", 0.14))).timeout
+		print("[shot] draw_fly 重播")
+
+	# --- 可选：重播一次"三合一返牌金光"（从棋盘投影点飞进手牌槽）---
+	if recipe.has("merge_fly"):
+		if not _scene.has_method("preview_merge_grant"):
+			_fail("场景没有 preview_merge_grant，抓不到返牌金光")
+			return
+		_scene.call("preview_merge_grant")
+		await get_tree().create_timer(float(recipe.get("merge_fly_wait", 0.16))).timeout
+		print("[shot] merge_fly 重播")
+
+	# --- 可选：真实拖拽一张手牌（双轨出牌的验收核心）---
+	# {card, to|to_tile, steps, hold, capture, expect_state, action: release/cancel/return,
+	#  expect_after, wait}
+	if recipe.has("drag"):
+		var drags: Variant = recipe["drag"]
+		var list: Array = drags if drags is Array else [drags]
+		for job in list:
+			if not await _drag_card(job as Dictionary):
+				return
+
+	# --- 可选：拖拽之后再点按钮（先"打牌"后"开战"的顺序不能反）---
+	if recipe.has("clicks_after"):
+		if not await _run_clicks(recipe["clicks_after"] as Array):
+			return
+
+	if recipe.has("shot_camera") and bool(recipe.get("defer_camera", false)):
+		if not await _apply_camera(recipe["shot_camera"] as Dictionary):
+			return
+
+	# 点一名我方单兵必须排在"拖牌出兵"之后 —— 否则场上还没有人，点不到。
+	# 真点我方第一名单兵（用于验"选中只弹只读信息"）。
+	if recipe.has("map_click_unit") and _scene != null and _scene.has_method("screen_pos_of_friend_unit"):
+		var up: Vector2 = _scene.call("screen_pos_of_friend_unit")
+		if up.x < 0.0:
+			_fail("map_click_unit：场上没有我方单位")
+			return
+		print("[shot] map_click_unit at %s" % str(up))
+		var vpu := get_viewport()
+		var mu := InputEventMouseMotion.new()
+		mu.position = up
+		mu.global_position = up
+		vpu.push_input(mu, true)
+		await get_tree().process_frame
+		var du := InputEventMouseButton.new()
+		du.button_index = MOUSE_BUTTON_LEFT
+		du.pressed = true
+		du.position = up
+		du.global_position = up
+		vpu.push_input(du, true)
+		await get_tree().process_frame
+		var uu := du.duplicate() as InputEventMouseButton
+		uu.pressed = false
+		vpu.push_input(uu, true)
+		await get_tree().create_timer(0.5).timeout
+
+
 	# --- 动画探针：场景暴露 anim_report 就打印（--shot 的读数，不参与判定） ---
 	if _scene.get("anim_report") != null:
 		print("[shot] anim_report=%s" % String(_scene.get("anim_report")))
@@ -524,21 +540,167 @@ func _run() -> void:
 				str(cam_node.call("focus_point")),
 				str(cam_node.call("is_locked"))])
 
-	await RenderingServer.frame_post_draw
-	var saved := Screenshot.capture(_out, get_viewport())
-	if saved.is_empty():
-		_fail("截图失败：" + _out)
-		return
+	if not _captured:
+		await RenderingServer.frame_post_draw
+		var saved := Screenshot.capture(_out, get_viewport())
+		if saved.is_empty():
+			_fail("截图失败：" + _out)
+			return
 	var size := FileAccess.get_file_as_bytes(_out).size()
 	if size <= 0:
 		_fail("截图是空文件：" + _out)
 		return
-	print("SHOT PASS %s（%s，%d 字节）" % [saved, _screen, size])
+	print("SHOT PASS %s（%s，%d 字节）" % [_out, _screen, size])
 	get_tree().quit(0)
 
 
+## 用**真实鼠标事件**拖一张手牌：
+##   悬停 → 按下 → 分步移动（让卡牌的 8px 阈值、停靠、瞄准曲线都真的跑起来）
+##   → 可选"拖拽中截图 + 断言" → 松手 / 右键取消 / 拖回手牌区松手 → 断言结果。
+## `to_tile` 比 `to` 靠谱：格子屏幕坐标由场景按 3D 相机算，分辨率变了也不会指偏。
+func _drag_card(job: Dictionary) -> bool:
+	var card_name := String(job.get("card", ""))
+	var node := _find(_scene, card_name)
+	if node == null:
+		_fail("找不到要拖的卡：%s（手牌里现在是：%s）" % [card_name, _hand_names()])
+		return false
+	if not (node is Control):
+		_fail("卡牌不是 Control：" + card_name)
+		return false
+	var ctrl := node as Control
+	if not ctrl.is_visible_in_tree():
+		_fail("卡牌不可见：" + card_name)
+		return false
+	var vp := get_viewport()
+	var start := ctrl.get_global_rect().get_center()
+	var target := Vector2.ZERO
+	if job.has("to_tile"):
+		if not _scene.has_method("screen_pos_of_tile"):
+			_fail("场景没有 screen_pos_of_tile")
+			return false
+		target = _scene.call("screen_pos_of_tile", int(job["to_tile"]))
+		if target.x < 0.0:
+			_fail("to_tile=%s 找不到屏幕位置（关卡没就绪 / 相机没建好）" % str(job["to_tile"]))
+			return false
+	else:
+		var fr: Array = job.get("to", [0.5, 0.45])
+		var vs: Vector2 = vp.get_visible_rect().size
+		target = Vector2(vs.x * float(fr[0]), vs.y * float(fr[1]))
+	print("[shot] drag %s %s → %s" % [card_name, str(start), str(target)])
+	_push_motion(start)
+	await get_tree().process_frame
+	_push_button(start, MOUSE_BUTTON_LEFT, true)
+	await get_tree().process_frame
+	var steps := maxi(int(job.get("steps", 8)), 2)
+	for i in range(1, steps + 1):
+		_push_motion(start.lerp(target, float(i) / float(steps)))
+		await get_tree().process_frame
+	await get_tree().create_timer(float(job.get("hold", 0.25))).timeout
+	if bool(job.get("capture", false)):
+		await RenderingServer.frame_post_draw
+		var saved := Screenshot.capture(_out, get_viewport())
+		if saved.is_empty():
+			_fail("拖拽中截图失败：" + _out)
+			return false
+		_captured = true
+		print("[shot] 拖拽中截图 %s" % saved)
+	if job.has("expect_state"):
+		if not _assert_state(job["expect_state"] as Array):
+			return false
+	var action := String(job.get("action", "release"))
+	if action == "cancel":
+		_push_button(target, MOUSE_BUTTON_RIGHT, true)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_RIGHT, false)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+		print("[shot] 拖拽右键取消")
+	elif action == "return":
+		_push_motion(start)
+		await get_tree().process_frame
+		_push_button(start, MOUSE_BUTTON_LEFT, false)
+		print("[shot] 拖回手牌区松手（应回弹）")
+	else:
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+	await get_tree().create_timer(float(job.get("wait", 0.7))).timeout
+	if job.has("expect_after"):
+		if not _assert_state(job["expect_after"] as Array):
+			return false
+	return true
+
+
+## 一串"点控件 + 断言"：clicks 与 clicks_after 共用同一份实现。
+func _run_clicks(jobs: Array) -> bool:
+	if jobs.is_empty():
+		_fail("clicks 是空数组（配了就要点）")
+		return false
+	for job in jobs:
+		var jd: Dictionary = job
+		var click_name := String(jd.get("click", ""))
+		if click_name.is_empty():
+			_fail("clicks 里有一项没写 click")
+			return false
+		# 点完只等一帧：真正的等待由每项自己的 wait 决定（否则"截停动画中途"永远截不到）
+		if not await _click_control(click_name, float(jd.get("settle", 0.0))):
+			return false
+		var expect_name := String(jd.get("expect", ""))
+		if not expect_name.is_empty():
+			if not _shown(expect_name):
+				_fail("点了 %s 但 %s 没出现（点不动 / 事件没进去）" % [click_name, expect_name])
+				return false
+			print("[shot] 交互通过：点击 %s → %s 出现" % [click_name, expect_name])
+		if jd.has("expect_state"):
+			if not _assert_state(jd["expect_state"] as Array):
+				return false
+		if expect_name.is_empty() and not jd.has("expect_state"):
+			_fail("clicks 里的 %s 没有 expect / expect_state（点了拿什么判定？）" % click_name)
+			return false
+		await get_tree().create_timer(float(jd.get("wait", 0.25))).timeout
+	return true
+
+
+func _apply_camera(spec: Dictionary) -> bool:
+	if not _scene.has_method("apply_shot_camera"):
+		_fail("scene has no apply_shot_camera")
+		return false
+	_scene.call("apply_shot_camera", spec)
+	await get_tree().create_timer(0.4).timeout
+	print("[shot] camera applied")
+	return true
+
+
+## 失败的配方要能自解释：把手牌节点的名字列出来（诊断"找不到卡"到底缺了什么）。
+func _hand_names() -> String:
+	var names: Array[String] = []
+	var layer := _find(_scene, "CardAnimationLayer")
+	if layer != null:
+		for c in layer.get_children():
+			if String(c.name) == "Cards":
+				for card in c.get_children():
+					names.append("%s(%s,vis=%d)" % [String(card.name), String(card.get("card_id")),
+						1 if (card is CanvasItem and (card as CanvasItem).is_visible_in_tree()) else 0])
+	return ", ".join(names)
+
+
+func _push_motion(at: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = at
+	mm.global_position = at
+	get_viewport().push_input(mm, true)
+
+
+func _push_button(at: Vector2, button: int, pressed: bool, mask: int = 0) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = pressed
+	mb.position = at
+	mb.global_position = at
+	mb.button_mask = mask
+	get_viewport().push_input(mb, true)
+
+
 ## 用**真实鼠标事件**点一个控件（motion → down → up），并等按钮把状态改完。
-func _click_control(click_name: String) -> bool:
+func _click_control(click_name: String, settle: float = 0.0) -> bool:
 	var node := _find(_scene, click_name)
 	if node == null:
 		_fail("找不到要点的控件：" + click_name)
@@ -566,7 +728,10 @@ func _click_control(click_name: String) -> bool:
 	var up: InputEventMouseButton = down.duplicate()
 	up.pressed = false
 	vp.push_input(up, true)
-	await get_tree().create_timer(0.35).timeout
+	if settle > 0.0:
+		await get_tree().create_timer(settle).timeout
+	else:
+		await get_tree().process_frame
 	return true
 
 
@@ -578,6 +743,12 @@ func _shown(node_name: String) -> bool:
 
 ## 读场景属性做状态断言：[属性名, 必须包含的子串]。
 func _assert_state(pair: Array) -> bool:
+	# 允许一次写多组：[[prop, want], [prop, want]]
+	if pair.size() >= 1 and pair[0] is Array:
+		for one in pair:
+			if not _assert_state(one as Array):
+				return false
+		return true
 	if pair.size() < 2:
 		_fail("expect_state needs [property, substring]")
 		return false

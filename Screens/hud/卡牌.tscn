@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/卡牌.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -57,6 +57,48 @@ corner_radius_top_left = 5
 corner_radius_top_right = 5
 corner_radius_bottom_right = 5
 corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="SB_glow_hot"]
+bg_color = Color(0.98, 0.86, 0.44, 0.06)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 0.85, 0.42, 0.98)
+corner_radius_top_left = 13
+corner_radius_top_right = 13
+corner_radius_bottom_right = 13
+corner_radius_bottom_left = 13
+shadow_color = Color(1, 0.82, 0.38, 0.55)
+shadow_size = 16
+
+[sub_resource type="StyleBoxFlat" id="SB_glow_ok"]
+bg_color = Color(0.42, 0.98, 0.62, 0.05)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.42, 0.98, 0.62, 0.98)
+corner_radius_top_left = 13
+corner_radius_top_right = 13
+corner_radius_bottom_right = 13
+corner_radius_bottom_left = 13
+shadow_color = Color(0.36, 0.95, 0.58, 0.5)
+shadow_size = 16
+
+[sub_resource type="StyleBoxFlat" id="SB_glow_bad"]
+bg_color = Color(0.92, 0.36, 0.3, 0.05)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.92, 0.36, 0.3, 0.85)
+corner_radius_top_left = 13
+corner_radius_top_right = 13
+corner_radius_bottom_right = 13
+corner_radius_bottom_left = 13
+shadow_color = Color(0.86, 0.28, 0.24, 0.35)
+shadow_size = 10
 
 [node name="CardRoot" type="Control"]
 custom_minimum_size = Vector2(112, 164)
@@ -160,3 +202,36 @@ theme_override_font_sizes/font_size = 18
 text = "2"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="GlowHot" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_left = -4.0
+offset_top = -4.0
+offset_right = 4.0
+offset_bottom = 4.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_glow_hot")
+
+[node name="GlowOk" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_left = -4.0
+offset_top = -4.0
+offset_right = 4.0
+offset_bottom = 4.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_glow_ok")
+
+[node name="GlowBad" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_left = -3.0
+offset_top = -3.0
+offset_right = 3.0
+offset_bottom = 3.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_glow_bad")

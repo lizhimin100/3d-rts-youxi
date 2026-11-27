@@ -94,12 +94,16 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 叠打一张之后是否到点（返回 true = 该升星，调用方把 Star+1、Stack 归零并发免费牌）。
+        /// 叠打一张**之后**是否到点（返回 true = 该升星，调用方把 Star+1、Stack 归零并发免费牌）。
+        ///
+        /// 调用约定：调用前必须已经把这一张记进 `target.Stack`（所以判据是 `Stack >= required - 1`，
+        /// 而不是再 +1 —— 之前的 `Stack + 1 >= required - 1` 会让**第一张**叠打就触发升星，
+        /// 等于把"叠打 2 张"缩成"叠打 1 张"，与冻结口径不符）。
         /// </summary>
         public static bool StackCompletes(PlanningConfig cfg, BoardBuilding target)
         {
             if (cfg == null || target == null) return false;
-            return target.Stack + 1 >= cfg.MergeRequired - 1;
+            return target.Stack >= cfg.MergeRequired - 1;
         }
 
         /// <summary>

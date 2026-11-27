@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -8,6 +8,8 @@
 [ext_resource type="Texture2D" path="res://Content/art/图标/card.svg" id="6_card"]
 [ext_resource type="Texture2D" path="res://Content/art/图标/bones.svg" id="7_bones"]
 [ext_resource type="Texture2D" path="res://Content/art/图标/region.svg" id="8_map"]
+[ext_resource type="Script" path="res://Screens/hud/手牌区.gd" id="9_hand"]
+[ext_resource type="PackedScene" path="res://Screens/hud/卡牌动画层.tscn" id="10_anim"]
 
 [sub_resource type="StyleBoxFlat" id="SB_orb_big"]
 bg_color = Color(0.128, 0.098, 0.078, 0.96)
@@ -34,30 +36,6 @@ corner_radius_top_left = 5
 corner_radius_top_right = 5
 corner_radius_bottom_right = 5
 corner_radius_bottom_left = 5
-
-[sub_resource type="StyleBoxFlat" id="SB_playzone"]
-bg_color = Color(0.749, 0.588, 0.271, 0.18)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.749, 0.588, 0.271, 0.75)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-
-[sub_resource type="StyleBoxFlat" id="SB_playzone_hot"]
-bg_color = Color(0.898, 0.749, 0.416, 0.34)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.955, 0.847, 0.478, 0.95)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
 
 [node name="CampaignHUD" type="Control"]
 layout_mode = 3
@@ -522,39 +500,11 @@ offset_bottom = -10.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
+script = ExtResource("9_hand")
 
-[node name="PlayZone" type="PanelContainer" parent="HandArea"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_top = -56.0
-offset_bottom = -6.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_playzone")
-
-[node name="PlayZoneLabel" type="Label" parent="HandArea/PlayZone"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 15
-text = "把卡拖到这里打出"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="HandRow" type="HBoxContainer" parent="HandArea"]
+[node name="CardAnimationLayer" parent="." instance=ExtResource("10_anim")]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_constants/separation = 5
-alignment = 1
 
 [node name="Toast" type="PanelContainer" parent="."]
 unique_name_in_owner = true

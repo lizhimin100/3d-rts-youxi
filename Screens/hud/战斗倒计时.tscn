@@ -46,11 +46,13 @@ theme_override_constants/separation = 10
 alignment = 1
 
 [node name="Plate" type="PanelContainer" parent="Center"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_styles/panel = SubResource("SB_plate")
 
 [node name="BigNumber" type="Label" parent="Center/Plate"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.988, 0.898, 0.639, 1)
 theme_override_colors/font_shadow_color = Color(0.078, 0.051, 0.031, 0.9)
@@ -63,6 +65,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Caption" type="Label" parent="Center"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.933, 0.878, 0.749, 0.94)
 theme_override_colors/font_shadow_color = Color(0.078, 0.051, 0.031, 0.85)

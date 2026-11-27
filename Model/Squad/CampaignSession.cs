@@ -18,6 +18,8 @@ namespace WarIsland.Model
         public string UnitName = "";
         public string BuildingId = "";
         public string TargetTag = "";
+        /// <summary>这张牌此刻生效的拖拽目标模式（已按 free_this_turn 走过 when_free 覆盖）。</summary>
+        public string TargetMode = "";
         public int Star = 1;
         public int CostCp;
         /// <summary>这张牌现在打出去会产几名单兵（已含粮食层数与「加快训练」倍率）。</summary>
@@ -178,26 +180,68 @@ namespace WarIsland.Model
         /// <summary>
         /// 打一张征召牌。即时模式下产出的每批立刻落到对应格子的安全阵列区（表现层预览）；
         /// 真正的军队在每轮开场由 ArmyPlan 统一落地。
+        /// `tile = 0` = 老口径（所有带标签的格子各产一批）；`tile &gt; 0` = 只对拖到的这一格生效。
         /// </summary>
-        public int PlayTrainCard(string token)
+        public int PlayTrainCard(string token, int tile = 0)
         {
             if (_executing) return 0;
             var produced = new List<PlannedSquad>();
-            int n = Board.PlayTrain(token, produced);
+            int n = Board.PlayTrain(token, tile, produced);
             if (InstantTrain && n > 0)
             {
                 Battle.PlanningMode = true;
                 for (int i = 0; i < produced.Count; i++)
                 {
                     PlannedSquad sq = produced[i];
-                    int tile = sq.SourceTile;
-                    if (tile <= 0) continue;
-                    Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, tile, sq.SourceBuilding,
+                    int cell = sq.SourceTile;
+                    if (cell <= 0) continue;
+                    Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, cell, sq.SourceBuilding,
                         Math.Max(sq.Units, 1), sq.RangeAdd);
                 }
             }
             _log.Add($"train:{token}->{n}");
             return n;
+        }
+
+        /// <summary>
+        /// 拖拽出牌的**唯一执行口**（界面松手只调这一个）。
+        /// 先问 <see cref="BoardSession.CheckTarget"/>，不合法就直接返回原因，**一帧状态都不改**。
+        /// </summary>
+        public PlayResult PlayCardAt(string token, int tile)
+        {
+            if (_executing)
+            {
+                return new PlayResult { Token = token ?? "", Reason = TargetReasons.NotInHand, Tile = tile };
+            }
+            int armyBefore = Match.Army.Count;
+            PlayResult result = Board.PlayAt(token, tile);
+            if (!result.Ok) return result;
+
+            // 即时模式：新产出的每一批立刻落到目标格的安全阵列区（表现层预览）。
+            if (InstantTrain && Match.Army.Count > armyBefore)
+            {
+                Battle.PlanningMode = true;
+                for (int i = armyBefore; i < Match.Army.Count; i++)
+                {
+                    PlannedSquad sq = Match.Army[i];
+                    if (sq.SourceTile <= 0) continue;
+                    Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, sq.SourceTile, sq.SourceBuilding,
+                        Math.Max(sq.Units, 1), sq.RangeAdd);
+                }
+            }
+            SyncArenaBuildings();
+            _log.Add($"play:{token}@{result.Tile}<{result.Mode}>kind={result.Kind} produced={result.Produced}");
+            return result;
+        }
+
+        /// <summary>只读判定（拖动时每帧问，绝不改状态）：这一格能不能打这张牌。</summary>
+        public TargetCheck TargetOf(string token, int tile)
+        {
+            if (_executing)
+            {
+                return new TargetCheck { Token = token ?? "", Tile = tile, Reason = TargetReasons.NotInHand };
+            }
+            return Board.CheckTarget(token, tile);
         }
 
         /// <summary>打一张建造牌。tile=0 = 按列顺序自动挑下一个填充位（或自动叠打）。</summary>
@@ -412,6 +456,7 @@ namespace WarIsland.Model
                     UnitName = Board.Units.Get(card.Unit) != null ? Board.Units.Get(card.Unit).DisplayName : card.Unit,
                     BuildingId = card.Building,
                     TargetTag = card.TargetTag,
+                    TargetMode = Board.Cfg.TargetModeOf(card, inst.FreeThisTurn),
                     Star = inst.Star,
                     CostCp = Match.CostOf(inst),
                     Units = units,

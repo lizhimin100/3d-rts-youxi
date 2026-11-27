@@ -2,32 +2,34 @@ extends Control
 ## 职责：战役 HUD —— **规划期可编辑 UI**（StS 风格）。
 ##       顶部：玩家名 + 本体血量 / 金币 / 3 个卷轴槽 · 中间回合与阶段 · 右侧路线图按钮；
 ##       底部左：CP 能量球（当前/上限）+ 人口 + 抽牌堆；底部右：开战/据点/倍速 + 弃牌堆；
-##       中间：手牌区（卡牌悬停上浮、拖过出牌区打出、打不出去抖动回弹）。
+##       中间：**卡牌动画层**（`CardAnimationLayer`）——扇形手牌 + 抽/弃/洗牌飞行 + 双轨拖拽出牌。
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
 ## 纪律：
-##   · **静态布局一律在 `战役HUD.tscn` 里**（节点名就是契约）：本脚本只做三件事 ——
-##     绑定引用、写文本/数值、播 Tween 动画。要挪位置请在 Godot 编辑器改场景，
-##     不要在代码里 new Control 或写像素坐标（制作人要在编辑器里直接微调）；
+##   · **静态布局一律在 `战役HUD.tscn` 里**（节点名就是契约）：本脚本只做四件事 ——
+##     绑定引用、写文本/数值、把手牌增删交给动画层、把出牌请求交给 Model；
+##     要挪位置请在 Godot 编辑器改场景，不要在代码里 new Control 或写像素坐标；
+##   · 位置/旋转/缩放/飞行**只由 `卡牌动画层.gd` 用 Tween 独占**（这里绝不碰卡牌的 transform）；
 ##   · 文案全部走 I18n；卡名/描述来自 Content/data/*.json；
-##   · 卡牌能不能打只看 Model 给的 available / reason，界面不自己推规则；
+##   · 卡牌能不能打只看 Model 给的 available / reason / target_mode，界面不自己推规则；
 ##   · 节点名是"可点击契约"（screens.json 的 click 指它），改名要同步 screens.json。
 
 const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
-const CARD_W := 104.0
-const CARD_GAP := 5.0
 const PHASE_PLANNING := "planning"
 
 var _root: Node = null
 
-var _cards: Array[Control] = []
 var _hand_sig := ""
-var _press_card: Control = null
-var _drag_card: Control = null
-var _drag_grab := Vector2.ZERO
-var _drag_hot := false
 var _toast_left := 0.0
 var _flash: Tween = null
+var _was_planning := false
+var _farewell_done := false
+var _merge_serial := 0
+var _merge_screen := Vector2.ZERO
+var _last_state: Dictionary = {}
+var _last_phase := "planning"
+var _last_extra: Dictionary = {}
+var _last_status := ""
 
 @onready var _hp_value: Label = %HpValue
 @onready var _gold_value: Label = %GoldValue
@@ -50,9 +52,6 @@ var _flash: Tween = null
 @onready var _start_btn: Button = %StartButton
 @onready var _speed_btn: Button = %SpeedButton
 @onready var _restart_btn: Button = %RestartButton
-@onready var _play_zone: PanelContainer = %PlayZone
-@onready var _play_zone_label: Label = %PlayZoneLabel
-@onready var _hand_row: HBoxContainer = %HandRow
 @onready var _hand_area: Control = %HandArea
 @onready var _toast: PanelContainer = %Toast
 @onready var _toast_label: Label = %ToastLabel
@@ -64,7 +63,7 @@ var _flash: Tween = null
 @onready var _info_stats: Label = %InfoStats
 @onready var _info_state: Label = %InfoState
 @onready var _fx: Control = %FxLayer
-@onready var _drag_layer: Control = %DragLayer
+@onready var _anim: Control = %CardAnimationLayer
 
 var _card_scene: PackedScene = null
 
@@ -81,14 +80,49 @@ func _ready() -> void:
 	_card_scene = load(CARD_SCENE_PATH) as PackedScene
 	_localize_static()
 	_wire_buttons()
+	_wire_anim()
 	_result_panel.visible = false
 	_toast.visible = false
-	_play_zone.visible = false
+
+
+## 动画层只做表现：位置由它算，规则问 Model，格子问 3D 场景（本函数是唯一的接线处）。
+func _wire_anim() -> void:
+	if _anim == null:
+		return
+	_anim.call("setup", _hand_area, _draw_icon, _discard_icon,
+		Callable(self, "_resolve_tile"), Callable(self, "_check_target"))
+	_anim.connect("play_requested", _on_play_requested)
+	_anim.connect("play_rejected", _on_play_rejected)
+	_anim.connect("drag_changed", _on_drag_changed)
+	_anim.connect("aim_changed", _on_aim_changed)
+
+
+## 3D 棋盘上的合法格高亮跟着拖拽走（格子判定在 Model，画在棋盘层）
+func _on_aim_changed(tile: int, legal: bool) -> void:
+	if _root == null or not _root.has_method("set_aim_tile"):
+		return
+	var state := "none"
+	if tile > 0:
+		state = "legal" if legal else "illegal"
+	_root.call("set_aim_tile", tile, state)
+
+
+func _resolve_tile(screen_pos: Vector2) -> int:
+	if _root == null or not _root.has_method("aim_tile_at_screen"):
+		return 0
+	var hit: Dictionary = _root.call("aim_tile_at_screen", screen_pos)
+	return int(hit.get("tile", 0))
+
+
+func _check_target(token: String, tile: int) -> Dictionary:
+	if _root == null or not _root.has_method("target_check"):
+		return {"ok": true, "reason": "ok", "mode": "none_global"}
+	return _root.call("target_check", token, tile)
 
 
 func _on_viewport_resized() -> void:
 	size = get_viewport_rect().size
-	_fit_hand()
+	_anim.call("relayout", false)
 
 
 ## 静态文案（场景里写的是中文占位，运行时统一换成 I18n；改语言只改 ui.csv）
@@ -97,7 +131,6 @@ func _localize_static() -> void:
 	_gold_value.text = "0"
 	_map_button.tooltip_text = I18n.t("battle.hud.map_tip")
 	_boost_badge.text = I18n.t("battle.boost.badge")
-	_play_zone_label.text = I18n.t("battle.play_zone")
 	_toast_label.text = ""
 	_result_label.text = ""
 	_intent_label.text = ""
@@ -115,7 +148,10 @@ func _localize_static() -> void:
 
 
 func _wire_buttons() -> void:
-	_start_btn.pressed.connect(func() -> void: _call_root("begin_execution"))
+	_start_btn.pressed.connect(func() -> void:
+		_call_root("begin_execution")
+		# 立刻开演"收牌 + 洗回"，不等下一次 10Hz 刷新（否则飞行会被截在尾声）
+		_refresh_phase_fx("battle"))
 	_speed_btn.pressed.connect(_toggle_speed)
 	_restart_btn.pressed.connect(func() -> void: _call_root("restart"))
 	_map_button.pressed.connect(_on_map_pressed)
@@ -162,9 +198,11 @@ func refresh(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 	_refresh_actions(state, phase, extra)
 	_refresh_toast(extra)
 	_refresh_info(extra)
+	_refresh_merge_fx(extra)
 	_result_panel.visible = phase == "result"
 	if phase == "result":
 		_result_label.text = String(extra.get("status", ""))
+	_refresh_phase_fx(phase)
 	_sync_hand(state, phase, extra)
 
 
@@ -194,7 +232,8 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 ## 选中信息（只读）：这是"选中己方/敌方单位"唯一会发生的事
 func _refresh_info(extra: Dictionary) -> void:
 	var info: Dictionary = extra.get("selected_info", {})
-	_info.visible = not info.is_empty() and _drag_card == null
+	var dragging := _anim != null and bool(_anim.call("is_dragging"))
+	_info.visible = not info.is_empty() and not dragging
 	if info.is_empty():
 		return
 	var side := int(info.get("side", 0))
@@ -202,7 +241,7 @@ func _refresh_info(extra: Dictionary) -> void:
 	_info_title.text = String(info.get("name", I18n.t("battle.info.title")))
 	_info_hp.text = I18n.t("battle.hud.hp", {
 		"hp": int(round(float(info.get("hp", 0.0)))),
-		"max": int(round(float(info.get("max_hp", 1.0))))})
+		"max": int(round(float(info.get("max", 1.0))))})
 	_info_stats.text = I18n.t("battle.info.stats", {
 		"dmg": int(round(float(info.get("damage", 0.0)))),
 		"armor": int(round(float(info.get("armor", 0.0)))),
@@ -237,6 +276,7 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	var target_top := -212.0 if phase == PHASE_PLANNING else -96.0
 	if not is_equal_approx(_hand_area.offset_top, target_top):
 		_hand_area.offset_top = target_top
+		_anim.call("relayout", false)
 
 
 func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> void:
@@ -256,6 +296,31 @@ func _refresh_toast(extra: Dictionary) -> void:
 		return
 	_last_status = status
 	_show_toast(status, 1.6)
+
+
+## 三合一返牌：Model 一串"upgraded"事件后，新牌要从 3D 棋盘位置带金光飞进手牌。
+func _refresh_merge_fx(extra: Dictionary) -> void:
+	var fx: Dictionary = extra.get("merge_fx", {})
+	var serial := int(fx.get("serial", 0))
+	if serial == _merge_serial:
+		return
+	_merge_serial = serial
+	var screen: Variant = fx.get("screen", null)
+	if screen is Vector2:
+		_merge_screen = screen
+
+
+## 规划结束：整排手牌飞向弃牌堆 → 再播"洗回抽牌堆"的卡背残影。
+func _refresh_phase_fx(phase: String) -> void:
+	if phase == PHASE_PLANNING:
+		_was_planning = true
+		_farewell_done = false
+		return
+	if _was_planning and not _farewell_done:
+		_farewell_done = true
+		_was_planning = false
+		_hand_sig = ""
+		_anim.call("farewell_to_discard")
 
 
 func _show_toast(text: String, hold: float) -> void:
@@ -284,18 +349,18 @@ func _process(delta: float) -> void:
 # 手牌：差量同步（新增从抽牌堆飞入 / 消失飞向弃牌堆）
 # ===========================================================================
 func _sync_hand(state: Dictionary, phase: String, extra: Dictionary) -> void:
-	if _drag_card != null:
+	if _anim != null and bool(_anim.call("is_dragging")):
 		return
 	var hand: Array = state.get("hand", [])
 	var sig := ",".join(hand)
-	if sig == _hand_sig and not _cards.is_empty():
-		for c in _cards:
+	if sig == _hand_sig and _anim.count() > 0:
+		for c in _anim.call("cards"):
 			_apply_card(c, state, phase, extra)
 		return
 	_hand_sig = sig
 	_trim_hand(hand)
 	_fill_hand(hand, state, phase, extra)
-	_fit_hand()
+	_anim.call("relayout", true)
 
 
 func _trim_hand(hand: Array) -> void:
@@ -303,22 +368,23 @@ func _trim_hand(hand: Array) -> void:
 	for id in hand:
 		want[String(id)] = int(want.get(String(id), 0)) + 1
 	var kept := {}
-	for i in range(_cards.size() - 1, -1, -1):
-		var c: Control = _cards[i]
+	var cards: Array = _anim.call("cards").duplicate()
+	for i in range(cards.size() - 1, -1, -1):
+		var c: Control = cards[i]
 		var id := String(c.get("card_id"))
 		var n := int(kept.get(id, 0))
 		if n >= int(want.get(id, 0)):
-			_cards.remove_at(i)
-			_fly_to_discard(c)
+			_anim.call("fly_to_discard", c, 0.0)
 		else:
 			kept[id] = n + 1
 
 
 func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary) -> void:
 	var have := {}
-	for c in _cards:
+	for c in _anim.call("cards"):
 		var id := String(c.get("card_id"))
 		have[id] = int(have.get(id, 0)) + 1
+	var merged := false
 	for id in hand:
 		var cid := String(id)
 		if int(have.get(cid, 0)) > 0:
@@ -331,19 +397,32 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 		# 先入树再 setup：@onready 的节点引用在 _ready 里才解析，提前 setup 全是 null。
 		# force_readable_name：同名副本（两张「征召进攻」）会叫 TrainCard_x2，
 		# 而不是 `@Control@119` —— 节点的名字是"可点击契约"，必须人能读。
-		_hand_row.add_child(card, true)
+		_anim.call("attach", card, _anim.count())
 		card.set("card_id", cid)
 		_wire_card(card)
 		_apply_card(card, state, phase, extra)
-		_cards.append(card)
-		_fly_from_draw(card)
+		# 三合一返牌：从 3D 棋盘投影点带金光飞入（每轮只对第一张新牌用一次）
+		var meta := _card_meta(cid, state, phase, extra)
+		if not merged and bool(meta.get("free_this_turn", false)) and _merge_screen != Vector2.ZERO:
+			merged = true
+			_anim.call("fly_from_screen", card, _merge_screen, 0.02)
+		else:
+			_anim.call("fly_from_draw", card, _draw_delay())
+
+
+func _draw_delay() -> float:
+	# 错峰：新抽到的牌依次 0.07s 间隔飞出（间隔本身是动画层的 @export，这里只排顺序）
+	var n := maxi(_anim.count() - 1, 0)
+	return float(n) * 0.07
 
 
 func _wire_card(card: Control) -> void:
 	if not card.card_pressed.is_connected(_on_card_pressed):
 		card.card_pressed.connect(_on_card_pressed)
-		card.card_dragged.connect(_on_card_dragged)
+		card.card_moved.connect(_on_card_moved)
 		card.card_released.connect(_on_card_released)
+		card.card_cancelled.connect(_on_card_cancelled)
+		card.card_hovered.connect(_on_card_hovered)
 
 
 ## 节点名 = 可点击契约（screens.json / 自检按名字点）。
@@ -371,8 +450,8 @@ func _apply_card(card: Control, state: Dictionary, phase: String, extra: Diction
 	card.call("setup", meta)
 
 
-## 卡面数据：**唯一来源是 Model 给的 hand_cards 行**（token 可能带星级/免费后缀）。
-## 界面不自己推"能不能打"——available / reason 原样来自 Model。
+## 卡面数据：**唯一来源是 Model 给的 hand_cards 行**（token 可能带星级/免费后缀/目标模式）。
+## 界面不自己推"能不能打"——available / reason / target_mode 原样来自 Model。
 func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictionary) -> Dictionary:
 	var row: Dictionary = {}
 	for r in extra.get("hand_cards", []):
@@ -406,6 +485,8 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"units": units,
 		"available": available,
 		"reason": reason,
+		"target_mode": String(row.get("target_mode", "none_global")),
+		"free_this_turn": free,
 		"display_name": String(row.get("display_name", d.get("display_name", card_id))),
 		"tag_line": tag_line,
 		"desc": _card_desc(kind, units, d, extra, star, free),
@@ -478,170 +559,90 @@ func _card_icon(kind: String, d: Dictionary, extra: Dictionary) -> String:
 
 
 # ===========================================================================
-# 抽牌 / 弃牌飞行
-# ===========================================================================
-func _fly_from_draw(card: Control) -> void:
-	var from := _draw_icon.get_global_rect().get_center()
-	await get_tree().process_frame
-	if not is_instance_valid(card):
-		return
-	var to := card.global_position + card.size * 0.5
-	var off := from - to
-	var vis: Control = card.get("_visual")
-	if vis == null:
-		return
-	vis.position = off
-	card.scale = Vector2(0.28, 0.28)
-	card.modulate.a = 0.0
-	var t := create_tween().set_parallel(true)
-	t.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.tween_property(vis, "position", Vector2.ZERO, 0.26)
-	t.tween_property(card, "scale", Vector2.ONE, 0.26)
-	t.tween_property(card, "modulate:a", 1.0, 0.16)
-
-
-func _fly_to_discard(card: Control) -> void:
-	if not is_instance_valid(card):
-		return
-	var from := card.global_position
-	card.reparent(_fx)
-	card.global_position = from
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var to := _discard_icon.get_global_rect().get_center() - card.size * 0.5
-	card.pivot_offset = card.size * 0.5
-	var t := create_tween().set_parallel(true)
-	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	t.tween_property(card, "global_position", to, 0.26)
-	t.tween_property(card, "scale", Vector2(0.22, 0.22), 0.26)
-	t.tween_property(card, "modulate:a", 0.15, 0.26)
-	t.chain().tween_callback(card.queue_free)
-
-
-## 手牌太多时整排等比缩小（1600x720 下 9 张也不溢出、不挡左右面板）
-func _fit_hand() -> void:
-	if _hand_row == null:
-		return
-	var avail := _hand_area.size.x
-	if avail <= 1.0:
-		return
-	var need := float(_cards.size()) * CARD_W + float(maxi(_cards.size() - 1, 0)) * CARD_GAP
-	var k := clampf(avail / maxf(need, 1.0), 0.62, 1.0)
-	_hand_row.pivot_offset = _hand_row.size * 0.5
-	_hand_row.scale = Vector2(k, k)
-	_hand_row.position.y = (1.0 - k) * _hand_row.size.y * 0.5
-
-
-
-# ===========================================================================
-# 卡牌交互：悬停上浮 / 拖动 / 松手打出
+# 卡牌交互：只转发（位置/动画全在 卡牌动画层）
 # ===========================================================================
 func _on_card_pressed(card: Control) -> void:
-	if _drag_card != null:
-		return
 	if not bool(card.get("playable")):
 		card.call("shake")
 		_show_toast(I18n.t("battle.reason." + String(card.get("reason"))), 1.4)
 		return
-	# 按下就记下"这张牌正被按住"：单击（没有拖动）也要能在松手时打出，
-	# 否则只能拖出去 —— 那就退化成"必须拖"的操作，和参考手感不符。
-	_press_card = card
+	_anim.call("press", card, get_viewport().get_mouse_position())
 
 
-func _on_card_dragged(card: Control, at: Vector2) -> void:
-	if _press_card == null:
-		_press_card = card
-	if _drag_card == null:
-		_drag_card = card
-		_drag_home = card.global_position
-		card.call("begin_drag")
-		_play_zone.visible = true
-	card.global_position = at - card.size * 0.5
-	var hot := _is_over_play_zone(at)
-	if hot != _drag_hot:
-		_drag_hot = hot
-		_set_play_zone_hot(hot)
+func _on_card_moved(card: Control, at: Vector2) -> void:
+	_anim.call("motion", card, at)
 
 
 func _on_card_released(card: Control, at: Vector2, was_drag: bool) -> void:
-	if _press_card != card and _drag_card != card:
+	_anim.call("release", card, at, was_drag)
+
+
+func _on_card_cancelled(card: Control) -> void:
+	_anim.call("cancel", card)
+	_show_toast(I18n.t("battle.drag.cancel"), 1.0)
+
+
+func _on_card_hovered(card: Control, on: bool) -> void:
+	_anim.call("hover", card, on)
+
+
+## 松手且规则允许：**唯一**的 Model 出牌调用（失败由 Model 给 reason，界面不猜）
+func _on_play_requested(card: Control, tile: int) -> void:
+	var token := String(card.get("card_id"))
+	if _root == null or not _root.has_method("play_card_at"):
 		return
-	_press_card = null
-	_drag_card = null
-	card.call("end_drag")
-	var play := (was_drag and _is_over_play_zone(at)) or not was_drag
-	_drag_hot = false
-	_set_play_zone_hot(false)
-	_play_zone.visible = false
-	if not play:
-		_return_card(card, false)
-		return
-	# 规则校验在**飞行之前**：没有兵营就地抖动回弹，不做"飞出去再飞回来"的假动作
-	if not bool(card.get("playable")):
+	var res: Dictionary = _root.call("play_card_at", token, tile)
+	var play: Dictionary = res.get("play", {})
+	if not bool(play.get("ok", false)):
 		card.call("shake")
-		_show_toast(I18n.t("battle.reason." + String(card.get("reason"))), 1.5)
-		_return_card(card, true)
+		var reason := String(play.get("reason", "blocked"))
+		_show_toast(I18n.t("battle.reason." + reason), 1.5)
+		_anim.call("return_card", card)
 		return
-	_play_card(card)
-
-
-func _is_over_play_zone(at: Vector2) -> bool:
-	var line := _hand_area.get_global_rect().position.y - 8.0
-	return at.y <= line
-
-
-func _set_play_zone_hot(hot: bool) -> void:
-	_play_zone_label.text = I18n.t("battle.play_zone_release") if hot else I18n.t("battle.play_zone")
-	var sb := _play_zone.get_theme_stylebox("panel")
-	if sb is StyleBoxFlat:
-		var flat := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-		flat.bg_color = Color(0.898, 0.749, 0.416, 0.34) if hot else Color(0.749, 0.588, 0.271, 0.18)
-		flat.border_color = Color(0.955, 0.847, 0.478, 0.95) if hot else Color(0.749, 0.588, 0.271, 0.75)
-		_play_zone.add_theme_stylebox_override("panel", flat)
-
-
-## 回弹：把牌送回它原来的手牌位（不销毁重建 —— 重建会变成"又抽了一张牌"）
-func _return_card(card: Control, delay: float) -> void:
-	if not is_instance_valid(card):
-		return
-	var t := create_tween()
-	if delay > 0.0:
-		t.tween_interval(delay)
-	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	t.tween_property(card, "global_position", _drag_home, 0.18)
-
-
-## 真正打出：先飞向场地中央，落定后再让 Model 结算（不是"点一下直接生效"）
-func _play_card(card: Control) -> void:
-	var card_id := String(card.get("card_id"))
-	var kind := String(card.get("kind"))
-	var to := Vector2(size.x * 0.5 - card.size.x * 0.5, size.y * 0.42)
-	var t := create_tween().set_parallel(true)
-	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	t.tween_property(card, "global_position", to, 0.2)
-	t.tween_property(card, "scale", Vector2(1.05, 1.05), 0.2)
-	t.chain().tween_callback(func() -> void: _commit_card(card, card_id, kind))
-
-
-func _commit_card(card: Control, card_id: String, kind: String) -> void:
-	if _root == null:
-		return
-	if kind == "build":
-		_root.call("arm_build", card_id)
-	elif kind == "strategy":
-		_root.call("play_strategy", card_id)
-	else:
-		_root.call("train_card", card_id)
-	_fly_to_discard(card)
-	_cards.erase(card)
+	# 手牌同步可能已经把这张牌送去弃牌堆了（Model 状态先变），别重复飞第二遍
+	if _anim.call("cards").has(card):
+		_anim.call("fly_to_discard", card, 0.0)
 	_hand_sig = ""
-	# 立刻按 Model 的新状态重排手牌（不等下一次 10Hz 刷新）
 	var st: Variant = _root.get("_state")
 	if st is Dictionary:
 		_sync_hand(st, String(_root.get("phase_name")), _last_extra)
 
 
-var _last_state: Dictionary = {}
-var _last_phase := "planning"
-var _last_extra: Dictionary = {}
-var _last_status := ""
-var _drag_home := Vector2.ZERO
+func _on_play_rejected(_card: Control, reason: String) -> void:
+	_show_toast(I18n.t("battle.reason." + reason), 1.5)
+
+
+func _on_drag_changed(dragging: bool, mode: String) -> void:
+	if dragging:
+		var tip := "battle.drag.global" if mode == "none_global" else "battle.drag.target"
+		_show_toast(I18n.t(tip), 1.2)
+
+
+# ===========================================================================
+# 探针（截图/自检读运行时真值）
+# ===========================================================================
+func probe_text() -> String:
+	var drag := "1" if (_anim != null and bool(_anim.call("is_dragging"))) else "0"
+	var p := String(_anim.call("probe")) if _anim != null else ""
+	return "cards=%d drag=%s line=%.0f hw=%.0f k=%.2f aim=%s" % [
+		int(_anim.call("count")) if _anim != null else 0, drag,
+		float(_anim.call("release_line_y")) if _anim != null else 0.0,
+		_hand_area.size.x,
+		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p]
+
+
+## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。
+func preview_draw_flight() -> void:
+	if _anim != null:
+		_anim.call("preview_draw_flight")
+
+
+## 截图用：重播一次"三合一返牌金光"（从 3D 棋盘投影点飞进手牌槽）。
+## 起点由 战役战场 按格子算好传进来；这里只做表现，不碰 Model。
+func preview_merge_grant(screen_from: Vector2) -> void:
+	if _anim == null:
+		return
+	var cards: Array = _anim.call("cards")
+	if cards.is_empty():
+		return
+	_anim.call("fly_from_screen", cards[0], screen_from, 0.0)

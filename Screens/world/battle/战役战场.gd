@@ -125,6 +125,19 @@ var _hover_tile := 0
 var _fatal_layer: CanvasLayer = null
 var _round_seconds := ROUND_SECONDS
 
+# --- 第 2 棒：拖拽出牌的运行时可断言读数（截图/自检直接读这些，不读配置） ---
+## 手牌张数 / 抽牌堆 / 弃牌堆（HUD 同步过来的真实值）
+var hand_count := 0
+var draw_count := 0
+var discard_count := 0
+## 手牌层探针：`cards=5 drag=0 line=778 aim=B ... legal=1`
+var hand_probe := ""
+## 3D 瞄准探针：`tile=8 state=legal ring=1`
+var aim_probe := ""
+## 三合一返牌事件序号（>0 = 本轮已经合过牌，HUD 用它触发金光飞入）
+var merge_fx_serial := 0
+var _merge_fx_tile := 0
+
 
 func _ready() -> void:
 	set_process(true)
@@ -552,8 +565,14 @@ func _refresh(force: bool) -> void:
 		terrain_probe = String(_terrain.call("material_report"))
 	if _board != null and is_instance_valid(_board):
 		board_probe = String(_board.call("look_report"))
+		aim_probe = String(_board.call("aim_report"))
 	if _squad_layer != null and is_instance_valid(_squad_layer):
 		anim_report = String(_squad_layer.call("anim_report"))
+	hand_count = int(_state.get("hand_count", 0))
+	draw_count = int(_state.get("draw_pile", 0))
+	discard_count = int(_state.get("discard_pile", 0))
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
+		hand_probe = String(_hud.call("probe_text"))
 	visual_probe = "space[%s] terrain[%s] board[%s] visual_ok=%d" % [
 		space_probe, terrain_probe, board_probe, 1 if _visual_ok() else 0]
 
@@ -657,7 +676,16 @@ func _extra_hud() -> Dictionary:
 		"status": status_text,
 		"model_instances": model_instances,
 		"board_tiles": board_tiles,
+		"merge_fx": _merge_fx_dict(),
 	}
+
+
+## 三合一返牌：把"哪一格合的"投影成屏幕点，HUD 用它做金光飞入的起点。
+func _merge_fx_dict() -> Dictionary:
+	var screen := Vector2.ZERO
+	if _merge_fx_tile > 0:
+		screen = screen_pos_of_tile(_merge_fx_tile)
+	return {"serial": merge_fx_serial, "tile": _merge_fx_tile, "screen": screen}
 
 
 # ===========================================================================
@@ -955,6 +983,100 @@ func _tile_of(index: int) -> Dictionary:
 
 
 # ===========================================================================
+# 拖拽出牌（第 2 棒）：屏幕 → 格子 / 规则判定 / 唯一执行口
+# ===========================================================================
+## 屏幕点 → 战术格子（射线打在真实地形高度上，不是拍平的地板）。
+## 返回 `{ tile, x, z }`，tile=0 = 没指到任何格子（空白/棋盘外）。
+func aim_tile_at_screen(pos: Vector2) -> Dictionary:
+	if _handle == 0:
+		return {"tile": 0, "x": 0.0, "z": 0.0}
+	var g := ground_at_screen(pos)
+	var t := tile_at(g.x, g.z)
+	return {"tile": t, "x": g.x, "z": g.z}
+
+
+## 只读判定：这张牌能不能打在这一格（唯一真源 = Model 的 CheckTarget）。
+func target_check(token: String, tile: int) -> Dictionary:
+	if _handle == 0:
+		return {"ok": false, "reason": "not_in_hand", "mode": "none_global"}
+	return _mdl.call("CampaignTargetCheck", _handle, token, tile)
+
+
+## 松手出牌：界面唯一调用口。失败**不改状态**（Model 里先 CheckTarget 再动手）。
+func play_card_at(token: String, tile: int) -> Dictionary:
+	if _handle == 0 or phase_name != "planning":
+		return {"ok": false, "play": {"ok": false, "reason": "not_in_hand"}}
+	var res: Dictionary = _mdl.call("CampaignPlayAt", _handle, token, tile)
+	var play: Dictionary = res.get("play", {})
+	if not bool(play.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(play.get("reason", "blocked")))
+		return res
+	_state = res
+	_arena = _mdl.call("BattleArenaInfo", _handle)
+	_buildings.call("set_arena", _arena)
+	_buildings.call("rebuild")
+	_drain_board_events()
+	_view = _mdl.call("BattleSnapshot", _handle)
+	var produced := int(play.get("produced", 0))
+	if produced > 0:
+		_select_newest(produced)
+		status_text = I18n.t("battle.spawned", {"n": produced})
+	elif String(play.get("kind", "")) == "build":
+		status_text = I18n.t("battle.play.done", {"tile": int(play.get("tile", 0))})
+	else:
+		status_text = I18n.t("battle.strategy.done")
+	_refresh(true)
+	return res
+
+
+## 瞄准高亮：把"这一格现在合不合法"画到 3D 棋盘上（唯一实现在 战役棋盘.gd）。
+func set_aim_tile(tile: int, state: String) -> void:
+	if _board != null and is_instance_valid(_board):
+		_board.call("set_aim_tile", tile, state)
+
+
+## 截图用：重播一次抽牌飞行（纯表现，不动任何规则状态）。
+func preview_draw_flight() -> void:
+	if _hud != null and is_instance_valid(_hud):
+		_hud.call("preview_draw_flight")
+
+
+## 截图用：重播一次"三合一返牌金光"——起点取兵营格的 3D 投影点（和真实触发时同一个坐标）。
+func preview_merge_grant() -> void:
+	if _hud == null or not is_instance_valid(_hud):
+		return
+	var tile := _merge_fx_tile if _merge_fx_tile > 0 else 8
+	_hud.call("preview_merge_grant", screen_pos_of_tile(tile))
+
+
+## 排空建筑事件队列，并把"升星/落子"转给建筑层；三合一还额外记一个序号给 HUD 打金光。
+func _drain_board_events() -> Array:
+	if _buildings == null or not is_instance_valid(_buildings):
+		return []
+	var packed: Dictionary = _mdl.call("CampaignBoardEvents", _handle)
+	var events: Array = packed.get("events", [])
+	for e in events:
+		var ev: Dictionary = e
+		if String(ev.get("kind", "")) == "upgraded":
+			merge_fx_serial += 1
+			_merge_fx_tile = int(ev.get("tile", 0))
+	if not events.is_empty():
+		_buildings.call("push_board_events", events)
+	return events
+
+
+## 选中刚产出的 n 名单兵（只读信息面板用；没有任何指令入口）。
+func _select_newest(n: int) -> void:
+	_selected.clear()
+	var units: Array = _view.get("units", [])
+	var start := maxi(units.size() - n, 0)
+	for i in range(start, units.size()):
+		var sq: Dictionary = units[i]
+		if int(sq.get("side", 0)) == 0:
+			_selected.append(int(sq.get("id", 0)))
+
+
+# ===========================================================================
 # 规划动作（HUD / 截图脚本调这些）
 # ===========================================================================
 func arm_build(card_id: String) -> void:
@@ -996,8 +1118,8 @@ func _build_at(tile: int) -> void:
 	_buildings.call("set_arena", _arena)
 	_buildings.call("rebuild")
 	_view = _mdl.call("BattleSnapshot", _handle)
-	# 建筑事件（placed / upgraded）→ 直接转给建筑层；周末的"天降落子 / 升星金光"挂这里
-	_buildings.call("push_board_events", _mdl.call("CampaignBoardEvents", _handle).get("events", []))
+	# 建筑事件（placed / upgraded / merged_out）→ 直接转给建筑层；"天降落子 / 升星金光"挂这里
+	_drain_board_events()
 	var name := armed_card
 	for b in _planning.get("buildings", []):
 		var row: Dictionary = b

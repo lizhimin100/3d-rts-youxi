@@ -215,6 +215,55 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        /// <summary>
+        /// 拖拽出牌的**只读判定**（拖动时每帧问一次，不改任何状态）：
+        /// `{ ok, mode, reason, needs_tile, tile, cost_cp, privileged }`。
+        /// 目标模式来自 planning.json 的 cards[].target_mode（+ when_free 覆盖），界面不许自己 switch 卡牌 id。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignTargetCheck(int handle, string token, int tile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            TargetCheck check = session.TargetOf(token, tile);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", check.Ok },
+                { "token", check.Token },
+                { "card_id", check.CardId },
+                { "kind", check.Kind },
+                { "mode", check.Mode },
+                { "reason", check.Reason },
+                { "tile", check.Tile },
+                { "cost_cp", check.CostCp },
+                { "privileged", check.Privileged },
+                { "needs_tile", CardTargetModes.NeedsTile(check.Mode) },
+                { "line", check.Line() },
+            };
+        }
+
+        /// <summary>
+        /// 拖拽出牌的**唯一执行口**：松手时调它。失败不改状态（不扣 CP、不丢牌）。
+        /// 返回整份 InfoDict，并附 `play = { ok, reason, tile, produced, mode, kind }`。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignPlayAt(int handle, string token, int tile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            PlayResult r = session.PlayCardAt(token, tile);
+            var d = InfoDict(session);
+            d["play"] = new Godot.Collections.Dictionary
+            {
+                { "ok", r.Ok },
+                { "reason", r.Reason },
+                { "tile", r.Tile },
+                { "produced", r.Produced },
+                { "mode", r.Mode },
+                { "kind", r.Kind },
+                { "cost_cp", r.CostCp },
+            };
+            return d;
+        }
+
         /// <summary>打建造牌并落到指定战术格子（tile=0 = 自动挑下一个顺次填充位）。</summary>
         public Godot.Collections.Dictionary CampaignBuild(int handle, string cardId, int tile)
         {
@@ -544,6 +593,7 @@ namespace WarIsland.Bridge
                     { "unit_name", c.UnitName },
                     { "building_id", c.BuildingId },
                     { "target_tag", c.TargetTag },
+                    { "target_mode", c.TargetMode },
                     { "star", c.Star },
                     { "cost_cp", c.CostCp },
                     { "units", c.Units },
@@ -988,6 +1038,60 @@ namespace WarIsland.Bridge
             CheckReport report = Phase3Checks.Run(
                 ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
                 shell, layout, plainLevels, ToPlainDict(tuningDict), levelId);
+
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// Phase 4 契约自检（纯 Model）：target_mode 枚举 / 指向牌落到非法格被拒 / CP 不足被拒且不消耗卡牌 /
+        /// 特许落子权 / any_building_tile 叠打通道。参数与 <see cref="Phase3SelfCheck"/> 相同。
+        /// </summary>
+        public Godot.Collections.Dictionary Phase4SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            string levelId)
+        {
+            var plainLevels = ToPlainDict(levelsDict);
+            var levelRow = FindRow(plainLevels, "levels", levelId);
+            if (levelRow == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "checks", 0 },
+                    { "errors", ToGodotArray(new List<string> { "找不到关卡：" + levelId }) },
+                    { "lines", new Godot.Collections.Array() },
+                };
+            }
+            var asm = JValDict(levelRow, "assembly");
+            var shell = asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null;
+            var layout = asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null;
+            if (shell == null || layout == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "checks", 0 },
+                    { "errors", ToGodotArray(new List<string> { "关卡 assembly 缺底壳或布局卡" }) },
+                    { "lines", new Godot.Collections.Array() },
+                };
+            }
+
+            CheckReport report = Phase4Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                shell, layout, levelId);
 
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);

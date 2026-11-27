@@ -1,24 +1,26 @@
 extends Control
 ## 职责：一张可打出的卡牌（**可编辑场景** `卡牌.tscn` 的根）——
-##       悬停上浮放大、按住拖动、松手飞向出牌区/回弹，以及"打不出去"时的抖动。
+##       画卡面（标题/图/描述/费用）、三种边框光晕（可释放 / 合法目标 / 非法目标）、抖动；
+##       把"按下 / 移动 / 松手 / 右键"原样抛给 `卡牌动画层`。
 ## 属于：Screens/hud（屏幕像素层）
 ##
 ## 纪律：
-##   · 所有静态布局都在 `卡牌.tscn` 里（节点名就是契约），本脚本只做三件事：
-##     绑定引用 → 写文本/数值 → 播动画；
+##   · 静态布局全部在 `卡牌.tscn` 里（节点名就是契约），本脚本只做三件事：
+##     绑定引用 → 写文本/数值 → 切光晕/抖一下；
+##   · **本脚本不再自己动 position / scale / rotation**：位置、扇形角度、飞行、
+##     悬停上浮、拖拽跟随全部由 `卡牌动画层` 用 Tween 独占（否则两套动画会打架）；
 ##   · 文案零写死中文（全部 I18n.t），卡名/描述来自 Content/data/*.json；
 ##   · 本脚本**不判断规则**：能不能打、缺什么，一律读 Model 给的 available / reason。
 ##
-## 节点契约（改名要同步 卡牌.tscn 与 战役HUD.gd）：
+## 节点契约（改名要同步 卡牌.tscn 与 卡牌动画层.gd）：
 ##   Visual / Body / Title / Art / Desc / Foot / RoleTag / Units / CostOrb / Cost
+##   GlowHot（可释放）/ GlowOk（合法目标）/ GlowBad（非法目标）
 
 signal card_pressed(card: Control)
-signal card_dragged(card: Control, at: Vector2)
+signal card_moved(card: Control, at: Vector2)
 signal card_released(card: Control, at: Vector2, was_drag: bool)
-
-const HOVER_LIFT := -18.0
-const HOVER_SCALE := 1.10
-const DRAG_SCALE := 0.92
+signal card_cancelled(card: Control)
+signal card_hovered(card: Control, on: bool)
 
 var card_id := ""
 ## 卡牌种类：build / train / strategy（决定名字前缀与色带）
@@ -27,13 +29,13 @@ var role := ""
 var cost := 0
 var playable := true
 var reason := "ok"
+## 拖拽目标模式（Model 给：none_global / friendly_recruit_tile / empty_build_tile / any_building_tile）
+var target_mode := "none_global"
 
-var _hovered := false
 var _pressed := false
 var _press_at := Vector2.ZERO
-var _drag_active := false
-var _base_y := 0.0
-var _tween: Tween = null
+var _dragging := false
+var _shake: Tween = null
 
 @onready var _visual: PanelContainer = %Visual
 @onready var _title: Label = %Title
@@ -43,17 +45,24 @@ var _tween: Tween = null
 @onready var _units: Label = %Units
 @onready var _orb: PanelContainer = %CostOrb
 @onready var _cost: Label = %Cost
+@onready var _glow_hot: Control = %GlowHot
+@onready var _glow_ok: Control = %GlowOk
+@onready var _glow_bad: Control = %GlowBad
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	pivot_offset = size * 0.5
-	mouse_entered.connect(_on_enter)
-	mouse_exited.connect(_on_exit)
+	mouse_entered.connect(func() -> void: card_hovered.emit(self, true))
+	mouse_exited.connect(func() -> void: card_hovered.emit(self, false))
+	_glow_hot.visible = false
+	_glow_ok.visible = false
+	_glow_bad.visible = false
 
 
 ## 由 HUD 调用：把 Model/数据里的卡面写进节点。
-## meta = { display_name, cost_cp, role, kind, units, available, reason, art, tint, tag_line }
+## meta = { card_id, display_name, cost_cp, kind, units, available, reason, art, tint,
+##          tag_line, desc, target_mode }
 func setup(meta: Dictionary) -> void:
 	card_id = String(meta.get("card_id", ""))
 	kind = String(meta.get("kind", "train"))
@@ -61,6 +70,7 @@ func setup(meta: Dictionary) -> void:
 	cost = int(meta.get("cost_cp", 0))
 	playable = bool(meta.get("available", true))
 	reason = String(meta.get("reason", "ok"))
+	target_mode = String(meta.get("target_mode", "none_global"))
 	_title.text = String(meta.get("display_name", card_id))
 	_cost.text = str(cost)
 	_units.text = I18n.t("battle.card.units", {"n": int(meta.get("units", 0))}) \
@@ -90,92 +100,109 @@ func _apply_tint(meta: Dictionary) -> void:
 		_orb.add_theme_stylebox_override("panel", of)
 
 
-## 打不出去：整张卡压暗、斜纹提示（不是靠"按钮变灰"）
+## 打不出去：整张卡压暗（只压卡面，不动根节点 —— 根节点的 modulate 留给飞行金光）
 func _apply_disabled() -> void:
-	modulate = Color(1, 1, 1, 1) if playable else Color(0.72, 0.70, 0.68, 0.85)
+	var c := Color(1, 1, 1, 1) if playable else Color(0.72, 0.70, 0.68, 0.9)
+	_visual.modulate = c
+	_orb.modulate = c
 
 
 # ===========================================================================
-# 悬停 / 按下 / 拖动
+# 边框光晕（三种，节点与配色都在 卡牌.tscn 里）
 # ===========================================================================
-func _on_enter() -> void:
-	if _drag_active:
-		return
-	_hovered = true
-	_anim(Vector2(HOVER_SCALE, HOVER_SCALE), HOVER_LIFT, 0.12, 3)
+## 轨道 A：拖过判定线且规则允许 → 金色可释放光晕
+func set_release_hot(on: bool) -> void:
+	_glow_hot.visible = on
+	if on:
+		_glow_ok.visible = false
 
 
-func _on_exit() -> void:
-	if _drag_active:
-		return
-	_hovered = false
-	_anim(Vector2.ONE, 0.0, 0.14, 2)
+## 轨道 B：指向合法目标 → 翠绿；非法 → 暗红
+func set_aim_state(state: String) -> void:
+	_glow_ok.visible = state == "legal"
+	_glow_bad.visible = state == "illegal"
+	_glow_hot.visible = false
+	if state == "legal" or state == "illegal":
+		var t := create_tween()
+		t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		var g := _glow_ok if state == "legal" else _glow_bad
+		g.modulate.a = 0.45
+		t.tween_property(g, "modulate:a", 1.0, 0.12)
 
 
-## 动画只碰两样东西：卡壳自身的 scale（容器不管这个）和 Visual 的 y 偏移
-## （Visual 是 CardRoot 的锚定子节点，不归 HBoxContainer 排版）。
-## **不要**动 `position:y` —— 容器每次重排都会把你写回去，上浮会"弹一下就没"。
-func _anim(to_scale: Vector2, y_off: float, dur: float, trans: int) -> void:
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	_tween = create_tween().set_parallel(true)
-	_tween.set_trans(trans).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(self, "scale", to_scale, dur)
-	_tween.tween_property(_visual, "position:y", _base_y + y_off, dur)
+## 被按住拖拽：卡面提亮一点（位移由动画层负责）
+func set_drag_visual(on: bool) -> void:
+	_visual.modulate = Color(1, 1, 1, 1) if on else _disabled_color()
+	if not on:
+		set_release_hot(false)
+		set_aim_state("none")
 
 
-func begin_drag() -> void:
-	_drag_active = true
-	_hovered = false
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	scale = Vector2(DRAG_SCALE, DRAG_SCALE)
-	modulate = Color(1, 1, 1, 0.96)
+func _disabled_color() -> Color:
+	return Color(1, 1, 1, 1) if playable else Color(0.72, 0.70, 0.68, 0.9)
 
 
-func end_drag() -> void:
-	_drag_active = false
-	scale = Vector2.ONE
-
-
-## 打不出去：左右抖动 + 弹回原位（"点一下直接生效"的反面）
+## 打不出去：左右抖动（"点一下直接生效"的反面）
 func shake() -> void:
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
+	if _shake != null and _shake.is_valid():
+		_shake.kill()
 	var x0 := _visual.position.x
-	var t := create_tween()
-	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_shake = create_tween()
+	_shake.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	for i in 4:
 		var dx := 7.0 if i % 2 == 0 else -7.0
-		t.tween_property(_visual, "position:x", x0 + dx, 0.045)
-	t.tween_property(_visual, "position:x", x0, 0.06)
+		_shake.tween_property(_visual, "position:x", x0 + dx, 0.045)
+	_shake.tween_property(_visual, "position:x", x0, 0.06)
 
 
+# ===========================================================================
+# 输入：只转发，不做任何位移/规则判断
+# ===========================================================================
 func _gui_input(event: InputEvent) -> void:
-	if not playable:
-		if event is InputEventMouseButton:
-			var mb0 := event as InputEventMouseButton
-			if mb0.button_index == MOUSE_BUTTON_LEFT and mb0.pressed:
-				shake()
-				card_pressed.emit(self)
-		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index != MOUSE_BUTTON_LEFT:
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				# 打不出去的牌不进入拖拽（按下只抛给 HUD 去抖一下 + 说原因）
+				_pressed = playable
+				_press_at = mb.global_position
+				card_pressed.emit(self)
+				accept_event()
+			else:
+				_pressed = false
+				var was_drag := _dragging
+				_dragging = false
+				card_released.emit(self, mb.global_position, was_drag)
+				accept_event()
 			return
-		if mb.pressed:
-			_pressed = true
-			_press_at = mb.global_position
-			card_pressed.emit(self)
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			# 拖拽中右键 = 取消（不用等松左键）
+			card_cancelled.emit(self)
 			accept_event()
+			return
+	if event is InputEventMouseMotion and _pressed and playable:
+		var mm := event as InputEventMouseMotion
+		if not _dragging and mm.global_position.distance_to(_press_at) > 7.0:
+			_dragging = true
+		if _dragging:
+			card_moved.emit(self, mm.global_position)
+			accept_event()
+		return
+	# 触控：Godot 默认把单指触摸模拟成鼠标事件；这里再兜一层，
+	# 保证"按住拖 + 松手放"在没有鼠标模拟的设备上也能走同一条状态机。
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			card_pressed.emit(self)
+			_press_at = st.position
+			_pressed = true
 		else:
 			_pressed = false
-			card_released.emit(self, mb.global_position, _drag_active)
-			accept_event()
-	elif event is InputEventMouseMotion and _pressed:
-		var mm := event as InputEventMouseMotion
-		if not _drag_active and mm.global_position.distance_to(_press_at) > 7.0:
-			_drag_active = true
-		if _drag_active:
-			card_dragged.emit(self, mm.global_position)
-			accept_event()
+			var was := _dragging
+			_dragging = false
+			card_released.emit(self, st.position, was)
+		accept_event()
+	elif event is InputEventScreenDrag and _pressed:
+		_dragging = true
+		card_moved.emit(self, (event as InputEventScreenDrag).position)
+		accept_event()

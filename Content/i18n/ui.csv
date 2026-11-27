@@ -657,3 +657,14 @@ battle.merge.free,三合一：{name} ★{star}（本轮免费·可落任意空�
 battle.card.recruit_units,召 {units} 名,Summon {units},卡面：每个征召格产几名
 battle.reason.no_cell,没有可征召的格子（先造兵营）,No recruit cell (build a barracks first),卡牌不可用原因
 battle.hand.token_free,免费,Free,卡面角标
+battle.release_line,出牌判定线,Drag past this line,拖拽判定线标签
+battle.drag.global,拖过判定线松手打出（右键取消）,Release past the line to play (right-click to cancel),轨道 A 提示
+battle.drag.target,指向合法的兵营格 / 空格再松手（右键取消）,Aim at a valid cell then release (right-click to cancel),轨道 B 提示
+battle.drag.cancel,已取消出牌,Play cancelled,拖拽取消回执
+battle.reason.not_recruit_tile,这一格不能征召（要带「征召训练」标签的兵营格）,Not a recruit cell (needs a barracks tile),拖到非法格
+battle.reason.not_empty_tile,这一格已经有建筑了,Pick an empty tile,拖到非法格
+battle.reason.not_building_tile,这一格没有可用的建筑,No building on this tile,拖到非法格
+battle.reason.no_target,松手时没落在格子上,Dropped outside the board,拖到非法格
+battle.reason.blocked,这一格不能打这张牌,Cannot play this card here,拖到非法格
+battle.play.done,打好 -> {tile} 号格,Played onto tile {tile},拖拽出牌回执
+battle.reason.need_drag,按住这张牌拖出去才能打出,Drag this card out to play it,点了一下没拖

@@ -1,0 +1,90 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/卡牌动画层.gd" id="1_layer"]
+[ext_resource type="PackedScene" path="res://Screens/hud/瞄准曲线.tscn" id="2_aim"]
+
+[sub_resource type="StyleBoxFlat" id="SB_band_edge"]
+bg_color = Color(0.898, 0.749, 0.416, 1)
+
+[node name="CardAnimationLayer" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_layer")
+
+[node name="Cards" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Trail" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ReleaseBand" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_top = 0.72
+anchor_right = 1.0
+anchor_bottom = 0.72
+offset_top = -48.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="BandFill" type="ColorRect" parent="ReleaseBand"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.898, 0.749, 0.416, 0)
+
+[node name="BandEdge" type="ColorRect" parent="ReleaseBand"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -2.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.898, 0.749, 0.416, 0.22)
+
+[node name="BandLabel" type="Label" parent="ReleaseBand"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.922, 0.749, 1)
+theme_override_font_sizes/font_size = 15
+text = "出牌判定线"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Aim" parent="." instance=ExtResource("2_aim")]
+unique_name_in_owner = true
+layout_mode = 1

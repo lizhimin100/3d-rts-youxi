@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace WarIsland.Model
+{
+    /// <summary>
+    /// Phase 4 规则自检（纯 Model，不依赖 Godot）—— **拖拽出牌 + 目标模式**的验收靶子。
+    ///
+    /// 覆盖 2026-11-27 第 2 棒的核心：
+    ///   · 每张卡的 `target_mode` 必须是 4 个合法枚举之一，且与 card_type 自洽；
+    ///   · `friendly_recruit_tile` 打到**不带「征召训练」标签**的格子（空位 / 农场）必须被拒；
+    ///   · CP 不足时**任何**出牌指令都必须被拒，且**不消耗卡牌**（手牌数、弃牌堆、棋盘全不变）；
+    ///   · 合法落点真的生效（兵营格 3 名 / 建造牌顺位 / 特许落子 / 叠打通道）。
+    ///
+    /// 每条都配"反着验"：故意喂非法输入 → 必须报错。绝不允许"0 条断言算通过"。
+    /// </summary>
+    public static class Phase4Checks
+    {
+        public static CheckReport Run(
+            IDictionary<string, object> unitsDict,
+            IDictionary<string, object> combatDict,
+            IDictionary<string, object> planningDict,
+            IDictionary<string, object> shellDict,
+            IDictionary<string, object> layoutDict,
+            string levelId)
+        {
+            var report = new CheckReport();
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(combatDict);
+            var units = UnitCatalog.FromDict(unitsDict, rules, notes);
+            var planning = PlanningConfig.FromDict(planningDict, units, notes);
+            _ = levelId;
+
+            // ---- 1. 数据：所有卡的 target_mode 都是合法枚举 ----
+            var badMode = new List<string>();
+            var missingMode = new List<string>();
+            foreach (var kv in planning.Cards)
+            {
+                CardDef c = kv.Value;
+                if (string.IsNullOrEmpty(c.TargetMode)) missingMode.Add(c.Id);
+                else if (!CardTargetModes.IsValid(c.TargetMode)) badMode.Add($"{c.Id}={c.TargetMode}");
+                if (!string.IsNullOrEmpty(c.TargetModeFree) && !CardTargetModes.IsValid(c.TargetModeFree))
+                    badMode.Add($"{c.Id}.when_free={c.TargetModeFree}");
+            }
+            report.Expect(missingMode.Count == 0,
+                "每张卡都声明了 target_mode（数据驱动，界面不猜）",
+                missingMode.Count == 0 ? $"{planning.Cards.Count} 张卡" : "缺：" + string.Join(",", missingMode));
+            report.Expect(badMode.Count == 0,
+                "所有 target_mode / target_mode_when_free 都是合法枚举（" + CardTargetModes.List() + "）",
+                badMode.Count == 0 ? "0 个非法值" : string.Join("; ", badMode));
+
+            // 反向验错：故意塞一个非法枚举 → Validate 必须报错
+            CardDef farmCard = planning.Cards.TryGetValue("build_farm", out CardDef fc) ? fc : null;
+            if (farmCard != null)
+            {
+                string origin = farmCard.TargetMode;
+                farmCard.TargetMode = "drag_anywhere";
+                bool caught = planning.Validate(units).Any(e => e.Contains("target_mode") && e.Contains("build_farm"));
+                farmCard.TargetMode = origin;
+                report.Expect(caught, "反向验错：target_mode 写成非法值会被 Validate 抓住", caught ? "" : "没报错");
+            }
+
+            // ---- 2. 语义：征召牌指向格子，建造牌全局/空格 ----
+            CardDef recruit = planning.Cards.TryGetValue("recruit_footman", out CardDef rc) ? rc : null;
+            report.Expect(recruit != null && recruit.TargetMode == CardTargetModes.FriendlyRecruitTile,
+                "征召牌 target_mode = friendly_recruit_tile",
+                recruit != null ? recruit.TargetMode : "missing");
+            report.Expect(farmCard != null && farmCard.TargetMode == CardTargetModes.NoneGlobal &&
+                          farmCard.TargetModeFree == CardTargetModes.EmptyBuildTile,
+                "普通建造牌 none_global，本轮免费高星牌切到 empty_build_tile",
+                farmCard != null ? $"{farmCard.TargetMode}/{farmCard.TargetModeFree}" : "missing");
+
+            // ---- 3. 棋盘夹具 ----
+            BoardSession board = BoardSession.Create(planning, units, shellDict, layoutDict, 20261127, new List<string>());
+            board.BeginPlanning();
+
+            int barracksTile = board.Arena.TileAt(0, 1);
+            int farmTile = board.Arena.TileAt(0, 0);
+            int emptyTile = board.NextFillTile();
+            report.Expect(barracksTile > 0 && farmTile > 0 && emptyTile > 0,
+                "夹具就绪：兵营格 / 农场格 / 下一个空位都能定位",
+                $"barracks={barracksTile} farm={farmTile} empty={emptyTile}");
+
+            // ---- 4. 征召牌的目标判定（含反向验错）----
+            CardInstance hand = board.Match.InstanceOf("recruit_footman");
+            report.Expect(hand != null, "起手有征召步兵（首轮固定起手）");
+            if (hand == null) return report;
+
+            TargetCheck onBarracks = board.CheckTarget(hand.Token, barracksTile);
+            report.Expect(onBarracks.Ok && onBarracks.Mode == CardTargetModes.FriendlyRecruitTile,
+                "征召牌指向兵营格 → 合法", onBarracks.Line());
+
+            TargetCheck onFarm = board.CheckTarget(hand.Token, farmTile);
+            report.Expect(!onFarm.Ok && onFarm.Reason == TargetReasons.NotRecruitTile,
+                "反向验错：征召牌指向农场格（无征召标签）→ 拒绝", onFarm.Line());
+
+            TargetCheck onEmpty = board.CheckTarget(hand.Token, emptyTile);
+            report.Expect(!onEmpty.Ok && onEmpty.Reason == TargetReasons.NotRecruitTile,
+                "反向验错：征召牌指向空位（无征召标签）→ 拒绝", onEmpty.Line());
+
+            TargetCheck noTile = board.CheckTarget(hand.Token, 0);
+            report.Expect(!noTile.Ok && noTile.Reason == TargetReasons.NoTarget,
+                "反向验错：指向牌松手时没落在任何格子 → 拒绝", noTile.Line());
+
+            // 真打一次到非法格：状态必须一动不动
+            int cpBefore = board.Match.Cp;
+            int handBefore = board.Match.Hand.Count;
+            int discardBefore = board.Match.Discard.Count;
+            int armyBefore = board.Match.Army.Count;
+            PlayResult denied = board.PlayAt(hand.Token, farmTile);
+            report.Expect(!denied.Ok && denied.Reason == TargetReasons.NotRecruitTile,
+                "反向验错：PlayAt 到农场格 → 被 Model 拒绝", denied.Line());
+            report.Expect(board.Match.Cp == cpBefore && board.Match.Hand.Count == handBefore &&
+                          board.Match.Discard.Count == discardBefore && board.Match.Army.Count == armyBefore,
+                "被拒的那一次出牌没有副作用（CP / 手牌 / 弃牌堆 / 军队全不变）",
+                $"cp={board.Match.Cp}/{cpBefore} hand={board.Match.Hand.Count}/{handBefore}");
+
+            // ---- 5. 合法征召：只对这一格生效，产出 = 1 + 粮食 2 ----
+            int produced = 0;
+            PlayResult ok = board.PlayAt(hand.Token, barracksTile);
+            produced = ok.Produced;
+            report.Expect(ok.Ok && produced == 3,
+                "征召牌落到兵营格 → 产出 3 名（基础 1 + 农场夹心 2）", ok.Line());
+
+            // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
+            BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);
+            CardInstance brokeHand = brokeBoard.Match.InstanceOf("recruit_footman");
+            int brokeBarracks = brokeBoard.Arena.TileAt(0, 1);
+            int brokeHandCount = brokeBoard.Match.Hand.Count;
+            int brokeDiscard = brokeBoard.Match.Discard.Count;
+            TargetCheck brokeCheck = brokeBoard.CheckTarget(brokeHand.Token, brokeBarracks);
+            report.Expect(!brokeCheck.Ok && brokeCheck.Reason == TargetReasons.NoCp,
+                "反向验错：CP=0 时征召牌的目标判定返回 no_cp", brokeCheck.Line());
+            PlayResult brokePlay = brokeBoard.PlayAt(brokeHand.Token, brokeBarracks);
+            report.Expect(!brokePlay.Ok && brokeBoard.Match.Hand.Count == brokeHandCount &&
+                          brokeBoard.Match.Discard.Count == brokeDiscard && brokeBoard.Match.Cp == 0,
+                "反向验错：CP 不足时出牌被拒，手牌一张不少、弃牌堆不涨",
+                $"hand={brokeBoard.Match.Hand.Count}/{brokeHandCount} discard={brokeBoard.Match.Discard.Count}");
+
+            // 建造牌在 CP=0 时同样被拒，且棋盘不长建筑
+            CardInstance brokeBuild = brokeBoard.Match.InstanceOf("build_farm");
+            int buildingsBefore = brokeBoard.Buildings.Count;
+            bool buildDenied = !brokeBoard.PlayAt(brokeBuild.Token, 0).Ok;
+            report.Expect(brokeBuild != null && buildDenied && brokeBoard.Buildings.Count == buildingsBefore,
+                "反向验错：CP 不足时建造牌也被拒，棋盘不多一座建筑",
+                $"buildings={brokeBoard.Buildings.Count}/{buildingsBefore}");
+
+            // ---- 7. 建造牌：none_global 自动顺位 + 叠打通道 ----
+            BoardSession buildBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 31, new List<string>());
+            buildBoard.BeginPlanning();
+            string openingBuildToken = buildBoard.Match.InstanceOf("build_barracks") != null
+                ? buildBoard.Match.InstanceOf("build_barracks").Token : "";
+            int buildBarracksTile = buildBoard.Arena.TileAt(0, 1);
+            int buildingsOnBoard = buildBoard.Buildings.Count;
+
+            // 叠打通道：拖到同名同星建筑格 → 合法，且真的叠进去（不新占格子）
+            CardInstance stackProbe = buildBoard.Match.NewInstance("build_barracks", 1, false, false);
+            buildBoard.Match.AddToHand(stackProbe);
+            TargetCheck stackTileCheck = buildBoard.CheckTarget(stackProbe.Token, buildBarracksTile);
+            report.Expect(stackTileCheck.Ok && stackTileCheck.Mode == CardTargetModes.NoneGlobal,
+                "叠打通道：建造牌拖到同名同星建筑格 → 合法", stackTileCheck.Line());
+            int stackAt = buildBoard.PlaceBuild(stackProbe.Token, buildBarracksTile);
+            BoardBuilding stacked = buildBoard.BuildingAt(buildBarracksTile);
+            report.Expect(stackAt == buildBarracksTile && stacked != null && stacked.Stack == 1 &&
+                          buildBoard.Buildings.Count == buildingsOnBoard,
+                "叠打真的落在那一格（Stack=1，棋盘不多一格）",
+                $"tile={stackAt} stack={(stacked != null ? stacked.Stack : -1)} n={buildBoard.Buildings.Count}");
+
+            int next = buildBoard.NextFillTile();
+            CardInstance buildCard = string.IsNullOrEmpty(openingBuildToken)
+                ? null : buildBoard.Match.InstanceOf(openingBuildToken);
+            PlayResult placed = buildCard != null
+                ? buildBoard.PlayAt(buildCard.Token, 0)
+                : new PlayResult { Reason = TargetReasons.NotInHand };
+            report.Expect(placed.Ok && placed.Tile == next,
+                "建造牌 none_global：不给格子也能按列顺位落子",
+                $"tile={placed.Tile} next={next}");
+
+            // ---- 8. 三合一免费高星牌：目标模式切到 empty_build_tile（特许落子权）----
+            BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 41, new List<string>());
+            freeBoard.BeginPlanning();
+            int freeBarracks = freeBoard.Arena.TileAt(0, 1);
+            for (int i = 0; i < planning.MergeRequired - 1; i++)
+            {
+                CardInstance c = freeBoard.Match.NewInstance("build_barracks", 1, false, false);
+                freeBoard.Match.AddToHand(c);
+                if (freeBoard.PlaceBuild(c.Token, freeBarracks) <= 0) break;
+            }
+            CardInstance free = FindFree(freeBoard.Match.Hand);
+            report.Expect(free != null && free.FreeThisTurn, "叠打满 3 张 → 手牌里出现本轮免费高星牌");
+            if (free != null)
+            {
+                string mode = freeBoard.TargetModeOf(free);
+                report.Expect(mode == CardTargetModes.EmptyBuildTile,
+                    "免费高星建造牌的目标模式自动切到 empty_build_tile", mode);
+
+                // 任意空格都合法（特许落子权），且不占用顺位填充位
+                var empties = freeBoard.Arena.EmptyTiles(new HashSet<int>(freeBoard.OccupiedTiles()));
+                int far = 0;
+                for (int i = 0; i < empties.Count; i++)
+                {
+                    if (empties[i] != freeBoard.NextFillTile()) { far = empties[i]; break; }
+                }
+                TargetCheck farCheck = freeBoard.CheckTarget(free.Token, far);
+                report.Expect(far > 0 && farCheck.Ok,
+                    "特许落子权：免费高星牌可以落到任意已解锁空格（不是顺位格也行）",
+                    farCheck.Line());
+                TargetCheck occupied = freeBoard.CheckTarget(free.Token, freeBarracks);
+                report.Expect(!occupied.Ok && occupied.Reason == TargetReasons.NotEmptyTile,
+                    "反向验错：免费高星牌指向已占用的格子 → 拒绝", occupied.Line());
+            }
+
+            // ---- 9. any_building_tile 的活证据（夹具卡：只在这里塞，不进正式牌堆）----
+            var probeCfg = PlanningConfig.FromDict(planningDict, units, new List<string>());
+            probeCfg.Cards["probe_stack_any"] = new CardDef
+            {
+                Id = "probe_stack_any",
+                DisplayName = "probe",
+                Kind = CardKind.Build,
+                CardType = "build",
+                Lifecycle = CardLifecycles.Normal,
+                Building = "barracks",
+                TargetMode = CardTargetModes.AnyBuildingTile,
+                CostCp = 1,
+                Count = 1,
+            };
+            BoardSession probeBoard = BoardSession.Create(probeCfg, units, shellDict, layoutDict, 53, new List<string>());
+            probeBoard.BeginPlanning();
+            int probeBarracks = probeBoard.Arena.TileAt(0, 1);
+            int probeEmpty = probeBoard.NextFillTile();
+            CardInstance probe = probeBoard.Match.NewInstance("probe_stack_any", 1, false, false);
+            probeBoard.Match.AddToHand(probe);
+            TargetCheck anyBuildingOk = probeBoard.CheckTarget(probe.Token, probeBarracks);
+            report.Expect(anyBuildingOk.Ok && anyBuildingOk.Mode == CardTargetModes.AnyBuildingTile,
+                "any_building_tile：指向己方建筑格 → 合法", anyBuildingOk.Line());
+            TargetCheck anyBuildingNo = probeBoard.CheckTarget(probe.Token, probeEmpty);
+            report.Expect(!anyBuildingNo.Ok && anyBuildingNo.Reason == TargetReasons.NotBuildingTile,
+                "反向验错：any_building_tile 指向空格 → 拒绝", anyBuildingNo.Line());
+
+            // ---- 10. 枚举表自身 ----
+            report.Expect(CardTargetModes.All.Length == 4 &&
+                          CardTargetModes.IsValid(CardTargetModes.NoneGlobal) &&
+                          CardTargetModes.IsValid(CardTargetModes.FriendlyRecruitTile) &&
+                          CardTargetModes.IsValid(CardTargetModes.EmptyBuildTile) &&
+                          CardTargetModes.IsValid(CardTargetModes.AnyBuildingTile) &&
+                          !CardTargetModes.IsValid("") && !CardTargetModes.IsValid("NONE_GLOBAL"),
+                "目标模式枚举恰好 4 个、大小写敏感", string.Join(",", CardTargetModes.All));
+            report.Expect(CardTargetModes.NeedsTile(CardTargetModes.FriendlyRecruitTile) &&
+                          !CardTargetModes.NeedsTile(CardTargetModes.NoneGlobal),
+                "needs_tile 口径：指向牌要格子，全局牌不要");
+
+            return report;
+        }
+
+        private static BoardSession CreateBrokeBoard(
+            PlanningConfig planning, UnitCatalog units,
+            IDictionary<string, object> shellDict, IDictionary<string, object> layoutDict)
+        {
+            // 夹具：把 CP 打到 0（不改数据文件，只改这一份内存配置）
+            var broke = new PlanningConfig
+            {
+                CpStart = 0,
+                CpPerPlanning = 0,
+                CpCap = planning.CpCap,
+                Draw = planning.Draw,
+                MaxHand = planning.MaxHand,
+                MergeRequired = planning.MergeRequired,
+                MaxStar = planning.MaxStar,
+                StarCostMult = planning.StarCostMult,
+                StarAttack = planning.StarAttack,
+                StarHp = planning.StarHp,
+                StarPop = planning.StarPop,
+                Cols = planning.Cols,
+                Rows = planning.Rows,
+                FootprintRatio = planning.FootprintRatio,
+                AnchorU = planning.AnchorU,
+                AnchorV = planning.AnchorV,
+            };
+            foreach (var kv in planning.Axes) broke.Axes[kv.Key] = kv.Value;
+            foreach (var kv in planning.Buildings) broke.Buildings[kv.Key] = kv.Value;
+            foreach (var kv in planning.Cards) broke.Cards[kv.Key] = kv.Value;
+            foreach (var kv in planning.Strategies) broke.Strategies[kv.Key] = kv.Value;
+            broke.StartBuildings.AddRange(planning.StartBuildings);
+            broke.OpeningHand.AddRange(planning.OpeningHand);
+
+            BoardSession board = BoardSession.Create(broke, units, shellDict, layoutDict, 97, new List<string>());
+            board.BeginPlanning();
+            return board;
+        }
+
+        private static CardInstance FindFree(List<CardInstance> hand)
+        {
+            for (int i = 0; i < hand.Count; i++)
+            {
+                if (hand[i].FreeThisTurn) return hand[i];
+            }
+            return null;
+        }
+    }
+}

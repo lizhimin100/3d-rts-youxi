@@ -341,12 +341,39 @@ namespace WarIsland.Model
             });
         }
 
-        private void GrantMergeCard(string defId, int star)
+        /// <summary>
+        /// 发一张本轮免费的高星建造牌。
+        ///
+        /// **入参必须是卡牌 id，不是建筑 id**：三合一事件里手里拿的是 `BoardBuilding.DefId = "barracks"`，
+        /// 而手牌实例的 `DefId` 必须是 `build_barracks` —— 否则这张牌进手牌后 `InstanceOf` 找不到，
+        /// 玩家会看到一张"打不出去的返牌"。所以这里统一过一道 <see cref="CardIdForBuilding"/>。
+        /// </summary>
+        private void GrantMergeCard(string buildingDefId, int star)
         {
             if (star <= 1) return;
-            CardInstance free = Match.NewInstance(defId, star, true, true);
+            string cardId = CardIdForBuilding(buildingDefId);
+            if (string.IsNullOrEmpty(cardId))
+            {
+                _log.Add($"merge_card_missing:{buildingDefId}");
+                return;
+            }
+            CardInstance free = Match.NewInstance(cardId, star, true, true);
             Match.AddToHand(free);
             MergeCardsGranted += 1;
+            _log.Add($"merge_card:{free.Token}");
+        }
+
+        /// <summary>建筑 id → 建造牌 id（数据驱动：扫 cards 里 building 匹配的那张，不写死映射表）。</summary>
+        public string CardIdForBuilding(string buildingDefId)
+        {
+            if (string.IsNullOrEmpty(buildingDefId)) return "";
+            foreach (var kv in Cfg.Cards)
+            {
+                CardDef c = kv.Value;
+                if (c.Kind == CardKind.Build && string.Equals(c.Building, buildingDefId, StringComparison.Ordinal))
+                    return c.Id;
+            }
+            return "";
         }
 
         private void SyncPlanBuilding(BoardBuilding bb)
@@ -387,6 +414,148 @@ namespace WarIsland.Model
             return Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) ? card.Building : "";
         }
 
+        // =================================================================
+        // 拖拽出牌的唯一判定口（《杀戮尖塔》双轨：轨道 A 全局 / 轨道 B 指向）
+        // =================================================================
+        /// <summary>这张手牌实例此刻生效的目标模式（免费高星牌会自动走 when_free 覆盖）。</summary>
+        public string TargetModeOf(CardInstance inst)
+        {
+            if (inst == null) return "";
+            Cfg.Cards.TryGetValue(inst.DefId, out CardDef card);
+            return Cfg.TargetModeOf(card, inst.FreeThisTurn);
+        }
+
+        /// <summary>
+        /// **能不能把这张牌打在这一格**（界面每一次拖动/松手都只问这一处）。
+        ///
+        /// 判定顺序固定：在手 → CP → 目标模式。
+        /// `tile = 0` 只对 `none_global` 合法（= 自动顺位）；指向牌必须给出真实格子。
+        /// </summary>
+        public TargetCheck CheckTarget(string token, int tile)
+        {
+            var check = new TargetCheck { Token = token ?? "", Tile = tile };
+            CardInstance inst = Match.InstanceOf(token);
+            if (inst == null) { check.Reason = TargetReasons.NotInHand; return check; }
+            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) { check.Reason = TargetReasons.NotInHand; return check; }
+
+            check.CardId = card.Id;
+            check.Kind = card.CardType;
+            check.Mode = Cfg.TargetModeOf(card, inst.FreeThisTurn);
+            check.CostCp = Match.CostOf(inst);
+            check.Privileged = inst.FreeThisTurn;
+
+            if (!CardTargetModes.IsValid(check.Mode)) { check.Reason = TargetReasons.Blocked; return check; }
+            if (Match.Cp < check.CostCp) { check.Reason = TargetReasons.NoCp; return check; }
+
+            switch (check.Mode)
+            {
+                case CardTargetModes.NoneGlobal:
+                    // 不指格子 = 自动顺位，永远合法；指了格子就得真的是这张牌的落点
+                    // （同名同星建筑 → 叠打；下一个顺位空格 → 落子），否则松手会"看着合法却打不出去"。
+                    if (tile <= 0) { check.Ok = true; check.Reason = TargetReasons.Ok; return check; }
+                    if (BuildingAt(tile) != null)
+                    {
+                        if (IsBuildingCell(tile, card, inst)) { check.Ok = true; check.Reason = TargetReasons.Ok; return check; }
+                        check.Reason = TargetReasons.NotBuildingTile;
+                        return check;
+                    }
+                    if (card.Kind == CardKind.Strategy || CanPlaceAt(tile, inst.FreeThisTurn))
+                    {
+                        check.Ok = true;
+                        check.Reason = TargetReasons.Ok;
+                        return check;
+                    }
+                    check.Reason = TargetReasons.NotEmptyTile;
+                    return check;
+
+                case CardTargetModes.FriendlyRecruitTile:
+                    if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
+                    if (!IsRecruitCell(tile, card)) { check.Reason = TargetReasons.NotRecruitTile; return check; }
+                    check.Ok = true;
+                    return check;
+
+                case CardTargetModes.EmptyBuildTile:
+                    if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
+                    if (!CanPlaceAt(tile, true)) { check.Reason = TargetReasons.NotEmptyTile; return check; }
+                    check.Ok = true;
+                    return check;
+
+                case CardTargetModes.AnyBuildingTile:
+                    if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
+                    if (!IsBuildingCell(tile, card, inst)) { check.Reason = TargetReasons.NotBuildingTile; return check; }
+                    check.Ok = true;
+                    return check;
+            }
+            check.Reason = TargetReasons.Blocked;
+            return check;
+        }
+
+        /// <summary>这一格是不是"己方带目标标签、且真的训练该兵种"的征召格。</summary>
+        public bool IsRecruitCell(int tile, CardDef card)
+        {
+            if (card == null) return false;
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null) return false;
+            if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return false;
+            return def.HasGrant(card.TargetTag) && def.Trains.Contains(card.Unit);
+        }
+
+        /// <summary>非征召牌的"有建筑"落点：建造牌要能叠打，策略牌只要有建筑。</summary>
+        private bool IsBuildingCell(int tile, CardDef card, CardInstance inst)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null) return false;
+            if (card != null && card.Kind == CardKind.Build)
+            {
+                return MergePipeline.CanStack(Cfg, b, card.Building, inst != null ? inst.Star : 1);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 统一出牌：先 <see cref="CheckTarget"/> 再动手，失败**绝不改状态**（不扣 CP、不丢牌）。
+        /// 这是界面的唯一出牌入口；旧的 PlaceBuild / PlayTrain / PlayStrategy 仍保留给推演与自检。
+        /// </summary>
+        public PlayResult PlayAt(string token, int tile)
+        {
+            var result = new PlayResult { Token = token ?? "" };
+            TargetCheck check = CheckTarget(token, tile);
+            result.Mode = check.Mode;
+            result.CostCp = check.CostCp;
+            if (!check.Ok) { result.Reason = check.Reason; return result; }
+
+            CardInstance inst = Match.InstanceOf(token);
+            if (inst == null) { result.Reason = TargetReasons.NotInHand; return result; }
+            Cfg.Cards.TryGetValue(inst.DefId, out CardDef card);
+            if (card == null) { result.Reason = TargetReasons.NotInHand; return result; }
+            result.Kind = card.CardType;
+
+            switch (card.Kind)
+            {
+                case CardKind.Build:
+                    result.Tile = PlaceBuild(token, tile);
+                    break;
+                case CardKind.Recruit:
+                    result.Tile = tile;
+                    result.Produced = PlayTrain(token, tile);
+                    break;
+                case CardKind.Strategy:
+                    result.Ok = PlayStrategyCard(token);
+                    result.Tile = tile;
+                    result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.NoCp;
+                    return result;
+                default:
+                    result.Reason = TargetReasons.Blocked;
+                    return result;
+            }
+
+            result.Ok = card.Kind == CardKind.Build
+                ? result.Tile > 0
+                : result.Produced > 0;
+            result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.Blocked;
+            return result;
+        }
+
         public bool PlayStrategy(string token) => PlayStrategyCard(token);
 
         private bool PlayStrategyCard(string token)
@@ -405,13 +574,13 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 征召牌（出生烙印的唯一落点）：
-        ///   ① 找出所有**带 target_tag 标签**的格子（兵营授予 recruit）；
+        ///   ① 找出所有**带 target_tag 标签**的格子（兵营授予 recruit）；`tile &gt; 0` 时只认这一格；
         ///   ② 每个格子的 `units` = 卡面 units + 本格粮食层数，再乘「加快训练」；
         ///   ③ 远程单位立刻吃本格视野层数（射程 += 层数×100），写进 PlannedSquad；
         ///   ④ 星级继承建筑星级。
         /// 这里产出的数字就是战场上的真实人数 —— 绝不做任何数量压缩。
         /// </summary>
-        public int PlayTrain(string token, List<PlannedSquad> produced = null)
+        public int PlayTrain(string token, int tile = 0, List<PlannedSquad> produced = null)
         {
             CardInstance inst = Match.InstanceOf(token);
             if (inst == null) { _log.Add($"train:{token}=not_in_hand"); return 0; }
@@ -426,14 +595,22 @@ namespace WarIsland.Model
             if (Match.Cp < cost) { _log.Add($"train:{token}=no_cp"); return 0; }
 
             var targets = new List<int>();
-            foreach (BoardBuilding b in _byTile.Values)
+            if (tile > 0)
             {
-                if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
-                if (!def.HasGrant(card.TargetTag)) continue;
-                if (!def.Trains.Contains(card.Unit)) continue;
-                targets.Add(b.Tile);
+                // 指向模式：只对这一格生效（拖到农场/空格必须落空，绝不"顺手"打到兵营）。
+                if (IsRecruitCell(tile, card)) targets.Add(tile);
             }
-            targets.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            else
+            {
+                foreach (BoardBuilding b in _byTile.Values)
+                {
+                    if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
+                    if (!def.HasGrant(card.TargetTag)) continue;
+                    if (!def.Trains.Contains(card.Unit)) continue;
+                    targets.Add(b.Tile);
+                }
+                targets.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            }
             if (targets.Count == 0) { _log.Add($"train:{token}=no_cell"); return 0; }
 
             if (!Match.SpendCp(cost)) { _log.Add($"train:{token}=no_cp"); return 0; }
@@ -443,11 +620,11 @@ namespace WarIsland.Model
             var buffs = CellBuffs();
             int baseUnits = Match.Mods.UnitsOf(card);
             int n = 0;
-            foreach (int tile in targets)
+            foreach (int cell in targets)
             {
-                BoardBuilding b = BuildingAt(tile);
+                BoardBuilding b = BuildingAt(cell);
                 if (b == null) continue;
-                CellBuff buff = buffs.TryGetValue(tile, out CellBuff cb) ? cb : new CellBuff();
+                CellBuff buff = buffs.TryGetValue(cell, out CellBuff cb) ? cb : new CellBuff();
                 int men = Math.Max(baseUnits + buff.UnitsAdd, 1);
                 double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
 
@@ -456,8 +633,8 @@ namespace WarIsland.Model
                     UnitId = unit.Id,
                     Star = b.Star,
                     SourceBuilding = b.DefId,
-                    SourcePlot = tile,
-                    SourceTile = tile,
+                    SourcePlot = cell,
+                    SourceTile = cell,
                     Units = men,
                     RangeAdd = rangeAdd,
                 };

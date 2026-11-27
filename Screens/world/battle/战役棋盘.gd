@@ -39,6 +39,7 @@ var _slab: MeshInstance3D = null
 var _dashes: MeshInstance3D = null
 var _marks: MeshInstance3D = null
 var _highlight: MeshInstance3D = null
+var _aim: MeshInstance3D = null
 var _arena: Dictionary = {}
 var _theme: Dictionary = {}
 var _spec: Dictionary = {}
@@ -47,6 +48,11 @@ var _free_tiles: Array = []
 var _armed := false
 var _hover := 0
 var _dirty_marks := true
+## 拖拽指向牌的瞄准格（第 2 棒）：tile + 合法态，画"高亮边框 + 微光柱"
+var _aim_tile := 0
+var _aim_state := "none"
+## 微光柱高度（米）；观感旋钮，跟着数据里的格高走
+const AIM_PILLAR_M := 1.55
 
 
 func _ready() -> void:
@@ -54,6 +60,81 @@ func _ready() -> void:
 	_dashes = _make_mesh_node("Dashes")
 	_marks = _make_mesh_node("Anchors")
 	_highlight = _make_mesh_node("Highlight")
+	_aim = _make_mesh_node("Aim")
+
+
+## 拖拽指向牌时的高亮：`state` = legal / illegal / none。
+## 只有 legal 才是"松手就生效"的翠绿+光柱；illegal 是暗红警示（告诉你这一格不行）。
+func set_aim_tile(index: int, state: String) -> void:
+	var s := state
+	if s != "legal" and s != "illegal":
+		s = "none"
+	if _aim_tile == index and _aim_state == s:
+		return
+	_aim_tile = index
+	_aim_state = s
+	_rebuild_aim()
+
+
+## 瞄准探针（截图/自检读运行时真值）：`tile=8 state=legal ring=1`
+func aim_report() -> String:
+	return "tile=%d state=%s ring=%d" % [_aim_tile, _aim_state, 1 if _aim_tile > 0 else 0]
+
+
+func _rebuild_aim() -> void:
+	if _aim == null:
+		return
+	if _aim_tile <= 0 or _aim_state == "none":
+		_aim.mesh = null
+		return
+	var row := {}
+	for t in _arena.get("tiles", []):
+		var tile: Dictionary = t
+		if int(tile.get("index", 0)) == _aim_tile:
+			row = tile
+			break
+	if row.is_empty():
+		_aim.mesh = null
+		return
+	var legal := _aim_state == "legal"
+	var col := Color(0.36, 1.0, 0.58) if legal else Color(1.0, 0.40, 0.30)
+	var base_a := 0.92 if legal else 0.62
+	var x := float(row.get("x", 0.0))
+	var z := float(row.get("z", 0.0))
+	var y := float(row.get("terrain_y", 0.0)) + _lift() + 0.016
+	var hw := maxf(float(row.get("w", 4.0)) * 0.5 - 0.14, 0.3)
+	var hd := maxf(float(row.get("d", 4.0)) * 0.5 - 0.14, 0.3)
+	var band := 0.20 if legal else 0.14
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# 地面四边厚边框（读起来是"这一格被框住了"，不是一整块色片）
+	var c := Color(col.r, col.g, col.b, base_a)
+	_flat_rect(st, x, z - hd + band * 0.5, hw, band * 0.5, y, c)
+	_flat_rect(st, x, z + hd - band * 0.5, hw, band * 0.5, y, c)
+	_flat_rect(st, x - hw + band * 0.5, z, band * 0.5, hd, y, c)
+	_flat_rect(st, x + hw - band * 0.5, z, band * 0.5, hd, y, c)
+	# 微光柱：四面竖板，底实顶透（顶点 alpha 渐变，不需要 shader）
+	var top_a := 0.0 if legal else 0.0
+	var wall_a := 0.22 if legal else 0.12
+	_wall(st, Vector3(x - hw, y, z - hd), Vector3(x + hw, y, z - hd), AIM_PILLAR_M,
+		Color(col.r, col.g, col.b, wall_a), Color(col.r, col.g, col.b, top_a))
+	_wall(st, Vector3(x + hw, y, z - hd), Vector3(x + hw, y, z + hd), AIM_PILLAR_M,
+		Color(col.r, col.g, col.b, wall_a), Color(col.r, col.g, col.b, top_a))
+	_wall(st, Vector3(x + hw, y, z + hd), Vector3(x - hw, y, z + hd), AIM_PILLAR_M,
+		Color(col.r, col.g, col.b, wall_a), Color(col.r, col.g, col.b, top_a))
+	_wall(st, Vector3(x - hw, y, z + hd), Vector3(x - hw, y, z - hd), AIM_PILLAR_M,
+		Color(col.r, col.g, col.b, wall_a), Color(col.r, col.g, col.b, top_a))
+	_aim.mesh = st.commit()
+	_aim.material_override = _line_mat()
+
+
+## 一面竖板：底边两点 + 高度 + 上下两种颜色（top 的 alpha 通常是 0，读成"光往上散"）。
+func _wall(st: SurfaceTool, a: Vector3, b: Vector3, height: float,
+		bottom: Color, top: Color) -> void:
+	var a2 := a + Vector3(0.0, height, 0.0)
+	var b2 := b + Vector3(0.0, height, 0.0)
+	_tri_c(st, a, b, b2, bottom, bottom, top, Vector3.UP)
+	_tri_c(st, a, b2, a2, bottom, top, top, Vector3.UP)
 
 
 func _make_mesh_node(n: String) -> MeshInstance3D:
@@ -147,6 +228,7 @@ func _rebuild() -> void:
 	_rebuild_dashes()
 	_rebuild_marks()
 	_rebuild_highlight()
+	_rebuild_aim()
 
 
 func _unique_sorted(tiles: Array, key: String) -> Array:
