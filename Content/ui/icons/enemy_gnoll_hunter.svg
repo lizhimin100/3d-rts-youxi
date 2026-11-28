@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="hunterBg" cx="0.5" cy="0.36" r="0.8">
+      <stop offset="0" stop-color="#1F2E2A"/>
+      <stop offset="0.6" stop-color="#141D1B"/>
+      <stop offset="1" stop-color="#0A0E0D"/>
+    </radialGradient>
+    <linearGradient id="hunterFur" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#5B5546"/>
+      <stop offset="0.6" stop-color="#3B3729"/>
+      <stop offset="1" stop-color="#221F17"/>
+    </linearGradient>
+    <linearGradient id="hunterBlade" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#7D8B84"/>
+      <stop offset="0.5" stop-color="#D6DFD6"/>
+      <stop offset="1" stop-color="#8A968E"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="32" cy="32" r="31" fill="url(#hunterBg)"/>
+
+  <!-- 长耳 -->
+  <path d="M22 20 L16 5 L28 15 Z" fill="url(#hunterFur)" stroke="#0D110F" stroke-width="1.2"/>
+  <path d="M42 20 L48 5 L36 15 Z" fill="url(#hunterFur)" stroke="#0D110F" stroke-width="1.2"/>
+  <path d="M22.4 18 L18.8 9.6 L25.8 15.4 Z" fill="#6E4A38" opacity="0.8"/>
+  <path d="M41.6 18 L45.2 9.6 L38.2 15.4 Z" fill="#6E4A38" opacity="0.8"/>
+
+  <!-- 头骨（窄长、瘦） -->
+  <path d="M32 12 C23 12 17.6 19.4 17.6 28 C17.6 37 23.4 45 32 47.4 C40.6 45 46.4 37 46.4 28 C46.4 19.4 41 12 32 12 Z"
+        fill="url(#hunterFur)" stroke="#0D110F" stroke-width="1.4"/>
+  <path d="M32 30 L27.6 43.4 C29.6 45.4 34.4 45.4 36.4 43.4 Z" fill="#1D1913" stroke="#0D110F" stroke-width="0.9"/>
+  <path d="M29.2 42.6 L30.6 48.2 L31.8 43.4 Z" fill="#E8E0C6"/>
+  <path d="M34.8 42.6 L33.4 48.2 L32.2 43.4 Z" fill="#E8E0C6"/>
+
+  <!-- 独眼护目 + 剩下那只亮绿眼 -->
+  <path d="M18.4 24.6 L28.4 22.8 L28.4 27.4 L18.8 28.6 Z" fill="#151B18" stroke="#0A0E0C" stroke-width="1"/>
+  <path d="M20 25.4 L26.6 24.4" fill="none" stroke="#C0473A" stroke-width="1.2" opacity="0.9"/>
+  <path d="M36.4 23.4 L43.4 25 L43 28.8 L36.6 27.4 Z" fill="#7DE0B4"/>
+  <circle cx="40" cy="26.2" r="1.1" fill="#EDFFF6"/>
+
+  <!-- 面纹 + 匕首 -->
+  <path d="M32 20 L32 27" fill="none" stroke="#7A2A22" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+  <path d="M24 33 L29 35.4 M40 33 L35 35.4" fill="none" stroke="#7A2A22" stroke-width="1.2" opacity="0.7"/>
+  <path d="M47.4 48.6 L54.4 41.6 L57 34 L49.4 41.6 Z" fill="url(#hunterBlade)" stroke="#2A332E" stroke-width="0.8"/>
+  <path d="M46.4 49.6 L44.2 51.8" fill="none" stroke="#3E2A1C" stroke-width="2.6" stroke-linecap="round"/>
+
+  <circle cx="32" cy="32" r="30" fill="none" stroke="#D9B55C" stroke-width="2"/>
+  <circle cx="32" cy="32" r="27.2" fill="none" stroke="#8FBF9E" stroke-width="0.9" stroke-opacity="0.45"/>
+</svg>

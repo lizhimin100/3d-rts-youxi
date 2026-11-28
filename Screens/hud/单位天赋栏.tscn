@@ -1,0 +1,50 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/单位天赋栏.gd" id="1_talent"]
+[ext_resource type="PackedScene" path="res://Screens/hud/状态圆标.tscn" id="2_chip"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/status_chip.tres" id="3_chipbox"]
+
+[node name="UnitTalentBar" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 0
+offset_right = 64.0
+offset_bottom = 16.0
+mouse_filter = 2
+script = ExtResource("1_talent")
+
+[node name="Chips" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_right = 64.0
+offset_bottom = 16.0
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="Talent1" parent="Chips" instance=ExtResource("2_chip")]
+layout_mode = 2
+
+[node name="Talent2" parent="Chips" instance=ExtResource("2_chip")]
+layout_mode = 2
+
+[node name="Talent3" parent="Chips" instance=ExtResource("2_chip")]
+layout_mode = 2
+
+[node name="Talent4" parent="Chips" instance=ExtResource("2_chip")]
+layout_mode = 2
+
+[node name="More" type="PanelContainer" parent="Chips"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_chipbox")
+
+[node name="MoreLabel" type="Label" parent="Chips/More"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.941, 0.784, 0.416, 1)
+theme_override_font_sizes/font_size = 9
+text = "+2"
+horizontal_alignment = 1
+vertical_alignment = 1

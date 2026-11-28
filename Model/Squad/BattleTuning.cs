@@ -9,7 +9,7 @@ namespace WarIsland.Model
     /// 2026-11-24 冻结后只剩三块：
     ///   · formation：自动布阵间距（全游戏数值）；
     ///   · combat：硬核/停火线/转向；
-    ///   · berserk / settle：45 秒狂暴与 60 秒结算。
+    ///   · berserk / settle：狂暴段（默认 45s，当前数据 34s）与 60 秒结算。
     /// 旧的 outpost / free_defend / zone_dps 已物理删除（占区抽血不再存在）。
     /// </summary>
     public sealed class BattleTuning
@@ -27,7 +27,7 @@ namespace WarIsland.Model
         public double TurnRateDeg = 540.0;
         public double FacingDeadzoneDeg = 6.0;
 
-        // ---- 45 秒狂暴（防纯肉盾互刮拖满 60 秒） ----
+        // ---- 狂暴段（防纯肉盾互刮拖满 60 秒；触发秒数由 battle.json 给） ----
         public double BerserkStartSeconds = 45.0;
         public double BerserkAttackSpeedMult = 2.0;
         public bool BerserkArmorZero = true;
@@ -107,8 +107,11 @@ namespace WarIsland.Model
             if (FilePitch < RankPitch * 0.5)
                 errors.Add($"battle.json：file_pitch={FilePitch} 小于 rank_pitch 的一半，排内会挤成一列");
 
-            if (BerserkStartSeconds < 30.0 || BerserkStartSeconds > LevelDef.RoundSecondsSpec - 5.0)
-                errors.Add($"battle.json：berserk.start_seconds={BerserkStartSeconds} 越界（30..{LevelDef.RoundSecondsSpec - 5:0}）");
+            // 2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，单轮中位数掉到 ~13 秒，
+            // 34 秒的狂暴永远触发不了（等于死机制）。下限放到 12 秒，让数据能配出
+            // "只在最长的僵持局触发"的兜底点；上限仍是 round_seconds - 5。
+            if (BerserkStartSeconds < 12.0 || BerserkStartSeconds > LevelDef.RoundSecondsSpec - 5.0)
+                errors.Add($"battle.json：berserk.start_seconds={BerserkStartSeconds} 越界（12..{LevelDef.RoundSecondsSpec - 5:0}）");
             if (BerserkAttackSpeedMult < 1.0 || BerserkAttackSpeedMult > 4.0)
                 errors.Add($"battle.json：berserk.attack_speed_mult={BerserkAttackSpeedMult} 越界（1..4）");
             if (BaseDamageCap < 1 || BaseDamageCap > 200)

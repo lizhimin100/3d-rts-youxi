@@ -1,0 +1,141 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/格子详情.gd" id="1_tile"]
+
+[sub_resource type="StyleBoxFlat" id="SB_tile"]
+bg_color = Color(0.059, 0.067, 0.09, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.851, 0.71, 0.361, 0.55)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+shadow_color = Color(0, 0, 0, 0.45)
+shadow_size = 10
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+
+[node name="TileDetail" type="PanelContainer"]
+visible = false
+custom_minimum_size = Vector2(252, 0)
+offset_right = 252.0
+offset_bottom = 190.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("SB_tile")
+script = ExtResource("1_tile")
+
+[node name="Body" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="TileTitle" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 15
+text = "TILE"
+
+[node name="Divider" type="ColorRect" parent="Body"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+color = Color(0.851, 0.71, 0.361, 0.28)
+
+[node name="TileSub" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.92, 0.84, 1)
+theme_override_font_sizes/font_size = 13
+text = "-"
+
+[node name="BuffCaption" type="Label" parent="Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.58, 0.55, 0.48, 1)
+theme_override_font_sizes/font_size = 11
+text = "BUFFS"
+
+[node name="BuffList" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Buff1" type="Label" parent="Body/BuffList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.84, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="Buff2" type="Label" parent="Body/BuffList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.84, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="Buff3" type="Label" parent="Body/BuffList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.84, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="Buff4" type="Label" parent="Body/BuffList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.84, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="GarrisonCaption" type="Label" parent="Body"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.58, 0.55, 0.48, 1)
+theme_override_font_sizes/font_size = 11
+text = "GARRISON"
+
+[node name="GarrisonList" type="VBoxContainer" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Garrison1" type="Label" parent="Body/GarrisonList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="Garrison2" type="Label" parent="Body/GarrisonList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="Garrison3" type="Label" parent="Body/GarrisonList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.84, 0.95, 1)
+theme_override_font_sizes/font_size = 12
+text = "-"
+
+[node name="TileHint" type="Label" parent="Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.66, 0.62, 0.54, 1)
+theme_override_font_sizes/font_size = 11
+autowrap_mode = 2
+text = "-"

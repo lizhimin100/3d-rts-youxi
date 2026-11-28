@@ -132,6 +132,18 @@ namespace WarIsland.Model
         public double BodyRadius = 0.45;
         /// <summary>攻击间隔（秒）—— 表现层按这个节拍重播攻击动作/弹道。</summary>
         public double AttackCooldown = 1.0;
+        /// <summary>当前攻击力（低数值体系：基础 × 星级 × 倍率 + 状态加减）。信息面板只显示这个。</summary>
+        public double AttackValue;
+        /// <summary>当前护甲（基础 × 倍率 + 光环 + 状态加减）。</summary>
+        public double ArmorValue;
+        /// <summary>当前射程（**米**，供信息面板映射档位；严禁直接显示三位数原值）。</summary>
+        public double AttackRange;
+        /// <summary>近战 / 远程（信息面板显示"近战/远程"）。</summary>
+        public bool Projectile;
+        /// <summary>攻击类型名（普通/穿刺/魔法/攻城）—— 数据里的内容名，直接显示。</summary>
+        public string AttackTypeName = "";
+        /// <summary>护甲类型名（无甲/轻甲/中甲/重甲）。</summary>
+        public string ArmorTypeName = "";
         /// <summary>
         /// 当前激活状态（只读）—— 数据驱动（status_effects.json）+ 外部挂载的合并结果。
         /// 表现层只按 `StatusId` 查展示元数据，**不许在这里判断规则**。
@@ -139,6 +151,13 @@ namespace WarIsland.Model
         public List<ActiveStatus> Statuses = new List<ActiveStatus>();
         /// <summary>调试用：`id×n,id×n`（空 = "-"）。</summary>
         public string StatusText = "-";
+        /// <summary>
+        /// 单位天赋（血条正下方「天赋栏」的唯一数据源）。当前阶段默认空表 → 整栏隐藏。
+        /// 与 <see cref="Statuses"/> 是两张表：天赋长期、状态临时。
+        /// </summary>
+        public List<ActiveTalent> Talents = new List<ActiveTalent>();
+        /// <summary>调试用：`id×n,id×n`（空 = "-"）。</summary>
+        public string TalentText = "-";
     }
 
     /// <summary>单个兵种在本次战斗里的统计（一名单兵 = 一个实体，不再有 Models/Squads 两级）。</summary>

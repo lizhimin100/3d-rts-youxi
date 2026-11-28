@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="debPurple" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D9B6F5"/>
+      <stop offset="0.55" stop-color="#B07CE0"/>
+      <stop offset="1" stop-color="#5E3382"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30" fill="#150E1D"/>
+  <circle cx="32" cy="32" r="30" fill="none" stroke="#B07CE0" stroke-width="3"/>
+  <circle cx="32" cy="32" r="25.4" fill="none" stroke="#B07CE0" stroke-width="1" stroke-opacity="0.35"/>
+  <!-- 六边紫徽 + 向下箭头（负面） -->
+  <path d="M32 7 L52 19 L52 43 L32 55 L12 43 L12 19 Z"
+        fill="url(#debPurple)" fill-opacity="0.2" stroke="#B07CE0" stroke-width="2"/>
+  <path d="M32 14 L46 22 L46 40 L32 48 L18 40 L18 22 Z"
+        fill="none" stroke="#D9B6F5" stroke-width="1" stroke-opacity="0.5"/>
+  <path d="M32 20 L32 40" fill="none" stroke="#F1E4FF" stroke-width="4.4" stroke-linecap="round"/>
+  <path d="M24 33 L32 42 L40 33" fill="none" stroke="#F1E4FF" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M21 15 L26 20 M43 15 L38 20" fill="none" stroke="#7A3AA8" stroke-width="1.6" opacity="0.8"/>
+</svg>

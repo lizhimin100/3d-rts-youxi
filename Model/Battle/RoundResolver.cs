@@ -31,6 +31,12 @@ namespace WarIsland.Model
         public bool PlayerWiped;
         public bool EnemyWiped;
         public BattleStats Stats;
+        /// <summary>
+        /// 战后可分伤的点数（2026-11-28 第 5 棒）：= 幸存单兵 pop_weight 合计
+        /// （双方都有幸存时按差值），也就是"光点池"里有多少颗光点。
+        /// 只有配置了敌人本体的关卡会消费它；旧口径（基地对基地）不看这个字段。
+        /// </summary>
+        public int DamagePool;
 
         /// <summary>敌方幸存单位中，真正把基地血打穿的那几个（战败简报用）。</summary>
         public readonly List<string> EnemyFatalUnits = new List<string>();
@@ -137,6 +143,8 @@ namespace WarIsland.Model
             r.PlayerBaseDamageApplied = applied.PlayerApplied;
             r.EnemyBaseDamageApplied = applied.EnemyApplied;
             r.TieDiffUsed = applied.TieDiff;
+            // 光点池 = 这一轮"打出去"的伤害点数（有敌人本体的关卡拿它做分伤预算）。
+            r.DamagePool = (int)Math.Round(Math.Max(applied.PlayerApplied, 0.0));
 
             if (bothSurvived)
             {

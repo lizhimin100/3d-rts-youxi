@@ -35,6 +35,21 @@ namespace WarIsland.Model
         public int BuildCardsStuck;
         public double PlayerBaseDamageDealt;
         public double PlayerBaseDamageTaken;
+
+        // ---- 2026-11-28 第 5 棒：多敌人本体 / 意图 / 分伤（旧关卡恒为 0）----
+        /// <summary>进入过分伤阶段的轮数。</summary>
+        public int AllocationRounds;
+        /// <summary>整场累计分配出去的光点（= 对敌人本体造成的总伤害点数）。</summary>
+        public int TotalAllocated;
+        /// <summary>整场被格挡吃掉的点数（验证"先扣格挡再扣血"真的在跑）。</summary>
+        public int TotalBlockAbsorbed;
+        /// <summary>被打死的敌人本体数（= 编组总数即整场胜利）。</summary>
+        public int EnemyBodiesKilled;
+        public int EnemyBodiesTotal;
+        /// <summary>意图类型 → 抽到次数（推演报告的分布读数）。</summary>
+        public readonly Dictionary<string, int> IntentCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        /// <summary>每轮的分伤点数（样本，给报告做中位数）。</summary>
+        public readonly List<int> Pools = new List<int>();
     }
 
     /// <summary>
@@ -149,7 +164,7 @@ namespace WarIsland.Model
         /// 建造牌卡手读数（before=true 记"抽到几张"，false 记"打不出去剩几张"）。
         /// 只看手牌里的 build 卡，不碰规则。
         /// </summary>
-        private static void CountBuildCards(BoardSession board, CampaignResult result, bool before)
+        internal static void CountBuildCards(BoardSession board, CampaignResult result, bool before)
         {
             int n = 0;
             foreach (CardInstance inst in board.Match.Hand)

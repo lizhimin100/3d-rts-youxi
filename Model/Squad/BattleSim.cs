@@ -89,6 +89,8 @@ namespace WarIsland.Model
         public double SpawnRangeAdd;
         /// <summary>外部挂载的状态（遗物/技能/测试钩子）；数据驱动算出来的状态不写这里。</summary>
         public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
+        /// <summary>单位自带天赋（`talents.json` 注册表；当前默认空表 = 天赋栏隐藏）。</summary>
+        public readonly List<ActiveTalent> Talents = new List<ActiveTalent>();
         /// <summary>轮末清场：被抹掉的单兵不再参与任何结算，也不再出现在快照里。</summary>
         public bool Purged;
         /// <summary>本 tick 是否"想动"（卡住检测只看它，交战中原地对砍不算卡住）。</summary>
@@ -182,6 +184,7 @@ namespace WarIsland.Model
         private readonly PlanningConfig _planning;
         private readonly BattleTuning _tuning;
         private readonly StatusCatalog _statuses;
+        private readonly TalentCatalog _talents;
         private readonly Rng _rng;
         private readonly SquadRouteGraph _route;
 
@@ -209,7 +212,7 @@ namespace WarIsland.Model
         private double _berserkAt = -1.0;
 
         public BattleSim(UnitCatalog units, CombatRules rules, BattleArena arena, PlanningConfig planning, int seed,
-            BattleTuning tuning = null, StatusCatalog statuses = null)
+            BattleTuning tuning = null, StatusCatalog statuses = null, TalentCatalog talents = null)
         {
             _catalog = units ?? throw new ArgumentNullException(nameof(units));
             _rules = rules ?? throw new ArgumentNullException(nameof(rules));
@@ -217,6 +220,7 @@ namespace WarIsland.Model
             _planning = planning;
             _tuning = tuning ?? new BattleTuning();
             _statuses = statuses ?? StatusCatalog.Empty;
+            _talents = talents ?? TalentCatalog.Empty;
             _rng = new Rng(seed);
             _route = arena.Route;
             _playerBaseHp = Math.Max(arena.PlayerBaseHp, 0.0);
@@ -1717,6 +1721,10 @@ namespace WarIsland.Model
                     _stats.UnfiredEngagedSeconds += dt;
                 if (d > s.MaxRange + RangeSlack) continue;
 
+                // 红剑/蓝盾（以及任何 attack_add / armor_add 状态）在出手这一帧求值：
+                // 状态数据只有 status_effects.json 一份，数值修正只有这一处加。
+                double attackAdd = _statuses.SumAttackAdd(StatusesOf(s.Id));
+                double armorStatusAdd = _statuses.SumArmorAdd(StatusesOf(ts.Id));
                 var atk = new CombatAttacker
                 {
                     Damage = s.Def.AttackDamage * (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult,
@@ -1728,8 +1736,9 @@ namespace WarIsland.Model
                     ArmorPenFlat = s.Def.ArmorPenFlat,
                     ArmorPenPct = s.Def.ArmorPenPct,
                     AttackMult = 1.0,
+                    AttackAdd = attackAdd,
                 };
-                double armorValue = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd;
+                double armorValue = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
                 if (_berserk && _tuning.BerserkArmorZero) armorValue = 0.0;
                 var def = new CombatDefender
                 {
@@ -2102,6 +2111,32 @@ namespace WarIsland.Model
         }
 
         /// <summary>
+        /// 给某名单兵授予一条**天赋**（遗物/成长/测试钩子的唯一入口）。
+        ///
+        /// 天赋与临时状态是两张表：天赋画在血条正下方的天赋栏，状态画在血条侧边。
+        /// 未注册 / `enabled=false` 的 talent_id 返回 false 且不改任何状态 —— 自检有反向用例。
+        /// </summary>
+        public bool ApplyTalent(int unitId, string talentId, int stacks = 1)
+        {
+            if (!_talents.IsValidId(talentId)) return false;
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return false;
+            int n = Math.Max(stacks, 1);
+            int idx = unit.Talents.FindIndex(x =>
+                string.Equals(x.TalentId, talentId, StringComparison.Ordinal));
+            if (idx < 0) unit.Talents.Add(new ActiveTalent(talentId, n));
+            else if (n > unit.Talents[idx].Stacks) unit.Talents[idx] = new ActiveTalent(talentId, n);
+            return true;
+        }
+
+        /// <summary>某名单兵当前的天赋（快照，找不到人返回空表 = 天赋栏隐藏）。</summary>
+        public List<ActiveTalent> TalentsOf(int unitId)
+        {
+            BattleUnit unit = Find(unitId);
+            return unit == null ? new List<ActiveTalent>() : new List<ActiveTalent>(unit.Talents);
+        }
+
+        /// <summary>
         /// 战斗快照（世界米）。一名单兵一条 <see cref="UnitView"/>，
         /// 动画只读 `State / StateAge / Moving`，跳字只读 <see cref="DrainHits"/>。
         /// </summary>
@@ -2141,6 +2176,8 @@ namespace WarIsland.Model
                 {
                     Statuses = statuses,
                     StatusText = StatusCatalog.Describe(statuses),
+                    Talents = new List<ActiveTalent>(s.Talents),
+                    TalentText = TalentCatalog.Describe(s.Talents),
                     Id = s.Id,
                     Side = s.Side,
                     UnitId = s.Def.Id,
@@ -2166,6 +2203,14 @@ namespace WarIsland.Model
                     Age = Round2(s.Age),
                     BodyRadius = UnitBody.BodyMeters(s.Def),
                     AttackCooldown = s.Def.AttackCooldown,
+                    AttackValue = s.Def.AttackDamage
+                        * (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
+                        + _statuses.SumAttackAdd(statuses),
+                    ArmorValue = s.Def.Armor * s.ArmorMult + s.ArmorAdd + _statuses.SumArmorAdd(statuses),
+                    AttackRange = RtsUnits.ToMeters(s.MaxRange),
+                    Projectile = s.Def.Projectile,
+                    AttackTypeName = CombatTypes.AttackName(s.Def.AttackType),
+                    ArmorTypeName = CombatTypes.ArmorName(s.Def.ArmorType),
                 });
             }
             view.Units = list.ToArray();

@@ -1,0 +1,126 @@
+extends PanelContainer
+## 职责：**规划期「格子详情」浮窗**（2026-11-28 第 1 棒）—— 点 6×3 棋盘任意一格弹出。
+## 属于：Screens/hud（独立可编辑 .tscn，暖黑暗金母版）
+##
+## 数据全部来自 Model 的 `CampaignTileInfo`（只读）：
+##   · 坐标 / 建筑名 / 星级 / 叠打 / 空格是否可按列落子；
+##   · 实时空间加成（layers / units_add / range_add / tags）—— 不在这里重算粮食/视野规则；
+##   · 该格待命单位（按兵种聚合的人数）。
+##
+## 纪律：文案全部走 I18n（tile.*）；本浮窗没有按钮、没有任何写操作。
+
+@onready var _title: Label = %TileTitle
+@onready var _sub: Label = %TileSub
+@onready var _buff_list: VBoxContainer = %BuffList
+@onready var _garrison_list: VBoxContainer = %GarrisonList
+@onready var _hint: Label = %TileHint
+@onready var _buff_caption: Label = $Body/BuffCaption
+@onready var _garrison_caption: Label = $Body/GarrisonCaption
+
+var _open := false
+
+
+func _ready() -> void:
+	visible = false
+	_open = false
+	# 面板内的分组标题也走 i18n（场景里写的是英文占位，运行时统一换）
+	_buff_caption.text = I18n.t("tile.buffs")
+	_garrison_caption.text = I18n.t("tile.garrison")
+
+
+func is_open() -> bool:
+	return _open
+
+
+## info = ModelBridge CampaignTileInfo；screen_pos = 格子中心的屏幕坐标（浮窗尽量贴着它）。
+func show_info(info: Dictionary, screen_pos: Vector2) -> void:
+	if info.is_empty() or not bool(info.get("ok", false)):
+		hide_info()
+		return
+	var tile := int(info.get("tile", 0))
+	var col := int(info.get("col", -1)) + 1
+	var row := int(info.get("row", -1)) + 1
+	_title.text = I18n.t("tile.title", {"tile": tile, "col": col, "row": row})
+	var star := int(info.get("star", 0))
+	var empty := bool(info.get("empty", true))
+	if empty:
+		_sub.text = I18n.t("tile.empty")
+	else:
+		var bname := String(info.get("building_name", info.get("building", "")))
+		_sub.text = I18n.t("tile.building", {"name": bname, "star": star})
+	_fill_buffs(info)
+	_fill_garrison(info)
+	var placeable := bool(info.get("placeable", false))
+	var next_fill := bool(info.get("next_fill", false))
+	if empty:
+		_hint.text = I18n.t("tile.placeable") if placeable else I18n.t("tile.not_placeable")
+		if next_fill:
+			_hint.text = I18n.t("tile.next_fill")
+	else:
+		_hint.text = I18n.t("tile.stack", {"stack": int(info.get("stack", 0))}) \
+			if int(info.get("stack", 0)) > 0 else I18n.t("tile.built_hint")
+	visible = true
+	_open = true
+	reset_size()
+	var vp := get_viewport_rect().size
+	var w := size.x
+	var h := size.y
+	var y := clampf(screen_pos.y - h * 0.5, 96.0, maxf(vp.y - h - 150.0, 96.0))
+	position = Vector2(vp.x - w - 22.0, y)
+
+
+func hide_info() -> void:
+	visible = false
+	_open = false
+
+
+func _fill_buffs(info: Dictionary) -> void:
+	for c in _buff_list.get_children():
+		(c as Control).visible = false
+	var lines: Array[String] = []
+	var tags: Array = info.get("tags", [])
+	for tag in tags:
+		var key := "tile.tag." + String(tag)
+		lines.append(I18n.t(key) if I18n.has(key) else String(tag))
+	var layers: Dictionary = info.get("layers", {})
+	for key in layers.keys():
+		var lk := "tile.layer." + String(key)
+		var lname := I18n.t(lk) if I18n.has(lk) else String(key)
+		lines.append(I18n.t("tile.layer.line", {"name": lname, "n": int(layers[key])}))
+	var units_add := int(info.get("units_add", 0))
+	if units_add > 0:
+		lines.append(I18n.t("tile.buff.units", {"n": units_add}))
+	var range_add := int(round(float(info.get("range_add", 0.0))))
+	if range_add > 0:
+		lines.append(I18n.t("tile.buff.range", {"n": range_add}))
+	if lines.is_empty():
+		lines.append(I18n.t("tile.buff.none"))
+	var slots := _buff_list.get_children()
+	for i in range(mini(lines.size(), slots.size())):
+		var lb := slots[i] as Label
+		lb.text = lines[i]
+		lb.visible = true
+
+
+func _fill_garrison(info: Dictionary) -> void:
+	for c in _garrison_list.get_children():
+		(c as Control).visible = false
+	var rows: Array = info.get("garrison", [])
+	var slots := _garrison_list.get_children()
+	if rows.is_empty():
+		(slots[0] as Label).text = I18n.t("tile.garrison.none")
+		(slots[0] as Label).visible = true
+		return
+	for i in range(mini(rows.size(), slots.size())):
+		var row: Dictionary = rows[i]
+		var lb := slots[i] as Label
+		lb.text = I18n.t("tile.garrison.line", {
+			"name": String(row.get("display_name", row.get("unit_id", ""))),
+			"n": int(row.get("count", 0)),
+			"star": int(row.get("star", 1)),
+		})
+		lb.visible = true
+
+
+func probe_text() -> String:
+	return "open=%d" % (1 if _open else 0)

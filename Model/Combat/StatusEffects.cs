@@ -18,7 +18,14 @@ namespace WarIsland.Model
     ///   · `battle_time` —— 战斗计时 ≥ `at_seconds`；`stacks` 固定；
     ///   · `spawn_stat`  —— 出生烙印：该单兵的 `units_add` / `range_add` ≥ `min`；
     ///                      `stacks=field` 取原值，`stacks=field_div` 取 值/divisor；
-    ///   · `always`      —— 恒真（给"测试标记 / 常驻光环"用）。
+    ///   · `always`      —— 恒真（给"测试标记 / 常驻光环"用）；
+    ///   · `manual`      —— 只能由 <see cref="BattleSim.ApplyStatus"/> 显式挂上
+    ///                      （红剑/蓝盾这类战斗状态标签；求值阶段永不自作主张亮）。
+    ///
+    /// 展示口径（2026-11-28 第 1 棒）：
+    ///   · `kind = ""`          —— 信息面板条目（旧圆标数据，不再画在血条下）；
+    ///   · `kind = "combat_state"` —— 血条侧边的战斗状态简标；
+    ///     用 `combat_slot = attack / armor` + `polarity = up / down` 选图标。
     /// </summary>
     public sealed class StatusDef
     {
@@ -30,8 +37,18 @@ namespace WarIsland.Model
         public bool IsDebuff;
         public bool ShowStacks;
         public bool Enabled = true;
+        /// <summary>展示分类："" / combat_state（见类注释）。</summary>
+        public string Kind = "";
+        /// <summary>combat_state 专用：attack / armor。</summary>
+        public string CombatSlot = "";
+        /// <summary>combat_state 专用：up / down。</summary>
+        public string Polarity = "";
+        /// <summary>附加攻击（红剑 +1 / 破剑 -1）；0 = 纯展示。</summary>
+        public double AttackAdd;
+        /// <summary>附加护甲（蓝盾 +1 / 裂盾 -1）；0 = 纯展示。</summary>
+        public double ArmorAdd;
 
-        /// <summary>berserk / battle_time / spawn_stat / always（见类注释）。</summary>
+        /// <summary>berserk / battle_time / spawn_stat / always / manual（见类注释）。</summary>
         public string Trigger = "";
         /// <summary>spawn_stat 读哪个烙印字段：units_add / range_add。</summary>
         public string Field = "";
@@ -120,6 +137,9 @@ namespace WarIsland.Model
                     IsDebuff = JVal.Bool(d, "is_debuff", false),
                     ShowStacks = JVal.Bool(d, "show_stacks", false),
                     Enabled = JVal.Bool(d, "enabled", true),
+                    Kind = JVal.Str(d, "kind", ""),
+                    CombatSlot = JVal.Str(d, "combat_slot", ""),
+                    Polarity = JVal.Str(d, "polarity", ""),
                 };
                 var apply = JVal.Dict(d, "apply");
                 if (apply != null)
@@ -133,6 +153,8 @@ namespace WarIsland.Model
                     def.Stacks = Math.Max(JVal.Int(apply, "stacks", 1), 1);
                     def.StacksFromField = JVal.Str(apply, "stacks", "").StartsWith("field", StringComparison.Ordinal);
                     if (def.StacksFromField) def.Stacks = 1;
+                    def.AttackAdd = JVal.Double(apply, "attack_add", 0.0);
+                    def.ArmorAdd = JVal.Double(apply, "armor_add", 0.0);
                 }
                 if (string.IsNullOrEmpty(def.Id)) continue;
                 if (cat._byId.ContainsKey(def.Id))
@@ -160,10 +182,24 @@ namespace WarIsland.Model
                 if (!IsHexColor(d.BorderColor)) errors.Add($"状态 {d.Id} 的 border_color='{d.BorderColor}' 不是 #RRGGBB");
                 if (d.Sides != "both" && d.Sides != "player" && d.Sides != "enemy")
                     errors.Add($"状态 {d.Id} 的 apply.sides={d.Sides} 非法（both/player/enemy）");
+                if (d.Kind != "" && d.Kind != "combat_state")
+                    errors.Add($"状态 {d.Id} 的 kind='{d.Kind}' 非法（空 / combat_state）");
+                if (d.Kind == "combat_state")
+                {
+                    if (d.CombatSlot != "attack" && d.CombatSlot != "armor")
+                        errors.Add($"状态 {d.Id} 的 combat_slot='{d.CombatSlot}' 非法（attack/armor）");
+                    if (d.Polarity != "up" && d.Polarity != "down")
+                        errors.Add($"状态 {d.Id} 的 polarity='{d.Polarity}' 非法（up/down）");
+                    if (d.Trigger != "manual")
+                        errors.Add($"状态 {d.Id} 是 combat_state，apply.trigger 必须是 manual（只由 Model 显式赋予）");
+                }
+                if (Math.Abs(d.AttackAdd) > 5.0 || Math.Abs(d.ArmorAdd) > 5.0)
+                    errors.Add($"状态 {d.Id} 的 attack_add/armor_add 越界（±5 以内，低数值体系）");
                 switch (d.Trigger)
                 {
                     case "berserk":
                     case "always":
+                    case "manual":
                         break;
                     case "battle_time":
                         if (d.AtSeconds <= 0.0)
@@ -177,7 +213,7 @@ namespace WarIsland.Model
                         break;
                     default:
                         errors.Add($"状态 {d.Id} 的 apply.trigger='{d.Trigger}' 非法" +
-                                   "（berserk/battle_time/spawn_stat/always）");
+                                   "（berserk/battle_time/spawn_stat/always/manual）");
                         break;
                 }
                 if (!string.IsNullOrEmpty(d.IconPath) && !d.IconPath.StartsWith("res://", StringComparison.Ordinal))
@@ -223,6 +259,34 @@ namespace WarIsland.Model
                 if (stacks > 0) list.Add(new ActiveStatus(d.Id, stacks));
             }
             return list;
+        }
+
+        /// <summary>
+        /// 战斗数值修正：把一组**已激活**状态里的 attack_add / armor_add 累加起来。
+        /// 唯一消费点是 BattleSim 的伤害结算（红剑/蓝盾不只是图标，也真的改数值）。
+        /// </summary>
+        public double SumAttackAdd(IReadOnlyList<ActiveStatus> statuses)
+        {
+            if (statuses == null) return 0.0;
+            double sum = 0.0;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                StatusDef d = Get(statuses[i].StatusId);
+                if (d != null && d.Enabled) sum += d.AttackAdd * Math.Max(statuses[i].Stacks, 1);
+            }
+            return sum;
+        }
+
+        public double SumArmorAdd(IReadOnlyList<ActiveStatus> statuses)
+        {
+            if (statuses == null) return 0.0;
+            double sum = 0.0;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                StatusDef d = Get(statuses[i].StatusId);
+                if (d != null && d.Enabled) sum += d.ArmorAdd * Math.Max(statuses[i].Stacks, 1);
+            }
+            return sum;
         }
 
         /// <summary>合并"算出来的状态"与"外部挂上去的状态"（同 id 取较大层数，不重复画两个圈）。</summary>

@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"total": 664,
+	"total": 757,
 	"by_dir": {
 		"Screens": {
 			"Screens/hud/卡牌动画层.gd": 6,
@@ -17,13 +17,14 @@
 			"Screens/world/art/装饰库.gd": 15,
 			"Screens/world/art/铁誓建筑.gd": 10,
 			"Screens/world/art/骨骼动画.gd": 2,
-			"Screens/world/battle/战役镜头.gd": 1
+			"Screens/world/battle/战役镜头.gd": 1,
+			"Screens/world/units/单兵层.gd": 1
 		},
 		"Tests": {
-			"Tests/checks/check_all.gd": 391,
-			"Tests/checks/shot_runner.gd": 60,
+			"Tests/checks/check_all.gd": 471,
+			"Tests/checks/shot_runner.gd": 70,
 			"Tests/checks/synth_probe.gd": 54,
-			"Tests/sim/run_simulate.gd": 38
+			"Tests/sim/run_simulate.gd": 40
 		}
 	}
 }

@@ -75,13 +75,14 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 
 ### 已确认
 
+- **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：① 敌人从「基地血」换成 **1~3 名敌人本体**（`Content/data/enemies.json`：头像/血量/格挡上限/意图轮换池），关卡在 `levels.json` 的 `enemies[]` 编组，**有编组就忽略 `rounds[].enemy_waves`**；② 意图严格六型 `attack / defend / buff / debuff / attack_buff / attack_defend`，规划期明牌、开战时 attack 汇总成一道波次、defend 变格挡、buff/debuff 走 `status_effects.json` 状态总线；③ 打赢进 `DamageAllocation`：幸存单兵 pop_weight = 光点池，拖光点与数字分配器共享 Model 的**一份草稿**（超分配/已阵亡/负数/没分完一律拒绝），确认时先扣格挡再扣血；④ 敌人本体全灭 = 整场胜利（唯一判据）。细则见 `Documents/多敌人与意图与分伤.md`。
 - **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划构图矩形只取 18 个 `role=build` 格（主堡只作视觉伴随物），注视点 X = 棋盘几何中心（对称偏差 0.0000），二分 dist + dz 贴满安全区；② `Content/ui/icons/` 11 个 `viewBox="0 0 64 64"` SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
 
 - **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `Screens/hud/卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。
 
 - **2026-11-27 冻结版核心**：① 只花 CP，**删人口上限**，单位权重唯一字段 `units.json.pop_weight`（1/2/3 星，塔全 0；兼作人口计数与扣血权重）；② 棋盘 `(col,row)` 6×3，按列填满，`BoardArena.GetNeighbors(col,row,AxisMask)` 唯一邻接；开局 1 基地 + 1 兵营(0,1) + 2 农场(0,0)/(0,2) 夹心；③ 建筑只填数据（`grants` / `effects`），`TriggerBus` 在征召瞬间烙印，战斗不算距离；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`（叠打 + 凑齐），产物本轮免费高星牌；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区（10% 内边距 / 避开底座 / 0.62→0.38 微缩 / 全员真实落位）；⑦ 三段状态机 `FormationCountdown(3s 冻结) → CombatActive(60s) → Settlement`，第 0 帧全员列阵、归零同帧解冻冲锋。**细则见 `Documents/单兵制.md` §7。**
 
-- **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒；45 秒狂暴；按幸存 `base_damage` 差值扣基地血；护甲/攻击各 4 类 + 跳字；棋盘每列 3 格、填满才开下一列。Phase 1 已落运动学。详见 `Documents/单兵制.md`。
+- **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒；34s 狂暴；按幸存 `base_damage` 差值扣基地血；护甲/攻击各 4 类 + 跳字；棋盘每列 3 格、填满才开下一列。Phase 1 已落运动学。详见 `Documents/单兵制.md`。
 
 - **2026-11-22 单兵制（推翻「真小队」）**：一张征召牌产 N 名**独立单兵**，`SquadFormation.cs` 物理删除；玩家指令白名单**清空**（只观察）。详见 `Documents/单兵制.md`。
 
@@ -95,9 +96,9 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 - **2026-11-21 新战斗内核**：6 步伤害唯一实现在 `Model/Combat/CombatCalculator.cs`（命中→暴击→穿透→承伤→6×6 克制→最终），表在 `Content/data/combat.json`；旧 `Model/Core/Damage.cs` 只服务旧 GDScript 战斗层，新代码不许调。
 - **2026-11-21 12 兵种进 `Content/data/units.json`**：三大阵营各 4；距离全用游戏数值；近战无投射物、远程有；默认命中/闪避/暴击 100/0/0；弩兵 `35%+3` 破甲；`bandit_lord` 暂 `enabled=false`；鱼人走占位网格。
 - **2026-11-21 规划与双 60 秒**（2026-11-27 部分被上文取代：人口上限、按 Tag 产兵、两轮波次已作废）：`planning.json` 管 CP/卡牌/3 合 1；轮末清场，定性复盘按 code 聚合。详见 `Documents/战斗与规划.md`。
-- **2026-11-21 地图底壳 × 玩家布局卡 × 敌人遭遇卡 三分离**：旧 3D 地图编辑器下线，换成 `addons/map_shell_editor`（只做地形/地表笔刷、纯视觉装饰、弯曲脊线、三块势力区域多边形、战术格子）。玩家激活哪几个格子与开局建筑写 `Content/data/player_layouts.json`；敌方阵营/基地血量/格子固定建筑/按轮次权重的攻防意图池写 `Content/data/enemy_encounters.json`；`levels.json` 只放 `assembly = {shell, player_layout, enemy_encounter}` 与组合生成的关卡。未激活格子局内状态为 `ruin`（唯一实现在 `Game/map/关卡装配.gd`）。详见 `Documents/地图底壳与关卡组装.md`。
-- **2026-11-22 3D 战场视觉规格（地表纹理 / 棋盘 / 落位 / 布光 / 兵种可见范围）**：观感旋钮全部在 `map_shells.json` 的 `look` 块，代码只读。① 地表必须走 `地形材质.tres → 地形.gdshader`，底材是**低对比图**（std 0.9%），靠 `base_contrast` / `base_tile_m` / `detail_gain` 放大回可见，**两张草地贴图按 1.0 / 0.61 双尺度混合**打散复读；② 棋盘是一层**半透明纯色漆**（`fill_alpha 0.30`，不吃贴图）+ 4×4 网格化软边，相邻格 9% 冷暖微差；③ 建筑按 AABB 归一化到单格 41%，底座锚在左上象限（-0.26 格），玩家侧正面朝 +Z；④ 战术区外留 6m 草地再抬 4m 土坎，着色器把陡面画成岩壁；⑤ 雾**必须深度模式**，指数雾会让 60m 处发白。**断言必须量运行时真值**（`space_probe` / `terrain_probe` / `board_probe` / `visual_probe`），不许再靠 `src.contains("...")`。详见 `Documents/美术规范.md` §6。
-- **2026-11-22 UI 主题（温润木石风）**：新 UI 统一用 `Content/ui/main_theme.tres`（浅暖灰底 `#E9DFCB` + 深棕墨 `#38291C` + 进攻红 `#A93B2E` / 防守蓝 `#2E5C93` / CP 金 `#C08A2E`；字号只三档 28/18/14；变体 `HudPanel/FloatPanel/CardPanel/InsetPanel`、`AttackButton/DefenseButton/PrimaryButton/GhostButton`、`CountdownBar`、`Title/Value/Caption/Attack/DefenseLabel`）。陈列室 `Screens/ui/ThemeShowcase.tscn`（`--shot theme`，真点多按钮）。**不动**现役深色 HUD 的 `Content/art/主题/游戏主题.tres`；全局切换前必须先给 HUD 出浅色映射。色板与调参见 `Content/docs/ui_style_guide.md`。
+- **2026-11-21 地图底壳 × 玩家布局卡 × 敌人遭遇卡 三分离**：编辑器只做地形/区域/格子（`addons/map_shell_editor`）；格子激活与开局建筑在 `player_layouts.json`，敌方阵营/基地血/固定建筑在 `enemy_encounters.json`，`levels.json` 只放 `assembly`；未激活格子局内为 `ruin`。细则见 `Documents/地图底壳与关卡组装.md`。
+- **2026-11-22 3D 战场视觉规格**：观感旋钮全在 `map_shells.json` 的 `look` 块（地表双尺度混贴 / 棋盘半透明纯色漆 / 建筑 41% 归一化 / 深雾 / 5 段布光），代码只读；断言只量运行时探针（`space_probe` / `terrain_probe` / `board_probe` / `visual_probe`），不许 `src.contains`。细则见 `Documents/美术规范.md` §6。
+- **2026-11-22 UI 主题（温润木石风）**：新 UI 用 `Content/ui/main_theme.tres`（浅暖灰 + 深棕墨 + 三档字号 + 面板/按钮变体表），陈列室 `Screens/ui/ThemeShowcase.tscn`（`--shot theme`）；**不动**现役深色 HUD 主题。色板见 `Content/docs/ui_style_guide.md`。
 - **2026-11-14 按「七块砖」重排**：`Engine/Model/Screens/Game/Content/Tests/Tools/Documents` 八目录（七块砖 + 迁移期 Game/）。
 - **2026-11-14 数值真源 = JSON**：`Content/data/*.json`；旧 `.tres` 卡退役到 `Content/legacy/cards/`。
 - **2026-11-14 测试模式默认隔离**：静音、无焦点、存档 `res://.test_profile/`；测试不碰玩家真实存档。

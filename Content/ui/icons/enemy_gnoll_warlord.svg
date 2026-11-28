@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="warlordBg" cx="0.5" cy="0.34" r="0.78">
+      <stop offset="0" stop-color="#33261A"/>
+      <stop offset="0.62" stop-color="#1D1610"/>
+      <stop offset="1" stop-color="#0F0B08"/>
+    </radialGradient>
+    <linearGradient id="warlordFur" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#6B5644"/>
+      <stop offset="0.55" stop-color="#463629"/>
+      <stop offset="1" stop-color="#2A1E16"/>
+    </linearGradient>
+    <linearGradient id="warlordCrest" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE9AE"/>
+      <stop offset="0.5" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#8A6220"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="32" cy="32" r="31" fill="url(#warlordBg)"/>
+
+  <!-- 长耳（豺狼人特征：外翻、内耳暗红） -->
+  <path d="M20 22 L12 4 L26 16 Z" fill="url(#warlordFur)" stroke="#1A120C" stroke-width="1.2"/>
+  <path d="M44 22 L52 4 L38 16 Z" fill="url(#warlordFur)" stroke="#1A120C" stroke-width="1.2"/>
+  <path d="M20.5 19.5 L15.6 9.4 L23.4 16.2 Z" fill="#7A3A2C" opacity="0.85"/>
+  <path d="M43.5 19.5 L48.4 9.4 L40.6 16.2 Z" fill="#7A3A2C" opacity="0.85"/>
+
+  <!-- 头骨 + 口鼻 -->
+  <path d="M32 13 C21 13 15.5 21 15.5 30 C15.5 39.5 22 47.5 32 50 C42 47.5 48.5 39.5 48.5 30 C48.5 21 43 13 32 13 Z"
+        fill="url(#warlordFur)" stroke="#1A120C" stroke-width="1.4"/>
+  <path d="M32 32 L26.5 45 C29 47.6 35 47.6 37.5 45 Z" fill="#241811" stroke="#120C08" stroke-width="1"/>
+  <path d="M28.4 44.4 L30.2 50.6 L31.6 45.4 Z" fill="#F3E6C8"/>
+  <path d="M35.6 44.4 L33.8 50.6 L32.4 45.4 Z" fill="#F3E6C8"/>
+
+  <!-- 眉脊 + 发光的眼 -->
+  <path d="M20 27 Q25 23.4 30 26.6" fill="none" stroke="#120C08" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M44 27 Q39 23.4 34 26.6" fill="none" stroke="#120C08" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M21.4 29.6 L27.4 28.4 L26.8 32.2 L21.8 32.8 Z" fill="#FF6A4A"/>
+  <path d="M42.6 29.6 L36.6 28.4 L37.2 32.2 L42.2 32.8 Z" fill="#FF6A4A"/>
+  <circle cx="24.4" cy="30.5" r="1.15" fill="#FFF2C2"/>
+  <circle cx="39.6" cy="30.5" r="1.15" fill="#FFF2C2"/>
+
+  <!-- 头冠（暗金）+ 战疤 -->
+  <path d="M17.5 20.5 Q32 10.5 46.5 20.5 L44.6 24.4 Q32 16.8 19.4 24.4 Z" fill="url(#warlordCrest)" stroke="#5E4415" stroke-width="0.9"/>
+  <path d="M32 11.2 L34.4 15.6 L30.6 16.4 Z" fill="#FFF3CE" stroke="#5E4415" stroke-width="0.7"/>
+  <path d="M41.6 34.6 L45.8 42.4" fill="none" stroke="#C0473A" stroke-width="1.5" stroke-linecap="round" opacity="0.85"/>
+
+  <circle cx="32" cy="32" r="30" fill="none" stroke="#D9B55C" stroke-width="2"/>
+  <circle cx="32" cy="32" r="27.2" fill="none" stroke="#D9B55C" stroke-width="0.8" stroke-opacity="0.4"/>
+</svg>

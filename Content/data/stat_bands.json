@@ -1,0 +1,66 @@
+{
+	"version": 1.0,
+	"note": "战斗信息面板的**档位映射表**（2026-11-28 第 1 棒）。口径：① 面板只显示血量/攻击/护甲的具体数字；移速/射程/攻速严禁显示三位数游戏数值原值，统一查这张表映射成档位标签；② 表里的 key 走 ui.csv（band.*），界面零写死文案；③ 顺序固定从小到大（cooldown 用 min 从大到小），命中第一条即返回；④ 改档位只改这里，不改代码。",
+	"move_speed": [
+		{
+			"max": 3.5,
+			"key": "band.very_slow"
+		},
+		{
+			"max": 4.1,
+			"key": "band.slow"
+		},
+		{
+			"max": 4.4,
+			"key": "band.medium"
+		},
+		{
+			"max": 4.7,
+			"key": "band.fast"
+		},
+		{
+			"max": 99.0,
+			"key": "band.very_fast"
+		}
+	],
+	"attack_cooldown": [
+		{
+			"min": 2.2,
+			"key": "band.very_slow"
+		},
+		{
+			"min": 1.7,
+			"key": "band.slow"
+		},
+		{
+			"min": 1.4,
+			"key": "band.medium"
+		},
+		{
+			"min": 1.1,
+			"key": "band.fast"
+		},
+		{
+			"min": 0.0,
+			"key": "band.very_fast"
+		}
+	],
+	"attack_range": [
+		{
+			"max": 7.0,
+			"key": "band.range_short"
+		},
+		{
+			"max": 10.0,
+			"key": "band.range_medium"
+		},
+		{
+			"max": 13.0,
+			"key": "band.range_long"
+		},
+		{
+			"max": 999.0,
+			"key": "band.range_extreme"
+		}
+	]
+}

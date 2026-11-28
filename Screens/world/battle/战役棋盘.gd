@@ -40,6 +40,7 @@ var _dashes: MeshInstance3D = null
 var _marks: MeshInstance3D = null
 var _highlight: MeshInstance3D = null
 var _aim: MeshInstance3D = null
+var _selection: MeshInstance3D = null
 var _arena: Dictionary = {}
 var _theme: Dictionary = {}
 var _spec: Dictionary = {}
@@ -51,6 +52,8 @@ var _dirty_marks := true
 ## 拖拽指向牌的瞄准格（第 2 棒）：tile + 合法态，画"高亮边框 + 微光柱"
 var _aim_tile := 0
 var _aim_state := "none"
+## 规划期点选格（格子详情的金色选择框；0 = 没选中）
+var _selected_tile := 0
 ## 微光柱高度（米）；观感旋钮，跟着数据里的格高走
 const AIM_PILLAR_M := 1.55
 
@@ -61,6 +64,7 @@ func _ready() -> void:
 	_marks = _make_mesh_node("Anchors")
 	_highlight = _make_mesh_node("Highlight")
 	_aim = _make_mesh_node("Aim")
+	_selection = _make_mesh_node("Selection")
 
 
 ## 拖拽指向牌时的高亮：`state` = legal / illegal / none。
@@ -181,6 +185,55 @@ func set_hover_tile(index: int) -> void:
 		_rebuild_highlight()
 
 
+## 点选格子的金色选择框（格子详情的视觉锚点；0 = 取消）。
+func set_selected_tile(index: int) -> void:
+	if _selected_tile == index:
+		return
+	_selected_tile = index
+	_rebuild_selection()
+
+
+func _rebuild_selection() -> void:
+	if _selection == null:
+		return
+	if _selected_tile <= 0:
+		_selection.mesh = null
+		return
+	var row := {}
+	for t in _arena.get("tiles", []):
+		var tile: Dictionary = t
+		if int(tile.get("index", 0)) == _selected_tile:
+			row = tile
+			break
+	if row.is_empty():
+		_selection.mesh = null
+		return
+	var x := float(row.get("x", 0.0))
+	var z := float(row.get("z", 0.0))
+	var y := float(row.get("terrain_y", 0.0)) + _lift() + 0.020
+	var hw := maxf(float(row.get("w", 4.0)) * 0.5 - 0.10, 0.3)
+	var hd := maxf(float(row.get("d", 4.0)) * 0.5 - 0.10, 0.3)
+	var col := _col("build_anchor", Color(0.75, 0.54, 0.18))
+	col.a = 0.95
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var band := 0.16
+	_flat_rect(st, x, z - hd + band * 0.5, hw, band * 0.5, y, col)
+	_flat_rect(st, x, z + hd - band * 0.5, hw, band * 0.5, y, col)
+	_flat_rect(st, x - hw + band * 0.5, z, band * 0.5, hd, y, col)
+	_flat_rect(st, x + hw - band * 0.5, z, band * 0.5, hd, y, col)
+	# 四角加粗（"选中"比"高亮"更重）
+	var corner := 1.5
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_flat_rect(st, x + sx * (hw - corner * 0.5), z + sz * (hd - band * 0.5),
+				corner * 0.5, band * 0.5, y + 0.002, col)
+			_flat_rect(st, x + sx * (hw - band * 0.5), z + sz * (hd - corner * 0.5),
+				band * 0.5, corner * 0.5, y + 0.002, col)
+	_selection.mesh = st.commit()
+	_selection.material_override = _line_mat()
+
+
 func _rebuild() -> void:
 	if _slab == null:
 		return
@@ -199,6 +252,9 @@ func _rebuild() -> void:
 		var tile: Dictionary = t
 		var side := String(tile.get("side", "player"))
 		var role := String(tile.get("role", "build"))
+		# 棋盘外侧不再有 3D 主堡：keep 格只作为基地血量锚点留在数据里，不画进 6×3 沙盘。
+		if role == "keep":
+			continue
 		var ci := xs.find(snappedf(float(tile.get("x", 0.0)), 0.01))
 		var ri := zs.find(snappedf(float(tile.get("z", 0.0)), 0.01))
 		var even := ((ci + ri) % 2) == 0
@@ -229,6 +285,7 @@ func _rebuild() -> void:
 	_rebuild_marks()
 	_rebuild_highlight()
 	_rebuild_aim()
+	_rebuild_selection()
 
 
 func _unique_sorted(tiles: Array, key: String) -> Array:
@@ -317,6 +374,8 @@ func _rebuild_dashes() -> void:
 	var drawn := 0
 	for t in _arena.get("tiles", []):
 		var tile: Dictionary = t
+		if String(tile.get("role", "build")) == "keep":
+			continue
 		var x := float(tile.get("x", 0.0))
 		var z := float(tile.get("z", 0.0))
 		var y := float(tile.get("terrain_y", 0.0)) + lift
@@ -561,8 +620,8 @@ func _rebuild_marks() -> void:
 	var ratio := float(_spec.get("footprint_ratio", RtsTileSpec.FOOTPRINT_DEFAULT))
 	for t in _arena.get("tiles", []):
 		var tile: Dictionary = t
-		# 只给我方格子画锚点：敌方/中立每格都画会变成一片圈圈，反而看不清战场。
-		if String(tile.get("side", "player")) != "player":
+		# 只给我方战术格画锚点：敌方/中立/主堡格都不画（主堡已不在棋盘外观里）。
+		if String(tile.get("side", "player")) != "player" or String(tile.get("role", "build")) != "build":
 			continue
 		var y := float(tile.get("terrain_y", 0.0)) + lift + 0.008
 		# 建筑位：左上象限中心的一个小方框（大小 = 建筑实际占地的外沿）

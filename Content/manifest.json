@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 82542
+			"size": 108938
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -178,6 +178,30 @@
 			"size": 1574
 		},
 		{
+			"path": "Screens/hud/光点动效层.gd",
+			"size": 7885
+		},
+		{
+			"path": "Screens/hud/光点动效层.gd.uid",
+			"size": 19
+		},
+		{
+			"path": "Screens/hud/光点动效层.tscn",
+			"size": 387
+		},
+		{
+			"path": "Screens/hud/单位天赋栏.gd",
+			"size": 1575
+		},
+		{
+			"path": "Screens/hud/单位天赋栏.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/单位天赋栏.tscn",
+			"size": 1483
+		},
+		{
 			"path": "Screens/hud/单位状态栏.gd",
 			"size": 3538
 		},
@@ -188,6 +212,18 @@
 		{
 			"path": "Screens/hud/单位状态栏.tscn",
 			"size": 1714
+		},
+		{
+			"path": "Screens/hud/单位状态简标.gd",
+			"size": 1594
+		},
+		{
+			"path": "Screens/hud/单位状态简标.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/单位状态简标.tscn",
+			"size": 839
 		},
 		{
 			"path": "Screens/hud/卡牌.gd",
@@ -203,7 +239,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
-			"size": 24548
+			"size": 32546
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd.uid",
@@ -218,8 +254,40 @@
 			"size": 1606
 		},
 		{
+			"path": "Screens/hud/场景转场.gd",
+			"size": 3818
+		},
+		{
+			"path": "Screens/hud/场景转场.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/场景转场.tscn",
+			"size": 968
+		},
+		{
+			"path": "Screens/hud/属性档位.gd",
+			"size": 2244
+		},
+		{
+			"path": "Screens/hud/属性档位.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/意图提示.gd",
+			"size": 4865
+		},
+		{
+			"path": "Screens/hud/意图提示.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/意图提示.tscn",
+			"size": 1956
+		},
+		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 27513
+			"size": 30727
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -227,7 +295,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 27174
+			"size": 28433
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -248,6 +316,30 @@
 		{
 			"path": "Screens/hud/手牌区.gd.uid",
 			"size": 20
+		},
+		{
+			"path": "Screens/hud/敌人本体栏.gd",
+			"size": 13127
+		},
+		{
+			"path": "Screens/hud/敌人本体栏.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/敌人本体栏.tscn",
+			"size": 24161
+		},
+		{
+			"path": "Screens/hud/格子详情.gd",
+			"size": 4667
+		},
+		{
+			"path": "Screens/hud/格子详情.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/格子详情.tscn",
+			"size": 4056
 		},
 		{
 			"path": "Screens/hud/状态圆标.gd",
@@ -272,6 +364,18 @@
 		{
 			"path": "Screens/hud/瞄准曲线.tscn",
 			"size": 314
+		},
+		{
+			"path": "Screens/hud/结算分伤面板.gd",
+			"size": 4709
+		},
+		{
+			"path": "Screens/hud/结算分伤面板.gd.uid",
+			"size": 18
+		},
+		{
+			"path": "Screens/hud/结算分伤面板.tscn",
+			"size": 5423
 		},
 		{
 			"path": "Screens/scenes/dev_editor.tscn",
@@ -434,6 +538,18 @@
 			"size": 20
 		},
 		{
+			"path": "Screens/world/battle/中立战斗场景.gd",
+			"size": 9432
+		},
+		{
+			"path": "Screens/world/battle/中立战斗场景.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/world/battle/中立战斗场景.tscn",
+			"size": 222
+		},
+		{
 			"path": "Screens/world/battle/战役地形.gd",
 			"size": 16130
 		},
@@ -443,7 +559,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd",
-			"size": 10853
+			"size": 11069
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd.uid",
@@ -451,7 +567,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 56169
+			"size": 62712
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -459,10 +575,18 @@
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd",
-			"size": 26455
+			"size": 28617
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd.uid",
+			"size": 19
+		},
+		{
+			"path": "Screens/world/battle/战役环境.gd",
+			"size": 4269
+		},
+		{
+			"path": "Screens/world/battle/战役环境.gd.uid",
 			"size": 19
 		},
 		{
@@ -474,8 +598,36 @@
 			"size": 20
 		},
 		{
+			"path": "Screens/world/battle/战斗地形.gd",
+			"size": 15483
+		},
+		{
+			"path": "Screens/world/battle/战斗地形.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/world/battle/战斗镜头.gd",
+			"size": 5574
+		},
+		{
+			"path": "Screens/world/battle/战斗镜头.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/world/battle/规划棋盘场景.gd",
+			"size": 14517
+		},
+		{
+			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/world/battle/规划棋盘场景.tscn",
+			"size": 210
+		},
+		{
 			"path": "Screens/world/units/单位血条.gd",
-			"size": 5165
+			"size": 7321
 		},
 		{
 			"path": "Screens/world/units/单位血条.gd.uid",
@@ -507,7 +659,7 @@
 		},
 		{
 			"path": "Model/Battle/CampaignRun.cs",
-			"size": 8970
+			"size": 10011
 		},
 		{
 			"path": "Model/Battle/CampaignRun.cs.uid",
@@ -515,7 +667,7 @@
 		},
 		{
 			"path": "Model/Battle/LevelDef.cs",
-			"size": 12733
+			"size": 15861
 		},
 		{
 			"path": "Model/Battle/LevelDef.cs.uid",
@@ -523,7 +675,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs",
-			"size": 22893
+			"size": 22921
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs.uid",
@@ -531,7 +683,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs",
-			"size": 21574
+			"size": 23014
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs.uid",
@@ -547,7 +699,7 @@
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs",
-			"size": 7971
+			"size": 8563
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs.uid",
@@ -587,7 +739,7 @@
 		},
 		{
 			"path": "Model/Combat/CombatCalculator.cs",
-			"size": 11039
+			"size": 14956
 		},
 		{
 			"path": "Model/Combat/CombatCalculator.cs.uid",
@@ -595,7 +747,7 @@
 		},
 		{
 			"path": "Model/Combat/CombatRules.cs",
-			"size": 9049
+			"size": 12372
 		},
 		{
 			"path": "Model/Combat/CombatRules.cs.uid",
@@ -611,11 +763,19 @@
 		},
 		{
 			"path": "Model/Combat/StatusEffects.cs",
-			"size": 13373
+			"size": 16968
 		},
 		{
 			"path": "Model/Combat/StatusEffects.cs.uid",
 			"size": 20
+		},
+		{
+			"path": "Model/Combat/Talents.cs",
+			"size": 8207
+		},
+		{
+			"path": "Model/Combat/Talents.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Core/Availability.cs.uid",
@@ -664,6 +824,54 @@
 		{
 			"path": "Model/Data/UnitCatalog.cs.uid",
 			"size": 20
+		},
+		{
+			"path": "Model/Enemies/DamageAllocation.cs",
+			"size": 8393
+		},
+		{
+			"path": "Model/Enemies/DamageAllocation.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Enemies/EnemyCampaign.cs",
+			"size": 8256
+		},
+		{
+			"path": "Model/Enemies/EnemyCampaign.cs.uid",
+			"size": 19
+		},
+		{
+			"path": "Model/Enemies/EnemyCatalog.cs",
+			"size": 19049
+		},
+		{
+			"path": "Model/Enemies/EnemyCatalog.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Enemies/EnemyChecks.cs",
+			"size": 15454
+		},
+		{
+			"path": "Model/Enemies/EnemyChecks.cs.uid",
+			"size": 19
+		},
+		{
+			"path": "Model/Enemies/EnemyRun.cs",
+			"size": 25997
+		},
+		{
+			"path": "Model/Enemies/EnemyRun.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Enemies/IntentTypes.cs",
+			"size": 6887
+		},
+		{
+			"path": "Model/Enemies/IntentTypes.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Map/MapBoard.cs",
@@ -715,7 +923,7 @@
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs",
-			"size": 45020
+			"size": 45125
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs.uid",
@@ -751,7 +959,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 97001
+			"size": 99844
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -759,7 +967,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSimulator.cs",
-			"size": 20780
+			"size": 23704
 		},
 		{
 			"path": "Model/Squad/BattleSimulator.cs.uid",
@@ -767,7 +975,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleState.cs",
-			"size": 12306
+			"size": 13630
 		},
 		{
 			"path": "Model/Squad/BattleState.cs.uid",
@@ -775,7 +983,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs",
-			"size": 7450
+			"size": 7843
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs.uid",
@@ -783,7 +991,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 24457
+			"size": 44022
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1003,7 +1211,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 114541
+			"size": 137608
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1011,7 +1219,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 31681
+			"size": 35602
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -1031,7 +1239,7 @@
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd",
-			"size": 15144
+			"size": 16845
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd.uid",
@@ -1463,11 +1671,15 @@
 		},
 		{
 			"path": "Content/data/battle.json",
-			"size": 1285
+			"size": 3393
 		},
 		{
 			"path": "Content/data/combat.json",
-			"size": 882
+			"size": 1624
+		},
+		{
+			"path": "Content/data/enemies.json",
+			"size": 6794
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
@@ -1475,7 +1687,7 @@
 		},
 		{
 			"path": "Content/data/levels.json",
-			"size": 28283
+			"size": 30965
 		},
 		{
 			"path": "Content/data/map_shells.json",
@@ -1483,15 +1695,15 @@
 		},
 		{
 			"path": "Content/data/planning.json",
-			"size": 9158
+			"size": 9665
 		},
 		{
 			"path": "Content/data/player_layouts.json",
-			"size": 3040
+			"size": 3201
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 22535
+			"size": 29635
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1502,32 +1714,40 @@
 			"size": 2739
 		},
 		{
+			"path": "Content/data/stat_bands.json",
+			"size": 1245
+		},
+		{
 			"path": "Content/data/status_effects.json",
-			"size": 2356
+			"size": 4709
+		},
+		{
+			"path": "Content/data/talents.json",
+			"size": 1085
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 14531
+			"size": 14353
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
-			"size": 907
+			"size": 950
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 53615
+			"size": 62088
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 28820
+			"size": 36628
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 29005
+			"size": 37365
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 33123
+			"size": 41471
 		},
 		{
 			"path": "Content/keys/assets.json",

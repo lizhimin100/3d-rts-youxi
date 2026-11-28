@@ -186,13 +186,13 @@
 			"$note": "沙盘验收：低机位（24°）从战场内侧看出去 —— 近处是平整战术区，远侧是抬起来的土层斜坡与丘陵，能读出这块地是「有厚度的立体沙盘」而不是一张纸。"
 		},
 		"battle_plan": {
-			"description": "规划期全景：6×3 棋盘 18 格**单屏全显**（相机自适应取景，无拖动）+ 贴边内嵌 HUD",
+			"description": "规划期全景：纯 6×3 棋盘 18 格单屏全显（无 3D 基地；1 兵营 + 2 农场）+ 贴边 HUD",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
 				[
 					"built_count",
-					"4"
+					"3"
 				],
 				[
 					"planning_probe",
@@ -200,7 +200,7 @@
 				]
 			],
 			"wait_after": 0.8,
-			"$note": "开局建筑数 4（keep + barracks + 2 farm）；planning_probe 读的是运行时真值：18 格四角 100% 在可视区、与 HUD 零重叠、Raycast 精准、四角不露虚空。"
+			"$note": "开局建筑数 3（barracks + 2 farm；3D 基地已移除）；planning_probe 读运行时真值：18 格四角 100% 在可视区、与 HUD 零重叠、Raycast 精准、四角不露虚空。"
 		},
 		"battle_stack3": {
 			"description": "同一兵营格连打 3 张征召牌：12 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
@@ -257,12 +257,12 @@
 			]
 		},
 		"battle_build": {
-			"description": "拖建造牌过判定线松手 → 第 5 座建筑按列顺位落位",
+			"description": "拖建造牌过判定线松手 → 第 4 座建筑按列顺位落位（开局 3 座，无基地）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
 				"built_count",
-				"5"
+				"4"
 			],
 			"shot_camera": {
 				"focus_tile": 3,
@@ -282,7 +282,7 @@
 				"action": "release",
 				"expect_after": [
 					"built_count",
-					"5"
+					"4"
 				],
 				"wait": 0.7
 			}
@@ -296,11 +296,10 @@
 				"formation_countdown"
 			],
 			"shot_camera": {
-				"wide": true,
 				"pitch": 42.0,
-				"dist": 54.0,
+				"dist": 38.0,
 				"focus": [
-					0.0,
+					-8.0,
 					0.0
 				]
 			},
@@ -339,7 +338,7 @@
 						"phase_name",
 						"battle"
 					],
-					"wait": 0.5
+					"wait": 1.2
 				}
 			],
 			"defer_camera": true
@@ -642,7 +641,7 @@
 				"action": "release",
 				"expect_after": [
 					"built_count",
-					"5"
+					"4"
 				],
 				"wait": 1.0
 			},
@@ -787,7 +786,7 @@
 			"$note": "收牌飞行（0.42s）之后才轮到洗牌残影：0.62s 处截停正好是卡背往回飞的中间帧。"
 		},
 		"battle_status": {
-			"description": "战斗中的单位状态栏：血条正下方圆形状态图标（粮食×2），详情面板复用同一数据源",
+			"description": "战斗中的头顶接口：天赋栏默认整栏隐藏、旧状态圆标已下线；红剑/蓝盾只由敌人 debuff 意图点亮（每单位最多 2 个）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -797,7 +796,15 @@
 				],
 				[
 					"status_chips",
-					">=1"
+					"0"
+				],
+				[
+					"combat_badges",
+					"<=24"
+				],
+				[
+					"talent_chips",
+					"0"
 				]
 			],
 			"shot_camera": {
@@ -806,7 +813,7 @@
 				"pitch": 36.0
 			},
 			"wait_after": 0.5,
-			"$note": "真拖 2 张征召牌 → 开战 → 真点一名我方单兵：血条下方最多 4 个圆形状态图标（超出折叠 +N），信息面板显示同一份状态数据。",
+			"$note": "真拖 2 张征召牌 → 开战 → 真点一名我方单兵。血条下只有天赋栏（空表 → 隐藏）；旧版满屏小圆点已物理下线（status_chips 恒 0）。红剑/蓝盾现在是**敌人 debuff 意图**的产物（2026-11-28 第 5 棒：裂耳萨满会施加破甲），所以这里断言的是上限 —— 每人最多 2 个、12 人规模不可能超过 24；真出现满屏小圆点会立刻打红。",
 			"drag": [
 				{
 					"card": "TrainCard_recruit_footman",
@@ -883,6 +890,304 @@
 				"wait": 0.3
 			},
 			"$note": "最右一列：征召牌指到 tile 19 会判 illegal（那儿没兵营），但只要 aim_probe 报 tile=19 就证明射线打中的正是那一格。"
+		},
+		"battle_tile_detail": {
+			"description": "规划期真点兵营格 → 金色选择框 + 格子详情浮窗（坐标/建筑/星级/粮食加成/待命单位）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect": "TileDetail",
+			"map_click_tile": 8,
+			"tile_wait": 0.5,
+			"expect_scene_state": [
+				[
+					"tile_probe",
+					"tile=8"
+				],
+				[
+					"tile_probe",
+					"empty=0"
+				],
+				[
+					"tile_probe",
+					"star=1"
+				]
+			],
+			"wait_after": 0.35,
+			"$note": "点的是真实屏幕坐标（场景按 3D 格子算），浮窗内容全部来自 Model 的 CampaignTileInfo；tile_probe 是运行时读数。"
+		},
+		"card_click_aim": {
+			"description": "单击选中指向牌（不按住鼠标）→ 卡牌停靠底部中央 + 贝塞尔箭头跟随指针 + 兵营格翠绿高亮",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 26.0,
+				"pitch": 48.0
+			},
+			"click_card": "TrainCard_recruit_footman",
+			"click_card_wait": 0.22,
+			"click_card_then_tile": 8,
+			"click_card_move_wait": 0.25,
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"sel=1"
+				],
+				[
+					"aim_probe",
+					"state=legal"
+				]
+			],
+			"wait_after": 0.2,
+			"$note": "第一次单击只进入选定态（不扣 CP、不产兵）；箭头与 3D 高亮都是真实运行时状态。"
+		},
+		"battle_unit_iface": {
+			"description": "注入测试状态后：血条右侧亮起红剑/蓝盾，血条下方亮起天赋栏（验证渲染接口，不是默认玩法）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=3"
+					],
+					"wait": 0.4
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=6"
+					],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 7.0
+				}
+			],
+			"unit_iface": true,
+			"map_click_unit": true,
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 12.0,
+				"pitch": 38.0
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"combat_badges",
+					">=1"
+				],
+				[
+					"talent_chips",
+					">=1"
+				],
+				[
+					"unit_iface_probe",
+					"badges"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "preview_unit_interface() 是测试钩子：给前两名我方单兵挂 attack_up/armor_up/attack_down/armor_down + 示例天赋；默认玩法永远不亮（status trigger=manual，talents 默认空）。"
+		},
+		"battle_ground_neutral": {
+			"description": "独立战斗地图地面近景：灰褐石砖台地 + 砖缝 + 战旗（与规划草地明确区分）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 6.5,
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 1.0
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-8.0,
+					0.0
+				],
+				"dist": 12.0,
+				"pitch": 26.0
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"battle_phase",
+					"formation_countdown"
+				]
+			],
+			"wait_after": 0.3,
+			"$note": "只验地面材质与边界框定；不拖牌，场上只有敌军。"
+		},
+		"battle_info_live": {
+			"description": "战斗中真点一名单兵 → 只读信息面板：血量/攻击/护甲具体数字 + 近战/远程/速度/攻速/射程档位标签",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect": "UnitInfo",
+			"expect_scene_state": [
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"selected_count",
+					">=1"
+				]
+			],
+			"drag": [
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=3"
+					],
+					"wait": 0.4
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=6"
+					],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 7.0
+				}
+			],
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 13.0,
+				"pitch": 38.0
+			},
+			"defer_camera": true,
+			"map_click_unit": true,
+			"wait_after": 0.4,
+			"$note": "信息面板只显示血量/攻击/护甲三位具体数字；移速/射程/攻速走 stat_bands.json 映射成档位标签，严禁出现三位数原值。"
+		},
+		"battle_enemy_intents": {
+			"description": "规划期：3 名敌人本体圆形头像（血条 + 格挡）+ 上方 StS 意图图标与数字 + 悬停说明浮窗",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"hover_control": "Intent",
+			"hover_wait": 1.2,
+			"expect": "IntentTip",
+			"expect_scene_state": [
+				[
+					"enemy_probe",
+					"n=3"
+				]
+			],
+			"wait_after": 0.2
+		},
+		"battle_damage_alloc": {
+			"description": "战后结算分伤态：幸存单兵化光点汇聚到池子 + 敌人头像下方数字分配器（已预分配）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_partial",
+					"args": [],
+					"wait": 0.6
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_probe",
+					"on"
+				],
+				[
+					"enemy_probe",
+					"alloc=on"
+				]
+			],
+			"wait_after": 0.2
+		},
+		"battle_alloc_confirm": {
+			"description": "确认结算后：光点从池子高速撞向敌人头像（真实点击 AllocConfirm，Model 校验通过才演）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 0.42,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_confirms",
+					">=1"
+				]
+			]
 		}
 	}
 }

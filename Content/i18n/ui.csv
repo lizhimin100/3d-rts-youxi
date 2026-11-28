@@ -679,3 +679,99 @@ battle.hud.exec_short,交战,Fight,顶栏阶段（极短）
 battle.intent.short,{name} ×{n},{name} ×{n},顶中敌方出兵条（极短标签）
 battle.intent.icons_tip,本轮来犯：{comp},Incoming: {comp},敌方出兵图标条的悬停提示
 battle.card.desc_cell,每格 {units} 名,Each cell: {units},征召牌卡面一行文案（已含粮食层数）
+battle.info.stats2,"攻 {dmg} · 护甲 {armor} · {mode} · 速度 {speed} · 攻速 {atkspd} · 射程 {range}","ATK {dmg} · ARM {armor} · {mode} · SPD {speed} · AS {atkspd} · RNG {range}",信息面板：低数值三件套 + 四项档位
+battle.info.mode.melee,近战,Melee,攻击方式档位
+battle.info.mode.ranged,远程,Ranged,攻击方式档位
+battle.info.band.speed,速度,Speed,信息面板：移速档位标签
+battle.info.band.atkspd,攻速,Atk speed,信息面板：攻速档位标签
+battle.info.band.range,射程,Range,信息面板：射程档位标签
+band.very_slow,极慢,Very slow,属性档位
+band.slow,慢,Slow,属性档位
+band.medium,中等,Medium,属性档位
+band.fast,快,Fast,属性档位
+band.very_fast,极快,Very fast,属性档位
+band.range_short,短,Short,射程档位
+band.range_medium,中,Medium,射程档位
+band.range_long,远,Long,射程档位
+band.range_extreme,超远,Extreme,射程档位
+status.attack_up.name,攻击强化,Attack up,战斗状态简标：完整红剑
+status.attack_down.name,攻击削弱,Attack down,战斗状态简标：破碎暗红剑
+status.armor_up.name,护甲强化,Armor up,战斗状态简标：完整蓝盾
+status.armor_down.name,护甲削弱,Armor down,战斗状态简标：裂纹蓝盾
+talent.veteran.name,老兵,Veteran,天赋示例（默认关闭）
+tile.title,格子 T{tile} · 第 {col} 列 · 第 {row} 行,Tile T{tile} · col {col} · row {row},格子详情标题
+tile.empty,空位,Empty,格子详情：没有建筑
+tile.building,{name}  ★{star},{name}  ★{star},格子详情：建筑名 + 星级
+tile.placeable,可以落子（按列从上到下填满）,Can place (fills column top-down),格子详情：空格可落子
+tile.not_placeable,暂不可落子（先填满前面的列）,Cannot place yet (fill earlier columns first),格子详情：空格但不可落子
+tile.next_fill,下一个顺位落子格,Next tile in fill order,格子详情：顺位提示
+tile.stack,叠打进度 {stack}/2,Stack {stack}/2,格子详情：叠打进度
+tile.built_hint,已建造：征召牌点这一格可指定出兵,Built: aim a recruit card here,格子详情：已有建筑提示
+tile.tag.recruit,征召训练,Recruit training,格子标签：兵营授予
+tile.layer.food,粮食充足,Well fed,格子加成层：农场
+tile.layer.vision,视野提升,Keen vision,格子加成层：哨塔
+tile.layer.line,{name} ×{n},{name} ×{n},格子加成层：通用行
+tile.buff.units,产兵 +{n} 人,+{n} units,格子加成：每张征召多产
+tile.buff.range,远程射程 +{n},+{n} ranged range,格子加成：额外射程（游戏数值）
+tile.buff.none,无空间加成,No tile buffs,格子加成：空
+tile.garrison.none,暂无待命单位,No units waiting,格子详情：待命单位空
+tile.garrison.line,{name} ×{n}（★{star}）,{name} ×{n} (★{star}),格子详情：待命单位行
+tile.buffs,空间加成,Tile buffs,格子详情：加成分组标题
+tile.garrison,待命单位,Garrison,格子详情：待命单位分组标题
+battle.hud.alloc_short,分伤,Allocate,顶栏阶段（极短）：DamageAllocation
+battle.result.win_enemies,胜利 · 敌人本体全部倒下,Victory · all enemy bodies destroyed,战役 HUD 结算：多敌人本体全灭
+battle.alloc.begin,本轮打出 {pool} 点伤害 拖光点到敌人头像上分配,Damage dealt: {pool} — drag orbs onto an enemy,分伤阶段开场提示
+battle.reason.over_pool,超出可用点数,Over the damage pool,分伤拒绝原因
+battle.reason.dead_target,该敌人已经阵亡,That enemy is already dead,分伤拒绝原因
+battle.reason.negative,分配数不能为负,Cannot allocate negative,分伤拒绝原因
+battle.reason.unspent,还有点数没分配完,Unspent points remain,分伤拒绝原因
+battle.reason.over_cap,超过该敌人能吸收的上限,Over that enemy's absorb cap,分伤拒绝原因
+battle.reason.bad_target,目标不合法,Invalid target,分伤拒绝原因
+battle.reason.already_confirmed,已经确认过了,Already confirmed,分伤拒绝原因
+battle.reason.no_draft,没有待结算的分伤,No allocation draft,分伤拒绝原因
+alloc.title,剩余可分配伤害,Damage left to allocate,分伤面板标题
+alloc.unit,点,pts,分伤面板单位
+alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
+alloc.confirm,确认结算,Confirm,分伤面板主按钮
+alloc.hint.drag,按住光点拖到敌人头像 或用 [−] [+] 精确分配,Drag an orb onto an enemy — or use [−] [+],分伤面板操作提示
+alloc.hint.spent,点数已分完 可以确认结算,All points allocated — ready to confirm,分伤面板提示
+enemy.fallen,已倒下,Fallen,敌人阵亡浮字
+enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
+enemy.gnoll_warlord.desc,豺狼人的战团头目 靠正面压上和战吼把对手堆死,The warband's leader — wins by frontal charges and war cries,敌人本体说明
+enemy.gnoll_shaman.name,裂耳萨满,Splitear Shaman,敌人本体名
+enemy.gnoll_shaman.desc,站在后排投掷法术 也会顺手削薄你的护甲,Stays back to hurl spells and strip your armor,敌人本体说明
+enemy.gnoll_hunter.name,断牙猎手,Brokenfang Hunter,敌人本体名
+enemy.gnoll_hunter.desc,轻装斥候的头目 出手快 也会给自己结阵,Leader of the skirmishers — fast strikes and quick guards,敌人本体说明
+intent.type.attack,攻击,Attack,意图类型标签
+intent.type.defend,防御,Defend,意图类型标签
+intent.type.buff,强化,Buff,意图类型标签
+intent.type.debuff,削弱,Debuff,意图类型标签
+intent.type.attack_buff,攻击 + 强化,Attack + Buff,意图类型标签
+intent.type.attack_defend,攻击 + 防御,Attack + Defend,意图类型标签
+intent.attack.text,计划派出 {n} 名部队进攻,Sending {n} units to attack,意图标题模板
+intent.defend.text,准备格挡 {block} 点伤害,Gaining {block} block,意图标题模板
+intent.buff.text,准备{scope}部队攻击 +{stacks},Empowering {scope} attack by {stacks},意图标题模板
+intent.debuff.text,准备对玩家部队施加「{status}」,Applying {status} to your army,意图标题模板
+intent.attack_buff.text,派出 {n} 名部队 并攻击 +{stacks},Sending {n} units with attack +{stacks},意图标题模板
+intent.attack_defend.text,派出 {n} 名部队 并获得 {block} 点格挡,Sending {n} units with {block} block,意图标题模板
+intent.scope.this_round,本轮,this round,强化生效范围
+intent.scope.next_round,下轮,next round,强化生效范围
+intent.tip.squad,{name} ×{n},{name} ×{n},意图浮窗：出兵清单
+intent.tip.block,自身格挡 +{n},Block +{n},意图浮窗：格挡
+intent.tip.buff,{status} ×{n}（{scope}）,{status} ×{n} ({scope}),意图浮窗：强化
+intent.tip.debuff,{status} ×{n}（我方全体）,{status} ×{n} (your army),意图浮窗：负面
+intent.tip.none,纯强化 不出兵,Pure buff — no units,意图浮窗：既不出兵也没挂状态
+intent.fx.block,格挡 +{n},Block +{n},战斗开场意图跳字
+intent.fx.buff,强化 +{n},Buff +{n},战斗开场意图跳字
+intent.fx.debuff,削弱 ×{n},Debuff ×{n},战斗开场意图跳字
+intent.warlord_charge.desc,督军亲自带队压上 全员近战肉搏,The warlord leads the charge himself — all melee,意图说明
+intent.warlord_bulwark.desc,一边推进一边竖起盾墙 结算时先吃格挡,Advances behind a shield wall — block absorbs damage first,意图说明
+intent.warlord_warcry.desc,战吼带起冲锋 本轮出场的部队攻击提高,A war cry drives this round's troops harder,意图说明
+intent.warlord_howl.desc,长嚎鼓舞 下轮出场的部队攻击大幅提高,A long howl empowers next round's troops,意图说明
+intent.shaman_barrage.desc,萨满在射程外铺法术火力,The shaman rains spells from beyond your reach,意图说明
+intent.shaman_curse.desc,诅咒你的阵线 让护甲变薄,Curses your line and thins its armor,意图说明
+intent.shaman_ritual.desc,就地起祭 本轮部队攻击提高,A quick ritual sharpens this round's attacks,意图说明
+intent.hunter_volley.desc,轻装斥候成排推进 数量多但皮薄,Skirmishers advance in ranks — many but fragile,意图说明
+intent.hunter_harry.desc,打了就走 一边骚扰一边给自己结阵,Hit and run — harasses while guarding itself,意图说明
+intent.hunter_guard.desc,缩进掩体 为血量最低的同伴撑盾,Takes cover and shields the weakest ally,意图说明
+intent.fx.block_absorb,盾 -{n},Blocked -{n},分伤撞击时的格挡跳字

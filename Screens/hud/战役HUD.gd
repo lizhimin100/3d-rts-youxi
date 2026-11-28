@@ -18,6 +18,8 @@ extends Control
 ##   · 节点名是"可点击契约"（screens.json 的 click 指它），改名要同步 screens.json。
 
 const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
+## 属性档位（移速/射程/攻速只显示标签，不显示三位数原值）
+const STAT_BANDS_PATH := "res://Screens/hud/" + "\u5c5e\u6027\u6863\u4f4d.gd"
 const PHASE_PLANNING := "planning"
 ## 结束规划按钮的悬停/按下微动效（比例与时长；想更张扬就在场景里改这两个数）
 const BTN_HOVER_SCALE := 1.035
@@ -72,10 +74,12 @@ var _last_status := ""
 @onready var _info_stats: Label = %InfoStats
 @onready var _info_state: Label = %InfoState
 @onready var _info_status: Control = %InfoStatus
+@onready var _tile_detail: Control = %TileDetail
 @onready var _fx: Control = %FxLayer
 @onready var _anim: Control = %CardAnimationLayer
 
 var _card_scene: PackedScene = null
+var _stat_bands: RefCounted = null
 
 
 func _ready() -> void:
@@ -88,12 +92,17 @@ func _ready() -> void:
 	while _root != null and not _root.has_method("train_card"):
 		_root = _root.get_parent()
 	_card_scene = load(CARD_SCENE_PATH) as PackedScene
+	var bands_script := load(STAT_BANDS_PATH) as Script
+	if bands_script != null:
+		_stat_bands = bands_script.new()
 	_localize_static()
 	_wire_buttons()
 	_wire_anim()
 	_result_panel.visible = false
 	_toast.visible = false
 	_info.visible = false
+	if _tile_detail != null:
+		_tile_detail.call("hide_info")
 
 
 ## 动画层只做表现：位置由它算，规则问 Model，格子问 3D 场景（本函数是唯一的接线处）。
@@ -251,6 +260,9 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 		"battle":
 			_phase_label.text = I18n.t("battle.hud.exec_short")
 			_timer_label.text = "%02d" % int(ceil(maxf(seconds, 0.0)))
+		"allocation":
+			_phase_label.text = I18n.t("battle.hud.alloc_short")
+			_timer_label.text = "--"
 		"result":
 			_phase_label.text = I18n.t("battle.phase.result")
 			_timer_label.text = "--"
@@ -286,8 +298,8 @@ func _refresh_intent(extra: Dictionary) -> void:
 ## 状态栏复用 `单位状态栏.tscn`（同一份数据源：UnitView.Statuses + status_effects.json）。
 func _refresh_info(extra: Dictionary) -> void:
 	var info: Dictionary = extra.get("selected_info", {})
-	var dragging := _anim != null and bool(_anim.call("is_dragging"))
-	_info.visible = not info.is_empty() and not dragging
+	var busy := _anim != null and (bool(_anim.call("is_dragging")) or bool(_anim.call("is_selected")))
+	_info.visible = not info.is_empty() and not busy
 	if info.is_empty():
 		if _info_status != null:
 			_info_status.call("apply", [], {})
@@ -298,10 +310,14 @@ func _refresh_info(extra: Dictionary) -> void:
 	_info_hp.text = I18n.t("battle.hud.hp", {
 		"hp": int(round(float(info.get("hp", 0.0)))),
 		"max": int(round(float(info.get("max", 1.0))))})
-	_info_stats.text = I18n.t("battle.info.stats", {
+	# 只显示具体数字：血量 / 攻击 / 护甲；移速 / 射程 / 攻速一律映射档位标签。
+	_info_stats.text = I18n.t("battle.info.stats2", {
 		"dmg": int(round(float(info.get("damage", 0.0)))),
 		"armor": int(round(float(info.get("armor", 0.0)))),
-		"cd": "%.1f" % float(info.get("cooldown", 1.0))})
+		"mode": _stat_bands.call("attack_mode", bool(info.get("projectile", false))),
+		"speed": _stat_bands.call("move_speed", float(info.get("move_speed", 0.0))),
+		"atkspd": _stat_bands.call("attack_cooldown", float(info.get("cooldown", 1.0))),
+		"range": _stat_bands.call("attack_range", float(info.get("range_m", 0.0)))})
 	var state_key := "battle.info.state.idle"
 	match String(info.get("state", "hold")):
 		"fight":
@@ -330,8 +346,10 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	_discard_value.text = str(int(state.get("discard_pile", 0)))
 	_draw_icon.tooltip_text = I18n.t("battle.hud.deck_tip", {"n": int(state.get("draw_pile", 0))})
 	_discard_icon.tooltip_text = I18n.t("battle.hud.discard_tip", {"n": int(state.get("discard_pile", 0))})
-	# 战斗期手牌区收成一条窄带（少挡战场），规划期还原
+	# 战斗期手牌区收成一条窄带（少挡战场），规划期还原；分伤期整条收走（面板要位置）
 	var target_top := -212.0 if phase == PHASE_PLANNING else -96.0
+	if phase == "allocation":
+		target_top = -520.0
 	if not is_equal_approx(_hand_area.offset_top, target_top):
 		_hand_area.offset_top = target_top
 		_anim.call("relayout", false)
@@ -343,7 +361,6 @@ func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> vo
 	_speed_btn.visible = phase == "battle"
 	_speed_btn.text = I18n.t("battle.speed_button", {"x": "%.0f" % float(extra.get("time_scale", 1.0))})
 	_discard_icon.visible = true
-
 
 ## 只有"非法操作 / 结算"这类 1 秒级提示会走 Toast；常驻说明文字一律没有。
 func _refresh_toast(extra: Dictionary) -> void:
@@ -407,7 +424,7 @@ func _process(delta: float) -> void:
 # 手牌：差量同步（新增从抽牌堆飞入 / 消失飞向弃牌堆）
 # ===========================================================================
 func _sync_hand(state: Dictionary, phase: String, extra: Dictionary) -> void:
-	if _anim != null and bool(_anim.call("is_dragging")):
+	if _anim != null and (bool(_anim.call("is_dragging")) or bool(_anim.call("is_selected"))):
 		return
 	var hand: Array = state.get("hand", [])
 	var sig := ",".join(hand)
@@ -690,11 +707,54 @@ func probe_text() -> String:
 	var drag := "1" if (_anim != null and bool(_anim.call("is_dragging"))) else "0"
 	var p := String(_anim.call("probe")) if _anim != null else ""
 	var status := String(_info_status.call("probe_text")) if _info_status != null and _info_status.has_method("probe_text") else "0"
-	return "cards=%d drag=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s" % [
-		int(_anim.call("count")) if _anim != null else 0, drag,
+	var sel := "1" if has_selected_card() else "0"
+	var tile := "0"
+	if _tile_detail != null and _tile_detail.has_method("is_open"):
+		tile = "1" if bool(_tile_detail.call("is_open")) else "0"
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s" % [
+		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
 		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status]
+
+
+# ===========================================================================
+# 单击吸附出牌（2026-11-28）：HUD 只转发，规则仍在 Model
+# ===========================================================================
+func has_selected_card() -> bool:
+	return _anim != null and bool(_anim.call("is_selected"))
+
+
+func commit_selected_card(at: Vector2) -> bool:
+	if _anim == null:
+		return false
+	if bool(_anim.call("try_commit", at)):
+		_on_aim_changed(0, false)
+		return true
+	return false
+
+
+func cancel_selected_card() -> void:
+	if _anim == null:
+		return
+	var card: Variant = _anim.call("selected_card")
+	if card != null and is_instance_valid(card):
+		_anim.call("cancel", card)
+	_on_aim_changed(0, false)
+
+
+# ===========================================================================
+# 格子详情（规划期点击格子）
+# ===========================================================================
+func show_tile_detail(info: Dictionary, screen_pos: Vector2) -> void:
+	if _tile_detail == null:
+		return
+	_tile_detail.call("show_info", info, screen_pos)
+
+
+func hide_tile_detail() -> void:
+	if _tile_detail != null:
+		_tile_detail.call("hide_info")
 
 
 ## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。count>0 = 只补最后几张。

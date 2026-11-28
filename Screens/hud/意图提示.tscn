@@ -1,0 +1,67 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/意图提示.gd" id="1_tip"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+
+[sub_resource type="StyleBoxFlat" id="tip_panel"]
+bg_color = Color(0.086, 0.071, 0.059, 0.960)
+content_margin_left = 11
+content_margin_top = 11
+content_margin_right = 11
+content_margin_bottom = 11
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.851, 0.710, 0.361, 1.000)
+anti_aliasing = true
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+corner_detail = 12
+shadow_color = Color(0.000, 0.000, 0.000, 0.600)
+shadow_size = 14
+shadow_offset = Vector2(0, 2)
+
+[node name="IntentTip" type="PanelContainer"]
+custom_minimum_size = Vector2(262, 0)
+mouse_filter = 2
+theme_override_styles/panel = SubResource("tip_panel")
+script = ExtResource("1_tip")
+
+[node name="VBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="Head" type="Label" parent="VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.965, 0.906, 0.824, 1.000)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+text = ""
+
+[node name="Squads" type="Label" parent="VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.663, 0.612, 0.518, 1.000)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+text = ""
+
+[node name="Flavor" type="Label" parent="VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.549, 0.502, 0.412, 1.000)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+text = ""

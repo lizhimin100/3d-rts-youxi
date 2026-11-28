@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+
+namespace WarIsland.Model
+{
+    /// <summary>
+    /// 多敌人本体 / 意图 / 分伤 的契约自检（2026-11-28 第 5 棒）。
+    ///
+    /// 纪律（与 Phase2/3/4 一致）：
+    ///   · 全部调用**真实代码**（EnemyCatalog / EnemyRun / DamageAllocation / EnemyCampaign），
+    ///     不在检查里重推任何公式；
+    ///   · 每条都需要能"反着验"：凡是"必须被拒绝"的输入，都真的喂进去看它是不是被拒
+    ///     （超分配 / 已阵亡目标 / 负数 / 没消耗完 / 超上限）；
+    ///   · 数据合法性（六型齐、状态已注册、单位属于敌人阵营、至少一条 attack）也在这里，
+    ///     check_all 只读报告，不自己扫 JSON。
+    /// </summary>
+    public static class EnemyChecks
+    {
+        public static CheckReport Run(
+            IDictionary<string, object> unitsDict,
+            IDictionary<string, object> combatDict,
+            IDictionary<string, object> planningDict,
+            IDictionary<string, object> levelsDict,
+            IDictionary<string, object> shellDict,
+            IDictionary<string, object> layoutDict,
+            IDictionary<string, object> encounterDict,
+            IDictionary<string, object> enemiesDict,
+            IDictionary<string, object> statusDict,
+            IDictionary<string, object> tuningDict,
+            string levelId)
+        {
+            var report = new CheckReport();
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(combatDict);
+            UnitCatalog units = UnitCatalog.FromDict(unitsDict, rules, notes);
+            PlanningConfig planning = PlanningConfig.FromDict(planningDict, units, notes);
+            StatusCatalog statuses = StatusCatalog.FromDict(statusDict, notes);
+            EnemyCatalog catalog = EnemyCatalog.FromDict(enemiesDict, notes);
+            LevelSet levels = LevelSet.FromDict(levelsDict, units, notes);
+
+            report.Expect(catalog.Count >= 1, $"enemies.json 解析出 {catalog.Count} 名敌人本体", notes.Count > 0 ? notes[0] : "");
+            var dataErrors = catalog.Validate(units, statuses);
+            report.Expect(dataErrors.Count == 0, "敌人本体数据合法（六型图标齐 / 状态已注册 / 单位属于敌人阵营 / 至少一条 attack）",
+                dataErrors.Count > 0 ? dataErrors[0] : "");
+            if (dataErrors.Count > 0)
+            {
+                for (int i = 0; i < dataErrors.Count && i < 3; i++) report.Fail("  · " + dataErrors[i]);
+            }
+
+            LevelDef level = levels.Get(levelId);
+            if (level == null)
+            {
+                report.Fail($"找不到关卡：{levelId}");
+                return report;
+            }
+            report.Expect(level.HasEnemies, $"关卡 {levelId} 配了 {level.Enemies.Count} 名敌人本体（1~3）",
+                level.HasEnemies ? "" : "levels.json 的 enemies 为空");
+            var levelErrors = level.Validate(units, catalog);
+            report.Expect(levelErrors.Count == 0, "关卡敌人编组合法（id 存在 / 不重复 / 不超过 3 名）",
+                levelErrors.Count > 0 ? levelErrors[0] : "");
+
+            // ---- 意图轮换：跑 40 轮，逐轮核对六型与冷却纪律 ----
+            var roster = level.Enemies;
+            var run = new EnemyRun(catalog, roster, 20261128);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            bool allValid = true;
+            bool allAliveHaveIntent = true;
+            bool cooldownOk = true;
+            int rounds = 40;
+            for (int r = 0; r < rounds; r++)
+            {
+                run.RollIntents();
+                for (int i = 0; i < run.Bodies.Count; i++)
+                {
+                    EnemyBodyState b = run.Bodies[i];
+                    if (!b.Alive) continue;
+                    if (b.Intent == null) { allAliveHaveIntent = false; continue; }
+                    if (!IntentTypes.IsValid(b.Intent.Type)) allValid = false;
+                    seen.Add(b.Intent.Type);
+                    EnemyIntentDef def = b.Def.Intent(b.Intent.IntentId);
+                    if (def != null && def.OncePerBattle && b.IntentUses[def.Id] > 1) cooldownOk = false;
+                }
+            }
+            report.Expect(allValid, $"{rounds} 轮意图类型全部落在六型内", string.Join("/", seen));
+            report.Expect(allAliveHaveIntent, $"{rounds} 轮里每个存活敌人都有意图（明牌不空）");
+            report.Expect(cooldownOk, "once_per_battle 的意图整场最多出现一次");
+            report.Expect(seen.Count >= 4, $"意图池真的会轮换（出现了 {seen.Count} 种类型）", string.Join("/", seen));
+
+            // ---- 汇总：attack → 一道波次；defend → 盾；buff/debuff → 状态挂载 ----
+            run.RollIntents();
+            EnemyWavePlan wave = run.BuildBattlePlan();
+            int expectUnits = 0;
+            for (int i = 0; i < run.Bodies.Count; i++)
+            {
+                EnemyIntentPlan it = run.Bodies[i].Intent;
+                if (it != null) expectUnits += it.AttackCount;
+            }
+            report.Expect(wave.TotalUnits == expectUnits,
+                $"attack 意图汇总成 {wave.TotalUnits} 名混合部队（= 各本体出兵之和）");
+            LevelRound made = EnemyRun.MakeRound(wave, "自检");
+            int inWave = 0;
+            foreach (Wave w in made.Waves) foreach (WaveSquad sq in w.Squads) inWave += Math.Max(sq.Count, 1);
+            report.Expect(inWave == wave.TotalUnits && made.Waves.Count <= 1,
+                $"汇总波次只有一道、且人数一致（{inWave}/{wave.TotalUnits}）");
+
+            // 直接构造"全类型"样本，验证 defend/buff/debuff 真的会产出东西。
+            var probeCatalog = catalog;
+            var probe = new EnemyRun(probeCatalog, roster, 777);
+            bool sawBlock = false, sawBuff = false, sawDebuff = false, blockCapOk = true;
+            for (int r = 0; r < 60 && !(sawBlock && sawBuff && sawDebuff); r++)
+            {
+                probe.RollIntents();
+                EnemyWavePlan p = probe.BuildBattlePlan();
+                if (p.BlockGained > 0) sawBlock = true;
+                if (p.Buffs.Count > 0) sawBuff = true;
+                if (p.Debuffs.Count > 0) sawDebuff = true;
+                for (int i = 0; i < probe.Bodies.Count; i++)
+                {
+                    EnemyBodyState b = probe.Bodies[i];
+                    if (b.Block > Math.Max(b.BlockCap, 0)) blockCapOk = false;
+                }
+            }
+            report.Expect(sawBlock, "60 轮内至少抽到一次 defend（格挡真的会加）");
+            report.Expect(blockCapOk, "格挡不超过各自 block_cap");
+            report.Expect(sawBuff, "60 轮内至少抽到一次 buff（强化挂载真的会产出）");
+            report.Expect(sawDebuff, "60 轮内至少抽到一次 debuff（负面挂载真的会产出）");
+
+            // ---- 分伤：正常一遍 ----
+            var fresh = new EnemyRun(catalog, roster, 4242);
+            fresh.RollIntents();
+            bool blockOk = false;
+            // 手工把第一名敌人垫 6 点盾（防具/防御意图都可能没抽到），验证"先扣盾"。
+            fresh.Bodies[0].Block = 6;
+            DamageAllocation d0 = fresh.BeginAllocation(999);
+            report.Expect(d0 != null, "进入分伤态（草稿非空）");
+            if (d0 == null) return report;
+            int absorb = 0;
+            for (int i = 0; i < d0.Count; i++) absorb += d0.Cap[i];
+            report.Expect(d0.Pool == Math.Min(999, absorb),
+                $"过量伤害不结转：Pool 封顶在可吸收量 {absorb}（申请 999）");
+
+            // ---- 反向验错 ①：总和超过可用点数必须被拒 ----
+            var d1 = new EnemyRun(catalog, roster, 4242);
+            d1.RollIntents();
+            DamageAllocation a1 = d1.BeginAllocation(3);
+            if (a1 == null) { report.Fail("分伤草稿建不起来（pool=3）"); return report; }
+            bool overPoolRejected = !a1.TrySet(0, a1.Pool + 1);
+            report.Expect(overPoolRejected && a1.LastReason == "over_pool",
+                "反向验错：单笔分配超过可用点数被拒绝", a1.LastReason);
+            bool fillFirst = a1.TryFill(0);
+            int rest = a1.Pool - a1.Allocated;
+            bool secondOver = true;
+            if (rest > 0 && a1.Count > 1)
+            {
+                // 第一名还没吃满时，第二名最多只能拿剩下的；再 +1 必须被拒。
+                secondOver = !a1.TrySet(1, rest + 1) || a1.Cap[1] < rest + 1;
+            }
+            report.Expect(fillFirst && secondOver, "反向验错：分配总额受 Pool 硬约束（绝不超额）");
+
+            // ---- 反向验错 ②：向已阵亡敌人分配必须被拒 ----
+            var d2 = new EnemyRun(catalog, roster, 99);
+            d2.RollIntents();
+            d2.Bodies[0].Hp = 0;
+            DamageAllocation a2 = d2.BeginAllocation(4);
+            if (a2 == null) { report.Fail("阵亡 1 名后仍应有存活敌人可分伤"); return report; }
+            bool deadRejected = !a2.TrySet(0, 1);
+            report.Expect(deadRejected && a2.LastReason == "dead_target",
+                "反向验错：向已阵亡敌人分配伤害被拒绝", a2.LastReason);
+
+            // ---- 反向验错 ③：负数 / 超上限 / 没分完 ----
+            bool negRejected = !a2.TryAdd(1, -1);
+            report.Expect(negRejected && a2.LastReason == "negative",
+                "反向验错：非法负数分配被拒绝", a2.LastReason);
+            bool capRejected = !a2.TrySet(1, a2.Cap[1] + 1);
+            report.Expect(capRejected && a2.LastReason == "over_cap",
+                "反向验错：单笔超过该敌人可吸收上限被拒绝", a2.LastReason);
+            a2.Clear();
+            a2.TrySet(1, Math.Max(a2.Pool - 1, 0));
+            bool unspentRejected = !a2.Validate(out string unspentReason) && unspentReason == "unspent";
+            report.Expect(unspentRejected, "反向验错：没消耗完就确认被拒绝", unspentReason);
+            bool confirmRejected = !d2.ConfirmAllocation().Ok;
+            report.Expect(confirmRejected, "反向验错：草稿没分完时 ConfirmAllocation 不生效");
+
+            // ---- 格挡优先抵消 ----
+            var d3 = new EnemyRun(catalog, roster, 5);
+            d3.RollIntents();
+            d3.Bodies[0].Hp = 10;
+            d3.Bodies[0].Block = 6;
+            DamageAllocation a3 = d3.BeginAllocation(10);
+            if (a3 != null)
+            {
+                a3.TrySet(0, Math.Min(10, a3.Cap[0]));
+                // 其余点数灌给别的敌人，保证 Validate 通过（pool 已封顶，通常一次就够）。
+                a3.FillAll();
+                AllocationResult ar = d3.ConfirmAllocation();
+                blockOk = ar.Ok && ar.Hits.Count > 0;
+                AllocationHit h0 = default;
+                bool found = false;
+                for (int i = 0; i < ar.Hits.Count; i++) if (ar.Hits[i].Index == 0) { h0 = ar.Hits[i]; found = true; }
+                report.Expect(blockOk && found && h0.BlockAbsorbed == 6 && h0.HpLost == h0.Requested - 6,
+                    "格挡优先抵消：10 点伤害打在 6 盾上 → 盾破 6、掉血 4",
+                    found ? $"req={h0.Requested} block={h0.BlockAbsorbed} hp={h0.HpLost}" : ar.Reason);
+            }
+            else
+            {
+                report.Fail("格挡用例：分伤草稿建不起来");
+            }
+
+            // ---- 全灭即胜利（EnemyRun 口径）----
+            var d4 = new EnemyRun(catalog, roster, 7);
+            d4.RollIntents();
+            for (int i = 0; i < d4.Bodies.Count; i++)
+            {
+                d4.Bodies[i].Hp = 1;
+                d4.Bodies[i].Block = 0;
+            }
+            DamageAllocation a4 = d4.BeginAllocation(99);
+            bool wiped = false;
+            if (a4 != null)
+            {
+                a4.FillAll();
+                AllocationResult ar4 = d4.ConfirmAllocation();
+                wiped = ar4.Ok && d4.AllDead && ar4.KilledCount == d4.Bodies.Count && d4.TotalHp == 0;
+            }
+            report.Expect(wiped, $"所有敌人本体血量归零 → AllDead（{d4.Bodies.Count} 名全灭）");
+
+            // ---- 只剩 1 名敌人：自动预填全部点数 ----
+            var d5 = new EnemyRun(catalog, roster, 11);
+            d5.RollIntents();
+            for (int i = 0; i < d5.Bodies.Count; i++)
+                if (i > 0) d5.Bodies[i].Hp = 0;
+            DamageAllocation a5 = d5.BeginAllocation(5);
+            report.Expect(a5 != null && a5.Allocated == a5.Pool && a5.Remaining == 0 && a5.Pool == 5,
+                "只剩 1 名敌人时自动预填全部点数（一键确认即可收尾）",
+                a5 != null ? $"{a5.Allocated}/{a5.Pool}" : "null");
+
+            // ---- 确定性 AI 集火残血 ----
+            var d6 = new EnemyRun(catalog, roster, 13);
+            d6.RollIntents();
+            d6.Bodies[0].Hp = 2;
+            d6.Bodies[0].Block = 0;
+            d6.Bodies[1].Hp = Math.Max(d6.Bodies[1].MaxHp, 6);
+            d6.Bodies[1].Block = 0;
+            DamageAllocation a6 = d6.BeginAllocation(3);
+            bool focusOk = false;
+            if (a6 != null)
+            {
+                AllocationResult ar6 = d6.AutoAllocate();
+                focusOk = ar6.Ok && !d6.Bodies[0].Alive;
+            }
+            report.Expect(focusOk, "无头分伤 AI 优先集火残血（2 血的那名先倒）");
+
+            // ---- 端到端：1 血编组必须通关（玩家血量临时给足，隔离"半路被打死"的噪声）----
+            var tinyLevel = level;
+            for (int i = 0; i < tinyLevel.Enemies.Count; i++) tinyLevel.Enemies[i].MaxHp = 1;
+            // 这条只验证"全灭 → win"的判定链，不验证难度：把玩家基地血抬高，确保 12 轮内一定打完。
+            tinyLevel.PlayerBaseHp = 999.0;
+            CampaignResult cr = EnemyCampaign.Run(units, rules, planning,
+                shellDict, layoutDict, BattleArena.FromDict(
+                    FindLevelDict(levelsDict, levelId), shellDict, layoutDict, encounterDict, units, tuningDict),
+                tinyLevel, catalog, 20261128, tuningDict, statuses);
+            report.Expect(cr.Outcome == "win" && cr.EnemyBodiesKilled == tinyLevel.Enemies.Count,
+                "端到端：敌人本体全灭 → Outcome=win",
+                $"{cr.Outcome}/{cr.EnemyBodiesKilled}of{cr.EnemyBodiesTotal} rounds={cr.Rounds} punits={cr.PlayerUnitsProduced}");
+            report.Expect(cr.Rounds >= 1 && cr.Pools.Count == cr.Rounds,
+                $"端到端：{cr.Rounds} 轮，每轮都记了分伤点数", string.Join(",", cr.Pools));
+
+            return report;
+        }
+
+        private static IDictionary<string, object> FindLevelDict(IDictionary<string, object> levelsDict, string id)
+        {
+            List<object> list = JVal.List(levelsDict, "levels");
+            if (list == null) return null;
+            foreach (object o in list)
+            {
+                IDictionary<string, object> d = JVal.AsDict(o);
+                if (d == null) continue;
+                if (JVal.Str(d, "id", "") == id) return d;
+            }
+            return null;
+        }
+    }
+}

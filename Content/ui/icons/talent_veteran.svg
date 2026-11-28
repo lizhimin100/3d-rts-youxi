@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="medal" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#FFEAB0"/>
+      <stop offset="0.5" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#8A6220"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="29" fill="#241D10"/>
+  <circle cx="32" cy="32" r="26.5" fill="none" stroke="#D9B55C" stroke-width="1.6" stroke-opacity="0.6"/>
+  <path d="M22 8 L30 24 L24 30 L14 14 Z" fill="#7C2A22" stroke="#C9A75A" stroke-width="1"/>
+  <path d="M42 8 L34 24 L40 30 L50 14 Z" fill="#1D3E5A" stroke="#C9A75A" stroke-width="1"/>
+  <circle cx="32" cy="36" r="16" fill="url(#medal)" stroke="#FFF3CE" stroke-width="1.6"/>
+  <circle cx="32" cy="36" r="12.2" fill="none" stroke="#5E4415" stroke-width="1.2" stroke-opacity="0.7"/>
+  <path d="M32 25.5 l3.2 6.6 7.2 1 -5.2 5.1 1.2 7.2 -6.4 -3.4 -6.4 3.4 1.2 -7.2 -5.2 -5.1 7.2 -1 z"
+        fill="#FFF3CE" stroke="#5E4415" stroke-width="1"/>
+  <path d="M25 48 l7 4 7 -4" fill="none" stroke="#5E4415" stroke-width="1.4" stroke-linecap="round" opacity="0.8"/>
+</svg>

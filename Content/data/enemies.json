@@ -1,0 +1,233 @@
+{
+	"version": 1.0,
+	"note": "多敌人本体（EnemyBody）+《杀戮尖塔》式意图轮换的唯一数据源（2026-11-28 第 5 棒）。口径：① 一场战斗 1~3 名敌人本体，每名有独立 id / 圆形头像 / 最大血量 / 格挡上限 / 意图轮换池；② 意图类型严格对标 StS 六型：attack（派兵）/ defend（格挡）/ buff（强化）/ debuff（施加负面）/ attack_buff / attack_defend，代码里不许出现第二种术语；③ 意图数值全部在这里：squads 是出兵清单，block 是格挡点数，buff.status/stacks/scope 与 debuff.status/stacks 走 status_effects.json 的统一状态总线（不写第二份效果表）；④ 展示文案只给 i18n key（text_key / desc_key / i18n_name），标题行由 intent.type.*.text 模板 + 运行时参数拼出；⑤ 轮换纪律：weight 权重抽取，min_round 最早出现轮，cooldown_rounds 冷却，once_per_battle 整场只来一次 —— 里没有 if(enemyId==...) 这种特判。",
+	"scaling": {
+		"per_round_count_bonus": 0.0,
+		"squad_count_cap": 24,
+		"note": "敌方规模跨轮成长（2026-11-28 第 5 棒）：每个人数按 intents[].count_bonus_per_round 单独爬坡（精英慢、杂兵快），这里的 per_round_count_bonus 只是没写该字段时的兜底。短局只有 3 CP，玩家兵力涨得慢；波次不爬坡的话第 4 轮起就是 13 打 8 的送分局。想改节奏只改这两个数。"
+	},
+	"intent_visuals": {
+		"attack": {
+			"icon": "res://Content/ui/icons/intent_attack.svg",
+			"color": "#FF5242",
+			"label_key": "intent.type.attack"
+		},
+		"defend": {
+			"icon": "res://Content/ui/icons/intent_defend.svg",
+			"color": "#4C9EFF",
+			"label_key": "intent.type.defend"
+		},
+		"buff": {
+			"icon": "res://Content/ui/icons/intent_buff.svg",
+			"color": "#D9B55C",
+			"label_key": "intent.type.buff"
+		},
+		"debuff": {
+			"icon": "res://Content/ui/icons/intent_debuff.svg",
+			"color": "#B07CE0",
+			"label_key": "intent.type.debuff"
+		},
+		"attack_buff": {
+			"icon": "res://Content/ui/icons/intent_attack_buff.svg",
+			"color": "#F0913C",
+			"label_key": "intent.type.attack_buff"
+		},
+		"attack_defend": {
+			"icon": "res://Content/ui/icons/intent_attack_defend.svg",
+			"color": "#6FA8DC",
+			"label_key": "intent.type.attack_defend"
+		}
+	},
+	"enemies": [
+		{
+			"id": "gnoll_warlord",
+			"i18n_name": "enemy.gnoll_warlord.name",
+			"desc_key": "enemy.gnoll_warlord.desc",
+			"faction": "bandit",
+			"portrait": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
+			"max_hp": 13,
+			"start_block": 0,
+			"block_cap": 8,
+			"threat": 3,
+			"intents": [
+				{
+					"id": "warlord_charge",
+					"type": "attack",
+					"weight": 3.0,
+					"text_key": "intent.attack.text",
+					"desc_key": "intent.warlord_charge.desc",
+					"squads": [
+						{
+							"unit": "bandit_marauder",
+							"count": 6,
+							"star": 1
+						}
+					],
+					"count_bonus_per_round": 3.4
+				},
+				{
+					"id": "warlord_bulwark",
+					"type": "attack_defend",
+					"weight": 2.0,
+					"text_key": "intent.attack_defend.text",
+					"desc_key": "intent.warlord_bulwark.desc",
+					"block": 5,
+					"block_target": "self",
+					"squads": [
+						{
+							"unit": "bandit_marauder",
+							"count": 4,
+							"star": 1
+						}
+					],
+					"count_bonus_per_round": 2.4
+				},
+				{
+					"id": "warlord_warcry",
+					"type": "attack_buff",
+					"weight": 1.5,
+					"cooldown_rounds": 2,
+					"text_key": "intent.attack_buff.text",
+					"desc_key": "intent.warlord_warcry.desc",
+					"buff": {
+						"status": "attack_up",
+						"stacks": 1,
+						"scope": "this_round"
+					},
+					"squads": [
+						{
+							"unit": "bandit_marauder",
+							"count": 3,
+							"star": 1
+						}
+					],
+					"count_bonus_per_round": 1.7
+				},
+				{
+					"id": "warlord_howl",
+					"type": "buff",
+					"weight": 1.0,
+					"cooldown_rounds": 2,
+					"text_key": "intent.buff.text",
+					"desc_key": "intent.warlord_howl.desc",
+					"buff": {
+						"status": "attack_up",
+						"stacks": 2,
+						"scope": "next_round"
+					},
+					"count_bonus_per_round": 0.0
+				}
+			]
+		},
+		{
+			"id": "gnoll_shaman",
+			"i18n_name": "enemy.gnoll_shaman.name",
+			"desc_key": "enemy.gnoll_shaman.desc",
+			"faction": "bandit",
+			"portrait": "res://Content/ui/icons/enemy_gnoll_shaman.svg",
+			"max_hp": 10,
+			"start_block": 0,
+			"block_cap": 6,
+			"threat": 2,
+			"intents": [
+				{
+					"id": "shaman_barrage",
+					"type": "attack",
+					"weight": 3.0,
+					"text_key": "intent.attack.text",
+					"desc_key": "intent.shaman_barrage.desc",
+					"squads": [
+						{
+							"unit": "bandit_chief",
+							"count": 3,
+							"star": 1
+						}
+					],
+					"count_bonus_per_round": 0.5
+				},
+				{
+					"id": "shaman_curse",
+					"type": "debuff",
+					"weight": 1.5,
+					"cooldown_rounds": 2,
+					"text_key": "intent.debuff.text",
+					"desc_key": "intent.shaman_curse.desc",
+					"debuff": {
+						"status": "armor_down",
+						"stacks": 2,
+						"target": "player_army"
+					},
+					"count_bonus_per_round": 0.0
+				},
+				{
+					"id": "shaman_ritual",
+					"type": "buff",
+					"weight": 1.5,
+					"text_key": "intent.buff.text",
+					"desc_key": "intent.shaman_ritual.desc",
+					"buff": {
+						"status": "attack_up",
+						"stacks": 1,
+						"scope": "this_round"
+					},
+					"count_bonus_per_round": 0.0
+				}
+			]
+		},
+		{
+			"id": "gnoll_hunter",
+			"i18n_name": "enemy.gnoll_hunter.name",
+			"desc_key": "enemy.gnoll_hunter.desc",
+			"faction": "bandit",
+			"portrait": "res://Content/ui/icons/enemy_gnoll_hunter.svg",
+			"max_hp": 8,
+			"start_block": 0,
+			"block_cap": 10,
+			"threat": 2,
+			"intents": [
+				{
+					"id": "hunter_volley",
+					"type": "attack",
+					"weight": 3.0,
+					"text_key": "intent.attack.text",
+					"desc_key": "intent.hunter_volley.desc",
+					"squads": [
+						{
+							"unit": "bandit_scout",
+							"count": 5,
+							"star": 1
+						}
+					],
+					"count_bonus_per_round": 5.1
+				},
+				{
+					"id": "hunter_harry",
+					"type": "attack_defend",
+					"weight": 2.0,
+					"text_key": "intent.attack_defend.text",
+					"desc_key": "intent.hunter_harry.desc",
+					"block": 3,
+					"block_target": "self",
+					"squads": [
+						{
+							"unit": "bandit_scout",
+							"count": 3,
+							"star": 1
+						}
+					],
+					"count_bonus_per_round": 3.4
+				},
+				{
+					"id": "hunter_guard",
+					"type": "defend",
+					"weight": 1.5,
+					"text_key": "intent.defend.text",
+					"desc_key": "intent.hunter_guard.desc",
+					"block": 6,
+					"block_target": "ally_lowest",
+					"count_bonus_per_round": 0.0
+				}
+			]
+		}
+	]
+}

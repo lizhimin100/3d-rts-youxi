@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="adBlade" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#9AA6AD"/>
+      <stop offset="0.45" stop-color="#F3F7F8"/>
+      <stop offset="1" stop-color="#A9B6BD"/>
+    </linearGradient>
+    <linearGradient id="adShield" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#A6D4F7"/>
+      <stop offset="0.5" stop-color="#4C9EFF"/>
+      <stop offset="1" stop-color="#1E4C7E"/>
+    </linearGradient>
+    <clipPath id="adLeft"><rect x="0" y="0" width="32" height="64"/></clipPath>
+    <clipPath id="adRight"><rect x="32" y="0" width="32" height="64"/></clipPath>
+  </defs>
+  <g clip-path="url(#adLeft)">
+    <circle cx="32" cy="32" r="30" fill="#1B0E0C"/>
+    <circle cx="32" cy="32" r="30" fill="none" stroke="#FF5242" stroke-width="3"/>
+  </g>
+  <g clip-path="url(#adRight)">
+    <circle cx="32" cy="32" r="30" fill="#0C1520"/>
+    <circle cx="32" cy="32" r="30" fill="none" stroke="#4C9EFF" stroke-width="3"/>
+  </g>
+  <path d="M32 4 L32 60" fill="none" stroke="#16120F" stroke-width="2" stroke-opacity="0.8"/>
+  <!-- 剑（左） -->
+  <path d="M21 10 L26 18 L26 44 L21 48 L16 44 L16 18 Z" fill="url(#adBlade)" stroke="#4A2A24" stroke-width="1.1"/>
+  <rect x="11" y="44" width="17" height="4.4" rx="2.1" fill="#D9B55C" stroke="#5E4415" stroke-width="0.9"/>
+  <!-- 盾（右） -->
+  <path d="M44 14 L56 18 L56 34 C56 42 50 47 44 50 C38 47 32 42 32 34 L32 18 Z"
+        fill="url(#adShield)" stroke="#0F2B45" stroke-width="1.4"/>
+  <path d="M44 21 L51 23.4 L51 33 C51 37.6 47.6 41 44 43 C40.4 41 37 37.6 37 33 L37 23.4 Z"
+        fill="none" stroke="#DCEFFF" stroke-width="1.1" stroke-opacity="0.7"/>
+</svg>

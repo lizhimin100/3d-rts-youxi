@@ -650,7 +650,8 @@ namespace WarIsland.Model
                 errors.Add($"placement.footprint_ratio={FootprintRatio} 越界（0.38..0.44）");
             if (Rows != 3) errors.Add($"board.rows={Rows}，冻结规格是每列 3 格");
 
-            // 开局预设：1 基地 + ≥1 兵营 + 2 农场，且坐标必须落在棋盘内
+            // 开局预设（2026-11-28 第 1 棒）：**纯 6×3 棋盘内 1 兵营 + 2 农场**。
+            // 棋盘外侧不再有 3D 基地实体；主堡格只作为基地血量锚点留在底壳数据里。
             int startBases = 0, startFarms = 0, startProducers = 0;
             var usedCells = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sb in StartBuildings)
@@ -670,10 +671,10 @@ namespace WarIsland.Model
                 else if (!usedCells.Add($"{sb.Col},{sb.Row}"))
                     errors.Add($"开局建筑 ({sb.Col},{sb.Row}) 重复");
             }
-            if (startBases != 1)
-                errors.Add($"开局必须有且只有 1 座基地（kind=keep），现在是 {startBases}");
-            if (startBases != 1 || startFarms != 2 || startProducers < 1)
-                errors.Add($"开局预设必须是 1 基地 + 2 农场 + ≥1 产兵建筑，现在是 {startBases}/{startFarms}/{startProducers}");
+            if (startBases != 0)
+                errors.Add($"开局不该再有 3D 基地（kind=keep）开局建筑，现在是 {startBases}");
+            if (startFarms != 2 || startProducers != 1)
+                errors.Add($"开局预设必须是 2 农场 + 1 产兵建筑（纯 6×3 棋盘内），现在是 {startFarms}/{startProducers}");
 
             foreach (var kv in Buildings)
             {

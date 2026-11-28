@@ -6,16 +6,20 @@ namespace WarIsland.Model
     /// <summary>
     /// 战斗规则（从 Content/data/combat.json 装入）。
     ///
-    /// 公式常数是**规格**，写在这里并由 --check 钉死：
-    ///   · R1 = 0.015 米 / 游戏数值；
-    ///   · 护甲系数 0.06；
-    ///   · 负甲承伤上限 3 倍；
-    ///   · 暴击默认 2 倍；
-    ///   · 命中基准 100。
-    /// 4×4 克制表是**内容**，只有 JSON 一份；C# 不写第二份表。
+    /// **两套伤害模型，唯一实现在 <see cref="CombatCalculator"/>**：
+    ///   · `subtract`（2026-11-28 默认）—— 低数值减法：
+    ///         max(1, 攻击 − 有效护甲 + 克制加减)
+    ///     克制表退化成 **整数加减**（+2/+1/0/-1/-2），暴击/闪避由数据开关关闭；
+    ///   · `six_step`（旧口径，保留）—— 连乘公式 + 4×4 倍率克制表。
     ///
-    /// 2026-11-24 冻结：攻击 4 类（普通/穿刺/魔法/攻城）、护甲 4 类（无甲/轻甲/中甲/重甲）。
-    /// 旧 6×6 的「混乱 / 神力 / 坚固甲 / 神圣甲」已物理删除，旧数据会被校验抓红。
+    /// 规格常数（--check 钉死）：
+    ///   · R1 = 0.015 米 / 游戏数值；
+    ///   · 护甲系数 0.06（只服务六步公式）；
+    ///   · 负甲承伤上限 3 倍（只服务六步公式）；
+    ///   · 暴击默认 2 倍；
+    ///   · 命中基准 100；
+    ///   · 减法保底伤害 ≥ 1。
+    /// 4×4 克制表是**内容**，只有 JSON 一份；C# 不写第二份表。
     /// </summary>
     public sealed class CombatRules
     {
@@ -25,12 +29,32 @@ namespace WarIsland.Model
         public const double SpecNegativeArmorCap = 3.0;
         public const double SpecCritMultiplier = 2.0;
         public const double SpecHitBase = 100.0;
+        public const double SpecMinDamage = 1.0;
+
+        /// <summary>低数值减法（默认）。</summary>
+        public const string ModelSubtract = "subtract";
+        /// <summary>六步连乘（旧口径）。</summary>
+        public const string ModelSixStep = "six_step";
+
+        public const string CounterAdd = "add";
+        public const string CounterMultiply = "multiply";
 
         public double R1 = SpecR1;
         public double HitBase = SpecHitBase;
         public double ArmorScale = SpecArmorScale;
         public double NegativeArmorCap = SpecNegativeArmorCap;
         public double CritMultiplier = SpecCritMultiplier;
+
+        /// <summary>subtract / six_step（见类注释）。</summary>
+        public string DamageModel = ModelSubtract;
+        /// <summary>暴击开关：前期默认关闭，中后期/遗物再打开。</summary>
+        public bool CritEnabled = false;
+        /// <summary>闪避开关：前期默认关闭（不做 miss），中后期再打开。</summary>
+        public bool DodgeEnabled = false;
+        /// <summary>add / multiply（对应两套伤害模型）。</summary>
+        public string CounterMode = CounterAdd;
+        /// <summary>减法保底伤害（规格 1）。</summary>
+        public double MinDamage = SpecMinDamage;
 
         /// <summary>4 个伤害类型名（顺序即行序）。</summary>
         public string[] AttackNames = (string[])CombatTypes.AttackNames.Clone();
@@ -59,6 +83,12 @@ namespace WarIsland.Model
             r.ArmorScale = JVal.Double(d, "armor_scale", SpecArmorScale);
             r.NegativeArmorCap = JVal.Double(d, "negative_armor_cap", SpecNegativeArmorCap);
             r.CritMultiplier = JVal.Double(d, "crit_multiplier", SpecCritMultiplier);
+            r.DamageModel = JVal.Str(d, "damage_model", ModelSubtract);
+            r.CritEnabled = JVal.Bool(d, "crit_enabled", false);
+            r.DodgeEnabled = JVal.Bool(d, "dodge_enabled", false);
+            r.CounterMode = JVal.Str(d, "counter_mode",
+                r.DamageModel == ModelSubtract ? CounterAdd : CounterMultiply);
+            r.MinDamage = JVal.Double(d, "min_damage", SpecMinDamage);
 
             var at = JVal.StringArray(d, "attack_types");
             if (at != null) r.AttackNames = at;
@@ -112,6 +142,10 @@ namespace WarIsland.Model
         {
             var errors = new List<string>(_parseNotes);
 
+            if (DamageModel != ModelSubtract && DamageModel != ModelSixStep)
+                errors.Add($"damage_model={DamageModel} 非法（subtract / six_step）");
+            if (CounterMode != CounterAdd && CounterMode != CounterMultiply)
+                errors.Add($"counter_mode={CounterMode} 非法（add / multiply）");
             if (Math.Abs(R1 - SpecR1) > 1e-12)
                 errors.Add($"r1={R1}，规格要求 {SpecR1}（距离铁律不许改）");
             if (Math.Abs(HitBase - SpecHitBase) > 1e-9)
@@ -122,6 +156,8 @@ namespace WarIsland.Model
                 errors.Add($"negative_armor_cap={NegativeArmorCap}，规格要求 {SpecNegativeArmorCap}");
             if (Math.Abs(CritMultiplier - SpecCritMultiplier) > 1e-9)
                 errors.Add($"crit_multiplier={CritMultiplier}，规格默认 {SpecCritMultiplier}");
+            if (Math.Abs(MinDamage - SpecMinDamage) > 1e-9)
+                errors.Add($"min_damage={MinDamage}，规格要求 {SpecMinDamage}（打中至少 1 点）");
 
             if (AttackNames == null || AttackNames.Length != CombatTypes.AttackCount)
             {
@@ -172,6 +208,21 @@ namespace WarIsland.Model
                 if (CounterTable != null && CounterTable.Length != Stride * Stride)
                     errors.Add($"counter_table 长度 {CounterTable.Length} != {Stride * Stride}");
             }
+            else if (CounterMode == CounterAdd)
+            {
+                // 加减表：必须是 -5..+5 的整数（低数值体系里 +2 已经是"天克"）
+                for (int i = 0; i < CounterTable.Length; i++)
+                {
+                    double v = CounterTable[i];
+                    if (double.IsNaN(v) || double.IsInfinity(v) || v < -5.0 || v > 5.0
+                        || Math.Abs(v - Math.Round(v)) > 1e-9)
+                    {
+                        errors.Add($"counter_table[{i / Stride}][{i % Stride}]={v} 非法" +
+                                   "（加减模式要求 -5..+5 的整数）");
+                        break;
+                    }
+                }
+            }
             else
             {
                 for (int i = 0; i < CounterTable.Length; i++)
@@ -187,13 +238,22 @@ namespace WarIsland.Model
             return errors;
         }
 
-        /// <summary>克制倍率：越界夹紧；表无效时返回 1.0（不让错误数据把伤害变成 0）。</summary>
+        /// <summary>克制倍率（六步公式）：越界夹紧；表无效时返回 1.0。</summary>
         public double Counter(int attackType, int armorType)
         {
             if (!HasTable) return 1.0;
             int row = CombatTypes.ClampAttack(attackType);
             int col = CombatTypes.ClampArmor(armorType);
             return CounterTable[row * Stride + col];
+        }
+
+        /// <summary>克制加减（减法公式）：四舍五入成整数；表无效时返回 0。</summary>
+        public int CounterBonusOf(int attackType, int armorType)
+        {
+            if (!HasTable) return 0;
+            int row = CombatTypes.ClampAttack(attackType);
+            int col = CombatTypes.ClampArmor(armorType);
+            return (int)Math.Round(CounterTable[row * Stride + col]);
         }
 
         public string AttackName(int index) =>

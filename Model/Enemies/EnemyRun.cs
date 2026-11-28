@@ -1,0 +1,610 @@
+using System;
+using System.Collections.Generic;
+
+namespace WarIsland.Model
+{
+    /// <summary>关卡里的一条敌人编组（`levels.json` 的 `enemies[]`）。MaxHp&gt;0 时覆盖 enemies.json。</summary>
+    public sealed class EnemySpawn
+    {
+        public string Id = "";
+        public int MaxHp;
+    }
+
+    /// <summary>一名敌人本体的**运行时状态**（血量 / 格挡 / 本轮意图）。</summary>
+    public sealed class EnemyBodyState
+    {
+        public EnemyBodyDef Def;
+        public int MaxHp = 1;
+        public int Hp = 1;
+        /// <summary>本轮格挡（抵消结算分伤；每轮开始清零）。</summary>
+        public int Block;
+        public EnemyIntentPlan Intent;
+
+        public readonly Dictionary<string, int> IntentUses =
+            new Dictionary<string, int>(StringComparer.Ordinal);
+        public readonly Dictionary<string, int> IntentLastRound =
+            new Dictionary<string, int>(StringComparer.Ordinal);
+
+        public string Id => Def != null ? Def.Id : "";
+        public string I18nName => Def != null ? Def.I18nName : "";
+        public string Portrait => Def != null ? Def.Portrait : "";
+        public int Threat => Def != null ? Def.Threat : 1;
+        public bool Alive => Hp > 0;
+        public int BlockCap => Def != null ? Def.BlockCap : 99;
+        public double HpRatio => MaxHp > 0 ? (double)Hp / MaxHp : 0.0;
+    }
+
+    /// <summary>一条状态挂载（强化/负面都走这个结构）。</summary>
+    public sealed class EnemyStatusApply
+    {
+        public string StatusId = "";
+        public int Stacks = 1;
+        /// <summary>来源敌人（报告/事件用）。</summary>
+        public string SourceId = "";
+        public string IntentId = "";
+    }
+
+    /// <summary>
+    /// 本轮的出兵/生效计划（<see cref="EnemyRun.BuildBattlePlan"/> 的产物）。
+    /// 战斗层只消费这一份：出兵清单 → 一道波次；Buffs/Debuffs → 挂状态；BlockGained → 盾。
+    /// </summary>
+    public sealed class EnemyWavePlan
+    {
+        /// <summary>所有 attack 意图汇总出的混合部队（同名同星已合并）。</summary>
+        public readonly List<WaveSquad> Squads = new List<WaveSquad>();
+        public int TotalUnits;
+        /// <summary>本轮要挂到**敌方部队**上的强化。</summary>
+        public readonly List<EnemyStatusApply> Buffs = new List<EnemyStatusApply>();
+        /// <summary>本轮要挂到**玩家部队**上的负面。</summary>
+        public readonly List<EnemyStatusApply> Debuffs = new List<EnemyStatusApply>();
+        /// <summary>本轮敌人本体实际获得的格挡合计。</summary>
+        public int BlockGained;
+    }
+
+    /// <summary>
+    /// 一条要演给玩家看的意图事件（战斗画面上的图标跳字/光效）。
+    /// 唯一生产点：<see cref="EnemyRun"/>；唯一消费点：桥的 `CampaignDrainIntentFx`。
+    /// </summary>
+    public sealed class EnemyIntentEvent
+    {
+        /// <summary>attack / defend / buff / debuff。</summary>
+        public string Kind = IntentTypes.Attack;
+        public string EnemyId = "";
+        public string NameKey = "";
+        public string IntentId = "";
+        public string TextKey = "";
+        public string IconPath = "";
+        public string Color = "#D9B55C";
+        public int Value;
+        public int Round;
+    }
+
+    /// <summary>
+    /// 多敌人本体的**运行时聚合**（2026-11-28 第 5 棒）：
+    ///   · 每轮规划开始时为每个存活本体抽一条意图（<see cref="RollIntents"/>）；
+    ///   · 开战时把 attack 汇总成一道波次、把 defend 变成盾、buff/debuff 变成状态挂载；
+    ///   · 战后分伤草稿（<see cref="BeginAllocation"/>）与确认（<see cref="ConfirmAllocation"/>）。
+    ///
+    /// 这个类**不碰 BattleSim**：它只产出"这一轮敌人要干什么"的数据，
+    /// 真正把单兵放到战场上是 <see cref="CampaignSession"/> / <see cref="EnemyCampaign"/> 的事。
+    /// </summary>
+    public sealed class EnemyRun
+    {
+        public readonly EnemyCatalog Catalog;
+        public readonly List<EnemyBodyState> Bodies = new List<EnemyBodyState>();
+        /// <summary>当前轮次（-1 = 还没开过；<see cref="RollIntents"/> 后从 0 开始）。</summary>
+        public int RoundIndex = -1;
+
+        private readonly Rng _rng;
+        private readonly List<EnemyStatusApply> _pendingBuffs = new List<EnemyStatusApply>();
+        private readonly List<EnemyIntentEvent> _events = new List<EnemyIntentEvent>();
+
+        /// <summary>战后的分伤草稿（null = 不在分伤态）。</summary>
+        public DamageAllocation Draft { get; private set; }
+
+        public int AliveCount { get; private set; }
+        public int KilledCount { get; private set; }
+        public int TotalHp { get; private set; }
+        public int TotalMaxHp { get; private set; }
+        public int TotalBlock { get; private set; }
+        /// <summary>整场累计分配出去的点数（推演报告用）。</summary>
+        public int TotalAllocated { get; private set; }
+        /// <summary>整场累计被格挡吃掉的点数。</summary>
+        public int TotalBlockAbsorbed { get; private set; }
+        public bool AllDead => AliveCount <= 0;
+        public bool PendingAllocation => Draft != null && Draft.Pending;
+
+        public EnemyRun(EnemyCatalog catalog, IReadOnlyList<EnemySpawn> roster, int seed)
+        {
+            Catalog = catalog ?? EnemyCatalog.Empty;
+            _rng = new Rng(seed);
+            if (roster == null) return;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                EnemySpawn sp = roster[i];
+                if (sp == null || string.IsNullOrEmpty(sp.Id)) continue;
+                EnemyBodyState body = Catalog.Spawn(sp.Id, sp.MaxHp);
+                if (body != null) Bodies.Add(body);
+            }
+            Recompute();
+        }
+
+        public EnemyBodyState At(int index)
+        {
+            if (index < 0 || index >= Bodies.Count) return null;
+            return Bodies[index];
+        }
+
+        /// <summary>敌人本轮出兵总人数（HUD/明牌用）。</summary>
+        public int PlannedAttackUnits
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Bodies.Count; i++)
+                {
+                    EnemyBodyState b = Bodies[i];
+                    if (b.Intent != null) n += b.Intent.AttackCount;
+                }
+                return n;
+            }
+        }
+
+        // =================================================================
+        // 规划：抽意图
+        // =================================================================
+        /// <summary>
+        /// 每轮规划开始时调用：轮次 +1、清空本轮盾、为每个存活本体抽一条意图。
+        /// **确定性**：同一个 seed + 同样的历史 = 同样的意图序列（推演可复现）。
+        /// </summary>
+        public void RollIntents()
+        {
+            RoundIndex += 1;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState b = Bodies[i];
+                if (!b.Alive)
+                {
+                    b.Intent = null;
+                    b.Block = 0;
+                    continue;
+                }
+                // 格挡是"本轮"的：上一轮的盾不带过来。
+                b.Block = 0;
+                b.Intent = Pick(b);
+            }
+            Recompute();
+        }
+
+        private EnemyIntentPlan Pick(EnemyBodyState body)
+        {
+            EnemyBodyDef def = body.Def;
+            if (def == null || def.Intents.Count == 0) return null;
+
+            var pool = new List<EnemyIntentDef>();
+            var weights = new List<double>();
+            for (int i = 0; i < def.Intents.Count; i++)
+            {
+                EnemyIntentDef it = def.Intents[i];
+                if (it.Weight <= 0.0) continue;
+                if (RoundIndex < it.MinRound) continue;
+                body.IntentUses.TryGetValue(it.Id, out int uses);
+                if (it.OncePerBattle && uses > 0) continue;
+                if (it.MaxUses > 0 && uses >= it.MaxUses) continue;
+                if (uses > 0)
+                {
+                    body.IntentLastRound.TryGetValue(it.Id, out int last);
+                    if (RoundIndex - last < it.CooldownRounds) continue;
+                }
+                pool.Add(it);
+                weights.Add(it.Weight);
+            }
+
+            EnemyIntentDef chosen = null;
+            if (pool.Count > 0)
+            {
+                int idx = _rng.WeightedIndex(weights.ToArray());
+                chosen = pool[Math.Clamp(idx, 0, pool.Count - 1)];
+            }
+            else
+            {
+                // 全被冷却/上限挡住：退回"第一条 attack 意图"，保证永远出得了兵。
+                for (int i = 0; i < def.Intents.Count; i++)
+                {
+                    if (IntentTypes.HasAttack(def.Intents[i].Type))
+                    {
+                        chosen = def.Intents[i];
+                        break;
+                    }
+                }
+                if (chosen == null) chosen = def.Intents[0];
+            }
+
+            body.IntentUses.TryGetValue(chosen.Id, out int n);
+            body.IntentUses[chosen.Id] = n + 1;
+            body.IntentLastRound[chosen.Id] = RoundIndex;
+            return BuildPlan(body, chosen);
+        }
+
+        private EnemyIntentPlan BuildPlan(EnemyBodyState body, EnemyIntentDef def)
+        {
+            IntentStyle style = Catalog.StyleOf(def.Type);
+            var plan = new EnemyIntentPlan
+            {
+                IntentId = def.Id,
+                Type = def.Type,
+                TextKey = string.IsNullOrEmpty(def.TextKey) ? IntentTypes.DefaultTextKey(def.Type) : def.TextKey,
+                DescKey = def.DescKey,
+                IconPath = style.IconPath,
+                Color = style.Color,
+                Block = def.Block,
+                BlockTarget = def.BlockTarget,
+                BuffStatus = def.BuffStatus,
+                BuffStacks = IntentTypes.HasBuff(def.Type) ? def.BuffStacks : 0,
+                BuffScope = def.BuffScope,
+                DebuffStatus = def.DebuffStatus,
+                DebuffStacks = IntentTypes.HasDebuff(def.Type) ? def.DebuffStacks : 0,
+            };
+            var names = new List<string>();
+            // 跨轮成长：基础人数 + round(每意图成长率 × 轮次)，封顶 squad_count_cap。
+            double rate = def.CountBonusPerRound >= 0.0 ? def.CountBonusPerRound : Math.Max(Catalog.CountBonusPerRound, 0.0);
+            int grow = (int)Math.Round(rate * Math.Max(RoundIndex, 0));
+            for (int i = 0; i < def.Squads.Count; i++)
+            {
+                WaveSquad sq = def.Squads[i];
+                int count = Math.Clamp(Math.Max(sq.Count, 1) + grow, 1, Math.Max(Catalog.SquadCountCap, 1));
+                plan.Squads.Add(new WaveSquad { Unit = sq.Unit, Count = count, Star = sq.Star });
+                plan.AttackCount += count;
+                names.Add($"{sq.Unit}×{count}");
+            }
+            plan.Value = IntentTypes.ValueOf(def.Type, plan.AttackCount, plan.Block,
+                plan.BuffStacks, plan.DebuffStacks);
+            plan.Params["n"] = plan.AttackCount;
+            plan.Params["units"] = string.Join("、", names);
+            plan.Params["block"] = plan.Block;
+            plan.Params["status"] = plan.BuffStatus.Length > 0 ? plan.BuffStatus : plan.DebuffStatus;
+            plan.Params["stacks"] = plan.BuffStacks > 0 ? plan.BuffStacks : plan.DebuffStacks;
+            plan.Params["scope"] = plan.BuffScope == "next_round" ? "next_round" : "this_round";
+            plan.Summary = $"{def.Type}:{plan.AttackCount}u/{plan.Block}b/{plan.BuffStatus}x{plan.BuffStacks}" +
+                           $"/{plan.DebuffStatus}x{plan.DebuffStacks}";
+            return plan;
+        }
+
+        // =================================================================
+        // 开战：汇总成一波 + 生效
+        // =================================================================
+        /// <summary>
+        /// 开战时调用一次：把 attack 汇总成混合部队，把 defend 变成盾，buff/debuff 变成挂载。
+        /// 同时把上一轮排队的 `next_round` 强化放进来（强化生效的那一帧就是这里）。
+        /// </summary>
+        public EnemyWavePlan BuildBattlePlan()
+        {
+            var plan = new EnemyWavePlan();
+            // ① 上一轮"准备强化下轮部队"的 buff 现在生效。
+            for (int i = 0; i < _pendingBuffs.Count; i++)
+            {
+                EnemyStatusApply b = _pendingBuffs[i];
+                plan.Buffs.Add(b);
+                _events.Add(new EnemyIntentEvent
+                {
+                    Kind = IntentTypes.Buff,
+                    EnemyId = b.SourceId,
+                    IntentId = b.IntentId,
+                    Round = RoundIndex,
+                });
+            }
+            _pendingBuffs.Clear();
+
+            // ② 本轮各本体的意图。
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState body = Bodies[i];
+                if (!body.Alive || body.Intent == null) continue;
+                EnemyIntentPlan it = body.Intent;
+
+                if (IntentTypes.HasAttack(it.Type))
+                {
+                    for (int k = 0; k < it.Squads.Count; k++)
+                    {
+                        WaveSquad sq = it.Squads[k];
+                        MergeSquad(plan.Squads, sq);
+                        plan.TotalUnits += Math.Max(sq.Count, 1);
+                    }
+                }
+
+                if (IntentTypes.HasDefend(it.Type) && it.Block > 0)
+                {
+                    EnemyBodyState target = ResolveBlockTarget(body, i, it.BlockTarget);
+                    int cap = Math.Max(target.BlockCap, 0);
+                    int gain = Math.Min(it.Block, Math.Max(cap - target.Block, 0));
+                    target.Block += gain;
+                    plan.BlockGained += gain;
+                    _events.Add(new EnemyIntentEvent
+                    {
+                        Kind = IntentTypes.Defend,
+                        EnemyId = target.Id,
+                        NameKey = target.I18nName,
+                        IntentId = it.IntentId,
+                        TextKey = it.TextKey,
+                        IconPath = it.IconPath,
+                        Color = it.Color,
+                        Value = gain,
+                        Round = RoundIndex,
+                    });
+                }
+
+                if (IntentTypes.HasBuff(it.Type) && !string.IsNullOrEmpty(it.BuffStatus))
+                {
+                    var apply = new EnemyStatusApply
+                    {
+                        StatusId = it.BuffStatus,
+                        Stacks = Math.Max(it.BuffStacks, 1),
+                        SourceId = body.Id,
+                        IntentId = it.IntentId,
+                    };
+                    if (it.BuffScope == "next_round")
+                    {
+                        _pendingBuffs.Add(apply);
+                    }
+                    else
+                    {
+                        plan.Buffs.Add(apply);
+                        _events.Add(new EnemyIntentEvent
+                        {
+                            Kind = IntentTypes.Buff,
+                            EnemyId = body.Id,
+                            NameKey = body.I18nName,
+                            IntentId = it.IntentId,
+                            TextKey = it.TextKey,
+                            IconPath = it.IconPath,
+                            Color = it.Color,
+                            Value = apply.Stacks,
+                            Round = RoundIndex,
+                        });
+                    }
+                }
+
+                if (IntentTypes.HasDebuff(it.Type) && !string.IsNullOrEmpty(it.DebuffStatus))
+                {
+                    plan.Debuffs.Add(new EnemyStatusApply
+                    {
+                        StatusId = it.DebuffStatus,
+                        Stacks = Math.Max(it.DebuffStacks, 1),
+                        SourceId = body.Id,
+                        IntentId = it.IntentId,
+                    });
+                    _events.Add(new EnemyIntentEvent
+                    {
+                        Kind = IntentTypes.Debuff,
+                        EnemyId = body.Id,
+                        NameKey = body.I18nName,
+                        IntentId = it.IntentId,
+                        TextKey = it.TextKey,
+                        IconPath = it.IconPath,
+                        Color = it.Color,
+                        Value = Math.Max(it.DebuffStacks, 1),
+                        Round = RoundIndex,
+                    });
+                }
+            }
+            Recompute();
+            return plan;
+        }
+
+        private static void MergeSquad(List<WaveSquad> list, WaveSquad sq)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].Unit, sq.Unit, StringComparison.Ordinal) && list[i].Star == sq.Star)
+                {
+                    list[i].Count += Math.Max(sq.Count, 1);
+                    return;
+                }
+            }
+            list.Add(new WaveSquad { Unit = sq.Unit, Count = Math.Max(sq.Count, 1), Star = sq.Star });
+        }
+
+        /// <summary>格挡去哪儿：self = 自己；ally_lowest = 友方里血比例最低的那名（并列优先自己）。</summary>
+        private EnemyBodyState ResolveBlockTarget(EnemyBodyState self, int selfIndex, string target)
+        {
+            if (target != "ally_lowest") return self;
+            EnemyBodyState best = self;
+            double bestRatio = self.HpRatio;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                if (i == selfIndex) continue;
+                EnemyBodyState b = Bodies[i];
+                if (!b.Alive) continue;
+                if (b.HpRatio < bestRatio - 1e-9)
+                {
+                    best = b;
+                    bestRatio = b.HpRatio;
+                }
+            }
+            return best;
+        }
+
+        // =================================================================
+        // 战后：分伤
+        // =================================================================
+        /// <summary>
+        /// 进入分伤态。`pool` = 幸存单兵 pop_weight 合计（已被结算层封顶）。
+        /// 只剩 1 名存活敌人时**自动预填全部点数**（一键确认即可收尾）。
+        /// </summary>
+        public DamageAllocation BeginAllocation(int pool)
+        {
+            Recompute();
+            if (AliveCount <= 0 || pool <= 0)
+            {
+                Draft = null;
+                return null;
+            }
+            Draft = new DamageAllocation(pool, Bodies);
+            if (Draft.Pool <= 0)
+            {
+                Draft = null;
+                return null;
+            }
+            if (AliveCount == 1) Draft.FillAll();
+            return Draft;
+        }
+
+        /// <summary>确认分伤：先扣格挡再扣血；阵亡标记；随后清空全部本轮盾。</summary>
+        public AllocationResult ConfirmAllocation()
+        {
+            if (Draft == null) return AllocationResult.Fail("no_draft");
+            if (!Draft.Pending) return AllocationResult.Fail("already_confirmed");
+            if (!Draft.Validate(out string reason)) return AllocationResult.Fail(reason);
+
+            var res = new AllocationResult { Ok = true };
+            for (int i = 0; i < Bodies.Count && i < Draft.Count; i++)
+            {
+                EnemyBodyState body = Bodies[i];
+                if (!body.Alive) continue;
+                int amt = Draft.Alloc[i];
+                if (amt <= 0) continue;
+                int blockBefore = body.Block;
+                int hpBefore = body.Hp;
+                int absorb = Math.Min(blockBefore, amt);
+                body.Block -= absorb;
+                int hpLoss = amt - absorb;
+                body.Hp = Math.Max(0, body.Hp - hpLoss);
+                bool killed = body.Hp <= 0;
+                if (killed) KilledCount += 1;
+                TotalAllocated += amt;
+                TotalBlockAbsorbed += absorb;
+                res.TotalApplied += amt;
+                if (killed) res.KilledCount += 1;
+                res.Hits.Add(new AllocationHit(i, body.Id, amt, absorb, hpLoss,
+                    hpBefore, body.Hp, blockBefore, body.Block, killed));
+                if (killed)
+                {
+                    _events.Add(new EnemyIntentEvent
+                    {
+                        Kind = "killed",
+                        EnemyId = body.Id,
+                        NameKey = body.I18nName,
+                        Round = RoundIndex,
+                        Value = amt,
+                    });
+                }
+            }
+
+            // 本轮的盾只保护本轮：分完就清。
+            for (int i = 0; i < Bodies.Count; i++) Bodies[i].Block = 0;
+            Draft.Pending = false;
+            Recompute();
+            return res;
+        }
+
+        /// <summary>
+        /// 确定性 AI 分伤（无头/自动）：优先集火**残血**，同血量时优先**高威胁**。
+        /// 返回与手动确认完全一样的结果结构（规则只有 ConfirmAllocation 一份）。
+        /// </summary>
+        public AllocationResult AutoAllocate()
+        {
+            if (Draft == null) return AllocationResult.Fail("no_draft");
+            var order = new List<int>();
+            for (int i = 0; i < Bodies.Count; i++) if (Bodies[i].Alive) order.Add(i);
+            order.Sort((a, b) =>
+            {
+                int c = Bodies[a].Hp.CompareTo(Bodies[b].Hp);
+                if (c != 0) return c;
+                c = Bodies[b].Threat.CompareTo(Bodies[a].Threat);
+                return c != 0 ? c : a.CompareTo(b);
+            });
+            for (int pass = 0; pass < order.Count + 1 && Draft.Remaining > 0; pass++)
+            {
+                bool moved = false;
+                for (int k = 0; k < order.Count && Draft.Remaining > 0; k++)
+                {
+                    int i = order[k];
+                    if (Draft.Alloc[i] >= Draft.Cap[i]) continue;
+                    int before = Draft.Alloc[i];
+                    Draft.TryFill(i);
+                    if (Draft.Alloc[i] != before) moved = true;
+                }
+                if (!moved) break;
+            }
+            return ConfirmAllocation();
+        }
+
+        /// <summary>把意图事件队列排空（战斗画面的一次性图标反馈）。</summary>
+        public List<EnemyIntentEvent> DrainEvents()
+        {
+            var list = new List<EnemyIntentEvent>(_events);
+            _events.Clear();
+            return list;
+        }
+
+        /// <summary>
+        /// 把本轮的 attack 汇总拼成**一道**波次（t=0）—— 多敌人出场也是同一批人一起列阵，
+        /// 不是一波一波冲。没有出兵意图就返回空轮次（战斗里敌方 0 人 = 只放 buff/defend）。
+        /// </summary>
+        public static LevelRound MakeRound(EnemyWavePlan plan, string label)
+        {
+            var round = new LevelRound { Label = label ?? "" };
+            if (plan == null || plan.TotalUnits <= 0) return round;
+            var wave = new Wave { T = 0.0 };
+            wave.Squads.AddRange(plan.Squads);
+            round.Waves.Add(wave);
+            return round;
+        }
+
+        /// <summary>
+        /// 意图的"非出兵部分"在战斗开始时生效（唯一实现）：
+        /// buff → 敌方全员挂状态；debuff → 我方全员挂状态。
+        /// 数值全在 status_effects.json，这里不写第二份。
+        /// </summary>
+        public static void ApplyToBattle(BattleSim battle, EnemyWavePlan plan)
+        {
+            if (battle == null || plan == null) return;
+            for (int i = 0; i < plan.Buffs.Count; i++)
+            {
+                EnemyStatusApply b = plan.Buffs[i];
+                if (string.IsNullOrEmpty(b.StatusId)) continue;
+                List<BattleUnit> enemies = battle.Survivors(1);
+                for (int k = 0; k < enemies.Count; k++)
+                    battle.ApplyStatus(enemies[k].Id, b.StatusId, Math.Max(b.Stacks, 1));
+            }
+            for (int i = 0; i < plan.Debuffs.Count; i++)
+            {
+                EnemyStatusApply d = plan.Debuffs[i];
+                if (string.IsNullOrEmpty(d.StatusId)) continue;
+                List<BattleUnit> ours = battle.Survivors(0);
+                for (int k = 0; k < ours.Count; k++)
+                    battle.ApplyStatus(ours[k].Id, d.StatusId, Math.Max(d.Stacks, 1));
+            }
+        }
+
+        private void Recompute()
+        {
+            int alive = 0, hp = 0, max = 0, block = 0;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState b = Bodies[i];
+                if (b.Alive) alive += 1;
+                hp += Math.Max(b.Hp, 0);
+                max += Math.Max(b.MaxHp, 0);
+                block += Math.Max(b.Block, 0);
+            }
+            AliveCount = alive;
+            TotalHp = hp;
+            TotalMaxHp = max;
+            TotalBlock = block;
+        }
+
+        /// <summary>自检/探针用的一句话摘要。</summary>
+        public string Describe()
+        {
+            var parts = new List<string>();
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState b = Bodies[i];
+                string it = b.Intent != null ? b.Intent.Type : "-";
+                parts.Add($"{b.Id}:{b.Hp}/{b.MaxHp}+{b.Block}<{it}>");
+            }
+            return $"round={RoundIndex} alive={AliveCount} " + string.Join(" ", parts);
+        }
+    }
+}

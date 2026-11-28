@@ -97,6 +97,18 @@ namespace WarIsland.Model
         public readonly List<SimRow> Rows = new List<SimRow>();
         public readonly List<MatchResult> Samples = new List<MatchResult>();
         public readonly List<string> Errors = new List<string>();
+
+        // ---- 2026-11-28 第 5 棒：多敌人本体 / 意图 / 分伤读数 ----
+        /// <summary>base（基地对基地，旧关卡）/ enemies（敌人本体 + 意图 + 分伤）。</summary>
+        public string Mode = "base";
+        public int EnemyBodiesTotal;
+        public double AvgEnemyBodiesKilled;
+        public double AvgAllocationRounds;
+        public double AvgAllocated;
+        public double AvgBlockAbsorbed;
+        /// <summary>每轮分伤点数的中位数（光点池规模）。</summary>
+        public int PoolP50;
+        public readonly Dictionary<string, int> IntentCounts = new Dictionary<string, int>(StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -116,7 +128,8 @@ namespace WarIsland.Model
             int games,
             int seedBase,
             IDictionary<string, object> tuning = null,
-            StatusCatalog statuses = null)
+            StatusCatalog statuses = null,
+            EnemyCatalog enemies = null)
         {
             var summary = new SimSummary
             {
@@ -131,8 +144,14 @@ namespace WarIsland.Model
                 summary.Errors.Add("缺少战场数据");
                 return summary;
             }
+            // 本关配了敌人本体 → 走「本体 + 意图 + 分伤」；否则保持旧的基地对基地口径。
+            bool enemyMode = enemies != null && enemies.Count > 0 &&
+                             arena.Level != null && arena.Level.HasEnemies;
+            summary.Mode = enemyMode ? "enemies" : "base";
+            summary.EnemyBodiesTotal = enemyMode ? arena.Level.Enemies.Count : 0;
 
             var winSamples = new List<MatchResult>();
+            var pools = new List<int>();
             double totalSeconds = 0.0;
             double totalMemberSeconds = 0.0;
             double totalPath = 0.0;
@@ -145,9 +164,26 @@ namespace WarIsland.Model
                 MatchResult r;
                 try
                 {
-                    CampaignResult cr = CampaignRun.Run(units, combat, planning,
-                        arena.ShellDict, arena.LayoutDict, arena, arena.Level, seed, tuning, statuses);
+                    CampaignResult cr = enemyMode
+                        ? EnemyCampaign.Run(units, combat, planning,
+                            arena.ShellDict, arena.LayoutDict, arena, arena.Level, enemies,
+                            seed, tuning, statuses)
+                        : CampaignRun.Run(units, combat, planning,
+                            arena.ShellDict, arena.LayoutDict, arena, arena.Level, seed, tuning, statuses);
                     r = FromCampaign(cr, arena, seed);
+                    if (enemyMode)
+                    {
+                        summary.AvgEnemyBodiesKilled += cr.EnemyBodiesKilled;
+                        summary.AvgAllocationRounds += cr.AllocationRounds;
+                        summary.AvgAllocated += cr.TotalAllocated;
+                        summary.AvgBlockAbsorbed += cr.TotalBlockAbsorbed;
+                        foreach (int pool in cr.Pools) pools.Add(pool);
+                        foreach (var kv in cr.IntentCounts)
+                        {
+                            summary.IntentCounts.TryGetValue(kv.Key, out int n);
+                            summary.IntentCounts[kv.Key] = n + kv.Value;
+                        }
+                    }
                 }
                 catch (Exception e)
                 {
@@ -272,9 +308,10 @@ namespace WarIsland.Model
                 var sorted = new List<double>(summary.RoundSeconds);
                 sorted.Sort();
                 summary.RoundSecondsP50 = Round1(sorted[sorted.Count / 2]);
+                BalanceBand.RoundSecondsBand(summary.Mode, out double secMin, out double secMax);
                 int inBand = 0;
                 foreach (double sec in sorted)
-                    if (sec >= BalanceBand.RoundSecondsMin && sec <= BalanceBand.RoundSecondsMax) inBand += 1;
+                    if (sec >= secMin && sec <= secMax) inBand += 1;
                 summary.RoundSecondsInBandRate = Math.Round((double)inBand / sorted.Count * 1000.0) / 1000.0;
             }
             summary.AvgRoundBaseDamage = summary.TotalRounds > 0 ? Round1(totalBaseDealt / summary.TotalRounds) : 0.0;
@@ -292,6 +329,21 @@ namespace WarIsland.Model
             summary.AvgPathLength = pathGames > 0 ? Round1(totalPath / pathGames) : 0.0;
             if (pathGames > 0 && totalStraight > 1e-6)
                 summary.AvgPathStraightRatio = Math.Round(totalPath / totalStraight * 1000.0) / 1000.0;
+
+            // 多敌人本体读数（base 模式下保持 0，报告里不打印）。
+            if (enemyMode)
+            {
+                summary.AvgEnemyBodiesKilled = Round1(summary.AvgEnemyBodiesKilled / nGames);
+                summary.AvgAllocationRounds = Round1(summary.AvgAllocationRounds / nGames);
+                summary.AvgAllocated = Round1(summary.AvgAllocated / nGames);
+                summary.AvgBlockAbsorbed = Round1(summary.AvgBlockAbsorbed / nGames);
+                if (pools.Count > 0)
+                {
+                    var sortedPools = new List<int>(pools);
+                    sortedPools.Sort();
+                    summary.PoolP50 = sortedPools[sortedPools.Count / 2];
+                }
+            }
 
             if (summary.Samples.Count < 3)
             {

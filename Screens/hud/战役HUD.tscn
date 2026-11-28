@@ -1,4 +1,4 @@
-[gd_scene load_steps=27 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -26,6 +26,7 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_slot_narrow.tres" id="24_slot"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_scroll_slot.svg" id="25_scroll"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_cp_orb.svg" id="26_orb"]
+[ext_resource type="PackedScene" path="res://Screens/hud/格子详情.tscn" id="27_tile"]
 
 [node name="CampaignHUD" type="Control"]
 layout_mode = 3
@@ -827,6 +828,20 @@ chip_px = 20.0
 gap = 4.0
 show_names = true
 label_size = 12
+
+[node name="TileDetail" parent="." instance=ExtResource("27_tile")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -274.0
+offset_top = 120.0
+offset_right = -22.0
+offset_bottom = 320.0
+grow_horizontal = 0
+mouse_filter = 2
 
 [node name="FxLayer" type="Control" parent="."]
 unique_name_in_owner = true

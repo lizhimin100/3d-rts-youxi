@@ -1,28 +1,30 @@
 extends Node3D
-## 职责：**战役垂直切片的总装配与调度**——读数据、建会话、建 3D 世界，
-##       跑「规划 → 单场死斗 → 幸存 base_damage 结算 → 下一轮规划」直到一方基地归零。
+## 职责：**战役垂直切片的会话协调器**（2026-11-28 第 1 棒重构）——
+##       持有 Model 会话 / HUD / 手牌 / 转场，按阶段实例化**两张独立 3D 场景**：
+##         · 规划期 → `规划棋盘场景.tscn`（草地 + 纯 6×3 沙盘 + 建筑 + 微缩方阵）
+##         · 战斗期 → `中立战斗场景.tscn`（紧凑灰褐沙石演武台 + 单兵层 + 战斗镜头）
+##       规划 ↔ 战斗之间用 `场景转场.tscn` 的黑金幕布遮住换场景的那一帧。
 ## 属于：Screens/world/battle（表现层根节点）
 ##
-## 纪律（与本项目内核分工一致）：
-##   · 玩法规则全部在 Model（C#）：这里只传世界米、调 BattleStep、读 BattleSnapshot；
-##   · 玩家**只观察不下令**：选中只读信息，没有任何指令入口；
-##   · 每轮只有一场战斗；战果由 RoundResolver 按幸存 base_damage 结算，
-##     回到规划后可以继续打牌/建造/升星（每轮重规划，不是"规划一次连打两场"）；
-##   · 相机三阶段规则写在 战役镜头.gd（唯一实现），这里只切阶段。
+## 纪律：
+##   · 玩法规则全部在 Model（C#）：这里只传世界米、调 BattleStep、读快照；
+##   · 场景切换只有一个入口（`_swap_to_battle` / `_swap_to_planning`），
+##     由转场在最不透明时回调 —— 画面不跳帧，输入也不会穿透；
+##   · 棋盘外侧不再有 3D 基地实体：玩家本体血量只看顶左 HUD；
+##   · 相机三阶段规则在各自的场景脚本里（规划 `战役镜头.gd` / 战斗 `战斗镜头.gd`）。
 
 const JsonFile := preload("res://Engine/util/json_file.gd")
 
-## 中文目录/文件名不写进字符串字面量（i18n 预算按"含中文的字面量"计数）。
-const UNIT_LAYER_PATH := "res://Screens/world/units/" + "\u5355\u5175\u5c42.gd"
+const PLANNING_SCENE := "res://Screens/world/battle/" + "\u89c4\u5212\u68cb\u76d8\u573a\u666f.tscn"
+const BATTLE_SCENE := "res://Screens/world/battle/" + "\u4e2d\u7acb\u6218\u6597\u573a\u666f.tscn"
 const BLOOD_PATH := "res://Screens/world/units/" + "\u5355\u4f4d\u8840\u6761.gd"
-## HUD 是**可编辑场景**（.tscn）：制作人直接开它调布局，脚本只绑引用/写文本/播动画。
 const HUD_SCENE := "res://Screens/hud/" + "\u6218\u5f79HUD.tscn"
-## 战前布阵倒计时（可编辑 .tscn）：3 → 2 → 1 → 开战！
 const COUNTDOWN_SCENE := "res://Screens/hud/" + "\u6218\u6597\u5012\u8ba1\u65f6.tscn"
-const CAMERA_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u955c\u5934.gd"
-const BOARD_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u68cb\u76d8.gd"
-const BUILDINGS_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u5efa\u7b51\u5c42.gd"
-const TERRAIN_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u5730\u5f62.gd"
+const TRANSITION_SCENE := "res://Screens/hud/" + "\u573a\u666f\u8f6c\u573a.tscn"
+## 第 5 棒：敌人本体栏 / 意图浮窗 / 结算分伤面板 / 光点动效层（四个独立可编辑场景）
+const ENEMY_BAR_SCENE := "res://Screens/hud/" + "\u654c\u4eba\u672c\u4f53\u680f.tscn"
+const ALLOC_PANEL_SCENE := "res://Screens/hud/" + "\u7ed3\u7b97\u5206\u4f24\u9762\u677f.tscn"
+const ORB_LAYER_SCENE := "res://Screens/hud/" + "\u5149\u70b9\u52a8\u6548\u5c42.tscn"
 
 const UNITS_JSON := "res://Content/data/units.json"
 const COMBAT_JSON := "res://Content/data/combat.json"
@@ -33,6 +35,8 @@ const LAYOUTS_JSON := "res://Content/data/player_layouts.json"
 const ENCOUNTERS_JSON := "res://Content/data/enemy_encounters.json"
 const BATTLE_JSON := "res://Content/data/battle.json"
 const STATUS_JSON := "res://Content/data/status_effects.json"
+const TALENTS_JSON := "res://Content/data/talents.json"
+const ENEMIES_JSON := "res://Content/data/enemies.json"
 
 const DEFAULT_LEVEL := "level_asm_even_four__gnoll_press"
 const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
@@ -55,31 +59,36 @@ var board_tiles := 0
 var built_count := 0
 var armed_card := ""
 var model_instances := 0
-## 1 = 场上真的有 GLB 实例（0 = 退回占位/没模型）；截图与自检读这个，别读具体数量。
+## 1 = 场上真的有 GLB 实例（0 = 退回占位/没模型）
 var real_models := 0
 var phase_left := 0.0
 var round_index := 0
-## 场上还活着的单位数（双方、当前时空）—— 截图/自检可以拿它断言"画面里真的有人"。
 var live_units := 0
 var army_units := 0
 var player_hp := 0.0
 var enemy_hp := 0.0
-## 实测探针（截图断言的唯一入口）：都是"量出来的世界尺寸/绑定状态"，不是读配置。
-##   space_probe   = 建筑占地比例 / 左上偏移 / 朝向 / 是否越格
-##   terrain_probe = 地形材质到底绑了几张贴图、mat_map 多大、对比放大多少
-##   board_probe   = 棋盘色层的透明度与双色微差（决定"透不透底 / 数不数得清格子"）
 var space_probe := ""
 var terrain_probe := ""
 var board_probe := ""
-## 单兵层动画探针（--shot 的读数）：units/bone/drop/atk/jump/jumps
 var anim_report := ""
-## 三者的合并判据：截图配方只断言这一条（`["visual_probe", "visual_ok=1"]`），
-## 详细数值同时出现在同一行里，报告直接抄它。
 var visual_probe := ""
-## 规划期取景探针（每帧刷新的字符串）：`all_18=1 bad_zone=0 overlap=0 aim=0 corners=1 dist=.. dz=..`
 var planning_probe := ""
-## 场上画出来的状态圆标数（截图断言用；0 = 这一帧没有单位带状态）
+## 头顶接口探针：`talent_chips=0 combat_badges=0`（空态必须全 0）
 var status_chips := 0
+var talent_chips := 0
+var combat_badges := 0
+var unit_iface_probe := ""
+## 当前 3D 场景：planning / battle；转场是否在播
+var scene_probe := ""
+var transition_probe := ""
+## 规划期点选格子的只读详情探针：`tile=8 col=0 row=1 empty=0 star=1 units=4`
+var tile_probe := ""
+## 敌人本体栏探针：`n=3 hp=29 block=0 intents=attack,defend,buff alloc=off(0/0)`
+var enemy_probe := ""
+## 分伤面板探针：`on pool=9 remain=4 drag=0`
+var alloc_probe := ""
+## 分伤阶段累计确认次数（截图/自检断言"真点了一次确认"）
+var alloc_confirms := 0
 
 var _mdl: RefCounted = null
 var _handle := 0
@@ -87,6 +96,8 @@ var _seed := 20261122
 
 var _units_doc: Dictionary = {}
 var _unit_defs: Dictionary = {}
+## 兵种 id → 显示名（敌人意图浮窗里的"豺狼人战士 ×6"用它）
+var _unit_names: Dictionary = {}
 var _combat: Dictionary = {}
 var _planning: Dictionary = {}
 var _levels: Dictionary = {}
@@ -96,6 +107,9 @@ var _encounters: Dictionary = {}
 var _tuning: Dictionary = {}
 var _status_doc: Dictionary = {}
 var _status_meta: Dictionary = {}
+var _talent_doc: Dictionary = {}
+var _talent_meta: Dictionary = {}
+var _enemies_doc: Dictionary = {}
 var _level: Dictionary = {}
 var _shell: Dictionary = {}
 var _layout: Dictionary = {}
@@ -110,18 +124,32 @@ var _arena: Dictionary = {}
 var _state: Dictionary = {}
 var _view: Dictionary = {}
 var _selected: Array = []
-var _order_point := Vector3.ZERO
-var _has_order := false
+var _selected_tile := 0
 var _hud_tick := 0.0
+var _round_seconds := ROUND_SECONDS
+var _switching := false
 
-var _camera: Node3D = null
-var _terrain: Node3D = null
-var _board: Node3D = null
-var _buildings: Node3D = null
-var _squad_layer: Node3D = null
+var _planning_scene: Node3D = null
+var _battle_scene: Node3D = null
+var _active_scene := ""
+
 var _hud: Control = null
 var _blood: Control = null
 var _countdown: Control = null
+var _transition: Control = null
+## 第 5 棒：敌人本体栏 / 分伤面板 / 光点层（同一个 CanvasLayer，层级靠 z_index）
+var _enemy_bar: Control = null
+var _alloc_panel: Control = null
+var _orb_layer: Control = null
+## 确认结算后光点还在飞：这期间面板收起、别再刷新池子
+var _alloc_striking := false
+## 只允许进一次分伤态（防止 _finish_round 被多调一次多扣一次血）
+var _alloc_entered := false
+## 收场那一刻幸存单兵的屏幕坐标（结算会清场，光点必须用清场前的位置升起）
+var _pending_orb_points: Array = []
+## 确认分伤后的新快照：等光点撞完再换上去（否则血条比光点先掉）
+var _pending_state: Dictionary = {}
+
 ## 战前布阵倒计时的读数（截图/自检直接断言这两个）
 var battle_phase := ""
 var countdown_step := 0
@@ -130,23 +158,16 @@ var _drag_from := Vector2.ZERO
 var _dragging := false
 var _hover_tile := 0
 var _fatal_layer: CanvasLayer = null
-var _round_seconds := ROUND_SECONDS
 
-# --- 第 2 棒：拖拽出牌的运行时可断言读数（截图/自检直接读这些，不读配置） ---
-## 手牌张数 / 抽牌堆 / 弃牌堆（HUD 同步过来的真实值）
+# --- 手牌 / 动画运行时可断言读数 ---
 var hand_count := 0
 var draw_count := 0
 var discard_count := 0
-## 手牌层探针：`cards=5 drag=0 line=778 aim=B ... legal=1`
 var hand_probe := ""
-## 3D 瞄准探针：`tile=8 state=legal ring=1`
 var aim_probe := ""
-## 远程弹道探针：`live=<在飞> min_y=<最近 2.5s 最低> peak_y=<最高>`（"贴地亮条"的运行时证据）
 var tracer_probe := ""
-## 同上，拆成数值字段：截图配方能用 `>=N` 直接断言"箭一直在空中"。
 var tracer_min_y := 999.0
 var tracer_peak_y := -999.0
-## 三合一返牌事件序号（>0 = 本轮已经合过牌，HUD 用它触发金光飞入）
 var merge_fx_serial := 0
 var _merge_fx_tile := 0
 
@@ -157,7 +178,8 @@ func _ready() -> void:
 	print("[battle] phase_seconds=%.1f user_args=%s" % [_round_seconds, str(OS.get_cmdline_user_args())])
 	if not _load_data():
 		return
-	_build_world()
+	_build_hud()
+	_enter_planning_scene()
 	_refresh(true)
 
 
@@ -194,14 +216,16 @@ func _load_data() -> bool:
 	_tuning = JsonFile.read_dict(BATTLE_JSON, {})
 	_status_doc = JsonFile.read_dict(STATUS_JSON, {})
 	_status_meta = _build_status_meta(_status_doc)
+	_talent_doc = JsonFile.read_dict(TALENTS_JSON, {})
+	_talent_meta = _build_talent_meta(_talent_doc)
+	_enemies_doc = JsonFile.read_dict(ENEMIES_JSON, {})
 	for u in _units_doc.get("units", []):
 		var row: Dictionary = u
 		_unit_defs[String(row.get("id", ""))] = row
+		_unit_names[String(row.get("id", ""))] = String(row.get("display_name", row.get("id", "")))
 	for b in _planning.get("buildings", []):
-		var row: Dictionary = b
-		_building_defs[String(row.get("id", ""))] = row
-	# 手牌区要画"建造 / 训练 / 策略"三类牌；Model 的 train_cards 只含训练牌，
-	# 所以建造/策略的显示名与价格从规划表直读（同一份数据，不另存一份文案）。
+		var row2: Dictionary = b
+		_building_defs[String(row2.get("id", ""))] = row2
 	for c in _planning.get("cards", []):
 		var card: Dictionary = c
 		_card_meta[String(card.get("id", ""))] = card
@@ -223,20 +247,16 @@ func _load_data() -> bool:
 		return false
 	_encounter = encounter
 	_board_theme = (_shell.get("board", {}) as Dictionary).get("theme", {})
-	# 观感（布光/棋盘色层/地形染色）与建筑落位规格都从数据来，代码里不写死
 	_look = _shell.get("look", {})
 	_tile_spec = RtsTileSpec.spec_from(_planning)
-
-	# 注意：**不要把缩短后的时长写回关卡** —— 关卡的 round_seconds 是规则真源，
-	# 波次时间（0..60）要按它校验；--phase-seconds 只改"表现层这一场跑多久"。
 	_layout = layout
 	return _new_session()
 
 
 func _new_session() -> bool:
 	var res: Dictionary = _mdl.call("CampaignNew",
-		_units_doc, _combat, _planning, _level, _shell, _layout, _encounter, _tuning, _status_doc,
-		_seed, true)
+		_units_doc, _combat, _planning, _level, _shell, _layout, _encounter, _tuning,
+		_status_doc, _seed, true, _talent_doc, _enemies_doc)
 	if not bool(res.get("ok", false)):
 		var errs: Array = res.get("errors", [])
 		var text := "session failed"
@@ -254,9 +274,14 @@ func _new_session() -> bool:
 	round_index = 0
 	phase_left = _round_seconds
 	_selected.clear()
-	_has_order = false
+	_selected_tile = 0
 	last_order = ""
 	armed_card = ""
+	_alloc_entered = false
+	_alloc_striking = false
+	alloc_confirms = 0
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("clear")
 	return true
 
 
@@ -280,53 +305,9 @@ func _find_row(doc: Dictionary, key: String, id: String) -> Dictionary:
 
 
 # ===========================================================================
-# 3D 世界
+# HUD / 两层 3D 场景
 # ===========================================================================
-func _build_world() -> void:
-	_build_environment()
-	# 地形（真实高度场网格 + 地块侧壁 + 装饰）
-	_terrain = Node3D.new()
-	_terrain.name = "Terrain"
-	_terrain.set_script(load(TERRAIN_PATH) as Script)
-	add_child(_terrain)
-	_terrain.call("build", _shell, _look)
-	var ground := Callable(_terrain, "height_at")
-
-	# 棋盘
-	_board = Node3D.new()
-	_board.name = "Board"
-	_board.set_script(load(BOARD_PATH) as Script)
-	add_child(_board)
-	_board.call("set_arena", _arena, _board_theme, _tile_spec, _look)
-	board_cols = 6
-	board_rows = 3
-	board_tiles = 18
-
-	# 建筑
-	_buildings = Node3D.new()
-	_buildings.name = "Buildings"
-	_buildings.set_script(load(BUILDINGS_PATH) as Script)
-	add_child(_buildings)
-	_buildings.call("configure", _building_defs, PLAYER_COLOR, ENEMY_COLOR, _tile_spec)
-	_buildings.call("set_arena", _arena)
-
-	# 单兵层（真实 GLB + 错峰空降 + 行走/攻击动画）
-	_squad_layer = Node3D.new()
-	_squad_layer.name = "UnitLayer"
-	_squad_layer.set_script(load(UNIT_LAYER_PATH) as Script)
-	add_child(_squad_layer)
-	_squad_layer.call("configure", _unit_defs)
-	_squad_layer.call("set_ground", ground)
-	_squad_layer.call("set_arena", _arena)
-
-	# 镜头（夹取范围 = 三块势力区域外包矩形，不是底壳尺寸）
-	_camera = Node3D.new()
-	_camera.name = "Camera"
-	_camera.set_script(load(CAMERA_PATH) as Script)
-	add_child(_camera)
-	_camera.call("setup", _arena, _playfield_rect())
-
-	# HUD
+func _build_hud() -> void:
 	var canvas := CanvasLayer.new()
 	canvas.name = "HUDLayer"
 	canvas.layer = 1
@@ -342,132 +323,116 @@ func _build_world() -> void:
 	_hud = hud_packed.instantiate() as Control
 	_hud.name = "BattleHUD"
 	canvas.add_child(_hud)
-
-	# 倒计时（独立可编辑场景；盖在 HUD 之上，但不吃鼠标）
 	var cd_packed := load(COUNTDOWN_SCENE) as PackedScene
 	if cd_packed != null:
 		_countdown = cd_packed.instantiate() as Control
 		_countdown.name = "BattleCountdown"
 		canvas.add_child(_countdown)
+	# 敌人本体栏（顶部右侧，三态常驻；z_index 在场景里配好）
+	var bar_packed := load(ENEMY_BAR_SCENE) as PackedScene
+	if bar_packed != null:
+		_enemy_bar = bar_packed.instantiate() as Control
+		_enemy_bar.name = "EnemyBar"
+		canvas.add_child(_enemy_bar)
+		_enemy_bar.connect("allocate_requested", _on_alloc_step)
+		_enemy_bar.connect("fill_requested", _on_alloc_fill)
+	# 结算分伤面板（下方居中；只有 allocation 态显示）
+	var alloc_packed := load(ALLOC_PANEL_SCENE) as PackedScene
+	if alloc_packed != null:
+		_alloc_panel = alloc_packed.instantiate() as Control
+		_alloc_panel.name = "AllocPanel"
+		canvas.add_child(_alloc_panel)
+		_alloc_panel.call("setup", Callable(self, "_slot_at_screen"))
+		_alloc_panel.connect("allocate_requested", _on_alloc_step)
+		_alloc_panel.connect("fill_requested", _on_alloc_fill)
+		_alloc_panel.connect("confirm_requested", _confirm_allocation)
+		_alloc_panel.connect("drag_changed", _on_alloc_drag)
+	# 光点动效层（最上层，不挡输入）
+	var orb_packed := load(ORB_LAYER_SCENE) as PackedScene
+	if orb_packed != null:
+		_orb_layer = orb_packed.instantiate() as Control
+		_orb_layer.name = "OrbLayer"
+		canvas.add_child(_orb_layer)
+	# 转场遮罩：独立 CanvasLayer（最高层），吃掉幕布期间的输入
+	var trans_layer := CanvasLayer.new()
+	trans_layer.name = "TransitionLayer"
+	trans_layer.layer = 4
+	add_child(trans_layer)
+	var tr_packed := load(TRANSITION_SCENE) as PackedScene
+	if tr_packed != null:
+		_transition = tr_packed.instantiate() as Control
+		_transition.name = "SceneTransition"
+		trans_layer.add_child(_transition)
 
 
-# ===========================================================================
-# 布光 / 天空 / 雾（观感参数全在 shell 的 look 块里，不在代码里写死）
-# ===========================================================================
-#
-# 目标平台是 Steam + 低中端手机，所以这里**只用最便宜的那一档**：
-# 一张程序天空 + 一盏主方向光（软阴影）+ 一盏冷色补光 + 极轻的距离雾。
-# 明确不开：SSAO / SSIL / SSR / SDFGI / 体积雾 / Glow —— 这几样在手机上不是"贵"，是"跑不动"。
-func _build_environment() -> void:
-	var look := _look
-	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	var sky: Dictionary = look.get("sky", {})
-	sky_mat.sky_top_color = _hex(sky, "top", "#6E9BCB")
-	sky_mat.sky_horizon_color = _hex(sky, "horizon", "#DCE4E6")
-	sky_mat.ground_bottom_color = _hex(sky, "ground", "#8C8676")
-	sky_mat.ground_horizon_color = _hex(sky, "horizon", "#DCE4E6")
-	sky_mat.sky_energy_multiplier = float(sky.get("energy", 0.9))
-	var sky_res := Sky.new()
-	sky_res.sky_material = sky_mat
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky_res
-	var amb: Dictionary = look.get("ambient", {})
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.9
-	env.ambient_light_color = _hex(amb, "color", "#BFD0DF")
-	env.ambient_light_energy = float(amb.get("energy", 0.62))
-	# 色调映射：ACES（轻量且不洗白），对比/饱和只微调 —— 低饱和度才是"沙盘"而不是"糖水片"
-	var tm: Dictionary = look.get("tonemap", {})
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX \
-		if String(tm.get("mode", "aces")) == "agx" else Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = float(tm.get("exposure", 1.0))
-	env.tonemap_white = float(tm.get("white", 1.0))
-	env.adjustment_enabled = true
-	env.adjustment_contrast = float(tm.get("contrast", 1.05))
-	env.adjustment_saturation = float(tm.get("saturation", 1.04))
-	env.adjustment_brightness = 1.0
-	# 距离雾：只用来柔化地图最远那圈边缘。
-	# **必须用深度模式**：指数雾在 60m 处就吃掉三成对比度，整片战场会发白发灰
-	# （2026-11-22 的实测色：近处 113,136,69 → 60m 处 163,184,139）。
-	# 深度模式 + begin/end，战场近处零影响，只把 120m 以外的树林与地块边缘按曲线淡出去。
-	var fog: Dictionary = look.get("fog", {})
-	env.fog_enabled = true
-	env.fog_light_color = _hex(fog, "color", "#C8D4DC")
-	if String(fog.get("mode", "depth")) == "depth":
-		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_depth_begin = float(fog.get("begin", 120.0))
-		env.fog_depth_end = float(fog.get("end", 440.0))
-		env.fog_depth_curve = float(fog.get("curve", 1.6))
-		env.fog_density = 1.0
-	else:
-		env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-		env.fog_density = float(fog.get("density", 0.0026))
-	env.fog_sky_affect = 0.15
-	# 高开销特效全部明确关闭（截图验收与自检都会核这几项）
-	env.ssao_enabled = false
-	env.ssil_enabled = false
-	env.ssr_enabled = false
-	env.sdfgi_enabled = false
-	env.volumetric_fog_enabled = false
-	env.glow_enabled = false
-	var we := WorldEnvironment.new()
-	we.name = "Env"
-	we.environment = env
-	add_child(we)
-
-	# 主方向光：暖色、约 50° 俯角、侧前方打光（把建筑立面和地块厚度照出层次）
-	var sun_k: Dictionary = look.get("sun", {})
-	var sun := DirectionalLight3D.new()
-	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(float(sun_k.get("pitch_deg", -50.0)),
-		float(sun_k.get("yaw_deg", -56.0)), 0.0)
-	sun.light_color = _hex(sun_k, "color", "#FFE9C9")
-	sun.light_energy = float(sun_k.get("energy", 1.28))
-	sun.shadow_enabled = bool(sun_k.get("shadow", true))
-	sun.shadow_blur = float(sun_k.get("shadow_blur", 1.25))
-	sun.light_angular_distance = float(sun_k.get("angular_distance", 0.7))
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 260.0
-	add_child(sun)
-
-	# 补光：冷色、不投影（阴影里有蓝，不会死黑）
-	var fill_k: Dictionary = look.get("fill", {})
-	var fill := DirectionalLight3D.new()
-	fill.name = "Fill"
-	fill.rotation_degrees = Vector3(float(fill_k.get("pitch_deg", -34.0)),
-		float(fill_k.get("yaw_deg", 128.0)), 0.0)
-	fill.light_color = _hex(fill_k, "color", "#9CBCE8")
-	fill.light_energy = float(fill_k.get("energy", 0.26))
-	fill.shadow_enabled = false
-	add_child(fill)
+func _enter_planning_scene() -> void:
+	_free_battle_scene()
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.queue_free()
+	var packed := load(PLANNING_SCENE) as PackedScene
+	if packed == null:
+		_fatal("planning scene missing")
+		return
+	_planning_scene = packed.instantiate() as Node3D
+	_planning_scene.name = "PlanningBoard"
+	add_child(_planning_scene)
+	_planning_scene.call("build", {
+		"arena": _arena,
+		"shell": _shell,
+		"look": _look,
+		"board_theme": _board_theme,
+		"tile_spec": _tile_spec,
+		"unit_defs": _unit_defs,
+		"building_defs": _building_defs,
+		"player_color": PLAYER_COLOR,
+		"enemy_color": ENEMY_COLOR,
+	})
+	_active_scene = "planning"
 
 
-func _hex(d: Dictionary, key: String, fallback: String) -> Color:
-	var v := String(d.get(key, fallback))
-	return Color(v) if not v.is_empty() else Color(fallback)
+func _enter_battle_scene() -> void:
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.queue_free()
+	_planning_scene = null
+	_free_battle_scene()
+	var packed := load(BATTLE_SCENE) as PackedScene
+	if packed == null:
+		_fatal("battle scene missing")
+		return
+	_battle_scene = packed.instantiate() as Node3D
+	_battle_scene.name = "NeutralBattle"
+	add_child(_battle_scene)
+	_battle_scene.call("build", {
+		"arena": _arena,
+		"battle_map": _tuning.get("map", {}),
+		"battlefield": _level.get("battlefield", {}),
+		"shell_size": _shell.get("size", {}),
+		"r1": float(_mdl.call("R1")),
+		"unit_defs": _unit_defs,
+	})
+	_active_scene = "battle"
 
 
-## 战场可玩范围 = 三块势力区域多边形的外包矩形（世界米）。
-## 镜头夹取、截图取景都以它为准；底壳比它大一大圈，就是为了让这圈外面还有地。
-func _playfield_rect() -> Rect2:
-	var min_x := 1e9
-	var max_x := -1e9
-	var min_z := 1e9
-	var max_z := -1e9
-	var regions: Dictionary = _shell.get("regions", {})
-	for kind in ["player", "neutral", "enemy"]:
-		for row in (regions.get(kind, []) as Array):
-			if row is Array and (row as Array).size() >= 2:
-				min_x = minf(min_x, float(row[0]))
-				max_x = maxf(max_x, float(row[0]))
-				min_z = minf(min_z, float(row[1]))
-				max_z = maxf(max_z, float(row[1]))
-	if min_x > max_x:
-		return Rect2(Vector2(float(_arena.get("min_x", -104.0)), float(_arena.get("min_z", -22.0))),
-			Vector2(float(_arena.get("max_x", 104.0)) - float(_arena.get("min_x", -104.0)),
-				float(_arena.get("max_z", 22.0)) - float(_arena.get("min_z", -22.0))))
-	return Rect2(Vector2(min_x, min_z), Vector2(max_x - min_x, max_z - min_z))
+func _free_battle_scene() -> void:
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.queue_free()
+	_battle_scene = null
+
+
+## 转场：幕布压下来 → 最不透明时换场景 → 淡出。`mid` 里做真正的切换。
+func _play_transition(mid: Callable) -> void:
+	if _transition == null or not is_instance_valid(_transition):
+		mid.call()
+		return
+	_switching = true
+	if not _transition.is_connected("covered", _on_transition_covered):
+		_transition.connect("covered", _on_transition_covered)
+	_transition.call("play", mid)
+
+
+func _on_transition_covered() -> void:
+	# 幕布到顶的同一帧：换场景、列阵就位（mid 在 play() 里紧跟着调用）。
+	pass
 
 
 # ===========================================================================
@@ -476,53 +441,266 @@ func _playfield_rect() -> Rect2:
 func _process(delta: float) -> void:
 	if _handle == 0:
 		return
-	if phase_name == "battle":
+	if phase_name == "battle" and not _switching:
 		var step: Dictionary = _mdl.call("BattleStep", _handle, minf(delta, 0.1))
-		# 伤害跳字：Model 每帧把队列排空一次，这里原样丢给表现层（不重算颜色）
-		_squad_layer.call("push_hits", step.get("events", []))
+		if _battle_scene != null and is_instance_valid(_battle_scene):
+			_battle_scene.call("push_hits", step.get("events", []))
 		_view = _mdl.call("BattleSnapshot", _handle)
 		battle_phase = String(_view.get("phase", ""))
 		countdown_step = int(_view.get("countdown_step", 0))
-		# 60 秒只从正式交战开始算：布阵倒计时（3 秒）不占战斗时长。
 		if battle_phase == "combat_active":
 			phase_left -= delta * time_scale
-		_feed_camera_follow()
+		# 只有正式交战才自动跟随；倒计时/结算保持固定机位（否则截图机位会被拉走）
+		if battle_phase == "combat_active" and _battle_scene != null and is_instance_valid(_battle_scene):
+			_battle_scene.call("follow_friend_centroid", _view)
 		if phase_left <= 0.0 or bool(_view.get("finished", false)):
 			_finish_round()
 	_hud_tick += delta
 	_refresh(false)
 
 
-## 把"我方小队质心"喂给镜头：60 秒自动战斗里玩家不操作时，镜头自己跟上去。
-func _feed_camera_follow() -> void:
-	var sum := Vector3.ZERO
-	var n := 0
-	for s in _view.get("units", []):
-		var sq: Dictionary = s
-		if int(sq.get("side", 0)) != 0:
-			continue
-		sum += Vector3(float(sq.get("x", 0.0)), 0.0, float(sq.get("z", 0.0)))
-		n += 1
-	if n == 0:
-		_camera.call("stop_follow")
+# ===========================================================================
+# 阶段切换（唯一入口）
+# ===========================================================================
+func begin_execution() -> void:
+	if _handle == 0 or phase_name != "planning" or _switching:
 		return
-	var c := sum / float(n)
-	_camera.call("follow_world", c.x, c.z)
+	cancel_arm()
+	cancel_selected_card()
+	set_aim_tile(0, "none")
+	_clear_tile_detail()
+	# 立刻切 HUD 阶段：手牌开始飞向弃牌堆（玩家先看到"收牌"），
+	# 0.16s 后幕布压到最黑时才真正换地图/开战。
+	phase_name = "battle"
+	round_kind = "battle"
+	status_text = ""
+	_refresh(true)
+	_play_transition(func() -> void: _swap_to_battle())
 
 
-## 本轮打完：结算（幸存 base_damage 扣基地）→ 决出胜负就进 result，
-## 没决出来就回 planning 重新打牌（**每轮重规划**，这是 Phase 3 的循环口径）。
+func _swap_to_battle() -> void:
+	if _handle == 0:
+		_switching = false
+		return
+	_mdl.call("CampaignEndPlanning", _handle)
+	_mdl.call("CampaignBeginRound", _handle)
+	_state = _mdl.call("CampaignInfo", _handle)
+	_view = _mdl.call("BattleSnapshot", _handle)
+	round_index = int(_state.get("round_index", 0))
+	phase_left = _round_seconds
+	battle_phase = String(_view.get("phase", ""))
+	countdown_step = int(_view.get("countdown_step", 0))
+	# 进战斗不继承规划期的选中（否则倒计时画面会挂着一块信息面板）
+	_selected.clear()
+	_selected_tile = 0
+	_enter_battle_scene()
+	_switching = false
+	_play_intent_fx()
+	_refresh(true)
+## 本轮打完：结算 → 胜负就进 result；有分伤草稿就进 DamageAllocation；否则回规划重打。
 func _finish_round() -> void:
+	if _switching:
+		return
+	_switching = true
+	# 清场之前先把幸存单兵的屏幕位置抓下来 —— 光点要从"他们站的地方"升起来。
+	_pending_orb_points = _survivor_screen_points()
 	_mdl.call("CampaignSettleRound", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
 	round_kind = "done"
 	phase_left = 0.0
 	if String(_state.get("outcome", "")) != "":
-		phase_name = "result"
-		status_text = _result_text()
-		_camera.call("apply_phase", "result")
+		_switching = false
+		_enter_result()
+		return
+	var alloc: Dictionary = _state.get("allocation", {})
+	if bool(alloc.get("pending", false)) and not _alloc_entered:
+		_alloc_entered = true
+		_switching = false
+		_enter_allocation()
+		return
+	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
+	_refresh(true)
+	_play_transition(func() -> void: _swap_to_planning())
+
+
+func _enter_result() -> void:
+	phase_name = "result"
+	status_text = _result_text()
+	_alloc_entered = false
+	_refresh(true)
+
+
+# ===========================================================================
+# 战后分伤（DamageAllocation 子阶段）
+#   打赢 → 幸存单兵化成光点聚到池子 → 拖拽/数字分配 → 确认 → 光点撞头像扣血
+# ===========================================================================
+func _enter_allocation() -> void:
+	phase_name = "allocation"
+	_alloc_striking = false
+	status_text = ""
+	_refresh(true)
+	var alloc: Dictionary = _state.get("allocation", {})
+	var remaining := int(alloc.get("remaining", 0))
+	if _orb_layer != null and is_instance_valid(_orb_layer) and _alloc_panel != null:
+		var rect: Rect2 = _alloc_panel.call("orbs_rect")
+		_orb_layer.call("set_pool", rect, remaining)
+		_orb_layer.call("gather", _pending_orb_points, remaining)
+		_pending_orb_points = []
+	status_text = I18n.t("battle.alloc.begin", {"pool": int(alloc.get("pool", 0))})
+	_refresh(true)
+
+
+## 幸存我方单兵的屏幕坐标（光点从这里升起）。
+func _survivor_screen_points() -> Array:
+	var out: Array = []
+	var cam := _active_camera()
+	if cam == null:
+		return out
+	for s in _view.get("units", []):
+		var u: Dictionary = s
+		if int(u.get("side", 0)) != 0:
+			continue
+		if not bool(u.get("alive", true)):
+			continue
+		out.append(cam.unproject_position(
+			Vector3(float(u.get("x", 0.0)), 0.8, float(u.get("z", 0.0)))))
+	return out
+
+
+## 拖光点 / [−][+] 的唯一入口：单笔 ±1（Model 拒绝时只弹一句，不改状态）
+func _on_alloc_step(index: int, delta: int) -> void:
+	if phase_name != "allocation" or _alloc_striking:
+		return
+	if delta < 0 and _alloc_amount(index) <= 0:
+		return
+	var res: Dictionary = _mdl.call("CampaignAllocateAdd", _handle, index, delta)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+
+
+## [满] / 「整团」：index < 0 = 灌满所有存活敌人
+func _on_alloc_fill(index: int) -> void:
+	if phase_name != "allocation" or _alloc_striking:
+		return
+	var res: Dictionary = _mdl.call("CampaignAllocateFill", _handle, index)
+	if index < 0:
+		res = _mdl.call("CampaignAllocateAll", _handle)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+
+
+func _on_alloc_drag(active: bool, from: Vector2, to: Vector2, valid: bool) -> void:
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("update_drag", active, from, to, valid)
+
+
+func _slot_at_screen(pos: Vector2) -> int:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return -1
+	return int(_enemy_bar.call("slot_at_screen", pos))
+
+
+func _alloc_amount(index: int) -> int:
+	var alloc: Dictionary = _state.get("allocation", {})
+	for r in alloc.get("rows", []):
+		var row: Dictionary = r
+		if int(row.get("index", -1)) == index:
+			return int(row.get("amount", 0))
+	return 0
+
+
+## 确认结算：Model 先校验（超分配 / 已阵亡 / 没分完一律拒绝），通过才演撞击。
+func _confirm_allocation() -> void:
+	if phase_name != "allocation" or _alloc_striking:
+		return
+	var res: Dictionary = _mdl.call("CampaignConfirmAllocation", _handle)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
 		_refresh(true)
+		return
+	alloc_confirms += 1
+	# 注意：**先不换 _state** —— 光点还在飞，血条要等到撞击那一刻才掉（否则血先掉、光后到）。
+	_pending_state = res.get("info", {})
+	_alloc_striking = true
+	_refresh(true)                       # 面板此刻收起，光点从池子起飞
+	var applied: Array = res.get("applied", [])
+	var targets: Array = []
+	var k := 0
+	for row in applied:
+		var h: Dictionary = row
+		var to := Vector2(-1, -1)
+		if _enemy_bar != null and is_instance_valid(_enemy_bar):
+			to = _enemy_bar.call("slot_center", int(h.get("index", -1)))
+		# 光点始终保持"暖金色"（它们是幸存单兵化成的能量，不是伤害贴图）
+		targets.append({"to": to, "count": int(h.get("requested", 0)),
+			"color": Color(1.0, 0.86, 0.52, 1.0)})
+		get_tree().create_timer(0.32 + 0.02 * k).timeout.connect(
+			_on_hit_timer.bind(int(h.get("index", -1)), int(h.get("hp_lost", 0)),
+				int(h.get("block_absorbed", 0)), bool(h.get("killed", false))))
+		k += 1
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("strike", targets, Callable(self, "_after_allocation"))
+	else:
+		_after_allocation()
+
+
+func _on_hit_timer(index: int, hp_lost: int, block_absorbed: int, killed: bool) -> void:
+	# 第一颗光点撞上的同一帧把新快照换上去：血条在光点还在飞的时候就掉，
+	# 玩家看到的因果顺序才是"撞到 → 掉血"。
+	if not _pending_state.is_empty():
+		_state = _pending_state
+		_pending_state = {}
+		_view = _mdl.call("BattleSnapshot", _handle)
+		_refresh(true)
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("hit", index, hp_lost, block_absorbed, killed)
+
+
+func _after_allocation() -> void:
+	_alloc_striking = false
+	if not _pending_state.is_empty():
+		_state = _pending_state
+		_pending_state = {}
+		_view = _mdl.call("BattleSnapshot", _handle)
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("clear")
+	if String(_state.get("outcome", "")) != "":
+		_enter_result()
+		return
+	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
+	_refresh(true)
+	_play_transition(func() -> void: _swap_to_planning())
+
+
+## 战斗开场那一下的意图图标反馈（盾 / 强化 / 负面）。
+func _play_intent_fx() -> void:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return
+	var fx: Dictionary = _mdl.call("CampaignDrainIntentFx", _handle)
+	for e in fx.get("events", []):
+		var ev: Dictionary = e
+		var idx := _enemy_index(String(ev.get("enemy_id", "")))
+		if idx >= 0:
+			_enemy_bar.call("flash_intent", idx, ev)
+
+
+func _enemy_index(enemy_id: String) -> int:
+	var enemies: Array = _state.get("enemies", [])
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		if String(e.get("id", "")) == enemy_id:
+			return i
+	return -1
+
+
+func _swap_to_planning() -> void:
+	if _handle == 0:
+		_switching = false
 		return
 	_mdl.call("CampaignBeginPlanning", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
@@ -533,21 +711,31 @@ func _finish_round() -> void:
 	phase_left = _round_seconds
 	_selected.clear()
 	armed_card = ""
-	status_text = I18n.t("battle.round.next", {"n": round_index + 1})
-	_camera.call("apply_phase", "planning")
+	_selected_tile = 0
+	_alloc_entered = false
+	_alloc_striking = false
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("clear")
+	_enter_planning_scene()
+	_switching = false
 	_refresh(true)
 
 
 func _result_text() -> String:
-	if enemy_hp <= 0.0 and player_hp > 0.0:
-		return I18n.t("battle.result.win")
-	if player_hp <= 0.0 and enemy_hp > 0.0:
+	var outcome := String(_state.get("outcome", ""))
+	var has_enemies := not (_state.get("enemies", []) as Array).is_empty()
+	if outcome == "win":
+		return I18n.t("battle.result.win_enemies") if has_enemies else I18n.t("battle.result.win")
+	if outcome == "lose":
 		return I18n.t("battle.result.lose")
-	if player_hp <= 0.0 and enemy_hp <= 0.0:
+	if outcome == "draw":
 		return I18n.t("battle.result.draw")
 	return I18n.t("battle.result.timeout")
 
 
+# ===========================================================================
+# 刷新 / 探针
+# ===========================================================================
 func _refresh(force: bool) -> void:
 	selected_count = _selected.size()
 	player_hp = float(_view.get("player_hp", 0.0))
@@ -559,43 +747,49 @@ func _refresh(force: bool) -> void:
 		live_units += 1
 	built_count = (_arena.get("player_buildings", []) as Array).size()
 
-	if _squad_layer != null and is_instance_valid(_squad_layer):
-		_squad_layer.call("set_display_mode", phase_name == "planning")
-		_squad_layer.call("update_view", _view, _selected, _order_point, _has_order)
-		model_instances = int(_squad_layer.call("model_instance_count"))
-		real_models = 1 if model_instances > 0 else 0
+	var active_camera: Camera3D = null
+	if _active_scene == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("refresh", _view, _selected)
+		model_instances = int(_planning_scene.call("model_instance_count"))
+		space_probe = String(_planning_scene.call("space_text"))
+		terrain_probe = String(_planning_scene.call("terrain_text"))
+		board_probe = String(_planning_scene.call("board_text"))
+		aim_probe = String(_planning_scene.call("aim_text"))
+		anim_report = String(_planning_scene.call("anim_text"))
+		tracer_probe = String(_planning_scene.call("tracer_text"))
+		tracer_min_y = float(_planning_scene.call("tracer_min_y"))
+		tracer_peak_y = float(_planning_scene.call("tracer_peak_y"))
+		active_camera = _planning_scene.get("camera").get("camera")
+	elif _active_scene == "battle" and _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("refresh", _view, _selected)
+		model_instances = int(_battle_scene.call("model_instance_count"))
+		anim_report = String(_battle_scene.call("anim_text"))
+		tracer_probe = String(_battle_scene.call("tracer_text"))
+		tracer_min_y = float(_battle_scene.call("tracer_min_y"))
+		tracer_peak_y = float(_battle_scene.call("tracer_peak_y"))
+		terrain_probe = String(_battle_scene.call("terrain_text"))
+		active_camera = _battle_scene.get("camera").get("camera")
+	real_models = 1 if model_instances > 0 else 0
+
 	if _blood != null and is_instance_valid(_blood):
-		_blood.call("set_view", _view, _camera.get("camera"), _selected, _status_meta)
+		_blood.call("set_view", _view, active_camera, _selected, _status_meta, _talent_meta)
 		status_chips = int(_blood.call("chip_count"))
+		talent_chips = int(_blood.call("talent_count"))
+		combat_badges = int(_blood.call("badge_count"))
+		unit_iface_probe = String(_blood.call("iface_probe"))
 	if _countdown != null and is_instance_valid(_countdown):
 		_countdown.call("update_state", String(_view.get("phase", "")),
 			int(_view.get("countdown_step", 0)), float(_view.get("countdown_left", 0.0)))
+	_refresh_enemies()
 	if _hud != null and is_instance_valid(_hud):
 		if force or _hud_tick >= 0.1:
 			_hud.call("refresh", _state, _view, phase_name, phase_left, _selected.size(), _extra_hud())
 			_hud_tick = 0.0
-	# 探针每帧刷新（重建建筑/换阶段后立刻可断言，不用等下一次 force）
-	if _buildings != null and is_instance_valid(_buildings):
-		space_probe = String(_buildings.call("measure_text"))
-	if _terrain != null and is_instance_valid(_terrain):
-		terrain_probe = String(_terrain.call("material_report"))
-	if _board != null and is_instance_valid(_board):
-		board_probe = String(_board.call("look_report"))
-		aim_probe = String(_board.call("aim_report"))
-	if _squad_layer != null and is_instance_valid(_squad_layer):
-		anim_report = String(_squad_layer.call("anim_report"))
-		tracer_probe = String(_squad_layer.call("tracer_report"))
-		tracer_min_y = float(_squad_layer.call("tracer_min_y"))
-		tracer_peak_y = float(_squad_layer.call("tracer_peak_y"))
-	hand_count = int(_state.get("hand_count", 0))
-	draw_count = int(_state.get("draw_pile", 0))
-	discard_count = int(_state.get("discard_pile", 0))
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
-		hand_probe = String(_hud.call("probe_text"))
+	text_probes()
 	visual_probe = "space[%s] terrain[%s] board[%s] visual_ok=%d" % [
 		space_probe, terrain_probe, board_probe, 1 if _visual_ok() else 0]
-	if phase_name == "planning":
-		var fm: Dictionary = _framing_measure()
+	if phase_name == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
+		var fm: Dictionary = _planning_scene.call("framing_measure", _hud_rects())
 		var fr: Dictionary = fm.get("framing", {})
 		planning_probe = "all_18=%d bad_zone=%d overlap=%d aim=%d corners=%d dist=%.1f dz=%.1f" % [
 			1 if bool(fm.get("ok", false)) else 0, int(fm.get("bad_zone", -1)),
@@ -604,11 +798,43 @@ func _refresh(force: bool) -> void:
 			float(fr.get("dist", 0.0)), float(fr.get("dz", 0.0))]
 
 
-## 三条探针同时成立才算过：
-##   space  —— 占地 38~44% / 左上偏移 / 正面朝镜头 / 不越格（空场时 n=0 不算错）
-##   terrain —— 真的绑上了着色器 + 4 张底材 + 2 张图集 + 非零 mat_map
-##   board  —— 半透明、双色差在 6~10%、有软边
+## 纯文本探针（每帧刷，很便宜）：场景/转场/手牌。
+func text_probes() -> void:
+	hand_count = int(_state.get("hand_count", 0))
+	draw_count = int(_state.get("draw_pile", 0))
+	discard_count = int(_state.get("discard_pile", 0))
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
+		hand_probe = String(_hud.call("probe_text"))
+	scene_probe = "active=%s switching=%d" % [_active_scene, 1 if _switching else 0]
+	if _transition != null and is_instance_valid(_transition):
+		transition_probe = String(_transition.call("probe"))
+
+
+## 敌人本体栏 / 分伤面板 / 光点层的一次性同步（三态共用同一份 InfoDict）。
+func _refresh_enemies() -> void:
+	var enemies: Array = _state.get("enemies", [])
+	var alloc: Dictionary = _state.get("allocation", {})
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("set_enemies_cache", enemies)
+		_enemy_bar.call("set_unit_names", _unit_names)
+		_enemy_bar.call("apply", enemies, alloc, phase_name)
+		enemy_probe = String(_enemy_bar.call("probe_text"))
+	if _alloc_panel != null and is_instance_valid(_alloc_panel):
+		var panel_phase := phase_name
+		if _alloc_striking:
+			panel_phase = "allocation_strike"
+		elif phase_name == "allocation" and not bool(alloc.get("pending", false)):
+			panel_phase = "battle"
+		_alloc_panel.call("apply", alloc, panel_phase)
+		alloc_probe = String(_alloc_panel.call("probe_text"))
+		if _orb_layer != null and is_instance_valid(_orb_layer) and panel_phase == "allocation":
+			_orb_layer.call("set_pool", _alloc_panel.call("orbs_rect"), int(alloc.get("remaining", 0)))
+
+
 func _visual_ok() -> bool:
+	if _active_scene != "planning":
+		# 战斗地图的验收只看"平整 + 有兵 + 有石台"，草地探针不适用
+		return terrain_probe.contains("flat=1") and model_instances > 0
 	if not terrain_probe.contains("shader=1") or not terrain_probe.contains("tex=4"):
 		return false
 	if not terrain_probe.contains("atlas=2") or terrain_probe.contains("matmap=0"):
@@ -620,8 +846,6 @@ func _visual_ok() -> bool:
 	return space_probe.contains("space_ok=1")
 
 
-## 顶部敌方意图栏：告诉玩家"这一场要面对什么"，而不是让他拖镜头去偷看。
-## 顶部敌方意图栏：**明牌**告诉玩家这一轮面对什么（兵种 + 人数 + 定位），不显战力数字。
 func _intent_text() -> String:
 	var name := String(_encounter.get("faction_display", _encounter.get("display_name", "")))
 	if phase_name == "result":
@@ -629,27 +853,39 @@ func _intent_text() -> String:
 	return I18n.t("battle.intent.short", {"name": name, "n": _wave_count(round_index)})
 
 
-## 顶部敌方出兵图标条（最多 3 个兵种，按人数降序）：`[{unit, name, count, icon}]`。
-## 数据源是关卡 rounds[].enemy_waves[].squads（明牌），不读任何战斗快照。
 func _intent_icons() -> Array:
 	var out: Array = []
 	if phase_name == "result":
 		return out
-	var rounds: Array = _level.get("rounds", [])
-	if rounds.is_empty():
-		return out
-	var row: Dictionary = rounds[mini(round_index, rounds.size() - 1)]
 	var counts := {}
 	var order: Array[String] = []
-	for w in row.get("enemy_waves", []):
-		for sq in (w as Dictionary).get("squads", []):
-			var sid := String((sq as Dictionary).get("unit", ""))
-			if sid.is_empty():
-				continue
-			if not counts.has(sid):
-				counts[sid] = 0
-				order.append(sid)
-			counts[sid] = int(counts[sid]) + int((sq as Dictionary).get("count", 0))
+	var enemies: Array = _state.get("enemies", [])
+	if not enemies.is_empty():
+		# 多敌人本体：明牌 = 各本体 attack 意图的出兵清单（和战斗里真正出场的一模一样）
+		for e in enemies:
+			var it: Dictionary = (e as Dictionary).get("intent", {})
+			for sq in it.get("squads", []):
+				var sid := String((sq as Dictionary).get("unit", ""))
+				if sid.is_empty():
+					continue
+				if not counts.has(sid):
+					counts[sid] = 0
+					order.append(sid)
+				counts[sid] = int(counts[sid]) + int((sq as Dictionary).get("count", 0))
+	else:
+		var rounds: Array = _level.get("rounds", [])
+		if rounds.is_empty():
+			return out
+		var row: Dictionary = rounds[mini(round_index, rounds.size() - 1)]
+		for w in row.get("enemy_waves", []):
+			for sq in (w as Dictionary).get("squads", []):
+				var sid2 := String((sq as Dictionary).get("unit", ""))
+				if sid2.is_empty():
+					continue
+				if not counts.has(sid2):
+					counts[sid2] = 0
+					order.append(sid2)
+				counts[sid2] = int(counts[sid2]) + int((sq as Dictionary).get("count", 0))
 	order.sort_custom(func(a, b): return int(counts[a]) > int(counts[b]))
 	for i in mini(order.size(), 3):
 		var uid := order[i]
@@ -663,20 +899,24 @@ func _intent_icons() -> Array:
 	return out
 
 
-## 第 n 轮（0 起）的敌军总人数。关卡 rounds 不够长时按最后一轮重复。
 func _wave_count(index: int) -> int:
+	var enemies: Array = _state.get("enemies", [])
+	if not enemies.is_empty():
+		var total := 0
+		for e in enemies:
+			total += int(((e as Dictionary).get("intent", {}) as Dictionary).get("attack_count", 0))
+		return total
 	var rows: Array = _arena.get("rounds", [])
 	if rows.is_empty():
 		return 0
 	var row: Dictionary = rows[mini(index, rows.size() - 1)]
 	var n := 0
-	# ArenaInfoDict 的 rounds 已经压平成 `waves[{t,count}]`（不再有 squads 明细）
 	for w in row.get("waves", []):
 		n += int((w as Dictionary).get("count", 0))
 	return n
 
 
-## 选中单位的信息（**只读**，HUD 用它显示"这是谁"，不提供任何操作）。
+## 选中单位的信息（**只读**）：血量/攻击/护甲用具体数字，移速/射程/攻速在 HUD 里映射档位。
 func _selected_info() -> Dictionary:
 	if _selected.is_empty():
 		return {}
@@ -692,14 +932,21 @@ func _selected_info() -> Dictionary:
 			"hp": float(sq.get("hp", 0.0)),
 			"max_hp": float(sq.get("max_hp", 1.0)),
 			"max": float(sq.get("max_hp", 1.0)),
-			"damage": float(def.get("attack_damage", 0.0)),
-			"cooldown": float(def.get("attack_cooldown", 1.0)),
-			"armor": float(def.get("armor", 0.0)),
+			"damage": float(sq.get("attack_value", def.get("attack_damage", 0.0))),
+			"cooldown": float(sq.get("attack_cooldown", def.get("attack_cooldown", 1.0))),
+			"armor": float(sq.get("armor_value", def.get("armor", 0.0))),
+			"move_speed": float(sq.get("move_speed", 0.0)),
+			"range_m": float(sq.get("attack_range_m", 0.0)),
+			"projectile": bool(sq.get("projectile", def.get("projectile", false))),
+			"attack_type": String(sq.get("attack_type_name", def.get("attack_type", ""))),
+			"armor_type": String(sq.get("armor_type_name", def.get("armor_type", ""))),
 			"state": String(sq.get("state", "hold")),
 			"state_age": float(sq.get("state_age", 0.0)),
 			"star": int(sq.get("star", 1)),
 			"statuses": sq.get("statuses", []),
 			"status_text": String(sq.get("status_text", "-")),
+			"talents": sq.get("talents", []),
+			"talent_text": String(sq.get("talent_text", "-")),
 		}
 	return {}
 
@@ -733,12 +980,11 @@ func _extra_hud() -> Dictionary:
 		"board_tiles": board_tiles,
 		"merge_fx": _merge_fx_dict(),
 		"status_meta": _status_meta,
+		"talent_meta": _talent_meta,
+		"scene": _active_scene,
 	}
 
 
-## 状态展示元数据（id → {name, badge_color, border_color, is_debuff, show_stacks, icon_path}）。
-## 文案走 i18n_name 的 key；颜色只做语法透传（Color() 解析），HUD 不再自己配色。
-## 状态**规则**不在这里 —— 只有这张表（表现）与 Model 的 StatusCatalog（求值）。
 func _build_status_meta(doc: Dictionary) -> Dictionary:
 	var out := {}
 	for row in doc.get("statuses", []):
@@ -754,11 +1000,32 @@ func _build_status_meta(doc: Dictionary) -> Dictionary:
 			"show_stacks": bool(d.get("show_stacks", false)),
 			"icon_path": String(d.get("icon_path", "")),
 			"enabled": bool(d.get("enabled", true)),
+			"kind": String(d.get("kind", "")),
+			"combat_slot": String(d.get("combat_slot", "")),
+			"polarity": String(d.get("polarity", "")),
 		}
 	return out
 
 
-## 三合一返牌：把"哪一格合的"投影成屏幕点，HUD 用它做金光飞入的起点。
+func _build_talent_meta(doc: Dictionary) -> Dictionary:
+	var out := {}
+	for row in doc.get("talents", []):
+		var d: Dictionary = row
+		var tid := String(d.get("id", ""))
+		if tid.is_empty():
+			continue
+		out[tid] = {
+			"name": I18n.t(String(d.get("i18n_name", ""))),
+			"badge_color": String(d.get("badge_color", "#3A2E24")),
+			"border_color": String(d.get("border_color", "#C9A75A")),
+			"is_debuff": bool(d.get("is_debuff", false)),
+			"show_stacks": false,
+			"icon_path": String(d.get("icon_path", "")),
+			"enabled": bool(d.get("enabled", true)),
+		}
+	return out
+
+
 func _merge_fx_dict() -> Dictionary:
 	var screen := Vector2.ZERO
 	if _merge_fx_tile > 0:
@@ -775,10 +1042,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			_camera.call("zoom_by", 1.0 / 1.14)
+			_zoom(1.0 / 1.14)
 			return
 		if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			_camera.call("zoom_by", 1.14)
+			_zoom(1.14)
 			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
@@ -795,10 +1062,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if mm.position.distance_to(_drag_from) > 6.0:
 				_dragging = true
-		if armed_card != "":
-			var g := ground_at_screen(mm.position)
-			_hover_tile = tile_at(g.x, g.z)
-			_board.call("set_hover_tile", _hover_tile)
+		if armed_card != "" and _planning_scene != null:
+			var g: Vector3 = _planning_scene.call("ground_at_screen", mm.position)
+			_hover_tile = int(_planning_scene.call("tile_at", g.x, g.z))
+			_planning_scene.call("set_hover_tile", _hover_tile)
 		return
 	if event is InputEventKey:
 		var k := event as InputEventKey
@@ -812,57 +1079,92 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				select_all_squads()
 			KEY_ESCAPE:
-				cancel_arm()
+				if _has_selected_card():
+					cancel_selected_card()
+				elif armed_card != "":
+					cancel_arm()
+				else:
+					_clear_tile_detail()
 			KEY_ENTER:
 				begin_execution()
 
 
+func _zoom(factor: float) -> void:
+	if _active_scene == "planning" and _planning_scene != null:
+		_planning_scene.get("camera").call("zoom_by", factor)
+	elif _active_scene == "battle" and _battle_scene != null:
+		_battle_scene.get("camera").call("zoom_by", factor)
+
+
 func _finish_left(pos: Vector2) -> void:
+	# ① 单击选中的手牌（单击吸附模式）：再点一次落点/判定线 = 出牌
+	if _has_selected_card():
+		if bool(_hud.call("commit_selected_card", pos)):
+			_dragging = false
+			return
+		# 点在不合法处：取消并回弹（StS 手感）
+		cancel_selected_card()
+		_dragging = false
+		return
+	# ② 建造牌已武装（旧入口 / 三合一）
 	if armed_card != "":
-		var g := ground_at_screen(pos)
-		var tile := tile_at(g.x, g.z)
-		print("[battle] build click pos=%s world=%s tile=%d" % [str(pos), str(g), tile])
+		var tile := _tile_at_screen(pos)
+		print("[battle] build click pos=%s tile=%d" % [str(pos), tile])
 		if tile > 0:
 			_build_at(tile)
+		_dragging = false
 		return
-	if _dragging:
+	# ③ 战斗期拖框选（只读信息）
+	if _dragging and _active_scene == "battle":
 		box_select_screen(Rect2(_drag_from, pos - _drag_from).abs())
 		_dragging = false
+		return
+	# ④ 规划期：点格子看详情；点空白关浮窗
+	if _active_scene == "planning":
+		var tile2 := _tile_at_screen(pos)
+		if tile2 > 0:
+			select_tile(tile2)
+		else:
+			_clear_tile_detail()
+			pick_at_screen(pos)
 		return
 	pick_at_screen(pos)
 
 
-## 右键：**什么都不做**。2026-11-22 玩家口径「选中己方或敌人单位都不可操作，只显示信息」，
-## 所以这里没有集火、没有移动、没有停火 —— 唯一保留的是"点一下看它是谁"。
 func _right_click(pos: Vector2) -> void:
+	if _has_selected_card():
+		cancel_selected_card()
+		return
+	if armed_card != "":
+		cancel_arm()
+		return
 	pick_at_screen(pos)
 	status_text = ""
 
 
+func _has_selected_card() -> bool:
+	return _hud != null and is_instance_valid(_hud) and _hud.has_method("has_selected_card") \
+		and bool(_hud.call("has_selected_card"))
+
+
+func _tile_at_screen(pos: Vector2) -> int:
+	if _active_scene == "planning" and _planning_scene != null:
+		var hit: Dictionary = _planning_scene.call("aim_tile_at_screen", pos)
+		return int(hit.get("tile", 0))
+	return 0
+
+
 func ground_at_screen(pos: Vector2) -> Vector3:
-	var cam: Camera3D = _camera.get("camera")
-	if cam == null:
-		return Vector3.ZERO
-	var from := cam.project_ray_origin(pos)
-	var dir := cam.project_ray_normal(pos)
-	if absf(dir.y) < 0.00001:
-		return Vector3(from.x, 0.0, from.z)
-	var t := -from.y / dir.y
-	var p := from + dir * maxf(t, 0.0)
-	var y := 0.0
-	if _terrain != null and is_instance_valid(_terrain):
-		y = float(_terrain.call("height_at", p.x, p.z))
-	return Vector3(p.x, y, p.z)
+	if _active_scene == "planning" and _planning_scene != null:
+		return _planning_scene.call("ground_at_screen", pos)
+	if _active_scene == "battle" and _battle_scene != null and is_instance_valid(_battle_scene):
+		return _battle_scene.call("ground_at_screen", pos)
+	return Vector3.ZERO
 
 
-## 屏幕点 → 战术格子序号（0 = 没点到）。格子在数据里都是轴对齐矩形。
 func tile_at(x: float, z: float) -> int:
-	for t in _arena.get("tiles", []):
-		var d: Dictionary = t
-		var hw := float(d.get("w", 4.0)) * 0.5 + TILE_PICK_SLACK
-		var hd := float(d.get("d", 4.0)) * 0.5 + TILE_PICK_SLACK
-		if absf(x - float(d.get("x", 0.0))) <= hw and absf(z - float(d.get("z", 0.0))) <= hd:
-			return int(d.get("index", 0))
+	if _active_scene == "planning" and _planning_scene != null:
+		return int(_planning_scene.call("tile_at", x, z))
 	return 0
 
 
@@ -876,7 +1178,7 @@ func pick_at_screen(pos: Vector2) -> void:
 
 func box_select_screen(rect: Rect2) -> void:
 	_selected.clear()
-	var cam: Camera3D = _camera.get("camera")
+	var cam: Camera3D = _active_camera()
 	if cam == null:
 		return
 	for s in _view.get("units", []):
@@ -900,43 +1202,197 @@ func clear_selection() -> void:
 	_selected.clear()
 
 
-## 兼容旧调用：现在一律拒绝（Model 侧 `IsPlayerMicroOrder` 恒 false）。
 func context_order_screen(_pos: Vector2, _world: Vector3) -> void:
 	status_text = ""
 
 
-## 兼容旧调用：玩家指令通道已下线，永远返回 0 条回执。
 func order_selected(_order: String, _world: Vector3 = Vector3.ZERO, _target: int = -1) -> void:
 	status_text = ""
 
 
-## 截图/自检用：**屏幕上最靠中间**的那支敌方小队的屏幕坐标。
-## 只挑投影后真的落在视口里的队 —— 否则右键会点到画面外（相机在攻防阶段会跟着我方走）。
+# ===========================================================================
+# 格子详情（规划期点击格子）
+# ===========================================================================
+func select_tile(tile: int) -> void:
+	if _active_scene != "planning" or _handle == 0 or tile <= 0:
+		return
+	_selected_tile = tile
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_aim_tile", 0, "none")
+		_planning_scene.call("set_selected_tile", tile)
+	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	if _hud != null and is_instance_valid(_hud):
+		_hud.call("show_tile_detail", info, screen_pos_of_tile(tile))
+	tile_probe = "tile=%d col=%d row=%d empty=%d star=%d units=%d placeable=%d" % [
+		int(info.get("tile", 0)), int(info.get("col", -1)), int(info.get("row", -1)),
+		1 if bool(info.get("empty", true)) else 0, int(info.get("star", 0)),
+		int(info.get("garrison_total", 0)), 1 if bool(info.get("placeable", false)) else 0]
+
+
+func _clear_tile_detail() -> void:
+	_selected_tile = 0
+	tile_probe = ""
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_selected_tile", 0)
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_tile_detail"):
+		_hud.call("hide_tile_detail")
+
+
+func tile_info(tile: int) -> Dictionary:
+	if _handle == 0:
+		return {}
+	return _mdl.call("CampaignTileInfo", _handle, tile)
+
+
+# ===========================================================================
+# 手牌 / 点击吸附（HUD 转发）
+# ===========================================================================
+func cancel_selected_card() -> void:
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_selected_card"):
+		_hud.call("cancel_selected_card")
+	set_aim_tile(0, "none")
+
+
+func _active_camera() -> Camera3D:
+	if _active_scene == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
+		return _planning_scene.get("camera").get("camera")
+	if _active_scene == "battle" and _battle_scene != null and is_instance_valid(_battle_scene):
+		return _battle_scene.get("camera").get("camera")
+	return null
+
+
+# ===========================================================================
+# 屏幕坐标（截图/自检）
+# ===========================================================================
 func screen_pos_of_enemy() -> Vector2:
-	var cam: Camera3D = _camera.get("camera")
-	if cam == null:
-		return Vector2(-1.0, -1.0)
-	var vp := get_viewport().get_visible_rect().size
-	var center := vp * 0.5
-	var best := Vector2(-1.0, -1.0)
-	var best_d := 1e12
+	if _active_scene == "battle" and _battle_scene != null:
+		return _battle_scene.call("screen_pos_of_enemy", _view)
+	return Vector2(-1.0, -1.0)
+
+
+# ===========================================================================
+# 截图/自检钩子（只加速，不绕规则）
+# ===========================================================================
+## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
+## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
+func debug_finish_battle(min_survivors: int = 3) -> bool:
+	if _handle == 0 or phase_name != "battle":
+		return false
+	var guard := 0
+	while not bool(_view.get("finished", false)) and guard < 900:
+		_mdl.call("BattleStep", _handle, 0.1)
+		_view = _mdl.call("BattleSnapshot", _handle)
+		guard += 1
+	var alive := 0
+	var px := 0.0
+	var pz := 0.0
+	var found := false
 	for s in _view.get("units", []):
-		var sq: Dictionary = s
-		if int(sq.get("side", 0)) != 1:
+		var u: Dictionary = s
+		if int(u.get("side", 0)) != 0 or not bool(u.get("alive", true)):
 			continue
-		var sp := cam.unproject_position(Vector3(float(sq.get("x", 0.0)), 1.0, float(sq.get("z", 0.0))))
-		if sp.x < 8.0 or sp.y < 8.0 or sp.x > vp.x - 8.0 or sp.y > vp.y - 8.0:
-			continue
-		var d := sp.distance_squared_to(center)
-		if d < best_d:
-			best_d = d
-			best = sp
-	return best
+		alive += 1
+		if not found:
+			px = float(u.get("x", 0.0))
+			pz = float(u.get("z", 0.0))
+			found = true
+	if alive < min_survivors:
+		if not found:
+			px = (float(_arena.get("player_zone_x", -32.0)) + float(_arena.get("enemy_zone_x", 32.0))) * 0.5
+		for i in (min_survivors - alive):
+			_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 1, px + (i + 1) * 1.2, pz)
+		_view = _mdl.call("BattleSnapshot", _handle)
+	_finish_round()
+	return phase_name == "allocation"
 
 
-## 截图/自检用：在战场中间放一支敌方小队（验证"右键集火"真的点到敌人）。
-## 同时全选我方小队 —— 截图脚本的执行顺序是"先放敌人、后全选、再右键"，
-## 把选择一起做掉，右键才有可下令的队（这是测试辅助，不是玩法入口）。
+## 截图钩子：规划期 → 打完起手三张征召 → 收规划开战 → 快进到收场 → 进分伤态。
+## 全走真实接口（train_card / _swap_to_battle / debug_finish_battle），只省掉转场动画与等待
+## （转场是纯表现，跳过它不改变任何规则状态）。
+func debug_enter_allocation() -> bool:
+	if _handle == 0 or phase_name != "planning":
+		return false
+	for cid in ["recruit_footman", "recruit_footman", "recruit_crossbow"]:
+		train_card(cid)
+	cancel_arm()
+	cancel_selected_card()
+	phase_name = "battle"
+	round_kind = "battle"
+	_swap_to_battle()
+	if phase_name != "battle":
+		return false
+	return debug_finish_battle(3)
+
+
+## 把点数尽量平均地撒给所有存活敌人（截图要看"多目标撞击"，而且必须刚好分完）。
+func debug_allocate_spread() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	var alloc: Dictionary = _state.get("allocation", {})
+	var left := int(alloc.get("remaining", 0))
+	var rows: Array = []
+	for r in alloc.get("rows", []):
+		if bool((r as Dictionary).get("alive", false)):
+			rows.append(r)
+	if rows.is_empty():
+		return false
+	var amounts := {}
+	for r in rows:
+		amounts[int((r as Dictionary).get("index", -1))] = int((r as Dictionary).get("amount", 0))
+	var guard := 0
+	while left > 0 and guard < 128:
+		guard += 1
+		var moved := false
+		for r in rows:
+			if left <= 0:
+				break
+			var idx := int((r as Dictionary).get("index", -1))
+			if int(amounts.get(idx, 0)) >= int((r as Dictionary).get("cap", 0)):
+				continue
+			var res: Dictionary = _mdl.call("CampaignAllocateAdd", _handle, idx, 1)
+			if bool(res.get("ok", false)):
+				amounts[idx] = int(amounts.get(idx, 0)) + 1
+				left -= 1
+				moved = true
+		if not moved:
+			break
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+	return true
+
+
+## 把剩下的点数整团灌给存活敌人（为了截"预分配状态"这一帧）。
+func debug_allocate_all() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	_mdl.call("CampaignAllocateAll", _handle)
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+	return true
+
+
+## 只分掉一部分（前两名各拿 1/3），池子里留着光点 —— 截图要看"预分配 + 池子还有余量"。
+func debug_allocate_partial() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	var alloc: Dictionary = _state.get("allocation", {})
+	var give := maxi(int(alloc.get("remaining", 0)) / 3, 1)
+	var touched := 0
+	for r in alloc.get("rows", []):
+		if touched >= 2:
+			break
+		var row: Dictionary = r
+		if not bool(row.get("alive", false)):
+			continue
+		var cur := int(row.get("amount", 0))
+		var want := mini(cur + give, int(row.get("cap", 0)))
+		_mdl.call("CampaignAllocate", _handle, int(row.get("index", -1)), want)
+		touched += 1
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+	return true
+
+
 func spawn_enemy_demo() -> void:
 	if _handle == 0:
 		return
@@ -947,70 +1403,11 @@ func spawn_enemy_demo() -> void:
 	_refresh(true)
 
 
-## 截图/自检用固定机位：
-##   { "focus_tile": 8 }  盯住某一格；{ "focus": [x, z] } 盯住世界点；
-##   { "dist": 26 }       机位距离；
-##   { "wide": true }     先放开夹取范围（验收"整张图有没有露出图外虚空"用）。
-## 会关掉自动跟随，保证连拍两张是同一个构图。
-func apply_shot_camera(spec: Dictionary) -> void:
-	if _camera == null:
-		return
-	_camera.call("stop_follow")
-	if bool(spec.get("wide", false)):
-		_camera.call("frame_wide", _playfield_rect())
-	if spec.has("pitch"):
-		_camera.call("set_pitch_deg", float(spec["pitch"]))
-	var fx := float(_arena.get("player_zone_x", -32.0))
-	var fz := 0.0
-	if spec.has("focus_battle"):
-		# 跟着"真正在打的那一坨"取景：取所有激活单位（双方）的质心。
-		# 写死坐标在 60 秒自动战斗里必然飘掉 —— 接敌点每局都不一样。
-		var c := _battle_centroid()
-		fx = c.x
-		fz = c.z
-	elif spec.has("focus_tile"):
-		var row := _tile_of(int(spec["focus_tile"]))
-		fx = float(row.get("x", fx))
-		fz = float(row.get("z", fz))
-	elif spec.has("focus"):
-		var arr: Array = spec["focus"]
-		if arr.size() >= 2:
-			fx = float(arr[0])
-			fz = float(arr[1])
-	if spec.has("dist"):
-		_camera.call("set_distance", float(spec["dist"]))
-	_camera.call("set_focus_world", fx, fz)
-	_camera.call("snap")
-
-
-## 交战质心（截图取景用）：优先取"正在打的那一坨"，没有交战的单位才退回全体质心。
-## 不这么做的话，进攻战里镜头会被后面还在行军的波次拉到大空地上（画面上只剩草）。
-func _battle_centroid() -> Vector3:
-	var hot := Vector3.ZERO
-	var hot_n := 0
-	var all := Vector3.ZERO
-	var all_n := 0
-	for s in _view.get("units", []):
-		var sq: Dictionary = s
-		var p := Vector3(float(sq.get("x", 0.0)), 0.0, float(sq.get("z", 0.0)))
-		all += p
-		all_n += 1
-		if String(sq.get("state", "")) == "fight":
-			hot += p
-			hot_n += 1
-	if hot_n > 0:
-		return hot / float(hot_n)
-	if all_n > 0:
-		return all / float(all_n)
-	return Vector3(float(_arena.get("player_zone_x", -32.0)), 0.0, 0.0)
-
-
-## 截图/自检用：**下一个顺次填充格**中心的屏幕坐标（-1,-1 = 棋盘满了 / 没相机）。
-## 只用来把"真点一下格子"落到正确位置 —— 落子规则仍然由 Model 判定，界面不做例外。
-## 截图/自检用：**我方第一名活着的单兵**的屏幕坐标（-1,-1 = 场上没人）。
-## 点它 = 点一个真的单位（不是点空地），用来验"选中只弹只读信息"。
 func screen_pos_of_friend_unit() -> Vector2:
-	var cam: Camera3D = _camera.get("camera")
+	if _active_scene == "battle" and _battle_scene != null:
+		return _battle_scene.call("screen_pos_of_friend_unit", _view)
+	# 规划期：点格子里的第一个我方单兵（训练牌预览）
+	var cam := _active_camera()
 	if cam == null:
 		return Vector2(-1.0, -1.0)
 	for s in _view.get("units", []):
@@ -1022,208 +1419,84 @@ func screen_pos_of_friend_unit() -> Vector2:
 	return Vector2(-1.0, -1.0)
 
 
-## 截图/自检用：指定格子中心的屏幕坐标（-1,-1 = 没相机 / 没这格）。
 func screen_pos_of_tile(tile: int) -> Vector2:
-	var cam: Camera3D = _camera.get("camera")
-	if cam == null:
-		return Vector2(-1.0, -1.0)
-	var row := _tile_of(tile)
-	if row.is_empty():
-		return Vector2(-1.0, -1.0)
-	var p := Vector3(float(row.get("x", 0.0)), 0.0, float(row.get("z", 0.0)))
-	# 抬到单位胸口高度，点选更容易落在人身上
-	return cam.unproject_position(p + Vector3(0.0, 0.9, 0.0))
+	if _active_scene == "planning" and _planning_scene != null:
+		return _planning_scene.call("screen_pos_of_tile", tile)
+	return Vector2(-1.0, -1.0)
 
 
 func screen_pos_of_next_fill() -> Vector2:
-	var cam: Camera3D = _camera.get("camera")
-	if cam == null:
-		return Vector2(-1.0, -1.0)
-	var tile := int(_state.get("next_fill_tile", 0))
-	if tile <= 0:
-		return Vector2(-1.0, -1.0)
-	var row := _tile_of(tile)
-	if row.is_empty():
-		return Vector2(-1.0, -1.0)
-	var p := Vector3(float(row.get("x", 0.0)), 0.0, float(row.get("z", 0.0)))
-	return cam.unproject_position(p)
+	if _active_scene == "planning" and _planning_scene != null:
+		return _planning_scene.call("screen_pos_of_next_fill", int(_state.get("next_fill_tile", 0)))
+	return Vector2(-1.0, -1.0)
 
 
-func _tile_of(index: int) -> Dictionary:
-	for t in _arena.get("tiles", []):
-		var row: Dictionary = t
-		if int(row.get("index", 0)) == index:
-			return row
-	return {}
+# ===========================================================================
+# 截图机位
+# ===========================================================================
+func apply_shot_camera(spec: Dictionary) -> void:
+	if _active_scene == "planning" and _planning_scene != null:
+		_planning_scene.call("apply_shot_camera", spec)
+	elif _active_scene == "battle" and _battle_scene != null:
+		_battle_scene.call("apply_shot_camera", spec, _view)
+
+
+func _battle_centroid() -> Vector3:
+	if _active_scene == "battle" and _battle_scene != null:
+		return _battle_scene.call("battle_centroid", _view)
+	return Vector3.ZERO
 
 
 # ===========================================================================
 # 规划期 6×3 单屏全显探针（--check / 验收报告的唯一入口）
 # ===========================================================================
-## 在**真实窗口尺寸**下量四件事（全部走真实代码，不读常量、不重推公式）：
-##   ① 18 个战术格的四角投影 100% 落在屏幕内，且落在 HUD 让出的黄金可视区（±0.90 / -0.40~+0.74）；
-##   ② 与 HUD 四个贴边面板的矩形**零重叠**（拿节点的 get_global_rect 实测）；
-##   ③ 每格中心点回打 Raycast，`aim_tile_at_screen` 必须命中同一格（换机位后瞄准仍准）；
-##   ④ 屏幕四角射线都落在底壳地表范围内（不露虚空）。
-## 返回 `{ ok, w, h, tiles, bad_corner, bad_zone, bad_overlap, bad_aim, corners_on_ground, ... }`。
 func planning_framing_probe(w: int, h: int, force: Dictionary = {}) -> Dictionary:
-	var win := get_window()
-	var old := win.size
-	win.size = Vector2i(w, h)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if _camera == null:
-		return {"ok": false, "error": "no_camera"}
-	if force.is_empty():
-		_camera.call("apply_phase", "planning", true)
-	else:
-		# 反向验错用：强行给一个错机位（贴脸 / 瞄错点），探针必须判红。
-		_camera.call("stop_follow")
-		if force.has("raw_dist"):
-			# 绕开"最大拉远 = 一个区"的夹取，专门验"拉太远 → 撑满断言必须判红"
-			_camera.call("set_distance_raw", float(force.get("raw_dist", 130.0)))
-		else:
-			_camera.call("set_distance", float(force.get("dist", 30.0)))
-		_camera.call("set_focus_world", float(force.get("x", -72.5)), float(force.get("z", 0.0)))
-	_camera.call("snap")
-	var report := _framing_measure()
-	report["w"] = w
-	report["h"] = h
-	win.size = old
-	await get_tree().process_frame
-	return report
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return {"ok": false, "error": "no_planning_scene"}
+	return await _planning_scene.call("planning_framing_probe", w, h, force, _hud_rects())
 
 
-## 只量一次（不改窗口、不动机位）：`planning_probe` 与 `planning_framing_probe` 共用这一份。
 func _framing_measure() -> Dictionary:
-	if _camera == null or not is_instance_valid(_camera):
-		return {"ok": false, "error": "no_camera"}
-	var vp := get_viewport().get_visible_rect().size
-	var cam: Camera3D = _camera.get("camera")
-	var zone: Dictionary = _camera.call("planning_safe_zone")
-	var zx := float(zone.get("x", 0.88))
-	var zt := float(zone.get("top", 0.72))
-	var zb := float(zone.get("bottom", -0.36))
-	var hud_rects := _hud_rects()
-	var top_h := float(_camera.call("planning_top_probe_h"))
-	var roof_ndc_max := -2.0
-	var tiles := 0
-	var bad_corner := 0
-	var bad_zone := 0
-	var bad_overlap := 0
-	var bad_aim := 0
-	var ndc_min := Vector2(2.0, 2.0)
-	var ndc_max := Vector2(-2.0, -2.0)
-	for t in _arena.get("tiles", []):
-		var row: Dictionary = t
-		if String(row.get("side", "")) != "player" or String(row.get("role", "")) != "build":
-			continue
-		tiles += 1
-		var tx := float(row.get("x", 0.0))
-		var tz := float(row.get("z", 0.0))
-		var hw := float(row.get("w", 1.0)) * 0.5
-		var hd := float(row.get("d", 1.0)) * 0.5
-		var ty := float(row.get("terrain_y", 0.0))
-		# 屋顶探针只用**格心**：塔只能建在格心附近，用角点算塔顶会平白多要 0.2 NDC
-		roof_ndc_max = maxf(roof_ndc_max,
-			1.0 - cam.unproject_position(Vector3(tx, ty + top_h, tz)).y / vp.y * 2.0)
-		for dx in [-1.0, 1.0]:
-			for dz in [-1.0, 1.0]:
-				var sp := cam.unproject_position(Vector3(tx + hw * dx, ty, tz + hd * dz))
-				if sp.x < 0.0 or sp.y < 0.0 or sp.x > vp.x or sp.y > vp.y:
-					bad_corner += 1
-				var nx := sp.x / vp.x * 2.0 - 1.0
-				var ny := 1.0 - sp.y / vp.y * 2.0
-				ndc_min = Vector2(minf(ndc_min.x, nx), minf(ndc_min.y, ny))
-				ndc_max = Vector2(maxf(ndc_max.x, nx), maxf(ndc_max.y, ny))
-				if absf(nx) > zx or ny > zt or ny < zb:
-					bad_zone += 1
-				for r in hud_rects:
-					if (r as Rect2).has_point(sp):
-						bad_overlap += 1
-		var hit: Dictionary = aim_tile_at_screen(cam.unproject_position(Vector3(tx, ty + 0.9, tz)))
-		if int(hit.get("tile", 0)) != int(row.get("index", 0)):
-			bad_aim += 1
-	var corners_ok := _corners_on_ground(cam, vp)
-	# —— 构图量化（2026-11-27 第 4 棒新增）：三个数就是验收表的三个列 ——
-	#   ratio_w / ratio_h = 18 格在屏幕上的宽/高占比（NDC 全幅 = 2，所以差值乘 0.5）；
-	#   sym_x            = |min_x + max_x|，0 = 严格左右居中（<= 0.06 视为居中）；
-	#   fill             = 相对安全区的填充率，1.0 = 刚好贴边；max(fill_x, fill_y) 就是"先贴边轴"。
-	var ratio_w := (ndc_max.x - ndc_min.x) * 0.5
-	var ratio_h := (ndc_max.y - ndc_min.y) * 0.5
-	var sym_x := absf(ndc_min.x + ndc_max.x)
-	var safe_h := (zt - zb) * 0.5
-	var fill_x := ratio_w / maxf(zx, 1e-4)
-	var fill_y := ratio_h / maxf(safe_h, 1e-4)
-	var report := {
-		"ok": tiles == 18 and bad_corner == 0 and bad_zone == 0 and bad_overlap == 0 and bad_aim == 0 and corners_ok,
-		"vp": vp,
-		"tiles": tiles,
-		"bad_corner": bad_corner,
-		"bad_zone": bad_zone,
-		"bad_overlap": bad_overlap,
-		"bad_aim": bad_aim,
-		"ndc_min": ndc_min,
-		"ndc_max": ndc_max,
-		"ratio_w": ratio_w,
-		"ratio_h": ratio_h,
-		"sym_x": sym_x,
-		"fill_x": fill_x,
-		"fill_y": fill_y,
-		"fill": maxf(fill_x, fill_y),
-		"lead_axis": "x" if fill_x >= fill_y else "y",
-		"roof_ndc_max": roof_ndc_max,
-		"corners_on_ground": corners_ok,
-		"framing": _camera.call("framing_report"),
-	}
-	return report
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return {"ok": false, "error": "no_planning_scene"}
+	return _planning_scene.call("framing_measure", _hud_rects())
 
 
-## HUD 四个贴边面板的真实矩形（节点名是契约；改名要同步这里与 战役HUD.tscn）。
 func _hud_rects() -> Array:
 	var out: Array = []
 	if _hud == null or not is_instance_valid(_hud):
 		return out
-	for n in ["TopBar", "BottomLeftPanel", "BottomRightPanel", "HandArea", "UnitInfo"]:
+	for n in ["TopBar", "BottomLeftPanel", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail"]:
 		var c := _hud.find_child(String(n), true, false) as Control
 		if c != null and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
+	# 敌人本体栏在 HUD 旁边（同一个 CanvasLayer 的兄弟节点）：逐个 Slot 上报，
+	# 取景求解器才知道"右上角这块不能压棋盘"。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.is_visible_in_tree():
+		for i in _enemy_bar.get_child_count():
+			var slot := _enemy_bar.get_child(i) as Control
+			if slot != null and slot.is_visible_in_tree() and String(slot.name).begins_with("Slot"):
+				out.append(slot.get_global_rect())
 	return out
 
 
-## 屏幕四角：从相机打射线落到地面，必须仍在底壳地表范围内（否则就是"露出虚空"）。
-func _corners_on_ground(cam: Camera3D, vp: Vector2) -> bool:
-	var size_d: Dictionary = _shell.get("size", {})
-	var hx := float(size_d.get("x", 400.0)) * 0.5
-	var hz := float(size_d.get("z", 200.0)) * 0.5
-	for p in [Vector2(0, 0), Vector2(vp.x, 0), Vector2(0, vp.y), Vector2(vp.x, vp.y)]:
-		var g := ground_at_screen(p)
-		if absf(g.x) > hx or absf(g.z) > hz:
-			return false
-	return true
-
-
 # ===========================================================================
-# 拖拽出牌（第 2 棒）：屏幕 → 格子 / 规则判定 / 唯一执行口
+# 拖拽出牌：屏幕 → 格子 / 规则判定 / 唯一执行口
 # ===========================================================================
-## 屏幕点 → 战术格子（射线打在真实地形高度上，不是拍平的地板）。
-## 返回 `{ tile, x, z }`，tile=0 = 没指到任何格子（空白/棋盘外）。
 func aim_tile_at_screen(pos: Vector2) -> Dictionary:
 	if _handle == 0:
 		return {"tile": 0, "x": 0.0, "z": 0.0}
-	var g := ground_at_screen(pos)
-	var t := tile_at(g.x, g.z)
-	return {"tile": t, "x": g.x, "z": g.z}
+	if _active_scene == "planning" and _planning_scene != null:
+		return _planning_scene.call("aim_tile_at_screen", pos)
+	return {"tile": 0, "x": 0.0, "z": 0.0}
 
 
-## 只读判定：这张牌能不能打在这一格（唯一真源 = Model 的 CheckTarget）。
 func target_check(token: String, tile: int) -> Dictionary:
 	if _handle == 0:
 		return {"ok": false, "reason": "not_in_hand", "mode": "none_global"}
 	return _mdl.call("CampaignTargetCheck", _handle, token, tile)
 
 
-## 松手出牌：界面唯一调用口。失败**不改状态**（Model 里先 CheckTarget 再动手）。
 func play_card_at(token: String, tile: int) -> Dictionary:
 	if _handle == 0 or phase_name != "planning":
 		return {"ok": false, "play": {"ok": false, "reason": "not_in_hand"}}
@@ -1234,8 +1507,8 @@ func play_card_at(token: String, tile: int) -> Dictionary:
 		return res
 	_state = res
 	_arena = _mdl.call("BattleArenaInfo", _handle)
-	_buildings.call("set_arena", _arena)
-	_buildings.call("rebuild")
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("update_arena", _arena)
 	_drain_board_events()
 	_view = _mdl.call("BattleSnapshot", _handle)
 	var produced := int(play.get("produced", 0))
@@ -1250,19 +1523,16 @@ func play_card_at(token: String, tile: int) -> Dictionary:
 	return res
 
 
-## 瞄准高亮：把"这一格现在合不合法"画到 3D 棋盘上（唯一实现在 战役棋盘.gd）。
 func set_aim_tile(tile: int, state: String) -> void:
-	if _board != null and is_instance_valid(_board):
-		_board.call("set_aim_tile", tile, state)
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_aim_tile", tile, state)
 
 
-## 截图用：重播一次抽牌飞行（纯表现，不动任何规则状态）。
 func preview_draw_flight(count: int = 0) -> void:
 	if _hud != null and is_instance_valid(_hud):
 		_hud.call("preview_draw_flight", count)
 
 
-## 截图用：重播一次"三合一返牌金光"——起点取兵营格的 3D 投影点（和真实触发时同一个坐标）。
 func preview_merge_grant() -> void:
 	if _hud == null or not is_instance_valid(_hud):
 		return
@@ -1270,9 +1540,32 @@ func preview_merge_grant() -> void:
 	_hud.call("preview_merge_grant", screen_pos_of_tile(tile))
 
 
-## 排空建筑事件队列，并把"升星/落子"转给建筑层；三合一还额外记一个序号给 HUD 打金光。
+## 截图/自检钩子：给前两名我方单兵挂上红剑/裂盾 + 一条示例天赋，验证头顶接口。
+## 只在测试里调；正式玩法不会自己亮（状态 trigger=manual，天赋默认空）。
+func preview_unit_interface() -> bool:
+	if _handle == 0:
+		return false
+	var ids: Array = []
+	for s in _view.get("units", []):
+		var sq: Dictionary = s
+		if int(sq.get("side", 0)) == 0:
+			ids.append(int(sq.get("id", 0)))
+	if ids.is_empty():
+		return false
+	var ok1 := bool(_mdl.call("BattleApplyStatus", _handle, int(ids[0]), "attack_up", 1))
+	var ok2 := bool(_mdl.call("BattleApplyStatus", _handle, int(ids[0]), "armor_up", 1))
+	var ok3 := false
+	if ids.size() > 1:
+		ok3 = bool(_mdl.call("BattleApplyStatus", _handle, int(ids[1]), "attack_down", 1))
+		_mdl.call("BattleApplyStatus", _handle, int(ids[1]), "armor_down", 1)
+	var ok4 := bool(_mdl.call("BattleApplyTalent", _handle, int(ids[0]), "talent_veteran", 1))
+	_view = _mdl.call("BattleSnapshot", _handle)
+	_refresh(true)
+	return ok1 and ok2 and ok3 and ok4
+
+
 func _drain_board_events() -> Array:
-	if _buildings == null or not is_instance_valid(_buildings):
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
 		return []
 	var packed: Dictionary = _mdl.call("CampaignBoardEvents", _handle)
 	var events: Array = packed.get("events", [])
@@ -1282,11 +1575,10 @@ func _drain_board_events() -> Array:
 			merge_fx_serial += 1
 			_merge_fx_tile = int(ev.get("tile", 0))
 	if not events.is_empty():
-		_buildings.call("push_board_events", events)
+		_planning_scene.call("push_board_events", events)
 	return events
 
 
-## 选中刚产出的 n 名单兵（只读信息面板用；没有任何指令入口）。
 func _select_newest(n: int) -> void:
 	_selected.clear()
 	var units: Array = _view.get("units", [])
@@ -1298,7 +1590,7 @@ func _select_newest(n: int) -> void:
 
 
 # ===========================================================================
-# 规划动作（HUD / 截图脚本调这些）
+# 规划动作（HUD / 截图脚本调）
 # ===========================================================================
 func arm_build(card_id: String) -> void:
 	if phase_name != "planning":
@@ -1308,19 +1600,20 @@ func arm_build(card_id: String) -> void:
 		cancel_arm()
 		return
 	armed_card = card_id
-	# 三合一产物带**特许落子权**：本轮可放任意已解锁空格（规则在 Model，界面只问一次）。
-	_board.call("set_armed", true, _mdl.call("CampaignPlaceableTiles", _handle, _armed_is_free()))
+	if _planning_scene != null:
+		_planning_scene.call("set_armed", true,
+			_mdl.call("CampaignPlaceableTiles", _handle, _armed_is_free()))
 	status_text = ""
 
 
 func cancel_arm() -> void:
 	armed_card = ""
 	_hover_tile = 0
-	_board.call("set_armed", false, [])
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_armed", false, [])
 	status_text = ""
 
 
-## 当前待落子的牌是不是"本轮免费的高星牌"（读 Model 的 hand_cards，不自己推规则）。
 func _armed_is_free() -> bool:
 	for row in _state.get("hand_cards", []):
 		var c: Dictionary = row
@@ -1336,19 +1629,18 @@ func _build_at(tile: int) -> void:
 		return
 	_state = res
 	_arena = _mdl.call("BattleArenaInfo", _handle)
-	_buildings.call("set_arena", _arena)
-	_buildings.call("rebuild")
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("update_arena", _arena)
 	_view = _mdl.call("BattleSnapshot", _handle)
-	# 建筑事件（placed / upgraded / merged_out）→ 直接转给建筑层；"天降落子 / 升星金光"挂这里
 	_drain_board_events()
-	var name := armed_card
+	var nm := armed_card
 	for b in _planning.get("buildings", []):
 		var row: Dictionary = b
 		for c in _planning.get("cards", []):
 			var card: Dictionary = c
 			if String(card.get("id", "")) == armed_card and String(card.get("building", "")) == String(row.get("id", "")):
-				name = String(row.get("display_name", name))
-	status_text = I18n.t("battle.build.done", {"name": name, "tile": tile})
+				nm = String(row.get("display_name", nm))
+	status_text = I18n.t("battle.build.done", {"name": nm, "tile": tile})
 	cancel_arm()
 	_refresh(true)
 
@@ -1394,24 +1686,6 @@ func play_strategy(card_id: String) -> void:
 	_refresh(true)
 
 
-func begin_execution() -> void:
-	if _handle == 0 or phase_name != "planning":
-		return
-	cancel_arm()
-	set_aim_tile(0, "none")
-	_mdl.call("CampaignEndPlanning", _handle)
-	_mdl.call("CampaignBeginRound", _handle)
-	_state = _mdl.call("CampaignInfo", _handle)
-	phase_name = "battle"
-	round_kind = "battle"
-	round_index = int(_state.get("round_index", 0))
-	phase_left = _round_seconds
-	_view = _mdl.call("BattleSnapshot", _handle)
-	status_text = ""
-	_camera.call("apply_phase", "battle")
-	_refresh(true)
-
-
 func set_time_scale(scale: float) -> void:
 	if _handle == 0:
 		return
@@ -1426,11 +1700,7 @@ func restart() -> void:
 	_seed += 1
 	if not _new_session():
 		return
-	_buildings.call("set_arena", _arena)
-	_buildings.call("rebuild")
-	_board.call("set_arena", _arena, _board_theme, _tile_spec, _look)
-	_squad_layer.call("set_arena", _arena)
-	_camera.call("apply_phase", "planning", true)
+	_enter_planning_scene()
 	_refresh(true)
 
 

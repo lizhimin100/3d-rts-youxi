@@ -23,10 +23,14 @@ const LAYOUTS_JSON := "res://Content/data/player_layouts.json"
 const ENCOUNTERS_JSON := "res://Content/data/enemy_encounters.json"
 const BATTLE_JSON := "res://Content/data/battle.json"
 const STATUS_JSON := "res://Content/data/status_effects.json"
+const TALENTS_JSON := "res://Content/data/talents.json"
+const STAT_BANDS_JSON := "res://Content/data/stat_bands.json"
+const ENEMIES_JSON := "res://Content/data/enemies.json"
 
 ## 统一 SVG 图标套件（第 4 棒）：11 个文件是"契约"，改名要同步这里与 HUD 场景。
 const UI_ICON_DIR := "res://Content/ui/icons"
 const UI_ICON_FILES := [
+	"status_attack_up", "status_attack_down", "status_armor_up", "status_armor_down", "talent_veteran",
 	"icon_hp", "icon_gold", "icon_scroll_slot", "icon_map",
 	"icon_cp_orb", "icon_pop", "icon_draw_pile", "icon_discard_pile",
 	"status_berserk", "status_well_fed", "status_keen_vision",
@@ -139,6 +143,7 @@ func _run() -> void:
 	_check_phase2_rules()
 	_check_phase3_rules()
 	_check_phase4_rules()
+	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_phase1_kinematics()
 	_check_battle_scene()
@@ -162,7 +167,11 @@ func _run() -> void:
 	_check_ui_theme()
 	_check_docs()
 	_check_legacy_removed()
+	_check_low_value_bands()
+	_check_dual_scene()
+	_check_base_removed()
 	await _check_planning_framing()
+	await _check_runtime_interactions()
 	_finish()
 
 
@@ -248,21 +257,26 @@ func _check_hard_paths() -> void:
 func _check_json_tables() -> void:
 	var bad: Array[String] = []
 	for p in [COMBAT_JSON, UNITS_JSON, PLANNING_JSON, LEVELS_JSON, SHELLS_JSON,
-			LAYOUTS_JSON, ENCOUNTERS_JSON, BATTLE_JSON, STATUS_JSON, SCREENS]:
+			LAYOUTS_JSON, ENCOUNTERS_JSON, BATTLE_JSON, STATUS_JSON, TALENTS_JSON,
+			STAT_BANDS_JSON, ENEMIES_JSON, SCREENS]:
 		if JsonFile.read_dict(p, {}).is_empty():
 			bad.append(p.replace("res://", ""))
-	_ok("十张数据表都能解析且非空", bad.is_empty(), ", ".join(bad))
+	_ok("十三张数据表都能解析且非空", bad.is_empty(), ", ".join(bad))
 
 	var v: Dictionary = _content()
 	if v.is_empty():
 		_ok("内核数据校验（DataValidate）", false, "bridge 不可用")
 		return
-	_ok("内核数据校验通过（%d 兵种 / %d 张卡 / %d 关）" % [
-			int(v.get("units", 0)), int(v.get("cards", 0)), _arr(v.get("levels")).size()],
+	_ok("内核数据校验通过（%d 兵种 / %d 张卡 / %d 关 / %d 敌人本体）" % [
+			int(v.get("units", 0)), int(v.get("cards", 0)), _arr(v.get("levels")).size(),
+			int(v.get("enemy_bodies", 0))],
 		bool(v.get("ok", false)), _err_text(v.get("errors", [])))
 	_ok("单场时长常量 = 60 秒（LevelDef.RoundSecondsSpec）",
 		is_equal_approx(float(v.get("round_seconds", 0.0)), 60.0),
 		"实际 %.1f" % float(v.get("round_seconds", 0.0)))
+	_ok("至少有一关配了多敌人本体编组（levels_with_enemies ≥ 1）",
+		int(v.get("levels_with_enemies", 0)) >= 1,
+		"%d 关" % int(v.get("levels_with_enemies", 0)))
 
 
 func _check_units_data() -> void:
@@ -453,8 +467,8 @@ func _check_planning_data() -> void:
 		var rw := int(row3.get("row", -1))
 		if col < 0 or col >= 6 or rw < 0 or rw >= 3:
 			cell_bad.append("%s(%d,%d)" % [bid, col, rw])
-	_ok("开局预设 = 1 基地 + 2 农场 + 1 兵营（坐标都在 (col,row) 内）",
-		keep == 1 and farms == 2 and producers >= 1 and cell_bad.is_empty(),
+	_ok("开局预设 = 纯 6×3 棋盘内 2 农场 + 1 兵营（**无 3D 基地**，坐标都在 (col,row) 内）",
+		keep == 0 and farms == 2 and producers == 1 and cell_bad.is_empty(),
 		"基%d 农%d 产%d %s" % [keep, farms, producers, ", ".join(cell_bad)])
 
 	# 农场纵向夹心：兵营的 (col,row±1) 必须是那两座农场
@@ -803,24 +817,45 @@ func _check_distance_law() -> void:
 func _check_combat_formula() -> void:
 	var mdl := _mdl()
 	if mdl == null:
-		_ok("六步伤害（内核）", false, "bridge=null")
+		_ok("减法伤害（内核）", false, "bridge=null")
 		return
 	var rules := JsonFile.read_dict(COMBAT_JSON, {})
-	# 注意：`dodge` 在 C# 侧是**可选参数**，但 GDScript 走 call() 时必须把 8 个参数全给齐 ——
-	# 少给一个，引擎会报 "Nonexistent function 'CombatProbe'"，整个函数静默中止，
-	# 后面三条断言一起消失（这不是"参数不匹配的提示"，是"函数不存在"的误导性报错）。
+	# 默认低数值减法：max(1, 攻 − 甲 + 克制加减)
 	var mid: Dictionary = mdl.call("CombatProbe", 100.0, 0, 0.0, 0, rules, 0.5, 0.5, 0.0)
-	var armored: Dictionary = mdl.call("CombatProbe", 100.0, 0, 10.0, 0, rules, 0.5, 0.5, 0.0)
-	var miss: Dictionary = mdl.call("CombatProbe", 100.0, 0, 0.0, 0, rules, 0.5, 0.5, 100.0)
-	_ok("零甲基准伤害 = 100（命中）",
+	var armored: Dictionary = mdl.call("CombatProbe", 3.0, 0, 1.0, 0, rules, 0.5, 0.5, 0.0)
+	var floored: Dictionary = mdl.call("CombatProbe", 2.0, 0, 9.0, 0, rules, 0.5, 0.5, 0.0)
+	var countered: Dictionary = mdl.call("CombatProbe", 3.0, 1, 0.0, 1, rules, 0.5, 0.5, 0.0)
+	var resisted: Dictionary = mdl.call("CombatProbe", 3.0, 1, 0.0, 2, rules, 0.5, 0.5, 0.0)
+	_ok("零甲基准伤害 = 攻击值（命中，减法模型 %s）" % String(mid.get("model", "")),
 		bool(mid.get("hit", false)) and is_equal_approx(float(mid.get("damage", 0.0)), 100.0),
 		str(mid))
-	_ok("护甲 10 会显著减伤但不会归零（%.1f）" % float(armored.get("damage", 0.0)),
-		float(armored.get("damage", 0.0)) < 100.0 and float(armored.get("damage", 0.0)) > 1.0,
-		str(armored))
-	_ok("闪避 100 时命中率为 0、伤害为 0（命中步在伤害之前）",
-		not bool(miss.get("hit", true)) and is_equal_approx(float(miss.get("damage", -1.0)), 0.0),
-		str(miss))
+	_ok("减法公式：3 攻打 1 甲 = 2（不是乘算减伤）",
+		is_equal_approx(float(armored.get("damage", 0.0)), 2.0), str(armored))
+	_ok("减法保底：2 攻打 9 甲仍然 = 1（max(1, 攻−甲)）",
+		is_equal_approx(float(floored.get("damage", 0.0)), 1.0), str(floored))
+	_ok("克制是加减法：穿刺打轻甲 +1 → 4；穿刺打中甲 −1 → 2",
+		is_equal_approx(float(countered.get("damage", 0.0)), 4.0)
+		and is_equal_approx(float(resisted.get("damage", 0.0)), 2.0),
+		"counter=%s resisted=%s" % [str(countered), str(resisted)])
+
+	# 开关：默认关闭闪避/暴击；显式打开后必须真的生效
+	var dodge_on: Dictionary = rules.duplicate(true)
+	dodge_on["dodge_enabled"] = true
+	var miss: Dictionary = mdl.call("CombatProbe", 100.0, 0, 0.0, 0, dodge_on, 0.5, 0.5, 100.0)
+	_ok("闪避开关：默认关闭时 dodge=100 仍命中；打开后同输入判 miss",
+		bool(mid.get("hit", false)) and not bool(miss.get("hit", true))
+		and is_equal_approx(float(miss.get("damage", -1.0)), 0.0), str(miss))
+	var crit_on: Dictionary = rules.duplicate(true)
+	crit_on["crit_enabled"] = true
+	var crit: Dictionary = mdl.call("CombatProbe", 3.0, 0, 0.0, 0, crit_on, 0.5, 0.0, 0.0)
+	_ok("暴击开关：默认关闭时暴击率为 0；打开后 roll=0 必暴击（3 → 6）",
+		not bool(mid.get("crit", true)) and bool(crit.get("crit", false))
+		and is_equal_approx(float(crit.get("damage", 0.0)), 6.0), str(crit))
+	_ok("减法规格常数：min_damage = 1 / counter_mode = add / crit+dodge 默认关闭",
+		is_equal_approx(float(rules.get("min_damage", 0.0)), 1.0)
+		and String(rules.get("counter_mode", "")) == "add"
+		and not bool(rules.get("crit_enabled", true))
+		and not bool(rules.get("dodge_enabled", true)))
 
 
 # ===========================================================================
@@ -930,7 +965,7 @@ func _check_round_loop() -> void:
 	var alive3 := (view.get("units", []) as Array).size()
 	var built_after := (_arena_dict(mdl, h).get("player_buildings", []) as Array).size()
 	_ok("轮末清场：场上单兵归零、建筑保留（%d → %d 座）" % [built_before, built_after],
-		alive3 == 0 and built_after == built_before and built_after >= 4)
+		alive3 == 0 and built_after == built_before and built_after >= 3)
 
 	# 下一轮：回到规划 → 再开一场（round_index 前进）
 	var round_before := int(st.get("round_index", 0))
@@ -945,8 +980,138 @@ func _check_round_loop() -> void:
 	mdl.call("CampaignFree", h)
 
 
-func _check_phase3_rules() -> void:
-	# Phase 3 的契约断言全部在 C# Phase3Checks（唯一实现，含 4 项反向验错）；
+# ===========================================================================
+# 多敌人本体 / 《杀戮尖塔》式意图 / 战后分伤
+# ===========================================================================
+## 规则契约全部在 C# EnemyChecks（唯一实现：数据合法 + 意图轮换 + 汇总一致 + 5 项反向验错
+## + 格挡优先 + 全灭即胜利 + 端到端 1 血编组）；这里只喂数据读结果，
+## 再补一条"规划 → 开打 → 分伤 → 确认"的**会话级串联**（桥 / 子阶段 / 拒绝理由）。
+func _check_enemies_and_allocation() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("多敌人本体 / 意图 / 分伤自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("EnemySelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
+		String(_json_level().get("id", "")))
+	_ok("敌人本体 / 意图 / 分伤自检（含反向验错）%d 项" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 12,
+		_err_text(res.get("errors", [])))
+	if not bool(res.get("ok", true)):
+		for line in _arr(res.get("lines", [])):
+			if String(line).begins_with("FAIL"):
+				print("  · " + String(line))
+
+	var h := _new_session(mdl)
+	if h <= 0:
+		_ok("多敌人会话建得起来", false, "CampaignNew 失败")
+		return
+	var st: Dictionary = mdl.call("CampaignInfo", h)
+	var enemies: Array = st.get("enemies", [])
+	_ok("规划期就暴露 %d 名敌人本体（血量/格挡/头像/意图）" % enemies.size(),
+		enemies.size() == 3, str(enemies.size()))
+	var with_intent := 0
+	var types: Array[String] = []
+	var intent_fields_ok := true
+	for e in enemies:
+		var row: Dictionary = e
+		var it: Dictionary = row.get("intent", {})
+		if it.is_empty():
+			continue
+		with_intent += 1
+		types.append(String(it.get("type", "")))
+		if not (it.has("icon") and it.has("text_key") and it.has("desc_key") and it.has("value")
+				and it.has("params") and it.has("squads")):
+			intent_fields_ok = false
+	_ok("每名敌人都有本轮意图（%s）" % ",".join(types), with_intent == enemies.size(),
+		"%d/%d" % [with_intent, enemies.size()])
+	_ok("意图快照字段齐全（type / icon / text_key / desc_key / value / params / squads）",
+		intent_fields_ok)
+	_ok("意图类型都在六型之内", _all_intent_types_valid(types), ",".join(types))
+
+	# 不在分伤态时，任何分配请求都必须被拒（桥 + 子阶段的空态防护）
+	var early: Dictionary = mdl.call("CampaignAllocateAdd", h, 0, 1)
+	_ok("反向验错：不在分伤态时分配被拒绝（no_draft）",
+		not bool(early.get("ok", false)) and String(early.get("reason", "")) == "no_draft",
+		String(early.get("reason", "")))
+
+	# 一直打到出现分伤草稿（最多 6 轮；每轮真跑 BattleStep，并按 ScriptedPlanner 的最小口径把
+	# 手里能打的征召牌全打出去 —— 不然我方 0 人上场，必然一轮被全灭）
+	var pending := false
+	var rounds := 0
+	for _r in 6:
+		if _r > 0:
+			mdl.call("CampaignBeginPlanning", h)
+		st = mdl.call("CampaignInfo", h)
+		for row in st.get("hand_cards", []):
+			var card: Dictionary = row
+			if String(card.get("card_type", "")) != "recruit":
+				continue
+			if not bool(card.get("available", false)):
+				continue
+			mdl.call("CampaignTrain", h, String(card.get("token", "")))
+		mdl.call("CampaignEndPlanning", h)
+		mdl.call("CampaignBeginRound", h)
+		rounds += 1
+		for _i in 260:
+			var step: Dictionary = mdl.call("BattleStep", h, 0.1)
+			if bool(step.get("finished", false)):
+				break
+		mdl.call("CampaignSettleRound", h)
+		st = mdl.call("CampaignInfo", h)
+		if String(st.get("phase", "")) == "allocation":
+			pending = true
+		if pending or String(st.get("outcome", "")) != "":
+			break
+	_ok("会话能走到 DamageAllocation 子阶段（%d 轮内）" % rounds, pending,
+		"phase=%s outcome=%s" % [String(st.get("phase", "")), String(st.get("outcome", ""))])
+	if pending:
+		var hp_before := int(st.get("enemy_base_hp", 0))
+		var pool := int((st.get("allocation", {}) as Dictionary).get("pool", 0))
+		var over: Dictionary = mdl.call("CampaignAllocateAdd", h, 0, 999)
+		_ok("反向验错：会话级超分配被拒绝（over_pool/over_cap）",
+			not bool(over.get("ok", false)), String(over.get("reason", "")))
+		var bad_idx: Dictionary = mdl.call("CampaignAllocateAdd", h, 9, 1)
+		_ok("反向验错：非法目标下标被拒绝（bad_target）",
+			not bool(bad_idx.get("ok", false)) and String(bad_idx.get("reason", "")) == "bad_target",
+			String(bad_idx.get("reason", "")))
+		var auto: Dictionary = mdl.call("CampaignAllocateAuto", h)
+		var applied := 0
+		var blocked := 0
+		for row in auto.get("applied", []):
+			var hit: Dictionary = row
+			applied += int(hit.get("requested", 0))
+			blocked += int(hit.get("block_absorbed", 0))
+		_ok("确定性 AI 分伤一次确认（%d 点 / 盾吃 %d）" % [applied, blocked],
+			bool(auto.get("ok", false)) and applied > 0, String(auto.get("reason", "")))
+		_ok("分伤总额 = 可用点数（绝不超额）", applied <= pool, "%d <= %d" % [applied, pool])
+		var after: Dictionary = mdl.call("CampaignInfo", h)
+		var alloc_after: Dictionary = after.get("allocation", {})
+		_ok("确认后草稿清空（pending=false）", not bool(alloc_after.get("pending", false)),
+			String(alloc_after.get("reason", "")))
+		_ok("扣血口径：本体血量下降量 = 分配点数 − 格挡吸收量",
+			int(after.get("enemy_base_hp", 0)) == hp_before - (applied - blocked),
+			"%d → %d（applied %d / blocked %d）" % [hp_before,
+				int(after.get("enemy_base_hp", 0)), applied, blocked])
+		_ok("胜利判据唯一：敌人本体全灭 ⇔ outcome=win",
+			bool(auto.get("all_dead", false)) == (String(after.get("outcome", "")) == "win"),
+			String(after.get("outcome", "")))
+	mdl.call("CampaignFree", h)
+
+
+func _all_intent_types_valid(types: Array) -> bool:
+	var allowed := ["attack", "defend", "buff", "debuff", "attack_buff", "attack_defend"]
+	for t in types:
+		if not allowed.has(String(t)):
+			return false
+	return true
+
+
+func _check_phase3_rules() -> void:	# Phase 3 的契约断言全部在 C# Phase3Checks（唯一实现，含 4 项反向验错）；
 	# GDScript 只把同一批数据喂进去并读结果，不重写任何规则。
 	var mdl := _mdl()
 	if mdl == null:
@@ -1032,13 +1197,15 @@ func _check_squad_sim() -> void:
 		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
 		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
 		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
-		"level_asm_even_four__gnoll_press", 3, 7, JsonFile.read_dict(STATUS_JSON, {}))
+		"level_asm_even_four__gnoll_press", 3, 7, JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(ENEMIES_JSON, {}))
 	var b: Dictionary = mdl.call("BattleSimulate",
 		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
 		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
 		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
-		"level_asm_even_four__gnoll_press", 3, 7, JsonFile.read_dict(STATUS_JSON, {}))
+		"level_asm_even_four__gnoll_press", 3, 7, JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(ENEMIES_JSON, {}))
 	_ok("3 局推演能跑完", bool(a.get("ok", false)) and int(a.get("games", 0)) == 3,
 		_err_text(a.get("errors", [])))
 	_ok("同 seed 同数据 = 同结果（确定性）",
@@ -1280,7 +1447,9 @@ func _check_scene_visuals() -> void:
 		bl.contains("RtsTileSpec.center") and bl.contains("RtsTileSpec.yaw_deg")
 		and bl.contains("building_x") and bl.contains("building_z"))
 
-	var battle := _read("res://Screens/world/battle/战役战场.gd")
+	# 2026-11-28：布光从战役战场抽到共享的 战役环境.gd（规划/战斗两场景各传自己的 look）
+	var battle := _read("res://Screens/world/battle/战役战场.gd") \
+		+ _read("res://Screens/world/battle/战役环境.gd")
 	_ok("布光 = 程序天空 + ACES 色调映射 + 补光",
 		battle.contains("ProceduralSkyMaterial") and battle.contains("TONE_MAPPER_ACES")
 		and battle.contains("DirectionalLight3D"))
@@ -1590,6 +1759,302 @@ func _check_card_layer() -> void:
 		hand_src.contains("slot_center_global") and hand_src.contains("slot_rotation")
 		and hand_src.contains("arc_lift") and hand_src.contains("max_rotation_deg")
 		and not hand_src.contains("instantiate") and not hand_src.contains("create_tween"))
+
+
+# ===========================================================================
+# 6h. 低数值体系 / 档位映射（2026-11-28 第 1 棒）
+# ===========================================================================
+func _check_low_value_bands() -> void:
+	var doc := JsonFile.read_dict(UNITS_JSON, {})
+	var bad_hp: Array[String] = []
+	var bad_atk: Array[String] = []
+	var bad_armor: Array[String] = []
+	var armors := {}
+	var fast := 0.0
+	for u in doc.get("units", []):
+		var row: Dictionary = u
+		if not bool(row.get("enabled", true)):
+			continue
+		var uid := String(row.get("id", "?"))
+		var hp := float(row.get("hp", 0.0))
+		var atk := float(row.get("attack_damage", 0.0))
+		var armor := float(row.get("armor", 0.0))
+		if hp < 1.0 or hp > 60.0: bad_hp.append("%s=%.0f" % [uid, hp])
+		if atk < 1.0 or atk > 12.0: bad_atk.append("%s=%.0f" % [uid, atk])
+		if armor < 0.0 or armor > 3.0: bad_armor.append("%s=%.1f" % [uid, armor])
+		armors[armor] = true
+		fast = maxf(fast, float(row.get("attack_range", 0.0)))
+	_ok("全单位血量 1~60 / 攻击 1~12 / 护甲 0~3（低数值体系）",
+		bad_hp.is_empty() and bad_atk.is_empty() and bad_armor.is_empty(),
+		"血:%s 攻:%s 甲:%s" % [", ".join(bad_hp), ", ".join(bad_atk), ", ".join(bad_armor)])
+	_ok("护甲以 0/1 为主、少数重甲到 2（%s）" % str(armors.keys()),
+		armors.has(0.0) and armors.has(1.0) and armors.has(2.0) and not armors.has(3.0))
+	_ok("射程仍是三位数游戏数值（最高 %.0f，R1 换米不变）" % fast, fast >= 500.0)
+
+	var bands := JsonFile.read_dict(STAT_BANDS_JSON, {})
+	_ok("档位表 stat_bands.json：移速 5 档 / 攻速 5 档 / 射程 4 档",
+		(bands.get("move_speed", []) as Array).size() == 5
+		and (bands.get("attack_cooldown", []) as Array).size() == 5
+		and (bands.get("attack_range", []) as Array).size() == 4)
+	var band_script := load("res://Screens/hud/" + "\u5c5e\u6027\u6863\u4f4d.gd") as Script
+	var probes: RefCounted = band_script.new() if band_script != null else null
+	_ok("档位映射脚本可实例化（移速/射程/攻速/攻击方式）", probes != null)
+	if probes != null:
+		var miss: Array[String] = []
+		for u in doc.get("units", []):
+			var row2: Dictionary = u
+			if not bool(row2.get("enabled", true)): continue
+			var uid2 := String(row2.get("id", "?"))
+			if String(probes.call("move_speed", float(row2.get("move_speed", 0.0)))).is_empty():
+				miss.append(uid2 + ".speed")
+			if String(probes.call("attack_cooldown", float(row2.get("attack_cooldown", 1.0)))).is_empty():
+				miss.append(uid2 + ".atkspd")
+			if String(probes.call("attack_range", float(row2.get("attack_range", 0.0)) * 0.015)).is_empty():
+				miss.append(uid2 + ".range")
+		_ok("每个兵种的移速/攻速/射程都能映射到档位标签", miss.is_empty(), ", ".join(miss.slice(0, 6)))
+		var i18n := root.get_node_or_null("I18n")
+		var ranged := String(i18n.call("t", "battle.info.mode.ranged")) if i18n != null else ""
+		var melee := String(i18n.call("t", "battle.info.mode.melee")) if i18n != null else ""
+		_ok("攻击方式只有近战/远程两种标签（弩兵=远程、步兵=近战）",
+			String(probes.call("attack_mode", true)) == ranged
+			and String(probes.call("attack_mode", false)) == melee)
+
+
+# ===========================================================================
+# 6i. 双场景 / 转场（2026-11-28 第 1 棒）
+# ===========================================================================
+func _check_dual_scene() -> void:
+	var plan_tscn := "res://Screens/world/battle/规划棋盘场景.tscn"
+	var battle_tscn := "res://Screens/world/battle/中立战斗场景.tscn"
+	var trans_tscn := "res://Screens/hud/场景转场.tscn"
+	var plan_p := load(plan_tscn) as PackedScene
+	var battle_p := load(battle_tscn) as PackedScene
+	var trans_p := load(trans_tscn) as PackedScene
+	_ok("规划棋盘 / 中立战斗 / 场景转场 都是独立可编辑 .tscn",
+		plan_p != null and battle_p != null and trans_p != null,
+		"%s / %s / %s" % [plan_tscn, battle_tscn, trans_tscn])
+	if plan_p != null and battle_p != null:
+		var p1: Node = plan_p.instantiate()
+		var p2: Node = battle_p.instantiate()
+		_ok("规划场景与战斗场景是两份不同脚本（不是同一张地图挪镜头）",
+			p1.get_script() != null and p2.get_script() != null and p1.get_script() != p2.get_script())
+		p1.free()
+		p2.free()
+	if trans_p != null:
+		var tr: Node = trans_p.instantiate()
+		_ok("转场遮罩有幕布 + 两道金线节点（可在编辑器调色/调时长）",
+			tr.find_child("Veil", true, false) != null
+			and tr.find_child("GoldLine", true, false) != null
+			and tr.find_child("GoldLine2", true, false) != null)
+		var total := float(tr.get("cover_time")) + float(tr.get("reveal_time"))
+		_ok("转场总时长 0.35~0.45s（实测 %.2fs）" % total, total >= 0.35 and total <= 0.45)
+		tr.free()
+	var battle_src := _read("res://Screens/world/battle/中立战斗场景.gd")
+	_ok("战斗场景是紧凑地图：部署线间距来自 battlefield，场地按 STAGE_PAD 收紧",
+		battle_src.contains("deploy_player") and battle_src.contains("STAGE_PAD")
+		and battle_src.contains("_battle_rect"))
+	var terr_src := _read("res://Screens/world/battle/战斗地形.gd")
+	_ok("战斗地形 Y=0 绝对平整（height_at 恒 0）且四周有暗土裙边",
+		terr_src.contains("func height_at") and terr_src.contains("return 0.0")
+		and terr_src.contains("_build_skirt") and terr_src.contains("SHADOW_CASTING_SETTING"))
+	_ok("战斗地表与规划草地明确区分（石砖网格 + 岩石/裂纹底材 + 石栏 + 战旗）",
+		terr_src.contains("_quad_y") and terr_src.contains("stone_cell_m")
+		and terr_src.contains("_build_rails") and terr_src.contains("_build_banners"))
+	var battle_doc: Dictionary = JsonFile.read_dict(BATTLE_JSON, {})
+	var map_doc: Dictionary = battle_doc.get("map", {})
+	_ok("战斗地图观感参数全部在 battle.json 的 map 块（颜色/石栏/战旗）",
+		map_doc.has("top_color") and map_doc.has("rail_color") and map_doc.has("banner_count"))
+
+
+# ===========================================================================
+# 6j. 3D 基地实体已移除（规划场景里不再实例化 keep）
+# ===========================================================================
+func _check_base_removed() -> void:
+	var planning_doc := JsonFile.read_dict(PLANNING_JSON, {})
+	var start: Array = (planning_doc.get("board", {}) as Dictionary).get("start", [])
+	var keep := 0
+	for b in start:
+		if String((b as Dictionary).get("building", "")) == "keep": keep += 1
+	_ok("规划期开局预设不含 keep（棋盘外侧无 3D 基地）", keep == 0, "keep=%d" % keep)
+	var bl := _read(BUILDINGS_SCRIPT)
+	_ok("建筑层显式跳过 keep（数据里留锚点、场景里不实例化）",
+		bl.contains("def_id == \"keep\"") and bl.contains("return"))
+	var brd := _read(BOARD_SCRIPT)
+	_ok("棋盘不再绘制 keep 格（纯 6×3 战术格）",
+		brd.contains("role == \"keep\"") and brd.contains("continue"))
+	# 运行时：开局只有 1 兵营 + 2 农场（3 座），且没有名字带 keep 的实例
+	var mdl := _mdl()
+	if mdl == null: return
+	var h := _new_session(mdl)
+	if h <= 0: return
+	var board: Array = mdl.call("CampaignBoard", h)
+	var ids := {}
+	for row in board:
+		ids[String((row as Dictionary).get("id", ""))] = true
+	_ok("会话棋盘 3 座建筑且没有 keep（%s）" % str(ids.keys()),
+		board.size() == 3 and not ids.has("keep"), "n=%d" % board.size())
+
+
+# ===========================================================================
+# 6k. 运行时交互：单击吸附出牌 / 格子详情 / 天赋栏 + 红剑蓝盾
+# ===========================================================================
+func _check_runtime_interactions() -> void:
+	var packed := load(BATTLE_SCENE) as PackedScene
+	if packed == null:
+		_ok("运行时交互：战役场景可加载", false)
+		return
+	var inst: Node = packed.instantiate()
+	root.add_child(inst)
+	for _i in 6:
+		await process_frame
+	await create_timer(1.1).timeout
+	var card := _find_ui(inst, "TrainCard_recruit_footman")
+	_ok("运行时：起手有可单击的征召牌", card != null, "找不到 TrainCard_recruit_footman")
+	if card == null:
+		inst.queue_free()
+		await process_frame
+		return
+	var c := card as Control
+	var center := c.get_global_rect().get_center()
+	# ① 单击 → 选定态（不按住鼠标）
+	_push_motion(center)
+	await process_frame
+	_push_button(center, MOUSE_BUTTON_LEFT, true)
+	await process_frame
+	_push_button(center, MOUSE_BUTTON_LEFT, false)
+	await create_timer(0.30).timeout
+	await process_frame
+	_ok("单击手牌进入选定出牌态（hand_probe sel=1）",
+		String(inst.get("hand_probe")).contains("sel=1"), String(inst.get("hand_probe")))
+
+	# ② 右键取消：不扣 CP、不丢牌、不产兵
+	var hand_before := int(inst.get("hand_count"))
+	var cp_before := int((inst.get("_state") as Dictionary).get("cp", -1))
+	_push_button(center, MOUSE_BUTTON_RIGHT, true)
+	await process_frame
+	_push_button(center, MOUSE_BUTTON_RIGHT, false)
+	await create_timer(0.35).timeout
+	await process_frame
+	_ok("选定态右键取消：不扣 CP、不丢牌、不产兵（手牌 %d→%d）" % [hand_before, int(inst.get("hand_count"))],
+		not String(inst.get("hand_probe")).contains("sel=1")
+		and int(inst.get("hand_count")) == hand_before
+		and int((inst.get("_state") as Dictionary).get("cp", -2)) == cp_before
+		and int(inst.get("army_units")) == 0,
+		String(inst.get("hand_probe")))
+
+	# ③ 再单击 → 点兵营格 → 真的打出去（扣 CP / 产兵）
+	card = _find_ui(inst, "TrainCard_recruit_footman")
+	if card != null:
+		c = card as Control
+		center = c.get_global_rect().get_center()
+		_push_motion(center)
+		await process_frame
+		_push_button(center, MOUSE_BUTTON_LEFT, true)
+		await process_frame
+		_push_button(center, MOUSE_BUTTON_LEFT, false)
+		await create_timer(0.30).timeout
+		var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 8)
+		_push_motion(tile_pos)
+		await create_timer(0.15).timeout
+		_push_button(tile_pos, MOUSE_BUTTON_LEFT, true)
+		await process_frame
+		_push_button(tile_pos, MOUSE_BUTTON_LEFT, false)
+		await create_timer(0.55).timeout
+		await process_frame
+		_ok("单击选定 + 再点合法格 → 真的出牌（产兵 %d、手牌 %d）" % [
+				int(inst.get("army_units")), int(inst.get("hand_count"))],
+			int(inst.get("army_units")) >= 3 and int(inst.get("hand_count")) == hand_before - 1
+			and int((inst.get("_state") as Dictionary).get("cp", 99)) < cp_before,
+			String(inst.get("hand_probe")))
+
+	# ④ 格子详情：只读、带实时加成与待命单位
+	inst.call("select_tile", 8)
+	await create_timer(0.15).timeout
+	await process_frame
+	var tp := String(inst.get("tile_probe"))
+	_ok("点兵营格 → 格子详情（tile=8 / 有建筑 / 待命单位）",
+		tp.contains("tile=8") and tp.contains("empty=0") and tp.contains("units=")
+		and not tp.contains("units=0"), tp)
+	var detail := _find_ui(inst, "TileDetail")
+	_ok("格子详情浮窗在屏幕上可见（不是只写了个接口）",
+		detail != null and (detail as Control).is_visible_in_tree())
+	var h := int(inst.get("_handle"))
+	var info: Dictionary = _mdl().call("CampaignTileInfo", h, 8)
+	var layers: Dictionary = info.get("layers", {})
+	_ok("格子详情读 Model 实时求值：征召标签 + 粮食层数 2 + 产兵 +2",
+		String(info.get("building", "")) == "barracks"
+		and (info.get("tags", []) as Array).has("recruit")
+		and int(layers.get("food", 0)) == 2
+		and int(info.get("units_add", 0)) == 2,
+		"building=%s tags=%s layers=%s +%d" % [String(info.get("building", "")),
+			str(info.get("tags", [])), str(layers), int(info.get("units_add", 0))])
+	var detail_src := _read("res://Screens/hud/格子详情.gd")
+	_ok("格子详情没有任何写操作入口（只读浮窗）",
+		not detail_src.contains("play_card_at") and not detail_src.contains("train_card")
+		and not detail_src.contains("PlaceBuild"))
+
+	# ⑤ 开战 → 注入天赋/红剑蓝盾 → 默认空态与注入态都可读
+	inst.call("begin_execution")
+	await create_timer(1.4).timeout
+	await process_frame
+	var view: Dictionary = _mdl().call("BattleSnapshot", h)
+	var first_talents := 0
+	var first_combat := 0
+	for s in view.get("units", []):
+		var sq: Dictionary = s
+		if int(sq.get("side", 0)) != 0: continue
+		first_talents = (sq.get("talents", []) as Array).size()
+		for st in (sq.get("statuses", []) as Array):
+			var sid := String((st as Dictionary).get("id", ""))
+			if sid in ["attack_up", "attack_down", "armor_up", "armor_down"]:
+				first_combat += 1
+		break
+	_ok("默认单位天赋为空、没有红剑/蓝盾状态（头顶接口保持留白）",
+		first_talents == 0 and first_combat == 0, "talents=%d combat=%d" % [first_talents, first_combat])
+	var ok_iface := bool(inst.call("preview_unit_interface"))
+	inst.call("select_all_squads")
+	await create_timer(0.25).timeout
+	await process_frame
+	_ok("注入测试数据后：天赋栏 >=1、红剑/蓝盾 >=1（渲染接口真的亮）",
+		ok_iface and int(inst.get("talent_chips")) >= 1 and int(inst.get("combat_badges")) >= 1,
+		String(inst.get("unit_iface_probe")))
+	var unit_id := -1
+	for s in (_mdl().call("BattleSnapshot", h).get("units", []) as Array):
+		var sq2: Dictionary = s
+		if int(sq2.get("side", 0)) == 0:
+			unit_id = int(sq2.get("id", -1))
+			break
+	_ok("非法 talent_id / status_id 会被 Model 拦截",
+		unit_id > 0
+		and not bool(_mdl().call("BattleApplyTalent", h, unit_id, "no_such_talent__probe", 1))
+		and not bool(_mdl().call("BattleApplyStatus", h, unit_id, "no_such_status__probe", 1)))
+	inst.queue_free()
+	await process_frame
+
+
+func _find_ui(root_node: Node, target: String) -> Node:
+	if root_node == null: return null
+	if String(root_node.name) == target: return root_node
+	for c in root_node.get_children():
+		var hit := _find_ui(c, target)
+		if hit != null: return hit
+	return null
+
+
+func _push_motion(at: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = at
+	mm.global_position = at
+	root.push_input(mm, true)
+
+
+func _push_button(at: Vector2, button: int, pressed: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = pressed
+	mb.position = at
+	mb.global_position = at
+	root.push_input(mb, true)
 
 
 func _count_class(root: Node, cls: String) -> int:
@@ -1960,7 +2425,9 @@ func _check_screens() -> void:
 	_ok("截图配方 %d 条、真实点击 %d 次、真实拖拽 %d 次，每次都有断言" % [recipes.size(), clicks, drags_n],
 		bad.is_empty() and recipes.size() >= 10 and drags_n >= 8, ", ".join(bad.slice(0, 6)))
 	for need in ["battle_plan", "battle_build", "battle_train", "battle_fight",
-			"battle_info", "battle_models", "battle_airdrop", "battle_combat",
+			"battle_info", "battle_info_live", "battle_models", "battle_airdrop", "battle_combat",
+			"battle_countdown", "battle_ground_neutral", "battle_tile_detail",
+			"battle_unit_iface", "card_click_aim",
 			"card_fan", "card_draw", "card_drag_global", "card_drag_target",
 			"card_drag_cancel", "card_discard"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
@@ -2301,7 +2768,8 @@ func _new_session(mdl: RefCounted) -> int:
 		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}), _json_level(), _json_shell(),
 		_json_layout(), _json_encounter(), JsonFile.read_dict(BATTLE_JSON, {}),
-		JsonFile.read_dict(STATUS_JSON, {}), 20261122, true)
+		JsonFile.read_dict(STATUS_JSON, {}), 20261122, true,
+		JsonFile.read_dict(TALENTS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}))
 	if not bool(res.get("ok", false)):
 		print("  · 建会话失败：" + _err_text(res.get("errors", [])))
 		return 0
@@ -2335,7 +2803,9 @@ func _content() -> Dictionary:
 		JsonFile.read_dict(UNITS_JSON, {}),
 		JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}),
-		JsonFile.read_dict(LEVELS_JSON, {}))
+		JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(ENEMIES_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}))
 	return _content_cache
 
 

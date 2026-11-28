@@ -104,6 +104,12 @@ namespace WarIsland.Model
         public LaneConfig Lane = new LaneConfig();
         public Battlefield Battlefield = new Battlefield();
         public readonly List<LevelRound> Rounds = new List<LevelRound>();
+        /// <summary>
+        /// 多敌人本体编组（2026-11-28 第 5 棒）：1~3 名，顺序 = 敌人本体栏从左到右。
+        /// **非空时 `Rounds[].Waves` 不再用于战斗** —— 敌方出兵改由意图 attack 汇总。
+        /// </summary>
+        public readonly List<EnemySpawn> Enemies = new List<EnemySpawn>();
+        public bool HasEnemies => Enemies.Count > 0;
 
         public static LevelDef FromDict(IDictionary<string, object> d, UnitCatalog units, List<string> notes)
         {
@@ -133,6 +139,25 @@ namespace WarIsland.Model
                 lv.Lane.BaseStop = JVal.Double(lane, "base_stop", lv.Lane.BaseStop);
             }
             else notes.Add("关卡缺 lane");
+
+            // 多敌人本体编组：有这一段就说明本关走「敌人本体 + 意图 + 分伤」，
+            // 而不是旧的 `rounds[].enemy_waves` 静态波次。
+            var enemies = JVal.List(d, "enemies");
+            if (enemies != null)
+            {
+                foreach (object item in enemies)
+                {
+                    var ed = JVal.AsDict(item);
+                    if (ed == null) continue;
+                    var spawn = new EnemySpawn
+                    {
+                        Id = JVal.Str(ed, "id", ""),
+                        MaxHp = Math.Max(JVal.Int(ed, "max_hp", 0), 0),
+                    };
+                    if (!string.IsNullOrEmpty(spawn.Id)) lv.Enemies.Add(spawn);
+                }
+                if (lv.Enemies.Count == 0) notes.Add($"关卡 {lv.Id} 的 enemies 为空数组");
+            }
 
             var rounds = JVal.List(d, "rounds");
             if (rounds == null)
@@ -182,7 +207,13 @@ namespace WarIsland.Model
             return lv;
         }
 
-        public List<string> Validate(UnitCatalog units)
+        public List<string> Validate(UnitCatalog units) => Validate(units, null);
+
+        /// <summary>
+        /// 数据自检。`enemies` 非空时会逐条核对：编组 1~3 名、id 在 enemies.json 里存在、
+        /// 并且**至少有一个 attack 意图**（否则这一关永远打不完）。
+        /// </summary>
+        public List<string> Validate(UnitCatalog units, EnemyCatalog enemies)
         {
             var errors = new List<string>();
             if (string.IsNullOrEmpty(Id)) errors.Add("关卡缺 id");
@@ -209,6 +240,32 @@ namespace WarIsland.Model
                 errors.Add($"关卡 {Id}：spawn_offset={lane.SpawnOffset} 越界");
 
             errors.AddRange(Battlefield.Validate());
+
+            if (HasEnemies)
+            {
+                if (Enemies.Count > 3)
+                    errors.Add($"关卡 {Id}：敌人本体 {Enemies.Count} 名，超过 3 名上限");
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < Enemies.Count; i++)
+                {
+                    EnemySpawn sp = Enemies[i];
+                    if (!seen.Add(sp.Id))
+                        errors.Add($"关卡 {Id}：敌人本体 {sp.Id} 编组里重复");
+                    if (enemies == null) continue;
+                    EnemyBodyDef def = enemies.Get(sp.Id);
+                    if (def == null)
+                    {
+                        errors.Add($"关卡 {Id}：enemies 引用了未定义敌人本体 {sp.Id}");
+                        continue;
+                    }
+                    if (sp.MaxHp > 0 && sp.MaxHp < def.MaxHp / 4)
+                        errors.Add($"关卡 {Id}：{sp.Id} 的 max_hp={sp.MaxHp} 太小（不到默认 {def.MaxHp} 的 1/4）");
+                    bool hasAttack = false;
+                    for (int k = 0; k < def.Intents.Count; k++)
+                        if (IntentTypes.HasAttack(def.Intents[k].Type)) { hasAttack = true; break; }
+                    if (!hasAttack) errors.Add($"关卡 {Id}：{sp.Id} 没有 attack 意图（玩家永远打不完）");
+                }
+            }
 
             if (Rounds.Count < 1)
                 errors.Add($"关卡 {Id}：至少要有一轮敌军波次");
@@ -286,7 +343,9 @@ namespace WarIsland.Model
             return set;
         }
 
-        public List<string> Validate(UnitCatalog units)
+        public List<string> Validate(UnitCatalog units) => Validate(units, null);
+
+        public List<string> Validate(UnitCatalog units, EnemyCatalog enemies)
         {
             var errors = new List<string>();
             if (Levels.Count == 0) errors.Add("levels 为空");
@@ -294,7 +353,7 @@ namespace WarIsland.Model
             foreach (var lv in Levels)
             {
                 if (!seen.Add(lv.Id)) errors.Add($"关卡 id 重复：{lv.Id}");
-                errors.AddRange(lv.Validate(units));
+                errors.AddRange(lv.Validate(units, enemies));
             }
             return errors;
         }

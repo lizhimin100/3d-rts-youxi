@@ -65,9 +65,93 @@ namespace WarIsland.Model
         public string DefeatRecord = "";
         /// <summary>本轮敌方出兵构成（明牌；只有兵种/人数/定位，不给战力数字）。</summary>
         public readonly List<string> EnemyComp = new List<string>();
+        /// <summary>敌人本体（1~3 名；空 = 本关没有敌人本体，走旧的基地对基地口径）。</summary>
+        public readonly List<EnemyBodyInfo> Enemies = new List<EnemyBodyInfo>();
+        /// <summary>战后分伤草稿（null = 不在分伤态）。</summary>
+        public AllocationInfo Allocation;
         public readonly List<string> Hand = new List<string>();
         public readonly List<HandCardEntry> HandCards = new List<HandCardEntry>();
         public readonly List<string> Log = new List<string>();
+    }
+
+    /// <summary>一名敌人本体的只读快照（敌人本体栏的唯一数据源）。</summary>
+    public sealed class EnemyBodyInfo
+    {
+        public int Index;
+        public string Id = "";
+        /// <summary>名字的 i18n key；界面用 I18n.t(name_key) 取，不读中文字面量。</summary>
+        public string NameKey = "";
+        public string Portrait = "";
+        public string Faction = "";
+        public string DescKey = "";
+        public int Hp;
+        public int MaxHp;
+        public int Block;
+        public int BlockCap;
+        public int Threat;
+        public bool Alive = true;
+        /// <summary>本轮意图（阵亡后为 null）。</summary>
+        public EnemyIntentPlan Intent;
+    }
+
+    /// <summary>分伤面板里的一行（数字分配器的唯一数据源）。</summary>
+    public sealed class AllocationRowInfo
+    {
+        public int Index;
+        public string Id = "";
+        public string NameKey = "";
+        public int Amount;
+        /// <summary>本轮最多能吸收多少（Hp + Block）。</summary>
+        public int Cap;
+        public int Hp;
+        public int MaxHp;
+        public int Block;
+        public bool Alive = true;
+    }
+
+    /// <summary>战后分伤快照（草稿 + 可用点数 + 最近一次拒绝原因）。</summary>
+    public sealed class AllocationInfo
+    {
+        public bool Pending;
+        public int Pool;
+        public int Allocated;
+        public int Remaining;
+        /// <summary>ok / over_pool / dead_target / negative / over_cap / unspent / no_target。</summary>
+        public string Reason = "ok";
+        public readonly List<AllocationRowInfo> Rows = new List<AllocationRowInfo>();
+    }
+
+    /// <summary>格子详情（规划期点击格子浮窗的唯一数据源，只读）。</summary>
+    public sealed class TileInfo
+    {
+        public int Tile;
+        public int Col;
+        public int Row;
+        public bool Active;
+        public bool Empty = true;
+        public bool Placeable;
+        public bool NextFill;
+        public string BuildingId = "";
+        public string BuildingName = "";
+        public string BuildingKind = "";
+        public int Star;
+        public int Stack;
+        public int UnitsAdd;
+        public double RangeAdd;
+        /// <summary>层名 → 层数（food / vision / …）。</summary>
+        public readonly Dictionary<string, int> Layers = new Dictionary<string, int>(StringComparer.Ordinal);
+        public readonly List<string> Tags = new List<string>();
+        public readonly List<TileGarrison> Garrison = new List<TileGarrison>();
+        public int GarrisonUnits;
+    }
+
+    /// <summary>格子上待命的一批单位（按兵种聚合）。</summary>
+    public sealed class TileGarrison
+    {
+        public string UnitId = "";
+        public string DisplayName = "";
+        public int Count;
+        public int Star;
     }
 
     /// <summary>
@@ -91,6 +175,15 @@ namespace WarIsland.Model
         public readonly BattleTuning Tuning;
         /// <summary>状态注册表（status_effects.json）：战斗内核每条快照都用它求值。</summary>
         public readonly StatusCatalog Statuses;
+        /// <summary>天赋注册表（talents.json）：默认空表；只影响头顶天赋栏与 ApplyTalent 校验。</summary>
+        public readonly TalentCatalog Talents;
+        /// <summary>
+        /// 敌人本体聚合（2026-11-28 第 5 棒）。**null = 本关没有敌人本体**，
+        /// 走旧的"基地血对基地血"口径（level_1 这类旧关卡照旧能跑）。
+        /// </summary>
+        public readonly EnemyRun Enemies;
+        /// <summary>上一轮的敌人本体阵容（分伤草稿用：只读，不参与规则）。</summary>
+        public EnemyRun EnemyRun => Enemies;
 
         private readonly UnitCatalog _units;
         private readonly CombatRules _rules;
@@ -110,6 +203,10 @@ namespace WarIsland.Model
         private bool _settled = true;
         private int _roundIndex = -1;
         private string _outcome = "";
+        /// <summary>上一轮结算打出的分伤点数（0 = 这轮没打出去）。</summary>
+        private int _lastPool;
+        /// <summary>最近一次确认分伤的战报摘要（表现层跳字用）。</summary>
+        private string _allocSummary = "";
 
         public CampaignSession(
             UnitCatalog units,
@@ -121,12 +218,15 @@ namespace WarIsland.Model
             double playerBaseHp = -1.0,
             double enemyBaseHp = -1.0,
             IDictionary<string, object> tuning = null,
-            StatusCatalog statuses = null)
+            StatusCatalog statuses = null,
+            TalentCatalog talents = null,
+            EnemyCatalog enemyCatalog = null)
         {
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             InstantTrain = instantTrain;
             Tuning = BattleTuning.FromDict(tuning);
             Statuses = statuses ?? StatusCatalog.Empty;
+            Talents = talents ?? TalentCatalog.Empty;
 
             var notes = new List<string>();
             Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes);
@@ -141,8 +241,36 @@ namespace WarIsland.Model
             _playerHpMax = Math.Max(_playerHp, arena.Level != null ? arena.Level.PlayerBaseHp : _playerHp);
             _enemyHpMax = Math.Max(_enemyHp, arena.Level != null ? arena.Level.EnemyBaseHp : _enemyHp);
 
+            // 敌人本体：只有关卡带 enemies 编组 + 注册表可用时才启用。
+            if (enemyCatalog != null && arena.Level != null && arena.Level.HasEnemies)
+            {
+                Enemies = new EnemyRun(enemyCatalog, arena.Level.Enemies, seed ^ 0x6C8E9CF5);
+                if (Enemies.Bodies.Count > 0)
+                {
+                    _enemyHp = Enemies.TotalHp;
+                    _enemyHpMax = Math.Max(Enemies.TotalMaxHp, 1);
+                    _log.Add($"enemies:{Enemies.Bodies.Count}:hp={Enemies.TotalHp}");
+                }
+            }
+
             Battle = NewPlanningBattle();
             SyncArenaBuildings();
+        }
+
+        /// <summary>本关是否走"多敌人本体"口径。</summary>
+        public bool HasEnemies => Enemies != null && Enemies.Bodies.Count > 0;
+        /// <summary>敌人本体是否全部阵亡（**整场胜利的唯一判据**）。</summary>
+        public bool AllEnemiesDead => HasEnemies && Enemies.AllDead;
+        /// <summary>分伤草稿是否还挂着（确认后转 false）。</summary>
+        public bool AllocationPending => Enemies != null && Enemies.PendingAllocation;
+        /// <summary>当前阶段：allocation / executing / planning（UI 只读这个，不自己推）。</summary>
+        public string PhaseName
+        {
+            get
+            {
+                if (AllocationPending) return "allocation";
+                return _executing ? "executing" : "planning";
+            }
         }
 
         public bool Executing => _executing;
@@ -160,7 +288,7 @@ namespace WarIsland.Model
         /// </summary>
         private BattleSim NewPlanningBattle()
         {
-            var battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ 0x5F3759DF, Tuning, Statuses);
+            var battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ 0x5F3759DF, Tuning, Statuses, Talents);
             battle.PlanningMode = true;
             battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
             return battle;
@@ -171,14 +299,21 @@ namespace WarIsland.Model
         // =================================================================
         public void BeginPlanning()
         {
+            // 上一轮的分伤没确认就跑下一轮？先让确定性 AI 收尾（无头/自动模式走这条），
+            // 绝不把"没分完的伤害"吞掉 —— 规则上分伤必须结清才能进下一轮。
+            if (AllocationPending) AutoConfirmAllocation();
             _executing = false;
             _settled = true;
             RoundKind = "";
+            _lastPool = 0;
             Board.BeginPlanning();
             _plan = new ArmyPlan();
             Battle = NewPlanningBattle();
             Battle.SetArmyModifiers(_plan.Modifiers);
+            // 每轮规划开始：敌人本体重新抽意图（明牌），战斗里只执行这一份。
+            if (Enemies != null) Enemies.RollIntents();
             _log.Add($"planning:{Match.PlanningIndex}:eco+{Board.LastEconomyCp}");
+            if (Enemies != null) _log.Add("enemy-intents:" + Enemies.Describe());
         }
 
         /// <summary>
@@ -300,7 +435,103 @@ namespace WarIsland.Model
             _executing = false;
             RoundKind = "done";
             _log.Add("round:settled");
+
+            // 打赢了（有幸存 + 至少 1 名存活敌人本体）→ 进入 DamageAllocation 子阶段。
+            if (HasEnemies && _outcome == "" && _lastPool > 0 && Enemies.AliveCount > 0)
+            {
+                DamageAllocation draft = Enemies.BeginAllocation(_lastPool);
+                if (draft != null)
+                {
+                    RoundKind = "allocation";
+                    _log.Add($"allocation:begin:pool={draft.Pool}:alive={Enemies.AliveCount}" +
+                             $":prefilled={(Enemies.AliveCount == 1 ? "all" : "none")}");
+                }
+            }
         }
+
+        // =================================================================
+        // 战后分伤（DamageAllocation 子阶段）
+        // =================================================================
+        /// <summary>分伤草稿（null = 不在分伤态）。表现层只读这一份。</summary>
+        public DamageAllocation AllocationDraft => Enemies != null ? Enemies.Draft : null;
+
+        public bool AllocateSet(int index, int amount)
+        {
+            DamageAllocation d = AllocationDraft;
+            return d != null && d.TrySet(index, amount);
+        }
+
+        public bool AllocateAdd(int index, int delta)
+        {
+            DamageAllocation d = AllocationDraft;
+            return d != null && d.TryAdd(index, delta);
+        }
+
+        /// <summary>[满]：把这个敌人喂到上限（池子不够就喂到池子空）。</summary>
+        public bool AllocateFill(int index)
+        {
+            DamageAllocation d = AllocationDraft;
+            return d != null && d.TryFill(index);
+        }
+
+        /// <summary>把剩下的点数据灌满所有存活敌人（"整团"拖拽也走这条）。</summary>
+        public void AllocateFillAll()
+        {
+            AllocationDraft?.FillAll();
+        }
+
+        public void AllocateClear()
+        {
+            AllocationDraft?.Clear();
+        }
+
+        /// <summary>确认结算：先扣格挡再扣血 → 阵亡标记 → 全灭即整场胜利。</summary>
+        public AllocationResult ConfirmAllocation()
+        {
+            if (!HasEnemies || Enemies.Draft == null) return AllocationResult.Fail("no_draft");
+            AllocationResult res = Enemies.ConfirmAllocation();
+            return ApplyAllocationResult(res, "confirm");
+        }
+
+        /// <summary>
+        /// 无头/自动：确定性 AI 瞬时分完（优先集火残血 + 高威胁），零 UI 等待。
+        /// 与手动确认共用 <see cref="EnemyRun.ConfirmAllocation"/> 这一份规则。
+        /// </summary>
+        public AllocationResult AutoConfirmAllocation()
+        {
+            if (!HasEnemies || Enemies.Draft == null) return AllocationResult.Fail("no_draft");
+            AllocationResult res = Enemies.AutoAllocate();
+            return ApplyAllocationResult(res, "auto");
+        }
+
+        private AllocationResult ApplyAllocationResult(AllocationResult res, string via)
+        {
+            if (res == null || !res.Ok)
+            {
+                _log.Add($"allocation:reject:{res?.Reason ?? "null"}");
+                return res ?? AllocationResult.Fail("null");
+            }
+            _enemyHp = Enemies.TotalHp;
+            RoundKind = "allocated";
+            var parts = new List<string>();
+            for (int i = 0; i < res.Hits.Count; i++)
+            {
+                AllocationHit h = res.Hits[i];
+                parts.Add($"{h.EnemyId}-{h.HpLost}" + (h.BlockAbsorbed > 0 ? $"(盾{h.BlockAbsorbed})" : "") +
+                          (h.Killed ? "!" : ""));
+            }
+            _allocSummary = $"{via}:{res.TotalApplied}@[" + string.Join(",", parts) + "]";
+            _log.Add("allocation:" + _allocSummary);
+            if (Enemies.AllDead)
+            {
+                _outcome = "win";
+                _log.Add("outcome:win:all-enemy-bodies-dead");
+            }
+            return res;
+        }
+
+        /// <summary>最近一次确认分伤的战报（表现层跳字 / 自检读）。</summary>
+        public string AllocationSummary => _allocSummary;
 
         private void StartRound(int index, string kind)
         {
@@ -311,7 +542,7 @@ namespace WarIsland.Model
 
             // 每轮开场：新建一份战斗内核（不继承上一场的 finished/time/stats），
             // 棋盘建筑与基地血保留；部队由 ArmyPlan 重新落地。
-            Battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ (0x5F3759DF + index * 7919), Tuning, Statuses);
+            Battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ (0x5F3759DF + index * 7919), Tuning, Statuses, Talents);
             Battle.PlanningMode = false;
             _plan = Board.BuildArmyPlan();
             Battle.SetModifiers(Match.Mods, null);
@@ -320,16 +551,35 @@ namespace WarIsland.Model
 
             LevelDef level = Arena.Level ?? new LevelDef();
             BattleSession.SpawnArmy(Battle, _plan, level, Tuning, Arena);
-            LevelRound round = level.Rounds.Count > 0
-                ? level.Rounds[Math.Min(index, level.Rounds.Count - 1)]
-                : new LevelRound { Label = $"第 {index + 1} 轮" };
+
+            EnemyWavePlan intentPlan = null;
+            LevelRound round;
+            if (HasEnemies)
+            {
+                // 多敌人本体：敌方本轮出兵 = 所有 attack 意图的汇总（一道波次，t=0）。
+                // defend → 本体格挡；buff/debuff → 状态挂载（下面 BeginFormation 之后统一上）。
+                intentPlan = Enemies.BuildBattlePlan();
+                round = EnemyRun.MakeRound(intentPlan, $"第 {index + 1} 轮");
+            }
+            else
+            {
+                round = level.Rounds.Count > 0
+                    ? level.Rounds[Math.Min(index, level.Rounds.Count - 1)]
+                    : new LevelRound { Label = $"第 {index + 1} 轮" };
+            }
             BattleSession.ScheduleEnemyWaves(Battle, round, level, Arena);
 
             // 第 0 帧：一次性全部落场 + 敌我确定性方阵 + 冻结 + 倒计时。
             Battle.BeginFormation(Tuning.FormationSeconds);
 
+            // 意图的非出兵部分在"战斗开始"这一刻生效（表现层靠 CampaignDrainIntentFx 演）。
+            if (intentPlan != null) EnemyRun.ApplyToBattle(Battle, intentPlan);
+
             _log.Add($"round:begin{index + 1}:{kind}:army={_plan.UnitCount}:towers={_plan.Towers.Count}" +
                      $":formation={Tuning.FormationSeconds:0.#}s");
+            if (intentPlan != null)
+                _log.Add($"round:intent:units={intentPlan.TotalUnits}:block=+{intentPlan.BlockGained}" +
+                         $":buffs={intentPlan.Buffs.Count}:debuffs={intentPlan.Debuffs.Count}");
         }
 
         private void SettleCurrent(bool timeUp)
@@ -342,19 +592,41 @@ namespace WarIsland.Model
             bool up = timeUp && Battle.Time >= level.RoundSeconds - 0.06;
             RoundResult rr = RoundResolver.Settle(Math.Max(_roundIndex, 0), round.Label, Battle, Tuning,
                 _playerHp, _enemyHp, up);
-            _roundResults.Add(rr);
             _playerHp = rr.PlayerBaseHpAfter;
-            _enemyHp = rr.EnemyBaseHpAfter;
+            if (HasEnemies)
+            {
+                // 敌人本体的血由 EnemyRun 承载：结算只产出"可分伤点数"，不扣敌基地血。
+                _lastPool = rr.DamagePool;
+                rr.EnemyBaseHpAfter = _enemyHp;
+                rr.Notes.Add($"可分伤点数 {rr.DamagePool}（幸存单兵 pop_weight 合计）");
+            }
+            else
+            {
+                _enemyHp = rr.EnemyBaseHpAfter;
+            }
+            _roundResults.Add(rr);
             Battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
             Battle.Finish(up ? "time" : "wipe");
             _settled = true;
             _log.Add($"round:settle{rr.Index + 1}:{rr.PlayerBaseDamageApplied:0.#}/{rr.EnemyBaseDamageApplied:0.#}");
 
-            if (_playerHp <= 0.0 && _enemyHp <= 0.0) _outcome = "draw";
-            else if (_enemyHp <= 0.0) _outcome = "win";
-            else if (_playerHp <= 0.0) _outcome = "lose";
-            if (_outcome == "lose")
-                DefeatRecord = BuildDefeatRecord(rr);
+            if (HasEnemies)
+            {
+                // 多敌人本体：赢 = 所有本体血量归零（只能在分伤确认后达成），输 = 我方基地被破。
+                if (_playerHp <= 0.0)
+                {
+                    _outcome = "lose";
+                    DefeatRecord = BuildDefeatRecord(rr);
+                }
+            }
+            else
+            {
+                if (_playerHp <= 0.0 && _enemyHp <= 0.0) _outcome = "draw";
+                else if (_enemyHp <= 0.0) _outcome = "win";
+                else if (_playerHp <= 0.0) _outcome = "lose";
+                if (_outcome == "lose")
+                    DefeatRecord = BuildDefeatRecord(rr);
+            }
         }
 
         private static string BuildDefeatRecord(RoundResult rr)
@@ -393,11 +665,82 @@ namespace WarIsland.Model
         // =================================================================
         // 快照
         // =================================================================
+        /// <summary>
+        /// 格子详情（2026-11-28 第 1 棒）：规划期点击任意战术格，浮窗只读这一份。
+        ///
+        /// 口径：
+        ///   · 坐标 / 建筑 / 星级 / 叠打 / 空格可落子 —— 全部来自 <see cref="BoardSession"/>；
+        ///   · 空间加成 / 出生烙印 —— 来自 <see cref="BoardSession.BuffAt"/>（TriggerBus 实时求值，
+        ///     不在这里重算粮食/视野规则）；
+        ///   · 待命单位 —— 来自 <see cref="PlanningMatch.Army"/> 的 SourceTile 聚合，不读表现层。
+        /// </summary>
+        public TileInfo TileDetails(int tile)
+        {
+            var info = new TileInfo { Tile = tile };
+            TacticalTile t = Board.Arena.Tile(tile);
+            if (t == null) return info;
+            info.Active = Board.Arena.IsActive(tile);
+            info.Col = Board.Arena.ColumnOf(tile);
+            info.Row = Board.Arena.RowOf(tile);
+            info.NextFill = Board.NextFillTile() == tile;
+            info.Placeable = Board.CanPlaceAt(tile) || Board.CanPlaceAt(tile, true);
+
+            BoardBuilding b = Board.BuildingAt(tile);
+            if (b != null)
+            {
+                info.Empty = false;
+                info.BuildingId = b.DefId;
+                info.Star = b.Star;
+                info.Stack = b.Stack;
+                if (Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def))
+                {
+                    info.BuildingName = def.DisplayName;
+                    info.BuildingKind = def.Kind;
+                }
+            }
+
+            CellBuff buff = Board.BuffAt(tile);
+            info.UnitsAdd = buff.UnitsAdd;
+            info.RangeAdd = buff.RangeAdd;
+            foreach (var kv in buff.Layers) info.Layers[kv.Key] = kv.Value;
+            foreach (string tag in buff.Tags) info.Tags.Add(tag);
+
+            // 待命单位：同名同星合成一行（浮窗只关心"这格有谁、几个"）
+            var index = new Dictionary<string, TileGarrison>(StringComparer.Ordinal);
+            for (int i = 0; i < Match.Army.Count; i++)
+            {
+                PlannedSquad sq = Match.Army[i];
+                if (sq.SourceTile != tile) continue;
+                string key = sq.UnitId + "#" + Math.Max(sq.Star, 1);
+                if (!index.TryGetValue(key, out TileGarrison row))
+                {
+                    row = new TileGarrison
+                    {
+                        UnitId = sq.UnitId,
+                        DisplayName = Board.Units.Get(sq.UnitId) != null
+                            ? Board.Units.Get(sq.UnitId).DisplayName
+                            : sq.UnitId,
+                        Star = Math.Max(sq.Star, 1),
+                    };
+                    index[key] = row;
+                    info.Garrison.Add(row);
+                }
+                row.Count += Math.Max(sq.Units, 1);
+                info.GarrisonUnits += Math.Max(sq.Units, 1);
+            }
+            info.Garrison.Sort((x, y) =>
+            {
+                int c = y.Count.CompareTo(x.Count);
+                return c != 0 ? c : string.CompareOrdinal(x.UnitId, y.UnitId);
+            });
+            return info;
+        }
+
         public CampaignInfo State()
         {
             var state = new CampaignInfo
             {
-                Phase = _executing ? "executing" : "planning",
+                Phase = PhaseName,
                 RoundKind = RoundKind,
                 PlanningIndex = Match.PlanningIndex,
                 Cp = Match.Cp,
@@ -481,8 +824,68 @@ namespace WarIsland.Model
             }
 
             CollectEnemyComp(state);
+            CollectEnemies(state);
+            CollectAllocation(state);
             state.Log.AddRange(_log);
             return state;
+        }
+
+        /// <summary>敌人本体快照（敌人本体栏的唯一数据源，规划/战斗/结算三态都是这一份）。</summary>
+        private void CollectEnemies(CampaignInfo state)
+        {
+            if (!HasEnemies) return;
+            for (int i = 0; i < Enemies.Bodies.Count; i++)
+            {
+                EnemyBodyState b = Enemies.Bodies[i];
+                var row = new EnemyBodyInfo
+                {
+                    Index = i,
+                    Id = b.Id,
+                    NameKey = b.I18nName,
+                    Portrait = b.Portrait,
+                    Faction = b.Def != null ? b.Def.Faction : "",
+                    DescKey = b.Def != null ? b.Def.DescKey : "",
+                    Hp = b.Hp,
+                    MaxHp = b.MaxHp,
+                    Block = b.Block,
+                    BlockCap = b.BlockCap,
+                    Threat = b.Threat,
+                    Alive = b.Alive,
+                    Intent = b.Intent,
+                };
+                state.Enemies.Add(row);
+            }
+        }
+
+        /// <summary>分伤草稿快照（含每一行的可吸收上限 —— 数字分配器的 [满] 靠它）。</summary>
+        private void CollectAllocation(CampaignInfo state)
+        {
+            DamageAllocation d = AllocationDraft;
+            if (d == null) return;
+            var info = new AllocationInfo
+            {
+                Pending = d.Pending,
+                Pool = d.Pool,
+                Allocated = d.Allocated,
+                Remaining = d.Remaining,
+                Reason = d.LastReason,
+            };
+            for (int i = 0; i < d.Count; i++)
+            {
+                info.Rows.Add(new AllocationRowInfo
+                {
+                    Index = i,
+                    Id = d.Ids[i],
+                    NameKey = d.NameKeys[i],
+                    Amount = d.Alloc[i],
+                    Cap = d.Cap[i],
+                    Hp = d.Hp[i],
+                    MaxHp = d.MaxHp[i],
+                    Block = d.Block[i],
+                    Alive = d.Alive[i],
+                });
+            }
+            state.Allocation = info;
         }
 
         private int FindStackTile(CardInstance inst)
@@ -499,18 +902,38 @@ namespace WarIsland.Model
         /// <summary>敌方本轮出兵构成（明牌）：兵种 + 人数 + 定位，**不给战力数字**。</summary>
         private void CollectEnemyComp(CampaignInfo state)
         {
-            LevelDef level = Arena.Level;
-            if (level == null || level.Rounds.Count == 0) return;
-            LevelRound round = level.Rounds[Math.Min(Math.Max(_roundIndex, 0), level.Rounds.Count - 1)];
             var order = new List<string>();
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (Wave w in round.Waves)
+            if (HasEnemies)
             {
-                foreach (WaveSquad sq in w.Squads)
+                // 多敌人本体：明牌 = 本轮所有 attack 意图的出兵清单（和战斗里真正出场的一致）。
+                for (int i = 0; i < Enemies.Bodies.Count; i++)
                 {
-                    if (!counts.ContainsKey(sq.Unit)) order.Add(sq.Unit);
-                    counts.TryGetValue(sq.Unit, out int n);
-                    counts[sq.Unit] = n + Math.Max(sq.Count, 1);
+                    EnemyIntentPlan it = Enemies.Bodies[i].Intent;
+                    if (it == null || !IntentTypes.HasAttack(it.Type)) continue;
+                    for (int k = 0; k < it.Squads.Count; k++)
+                    {
+                        WaveSquad sq = it.Squads[k];
+                        if (string.IsNullOrEmpty(sq.Unit)) continue;
+                        if (!counts.ContainsKey(sq.Unit)) order.Add(sq.Unit);
+                        counts.TryGetValue(sq.Unit, out int n);
+                        counts[sq.Unit] = n + Math.Max(sq.Count, 1);
+                    }
+                }
+            }
+            else
+            {
+                LevelDef legacy = Arena.Level;
+                if (legacy == null || legacy.Rounds.Count == 0) return;
+                LevelRound round = legacy.Rounds[Math.Min(Math.Max(_roundIndex, 0), legacy.Rounds.Count - 1)];
+                foreach (Wave w in round.Waves)
+                {
+                    foreach (WaveSquad sq in w.Squads)
+                    {
+                        if (!counts.ContainsKey(sq.Unit)) order.Add(sq.Unit);
+                        counts.TryGetValue(sq.Unit, out int n);
+                        counts[sq.Unit] = n + Math.Max(sq.Count, 1);
+                    }
                 }
             }
             foreach (string id in order)

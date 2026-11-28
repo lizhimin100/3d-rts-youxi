@@ -1,0 +1,16 @@
+{
+	"version": 1.0,
+	"note": "单位天赋注册表（2026-11-28 第 1 棒，血条正下方「天赋栏」的唯一数据源）。口径：① 天赋 = 单位自带的长期特性，**不是临时 Buff**；临时状态（红剑/蓝盾）走 status_effects.json 的 combat_state；② 当前阶段**全单位天赋列表为空**（注册表里只有一条示例，供制作人照格式填表）→ 天赋栏整栏隐藏；③ 加天赋 = 加一行 JSON，代码只认 id；未注册/禁用的 id 会被 BattleSim.ApplyTalent 拦截；④ i18n_name 是 ui.csv 的 key，文案零写死。",
+	"talents": [
+		{
+			"id": "talent_veteran",
+			"i18n_name": "talent.veteran.name",
+			"icon_path": "res://Content/ui/icons/talent_veteran.svg",
+			"badge_color": "#3B301C",
+			"border_color": "#D9B55C",
+			"is_debuff": false,
+			"enabled": true,
+			"note": "示例天赋（注册表里可授予，但**没有任何关卡/单位默认携带**）：老兵。制作人可用 ApplyTalent 授予；当前不参与任何战斗数值。天赋栏默认空表 → 整栏隐藏。"
+		}
+	]
+}

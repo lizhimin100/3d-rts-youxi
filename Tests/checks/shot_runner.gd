@@ -176,6 +176,16 @@ func _run() -> void:
 		if not await _apply_camera(recipe["shot_camera"] as Dictionary):
 			return
 
+	# --- 可选：**单击**一张手牌进入选定态，再把指针移到某格（不按键）---
+	# 验收"单击吸附 + 贝塞尔瞄准"：第一次点击只选中，箭头/高亮跟随指针。
+	#   click_card=节点名, click_card_wait=0.22, click_card_then_tile=8, click_card_move_wait=0.25
+	if recipe.has("click_card"):
+		var cname := String(recipe["click_card"])
+		if not await _click_card_select(cname, int(recipe.get("click_card_then_tile", 0)),
+				float(recipe.get("click_card_wait", 0.22)),
+				float(recipe.get("click_card_move_wait", 0.25))):
+			return
+
 	# --- 可选：只把鼠标移到地图上（不点）—— 验收"部署预览跟着鼠标画" ---
 	if recipe.has("hover_map"):
 		var hf: Array = recipe["hover_map"]
@@ -423,10 +433,41 @@ func _run() -> void:
 			if not await _drag_card(job as Dictionary):
 				return
 
+	# --- 可选：调场景上的方法（截图/自检钩子，例如把一轮战斗快进到结算）---
+	# 每项：{call, args?, wait?, expect_state?}；纪律同 clicks —— 调了就要有断言。
+	# 被调的方法自己负责"只加速、不绕规则"（见 战役战场.debug_finish_battle 的注释）。
+	if recipe.has("calls"):
+		for job in recipe["calls"]:
+			var jd: Dictionary = job
+			var meth := String(jd.get("call", ""))
+			if meth.is_empty():
+				_fail("calls 里有一项没写 call")
+				return
+			if not _scene.has_method(meth):
+				_fail("场景没有方法：" + meth)
+				return
+			var ret: Variant = _scene.callv(meth, jd.get("args", []))
+			print("[shot] call %s%s → %s" % [meth, str(jd.get("args", [])), str(ret)])
+			if jd.has("expect_state"):
+				if not _assert_state(jd["expect_state"] as Array):
+					return
+			await get_tree().create_timer(float(jd.get("wait", 0.35))).timeout
+
 	# --- 可选：拖拽之后再点按钮（先"打牌"后"开战"的顺序不能反）---
 	if recipe.has("clicks_after"):
 		if not await _run_clicks(recipe["clicks_after"] as Array):
 			return
+
+	# --- 可选：注入头顶接口测试数据（红剑/蓝盾 + 示例天赋），只在截图验收里用 ---
+	if bool(recipe.get("unit_iface", false)):
+		if not _scene.has_method("preview_unit_interface"):
+			_fail("场景没有 preview_unit_interface，无法验证天赋栏/状态简标")
+			return
+		if not bool(_scene.call("preview_unit_interface")):
+			_fail("preview_unit_interface 返回 false（没有可挂状态的我方单位？）")
+			return
+		await get_tree().create_timer(0.2).timeout
+		print("[shot] unit_iface 注入完成")
 
 	if recipe.has("shot_camera") and bool(recipe.get("defer_camera", false)):
 		if not await _apply_camera(recipe["shot_camera"] as Dictionary):
@@ -552,6 +593,39 @@ func _run() -> void:
 		return
 	print("SHOT PASS %s（%s，%d 字节）" % [_out, _screen, size])
 	get_tree().quit(0)
+
+
+## 用**真实鼠标事件**单击一张手牌：motion → down → up（不移动，走 click-to-select 分支）。
+## 然后把指针移到目标格（只移动、不按键），让卡牌动画层真的算出箭头与合法高亮。
+func _click_card_select(card_name: String, tile: int, wait: float, move_wait: float) -> bool:
+	var node := _find(_scene, card_name)
+	if node == null or not (node is Control):
+		_fail("找不到要单击的卡：%s（手牌里现在是：%s）" % [card_name, _hand_names()])
+		return false
+	var ctrl := node as Control
+	if not ctrl.is_visible_in_tree():
+		_fail("卡牌不可见：" + card_name)
+		return false
+	var center := ctrl.get_global_rect().get_center()
+	print("[shot] click_card %s at %s" % [card_name, str(center)])
+	_push_motion(center)
+	await get_tree().process_frame
+	_push_button(center, MOUSE_BUTTON_LEFT, true)
+	await get_tree().process_frame
+	_push_button(center, MOUSE_BUTTON_LEFT, false)
+	await get_tree().create_timer(wait).timeout
+	if tile > 0:
+		if not _scene.has_method("screen_pos_of_tile"):
+			_fail("场景没有 screen_pos_of_tile")
+			return false
+		var target: Vector2 = _scene.call("screen_pos_of_tile", tile)
+		if target.x < 0.0:
+			_fail("click_card_then_tile=%d 找不到屏幕位置" % tile)
+			return false
+		_push_motion(target)
+		await get_tree().create_timer(move_wait).timeout
+		print("[shot] click_card 指针移到 tile %d @ %s" % [tile, str(target)])
+	return true
 
 
 ## 用**真实鼠标事件**拖一张手牌：
@@ -759,6 +833,14 @@ func _assert_state(pair: Array) -> bool:
 	if want.begins_with(">="):
 		var lim := float(want.substr(2))
 		if not got.is_valid_float() or float(got) < lim:
+			_fail("scene.%s = '%s' (want %s)" % [pair[0], got, want])
+			return false
+		print("[shot] state ok: %s = %s (%s)" % [pair[0], got, want])
+		return true
+	# 同理支持 "<=N"（上限断言：例如"战斗状态简标不能超过每人 2 个"）
+	if want.begins_with("<="):
+		var lim2 := float(want.substr(2))
+		if not got.is_valid_float() or float(got) > lim2:
 			_fail("scene.%s = '%s' (want %s)" % [pair[0], got, want])
 			return false
 		print("[shot] state ok: %s = %s (%s)" % [pair[0], got, want])

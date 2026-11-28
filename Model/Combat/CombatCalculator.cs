@@ -11,7 +11,7 @@ namespace WarIsland.Model
         /// <summary>攻击间隔（秒），只给期望 DPS 用。</summary>
         public double Cooldown;
 
-        /// <summary>伤害类型下标（0..5）。</summary>
+        /// <summary>伤害类型下标（0..3）。</summary>
         public int AttackType;
 
         /// <summary>命中（百分数，基准 100）。</summary>
@@ -31,6 +31,9 @@ namespace WarIsland.Model
 
         /// <summary>攻击倍率（星级/策略）；&lt;=0 视为 1（默认结构体不写也不该变成 0 伤）。</summary>
         public double AttackMult;
+
+        /// <summary>攻击状态加减值（红剑/破剑）：低数值体系里直接加在攻击上。</summary>
+        public double AttackAdd;
     }
 
     /// <summary>防方一次承伤的输入（纯数据）。</summary>
@@ -39,7 +42,7 @@ namespace WarIsland.Model
         /// <summary>基础护甲（可以是负数：负甲增伤）。</summary>
         public double Armor;
 
-        /// <summary>护甲类型下标（0..5）。</summary>
+        /// <summary>护甲类型下标（0..3）。</summary>
         public int ArmorType;
 
         /// <summary>闪避（百分数，基准 0）。</summary>
@@ -59,8 +62,12 @@ namespace WarIsland.Model
         public double HitChance;
         public bool Crit;
         public double EffectiveArmor;
+        /// <summary>六步公式的护甲承伤系数；减法公式恒为 1（读数兼容用）。</summary>
         public double ArmorTaken;
+        /// <summary>旧口径的克制倍率（减法公式下恒为 1，读数兼容用）。</summary>
         public double Counter;
+        /// <summary>减法公式的克制加减值（-5..+5）；六步公式下恒为 0。</summary>
+        public int CounterBonus;
         public double Damage;
         /// <summary>跳字反馈等级：暴击/克制 = 红，被抵抗 = 白，普通 = 常规色。</summary>
         public DamageFeedback Feedback;
@@ -72,21 +79,23 @@ namespace WarIsland.Model
     /// <summary>
     /// 6 步伤害结算 —— **全游戏唯一实现**（2026-11-21 规格，2026-11-24 收成 4×4）。
     ///
-    /// 严格按顺序：
-    ///   1) 实际命中率 = MAX(攻方命中 - 防方闪避, 0) / 100；
-    ///   2) 暴击判定（默认 2 倍）；
-    ///   3) 有效护甲 = 基础护甲 × (1 - 百分比穿透) - 固定穿透；
-    ///   4) 护甲承伤：有效护甲 >= 0 时 1/(1 + 有效护甲×0.06)；
-    ///                 有效护甲 &lt; 0 时 MIN(1 - 有效护甲×0.06, 3)（负甲最多 3 倍）；
-    ///   5) 查 4×4 攻击/护甲克制表；
-    ///   6) 最终伤害 = 基础 × 暴击 × 承伤 × 克制 × 攻击倍率 × 承伤倍率。
+    /// 2026-11-28 第 1 棒：默认切换为**低数值减法**（`damage_model = subtract`）：
+    ///   基础伤害 = max(min_damage, 攻击 + 攻击状态 − 有效护甲 + 克制加减)
+    /// 六步公式保留为 `six_step` 分支（老存档 / 老检查 / 将来高数值模式仍可用），
+    /// 两套公式都在这一个函数里，**绝不允许 Screens 或第二份 C# 再算一遍**。
     ///
-    /// 同一次结算里顺带产出 <see cref="DamageBreakdown.Feedback"/>（跳字分级），
-    /// 表现层只读它，不许再查一遍表。
+    /// 减法分支的顺序：
+    ///   1) 命中（`dodge_enabled=false` 时恒定命中）；
+    ///   2) 暴击（`crit_enabled=false` 时永不暴击）；
+    ///   3) 有效护甲 = 基础护甲 × 护甲倍率 × (1 - 百分比穿透) - 固定穿透；
+    ///   4) 克制加减 = counter_table[row][col]（JSON 里就是 -2..+2 的整数）；
+    ///   5) 伤害 = max(1, 攻击 − 有效护甲 + 克制加减)，再乘攻击/承伤倍率；
+    ///   6) 跳字分级：克制 &gt; 0 红字、&lt; 0 白字。
+    ///
+    /// 六步分支保持原样：
+    ///   命中 → 暴击 → 有效护甲 → 护甲承伤 1/(1+甲×0.06) → 克制倍率 → 连乘。
     ///
     /// 纯函数：随机数由调用方传入 [0,1)，同输入必然同输出。
-    /// 期望 DPS 走 <see cref="ExpectedDps"/>：**乘实际命中率**，并且复用
-    /// <see cref="ArmorDamageTaken"/>，所以负甲 3 倍上限不会在期望公式里丢掉。
     /// </summary>
     public static class CombatCalculator
     {
@@ -107,9 +116,10 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 护甲承伤比例：
+        /// 护甲承伤比例（**六步公式专用**）：
         ///   &gt;=0：1/(1 + 有效护甲×0.06)（永远小于等于 1，不会变成 0）；
         ///   &lt;0 ：MIN(1 - 有效护甲×0.06, 3)（负甲最多 3 倍）。
+        /// 减法公式不用它，但桥接读数仍返回它（保持旧探针字段可读）。
         /// </summary>
         public static double ArmorDamageTaken(double effectiveArmor, CombatRules rules)
         {
@@ -125,10 +135,16 @@ namespace WarIsland.Model
             return taken < cap ? taken : cap;
         }
 
-        /// <summary>克制倍率（表无效时返回 1.0，不把坏数据变成 0 伤）。</summary>
+        /// <summary>克制倍率（六步公式；表无效时返回 1.0，不把坏数据变成 0 伤）。</summary>
         public static double CounterMultiplier(CombatRules rules, int attackType, int armorType)
         {
             return rules != null ? rules.Counter(attackType, armorType) : 1.0;
+        }
+
+        /// <summary>克制加减值（减法公式；表无效时返回 0）。</summary>
+        public static int CounterBonus(CombatRules rules, int attackType, int armorType)
+        {
+            return rules != null ? rules.CounterBonusOf(attackType, armorType) : 0;
         }
 
         /// <summary>暴击倍率：攻方没写就用规则默认（2 倍）。</summary>
@@ -140,7 +156,13 @@ namespace WarIsland.Model
                 : CombatRules.SpecCritMultiplier;
         }
 
-        /// <summary>一次结算（按 6 步顺序）。rollHit / rollCrit ∈ [0,1)。</summary>
+        /// <summary>这一场是否走低数值减法（规则空 = 规格默认，True）。</summary>
+        public static bool IsSubtract(CombatRules rules)
+        {
+            return rules == null || rules.DamageModel == CombatRules.ModelSubtract;
+        }
+
+        /// <summary>一次结算（按当前伤害模型的顺序）。rollHit / rollCrit ∈ [0,1)。</summary>
         public static DamageBreakdown Compute(
             in CombatAttacker attacker,
             in CombatDefender defender,
@@ -149,73 +171,120 @@ namespace WarIsland.Model
             double rollCrit)
         {
             var br = new DamageBreakdown();
+            bool subtract = IsSubtract(rules);
 
-            // 1) 命中
-            br.HitChance = HitChance(attacker.Hit, defender.Dodge);
+            // 1) 命中：闪避开关关掉时恒定命中（低数值期不做 miss，避免"空砍"读不懂）
+            bool dodgeOn = rules == null || rules.DodgeEnabled;
+            br.HitChance = dodgeOn ? HitChance(attacker.Hit, defender.Dodge) : 1.0;
             double rHit = ClampRoll(rollHit);
-            br.Hit = br.HitChance >= 1.0 || rHit < br.HitChance;
+            br.Hit = dodgeOn ? (br.HitChance >= 1.0 || rHit < br.HitChance) : true;
 
-            // 2) 暴击（没命中就不判暴击）
+            // 2) 暴击（没命中 / 开关关掉都不判）
+            bool critOn = rules != null && rules.CritEnabled;
             double critChance = Clamp01(attacker.CritChance);
             double rCrit = ClampRoll(rollCrit);
-            br.Crit = br.Hit && rCrit < critChance;
+            br.Crit = critOn && br.Hit && rCrit < critChance;
             double critMult = br.Crit ? CritMultiplierOf(attacker, rules) : 1.0;
 
             // 3) 有效护甲
             double armorMult = defender.ArmorMult > 0.0 ? defender.ArmorMult : 1.0;
             br.EffectiveArmor = EffectiveArmor(defender.Armor * armorMult, attacker.ArmorPenPct, attacker.ArmorPenFlat);
 
-            // 4) 护甲承伤
+            double attackMult = attacker.AttackMult > 0.0 ? attacker.AttackMult : 1.0;
+            double takenMult = defender.DamageTakenMult > 0.0 ? defender.DamageTakenMult : 1.0;
+            double baseDamage = attacker.Damage > 0.0 ? attacker.Damage : 0.0;
+
+            if (subtract)
+            {
+                // 4) 克制加减（JSON 里的整数表，正 = 克制、负 = 被抵抗）
+                br.CounterBonus = CounterBonus(rules, attacker.AttackType, defender.ArmorType);
+                br.Counter = 1.0;
+                br.ArmorTaken = 1.0;
+
+                // 5) 跳字反馈：在命中/克制都算完之后定级（减法是加/减值，不是倍率）
+                if (!br.Hit) br.Feedback = DamageFeedback.Miss;
+                else if (br.Crit || br.CounterBonus > 0) br.Feedback = DamageFeedback.CritOrCounter;
+                else if (br.CounterBonus < 0) br.Feedback = DamageFeedback.Resisted;
+                else br.Feedback = DamageFeedback.Normal;
+
+                if (!br.Hit)
+                {
+                    br.Damage = 0.0;
+                    return br;
+                }
+                if (baseDamage <= 0.0)
+                {
+                    br.Damage = 0.0;
+                    return br;
+                }
+                double minDamage = rules != null && rules.MinDamage > 0 ? rules.MinDamage : 1.0;
+                double raw = baseDamage + attacker.AttackAdd - br.EffectiveArmor + br.CounterBonus;
+                double dmg = Math.Max(minDamage, raw) * critMult * attackMult * takenMult;
+                if (double.IsNaN(dmg) || dmg < 0.0) dmg = 0.0;
+                // 保底：任何倍率都不许把"打中了"变成 0
+                if (br.Hit && dmg < minDamage) dmg = minDamage;
+                br.Damage = dmg;
+                return br;
+            }
+
+            // ---- 六步公式（旧口径，保留） ----
             br.ArmorTaken = ArmorDamageTaken(br.EffectiveArmor, rules);
-
-            // 5) 克制
             br.Counter = CounterMultiplier(rules, attacker.AttackType, defender.ArmorType);
+            br.CounterBonus = 0;
 
-            // 5.5) 跳字反馈（在命中/暴击/克制都算完之后定级）
             if (!br.Hit) br.Feedback = DamageFeedback.Miss;
             else if (br.Crit || br.Counter > 1.0 + 1e-9) br.Feedback = DamageFeedback.CritOrCounter;
             else if (br.Counter < 1.0 - 1e-9) br.Feedback = DamageFeedback.Resisted;
             else br.Feedback = DamageFeedback.Normal;
 
-            // 6) 最终伤害
             if (!br.Hit)
             {
                 br.Damage = 0.0;
                 return br;
             }
-            double attackMult = attacker.AttackMult > 0.0 ? attacker.AttackMult : 1.0;
-            double takenMult = defender.DamageTakenMult > 0.0 ? defender.DamageTakenMult : 1.0;
-            double baseDamage = attacker.Damage > 0.0 ? attacker.Damage : 0.0;
-            double dmg = baseDamage * critMult * br.ArmorTaken * br.Counter * attackMult * takenMult;
-            if (double.IsNaN(dmg) || dmg < 0.0) dmg = 0.0;
-            br.Damage = dmg;
+            double dmg6 = baseDamage * critMult * br.ArmorTaken * br.Counter * attackMult * takenMult;
+            if (double.IsNaN(dmg6) || dmg6 < 0.0) dmg6 = 0.0;
+            br.Damage = dmg6;
             return br;
         }
 
-        /// <summary>期望单次伤害（纯数学）：基础 × 命中率 × 暴击期望 × 承伤 × 克制 × 攻击倍率。</summary>
+        /// <summary>期望单次伤害（纯数学；和 Compute 同一套分支）。</summary>
         public static double ExpectedDamage(
             in CombatAttacker attacker,
             in CombatDefender defender,
             CombatRules rules)
         {
-            double hitChance = HitChance(attacker.Hit, defender.Dodge);
+            bool dodgeOn = rules == null || rules.DodgeEnabled;
+            double hitChance = dodgeOn ? HitChance(attacker.Hit, defender.Dodge) : 1.0;
             if (hitChance <= 0.0) return 0.0;
 
-            double critChance = Clamp01(attacker.CritChance);
+            bool critOn = rules != null && rules.CritEnabled;
+            double critChance = critOn ? Clamp01(attacker.CritChance) : 0.0;
             double critMult = CritMultiplierOf(attacker, rules);
             double critFactor = 1.0 + critChance * (critMult - 1.0);
 
             double armorMult = defender.ArmorMult > 0.0 ? defender.ArmorMult : 1.0;
             double effectiveArmor = EffectiveArmor(defender.Armor * armorMult, attacker.ArmorPenPct, attacker.ArmorPenFlat);
-            double armorTaken = ArmorDamageTaken(effectiveArmor, rules);
-            double counter = CounterMultiplier(rules, attacker.AttackType, defender.ArmorType);
             double attackMult = attacker.AttackMult > 0.0 ? attacker.AttackMult : 1.0;
             double takenMult = defender.DamageTakenMult > 0.0 ? defender.DamageTakenMult : 1.0;
             double baseDamage = attacker.Damage > 0.0 ? attacker.Damage : 0.0;
+            if (baseDamage <= 0.0) return 0.0;
 
-            double dmg = baseDamage * hitChance * critFactor * armorTaken * counter * attackMult * takenMult;
-            if (double.IsNaN(dmg) || dmg < 0.0) return 0.0;
-            return dmg;
+            if (IsSubtract(rules))
+            {
+                double minDamage = rules != null && rules.MinDamage > 0 ? rules.MinDamage : 1.0;
+                double raw = baseDamage + attacker.AttackAdd - effectiveArmor
+                    + CounterBonus(rules, attacker.AttackType, defender.ArmorType);
+                double dmg = Math.Max(minDamage, raw) * critFactor * attackMult * takenMult;
+                if (double.IsNaN(dmg) || dmg < 0.0) return 0.0;
+                return Math.Max(dmg, minDamage);
+            }
+
+            double armorTaken = ArmorDamageTaken(effectiveArmor, rules);
+            double counter = CounterMultiplier(rules, attacker.AttackType, defender.ArmorType);
+            double dmg6 = baseDamage * hitChance * critFactor * armorTaken * counter * attackMult * takenMult;
+            if (double.IsNaN(dmg6) || dmg6 < 0.0) return 0.0;
+            return dmg6;
         }
 
         /// <summary>期望 DPS = 期望单次伤害 / 攻击间隔（间隔下限 0.05 秒）。</summary>
@@ -228,7 +297,7 @@ namespace WarIsland.Model
             return ExpectedDamage(attacker, defender, rules) / cd;
         }
 
-        /// <summary>一次结算里“护甲实际减伤百分比”（负数 = 增伤），给 UI 显示用。</summary>
+        /// <summary>一次结算里“护甲实际减伤百分比”（负数 = 增伤），给 UI 显示用（六步口径）。</summary>
         public static double MitigationPercent(double effectiveArmor, CombatRules rules)
         {
             return (1.0 - ArmorDamageTaken(effectiveArmor, rules)) * 100.0;

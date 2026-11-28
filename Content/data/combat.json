@@ -1,7 +1,12 @@
 {
-	"version": 2,
-	"note": "战斗规则唯一数值源：4×4 攻击/护甲克制表 + 距离铁律 R1。2026-11-24 冻结：攻击 4 类（普通/穿刺/魔法/攻城）、护甲 4 类（无甲/轻甲/中甲/重甲）；旧 6×6 的混乱/神力/坚固甲/神圣甲已废弃。公式本体在 Model/Combat/CombatCalculator.cs，这里只放内容与常数；armor_scale / negative_armor_cap / crit_multiplier 是规格常数，--check 会钉死。",
+	"version": 3.0,
+	"note": "战斗规则唯一数值源：**低数值减法**（2026-11-28 第 1 棒）+ 4×4 克制加减表 + 距离铁律 R1。口径：① damage_model=subtract → 基础伤害 = max(1, 攻击 − 有效护甲 + 克制加减)；② 克制表是**整数加减**（+2/+1/0/-1/-2，正=克制、负=被抵抗），不是倍率；③ 暴击/闪避由 crit_enabled / dodge_enabled 数据开关控制，前期默认关闭（字段与公式保留，中后期/遗物可打开）；④ six_step 分支仍保留（旧口径/高数值模式），公式本体只在 Model/Combat/CombatCalculator.cs 一处；⑤ armor_scale / negative_armor_cap 只服务六步公式，--check 仍钉死；⑥ min_damage=1 —— 打中至少 1 点。",
 	"r1": 0.015,
+	"damage_model": "subtract",
+	"counter_mode": "add",
+	"min_damage": 1,
+	"crit_enabled": false,
+	"dodge_enabled": false,
 	"hit_base": 100,
 	"armor_scale": 0.06,
 	"negative_armor_cap": 3,
@@ -20,28 +25,29 @@
 	],
 	"counter_table": [
 		[
-			1.0,
-			1.0,
-			1.0,
-			1.1
+			0,
+			0,
+			0,
+			1
 		],
 		[
-			1.5,
-			1.75,
-			0.75,
-			0.6
+			1,
+			1,
+			-1,
+			-1
 		],
 		[
-			1.25,
-			1.0,
-			0.75,
-			1.25
+			1,
+			0,
+			-1,
+			1
 		],
 		[
-			1.0,
-			0.9,
-			0.5,
-			1.0
+			0,
+			-1,
+			1,
+			1
 		]
-	]
+	],
+	"counter_note": "行 = 攻击类型（普通/穿刺/魔法/攻城），列 = 护甲（无甲/轻甲/中甲/重甲）。普通打重甲 +1（钝击）；穿刺打轻甲 +1、打中/重甲 -1（被甲片挡）；魔法打无甲 +1、打中甲 -1（抗法阵）、打重甲 +1（无视铁皮）；攻城打中/重甲 +1、打轻甲 -1（砸不中散兵）。"
 }

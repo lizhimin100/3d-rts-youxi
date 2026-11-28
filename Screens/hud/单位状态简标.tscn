@@ -1,0 +1,30 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/单位状态简标.gd" id="1_badge"]
+[ext_resource type="PackedScene" path="res://Screens/hud/状态圆标.tscn" id="2_chip"]
+
+[node name="UnitStateBadges" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 18.0
+mouse_filter = 2
+script = ExtResource("1_badge")
+
+[node name="Badges" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 18.0
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Attack" parent="Badges" instance=ExtResource("2_chip")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="Armor" parent="Badges" instance=ExtResource("2_chip")]
+unique_name_in_owner = true
+layout_mode = 2

@@ -60,6 +60,10 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	var tile := _tile(tile_index)
 	if tile.is_empty() or def_id.is_empty():
 		return
+	# 2026-11-28 第 1 棒：**不再实例化任何 3D 基地实体**。
+	# 主堡格（role=keep）只作为基地血量锚点留在数据里；玩家本体血量由顶左 HUD 承担。
+	if def_id == "keep":
+		return
 	var def: Dictionary = _defs.get(def_id, {})
 	var path := String(def.get("model_path", ""))
 	if path.is_empty():

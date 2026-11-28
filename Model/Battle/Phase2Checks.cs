@@ -38,7 +38,7 @@ namespace WarIsland.Model
     /// 覆盖 2026-11-27 冻结版的核心：
     ///   · units.json 的 pop_weight 单一字段（人口计数 + 扣血权重）；
     ///   · 只花 CP、**没有人口上限拦截**；
-    ///   · (col,row) 棋盘 / 按列填满 / 开局 1 基地 + 1 兵营 + 2 农场纵向夹心；
+    ///   · (col,row) 棋盘 / 按列填满 / 开局 1 兵营 + 2 农场纵向夹心（棋盘外侧无 3D 基地）；
     ///   · 四条建筑联动：兵营授签 / 农场纵向增产 / 哨塔横向加射程 / 出生烙印；
     ///   · 三合一两条轨道（叠打 / 棋盘凑齐）+ 免费高星牌 + 特许落子权 + 跨轮转正；
     ///   · 结算封顶。
@@ -113,8 +113,8 @@ namespace WarIsland.Model
                     if (bd.Kind == BuildingKinds.Producer) producerCnt += 1;
                 }
             }
-            report.Expect(keepCnt == 1 && farmCnt == 2 && producerCnt == 1,
-                "开局预设 = 1 基地 + 2 农场 + 1 兵营", $"{keepCnt}/{farmCnt}/{producerCnt}");
+            report.Expect(keepCnt == 0 && farmCnt == 2 && producerCnt == 1,
+                "开局预设 = 2 农场 + 1 兵营（无 3D 基地）", $"{keepCnt}/{farmCnt}/{producerCnt}");
 
             // ---- 4. 关卡 ----
             LevelDef level = levels.Get(levelId) ?? (levels.Levels.Count > 0 ? levels.Levels[0] : null);

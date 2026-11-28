@@ -21,6 +21,7 @@ const LAYOUTS_JSON := "res://Content/data/player_layouts.json"
 const ENCOUNTERS_JSON := "res://Content/data/enemy_encounters.json"
 const BATTLE_JSON := "res://Content/data/battle.json"
 const STATUS_JSON := "res://Content/data/status_effects.json"
+const ENEMIES_JSON := "res://Content/data/enemies.json"
 
 ## 有 assembly（底壳 + 布局卡 + 遭遇卡）的默认关卡
 const DEFAULT_SQUAD_LEVEL := "level_asm_even_four__gnoll_press"
@@ -78,7 +79,7 @@ func _run() -> void:
 
 	var res: Dictionary = mdl.call("BattleSimulate",
 		units, combat, planning, levels, shells, layouts, encounters, tuning,
-		_level_id, games, seed_base, statuses)
+		_level_id, games, seed_base, statuses, JsonFile.read_dict(ENEMIES_JSON, {}))
 	if not bool(res.get("ok", false)):
 		var errs: Array = res.get("errors", [])
 		print("  ✗ 小队推演错误：")
@@ -107,15 +108,23 @@ func _band_check(res: Dictionary) -> int:
 	var sec_per_round := 0.0
 	if float(res.get("avg_rounds", 0.0)) > 0.0:
 		sec_per_round = float(res.get("avg_seconds", 0.0)) / float(res.get("avg_rounds", 1.0))
+	# 单轮秒数区间按模式取（读数口径与 C# BalanceBand.RoundSecondsBand 一致；
+	# 敌人本体模式单轮天然比旧基地口径短，见 BalanceBand 的注释）。
+	var sec_lo := 18.0
+	var sec_hi := 34.0
+	var mode := String(res.get("mode", "base"))
+	if mode == "enemies":
+		sec_lo = 8.0
+		sec_hi = 26.0
 	var rows := [
-		# 狂暴仍是 45 秒触发（冻结规格）；3 CP 经济单轮 20~25 秒分胜负，
-		# 只有僵持局才会拖到 45 秒，8% 是健康读数 —— 下限 5% 兜"一场都没触发"的真问题。
+		# 狂暴仍是 34 秒触发（冻结规格）；3 CP 经济单轮 20~25 秒分胜负，
+		# 只有僵持局才会拖到 34 秒之后，8% 是健康读数 —— 下限 5% 兜"一场都没触发"的真问题。
 		["狂暴率 5~30%", float(res.get("berserk_round_rate", 0.0)), 0.05, 0.30],
 		["胜率 45~55%", float(res.get("win_rate", 0.0)), 0.45, 0.55],
 		# 2026-11-27 重标定：3 CP 经济把每轮基地伤害压到 3~6 点，20 点血要 5 轮上下才打完。
 		["平均 3~6 轮", float(res.get("avg_rounds", 0.0)), 3.0, 6.0],
-		# 18 人规模的接敌战 18~25 秒分胜负；上限仍在狂暴（45s）之前。
-		["单轮 18~34 秒", sec_per_round, 18.0, 34.0],
+		# 18 人规模的接敌战 18~25 秒分胜负；上限仍在狂暴之前。
+		["单轮 %.0f~%.0f 秒" % [sec_lo, sec_hi], sec_per_round, sec_lo, sec_hi],
 	]
 	var fails := 0
 	for r in rows:
@@ -179,6 +188,19 @@ func _print_squad_report(res: Dictionary, games: int, seed_base: int) -> void:
 	print("节奏：单轮中位数 %.1fs ｜ 25~40s 占比 %.0f%%" % [
 		float(res.get("round_seconds_p50", 0.0)),
 		float(res.get("round_seconds_in_band_rate", 0.0)) * 100.0])
+	if String(res.get("mode", "")) == "enemies":
+		var intents: Dictionary = res.get("intent_counts", {})
+		var ks: Array = intents.keys()
+		ks.sort_custom(func(a, b): return int(intents[a]) > int(intents[b]))
+		var parts2: Array[String] = []
+		for k in ks:
+			parts2.append("%s %d" % [String(k), int(intents[k])])
+		print("敌人本体：整场 %d 名 ｜ 每局平均击杀 %.1f 名 ｜ 分伤轮 %.1f ｜ 每局分伤 %.1f 点（单轮池中位 %d）" % [
+			int(res.get("enemy_bodies", 0)), float(res.get("avg_enemy_bodies_killed", 0.0)),
+			float(res.get("avg_allocation_rounds", 0.0)), float(res.get("avg_allocated", 0.0)),
+			int(res.get("pool_p50", 0))])
+		print("意图分布：%s ｜ 被格挡吃掉 %.1f 点/局" % [
+			" / ".join(parts2), float(res.get("avg_block_absorbed", 0.0))])
 	print("输出：我方总伤害 %.0f ｜ 战斗 DPS %.1f ｜ 人均 DPS %.2f" % [
 		float(res.get("avg_player_damage", 0.0)), float(res.get("avg_player_dps", 0.0)),
 		float(res.get("avg_player_dps_per_unit", 0.0))])
@@ -285,6 +307,14 @@ func _squad_summary(res: Dictionary, games: int, seed_base: int) -> Dictionary:
 		"round_seconds_in_band_rate": float(res.get("round_seconds_in_band_rate", 0.0)),
 		"tie_diff_rounds": int(res.get("tie_diff_rounds", 0)),
 		"tie_diff_round_rate": float(res.get("tie_diff_round_rate", 0.0)),
+		"campaign_mode": String(res.get("mode", "base")),
+		"enemy_bodies": int(res.get("enemy_bodies", 0)),
+		"avg_enemy_bodies_killed": float(res.get("avg_enemy_bodies_killed", 0.0)),
+		"avg_allocation_rounds": float(res.get("avg_allocation_rounds", 0.0)),
+		"avg_allocated": float(res.get("avg_allocated", 0.0)),
+		"avg_block_absorbed": float(res.get("avg_block_absorbed", 0.0)),
+		"pool_p50": int(res.get("pool_p50", 0)),
+		"intent_counts": res.get("intent_counts", {}),
 		"player_dps_rows": res.get("player_dps_rows", []),
 		"review_counts": res.get("review_counts", {}),
 		"samples": samples_brief,

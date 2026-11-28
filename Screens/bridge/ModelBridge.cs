@@ -36,21 +36,28 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary unitsDict,
             Godot.Collections.Dictionary combatDict,
             Godot.Collections.Dictionary planningDict,
-            Godot.Collections.Dictionary levelsDict)
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary enemyDict = null,
+            Godot.Collections.Dictionary statusDict = null)
         {
             var notes = new List<string>();
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
             var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
             var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            var enemies = EnemyCatalog.FromDict(ToPlainDict(enemyDict), notes);
+            var statuses = StatusCatalog.FromDict(ToPlainDict(statusDict), notes);
             var errors = new List<string>();
             errors.AddRange(notes);
             errors.AddRange(rules.Validate());
             errors.AddRange(units.Validate());
             errors.AddRange(planning.Validate(units));
-            errors.AddRange(levels.Validate(units));
+            errors.AddRange(enemies.Validate(units, statuses));
+            errors.AddRange(levels.Validate(units, enemies));
             var ids = new Godot.Collections.Array();
             foreach (LevelDef lv in levels.Levels) ids.Add(lv.Id);
+            int withEnemies = 0;
+            foreach (LevelDef lv in levels.Levels) if (lv.HasEnemies) withEnemies += 1;
             return new Godot.Collections.Dictionary
             {
                 { "ok", errors.Count == 0 },
@@ -59,6 +66,8 @@ namespace WarIsland.Bridge
                 { "units", units.All.Count },
                 { "cards", planning.Cards.Count },
                 { "round_seconds", LevelDef.RoundSecondsSpec },
+                { "enemy_bodies", enemies.Count },
+                { "levels_with_enemies", withEnemies },
             };
         }
 
@@ -84,6 +93,9 @@ namespace WarIsland.Bridge
                 { "effective_armor", effArmor },
                 { "armor_taken", CombatCalculator.ArmorDamageTaken(effArmor, rules) },
                 { "counter", CombatCalculator.CounterMultiplier(rules, a.AttackType, d.ArmorType) },
+                { "counter_bonus", CombatCalculator.CounterBonus(rules, a.AttackType, d.ArmorType) },
+                { "damage_model", rules.DamageModel },
+                { "min_damage", rules.MinDamage },
             };
         }
 
@@ -104,7 +116,9 @@ namespace WarIsland.Bridge
                 Cooldown = 1.0,
                 AttackType = attackType,
                 Hit = 100.0,
-                CritChance = 0.0,
+                // 探针用 100% 暴击率：默认 crit_enabled=false 时等于没暴击，
+                // 显式打开开关后才验证"必暴击"这一条（不需要再传随机数以外的东西）。
+                CritChance = 1.0,
                 CritMultiplier = 0.0,
             };
             var def = new CombatDefender
@@ -122,6 +136,10 @@ namespace WarIsland.Bridge
                 { "hit", r.Hit },
                 { "crit", r.Crit },
                 { "damage", r.Damage },
+                { "effective_armor", r.EffectiveArmor },
+                { "counter_bonus", r.CounterBonus },
+                { "feedback", r.FeedbackKey },
+                { "model", rules.DamageModel },
             };
         }
 
@@ -146,13 +164,17 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary tuningDict,
             Godot.Collections.Dictionary statusDict,
             int seed,
-            bool instantTrain)
+            bool instantTrain,
+            Godot.Collections.Dictionary talentDict = null,
+            Godot.Collections.Dictionary enemyDict = null)
         {
             var notes = new List<string>();
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
             var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
             var statuses = StatusCatalog.FromDict(ToPlainDict(statusDict), notes);
+            var talents = TalentCatalog.FromDict(ToPlainDict(talentDict), notes);
+            var enemyCatalog = EnemyCatalog.FromDict(ToPlainDict(enemyDict), notes);
             var arena = BattleArena.FromDict(
                 ToPlainDict(levelDict), ToPlainDict(shellDict), ToPlainDict(layoutDict),
                 ToPlainDict(encounterDict), units, ToPlainDict(tuningDict));
@@ -165,6 +187,9 @@ namespace WarIsland.Bridge
             errors.AddRange(arena.Validate(units));
             errors.AddRange(BattleTuning.FromDict(ToPlainDict(tuningDict)).Validate(units));
             errors.AddRange(statuses.Validate());
+            errors.AddRange(talents.Validate());
+            errors.AddRange(enemyCatalog.Validate(units, statuses));
+            if (arena.Level != null) errors.AddRange(arena.Level.Validate(units, enemyCatalog));
             if (errors.Count > 0)
             {
                 return new Godot.Collections.Dictionary
@@ -176,7 +201,7 @@ namespace WarIsland.Bridge
             }
 
             var session = new CampaignSession(units, rules, planning, arena, seed, instantTrain,
-                -1.0, -1.0, ToPlainDict(tuningDict), statuses);
+                -1.0, -1.0, ToPlainDict(tuningDict), statuses, talents, enemyCatalog);
             int handle = _nextHandle++;
             _sessions[handle] = session;
             return new Godot.Collections.Dictionary
@@ -186,6 +211,8 @@ namespace WarIsland.Bridge
                 { "errors", new Godot.Collections.Array() },
                 { "arena", ArenaInfoDict(arena) },
                 { "instant_train", instantTrain },
+                { "has_enemies", session.HasEnemies },
+                { "enemy_bodies", session.HasEnemies ? session.Enemies.Bodies.Count : 0 },
             };
         }
 
@@ -331,6 +358,55 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// 格子详情（规划期点击浮窗的唯一数据源）：坐标 / 建筑 / 星级 / 叠打 /
+        /// 实时空间加成（layers / units_add / range_add / tags）/ 待命单位。
+        /// 全部由 Model 求值，界面**不许**自己重算粮食/视野规则。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignTileInfo(int handle, int tile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            TileInfo info = session.TileDetails(tile);
+            var layers = new Godot.Collections.Dictionary();
+            foreach (var kv in info.Layers) layers[kv.Key] = kv.Value;
+            var tags = new Godot.Collections.Array();
+            foreach (string t in info.Tags) tags.Add(t);
+            var garrison = new Godot.Collections.Array();
+            foreach (TileGarrison g in info.Garrison)
+            {
+                garrison.Add(new Godot.Collections.Dictionary
+                {
+                    { "unit_id", g.UnitId },
+                    { "display_name", g.DisplayName },
+                    { "count", g.Count },
+                    { "star", g.Star },
+                });
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "tile", info.Tile },
+                { "col", info.Col },
+                { "row", info.Row },
+                { "active", info.Active },
+                { "empty", info.Empty },
+                { "placeable", info.Placeable },
+                { "next_fill", info.NextFill },
+                { "building", info.BuildingId },
+                { "building_name", info.BuildingName },
+                { "building_kind", info.BuildingKind },
+                { "star", info.Star },
+                { "stack", info.Stack },
+                { "units_add", info.UnitsAdd },
+                { "range_add", info.RangeAdd },
+                { "layers", layers },
+                { "tags", tags },
+                { "garrison", garrison },
+                { "garrison_total", info.GarrisonUnits },
+            };
+        }
+
+        /// <summary>
         /// 格子内方阵探针（世界尺寸是真量的，不是读配置）：
         /// `tile / inside / overlap / n / pitch / scale`。
         /// </summary>
@@ -409,6 +485,167 @@ namespace WarIsland.Bridge
             return InfoDict(session);
         }
 
+        // =================================================================
+        // 2026-11-28 第 5 棒：战后「光点拖拽 / 点选 + 数字分配」双轨分伤
+        //
+        // 两条输入路径（拖光点 = ±1；图标下 [−] n [+] [满] = 精确值）都落到
+        // DamageAllocation 这**一份**草稿上；所有拒绝理由由 Model 给，界面只翻文案。
+        // =================================================================
+        /// <summary>精确设置某个敌人本体的分配（[+] / [−] 也走它）。</summary>
+        public Godot.Collections.Dictionary CampaignAllocate(int handle, int index, int amount)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            bool ok = session.AllocateSet(index, amount);
+            return AllocationDictWith(session, ok, index, amount);
+        }
+
+        /// <summary>± 一颗光点（拖拽一次 = -1/+1）。</summary>
+        public Godot.Collections.Dictionary CampaignAllocateAdd(int handle, int index, int delta)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            bool ok = session.AllocateAdd(index, delta);
+            return AllocationDictWith(session, ok, index, delta);
+        }
+
+        /// <summary>[满]：把这个敌人喂到本轮上限（池子不够就喂到池子空）。</summary>
+        public Godot.Collections.Dictionary CampaignAllocateFill(int handle, int index)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            bool ok = session.AllocateFill(index);
+            return AllocationDictWith(session, ok, index, 0);
+        }
+
+        /// <summary>「整团」：把剩下的点数据灌满所有存活敌人（拖整团光点走这条）。</summary>
+        public Godot.Collections.Dictionary CampaignAllocateAll(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            session.AllocateFillAll();
+            return AllocationDictWith(session, true, -1, 0);
+        }
+
+        public Godot.Collections.Dictionary CampaignAllocateClear(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            session.AllocateClear();
+            return AllocationDictWith(session, true, -1, 0);
+        }
+
+        /// <summary>
+        /// 确认结算：先扣格挡再扣血 → 阵亡标记 → 全灭即整场胜利。
+        /// 返回 `{ ok, reason, applied:[{index,id,requested,block_absorbed,hp_lost,hp_after,alive,killed}] }`
+        /// 并附整份 InfoDict（`info`），失败时状态**一点不改**。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignConfirmAllocation(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            AllocationResult res = session.ConfirmAllocation();
+            return AllocationResultDict(session, res);
+        }
+
+        /// <summary>无头/自动：确定性 AI 瞬时分完（优先集火残血 + 高威胁）。</summary>
+        public Godot.Collections.Dictionary CampaignAllocateAuto(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            AllocationResult res = session.AutoConfirmAllocation();
+            return AllocationResultDict(session, res);
+        }
+
+        /// <summary>
+        /// 敌人意图的一次性演出事件（战斗开场那一下的盾/强化/负面图标）：
+        /// 队列在 Model 侧排空，表现层每帧取一次。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDrainIntentFx(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            var arr = new Godot.Collections.Array();
+            if (session.Enemies != null)
+            {
+                foreach (EnemyIntentEvent e in session.Enemies.DrainEvents())
+                {
+                    arr.Add(new Godot.Collections.Dictionary
+                    {
+                        { "kind", e.Kind },
+                        { "enemy_id", e.EnemyId },
+                        { "name_key", e.NameKey },
+                        { "intent_id", e.IntentId },
+                        { "text_key", e.TextKey },
+                        { "icon", e.IconPath },
+                        { "color", e.Color },
+                        { "value", e.Value },
+                        { "round", e.Round },
+                    });
+                }
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "events", arr },
+            };
+        }
+
+        private Godot.Collections.Dictionary AllocationDictWith(CampaignSession session, bool ok, int index, int amount)
+        {
+            CampaignInfo st = session.State();
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", ok },
+                { "index", index },
+                { "amount", amount },
+                { "reason", st.Allocation != null ? st.Allocation.Reason : "no_draft" },
+                { "pool", st.Allocation != null ? st.Allocation.Pool : 0 },
+                { "allocated", st.Allocation != null ? st.Allocation.Allocated : 0 },
+                { "remaining", st.Allocation != null ? st.Allocation.Remaining : 0 },
+                { "pending", st.Allocation != null && st.Allocation.Pending },
+                { "allocation", AllocationDict(st.Allocation) },
+                { "enemies", EnemiesArray(st.Enemies) },
+            };
+        }
+
+        private Godot.Collections.Dictionary AllocationResultDict(CampaignSession session, AllocationResult res)
+        {
+            var applied = new Godot.Collections.Array();
+            if (res != null && res.Hits != null)
+            {
+                foreach (AllocationHit h in res.Hits)
+                {
+                    applied.Add(new Godot.Collections.Dictionary
+                    {
+                        { "index", h.Index },
+                        { "id", h.EnemyId },
+                        { "requested", h.Requested },
+                        { "block_absorbed", h.BlockAbsorbed },
+                        { "hp_lost", h.HpLost },
+                        { "hp_before", h.HpBefore },
+                        { "hp_after", h.HpAfter },
+                        { "block_before", h.BlockBefore },
+                        { "block_after", h.BlockAfter },
+                        { "killed", h.Killed },
+                    });
+                }
+            }
+            CampaignInfo st = session.State();
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", res != null && res.Ok },
+                { "reason", res != null ? res.Reason : "null" },
+                { "applied", applied },
+                { "total_applied", res != null ? res.TotalApplied : 0 },
+                { "killed", res != null ? res.KilledCount : 0 },
+                { "all_dead", session.AllEnemiesDead },
+                { "outcome", st.Outcome },
+                { "allocation_summary", session.AllocationSummary },
+                { "info", InfoDict(session) },
+            };
+        }
+
         /// <summary>
         /// 建筑事件队列（天降落子 / 升星金光的唯一来源）：
         /// `kind` = placed / upgraded，`col/row` 是 6×3 棋盘逻辑坐标，`id` = 建筑 id，`star` = 星级。
@@ -481,7 +718,126 @@ namespace WarIsland.Bridge
                 { "player_base_hp", st.PlayerBaseHp },
                 { "enemy_base_hp", st.EnemyBaseHp },
                 { "defeat_record", st.DefeatRecord },
+                // ---- 2026-11-28 第 5 棒：多敌人本体 / 意图 / 分伤 ----
+                { "enemies", EnemiesArray(st.Enemies) },
+                { "allocation", AllocationDict(st.Allocation) },
+                { "allocation_summary", session.AllocationSummary },
             };
+        }
+
+        /// <summary>
+        /// 敌人本体栏的唯一数据源：名字给 i18n key（`name_key`），头像给 SVG 路径，
+        /// 意图给六型 + 图标 + 颜色 + 标题模板 key + 占位参数 —— 界面不推任何规则。
+        /// </summary>
+        private static Godot.Collections.Array EnemiesArray(List<EnemyBodyInfo> list)
+        {
+            var arr = new Godot.Collections.Array();
+            if (list == null) return arr;
+            for (int i = 0; i < list.Count; i++)
+            {
+                EnemyBodyInfo e = list[i];
+                var row = new Godot.Collections.Dictionary
+                {
+                    { "index", e.Index },
+                    { "id", e.Id },
+                    { "name_key", e.NameKey },
+                    { "portrait", e.Portrait },
+                    { "faction", e.Faction },
+                    { "desc_key", e.DescKey },
+                    { "hp", e.Hp },
+                    { "max_hp", e.MaxHp },
+                    { "block", e.Block },
+                    { "block_cap", e.BlockCap },
+                    { "threat", e.Threat },
+                    { "alive", e.Alive },
+                };
+                if (e.Intent != null)
+                {
+                    var squads = new Godot.Collections.Array();
+                    for (int k = 0; k < e.Intent.Squads.Count; k++)
+                    {
+                        WaveSquad sq = e.Intent.Squads[k];
+                        squads.Add(new Godot.Collections.Dictionary
+                        {
+                            { "unit", sq.Unit },
+                            { "count", sq.Count },
+                            { "star", sq.Star },
+                        });
+                    }
+                    row["intent"] = new Godot.Collections.Dictionary
+                    {
+                        { "id", e.Intent.IntentId },
+                        { "type", e.Intent.Type },
+                        { "icon", e.Intent.IconPath },
+                        { "color", e.Intent.Color },
+                        { "text_key", e.Intent.TextKey },
+                        { "desc_key", e.Intent.DescKey },
+                        { "value", e.Intent.Value },
+                        { "attack_count", e.Intent.AttackCount },
+                        { "block", e.Intent.Block },
+                        { "buff_status", e.Intent.BuffStatus },
+                        { "buff_stacks", e.Intent.BuffStacks },
+                        { "buff_scope", e.Intent.BuffScope },
+                        { "debuff_status", e.Intent.DebuffStatus },
+                        { "debuff_stacks", e.Intent.DebuffStacks },
+                        { "params", PlainToGodotDict(e.Intent.Params) },
+                        { "squads", squads },
+                        { "summary", e.Intent.Summary },
+                    };
+                }
+                else
+                {
+                    row["intent"] = new Godot.Collections.Dictionary();
+                }
+                arr.Add(row);
+            }
+            return arr;
+        }
+
+        /// <summary>分伤面板的唯一数据源（null = 不在分伤态）。</summary>
+        private static Godot.Collections.Dictionary AllocationDict(AllocationInfo info)
+        {
+            if (info == null) return new Godot.Collections.Dictionary();
+            var rows = new Godot.Collections.Array();
+            for (int i = 0; i < info.Rows.Count; i++)
+            {
+                AllocationRowInfo r = info.Rows[i];
+                rows.Add(new Godot.Collections.Dictionary
+                {
+                    { "index", r.Index },
+                    { "id", r.Id },
+                    { "name_key", r.NameKey },
+                    { "amount", r.Amount },
+                    { "cap", r.Cap },
+                    { "hp", r.Hp },
+                    { "max_hp", r.MaxHp },
+                    { "block", r.Block },
+                    { "alive", r.Alive },
+                });
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "pending", info.Pending },
+                { "pool", info.Pool },
+                { "allocated", info.Allocated },
+                { "remaining", info.Remaining },
+                { "reason", info.Reason },
+                { "rows", rows },
+            };
+        }
+
+        private static Godot.Collections.Dictionary PlainToGodotDict(Dictionary<string, object> src)
+        {
+            var d = new Godot.Collections.Dictionary();
+            if (src == null) return d;
+            foreach (var kv in src)
+            {
+                object v = kv.Value;
+                if (v is int n) d[kv.Key] = n;
+                else if (v is double db) d[kv.Key] = db;
+                else d[kv.Key] = v != null ? v.ToString() : "";
+            }
+            return d;
         }
 
         /// <summary>
@@ -559,8 +915,16 @@ namespace WarIsland.Bridge
                     { "age", u.Age },
                     { "body_radius", u.BodyRadius },
                     { "attack_cooldown", u.AttackCooldown },
+                    { "attack_value", u.AttackValue },
+                    { "armor_value", u.ArmorValue },
+                    { "attack_range_m", u.AttackRange },
+                    { "projectile", u.Projectile },
+                    { "attack_type_name", u.AttackTypeName },
+                    { "armor_type_name", u.ArmorTypeName },
                     { "statuses", StatusArray(u.Statuses) },
                     { "status_text", u.StatusText },
+                    { "talents", TalentArray(u.Talents) },
+                    { "talent_text", u.TalentText },
                 });
             }
             return new Godot.Collections.Dictionary
@@ -609,6 +973,11 @@ namespace WarIsland.Bridge
                     { "field", d.Field },
                     { "sides", d.Sides },
                     { "stacks", d.Stacks },
+                    { "kind", d.Kind },
+                    { "combat_slot", d.CombatSlot },
+                    { "polarity", d.Polarity },
+                    { "attack_add", d.AttackAdd },
+                    { "armor_add", d.ArmorAdd },
                 });
             }
             string first = cat.All.Count > 0 ? cat.All[0].Id : "";
@@ -621,6 +990,44 @@ namespace WarIsland.Bridge
                 { "errors", ToGodotArray(errors) },
                 { "rows", rows },
                 { "illegal_blocked", unknownRejected && knownOk },
+            };
+        }
+
+        /// <summary>
+        /// 天赋表自检（`Content/data/talents.json`）：字段完整性 + 非法 talent_id 拦截。
+        /// `illegal_blocked=true` = "未注册/禁用 id 一定被拒"这条闸真的在。
+        /// </summary>
+        public Godot.Collections.Dictionary TalentValidate(Godot.Collections.Dictionary talentDict)
+        {
+            var notes = new List<string>();
+            var cat = TalentCatalog.FromDict(ToPlainDict(talentDict), notes);
+            var errors = new List<string>(notes);
+            errors.AddRange(cat.Validate());
+            var rows = new Godot.Collections.Array();
+            foreach (TalentDef d in cat.All)
+            {
+                rows.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", d.Id },
+                    { "i18n_name", d.I18nName },
+                    { "icon_path", d.IconPath },
+                    { "badge_color", d.BadgeColor },
+                    { "border_color", d.BorderColor },
+                    { "is_debuff", d.IsDebuff },
+                    { "enabled", d.Enabled },
+                });
+            }
+            string first = cat.All.Count > 0 ? cat.All[0].Id : "";
+            bool knownOk = first.Length == 0 || cat.IsValidId(first) || !cat.Get(first).Enabled;
+            bool unknownRejected = !cat.IsValidId("no_such_talent__probe");
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", errors.Count == 0 && unknownRejected },
+                { "count", cat.Count },
+                { "errors", ToGodotArray(errors) },
+                { "rows", rows },
+                { "illegal_blocked", unknownRejected },
+                { "known_ok", knownOk },
             };
         }
 
@@ -687,6 +1094,22 @@ namespace WarIsland.Bridge
                 {
                     { "id", st.StatusId },
                     { "stacks", st.Stacks },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>天赋数组（id + 层数）：血条正下方的天赋栏只读这一份。</summary>
+        private static Godot.Collections.Array TalentArray(List<ActiveTalent> list)
+        {
+            var arr = new Godot.Collections.Array();
+            if (list == null) return arr;
+            foreach (ActiveTalent t in list)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", t.TalentId },
+                    { "stacks", t.Stacks },
                 });
             }
             return arr;
@@ -773,6 +1196,25 @@ namespace WarIsland.Bridge
             var session = Session(handle);
             if (session == null) return -1;
             return session.Battle.PickUnit(worldX, worldZ, side, slack);
+        }
+
+        /// <summary>
+        /// 给某名单兵挂一条状态（**测试/遗物钩子**；界面没有这个入口）。
+        /// 未注册 id 返回 false 且不改状态 —— 表现层不许自己编状态。
+        /// </summary>
+        public bool BattleApplyStatus(int handle, int unitId, string statusId, int stacks = 1)
+        {
+            var session = Session(handle);
+            if (session == null) return false;
+            return session.Battle.ApplyStatus(unitId, statusId, stacks);
+        }
+
+        /// <summary>给某名单兵授予一条天赋（**测试/遗物钩子**）；未注册 id 返回 false。</summary>
+        public bool BattleApplyTalent(int handle, int unitId, string talentId, int stacks = 1)
+        {
+            var session = Session(handle);
+            if (session == null) return false;
+            return session.Battle.ApplyTalent(unitId, talentId, stacks);
         }
 
         /// <summary>
@@ -1056,6 +1498,47 @@ namespace WarIsland.Bridge
 
         /// <summary>100 局纯 Model 小队攻防推演（胜率 + DPS + 阵型/寻路指标）。</summary>
         /// <summary>
+        /// 多敌人本体 / 意图 / 分伤自检（2026-11-28 第 5 棒）：
+        /// 数据合法性 + 意图轮换纪律 + 汇总一致 + 5 项反向验错（超分配/已阵亡/负数/超上限/没分完）
+        /// + 格挡优先抵消 + 全灭即胜利 + 端到端 1 血编组。
+        /// GDScript 只读 ok/checks/errors，不重写任何规则。
+        /// </summary>
+        public Godot.Collections.Dictionary EnemySelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary enemyDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            // 关卡 assembly → 底壳行 / 布局行 / 遭遇行：自检要拿到**行**而不是整份文档，
+            // 否则 BoardSession 认不出格子，玩家 0 兵上场（曾经踩过）。
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = EnemyChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(enemyDict), ToPlainDict(statusDict),
+                ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
         /// Phase 2 规则自检（4×4 / base_damage / 竖列棋盘 / 单轮波次 / 狂暴 / 结算 / 跳字）+ 3 项反向验错。
         /// GDScript 侧只读 ok/checks/errors，不重写任何规则。
         /// </summary>
@@ -1232,7 +1715,8 @@ namespace WarIsland.Bridge
             string levelId,
             int games,
             int seedBase,
-            Godot.Collections.Dictionary statusDict)
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary enemyDict = null)
         {
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var notes = new List<string>();
@@ -1310,11 +1794,20 @@ namespace WarIsland.Bridge
                 };
             }
             var sim = BattleSimulator.Run(units, rules, planning, arena, games, seedBase,
-                ToPlainDict(tuningDict), statuses);
+                ToPlainDict(tuningDict), statuses,
+                EnemyCatalog.FromDict(ToPlainDict(enemyDict), notes));
             var outDict = new Godot.Collections.Dictionary
             {
                 { "ok", sim.Ok },
                 { "errors", ToGodotArray(sim.Errors) },
+                { "mode", sim.Mode },
+                { "enemy_bodies", sim.EnemyBodiesTotal },
+                { "avg_enemy_bodies_killed", sim.AvgEnemyBodiesKilled },
+                { "avg_allocation_rounds", sim.AvgAllocationRounds },
+                { "avg_allocated", sim.AvgAllocated },
+                { "avg_block_absorbed", sim.AvgBlockAbsorbed },
+                { "pool_p50", sim.PoolP50 },
+                { "intent_counts", ToGodotDict(sim.IntentCounts) },
                 { "arena", sim.ArenaId },
                 { "arena_name", sim.ArenaName },
                 { "level", level.Id },
@@ -1482,6 +1975,13 @@ namespace WarIsland.Bridge
         {
             if (d == null || !d.TryGetValue(key, out object v)) return null;
             return v as IDictionary<string, object>;
+        }
+
+        /// <summary>关卡 row → assembly（底壳 / 布局卡 / 遭遇卡三个 id）。</summary>
+        private static IDictionary<string, object> AssemblyOf(Godot.Collections.Dictionary levelsDict, string levelId)
+        {
+            IDictionary<string, object> row = FindRow(ToPlainDict(levelsDict), "levels", levelId);
+            return row != null ? JValDict(row, "assembly") : null;
         }
 
         private static List<object> JValList(IDictionary<string, object> d, string key)

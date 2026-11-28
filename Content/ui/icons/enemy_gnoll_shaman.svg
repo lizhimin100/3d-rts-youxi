@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="shamanBg" cx="0.5" cy="0.36" r="0.8">
+      <stop offset="0" stop-color="#2B2036"/>
+      <stop offset="0.6" stop-color="#1A1420"/>
+      <stop offset="1" stop-color="#0D0A10"/>
+    </radialGradient>
+    <linearGradient id="shamanHood" x1="0.5" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#4A3A55"/>
+      <stop offset="0.55" stop-color="#2E2436"/>
+      <stop offset="1" stop-color="#1A1320"/>
+    </linearGradient>
+    <linearGradient id="shamanBone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F4E9CE"/>
+      <stop offset="1" stop-color="#B9A480"/>
+    </linearGradient>
+  </defs>
+
+  <circle cx="32" cy="32" r="31" fill="url(#shamanBg)"/>
+
+  <!-- 兜帽 -->
+  <path d="M32 8 C19 8 12.5 19 13.5 33 C14.2 43 18 50 22 54 L42 54 C46 50 49.8 43 50.5 33 C51.5 19 45 8 32 8 Z"
+        fill="url(#shamanHood)" stroke="#0E0A13" stroke-width="1.4"/>
+  <path d="M32 11 C24 11 19 18 19 27 C19 34 22 39 25 42 L39 42 C42 39 45 34 45 27 C45 18 40 11 32 11 Z"
+        fill="#0F0B14"/>
+
+  <!-- 兜帽里的豺狼脸（暗一档，只露轮廓和一只亮眼） -->
+  <path d="M22 22 L17.6 11 L27 19 Z" fill="#3B2E2A"/>
+  <path d="M42 22 L46.4 11 L37 19 Z" fill="#3B2E2A"/>
+  <path d="M32 17 C24.6 17 20.4 23 20.4 29 C20.4 36 25.4 41 32 42.6 C38.6 41 43.6 36 43.6 29 C43.6 23 39.4 17 32 17 Z"
+        fill="#54423A" stroke="#100C0A" stroke-width="1.1"/>
+  <path d="M32 30 L27.8 38.4 C30 40.2 34 40.2 36.2 38.4 Z" fill="#2A1C16"/>
+  <path d="M23.6 26.4 L29 25.6 L28.4 29.4 L23.8 29.8 Z" fill="#8FE3C6"/>
+  <circle cx="26" cy="27.4" r="1.1" fill="#E9FFF7"/>
+  <path d="M40.8 25.2 L36.2 26.6" fill="none" stroke="#120C08" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- 骨饰 + 紫绿魂火 -->
+  <path d="M27 43 L27 49 M32 43 L32 51 M37 43 L37 49" fill="none" stroke="#8C7A5C" stroke-width="1.1"/>
+  <circle cx="27" cy="50.4" r="2" fill="url(#shamanBone)" stroke="#6B5A3E" stroke-width="0.7"/>
+  <circle cx="32" cy="52.6" r="2.3" fill="url(#shamanBone)" stroke="#6B5A3E" stroke-width="0.7"/>
+  <circle cx="37" cy="50.4" r="2" fill="url(#shamanBone)" stroke="#6B5A3E" stroke-width="0.7"/>
+
+  <circle cx="32" cy="32" r="30" fill="none" stroke="#D9B55C" stroke-width="2"/>
+  <circle cx="32" cy="32" r="27.2" fill="none" stroke="#B07CE0" stroke-width="0.9" stroke-opacity="0.5"/>
+</svg>
