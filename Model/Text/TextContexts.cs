@@ -109,7 +109,7 @@ namespace WarIsland.Model.Text
                 case "card":
                     return new[]
                     {
-                        "cost", "spawn_count", "units", "star", "card_type", "lifecycle",
+                        "cost", "spawn_count", "star", "card_type", "lifecycle", "copies",
                         "unit.hp", "unit.atk", "unit.armor", "hp", "armor",
                     };
                 case "building":
@@ -159,7 +159,10 @@ namespace WarIsland.Model.Text
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related)
         {
             Put(ctx, "cost", NumText(row, "cost_cp"));
-            Put(ctx, "spawn_count", NumText(row, "count"));
+            // units = 每格产出人数（攻略/卡面真正关心的那个数）；count = 牌堆里的份数
+            Put(ctx, "spawn_count", NumText(row, "units"));
+            Put(ctx, "units", NumText(row, "units"));
+            Put(ctx, "copies", NumText(row, "count"));
             Put(ctx, "count", NumText(row, "count"));
             if (!ctx.ContainsKey("star")) ctx["star"] = "1";
 
@@ -396,8 +399,8 @@ namespace WarIsland.Model.Text
             { "pop_weight_1", "人口权重 1 星" }, { "pop_weight_2", "人口权重 2 星" }, { "pop_weight_3", "人口权重 3 星" },
             { "hit", "命中" }, { "dodge", "闪避" }, { "crit", "暴击" }, { "is_tower", "是否塔" },
             // 卡牌
-            { "cost", "费用 CP" }, { "cost_cp", "费用 CP" }, { "spawn_count", "产出/数量" },
-            { "count", "数量" }, { "units", "每格人数" }, { "star", "星级" },
+            { "cost", "费用 CP" }, { "cost_cp", "费用 CP" }, { "spawn_count", "每格产出人数" },
+            { "count", "牌堆份数" }, { "copies", "牌堆份数" }, { "units", "每格产出人数" }, { "star", "星级" },
             { "card_type", "卡牌类型" }, { "lifecycle", "生命周期" },
             // 建筑
             { "tier", "层级" }, { "aura_value", "光环数值" }, { "effect_value", "效果数值" },

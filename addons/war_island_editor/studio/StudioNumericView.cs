@@ -150,7 +150,7 @@ namespace WarIsland.EditorStudio
 
         private static string HintFor(Sheet sheet)
         {
-            if (sheet.Id == "cards") return "cost = 出牌消耗 CP；units = 每格产出人数；count = 牌堆里的份数";
+            if (sheet.Id == "cards") return "cost = 出牌消耗 CP；spawn_count（JSON 里叫 units）= 每格产出人数；count = 牌堆份数";
             if (sheet.Id == "units") return "hp ≥ 1 · atk / armor ≥ 0 · pop_weight 三个星级用 / 分隔";
             if (sheet.Id == "buildings") return "aura 两列改的是 effects[0].effect（没有 effects 的建筑只读）";
             return "intent_numeric_value 会自动落到这条意图真实携带的字段（squads / towers / block / stacks）";
@@ -253,6 +253,9 @@ namespace WarIsland.EditorStudio
             _root.SetStatus("已改 " + sheet.Title + " · " + row.Id + " · " + col.Label + " → " + row.Cell(col) + "（未保存）", StudioSkin.Gold);
             _root.RefreshPreviewsForEntity(sheet.Id, row);
         }
+
+        /// <summary>当前过滤后实际列出的行数（自检用：验证搜索真的在过滤）。</summary>
+        public int ListedRows() => _sheetRows;
 
         /// <summary>重新扫一遍：非法值染红 + tooltip 写明原因（保存前的可视化守卫）。</summary>
         public void RefreshValidation()

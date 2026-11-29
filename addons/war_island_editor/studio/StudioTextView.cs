@@ -506,6 +506,9 @@ namespace WarIsland.EditorStudio
             }
         }
 
+        /// <summary>当前过滤后实际列出的行数（自检用：验证搜索真的在过滤）。</summary>
+        public int ListedRows() => _rows.Count;
+
         /// <summary>截图/自检用：直接把列表滚到某个像素位置（验证虚拟滚动真的在复用行）。</summary>
         public void ForceScroll(int pixels)
         {

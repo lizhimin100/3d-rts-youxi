@@ -56,6 +56,9 @@ func _enter_tree() -> void:
 	if "--dev-editor-selftest" in args:
 		_selftest.call_deferred()
 		return
+	if "--dev-editor-check" in args:
+		_savecheck.call_deferred()
+		return
 	if not ("--no-dev-editor-open" in args):
 		_open_tab.call_deferred()
 
@@ -215,8 +218,21 @@ func _selftest() -> void:
 			if _find(_root, n) == null:
 				problems.append(n)
 		_root.call("ForceSwitch", "numeric")
+		_root.call("ForceSubTab", 1)
+		for _i in range(3):
+			await get_tree().process_frame
+		var rows_all := int(_root.call("ListedRows"))
+		_root.call("ForceSearch", "tower")
+		for _i in range(3):
+			await get_tree().process_frame
+		var rows_filtered := int(_root.call("ListedRows"))
+		if rows_all <= 0 or rows_filtered >= rows_all:
+			problems.append("search_filter %d->%d" % [rows_all, rows_filtered])
+		_root.call("ForceSearch", "")
 		for _i in range(2):
 			await get_tree().process_frame
+		if int(_root.call("ListedRows")) != rows_all:
+			problems.append("search_restore")
 	get_editor_interface().set_main_screen_editor(_get_plugin_name())
 	for _i in range(10):
 		await get_tree().process_frame
@@ -228,6 +244,25 @@ func _selftest() -> void:
 			" probe=", _root.call("ProbeText") if _root.has_method("ProbeText") else "?")
 	print("[Studio] selftest=", "PASS" if problems.is_empty() else "FAIL " + str(problems))
 	get_tree().quit(0 if problems.is_empty() else 1)
+
+
+## 命令行验收：点一次「保存并校验」，等它跑完 run-game --check，打印结果后退出。
+## 这是唯一能证明"编辑器里那个按钮真的能跑通"的方式（不是靠读代码猜）。
+func _savecheck() -> void:
+	await get_tree().process_frame
+	if _root == null:
+		print("[Studio] savecheck=FAIL root=null")
+		get_tree().quit(1)
+		return
+	_root.call("ForceSaveAndCheck")
+	var waited := 0.0
+	while waited < 900.0 and not bool(_root.call("HasCheckResult")):
+		await get_tree().create_timer(0.5).timeout
+		waited += 0.5
+	var ok := bool(_root.call("CheckPassed"))
+	print("[Studio] savecheck=", "PASS" if ok else "FAIL", " waited=", waited)
+	print("[Studio] log-tail=", String(_root.call("CheckLogTail", 800)).replace("\n", " | "))
+	get_tree().quit(0 if ok else 1)
 
 
 func _shot_to(path: String) -> void:

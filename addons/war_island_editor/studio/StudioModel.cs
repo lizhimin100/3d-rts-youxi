@@ -296,7 +296,7 @@ namespace WarIsland.EditorStudio
             sheet.Columns.Add(IntCol("cost", "cost (CP)", 88f, 0, double.MaxValue,
                 r => Num(r.Node, "cost_cp"),
                 (r, v) => WriteNum(r.Node, "cost_cp", v)));
-            sheet.Columns.Add(IntCol("units", "units (每格产出)", 120f, 0, double.MaxValue,
+            sheet.Columns.Add(IntCol("units", "spawn_count (units)", 140f, 0, double.MaxValue,
                 r => Num(r.Node, "units"),
                 (r, v) => WriteNum(r.Node, "units", v)));
             sheet.Columns.Add(IntCol("count", "count (牌堆份数)", 124f, 0, double.MaxValue,

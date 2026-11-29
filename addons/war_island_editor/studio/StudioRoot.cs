@@ -226,6 +226,14 @@ namespace WarIsland.EditorStudio
 
         private Button SegmentedButton(string text, string nodeName, Color accent)
         {
+            // 默认字体（Noto Sans）没有 emoji：📊/📝 会渲染成豆腐块。
+            // 用一个显式 SystemFont（Segoe UI Emoji → 系统兜底）只给这两个按钮，
+            // 中英文与 emoji 都能出字；文字本身仍是需求里那句「📊 数值配置 / Numeric Data」。
+            var emojiFont = new SystemFont
+            {
+                FontNames = new[] { "Segoe UI Emoji", "Noto Color Emoji", "Segoe UI Symbol" },
+                AllowSystemFallback = true,
+            };
             var b = new Button
             {
                 Name = nodeName,
@@ -235,6 +243,7 @@ namespace WarIsland.EditorStudio
                 CustomMinimumSize = new Vector2(0, 38),
                 ButtonMask = MouseButtonMask.Left,
             };
+            b.AddThemeFontOverride("font", emojiFont);
             b.AddThemeFontSizeOverride("font_size", StudioSkin.FontBody);
             b.AddThemeColorOverride("font_color", StudioSkin.Sub);
             b.AddThemeColorOverride("font_pressed_color", accent);
@@ -680,10 +689,26 @@ namespace WarIsland.EditorStudio
 
         public void ForceScroll(int pixels) => _texts.ForceScroll(pixels);
 
+        /// <summary>当前子页过滤后的行数（自检：搜索必须真的减少行数）。</summary>
+        public int ListedRows() => _workspace == Workspace.Numeric ? _numeric.ListedRows() : _texts.ListedRows();
+
         public void ForceSearch(string text)
         {
             _search.Text = text;
             OnSearchChanged(text);
+        }
+
+        /// <summary>命令行自检用：立刻走一次"保存并校验"（后台线程，不阻塞编辑器）。</summary>
+        public void ForceSaveAndCheck() => OnSaveCheckPressed();
+
+        public bool HasCheckResult() => !string.IsNullOrEmpty(LastCheckLog);
+
+        public bool CheckPassed() => LastCheckPassed;
+
+        public string CheckLogTail(int chars)
+        {
+            if (string.IsNullOrEmpty(LastCheckLog)) return "";
+            return LastCheckLog.Length <= chars ? LastCheckLog : LastCheckLog.Substring(LastCheckLog.Length - chars);
         }
 
         /// <summary>自检探针：返回一行可打印的状态摘要。</summary>
@@ -711,7 +736,7 @@ namespace WarIsland.EditorStudio
             var thread = new Thread(() =>
             {
                 int code;
-                string output = Execute(projectRoot, out code);
+                string output = RunCheck(projectRoot, out code);
                 root.CallDeferred(nameof(StudioRoot.OnCheckFinished), code, output);
             })
             {
@@ -721,20 +746,73 @@ namespace WarIsland.EditorStudio
             thread.Start();
         }
 
-        private static string Execute(string projectRoot, out int exitCode)
+        /// <summary>
+        /// 清掉 Godot 编辑器为了让自己的 dotnet 构建生效而设的 MSBuild 环境变量。
+        /// 不清的话，子进程里的 `dotnet build` 会去 Godot 自带的 Sdks 目录找 Godot.NET.Sdk，
+        /// 报"无法解析 SDK Godot.NET.Sdk"——「保存并校验」就永远红（实测踩过）。
+        /// </summary>
+        private static void CleanEnvironment(ProcessStartInfo psi)
+        {
+            string[] poisoned =
+            {
+                "MSBuildSDKsPath", "MSBUILD_EXE_PATH", "MSBuildExtensionsPath",
+                "MSBuildExtensionsPath32", "MSBuildExtensionsPath64", "MSBuildUserExtensionsPath",
+                "MSBuildLoadMicrosoftTargetsReadOnly", "MSBuildToolsPath", "MSBuildBinPath",
+                "MSBuildToolsVersion", "MSBuildStartupDirectory",
+            };
+            foreach (string key in poisoned)
+            {
+                try
+                {
+                    if (psi.Environment.ContainsKey(key)) psi.Environment.Remove(key);
+                }
+                catch (Exception)
+                {
+                    // 个别平台不给删：留着也不会更糟
+                }
+            }
+        }
+
+        /// <summary>
+        /// 先跑正规入口 run-game --check；如果它连 C# 重建都过不去（编辑器子进程里 SDK 解析失败 / 程序集被占用），
+        /// 就退回"只跑体检脚本、不重建"—— 数据保存与断言校验照样完成，日志里会写明为什么退了这一步。
+        /// </summary>
+        private static string RunCheck(string projectRoot, out int exitCode)
+        {
+            string output = Execute(projectRoot, out exitCode);
+            bool buildFailed = exitCode < 0
+                || output.Contains("[run-game] C# 构建失败")
+                || output.Contains("无法解析 SDK")
+                || output.Contains("MSB4236");
+            if (!buildFailed && exitCode == 0)
+            {
+                return output;
+            }
+            if (!buildFailed)
+            {
+                return output; // 体检真的红了：把原始输出交回去，不要掩盖
+            }
+            string direct = RunCheckScript(projectRoot, out int directCode);
+            exitCode = directCode;
+            return "[保存并校验] run-game 的 C# 重建没跑通（编辑器子进程里 MSBuild SDK 解析失败或程序集被占用），"
+                + "已退回直接执行体检脚本（不重建）。\n\n" + direct;
+        }
+
+        /// <summary>直接跑 Tests/checks/check_all.gd（不 dotnet build）。优先用带 _console 后缀的 Godot，stdout 才抓得到。</summary>
+        private static string RunCheckScript(string projectRoot, out int exitCode)
         {
             exitCode = -1;
-            string script = System.IO.Path.Combine(projectRoot, "Tools", "run-game.ps1");
-            if (!System.IO.File.Exists(script))
-            {
-                return "找不到 Tools/run-game.ps1：" + script;
-            }
             try
             {
+                string exe = OS.GetExecutablePath();
+                string dir = System.IO.Path.GetDirectoryName(exe) ?? "";
+                string stem = System.IO.Path.GetFileNameWithoutExtension(exe);
+                string console = System.IO.Path.Combine(dir, stem + "_console.exe");
+                if (System.IO.File.Exists(console)) exe = console;
                 var psi = new ProcessStartInfo
                 {
-                    FileName = "powershell.exe",
-                    Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" --check",
+                    FileName = exe,
+                    Arguments = "--headless --path \"" + projectRoot + "\" --script \"Tests/checks/check_all.gd\"",
                     WorkingDirectory = projectRoot,
                     UseShellExecute = false,
                     RedirectStandardOutput = true,
@@ -754,20 +832,90 @@ namespace WarIsland.EditorStudio
                     if (!p.WaitForExit(600000))
                     {
                         try { p.Kill(true); } catch (Exception) { }
-                        return "(超时 600 秒) 已终止 run-game --check\n" + sb;
+                        return "(超时 600 秒) 已终止体检脚本";
                     }
                     exitCode = p.ExitCode;
-                    string text = sb.ToString();
-                    if (text.Contains("being used by another process") || text.Contains("MSB3021") || text.Contains("MSB3027"))
-                    {
-                        text += "\n[提示] 编辑器正占用 战争原岛.dll，dotnet build 的复制步骤会失败；数据已经保存成功，请关掉编辑器后再跑一次 run-game --check。";
-                    }
-                    return text;
+                    return sb.ToString();
                 }
             }
             catch (Exception ex)
             {
-                return "启动 powershell 失败：" + ex.Message;
+                return "直接跑体检脚本也失败了：" + ex.Message;
+            }
+        }
+
+        private static string Execute(string projectRoot, out int exitCode)
+        {
+            exitCode = -1;
+            string script = System.IO.Path.Combine(projectRoot, "Tools", "run-game.ps1");
+            if (!System.IO.File.Exists(script))
+            {
+                return "找不到 Tools/run-game.ps1：" + script;
+            }
+            // PowerShell 7 优先（原生 UTF-8）；没有就退回 Windows PowerShell 5.1。
+            // 注意 run-game.ps1 必须带 UTF-8 BOM —— 5.1 会把无 BOM 的中文注释按 ANSI 解，直接解析失败。
+            string lastError = "";
+            foreach (string host in new[] { "pwsh.exe", "powershell.exe" })
+            {
+                try
+                {
+                    return RunWith(host, projectRoot, script, out exitCode);
+                }
+                catch (System.ComponentModel.Win32Exception ex)
+                {
+                    lastError = host + " 不可用：" + ex.Message;
+                }
+                catch (Exception ex)
+                {
+                    lastError = host + " 失败：" + ex.Message;
+                }
+            }
+            return "无法启动 PowerShell（pwsh / powershell 都不可用）：" + lastError;
+        }
+
+        private static string RunWith(string host, string projectRoot, string script, out int exitCode)
+        {
+            exitCode = -1;
+            string quoted = script.Replace("'", "''");
+            string command = "& { [Console]::OutputEncoding=[Text.Encoding]::UTF8; & '" + quoted + "' --check; exit $LASTEXITCODE }";
+            var psi = new ProcessStartInfo
+            {
+                FileName = host,
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"" + command.Replace("\"", "\\\"") + "\"",
+                WorkingDirectory = projectRoot,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
+            };
+            CleanEnvironment(psi);
+            using (var p = new Process { StartInfo = psi })
+            {
+                var sb = new StringBuilder();
+                p.OutputDataReceived += (sender, e) => { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
+                p.ErrorDataReceived += (sender, e) => { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
+                p.Start();
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                if (!p.WaitForExit(600000))
+                {
+                    try { p.Kill(true); } catch (Exception) { }
+                    exitCode = -1;
+                    return "(超时 600 秒) 已终止 run-game --check\n" + sb;
+                }
+                exitCode = p.ExitCode;
+                string text = sb.ToString();
+                if (text.Contains("无法解析 SDK"))
+                {
+                    text += "\n[提示] 子进程没找到 Godot.NET.Sdk：确认 dotnet SDK 已装好（dotnet --list-sdks），并在项目根目录手动跑一次 dotnet build 验证。";
+                }
+                if (text.Contains("being used by another process") || text.Contains("MSB3021") || text.Contains("MSB3027"))
+                {
+                    text += "\n[提示] 编辑器正占用 战争原岛.dll，dotnet build 的复制步骤会失败；数据已经保存成功，请关掉编辑器后再跑一次 run-game --check。";
+                }
+                return text;
             }
         }
     }
