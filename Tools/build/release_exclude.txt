@@ -7,4 +7,3 @@ addons
 Content/legacy
 Documents
 Screens/editor
-Screens/scenes/dev_editor.tscn

@@ -6,6 +6,10 @@ extends Node
 ## 禁改：不要在别的脚本里再写一份中文文案表；缺 key 要报错，不要静默返回空串。
 
 const CSV_PATH := "res://Content/i18n/ui.csv"
+## C# 内核桥（懒建）：模板里的 {变量} 由 Model/Text/TextTemplateResolver.cs 统一替换，
+## 和编辑器「说明文案」工作台的实时预览是**同一个实现**。
+const BridgeScript := preload("res://Game/adapters/bridge.gd")
+const CACHE_MAX := 768
 
 ## 当前语言（zh / en，后续可加 ja 等；列名就是语言码）
 var locale: String = "zh"
@@ -16,6 +20,10 @@ var _missing: Dictionary = {}
 var _columns: Array[String] = []
 var _loaded: bool = false
 var _load_error: String = ""
+## 模板替换结果缓存（键 = text + \u0001 + str(params)）：HUD 每帧刷同样的数字时零开销
+var _resolve_cache: Dictionary = {}
+var _resolver: RefCounted = null
+var _resolver_checked := false
 
 
 func _ready() -> void:
@@ -26,6 +34,7 @@ func load_csv() -> void:
 	_loaded = true
 	_table.clear()
 	_columns.clear()
+	_resolve_cache.clear()
 	_load_error = ""
 	var f := FileAccess.open(CSV_PATH, FileAccess.READ)
 	if f == null:
@@ -58,24 +67,72 @@ func load_csv() -> void:
 		_load_error = "一张文案都没有：" + CSV_PATH
 
 
-## 取文案。params 用 {name} 占位符。
+## 取文案。params 用 {name} 占位符（替换走 C# 的 TextTemplateResolver，缺键原样保留）。
 func t(key: String, params: Dictionary = {}) -> String:
+	var text := text_of(key)
+	if text.is_empty():
+		return text
+	if params.is_empty() or not text.contains("{"):
+		return text
+	return _substitute(text, params, false)
+
+
+## 带**实体数据上下文**的解析：vars 来自 Content/data/*.json 的当前值（卡牌产出 / 单位数值 / 建筑光环 / 意图数值）。
+## mark_unknown=true 时缺变量写成 [未找到变量: x]（编辑器预览用；运行时保持 false，原样留 {x}）。
+func tc(key: String, vars: Dictionary, mark_unknown: bool = false) -> String:
+	var text := text_of(key)
+	if text.is_empty():
+		return text
+	if vars.is_empty() or not text.contains("{"):
+		return text
+	return _substitute(text, vars, mark_unknown)
+
+
+## 只取模板原文（缺 key 记录在案并返回 key 本身，方便 --check 抓出来）。
+func text_of(key: String) -> String:
 	if not _loaded:
 		load_csv()
 	var entry: Dictionary = _table.get(key, {})
 	var text := String(entry.get(locale, ""))
+	if not text.is_empty():
+		return text
+	# 回退顺序：当前语言 → zh → 英文 → key 本身（并把缺 key 记下来）
+	text = String(entry.get("zh", ""))
 	if text.is_empty():
-		# 回退顺序：当前语言 → zh → 英文 → key 本身（并把缺 key 记下来）
-		text = String(entry.get("zh", ""))
-		if text.is_empty():
-			text = String(entry.get("en", ""))
-		if text.is_empty():
-			_missing[key] = true
-			push_error("[I18n] 缺 key：%s" % key)
-			return key
-	for k in params.keys():
-		text = text.replace("{%s}" % k, str(params[k]))
+		text = String(entry.get("en", ""))
+	if text.is_empty():
+		_missing[key] = true
+		push_error("[I18n] 缺 key：%s" % key)
+		return key
 	return text
+
+
+## 模板替换：**唯一实现**在 Model/Text/TextTemplateResolver.cs。
+## 桥不在（非 .NET 版 Godot）时退回逐 key replace，保证纯文本仍能显示。
+func _substitute(text: String, params: Dictionary, mark_unknown: bool) -> String:
+	var cache_key := ("?" if mark_unknown else "") + text + "\u0001" + str(params)
+	if _resolve_cache.has(cache_key):
+		return String(_resolve_cache[cache_key])
+	var bridge := _bridge()
+	var out := text
+	if bridge != null and bridge.has_method("ResolveText"):
+		var r: Dictionary = bridge.call("ResolveText", text, params, mark_unknown)
+		out = String(r.get("text", text))
+	else:
+		for k in params.keys():
+			out = out.replace("{%s}" % str(k), str(params[k]))
+	if _resolve_cache.size() >= CACHE_MAX:
+		_resolve_cache.clear()
+	_resolve_cache[cache_key] = out
+	return out
+
+
+func _bridge() -> RefCounted:
+	if _resolver_checked:
+		return _resolver
+	_resolver_checked = true
+	_resolver = BridgeScript.get_bridge()
+	return _resolver
 
 
 func has(key: String) -> bool:

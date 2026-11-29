@@ -10,44 +10,46 @@
 			"wait_after": 0.3
 		},
 		"editor": {
-			"description": "数据工作台：点兵种行 → 靶场锁定并实时重算（单位/建筑卡牌/玩家布局卡/敌人遭遇卡/战斗节点组装 五页签）",
-			"scene": "res://Screens/scenes/dev_editor.tscn",
-			"delay": 1.2,
-			"click": "unit_row_bandit_chief",
-			"expect": "dps_lock_badge",
-			"wait_after": 0.35
+			"description": "数据工作台：数值 ⇄ 文案 双向切换（点工作区按钮，验证两块内容区互斥显示）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"clicks": [
+				{"click": "ws_texts", "expect": "text_scroll", "wait": 0.25},
+				{"click": "ws_numeric", "expect": "numeric_tree", "wait": 0.25}
+			]
 		},
-		"editor_build": {
-			"description": "开发者编辑器 · 建筑与卡牌页（点页签，验证建筑表单与 12 张初始卡组）",
-			"scene": "res://Screens/scenes/dev_editor.tscn",
-			"delay": 1.2,
-			"click": "tab_build",
-			"expect": "page_build",
-			"wait_after": 0.25
+		"editor_texts": {
+			"description": "数据工作台 · 说明文案（点工作区 + 通用界面文案页，验证多行编辑与实时预览）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"clicks": [
+				{"click": "ws_texts", "expect": "text_scroll", "wait": 0.25},
+				{"click": "subtab_general", "expect": "text_scroll", "wait": 0.2}
+			]
 		},
-		"editor_layouts": {
-			"description": "开发者编辑器 · 玩家态势布局卡页（点页签，验证底壳俯视图与激活槽位）",
-			"scene": "res://Screens/scenes/dev_editor.tscn",
-			"delay": 1.2,
-			"click": "tab_layouts",
-			"expect": "page_layouts",
-			"wait_after": 0.25
+		"editor_units": {
+			"description": "数据工作台 · 单位数值表（点单位页签，验证 hp/atk/armor/pop_weight/is_tower 六列）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_units",
+			"expect": "numeric_tree",
+			"wait_after": 0.2
 		},
-		"editor_encounters": {
-			"description": "开发者编辑器 · 敌人遭遇卡页（点页签，验证阵营/基地血量/攻防意图池）",
-			"scene": "res://Screens/scenes/dev_editor.tscn",
-			"delay": 1.2,
-			"click": "tab_encounters",
-			"expect": "page_encounters",
-			"wait_after": 0.25
+		"editor_enemies": {
+			"description": "数据工作台 · 敌人与意图表（点页签，验证 max_hp / intent_index / intent_numeric_value）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_enemies",
+			"expect": "numeric_tree",
+			"wait_after": 0.2
 		},
-		"editor_assembly": {
-			"description": "开发者编辑器 · 战斗节点组装页（点页签，验证三选一组合台与 50 局胜率入口）",
-			"scene": "res://Screens/scenes/dev_editor.tscn",
-			"delay": 1.2,
-			"click": "tab_assembly",
-			"expect": "page_assembly",
-			"wait_after": 0.25
+		"editor_buildings": {
+			"description": "数据工作台 · 建筑数值表（点页签，验证 hp/armor/aura 列）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_buildings",
+			"expect": "numeric_tree",
+			"wait_after": 0.2
 		},
 		"shell_edge": {
 			"description": "底壳：低机位看地块侧壁与倒角（证明地块有立体厚度、不是纸片）",

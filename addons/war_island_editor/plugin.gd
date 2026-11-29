@@ -157,7 +157,7 @@ func _build_fallback() -> Control:
 	title.add_theme_font_size_override("font_size", 18)
 	box.add_child(title)
 	var hint := Label.new()
-	hint.text = "Run  dotnet build 战争原岛.csproj  in the project root, then reopen this tab."
+	hint.text = "Run  dotnet build <project>.csproj  in the project root, then reopen this tab."
 	box.add_child(hint)
 	return box
 

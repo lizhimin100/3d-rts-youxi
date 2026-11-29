@@ -53,10 +53,29 @@ unit.murloc_slave,鱼人奴隶,Murloc Slave,兵种显示名（开发者编辑器
 unit.murloc_raider,鱼人掠夺者,Murloc Raider,兵种显示名（开发者编辑器写回）
 unit.murloc_hunter,鱼人猎人,Murloc Hunter,兵种显示名（开发者编辑器写回）
 unit.murloc_lord,鱼人领主,Murloc Lord,兵种显示名（开发者编辑器写回）
+unit.alliance_footman.desc,联盟步兵：血 {hp} / 攻 {atk} / 甲 {armor}。最便宜的填线兵。,Alliance Footman. HP {hp} / ATK {atk} / armor {armor}. The cheapest line holder.,单位图鉴
+unit.alliance_pikeman.desc,长枪兵：血 {hp} / 攻 {atk} / 甲 {armor}。攻高一点，用来啃厚甲。,Pikeman. HP {hp} / ATK {atk} / armor {armor}. Slightly harder hits for armored targets.,单位图鉴
+unit.alliance_archer.desc,弓箭手：血 {hp} / 攻 {atk} / 甲 {armor}。远程起手快，怕贴脸。,Archer. HP {hp} / ATK {atk} / armor {armor}. Fast ranged opener, fragile up close.,单位图鉴
+unit.alliance_crossbowman.desc,弩兵：血 {hp} / 攻 {atk} / 甲 {armor}。破甲远程，输出最高也最脆。,Crossbowman. HP {hp} / ATK {atk} / armor {armor}. Armor-piercing ranged damage.,单位图鉴
+unit.bandit_scout.desc,豺狼人斥候：血 {hp} / 攻 {atk}。跑得快、死得也快。,Gnoll Scout. HP {hp} / ATK {atk}. Fast and fragile.,单位图鉴
+unit.bandit_marauder.desc,豺狼人战士：血 {hp} / 攻 {atk} / 甲 {armor}。敌方主力填线。,Gnoll Marauder. HP {hp} / ATK {atk} / armor {armor}. The enemy's line infantry.,单位图鉴
+unit.bandit_chief.desc,豺狼人萨满：血 {hp} / 攻 {atk}。会给队友上强化。,Gnoll Shaman. HP {hp} / ATK {atk}. Buffs its allies.,单位图鉴
+unit.bandit_lord.desc,豺狼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。精英单位，默认未启用。,Gnoll Lord. HP {hp} / ATK {atk} / armor {armor}. Elite, disabled by default.,单位图鉴
+unit.murloc_slave.desc,鱼人奴隶：血 {hp} / 攻 {atk}。数量就是它的护甲。,Murloc Slave. HP {hp} / ATK {atk}. Numbers are its armor.,单位图鉴
+unit.murloc_raider.desc,鱼人掠夺者：血 {hp} / 攻 {atk} / 甲 {armor}。低中端混编的中坚。,Murloc Raider. HP {hp} / ATK {atk} / armor {armor}. The mid-line of the shoal.,单位图鉴
+unit.murloc_hunter.desc,鱼人猎人：血 {hp} / 攻 {atk}。远程骚扰，专打后排。,Murloc Hunter. HP {hp} / ATK {atk}. Ranged harasser.,单位图鉴
+unit.murloc_lord.desc,鱼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。血最厚的杂鱼头目。,Murloc Lord. HP {hp} / ATK {atk} / armor {armor}. The thickest of the shoal.,单位图鉴
+unit.watchtower_bolt.desc,哨塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,Watchtower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.,单位图鉴
+unit.arrow_tower_bolt.desc,箭塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,Arrow Tower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.,单位图鉴
+unit.enemy_defense_tower.desc,蛮牙壁垒塔：血 {hp} / 攻 {atk}。敌人立起来挡路的塔。,Bulwark Tower. HP {hp} / ATK {atk}. The tower enemies raise against you.,单位图鉴
 building.keep,基地,Keep,建筑显示名（开发者编辑器写回）
 building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
 building.barracks,兵营,Barracks,建筑显示名（开发者编辑器写回）
 building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回）
+building.keep.tip,玩家本体：血 {hp} 甲 {armor}。它归零就输掉这一局。,Your base. HP {hp} armor {armor}. Lose it and you lose the run.,建筑悬停
+building.barracks.tip,本格获得征召标签：征召牌只能在这类格子上产兵。血 {hp} 甲 {armor}。,Grants the recruit tag. Recruit cards only deploy on tiles like this. HP {hp} armor {armor}.,建筑悬停
+building.farm.tip,上下相邻格子各得 1 层粮食充足：每层让该格征召多产 {units_add} 名。血 {hp}。,Tiles above and below gain one Food layer. Each layer adds {units_add} body. HP {hp}.,建筑悬停
+building.watchtower.tip,左右相邻格子各得 1 层视野提升：每层让该格远程单位射程 +{range_add}。血 {hp}。,Tiles left and right gain one Vision layer. Each layer adds +{range_add} range to ranged units. HP {hp}.,建筑悬停
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
 card.build_barracks,兵营,Barracks,卡牌显示名（开发者编辑器写回）
 card.build_tower,哨塔,Watchtower,卡牌显示名（开发者编辑器写回）
@@ -67,6 +86,19 @@ card.train_crossbow,征召弩兵,Muster Crossbow,卡牌显示名（开发者编�
 card.strategy_forced_march,急行军,Forced March,卡牌显示名（开发者编辑器写回）
 card.strategy_bulwark,坚壁,Bulwark,卡牌显示名（开发者编辑器写回）
 card.strategy_focus,致命瞄准,Deadly Aim,卡牌显示名（开发者编辑器写回）
+card.recruit_footman,征召步兵,Muster Footman,卡牌名
+card.recruit_footman.desc,每格产出 {units} 名步兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,Deploys {units} footmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.,卡牌说明
+card.recruit_footman.tip,低血量基准兵：用农场上下夹住出兵格，每张牌能多产 2 名。,Cheap baseline infantry. Sandwich the tile between farms to add extra bodies.,卡牌悬停
+card.recruit_crossbow,征召弩兵,Muster Crossbowman,卡牌名
+card.recruit_crossbow.desc,每格产出 {units} 名弩兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,Deploys {units} crossbowmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.,卡牌说明
+card.recruit_crossbow.tip,脆皮远程：射程比步兵远，但血只有 {hp}，别顶在最前面。,Fragile ranged unit. Outranges infantry but has only {hp} HP.,卡牌悬停
+card.build_watchtower,建造哨塔,Build Watchtower,卡牌名
+card.build_barracks.desc,在空格落一座兵营（血 {hp} / 甲 {armor}），该格获得征召标签，费用 {cost} CP。,Places a barracks (HP {hp} / armor {armor}). The tile gains the recruit tag. Costs {cost} CP.,卡牌说明
+card.build_barracks.tip,长期产能：2 CP 换一座能出兵的格子，越早铺回收越多。,Long-term investment. Two CP for a tile that keeps producing.,卡牌悬停
+card.build_farm.desc,在空格落一座农场（血 {hp}），上下相邻格子各得 1 层粮食充足，费用 {cost} CP。,Places a farm (HP {hp}). Tiles above and below gain one Food layer. Costs {cost} CP.,卡牌说明
+card.build_farm.tip,产兵放大器：夹住出兵格，每张征召牌多产 2 名。,Spawn multiplier. Sandwiched between recruit tiles it adds two bodies to every card.,卡牌悬停
+card.build_watchtower.desc,在空格落一座哨塔（血 {hp}），左右相邻格子各得 1 层视野提升，费用 {cost} CP。,Places a watchtower (HP {hp}). Tiles left and right gain one Vision layer. Costs {cost} CP.,卡牌说明
+card.build_watchtower.tip,远程增幅：左右相邻的远程单位射程 +100。,Ranged boost. Adjacent ranged units gain +100 range.,卡牌悬停
 editor.app.title,战争原岛,War Island,开发者编辑器标题
 editor.app.subtitle,开发者编辑器 · 内容与数值,DEVELOPER EDITOR · CONTENT & NUMBERS,开发者编辑器副标题
 editor.app.r1,R1 = 0.015 米 / 游戏数值,R1 = 0.015 m per unit,距离铁律角标

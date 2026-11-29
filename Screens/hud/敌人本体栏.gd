@@ -184,7 +184,16 @@ func _apply_slot(slot: Control, index: int, e: Dictionary, allocation: Dictionar
 	# --- 名字 ---
 	var nm := slot.get_node("Name") as Label
 	var name_key := String(e.get("name_key", ""))
+	var enemy_vars := _vars("enemy", String(e.get("id", "")))
 	nm.text = I18n.t(name_key) if not name_key.is_empty() else String(e.get("id", ""))
+	# 敌人本体说明：ui.csv 的 enemy.<id>.desc，悬停头像/名字时给玩家看（带 {max_hp}/{threat} 变量）
+	var desc_key := String(e.get("desc_key", ""))
+	if not desc_key.is_empty():
+		var desc := I18n.tc(desc_key, enemy_vars)
+		nm.tooltip_text = desc
+		var portrait_node := slot.get_node_or_null("Portrait") as Control
+		if portrait_node != null:
+			portrait_node.tooltip_text = desc
 	nm.add_theme_color_override("font_color",
 		Color(0.85, 0.78, 0.64, 1.0) if alive else Color(0.48, 0.44, 0.40, 1.0))
 
@@ -284,7 +293,7 @@ func _on_intent_enter(index: int) -> void:
 		return
 	var anchor := _slots[index].get_node("Intent") as Control
 	var names: Dictionary = get_meta("unit_names", {})
-	_tip.call("show_intent", e, it, anchor.get_global_rect(), names)
+	_tip.call("show_intent", e, it, anchor.get_global_rect(), names, _vars("intent", String(it.get("id", ""))))
 
 
 func _on_intent_exit(index: int) -> void:
@@ -301,6 +310,17 @@ func set_enemies_cache(enemies: Array) -> void:
 ## 单位 id → 显示名（悬停说明里的"豺狼人战士 ×6"要用它）。
 func set_unit_names(names: Dictionary) -> void:
 	set_meta("unit_names", names)
+
+
+## 文案变量上下文（战役战场加载数据时建好）：意图浮窗里的 {count}/{intent_value}/{enemy.max_hp} 靠它。
+func set_text_vars(vars: Dictionary) -> void:
+	set_meta("text_vars", vars)
+
+
+func _vars(kind: String, id: String) -> Dictionary:
+	var all: Dictionary = get_meta("text_vars", {})
+	var bucket: Dictionary = all.get(kind, {})
+	return bucket.get(id, {})
 
 
 ## 屏幕坐标 → 敌人本体下标（-1 = 没指着谁）。光点拖拽的命中判定只用这一个。

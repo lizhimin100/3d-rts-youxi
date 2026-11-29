@@ -56,6 +56,8 @@ var _merge_screen := Vector2.ZERO
 var _last_state: Dictionary = {}
 var _last_phase := "planning"
 var _last_extra: Dictionary = {}
+## 文案模板的变量上下文（kind -> id -> {var: value}），由战役战场在加载数据时建好
+var _text_vars: Dictionary = {}
 var _last_status := ""
 ## 已经播过横幅的阶段（"" = 还没播过；同阶段连续刷新不许重播）
 var _announced_phase := ""
@@ -106,6 +108,9 @@ var _flow := FLOW_IDLE
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
+## 单位图鉴说明（ui.csv 的 unit.<id>.desc，带 {hp}/{atk}/{armor} 变量）：运行时补一行，不改场景文件
+var _info_col: VBoxContainer = null
+var _info_desc: Label = null
 
 
 func _ready() -> void:
@@ -121,6 +126,7 @@ func _ready() -> void:
 	var bands_script := load(STAT_BANDS_PATH) as Script
 	if bands_script != null:
 		_stat_bands = bands_script.new()
+	_build_info_desc()
 	_localize_static()
 	_wire_buttons()
 	_wire_anim()
@@ -130,6 +136,25 @@ func _ready() -> void:
 	_info.visible = false
 	if _tile_detail != null:
 		_tile_detail.call("hide_info")
+
+
+## 选中信息面板补一行"图鉴说明"：文案来自 ui.csv 的 unit.<id>.desc，
+## 变量用当前 units.json 的数值渲染（和编辑器里的实时预览是同一份实现）。
+func _build_info_desc() -> void:
+	if _info == null:
+		return
+	_info_col = _info.get_node_or_null("InfoMargin/InfoCol") as VBoxContainer
+	if _info_col == null:
+		return
+	_info_desc = Label.new()
+	_info_desc.name = "InfoDesc"
+	_info_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_info_desc.add_theme_font_size_override("font_size", 11)
+	_info_desc.add_theme_color_override("font_color", Color(0.72, 0.70, 0.64, 1.0))
+	_info_desc.visible = false
+	_info_col.add_child(_info_desc)
+	var state_at := _info_state.get_index() if _info_state != null else _info_col.get_child_count() - 1
+	_info_col.move_child(_info_desc, state_at + 1)
 
 
 ## 底部两个卡堆的悬停反馈：图标放大 1.10 + 暖金提亮（0.10s）。
@@ -338,6 +363,7 @@ func refresh(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 	_last_state = state
 	_last_phase = phase
 	_last_extra = extra
+	_text_vars = extra.get("text_vars", _text_vars)
 	_refresh_top(state, view, phase, seconds, extra)
 	_refresh_bottom(state, phase, extra)
 	_refresh_actions(state, phase, extra)
@@ -349,6 +375,21 @@ func refresh(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 		_result_label.text = String(extra.get("status", ""))
 	_refresh_phase_fx(phase)
 	_sync_hand(state, phase, extra)
+
+
+## 取某个实体的模板变量（找不到返回空字典：模板里的 {x} 会原样保留，不会崩）。
+func _vars(kind: String, id: String) -> Dictionary:
+	if id.is_empty():
+		return {}
+	var bucket: Dictionary = _text_vars.get(kind, {})
+	return bucket.get(id, {})
+
+
+## 有这条 key 就用 CSV 的（编辑器「说明文案」里可改），否则用调用方给的兜底。
+func _text_or(key: String, fallback: String, vars: Dictionary = {}) -> String:
+	if not I18n.has(key):
+		return fallback
+	return I18n.tc(key, vars) if not vars.is_empty() else I18n.t(key)
 
 
 func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: float,
@@ -469,6 +510,13 @@ func _refresh_info(extra: Dictionary) -> void:
 		"march":
 			state_key = "battle.info.state.march"
 	_info_state.text = "%s · %s" % [tag, I18n.t(state_key)]
+	if _info_desc != null:
+		var uid := String(info.get("unit_id", ""))
+		var desc := ""
+		if not uid.is_empty() and I18n.has("unit." + uid + ".desc"):
+			desc = I18n.tc("unit." + uid + ".desc", _vars("unit", uid))
+		_info_desc.text = desc
+		_info_desc.visible = not desc.is_empty()
 	if _info_status != null:
 		_info_status.call("apply", info.get("statuses", []), extra.get("status_meta", {}))
 
@@ -703,6 +751,8 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 	var reason := String(row.get("reason", "ok"))
 	if not row.is_empty() and phase != PHASE_PLANNING:
 		reason = "not_in_hand"
+	var card_vars := _vars("card", card_id)
+	var name_key := "card." + card_id
 	var tint := _card_tint(kind)
 	var tag_line := _role_label(kind)
 	if star > 1:
@@ -719,9 +769,10 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"reason": reason,
 		"target_mode": String(row.get("target_mode", "none_global")),
 		"free_this_turn": free,
-		"display_name": String(row.get("display_name", d.get("display_name", card_id))),
+		"display_name": _text_or(name_key, String(row.get("display_name", d.get("display_name", card_id))), card_vars),
 		"tag_line": tag_line,
-		"desc": _card_desc(kind, units, d, extra, star, free),
+		"desc": _card_desc(kind, units, d, extra, star, free, card_id, card_vars),
+		"tip": I18n.tc(name_key + ".tip", card_vars) if I18n.has(name_key + ".tip") else "",
 		"art": _card_icon(kind, d, extra),
 		"tint": tint,
 	}
@@ -761,8 +812,14 @@ func _role_label(kind: String) -> String:
 	return I18n.t("battle.card.train")
 
 
+## 卡面说明：**先看 ui.csv 的 card.<id>.desc**（编辑器可改、可带 {cost}/{spawn_count}/{hp} 变量），
+## 没有这条 key 才回退出"按类型拼一行"的老口径 —— 保证不写 key 的卡也能看。
 func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
-		star: int = 1, free: bool = false) -> String:
+		star: int = 1, free: bool = false, card_id: String = "", vars: Dictionary = {}) -> String:
+	if not card_id.is_empty() and I18n.has("card." + card_id + ".desc"):
+		var custom := I18n.tc("card." + card_id + ".desc", vars)
+		if not custom.is_empty():
+			return custom
 	if kind == "train":
 		# 卡面只留一行"每格 N 名"（派系条已经写了征召），116px 宽也一眼可读
 		var line := I18n.t("battle.card.desc_cell", {"units": units})
@@ -980,7 +1037,8 @@ func cancel_selected_card() -> void:
 func show_tile_detail(info: Dictionary, screen_pos: Vector2) -> void:
 	if _tile_detail == null:
 		return
-	_tile_detail.call("show_info", info, screen_pos)
+	var bid := String(info.get("building", ""))
+	_tile_detail.call("show_info", info, screen_pos, _vars("building", bid))
 
 
 func hide_tile_detail() -> void:

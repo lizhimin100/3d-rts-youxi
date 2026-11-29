@@ -30,7 +30,7 @@ func _ready() -> void:
 
 ## `enemy` = InfoDict 的一行；`intent` = 它的 intent 子字典；`anchor` = 意图图标的屏幕矩形。
 func show_intent(enemy: Dictionary, intent: Dictionary, anchor: Rect2,
-		unit_names: Dictionary = {}) -> void:
+		unit_names: Dictionary = {}, vars: Dictionary = {}) -> void:
 	if intent.is_empty():
 		hide_tip()
 		return
@@ -49,7 +49,12 @@ func show_intent(enemy: Dictionary, intent: Dictionary, anchor: Rect2,
 	if not buff.is_empty() or not debuff.is_empty():
 		params["status"] = I18n.t(status_key)
 	params["scope"] = I18n.t("intent.scope." + String(intent.get("buff_scope", "this_round")))
-	_head.text = I18n.t(String(intent.get("text_key", "")), params)
+	# 模板里的 {变量}：先铺意图定义里的数值（{count}/{intent_value}/{enemy.max_hp}…），
+	# 再用本轮的运行时参数覆盖（{n}/{block}/{towers}…）—— 两套都在 ui.csv 里可写。
+	var merged := vars.duplicate()
+	for k in params.keys():
+		merged[k] = params[k]
+	_head.text = I18n.tc(String(intent.get("text_key", "")), merged)
 
 	var lines: Array[String] = []
 	for row in intent.get("squads", []):
@@ -78,7 +83,7 @@ func show_intent(enemy: Dictionary, intent: Dictionary, anchor: Rect2,
 	_squads.text = "\n".join(lines)
 
 	var desc_key := String(intent.get("desc_key", ""))
-	_flavor.text = I18n.t(desc_key) if not desc_key.is_empty() else ""
+	_flavor.text = I18n.tc(desc_key, merged) if not desc_key.is_empty() else ""
 	_flavor.visible = not _flavor.text.is_empty()
 
 	visible = true

@@ -33,7 +33,8 @@ func is_open() -> bool:
 
 
 ## info = ModelBridge CampaignTileInfo；screen_pos = 格子中心的屏幕坐标（浮窗尽量贴着它）。
-func show_info(info: Dictionary, screen_pos: Vector2) -> void:
+## vars = 这栋建筑的模板变量（units.json / planning.json 的当前数值），给 building.<id>.tip 用。
+func show_info(info: Dictionary, screen_pos: Vector2, vars: Dictionary = {}) -> void:
 	if info.is_empty() or not bool(info.get("ok", false)):
 		hide_info()
 		return
@@ -43,10 +44,15 @@ func show_info(info: Dictionary, screen_pos: Vector2) -> void:
 	_title.text = I18n.t("tile.title", {"tile": tile, "col": col, "row": row})
 	var star := int(info.get("star", 0))
 	var empty := bool(info.get("empty", true))
+	var bid := String(info.get("building", ""))
 	if empty:
 		_sub.text = I18n.t("tile.empty")
 	else:
-		var bname := String(info.get("building_name", info.get("building", "")))
+		var bname := String(info.get("building_name", bid))
+		# 建筑名同样来自 ui.csv（编辑器「建筑悬停提示」里能改），没有 key 才用 JSON 的 display_name
+		var name_key := "building." + bid
+		if not bid.is_empty() and I18n.has(name_key):
+			bname = I18n.t(name_key)
 		_sub.text = I18n.t("tile.building", {"name": bname, "star": star})
 	_fill_buffs(info)
 	_fill_garrison(info)
@@ -59,6 +65,13 @@ func show_info(info: Dictionary, screen_pos: Vector2) -> void:
 	else:
 		_hint.text = I18n.t("tile.stack", {"stack": int(info.get("stack", 0))}) \
 			if int(info.get("stack", 0)) > 0 else I18n.t("tile.built_hint")
+	# 建筑悬停说明：ui.csv 的 building.<id>.tip（可写 {hp}/{armor}/{aura_value}）。
+	# 没有这条 key 就什么都不加 —— 绝不把 id 冒充说明塞给玩家。
+	var tip_key := "building." + bid + ".tip"
+	if not empty and not bid.is_empty() and I18n.has(tip_key):
+		var tip := I18n.tc(tip_key, vars)
+		if not tip.is_empty():
+			_hint.text += "\n" + tip
 	visible = true
 	_open = true
 	reset_size()

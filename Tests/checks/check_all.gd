@@ -159,6 +159,7 @@ func _run() -> void:
 	_check_ui_icons()
 	_check_no_tutorial_text()
 	_check_screens()
+	_check_studio_roundtrip()
 	_check_i18n()
 	_check_assets()
 	_check_asset_manifest()
@@ -2623,6 +2624,257 @@ func _check_screens() -> void:
 			"card_fan", "card_draw", "card_drag_global", "card_drag_target",
 			"card_drag_cancel", "card_discard"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
+
+
+# ===========================================================================
+# 7.5 数据工作台 · 无损往返与动态绑定（Test A / B / C）
+# ---------------------------------------------------------------------------
+# 纪律：调的是**真家伙** —— 编辑器侧的 StudioModel（C#）、运行时侧 I18n + ModelBridge.UnitProbe。
+# 检查里不重推任何公式；夹具 = 真实文件，进场先备份字节、出场逐字节还原并断言还原成功。
+# ===========================================================================
+const STUDIO_DOC_SCRIPT := "res://addons/war_island_editor/studio/StudioDocument.cs"
+
+var _studio_backup: Dictionary = {}
+
+
+func _check_studio_roundtrip() -> void:
+	if not ResourceLoader.exists(STUDIO_DOC_SCRIPT, "Script"):
+		_ok("数据工作台：C# 服务存在（addons/war_island_editor/studio）", false, STUDIO_DOC_SCRIPT)
+		return
+	var script_res: Script = load(STUDIO_DOC_SCRIPT) as Script
+	_ok("数据工作台：C# 服务可加载", script_res != null, STUDIO_DOC_SCRIPT)
+	if script_res == null:
+		return
+	var doc: RefCounted = script_res.new()
+	if doc == null:
+		_ok("数据工作台：服务可实例化", false)
+		return
+	var loaded: Dictionary = doc.call("Load")
+	_ok("数据工作台：读到 4 张数值表 + ui.csv（%d 条文案）" % int(loaded.get("text_rows", 0)),
+		bool(loaded.get("ok", false)) and (loaded.get("sheets", []) as Array).size() == 4
+			and int(loaded.get("text_rows", 0)) > 700, String(loaded.get("error", "")))
+	if not bool(loaded.get("ok", false)):
+		return
+
+	_backup_file("units")
+	_backup_file("csv")
+	_backup_file("planning")
+	_backup_file("enemies")
+
+	# 每条用例跑完立刻还原并重载，保证下一条看到的是**磁盘真值**（不是上一条的残留）
+	_studio_test_a(doc)
+	_restore_one(doc, "units")
+	_studio_test_b(doc)
+	_restore_one(doc, "csv")
+	_studio_test_c(doc)
+	_restore_one(doc, "csv")
+
+	_restore_studio_files()
+	# 还原后让运行时文案表回到磁盘状态（否则后面的 _check_i18n 读到夹具）
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null:
+		i18n.call("load_csv")
+
+
+func _backup_file(doc_id: String) -> void:
+	var path := _studio_path(doc_id)
+	_studio_backup[path] = FileAccess.get_file_as_string(path)
+
+
+func _studio_path(doc_id: String) -> String:
+	match doc_id:
+		"units": return "res://Content/data/units.json"
+		"planning": return "res://Content/data/planning.json"
+		"enemies": return "res://Content/data/enemies.json"
+		_: return "res://Content/i18n/ui.csv"
+
+
+## 单文件还原 + 让工作室重读（下一条用例必须从磁盘真值开始）。
+func _restore_one(doc: RefCounted, doc_id: String) -> void:
+	var path := _studio_path(doc_id)
+	var original := String(_studio_backup.get(path, ""))
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(original)
+		f.close()
+	doc.call("Load")
+
+
+func _restore_studio_files() -> void:
+	var bad: Array[String] = []
+	for path in _studio_backup.keys():
+		var original: String = String(_studio_backup[path])
+		if FileAccess.get_file_as_string(path) != original:
+			var f := FileAccess.open(path, FileAccess.WRITE)
+			if f == null:
+				bad.append(String(path).get_file() + " 无法写回")
+				continue
+			f.store_string(original)
+			f.close()
+		if FileAccess.get_file_as_string(path) != original:
+			bad.append(String(path).get_file() + " 还原后仍不一致")
+	_ok("数据工作台：夹具已逐字节还原（%d 个文件）" % _studio_backup.size(), bad.is_empty(), ", ".join(bad))
+	_studio_backup.clear()
+
+
+## Test A：改一个数值 → 预览自动变 → 保存 → 未暴露字段 100% 保留 → 运行时数值 + 运行时文案都变。
+func _studio_test_a(doc: RefCounted) -> void:
+	var unit_id := "bandit_chief"
+	var before_text := FileAccess.get_file_as_string(_studio_path("units"))
+	var before_json: Variant = JSON.parse_string(before_text)
+
+	var set_res: Dictionary = doc.call("SetCell", "units", unit_id, "hp", "23")
+	_ok("Test A：内存里改 bandit_chief.hp=23", bool(set_res.get("ok", false)), String(set_res.get("error", "")))
+	if not bool(set_res.get("ok", false)):
+		return
+
+	# A1 实时预览（还没保存）就该变
+	var preview: Dictionary = doc.call("Preview", "unit.bandit_chief.desc", "zh")
+	_ok("Test A：改数值后文案工作台的实时预览立刻反映新值（不必保存）",
+		String(preview.get("text", "")).contains("23"), String(preview.get("text", "")))
+
+	var save_res: Dictionary = doc.call("Save")
+	_ok("Test A：保存成功", bool(save_res.get("ok", false)), _err_text(save_res.get("errors", [])))
+	if not bool(save_res.get("ok", false)):
+		return
+
+	var after_text := FileAccess.get_file_as_string(_studio_path("units"))
+	var after_json: Variant = JSON.parse_string(after_text)
+	_ok("Test A：写回是 2 空格缩进 + 结尾换行",
+		after_text.contains("\n  \"version\"") and after_text.ends_with("\n"))
+	var unit_index := -1
+	var unit_rows: Array = (before_json as Dictionary).get("units", [])
+	for i in unit_rows.size():
+		if String((unit_rows[i] as Dictionary).get("id", "")) == unit_id:
+			unit_index = i
+			break
+	var diff: Array[String] = []
+	_diff_json(before_json, after_json, [], ["units", unit_index, "hp"], diff)
+	_ok("Test A：未暴露字段 100% 保留（深度对比，只允许 units[7].hp 变）",
+		diff.is_empty(), ", ".join(diff.slice(0, 4)))
+
+	# A2 运行时加载器（战役战场同款 JsonFile + Model 的 UnitCatalog）
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("Test A：运行时 C# 桥可用", false)
+		return
+	var units_now := JsonFile.read_dict(_studio_path("units"), {})
+	var combat_now := JsonFile.read_dict(COMBAT_JSON, {})
+	var stat: Dictionary = mdl.call("UnitProbe", units_now, combat_now, unit_id)
+	_ok("Test A：运行时加载器读到的 hp 就是新值（UnitCatalog 解析）",
+		bool(stat.get("ok", false)) and absf(float(stat.get("hp", 0.0)) - 23.0) < 0.001,
+		"hp=%s" % str(stat.get("hp", "?")))
+
+	var row := _find_unit_row(units_now, unit_id)
+	var vars: Dictionary = mdl.call("TextContext", "unit", row, {})
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null:
+		i18n.call("load_csv")
+		var rendered := String(i18n.call("tc", "unit.bandit_chief.desc", vars))
+		_ok("Test A：运行时渲染的悬停说明也是新号码", rendered.contains("23"), rendered)
+
+
+## Test B：把模板换引用另一个变量 → 保存 → CSV 完整 → 运行时文案跟着换。
+func _studio_test_b(doc: RefCounted) -> void:
+	var key := "unit.bandit_chief.desc"
+	var before_csv := FileAccess.get_file_as_string(_studio_path("csv"))
+	var new_template := "豺狼人萨满：血 {hp} / 攻 {atk} / 甲 {armor}（变量换过）"
+	var set_res: Dictionary = doc.call("SetText", key, "zh", new_template)
+	_ok("Test B：改文案模板", bool(set_res.get("ok", false)), String(set_res.get("error", "")))
+	var save_res: Dictionary = doc.call("Save")
+	_ok("Test B：保存成功", bool(save_res.get("ok", false)), _err_text(save_res.get("errors", [])))
+
+	var after_csv := FileAccess.get_file_as_string(_studio_path("csv"))
+	var before_lines := before_csv.split("\n")
+	var after_lines := after_csv.split("\n")
+	_ok("Test B：表头与行数不变（%d 行）" % before_lines.size(),
+		before_lines.size() == after_lines.size() and before_lines[0] == after_lines[0],
+		"%d → %d" % [before_lines.size(), after_lines.size()])
+	var changed := 0
+	var other_changed: Array[String] = []
+	for i in range(mini(before_lines.size(), after_lines.size())):
+		if before_lines[i] == after_lines[i]:
+			continue
+		changed += 1
+		if not before_lines[i].begins_with(key + ","):
+			other_changed.append("第 %d 行" % (i + 1))
+	_ok("Test B：只有被改的那一行变了（改 %d 行）" % changed,
+		changed == 1 and other_changed.is_empty(), ", ".join(other_changed))
+	_ok("Test B：改动行仍是合法 RFC-4180（key 开头 + zh/en 都在）",
+		after_csv.contains(key + "," + new_template + ","), "")
+
+	var mdl := _mdl()
+	var i18n := root.get_node_or_null("I18n")
+	if mdl == null or i18n == null:
+		_ok("Test B：运行时 I18n / C# 桥可用", false)
+		return
+	i18n.call("load_csv")
+	var units_now := JsonFile.read_dict(_studio_path("units"), {})
+	var vars: Dictionary = mdl.call("TextContext", "unit", _find_unit_row(units_now, "bandit_chief"), {})
+	var rendered := String(i18n.call("tc", key, vars))
+	_ok("Test B：运行时文案换成了新变量引用（hp/atk/armor 都替换）",
+		rendered.contains("血 11") and rendered.contains("攻 4"), rendered)
+
+
+## Test C：纯静态文案（零占位符）→ 保存 → 运行时逐字一致。
+func _studio_test_c(doc: RefCounted) -> void:
+	var key := "unit.bandit_chief.desc"
+	var static_text := "纯静态说明，没有任何变量。"
+	doc.call("SetText", key, "zh", static_text)
+	var save_res: Dictionary = doc.call("Save")
+	_ok("Test C：纯静态文案保存成功", bool(save_res.get("ok", false)), _err_text(save_res.get("errors", [])))
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		return
+	i18n.call("load_csv")
+	_ok("Test C：运行时取到的就是逐字一致的静态文本",
+		String(i18n.call("t", key)) == static_text, String(i18n.call("t", key)))
+	var mdl := _mdl()
+	if mdl != null:
+		var vars: Dictionary = mdl.call("TextContext", "unit",
+			_find_unit_row(JsonFile.read_dict(_studio_path("units"), {}), "bandit_chief"), {})
+		_ok("Test C：静态文案过解析器后原样返回（零强制耦合）",
+			String(i18n.call("tc", key, vars)) == static_text, "")
+
+
+func _find_unit_row(units_doc: Dictionary, unit_id: String) -> Dictionary:
+	for row in units_doc.get("units", []):
+		var d: Dictionary = row
+		if String(d.get("id", "")) == unit_id:
+			return d
+	return {}
+
+
+## 递归比 JSON：只允许 allow 里那一条路径不同（路径 = [key, index, key, …]）。
+func _diff_json(a: Variant, b: Variant, path: Array, allow: Array, out: Array[String]) -> void:
+	if out.size() >= 8:
+		return
+	if path == allow:
+		return
+	if a is Dictionary and b is Dictionary:
+		var da: Dictionary = a
+		var db: Dictionary = b
+		for k in da.keys():
+			if not db.has(k):
+				out.append("丢了 " + str(path + [k]))
+				return
+			_diff_json(da[k], db[k], path + [k], allow, out)
+		for k in db.keys():
+			if not da.has(k):
+				out.append("多了 " + str(path + [k]))
+				return
+		return
+	if a is Array and b is Array:
+		var aa: Array = a
+		var bb: Array = b
+		if aa.size() != bb.size():
+			out.append("长度变了 " + str(path))
+			return
+		for i in aa.size():
+			_diff_json(aa[i], bb[i], path + [i], allow, out)
+		return
+	if typeof(a) != typeof(b) or str(a) != str(b):
+		out.append("%s: %s → %s" % [str(path), str(a), str(b)])
 
 
 # ===========================================================================

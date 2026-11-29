@@ -1,7 +1,9 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using WarIsland.Model;
+using WarIsland.Model.Text;
 using Vec2 = System.Numerics.Vector2;
 
 namespace WarIsland.Bridge
@@ -2300,6 +2302,122 @@ namespace WarIsland.Bridge
                 ArmorMult = d.TryGetValue("armor_mult", out Variant am) ? am.AsDouble() : 1.0,
                 DamageTakenMult = d.TryGetValue("taken_mult", out Variant tm) ? tm.AsDouble() : 1.0,
             };
+        }
+
+        // =================================================================
+        // 文案模板（Model/Text 的**唯一**运行时入口）
+        // -----------------------------------------------------------------
+        // 运行时 HUD 与编辑器「说明文案」工作台必须走同一个解析器：
+        // 编辑器的实时预览是 C# 直接调 TextTemplateResolver，这里让 GDScript 走同一条路。
+        // =================================================================
+
+        /// <summary>
+        /// 单兵种数值探针：**解析走真正的 UnitCatalog**（不是这里另写一份读取），
+        /// 给 --check 的"数据工作台往返测试"验"改完存盘 → 运行时加载器读到的就是新值"。
+        /// </summary>
+        public Godot.Collections.Dictionary UnitProbe(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            string unitId)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var catalog = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            UnitDef def = catalog.Get(unitId);
+            if (def == null)
+            {
+                return new Godot.Collections.Dictionary { { "ok", false }, { "error", "unit not found: " + unitId } };
+            }
+            var pop = new Godot.Collections.Array();
+            for (int i = 0; i < def.PopWeight.Length; i++) pop.Add(def.PopWeight[i]);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "id", def.Id },
+                { "hp", def.Hp },
+                { "attack_damage", def.AttackDamage },
+                { "armor", def.Armor },
+                { "pop_weight", pop },
+                { "is_tower", def.IsTower },
+                { "static", def.Static },
+                { "display_name", def.DisplayName },
+                { "errors", ToGodotArray(notes.ToArray()) },
+            };
+        }
+
+        /// <summary>把 {变量} 换成 vars 里的值；markUnknown=true 时缺键写成 [未找到变量: x]（编辑器预览用）。</summary>
+        public Godot.Collections.Dictionary ResolveText(string template, Godot.Collections.Dictionary vars, bool markUnknown = false)
+        {
+            var plain = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (vars != null)
+            {
+                foreach (var key in vars.Keys) plain[key.ToString()] = PlainText(vars[key]);
+            }
+            TextResolveResult r = TextTemplateResolver.ResolveDetailed(template ?? "", plain, markUnknown);
+            var unknown = new Godot.Collections.Array();
+            foreach (var name in r.Unknown) unknown.Add(name);
+            var used = new Godot.Collections.Array();
+            foreach (var name in r.Used) used.Add(name);
+            return new Godot.Collections.Dictionary
+            {
+                { "text", r.Text },
+                { "unknown", unknown },
+                { "used", used },
+            };
+        }
+
+        /// <summary>
+        /// 实体的变量上下文（卡牌自动带上它产出的单位/建筑，意图自动带上所属敌人）。
+        /// GDScript 侧只在加载数据时算一次，之后缓存着用。
+        /// </summary>
+        public Godot.Collections.Dictionary TextContext(string kind, Godot.Collections.Dictionary row, Godot.Collections.Dictionary related = null)
+        {
+            var ctx = TextContexts.For(kind ?? "", ToPlainDict(row), ToRelated(related));
+            var d = new Godot.Collections.Dictionary();
+            foreach (var kv in ctx) d[kv.Key] = kv.Value;
+            return d;
+        }
+
+        /// <summary>该实体可引用的变量芯片（名字 + 中文说明 + 当前值）。</summary>
+        public Godot.Collections.Array TextChips(string kind, Godot.Collections.Dictionary row, Godot.Collections.Dictionary related = null)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (TextContexts.VarChip chip in TextContexts.Chips(kind ?? "", ToPlainDict(row), ToRelated(related)))
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "name", chip.Name },
+                    { "label", chip.Label },
+                    { "value", chip.Value },
+                });
+            }
+            return arr;
+        }
+
+        private static Dictionary<string, IReadOnlyDictionary<string, object>> ToRelated(Godot.Collections.Dictionary related)
+        {
+            var map = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
+            if (related == null) return map;
+            foreach (var key in related.Keys)
+            {
+                Variant v = related[key];
+                if (v.VariantType != Variant.Type.Dictionary) continue;
+                map[key.ToString()] = ToPlainDict(v.AsGodotDictionary());
+            }
+            return map;
+        }
+
+        private static string PlainText(Variant v)
+        {
+            switch (v.VariantType)
+            {
+                case Variant.Type.Int: return v.AsInt64().ToString(CultureInfo.InvariantCulture);
+                case Variant.Type.Float: return TextTemplateResolver.FormatNumber(v.AsDouble());
+                case Variant.Type.Bool: return v.AsBool() ? "1" : "0";
+                case Variant.Type.Nil: return "";
+                case Variant.Type.String: return v.AsString();
+                default: return v.ToString();
+            }
         }
 
         private static Godot.Collections.Array ToGodotArray(string[] arr)

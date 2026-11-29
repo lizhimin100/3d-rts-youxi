@@ -118,6 +118,8 @@ var _status_meta: Dictionary = {}
 var _talent_doc: Dictionary = {}
 var _talent_meta: Dictionary = {}
 var _enemies_doc: Dictionary = {}
+## 文案模板的 {变量} 上下文：kind -> id -> {变量名: 当前值}（与编辑器预览同一份实现）
+var _text_vars: Dictionary = {}
 var _level: Dictionary = {}
 var _shell: Dictionary = {}
 var _layout: Dictionary = {}
@@ -257,6 +259,7 @@ func _load_data() -> bool:
 	for c in _planning.get("cards", []):
 		var card: Dictionary = c
 		_card_meta[String(card.get("id", ""))] = card
+	_build_text_vars()
 
 	if _units_doc.is_empty() or _combat.is_empty() or _planning.is_empty() or _levels.is_empty():
 		_fatal("Content/data tables missing")
@@ -365,6 +368,8 @@ func _build_hud() -> void:
 	if _enemy_bar != null:
 		_enemy_bar.connect("allocate_requested", _on_alloc_step)
 		_enemy_bar.connect("fill_requested", _on_alloc_fill)
+		if _enemy_bar.has_method("set_text_vars"):
+			_enemy_bar.call("set_text_vars", _text_vars)
 	# 结算分伤面板（下方居中；只有 allocation 态显示）
 	var alloc_packed := load(ALLOC_PANEL_SCENE) as PackedScene
 	if alloc_packed != null:
@@ -1133,9 +1138,12 @@ func _selected_info() -> Dictionary:
 		var sq: Dictionary = s
 		if int(sq.get("id", 0)) != sid:
 			continue
-		var def: Dictionary = _unit_defs.get(String(sq.get("unit_id", "")), {})
+		var uid := String(sq.get("unit_id", ""))
+		var def: Dictionary = _unit_defs.get(uid, {})
+		var unit_name_key := "unit." + uid
 		return {
-			"name": String(def.get("display_name", sq.get("display_name", ""))),
+			"unit_id": uid,
+			"name": I18n.t(unit_name_key) if I18n.has(unit_name_key) else String(def.get("display_name", sq.get("display_name", ""))),
 			"side": int(sq.get("side", 0)),
 			"hp": float(sq.get("hp", 0.0)),
 			"max_hp": float(sq.get("max_hp", 1.0)),
@@ -1189,8 +1197,61 @@ func _extra_hud() -> Dictionary:
 		"merge_fx": _merge_fx_dict(),
 		"status_meta": _status_meta,
 		"talent_meta": _talent_meta,
+		"text_vars": _text_vars,
 		"scene": _active_scene,
 	}
+
+
+# ===========================================================================
+# 文案变量上下文（与编辑器「说明文案」工作台共用 Model/Text/TextContexts.cs）
+# ===========================================================================
+## 一次算好全部实体的 {变量}，HUD/浮窗只做查表 —— 每帧零重算。
+## 卡牌自动带上它产出的单位/建筑；意图自动带上所属敌人（跨字段引用靠这个）。
+func _build_text_vars() -> void:
+	_text_vars = {"card": {}, "unit": {}, "building": {}, "enemy": {}, "intent": {}}
+	for row in _units_doc.get("units", []):
+		var u: Dictionary = row
+		var uid := String(u.get("id", ""))
+		if uid.is_empty():
+			continue
+		_text_vars["unit"][uid] = _mdl.call("TextContext", "unit", u, {})
+	for row in _planning.get("buildings", []):
+		var b: Dictionary = row
+		var bid := String(b.get("id", ""))
+		if bid.is_empty():
+			continue
+		_text_vars["building"][bid] = _mdl.call("TextContext", "building", b, {})
+	for row in _planning.get("cards", []):
+		var c: Dictionary = row
+		var cid := String(c.get("id", ""))
+		if cid.is_empty():
+			continue
+		var related := {}
+		var unit_id := String(c.get("unit", ""))
+		if not unit_id.is_empty() and _unit_defs.has(unit_id):
+			related["unit"] = _unit_defs[unit_id]
+		var building_id := String(c.get("building", ""))
+		if not building_id.is_empty() and _building_defs.has(building_id):
+			related["building"] = _building_defs[building_id]
+		_text_vars["card"][cid] = _mdl.call("TextContext", "card", c, related)
+	for row in _enemies_doc.get("enemies", []):
+		var e: Dictionary = row
+		var eid := String(e.get("id", ""))
+		if eid.is_empty():
+			continue
+		_text_vars["enemy"][eid] = _mdl.call("TextContext", "enemy", e, {})
+		for it in e.get("intents", []):
+			var intent: Dictionary = it
+			var iid := String(intent.get("id", ""))
+			if iid.is_empty():
+				continue
+			_text_vars["intent"][iid] = _mdl.call("TextContext", "intent", intent, {"enemy": e})
+
+
+## HUD/浮窗取变量：找不到就给空字典（模板里的 {x} 会原样保留，不会崩）。
+func text_vars(kind: String, id: String) -> Dictionary:
+	var bucket: Dictionary = _text_vars.get(kind, {})
+	return bucket.get(id, {})
 
 
 func _build_status_meta(doc: Dictionary) -> Dictionary:
