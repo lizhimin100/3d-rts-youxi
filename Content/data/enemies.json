@@ -71,8 +71,9 @@
 					"weight": 2.0,
 					"text_key": "intent.attack_defend.text",
 					"desc_key": "intent.warlord_bulwark.desc",
-					"block": 5,
-					"block_target": "self",
+					"towers": 2,
+					"tower_unit": "enemy_defense_tower",
+					"tower_star": 1,
 					"squads": [
 						{
 							"unit": "bandit_marauder",
@@ -206,8 +207,9 @@
 					"weight": 2.0,
 					"text_key": "intent.attack_defend.text",
 					"desc_key": "intent.hunter_harry.desc",
-					"block": 3,
-					"block_target": "self",
+					"towers": 1,
+					"tower_unit": "enemy_defense_tower",
+					"tower_star": 1,
 					"squads": [
 						{
 							"unit": "bandit_scout",
@@ -223,8 +225,9 @@
 					"weight": 1.5,
 					"text_key": "intent.defend.text",
 					"desc_key": "intent.hunter_guard.desc",
-					"block": 6,
-					"block_target": "ally_lowest",
+					"towers": 2,
+					"tower_unit": "enemy_defense_tower",
+					"tower_star": 1,
 					"count_bonus_per_round": 0.0
 				}
 			]

@@ -128,6 +128,12 @@ namespace WarIsland.Model
         public bool Moving;
         /// <summary>出生到现在的模型时间（秒）。表现层用它排序落地动画。</summary>
         public double Age;
+        /// <summary>
+        /// 这名单兵是不是**防御塔实体**（`units.json` 的 `is_tower`）。
+        /// 表现层用它画"塔"的专属血条/命中特效、并在光点池里排除它；
+        /// 规则层用它保证"塔不算人口、不进分伤、不参与格挡数字"。
+        /// </summary>
+        public bool IsTower;
         /// <summary>身位半径（米）—— 血条/落点圈按它算。</summary>
         public double BodyRadius = 0.45;
         /// <summary>攻击间隔（秒）—— 表现层按这个节拍重播攻击动作/弹道。</summary>

@@ -1,10 +1,9 @@
 extends Control
-## 职责：战役 HUD —— **规划期可编辑 UI**（杀戮尖塔式 3 CP 经济）。
-##       顶部三段**贴边**栏：左（玩家名 / 红心血量 / 金币 / 卷轴暗槽）·
-##                          中（回合 R1 · 阶段 · 计时 + 极简敌方出兵图标条）·
-##                          右（地图图标键）；
-##       底部左：**贴边控制台**（CP 能量球半嵌在底座上方 + 人口 / 抽牌堆两块内嵌小板）；
-##       底部右：**贴边控制台**（结束规划暖金主按钮 + 倍速 + 弃牌堆内嵌小板）；
+## 职责：战役 HUD —— **规划期可编辑 UI**（杀戮尖塔式 3 CP 经济；2026-11-28 第 6 棒起统一顶栏）。
+##       **一条全宽顶栏**从左到右 5 区：玩家头像/血量 · 金币/卷轴 · 回合（唯一）· 敌人本体+意图 · 地图/设置；
+##       中央 `阶段横幅` 在每次进入规划/战斗时压出缎带并上浮收进顶栏回合位；
+##       底部左：**半嵌在台沿上的 CP 徽记**（单行 `3/3`）+ 人口 / 抽牌堆两块内嵌小板；
+##       底部右：**两块互不相连的独立件** —— 结束规划主按钮 + 弃牌堆小件；
 ##       中间：卡牌动画层（扇形手牌 + 抽/弃/洗牌飞行 + 双轨拖拽出牌）。
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
@@ -12,8 +11,8 @@ extends Control
 ##   · **静态布局一律在 `战役HUD.tscn` 里**（节点名就是契约）：本脚本只做四件事 ——
 ##     绑定引用、写文本/数值、把手牌增删交给动画层、把出牌请求交给 Model；
 ##   · 位置/旋转/缩放/飞行**只由 `卡牌动画层.gd` 用 Tween 独占**（这里绝不碰卡牌的 transform）；
-##   · 文案全部走 I18n；**没有常驻说明文字**：只有图标 + 数字 + 极短标签，
-##     非法操作才弹 1 秒级 Toast；
+##   · 文案全部走 I18n；**没有常驻说明文字**，也**没有 "CP"/"人口"/"抽"/"弃" 这类文字标签**：
+##     只有图标 + 数字 + 极短标签，非法操作才弹 1 秒级 Toast；
 ##   · 卡牌能不能打只看 Model 给的 available / reason / target_mode，界面不自己推规则；
 ##   · 节点名是"可点击契约"（screens.json 的 click 指它），改名要同步 screens.json。
 
@@ -24,6 +23,9 @@ const PHASE_PLANNING := "planning"
 ## 结束规划按钮的悬停/按下微动效（比例与时长；想更张扬就在场景里改这两个数）
 const BTN_HOVER_SCALE := 1.035
 const BTN_PRESS_SCALE := 0.975
+## 2026-11-28 第 6 棒：底部 HUD **禁止出现的文字标签**（只许图标 + 数字）。
+## 自检直接读这个常量 + 场景节点文本，双向对齐。
+const BANNED_LABELS := ["CP", "\u4eba\u53e3", "\u62bd", "\u5f03"]
 
 var _root: Node = null
 
@@ -39,28 +41,28 @@ var _last_state: Dictionary = {}
 var _last_phase := "planning"
 var _last_extra: Dictionary = {}
 var _last_status := ""
+## 已经播过横幅的阶段（"" = 还没播过；同阶段连续刷新不许重播）
+var _announced_phase := ""
 
 @onready var _hp_value: Label = %HpValue
+@onready var _hp_fill: Control = %Fill
 @onready var _gold_value: Label = %GoldValue
 @onready var _scroll_slots: HBoxContainer = %ScrollSlots
 @onready var _round_label: Label = %RoundLabel
 @onready var _phase_label: Label = %PhaseLabel
 @onready var _timer_label: Label = %TimerLabel
 @onready var _map_button: Button = %MapButton
-@onready var _intent_label: Label = %IntentLabel
-@onready var _intent_icons: HBoxContainer = %IntentIcons
+@onready var _settings_button: Button = %SettingsButton
+@onready var _enemy_bar: Control = %EnemyBar
 @onready var _cp_value: Label = %CpValue
-@onready var _cp_cap: Label = %CpCap
 @onready var _boost_badge: Label = %BoostBadge
 @onready var _pop_value: Label = %PopValue
-@onready var _pop_caption: Label = %PopCaption
 @onready var _draw_value: Label = %DrawValue
-@onready var _draw_caption: Label = %DrawCaption
 @onready var _draw_icon: TextureRect = %DrawIcon
 @onready var _discard_value: Label = %DiscardValue
-@onready var _discard_caption: Label = %DiscardCaption
 @onready var _discard_icon: TextureRect = %DiscardIcon
 @onready var _start_btn: Button = %StartButton
+@onready var _end_turn_panel: Control = %EndTurnPanel
 @onready var _speed_btn: Button = %SpeedButton
 @onready var _restart_btn: Button = %RestartButton
 @onready var _hand_area: Control = %HandArea
@@ -75,6 +77,7 @@ var _last_status := ""
 @onready var _info_state: Label = %InfoState
 @onready var _info_status: Control = %InfoStatus
 @onready var _tile_detail: Control = %TileDetail
+@onready var _banner: Control = %PhaseBanner
 @onready var _fx: Control = %FxLayer
 @onready var _anim: Control = %CardAnimationLayer
 
@@ -150,25 +153,22 @@ func _localize_static() -> void:
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": 0, "max": 0})
 	_gold_value.text = "0"
 	_map_button.tooltip_text = I18n.t("battle.hud.map_tip")
+	_settings_button.tooltip_text = I18n.t("battle.hud.settings_tip")
 	_boost_badge.text = ""
 	_toast_label.text = ""
 	_result_label.text = ""
-	_intent_label.text = ""
-	_round_label.text = I18n.t("battle.hud.round_short", {"n": 1})
-	_phase_label.text = I18n.t("battle.hud.plan_short")
-	_pop_caption.text = I18n.t("battle.hud.pop")
-	_draw_caption.text = I18n.t("battle.hud.draw_short")
-	_discard_caption.text = I18n.t("battle.hud.discard_short")
+	_round_label.text = I18n.t("battle.hud.round_only", {"n": 1})
+	_phase_label.text = I18n.t("battle.phase.planning")
 	_start_btn.text = I18n.t("battle.start")
 	_restart_btn.text = I18n.t("battle.restart")
 	_speed_btn.text = I18n.t("battle.speed_button", {"x": "1"})
+	# CP 徽记：**单行横排**（`3/3`），永不换行、永不竖排
+	_cp_value.text = "0/0"
+	_cp_value.autowrap_mode = TextServer.AUTOWRAP_OFF
 	# 卷轴栏：3 个空槽（暂不接功能），只给悬停提示
 	for child in _scroll_slots.get_children():
 		if child is Control:
 			(child as Control).tooltip_text = I18n.t("battle.hud.scroll_tip")
-	# 顶部敌方图标条：3 个固定槽，运行时按人数显示/隐藏
-	for c in _intent_icons.get_children():
-		(c as Control).visible = false
 
 
 func _wire_buttons() -> void:
@@ -179,6 +179,7 @@ func _wire_buttons() -> void:
 	_speed_btn.pressed.connect(_toggle_speed)
 	_restart_btn.pressed.connect(func() -> void: _call_root("restart"))
 	_map_button.pressed.connect(_on_map_pressed)
+	_settings_button.pressed.connect(_on_settings_pressed)
 	# 暖金主按钮的悬停/按下微动效（只动 scale，不动 position —— 布局归容器）
 	_start_btn.mouse_entered.connect(func() -> void: _btn_scale(BTN_HOVER_SCALE, 0.10))
 	_start_btn.mouse_exited.connect(func() -> void: _btn_scale(1.0, 0.12))
@@ -213,6 +214,12 @@ func _toggle_speed() -> void:
 func _on_map_pressed() -> void:
 	_pulse(_map_button)
 	_show_toast(I18n.t("battle.hud.map_tip"), 1.2)
+
+
+## 设置齿轮：本版只做外壳与点击反馈（真正的设置面板还没做，绝不放假的开关）。
+func _on_settings_pressed() -> void:
+	_pulse(_settings_button)
+	_show_toast(I18n.t("battle.hud.settings_tip"), 1.2)
 
 
 func _pulse(c: Control) -> void:
@@ -253,12 +260,17 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 	_hp_value.add_theme_color_override("font_color",
 		Color(0.878, 0.404, 0.322) if hp_max <= 0 or hp > hp_max * 0.35
 		else Color(0.722, 0.322, 0.263))
+	if _hp_fill != null and _hp_fill.get_parent() != null:
+		var full_w: float = float(_hp_fill.get_parent().size.x)
+		var ratio: float = clampf(float(hp) / float(maxi(hp_max, 1)), 0.0, 1.0)
+		_hp_fill.offset_right = full_w * ratio
 	_gold_value.text = str(int(extra.get("gold", 0)))
-	_round_label.text = I18n.t("battle.hud.round_short",
-		{"n": int(state.get("planning_index", 1))})
+	# 回合号 = Model 的 PlanningIndex（第 1 次规划就是 1，战斗期沿用同一个数）
+	var round_no := maxi(int(state.get("planning_index", 1)), 1)
+	_round_label.text = I18n.t("battle.hud.round_only", {"n": round_no})
 	match phase:
 		"battle":
-			_phase_label.text = I18n.t("battle.hud.exec_short")
+			_phase_label.text = I18n.t("battle.phase.combat")
 			_timer_label.text = "%02d" % int(ceil(maxf(seconds, 0.0)))
 		"allocation":
 			_phase_label.text = I18n.t("battle.hud.alloc_short")
@@ -267,31 +279,30 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 			_phase_label.text = I18n.t("battle.phase.result")
 			_timer_label.text = "--"
 		_:
-			_phase_label.text = I18n.t("battle.hud.plan_short")
+			_phase_label.text = I18n.t("battle.phase.planning")
 			_timer_label.text = "--"
-	_refresh_intent(extra)
+	_announce_phase(phase, round_no)
 
 
-## 敌方出兵图标条：最多 3 个兵种图标 + 人数，剩余压成一句极短标签。
-func _refresh_intent(extra: Dictionary) -> void:
-	var rows: Array = extra.get("intent_icons", [])
-	var slots := _intent_icons.get_children()
-	var tip: Array[String] = []
-	for i in range(slots.size()):
-		var slot := slots[i] as Control
-		if i >= rows.size():
-			slot.visible = false
-			continue
-		var row: Dictionary = rows[i]
-		slot.visible = true
-		var tex: TextureRect = slot.get_node("Tex")
-		var cnt: Label = slot.get_node("Count")
-		var path := String(row.get("icon", ""))
-		tex.texture = load(path) as Texture2D if not path.is_empty() and ResourceLoader.exists(path) else null
-		cnt.text = str(int(row.get("count", 0)))
-		tip.append("%s×%d" % [String(row.get("name", "")), int(row.get("count", 0))])
-	_intent_icons.tooltip_text = I18n.t("battle.intent.icons_tip", {"comp": " / ".join(tip)})
-	_intent_label.text = String(extra.get("intent", ""))
+## 阶段横幅：**只在"进入规划 / 进入战斗"的那一次**压出缎带，然后上浮收进顶栏回合位。
+## （同阶段每 0.1s 的刷新绝不重播；分伤/结算不播。）
+func _announce_phase(phase: String, round_no: int) -> void:
+	if phase != PHASE_PLANNING and phase != "battle":
+		return
+	if phase == _announced_phase:
+		return
+	_announced_phase = phase
+	if _banner == null or not is_instance_valid(_banner):
+		return
+	var title := I18n.t("battle.phase.planning") if phase == PHASE_PLANNING \
+		else I18n.t("battle.phase.combat")
+	var sub := I18n.t("battle.phase.round", {"n": round_no})
+	# 落点 = 顶栏 Z3 回合位。首帧容器还没排版（矩形为 0）时退到"顶栏正中"的解析解 ——
+	# Z3 本来就是全宽顶栏的水平中点，所以这个兜底和真值几乎重合。
+	var anchor := _round_label.get_global_rect().get_center()
+	if anchor == Vector2.ZERO:
+		anchor = Vector2(size.x * 0.5, 58.0)
+	_banner.call("play", title, sub, anchor)
 
 
 ## 选中信息（只读）：这是"选中己方/敌方单位"唯一会发生的事。
@@ -334,8 +345,8 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	var cap := int(state.get("cp_cap", 0))
 	if cap <= 0:
 		cap = int(extra.get("cp_cap", cp))
-	_cp_value.text = str(cp)
-	_cp_cap.text = "/" + str(cap)
+	# **单行横排** `3/3`：一个 Label 装完整读数，autowrap 关掉，永不竖排、永不只剩分子
+	_cp_value.text = "%d/%d" % [cp, cap]
 	var mult := float(state.get("train_count_mult", 1.0))
 	_boost_badge.visible = mult > 1.001
 	if _boost_badge.visible:
@@ -356,8 +367,11 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 
 
 func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> void:
+	# 结束规划是**独立一件**：非规划期整块收起（不能只剩个空底板）
 	_start_btn.visible = phase == PHASE_PLANNING
 	_start_btn.disabled = phase != PHASE_PLANNING
+	if _end_turn_panel != null:
+		_end_turn_panel.visible = phase == PHASE_PLANNING
 	_speed_btn.visible = phase == "battle"
 	_speed_btn.text = I18n.t("battle.speed_button", {"x": "%.0f" % float(extra.get("time_scale", 1.0))})
 	_discard_icon.visible = true
@@ -711,11 +725,71 @@ func probe_text() -> String:
 	var tile := "0"
 	if _tile_detail != null and _tile_detail.has_method("is_open"):
 		tile = "1" if bool(_tile_detail.call("is_open")) else "0"
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s" % [
+	# 2026-11-28 第 6 棒：底部 HUD 的三条硬指标直接进探针（自检/截图都读它）
+	var cp_lines := _cp_value.get_line_count() if _cp_value != null else -1
+	var banned := count_banned_labels()
+	var top_frames := count_top_frames()
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d banner=%s" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
-		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status]
+		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status,
+		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
+		String(_banner.call("probe_text")) if _banner != null else "banner=off"]
+
+
+## 底部 HUD 里出现的**禁用文字标签**数量（必须是 0：只许图标 + 数字）。
+## 口径：扫描底部四个件的所有 Label 文本，命中 BANNED_LABELS 里的整词才算。
+func count_banned_labels() -> int:
+	var hits := 0
+	for root_path in ["BottomLeftPanel", "CpCrest", "BottomRightPanel"]:
+		var root := find_child(root_path, true, false)
+		if root == null:
+			continue
+		for n in root.find_children("*", "Label", true, false):
+			var lb := n as Label
+			if lb == null:
+				continue
+			var t := lb.text.strip_edges()
+			if BANNED_LABELS.has(t):
+				hits += 1
+	return hits
+
+
+## 顶栏里"全宽连续底板"的数量（必须是 1：一条顶栏，不是三段拼接）。
+func count_top_frames() -> int:
+	var bar := find_child("TopBar", true, false)
+	if bar == null:
+		return 0
+	var frames := 0
+	for n in bar.find_children("*", "PanelContainer", true, false):
+		var c := n as Control
+		if c == null:
+			continue
+		# 判定"全宽"：左右都贴到顶栏（锚点铺满 + 宽度 >= 顶栏宽度的 96%）
+		if c.size.x >= float(bar.size.x) * 0.96 and c.position.x <= 2.0:
+			frames += 1
+	return frames
+
+
+## 敌人本体栏（嵌在顶栏 Z4 里，战役战场从这儿拿，不再自己造一个全屏层）。
+func enemy_bar() -> Control:
+	return _enemy_bar
+
+
+## 顶栏 Z3 回合位的屏幕中心（阶段横幅的收尾落点）。
+func round_anchor() -> Vector2:
+	return _round_label.get_global_rect().get_center()
+
+
+## 截图钩子：强制重播一次阶段横幅（纯表现，不改任何规则状态）。
+func replay_banner(phase: String) -> bool:
+	if _banner == null:
+		return false
+	_announced_phase = ""
+	var round_no := maxi(int(_last_state.get("planning_index", 1)), 1)
+	_announce_phase(phase, round_no)
+	return true
 
 
 # ===========================================================================
@@ -723,6 +797,13 @@ func probe_text() -> String:
 # ===========================================================================
 func has_selected_card() -> bool:
 	return _anim != null and bool(_anim.call("is_selected"))
+
+
+## 手上有牌吗（拖动中 或 单击选中）—— 格子详情浮窗靠它决定"立刻让位"。
+func is_card_busy() -> bool:
+	if _anim == null:
+		return false
+	return bool(_anim.call("is_dragging")) or bool(_anim.call("is_selected"))
 
 
 func commit_selected_card(at: Vector2) -> bool:

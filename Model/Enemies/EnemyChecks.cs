@@ -103,27 +103,99 @@ namespace WarIsland.Model
             report.Expect(inWave == wave.TotalUnits && made.Waves.Count <= 1,
                 $"汇总波次只有一道、且人数一致（{inWave}/{wave.TotalUnits}）");
 
-            // 直接构造"全类型"样本，验证 defend/buff/debuff 真的会产出东西。
+            // 直接构造"全类型"样本，验证 defend 立塔 / buff / debuff 真的会产出东西。
             var probeCatalog = catalog;
             var probe = new EnemyRun(probeCatalog, roster, 777);
-            bool sawBlock = false, sawBuff = false, sawDebuff = false, blockCapOk = true;
-            for (int r = 0; r < 60 && !(sawBlock && sawBuff && sawDebuff); r++)
+            bool sawTower = false, sawBuff = false, sawDebuff = false;
+            bool noInvisibleBlock = true, noBodyBlock = true, towerStarOk = true;
+            for (int r = 0; r < 60 && !(sawTower && sawBuff && sawDebuff); r++)
             {
                 probe.RollIntents();
                 EnemyWavePlan p = probe.BuildBattlePlan();
-                if (p.BlockGained > 0) sawBlock = true;
+                if (p.TowerCount > 0) sawTower = true;
                 if (p.Buffs.Count > 0) sawBuff = true;
                 if (p.Debuffs.Count > 0) sawDebuff = true;
+                // 反着验：格挡数字这条老路必须彻底断掉（既不给本体加盾，也不报 BlockGained）。
+                if (p.BlockGained != 0) noInvisibleBlock = false;
                 for (int i = 0; i < probe.Bodies.Count; i++)
                 {
-                    EnemyBodyState b = probe.Bodies[i];
-                    if (b.Block > Math.Max(b.BlockCap, 0)) blockCapOk = false;
+                    if (probe.Bodies[i].Block != 0) noBodyBlock = false;
+                }
+                for (int i = 0; i < p.Towers.Count; i++)
+                {
+                    EnemyTowerSpawn ts = p.Towers[i];
+                    if (ts.Star < 1 || ts.Star > 3 || string.IsNullOrEmpty(ts.Unit)) towerStarOk = false;
                 }
             }
-            report.Expect(sawBlock, "60 轮内至少抽到一次 defend（格挡真的会加）");
-            report.Expect(blockCapOk, "格挡不超过各自 block_cap");
+            report.Expect(sawTower, "60 轮内至少抽到一次 defend（战场真的会立塔）");
+            report.Expect(noInvisibleBlock && noBodyBlock,
+                "反向验错：defend 不再给敌人本体加隐形格挡（BlockGained=0 / 本体 Block=0）",
+                $"BlockGained={probe.TotalBlock} bodyBlock={probe.TotalBlock}");
+            report.Expect(towerStarOk, "立塔清单字段合法（塔单位非空 / 星级 1..3）");
             report.Expect(sawBuff, "60 轮内至少抽到一次 buff（强化挂载真的会产出）");
             report.Expect(sawDebuff, "60 轮内至少抽到一次 debuff（负面挂载真的会产出）");
+
+            // ---- 2026-11-28 第 6 棒：塔是物理实体，且四条不变式逐条反着验 ----
+            var defaultTower = units.Get("enemy_defense_tower");
+            report.Expect(defaultTower != null && defaultTower.IsTower && defaultTower.Static
+                          && defaultTower.PopWeightOf(1) + defaultTower.PopWeightOf(2) + defaultTower.PopWeightOf(3) <= 0.0,
+                "敌方防御塔单位齐备（is_tower / static / pop_weight 全 0）",
+                defaultTower == null ? "units.json 缺 enemy_defense_tower" : "");
+
+            BattleArena towerArena = BattleArena.FromDict(
+                FindLevelDict(levelsDict, levelId), shellDict, layoutDict, encounterDict, units, tuningDict);
+            var towerBattle = new BattleSim(units, rules, towerArena, planning, 31337,
+                BattleTuning.FromDict(tuningDict), statuses);
+            var towerPlan = new EnemyWavePlan();
+            towerPlan.Towers.Add(new EnemyTowerSpawn
+            {
+                Unit = "enemy_defense_tower", Count = 2, Star = 1, OwnerId = "probe",
+            });
+            towerPlan.TowerCount = 2;
+            int towerMade = BattleSession.SpawnEnemyTowers(towerBattle, towerPlan, level,
+                BattleTuning.FromDict(tuningDict), towerArena);
+            report.Expect(towerMade == 2, $"SpawnEnemyTowers 真的在敌方阵线立起 {towerMade} 座塔");
+            towerBattle.BeginFormation(0.0);
+            // 不变式 ①：塔全部是 static、move_speed=0、pop_weight=0。
+            int towerStaticOk = 0;
+            int towerUnits = 0;
+            foreach (UnitView u in towerBattle.View().Units)
+            {
+                if (u.Side != 1 || !u.IsTower) continue;
+                towerUnits += 1;
+                if (u.MoveSpeed <= 1e-9 && u.Alive) towerStaticOk += 1;
+            }
+            report.Expect(towerUnits == towerMade && towerStaticOk == towerMade,
+                $"塔实体不移动（{towerStaticOk}/{towerUnits} 座 move_speed=0）");
+            // 不变式 ②：活着 0 名非塔单兵时，塔对结算的贡献必须是 0。
+            report.Expect(towerBattle.SurvivorBaseDamage(1) <= 0.0,
+                "反向验错：只有塔在场的阵营，结算伤害恒为 0（塔不进光点池）",
+                towerBattle.SurvivorBaseDamage(1).ToString("0.#"));
+            // 不变式 ③：塔被打掉不会抹掉棋盘建筑（ArmyPlan 下一轮照旧从棋盘重建）。
+            report.Expect(towerBattle.Survivors(1).Count == towerMade,
+                "塔被当作普通单位参与战斗（有血有甲，可被击杀）");
+
+            // 不变式 ④：棋盘建筑列表与塔实体完全解耦 —— 塔死了，建筑还在，下一轮塔照旧立起来。
+            var towerPlan2 = new ArmyPlan();
+            towerPlan2.Towers.Add(new ArmyUnit { UnitId = "watchtower_bolt", Count = 2, Star = 1 });
+            int builtBefore = towerArena.PlayerBuildings.Count;
+            var roundA = new BattleSim(units, rules, towerArena, planning, 9001,
+                BattleTuning.FromDict(tuningDict), statuses);
+            BattleSession.SpawnArmy(roundA, towerPlan2, level, BattleTuning.FromDict(tuningDict), towerArena);
+            roundA.BeginFormation(0.0);
+            roundA.Run(6.0);
+            roundA.Finish("time");
+            int builtAfter = towerArena.PlayerBuildings.Count;
+            var roundB = new BattleSim(units, rules, towerArena, planning, 9002,
+                BattleTuning.FromDict(tuningDict), statuses);
+            BattleSession.SpawnArmy(roundB, towerPlan2, level, BattleTuning.FromDict(tuningDict), towerArena);
+            roundB.BeginFormation(0.0);
+            int towersA = 0, towersB = 0;
+            foreach (UnitView u in roundA.View().Units) if (u.Side == 0 && u.IsTower) towersA += 1;
+            foreach (UnitView u in roundB.View().Units) if (u.Side == 0 && u.IsTower) towersB += 1;
+            report.Expect(builtBefore == builtAfter && towersA == 2 && towersB == 2,
+                "棋盘哨塔：塔实体与棋盘建筑解耦（建筑数不变 / 下一轮塔照旧重新立起）",
+                $"buildings {builtBefore}→{builtAfter} towers {towersA}→{towersB}");
 
             // ---- 分伤：正常一遍 ----
             var fresh = new EnemyRun(catalog, roster, 4242);

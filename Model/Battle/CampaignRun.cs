@@ -50,6 +50,16 @@ namespace WarIsland.Model
         public readonly Dictionary<string, int> IntentCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         /// <summary>每轮的分伤点数（样本，给报告做中位数）。</summary>
         public readonly List<int> Pools = new List<int>();
+
+        // ---- 2026-11-28 第 6 棒：防御塔实体化（defend 的物理形态）----
+        /// <summary>整场累计立起来的敌方防御塔座数。</summary>
+        public int TowersSpawned;
+        /// <summary>有塔在场的轮数（报告里看"格挡真的变成了物理障碍"）。</summary>
+        public int TowerRounds;
+        /// <summary>整场被打掉的敌方防御塔座数（塔被清掉不影响棋盘建筑）。</summary>
+        public int TowersKilled;
+        /// <summary>玩家侧（棋盘哨塔）整场立起来的塔座数。</summary>
+        public int PlayerTowersSpawned;
     }
 
     /// <summary>

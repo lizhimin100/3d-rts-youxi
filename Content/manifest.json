@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 108938
+			"size": 110528
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -179,7 +179,7 @@
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd",
-			"size": 7885
+			"size": 9454
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd.uid",
@@ -275,7 +275,7 @@
 		},
 		{
 			"path": "Screens/hud/意图提示.gd",
-			"size": 4865
+			"size": 5093
 		},
 		{
 			"path": "Screens/hud/意图提示.gd.uid",
@@ -287,7 +287,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 30727
+			"size": 34507
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -295,7 +295,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 28433
+			"size": 26708
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -307,7 +307,7 @@
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.tscn",
-			"size": 1560
+			"size": 1559
 		},
 		{
 			"path": "Screens/hud/手牌区.gd",
@@ -319,7 +319,7 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd",
-			"size": 13127
+			"size": 15701
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd.uid",
@@ -327,11 +327,11 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.tscn",
-			"size": 24161
+			"size": 22586
 		},
 		{
 			"path": "Screens/hud/格子详情.gd",
-			"size": 4667
+			"size": 6665
 		},
 		{
 			"path": "Screens/hud/格子详情.gd.uid",
@@ -367,7 +367,7 @@
 		},
 		{
 			"path": "Screens/hud/结算分伤面板.gd",
-			"size": 4709
+			"size": 7149
 		},
 		{
 			"path": "Screens/hud/结算分伤面板.gd.uid",
@@ -376,6 +376,18 @@
 		{
 			"path": "Screens/hud/结算分伤面板.tscn",
 			"size": 5423
+		},
+		{
+			"path": "Screens/hud/阶段横幅.gd",
+			"size": 4383
+		},
+		{
+			"path": "Screens/hud/阶段横幅.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/阶段横幅.tscn",
+			"size": 1992
 		},
 		{
 			"path": "Screens/scenes/dev_editor.tscn",
@@ -567,7 +579,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 62712
+			"size": 70019
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -651,7 +663,7 @@
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs",
-			"size": 7095
+			"size": 9803
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs.uid",
@@ -659,7 +671,7 @@
 		},
 		{
 			"path": "Model/Battle/CampaignRun.cs",
-			"size": 10011
+			"size": 10632
 		},
 		{
 			"path": "Model/Battle/CampaignRun.cs.uid",
@@ -819,7 +831,7 @@
 		},
 		{
 			"path": "Model/Data/UnitCatalog.cs",
-			"size": 18613
+			"size": 20466
 		},
 		{
 			"path": "Model/Data/UnitCatalog.cs.uid",
@@ -835,7 +847,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyCampaign.cs",
-			"size": 8256
+			"size": 9173
 		},
 		{
 			"path": "Model/Enemies/EnemyCampaign.cs.uid",
@@ -843,7 +855,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyCatalog.cs",
-			"size": 19049
+			"size": 21409
 		},
 		{
 			"path": "Model/Enemies/EnemyCatalog.cs.uid",
@@ -851,7 +863,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyChecks.cs",
-			"size": 15454
+			"size": 20433
 		},
 		{
 			"path": "Model/Enemies/EnemyChecks.cs.uid",
@@ -859,7 +871,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyRun.cs",
-			"size": 25997
+			"size": 26781
 		},
 		{
 			"path": "Model/Enemies/EnemyRun.cs.uid",
@@ -867,7 +879,7 @@
 		},
 		{
 			"path": "Model/Enemies/IntentTypes.cs",
-			"size": 6887
+			"size": 7567
 		},
 		{
 			"path": "Model/Enemies/IntentTypes.cs.uid",
@@ -959,7 +971,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 99844
+			"size": 100186
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -975,7 +987,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleState.cs",
-			"size": 13630
+			"size": 13983
 		},
 		{
 			"path": "Model/Squad/BattleState.cs.uid",
@@ -991,7 +1003,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 44022
+			"size": 44389
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1211,7 +1223,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 137608
+			"size": 144555
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1219,7 +1231,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 35602
+			"size": 36338
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -1679,7 +1691,7 @@
 		},
 		{
 			"path": "Content/data/enemies.json",
-			"size": 6794
+			"size": 6898
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
@@ -1703,7 +1715,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 29635
+			"size": 31614
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1727,7 +1739,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 14353
+			"size": 15430
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
@@ -1735,19 +1747,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 62088
+			"size": 62645
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 36628
+			"size": 36792
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 37365
+			"size": 37717
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 41471
+			"size": 41703
 		},
 		{
 			"path": "Content/keys/assets.json",

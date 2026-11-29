@@ -44,8 +44,23 @@ namespace WarIsland.Model
         /// <summary>抽取权重（&lt;= 0 = 永不抽到，用来做"临时停用"）。</summary>
         public double Weight = 1.0;
         public readonly List<WaveSquad> Squads = new List<WaveSquad>();
+        /// <summary>
+        /// **已废弃但保留**（2026-11-28 第 6 棒）：`defend` 不再往敌人本体上写一个隐形数字，
+        /// 而是改成在战场上**真的立起 N 座防御塔**（见 <see cref="TowerCount"/>）。
+        /// 这个字段现在只用来给旧数据做兼容校验 —— 任何意图把它配成 &gt; 0 都会被 Validate 拒掉。
+        /// </summary>
         public int Block;
         public string BlockTarget = "self";
+        /// <summary>
+        /// `defend` / `attack_defend` 在战场上部署的**防御塔数量**（0 = 不立塔）。
+        /// 塔是物理实体：有血有甲、会远程还击、会被打掉；它是"格挡"的可视化本体，
+        /// 而不是敌人血条上的一串隐形数字。
+        /// </summary>
+        public int TowerCount;
+        /// <summary>立哪种塔（`units.json` 的 id；必须 `is_tower=true`）。</summary>
+        public string TowerUnit = "enemy_defense_tower";
+        /// <summary>塔的星级（1..3；影响血量倍率）。</summary>
+        public int TowerStar = 1;
         public string BuffStatus = "";
         public int BuffStacks = 1;
         /// <summary>this_round / next_round。</summary>
@@ -208,6 +223,9 @@ namespace WarIsland.Model
                 Weight = JVal.Double(d, "weight", 1.0),
                 Block = Math.Max(JVal.Int(d, "block", 0), 0),
                 BlockTarget = JVal.Str(d, "block_target", "self"),
+                TowerCount = Math.Max(JVal.Int(d, "towers", 0), 0),
+                TowerUnit = JVal.Str(d, "tower_unit", "enemy_defense_tower"),
+                TowerStar = Math.Clamp(JVal.Int(d, "tower_star", 1), 1, 3),
                 TextKey = JVal.Str(d, "text_key", ""),
                 DescKey = JVal.Str(d, "desc_key", ""),
                 MinRound = Math.Max(JVal.Int(d, "min_round", 0), 0),
@@ -306,10 +324,29 @@ namespace WarIsland.Model
                     if (it.Block < 0) errors.Add($"{tag} 的 block 不能为负");
                     if (it.BlockTarget != "self" && it.BlockTarget != "ally_lowest")
                         errors.Add($"{tag} 的 block_target='{it.BlockTarget}' 非法（self/ally_lowest）");
-                    if (IntentTypes.HasDefend(it.Type) && it.Block <= 0)
-                        errors.Add($"{tag} 是 {it.Type} 但 block<=0（格挡意图必须给盾）");
-                    if (!IntentTypes.HasDefend(it.Type) && it.Block > 0)
-                        errors.Add($"{tag} 是 {it.Type} 却配了 block（只有 defend/attack_defend 能加盾）");
+                    // 2026-11-28 第 6 棒：defend 的物理形态 = 战场防御塔，**不再**给本体加隐形数字。
+                    if (it.Block > 0)
+                        errors.Add($"{tag} 配了 block={it.Block}（已废弃）：defend 改为在战场立塔，" +
+                                   "请改用 towers + tower_unit");
+                    if (IntentTypes.HasDefend(it.Type))
+                    {
+                        if (it.TowerCount <= 0)
+                            errors.Add($"{tag} 是 {it.Type} 但 towers<=0（防御意图必须在战场立塔）");
+                        else
+                        {
+                            UnitDef tower = units != null ? units.Get(it.TowerUnit) : null;
+                            if (tower == null)
+                                errors.Add($"{tag} 的 tower_unit={it.TowerUnit} 未定义");
+                            else if (!tower.IsTower)
+                                errors.Add($"{tag} 的 tower_unit={it.TowerUnit} 没有 is_tower=true");
+                            else if (tower.Static != true)
+                                errors.Add($"{tag} 的 tower_unit={it.TowerUnit} 必须 static=true");
+                        }
+                    }
+                    else if (it.TowerCount > 0)
+                    {
+                        errors.Add($"{tag} 是 {it.Type}（不防御）却配了 towers（只有 defend/attack_defend 能立塔）");
+                    }
                     if (IntentTypes.HasBuff(it.Type))
                     {
                         if (string.IsNullOrEmpty(it.BuffStatus))

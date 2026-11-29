@@ -45,19 +45,42 @@ namespace WarIsland.Model
     }
 
     /// <summary>
+    /// 一座将要出现在**敌方阵线**的防御塔（2026-11-28 第 6 棒）。
+    /// `OwnerId` 只用于 UI 说明"这座塔是哪名本体召来的"，**不参与任何伤害计算**
+    /// （塔的血量与本体血量完全独立）。
+    /// </summary>
+    public sealed class EnemyTowerSpawn
+    {
+        public string Unit = "";
+        public int Count = 1;
+        public int Star = 1;
+        public string OwnerId = "";
+        public string IntentId = "";
+    }
+
+    /// <summary>
     /// 本轮的出兵/生效计划（<see cref="EnemyRun.BuildBattlePlan"/> 的产物）。
-    /// 战斗层只消费这一份：出兵清单 → 一道波次；Buffs/Debuffs → 挂状态；BlockGained → 盾。
+    /// 战斗层只消费这一份：出兵清单 → 一道波次；Towers → 战场上的塔实体；
+    /// Buffs/Debuffs → 挂状态。
     /// </summary>
     public sealed class EnemyWavePlan
     {
         /// <summary>所有 attack 意图汇总出的混合部队（同名同星已合并）。</summary>
         public readonly List<WaveSquad> Squads = new List<WaveSquad>();
         public int TotalUnits;
+        /// <summary>本轮要在战场立起的防御塔（每名本体的 defend 意图各一组）。</summary>
+        public readonly List<EnemyTowerSpawn> Towers = new List<EnemyTowerSpawn>();
+        /// <summary>塔的总座数（= Towers 的 Count 合计；HUD/自检/报告读它）。</summary>
+        public int TowerCount;
         /// <summary>本轮要挂到**敌方部队**上的强化。</summary>
         public readonly List<EnemyStatusApply> Buffs = new List<EnemyStatusApply>();
         /// <summary>本轮要挂到**玩家部队**上的负面。</summary>
         public readonly List<EnemyStatusApply> Debuffs = new List<EnemyStatusApply>();
-        /// <summary>本轮敌人本体实际获得的格挡合计。</summary>
+        /// <summary>
+        /// 本轮敌人本体实际获得的格挡合计。**第 6 棒起恒为 0**：
+        /// 格挡已经物理化成 <see cref="Towers"/>，本体血条上不再有隐形数字。
+        /// 保留字段只为兼容旧报告。
+        /// </summary>
         public int BlockGained;
     }
 
@@ -239,6 +262,8 @@ namespace WarIsland.Model
                 Color = style.Color,
                 Block = def.Block,
                 BlockTarget = def.BlockTarget,
+                TowerCount = IntentTypes.HasDefend(def.Type) ? def.TowerCount : 0,
+                TowerUnit = def.TowerUnit,
                 BuffStatus = def.BuffStatus,
                 BuffStacks = IntentTypes.HasBuff(def.Type) ? def.BuffStacks : 0,
                 BuffScope = def.BuffScope,
@@ -257,15 +282,17 @@ namespace WarIsland.Model
                 plan.AttackCount += count;
                 names.Add($"{sq.Unit}×{count}");
             }
-            plan.Value = IntentTypes.ValueOf(def.Type, plan.AttackCount, plan.Block,
+            plan.Value = IntentTypes.ValueOf(def.Type, plan.AttackCount, plan.TowerCount,
                 plan.BuffStacks, plan.DebuffStacks);
             plan.Params["n"] = plan.AttackCount;
             plan.Params["units"] = string.Join("、", names);
             plan.Params["block"] = plan.Block;
+            plan.Params["towers"] = plan.TowerCount;
+            plan.Params["tower_unit"] = plan.TowerUnit;
             plan.Params["status"] = plan.BuffStatus.Length > 0 ? plan.BuffStatus : plan.DebuffStatus;
             plan.Params["stacks"] = plan.BuffStacks > 0 ? plan.BuffStacks : plan.DebuffStacks;
             plan.Params["scope"] = plan.BuffScope == "next_round" ? "next_round" : "this_round";
-            plan.Summary = $"{def.Type}:{plan.AttackCount}u/{plan.Block}b/{plan.BuffStatus}x{plan.BuffStacks}" +
+            plan.Summary = $"{def.Type}:{plan.AttackCount}u/{plan.TowerCount}t/{plan.BuffStatus}x{plan.BuffStacks}" +
                            $"/{plan.DebuffStatus}x{plan.DebuffStacks}";
             return plan;
         }
@@ -312,23 +339,29 @@ namespace WarIsland.Model
                     }
                 }
 
-                if (IntentTypes.HasDefend(it.Type) && it.Block > 0)
+                // 2026-11-28 第 6 棒：defend 不再往本体上写隐形格挡数字，
+                // 而是在敌方阵线**真的立起 N 座塔**（有血有甲、会还击、会被打掉）。
+                if (IntentTypes.HasDefend(it.Type) && it.TowerCount > 0)
                 {
-                    EnemyBodyState target = ResolveBlockTarget(body, i, it.BlockTarget);
-                    int cap = Math.Max(target.BlockCap, 0);
-                    int gain = Math.Min(it.Block, Math.Max(cap - target.Block, 0));
-                    target.Block += gain;
-                    plan.BlockGained += gain;
+                    plan.Towers.Add(new EnemyTowerSpawn
+                    {
+                        Unit = it.TowerUnit,
+                        Count = it.TowerCount,
+                        Star = 1,
+                        OwnerId = body.Id,
+                        IntentId = it.IntentId,
+                    });
+                    plan.TowerCount += it.TowerCount;
                     _events.Add(new EnemyIntentEvent
                     {
                         Kind = IntentTypes.Defend,
-                        EnemyId = target.Id,
-                        NameKey = target.I18nName,
+                        EnemyId = body.Id,
+                        NameKey = body.I18nName,
                         IntentId = it.IntentId,
                         TextKey = it.TextKey,
                         IconPath = it.IconPath,
                         Color = it.Color,
-                        Value = gain,
+                        Value = it.TowerCount,
                         Round = RoundIndex,
                     });
                 }
@@ -402,26 +435,6 @@ namespace WarIsland.Model
                 }
             }
             list.Add(new WaveSquad { Unit = sq.Unit, Count = Math.Max(sq.Count, 1), Star = sq.Star });
-        }
-
-        /// <summary>格挡去哪儿：self = 自己；ally_lowest = 友方里血比例最低的那名（并列优先自己）。</summary>
-        private EnemyBodyState ResolveBlockTarget(EnemyBodyState self, int selfIndex, string target)
-        {
-            if (target != "ally_lowest") return self;
-            EnemyBodyState best = self;
-            double bestRatio = self.HpRatio;
-            for (int i = 0; i < Bodies.Count; i++)
-            {
-                if (i == selfIndex) continue;
-                EnemyBodyState b = Bodies[i];
-                if (!b.Alive) continue;
-                if (b.HpRatio < bestRatio - 1e-9)
-                {
-                    best = b;
-                    bestRatio = b.HpRatio;
-                }
-            }
-            return best;
         }
 
         // =================================================================

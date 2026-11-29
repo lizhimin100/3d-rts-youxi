@@ -60,6 +60,10 @@ func show_intent(enemy: Dictionary, intent: Dictionary, anchor: Rect2,
 	var block := int(intent.get("block", 0))
 	if block > 0:
 		lines.append(I18n.t("intent.tip.block", {"n": block}))
+	# 2026-11-28 第 6 棒：defend 的物理形态 = 战场防御塔（这才是玩家要读的那一行）。
+	var towers := int(intent.get("towers", 0))
+	if towers > 0:
+		lines.append(I18n.t("intent.tip.towers", {"n": towers}))
 	if not buff.is_empty():
 		lines.append(I18n.t("intent.tip.buff", {
 			"status": I18n.t("status." + buff + ".name"),

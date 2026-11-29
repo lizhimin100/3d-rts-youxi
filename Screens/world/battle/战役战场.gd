@@ -21,8 +21,9 @@ const BLOOD_PATH := "res://Screens/world/units/" + "\u5355\u4f4d\u8840\u6761.gd"
 const HUD_SCENE := "res://Screens/hud/" + "\u6218\u5f79HUD.tscn"
 const COUNTDOWN_SCENE := "res://Screens/hud/" + "\u6218\u6597\u5012\u8ba1\u65f6.tscn"
 const TRANSITION_SCENE := "res://Screens/hud/" + "\u573a\u666f\u8f6c\u573a.tscn"
-## 第 5 棒：敌人本体栏 / 意图浮窗 / 结算分伤面板 / 光点动效层（四个独立可编辑场景）
-const ENEMY_BAR_SCENE := "res://Screens/hud/" + "\u654c\u4eba\u672c\u4f53\u680f.tscn"
+## 第 5 棒：敌人本体栏 / 意图浮窗 / 结算分伤面板 / 光点动效层。
+## 第 6 棒起敌人本体栏**不再是独立全屏层**（它内嵌在 `战役HUD.tscn` 顶栏 Z4 里），
+## 这里只保留另外三个需要独立 CanvasLayer 层级的场景。
 const ALLOC_PANEL_SCENE := "res://Screens/hud/" + "\u7ed3\u7b97\u5206\u4f24\u9762\u677f.tscn"
 const ORB_LAYER_SCENE := "res://Screens/hud/" + "\u5149\u70b9\u52a8\u6548\u5c42.tscn"
 
@@ -42,6 +43,8 @@ const DEFAULT_LEVEL := "level_asm_even_four__gnoll_press"
 const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
 const ENEMY_COLOR := Color(1.00, 0.32, 0.26)
 const TILE_PICK_SLACK := 0.35
+## 格子详情悬停去抖（秒）：指针在一格上停够这么久才弹浮窗（2026-11-28 第 6 棒）
+const HOVER_DEBOUNCE := 0.12
 
 ## 单场时长（秒）。--phase-seconds=N 可以缩短（截图/自检用，正式局必须 60）。
 const ROUND_SECONDS := 60.0
@@ -89,6 +92,11 @@ var enemy_probe := ""
 var alloc_probe := ""
 ## 分伤阶段累计确认次数（截图/自检断言"真点了一次确认"）
 var alloc_confirms := 0
+## 场上防御塔实体数（`is_tower`；玩家+敌人合计）：截图/自检断言"塔真的立起来了"
+var tower_units := 0
+## 玩家侧 / 敌方侧塔数
+var tower_units_player := 0
+var tower_units_enemy := 0
 
 var _mdl: RefCounted = null
 var _handle := 0
@@ -158,6 +166,22 @@ var _drag_from := Vector2.ZERO
 var _dragging := false
 var _hover_tile := 0
 var _fatal_layer: CanvasLayer = null
+
+# --- 格子详情：悬停（去抖 0.12s）+ 点击锁定（2026-11-28 第 6 棒）---
+## 指针当前压着的格子（0 = 没压着）
+var _hover_tile_id := 0
+## 指针在这一格上已经停了多久（秒）
+var _hover_timer := 0.0
+## 浮窗当前显示的格子（0 = 没开）
+var _inspector_tile := 0
+## 是否是"点出来的"（true = 锁定，指针移开也不收；空白/Esc/拿牌才收）
+var _inspector_locked := false
+## 指针当前位置（屏幕像素）。**只从真实输入事件更新** ——
+## `get_viewport().get_mouse_position()` 在无头/注入输入的测试里永远是 (0,0)，
+## 靠它做悬停判定会导致"自检永远悬停不到格子"。所以这里自己记一份。
+var _mouse_pos := Vector2.ZERO
+## 探针：hover=1 lock=1 tile=8（截图/自检读它，证明浮窗真的跟着悬停走）
+var tile_hover_probe := ""
 
 # --- 手牌 / 动画运行时可断言读数 ---
 var hand_count := 0
@@ -328,12 +352,11 @@ func _build_hud() -> void:
 		_countdown = cd_packed.instantiate() as Control
 		_countdown.name = "BattleCountdown"
 		canvas.add_child(_countdown)
-	# 敌人本体栏（顶部右侧，三态常驻；z_index 在场景里配好）
-	var bar_packed := load(ENEMY_BAR_SCENE) as PackedScene
-	if bar_packed != null:
-		_enemy_bar = bar_packed.instantiate() as Control
-		_enemy_bar.name = "EnemyBar"
-		canvas.add_child(_enemy_bar)
+	# 敌人本体栏：**已经嵌在统一顶栏的 Z4 槽位里**（2026-11-28 第 6 棒），
+	# 所以不再单独实例化一个全屏层 —— 从 HUD 拿同一份引用即可。
+	if _hud.has_method("enemy_bar"):
+		_enemy_bar = _hud.call("enemy_bar") as Control
+	if _enemy_bar != null:
 		_enemy_bar.connect("allocate_requested", _on_alloc_step)
 		_enemy_bar.connect("fill_requested", _on_alloc_fill)
 	# 结算分伤面板（下方居中；只有 allocation 态显示）
@@ -347,6 +370,7 @@ func _build_hud() -> void:
 		_alloc_panel.connect("fill_requested", _on_alloc_fill)
 		_alloc_panel.connect("confirm_requested", _confirm_allocation)
 		_alloc_panel.connect("drag_changed", _on_alloc_drag)
+		_alloc_panel.connect("carry_changed", _on_alloc_carry)
 	# 光点动效层（最上层，不挡输入）
 	var orb_packed := load(ORB_LAYER_SCENE) as PackedScene
 	if orb_packed != null:
@@ -456,7 +480,94 @@ func _process(delta: float) -> void:
 		if phase_left <= 0.0 or bool(_view.get("finished", false)):
 			_finish_round()
 	_hud_tick += delta
+	_update_tile_hover(delta)
 	_refresh(false)
+
+
+# ===========================================================================
+# 格子详情：悬停去抖 + 点击锁定（2026-11-28 第 6 棒）
+# ===========================================================================
+## 每帧只做两件事：① 指针压着哪一格；② 停够 0.12s 就弹浮窗。
+## 一旦"拿起牌 / 开战 / 换场景"，浮窗立刻收 —— 绝不让它挡着瞄准。
+func _update_tile_hover(delta: float) -> void:
+	if _active_scene != "planning" or phase_name != "planning" or _switching or _handle == 0:
+		_reset_hover()
+		if _inspector_tile > 0:
+			_close_inspector()
+		return
+	# 拿牌（单击选中 或 拖动）→ 立刻收浮窗并解除锁定：牌才是这一帧的主角
+	if _card_busy():
+		_reset_hover()
+		if _inspector_tile > 0:
+			_close_inspector()
+		return
+	var pos := _mouse_pos
+	var tile := _tile_at_screen(pos)
+	if tile <= 0:
+		_reset_hover()
+		# 锁定的浮窗：指针移到空白**不收**（"锁定到点空白为止"）。预览态才收。
+		if _inspector_tile > 0 and not _inspector_locked:
+			_close_inspector()
+		return
+	if tile != _hover_tile_id:
+		_hover_tile_id = tile
+		_hover_timer = 0.0
+	_hover_timer += delta
+	if _inspector_locked:
+		# 已锁定：悬停不抢锁（换格要点一下才换，避免手抖把锁定的格换掉）
+		return
+	if _hover_timer + 1e-6 < HOVER_DEBOUNCE:
+		return
+	if tile == _inspector_tile:
+		tile_hover_probe = "hover=1 lock=0 tile=%d" % tile
+		return
+	_show_inspector(tile, false)
+
+
+func _reset_hover() -> void:
+	_hover_tile_id = 0
+	_hover_timer = 0.0
+	tile_hover_probe = "hover=0 lock=%d tile=%d" % [1 if _inspector_locked else 0, _inspector_tile]
+
+
+## 浮窗显示某一格。`lock=true` = 点击锁定（指针移开也不收）。
+func _show_inspector(tile: int, lock: bool) -> void:
+	if tile <= 0 or _handle == 0:
+		return
+	_inspector_tile = tile
+	_inspector_locked = lock
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_selected_tile", tile)
+		_planning_scene.call("set_aim_tile", 0, "none")
+	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	if _hud != null and is_instance_valid(_hud):
+		_hud.call("show_tile_detail", info, screen_pos_of_tile(tile))
+	tile_probe = "tile=%d col=%d row=%d empty=%d star=%d units=%d placeable=%d" % [
+		int(info.get("tile", 0)), int(info.get("col", -1)), int(info.get("row", -1)),
+		1 if bool(info.get("empty", true)) else 0, int(info.get("star", 0)),
+		int(info.get("garrison_total", 0)), 1 if bool(info.get("placeable", false)) else 0]
+	tile_hover_probe = "hover=%d lock=%d tile=%d" % [0 if lock else 1, 1 if lock else 0, tile]
+
+
+func _close_inspector() -> void:
+	_inspector_tile = 0
+	_inspector_locked = false
+	_selected_tile = 0
+	tile_probe = ""
+	tile_hover_probe = ""
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_selected_tile", 0)
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_tile_detail"):
+		_hud.call("hide_tile_detail")
+
+
+## 手上有牌吗（单击选中 或 拖动 或 旧式武装建造）？—— 有的话浮窗一律让位。
+func _card_busy() -> bool:
+	if armed_card != "":
+		return true
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("is_card_busy"):
+		return bool(_hud.call("is_card_busy"))
+	return false
 
 
 # ===========================================================================
@@ -551,7 +662,12 @@ func _enter_allocation() -> void:
 	_refresh(true)
 
 
-## 幸存我方单兵的屏幕坐标（光点从这里升起）。
+## 幸存我方单兵的屏幕坐标 + 该单兵要化成几颗光点（2026-11-28 第 6 棒）。
+##
+## 口径（**唯一**）：
+##   · **防御塔（`is_tower`）不化光点** —— 塔是物理障碍，不是"打出去的能量"；
+##   · 一名单兵化出 `pop_weight[star]` 颗光点（1 星 1 颗 / 2 星 2 颗 / 3 星 4 颗）；
+##   · 坐标是**清场前**的世界位置投影（结算会抹掉实体，光点必须从他们站的地方升起）。
 func _survivor_screen_points() -> Array:
 	var out: Array = []
 	var cam := _active_camera()
@@ -563,9 +679,27 @@ func _survivor_screen_points() -> Array:
 			continue
 		if not bool(u.get("alive", true)):
 			continue
-		out.append(cam.unproject_position(
-			Vector3(float(u.get("x", 0.0)), 0.8, float(u.get("z", 0.0)))))
+		if bool(u.get("is_tower", false)):
+			continue
+		var weight := _unit_pop_weight(u)
+		if weight <= 0:
+			continue
+		out.append({
+			"pos": cam.unproject_position(
+				Vector3(float(u.get("x", 0.0)), 0.8, float(u.get("z", 0.0)))),
+			"count": weight,
+		})
 	return out
+
+
+## 一名单兵的 pop_weight（光点颗数）。数据来自 units.json，界面不自己猜。
+func _unit_pop_weight(u: Dictionary) -> int:
+	var def: Dictionary = _unit_defs.get(String(u.get("unit_id", "")), {})
+	var arr: Array = def.get("pop_weight", [])
+	if arr.is_empty():
+		return 0
+	var idx := clampi(int(u.get("star", 1)) - 1, 0, arr.size() - 1)
+	return maxi(int(round(float(arr[idx]))), 0)
 
 
 ## 拖光点 / [−][+] 的唯一入口：单笔 ±1（Model 拒绝时只弹一句，不改状态）
@@ -597,6 +731,12 @@ func _on_alloc_fill(index: int) -> void:
 func _on_alloc_drag(active: bool, from: Vector2, to: Vector2, valid: bool) -> void:
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("update_drag", active, from, to, valid)
+
+
+## Mode A 第二种手感：点选拾起一颗光点 → 它跟着指针走（战役战场只转发，规则还在 Model）。
+func _on_alloc_carry(active: bool, pos: Vector2, valid: bool) -> void:
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("set_carry", active, pos, valid)
 
 
 func _slot_at_screen(pos: Vector2) -> int:
@@ -743,8 +883,18 @@ func _refresh(force: bool) -> void:
 	army_units = int(_state.get("army_units", 0))
 	round_index = int(_state.get("round_index", 0))
 	live_units = 0
+	tower_units = 0
+	tower_units_player = 0
+	tower_units_enemy = 0
 	for _sq in _view.get("units", []):
 		live_units += 1
+		var _u: Dictionary = _sq
+		if bool(_u.get("is_tower", false)) and bool(_u.get("alive", true)):
+			tower_units += 1
+			if int(_u.get("side", 0)) == 0:
+				tower_units_player += 1
+			else:
+				tower_units_enemy += 1
 	built_count = (_arena.get("player_buildings", []) as Array).size()
 
 	var active_camera: Camera3D = null
@@ -1041,6 +1191,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		_mouse_pos = mb.position
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
 			_zoom(1.0 / 1.14)
 			return
@@ -1059,6 +1210,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
+		_mouse_pos = mm.position
 		if mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if mm.position.distance_to(_drag_from) > 6.0:
 				_dragging = true
@@ -1211,31 +1363,16 @@ func order_selected(_order: String, _world: Vector3 = Vector3.ZERO, _target: int
 
 
 # ===========================================================================
-# 格子详情（规划期点击格子）
+# 格子详情（规划期：悬停预览 0.12s / 左键锁定）
 # ===========================================================================
 func select_tile(tile: int) -> void:
 	if _active_scene != "planning" or _handle == 0 or tile <= 0:
 		return
-	_selected_tile = tile
-	if _planning_scene != null and is_instance_valid(_planning_scene):
-		_planning_scene.call("set_aim_tile", 0, "none")
-		_planning_scene.call("set_selected_tile", tile)
-	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
-	if _hud != null and is_instance_valid(_hud):
-		_hud.call("show_tile_detail", info, screen_pos_of_tile(tile))
-	tile_probe = "tile=%d col=%d row=%d empty=%d star=%d units=%d placeable=%d" % [
-		int(info.get("tile", 0)), int(info.get("col", -1)), int(info.get("row", -1)),
-		1 if bool(info.get("empty", true)) else 0, int(info.get("star", 0)),
-		int(info.get("garrison_total", 0)), 1 if bool(info.get("placeable", false)) else 0]
+	_show_inspector(tile, true)
 
 
 func _clear_tile_detail() -> void:
-	_selected_tile = 0
-	tile_probe = ""
-	if _planning_scene != null and is_instance_valid(_planning_scene):
-		_planning_scene.call("set_selected_tile", 0)
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_tile_detail"):
-		_hud.call("hide_tile_detail")
+	_close_inspector()
 
 
 func tile_info(tile: int) -> Dictionary:
@@ -1393,6 +1530,61 @@ func debug_allocate_partial() -> bool:
 	return true
 
 
+## 截图钩子：在战场上立 N 座敌方防御塔（走生产路径，只是绕开意图抽取）。
+func debug_spawn_enemy_towers(n: int = 2) -> bool:
+	if _handle == 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignSpawnEnemyTowers", _handle, n)
+	if not bool(res.get("ok", false)):
+		status_text = String(res.get("error", "spawn failed"))
+		return false
+	_view = _mdl.call("BattleSnapshot", _handle)
+	_refresh(true)
+	return true
+
+
+## 截图钩子：把战斗镜头对准**敌方塔群**（返回一句话，便于截图日志定位问题）。
+func debug_focus_enemy_towers(dist: float = 24.0, pitch: float = 34.0) -> String:
+	var c := Vector3.ZERO
+	var n := 0
+	for s in _view.get("units", []):
+		var u: Dictionary = s
+		if not bool(u.get("is_tower", false)):
+			continue
+		if int(u.get("side", 0)) != 1:
+			continue
+		c += Vector3(float(u.get("x", 0.0)), 0.0, float(u.get("z", 0.0)))
+		n += 1
+	if n == 0:
+		return "no_tower_units"
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return "no_battle_scene(active=%s)" % _active_scene
+	c /= float(n)
+	apply_shot_camera({"focus": [c.x, c.z], "dist": dist, "pitch": pitch})
+	return "ok n=%d focus=%.1f,%.1f" % [n, c.x, c.z]
+
+
+## 截图钩子：重播一次阶段横幅（纯表现，不改任何状态）。
+func debug_phase_banner(phase: String = "planning") -> bool:
+	if _hud == null or not is_instance_valid(_hud) or not _hud.has_method("replay_banner"):
+		return false
+	return bool(_hud.call("replay_banner", phase))
+
+
+## 截图钩子：规划期直接悬停到某一格（触发 0.12s 去抖后的浮窗）。
+func debug_hover_tile(tile: int) -> bool:
+	if tile <= 0:
+		return false
+	var pos := screen_pos_of_tile(tile)
+	if pos.x < 0.0:
+		return false
+	_mouse_pos = pos
+	_hover_tile_id = tile
+	_hover_timer = HOVER_DEBOUNCE
+	_show_inspector(tile, false)
+	return true
+
+
 func spawn_enemy_demo() -> void:
 	if _handle == 0:
 		return
@@ -1466,17 +1658,17 @@ func _hud_rects() -> Array:
 	var out: Array = []
 	if _hud == null or not is_instance_valid(_hud):
 		return out
-	for n in ["TopBar", "BottomLeftPanel", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail"]:
+	for n in ["TopBar", "BottomLeftPanel", "CpCrest", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail"]:
 		var c := _hud.find_child(String(n), true, false) as Control
 		if c != null and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
-	# 敌人本体栏在 HUD 旁边（同一个 CanvasLayer 的兄弟节点）：逐个 Slot 上报，
-	# 取景求解器才知道"右上角这块不能压棋盘"。
+	# 敌人本体栏已经嵌在顶栏 Z4 里（顶栏整体已经算过一遍），这里只补它的 Slot 明细，
+	# 取景求解器才知道"右上角这几个圆头像也不能压棋盘"。
 	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.is_visible_in_tree():
-		for i in _enemy_bar.get_child_count():
-			var slot := _enemy_bar.get_child(i) as Control
-			if slot != null and slot.is_visible_in_tree() and String(slot.name).begins_with("Slot"):
-				out.append(slot.get_global_rect())
+		for slot in _enemy_bar.find_children("Slot*", "Control", true, false):
+			var c2 := slot as Control
+			if c2 != null and c2.is_visible_in_tree():
+				out.append(c2.get_global_rect())
 	return out
 
 

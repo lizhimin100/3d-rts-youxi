@@ -548,13 +548,44 @@ namespace WarIsland.Bridge
             return AllocationResultDict(session, res);
         }
 
-        /// <summary>无头/自动：确定性 AI 瞬时分完（优先集火残血 + 高威胁）。</summary>
+        /// <summary>
+        /// 无头/自动：确定性 AI 瞬时分完（优先集火残血 + 高威胁）。</summary>
         public Godot.Collections.Dictionary CampaignAllocateAuto(int handle)
         {
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
             AllocationResult res = session.AutoConfirmAllocation();
             return AllocationResultDict(session, res);
+        }
+
+        /// <summary>
+        /// **截图/自检专用**：往当前这场战斗的敌方阵线立 `count` 座防御塔
+        /// （走的是生产路径 <see cref="BattleSession.SpawnEnemyTowers"/>，只是绕开意图抽取）。
+        /// 正式玩法永远不会调它 —— defend 意图自己就会立塔。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignSpawnEnemyTowers(int handle, int count)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (session.Battle == null) return Err("当前没有战斗");
+            int n = Math.Clamp(count, 1, 6);
+            var plan = new EnemyWavePlan();
+            plan.Towers.Add(new EnemyTowerSpawn
+            {
+                Unit = "enemy_defense_tower",
+                Count = n,
+                Star = 1,
+                OwnerId = "debug",
+            });
+            plan.TowerCount = n;
+            LevelDef level = session.Arena != null ? session.Arena.Level : null;
+            int made = BattleSession.SpawnEnemyTowers(session.Battle, plan, level, session.Tuning, session.Arena);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", made > 0 },
+                { "made", made },
+                { "snapshot", BattleSnapshot(handle) },
+            };
         }
 
         /// <summary>
@@ -775,6 +806,8 @@ namespace WarIsland.Bridge
                         { "value", e.Intent.Value },
                         { "attack_count", e.Intent.AttackCount },
                         { "block", e.Intent.Block },
+                        { "towers", e.Intent.TowerCount },
+                        { "tower_unit", e.Intent.TowerUnit },
                         { "buff_status", e.Intent.BuffStatus },
                         { "buff_stacks", e.Intent.BuffStacks },
                         { "buff_scope", e.Intent.BuffScope },
@@ -913,6 +946,7 @@ namespace WarIsland.Bridge
                     { "state_age", u.StateAge },
                     { "moving", u.Moving },
                     { "age", u.Age },
+                    { "is_tower", u.IsTower },
                     { "body_radius", u.BodyRadius },
                     { "attack_cooldown", u.AttackCooldown },
                     { "attack_value", u.AttackValue },

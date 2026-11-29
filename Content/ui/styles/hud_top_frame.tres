@@ -1,0 +1,21 @@
+[gd_resource type="StyleBoxFlat" format=3]
+
+[resource]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+bg_color = Color(0.086, 0.071, 0.059, 0.985)
+border_width_left = 0
+border_width_top = 1
+border_width_right = 0
+border_width_bottom = 3
+border_color = Color(0.851, 0.710, 0.361, 0.900)
+corner_radius_top_left = 0
+corner_radius_top_right = 0
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+shadow_color = Color(0.024, 0.020, 0.016, 0.720)
+shadow_size = 20
+shadow_offset = Vector2(0, 5)
+anti_aliasing = true

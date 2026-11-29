@@ -92,12 +92,18 @@ namespace WarIsland.Model
                 battle.SetArmyModifiers(plan.Modifiers);
                 BattleSession.SpawnArmy(battle, plan, level, tuning, arena);
                 BattleSession.ScheduleEnemyWaves(battle, round, level, arena);
+                // 2026-11-28 第 6 棒：defend 意图真的在战场上立塔（与手动局同一条代码路径）。
+                int towers = BattleSession.SpawnEnemyTowers(battle, wavePlan, level, tuning, arena);
+                result.TowersSpawned += towers;
+                if (towers > 0) result.TowerRounds += 1;
+                result.PlayerTowersSpawned += plan.Towers.Count;
                 battle.BeginFormation(0.0);
                 EnemyRun.ApplyToBattle(battle, wavePlan);
                 double seconds = level.RoundSeconds > 0.0 ? level.RoundSeconds : LevelDef.RoundSecondsSpec;
                 battle.Run(seconds);
                 bool timeUp = battle.Time >= seconds - 0.06;
                 battle.Finish(timeUp ? "time" : "wipe");
+                result.TowersKilled += CountDeadTowers(battle, 1);
 
                 // ④ 结算：只产出"可分伤点数"，不扣敌基地血（敌人血在本体上）。
                 RoundResult rr = RoundResolver.Settle(ri, round.Label, battle, tuning,
@@ -155,6 +161,18 @@ namespace WarIsland.Model
                                      $"{enemies.AliveCount}/{result.EnemyBodiesTotal} 名（我方 {result.PlayerBaseHp:0}）";
             }
             return result;
+        }
+
+        /// <summary>某一方被打掉的防御塔座数（塔是每轮重置的战场实体，不碰棋盘）。</summary>
+        private static int CountDeadTowers(BattleSim battle, int side)
+        {
+            if (battle == null) return 0;
+            int n = 0;
+            foreach (UnitView u in battle.View().Units)
+            {
+                if (u.Side == side && u.IsTower && !u.Alive) n += 1;
+            }
+            return n;
         }
 
         private static string DescribeHits(AllocationResult ar)

@@ -1017,6 +1017,8 @@ func _check_enemies_and_allocation() -> void:
 	var with_intent := 0
 	var types: Array[String] = []
 	var intent_fields_ok := true
+	var defend_rows := 0
+	var defend_bad := 0
 	for e in enemies:
 		var row: Dictionary = e
 		var it: Dictionary = row.get("intent", {})
@@ -1025,12 +1027,20 @@ func _check_enemies_and_allocation() -> void:
 		with_intent += 1
 		types.append(String(it.get("type", "")))
 		if not (it.has("icon") and it.has("text_key") and it.has("desc_key") and it.has("value")
-				and it.has("params") and it.has("squads")):
+				and it.has("params") and it.has("squads") and it.has("towers")):
 			intent_fields_ok = false
+		# 2026-11-28 第 6 棒：防御意图的快照必须"立塔 > 0、block 恒 0"（隐形数字已彻底下线）
+		var t := String(it.get("type", ""))
+		if t == "defend" or t == "attack_defend":
+			defend_rows += 1
+			if int(it.get("towers", 0)) <= 0 or int(it.get("block", 0)) != 0:
+				defend_bad += 1
 	_ok("每名敌人都有本轮意图（%s）" % ",".join(types), with_intent == enemies.size(),
 		"%d/%d" % [with_intent, enemies.size()])
-	_ok("意图快照字段齐全（type / icon / text_key / desc_key / value / params / squads）",
+	_ok("意图快照字段齐全（type / icon / text_key / desc_key / value / params / squads / towers）",
 		intent_fields_ok)
+	_ok("防御意图 = 战场立塔（本回合 %d 条防御意图，全部 towers>0 且 block=0）" % defend_rows,
+		defend_bad == 0, "bad=%d" % defend_bad)
 	_ok("意图类型都在六型之内", _all_intent_types_valid(types), ",".join(types))
 
 	# 不在分伤态时，任何分配请求都必须被拒（桥 + 子阶段的空态防护）
@@ -1587,15 +1597,19 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 		"没有模型却会上场：" + ", ".join(naked))
 
 	# --- ⑤ 敌人只有一种外观（三档数值共用同一个 GLB）---
+	# 2026-11-28 第 6 棒：防御塔（is_tower）不算"敌人外观" —— 它是战场上的建筑实体，
+	# 本来就该有自己的模型，不能拿来跟"豺狼人三个兵种共用一张脸"的规定混为一谈。
 	var looks := {}
 	for u in units_doc.get("units", []):
 		var row: Dictionary = u
 		if String(row.get("faction", "")) != "bandit":
 			continue
+		if bool(row.get("is_tower", false)):
+			continue
 		var mp := String(row.get("model_path", ""))
 		if not mp.is_empty():
 			looks[mp] = true
-	_ok("敌人只有一种外观（%d 个 GLB）" % looks.size(), looks.size() == 1,
+	_ok("敌人只有一种外观（%d 个 GLB，防御塔单列）" % looks.size(), looks.size() == 1,
 		", ".join(looks.keys()))
 
 	# --- ⑥ 远景雾只吃远处（深度模式），近处不许发灰 ---
@@ -1618,20 +1632,66 @@ func _check_hud_rules() -> void:
 	if packed == null:
 		return
 	var inst: Node = packed.instantiate()
-	# --- ② 分区节点齐全（顶部左/中/右、底部左/右、手牌、动画层、信息、结算） ---
-	var need_nodes: Array[String] = ["TopBar", "PlayerBlock", "PlayerName", "HpValue", "GoldValue", "ScrollSlots",
-			"RoundLabel", "PhaseLabel", "TimerLabel", "MapButton", "IntentPanel", "IntentLabel",
-			"BottomLeftPanel", "CpOrb", "CpValue", "CpCap", "BoostBadge", "PopValue",
-			"DrawValue", "DrawIcon", "BottomRightPanel", "StartButton",
-			"SpeedButton", "DiscardValue", "DiscardIcon", "HandArea",
-			"CardAnimationLayer", "Cards", "ReleaseBand", "Aim",
+	# --- ② 分区节点齐全（2026-11-28 第 6 棒：**一条全宽顶栏 5 区** + 解耦的底部左右件） ---
+	# 旧契约里的三段顶栏（TopLeftDock / TopCenterDock / TopRightDock + 中央敌人图标条）。
+	# 全部删除 —— 顶栏现在是 TopFrame 一整条，Z3 只放回合，敌人在 Z4 内嵌。
+	var need_nodes: Array[String] = [
+			"TopBar", "TopFrame", "TopZones", "PlayerBlock", "PlayerName", "HpValue", "HpBar",
+			"GoldValue", "ScrollSlots", "PhaseLabel", "RoundLabel", "TimerLabel",
+			"EnemyDock", "EnemyBar", "MapButton", "SettingsButton",
+			"BottomLeftPanel", "CpCrest", "CpValue", "BoostBadge", "PopValue", "PopIcon",
+			"DrawValue", "DrawIcon", "BottomRightPanel", "EndTurnPanel", "StartButton",
+			"SpeedButton", "DiscardDock", "DiscardValue", "DiscardIcon", "HandArea",
+			"CardAnimationLayer", "Cards", "ReleaseBand", "Aim", "PhaseBanner",
 			"Toast", "ResultPanel", "UnitInfo"]
 	var lack: Array[String] = []
 	for n in need_nodes:
 		if inst.find_child(String(n), true, false) == null:
 			lack.append(String(n))
-	_ok("HUD 场景分区节点齐全（%d 个命名节点：手牌区 + 卡牌动画层 + 判定线 + 瞄准曲线）" % need_nodes.size(),
+	_ok("HUD 场景分区节点齐全（%d 个命名节点：全宽顶栏 5 区 + 底部左右件 + 阶段横幅）" % need_nodes.size(),
 		lack.is_empty(), "缺：" + ", ".join(lack))
+
+	# --- ②b 顶栏必须是**一条**全宽连续底板（不许再拆成三段拼接） ---
+	var top_bar := inst.find_child("TopBar", true, false) as Control
+	var top_frames := 0
+	if top_bar != null:
+		for n in top_bar.find_children("*", "PanelContainer", true, false):
+			var c := n as Control
+			if c != null and c.anchor_right >= 0.999 and c.anchor_left <= 0.001 \
+					and c.anchor_bottom >= 0.999:
+				top_frames += 1
+	_ok("顶栏是单条全宽底板（%d 个铺满 TopBar 的 PanelContainer）" % top_frames, top_frames == 1,
+		"实测 %d" % top_frames)
+	_ok("顶栏不再有三段拼接（TopLeftDock / TopCenterDock / TopRightDock 已删除）",
+		inst.find_child("TopLeftDock", true, false) == null
+		and inst.find_child("TopCenterDock", true, false) == null
+		and inst.find_child("TopRightDock", true, false) == null)
+	_ok("顶栏中央（Z3）只放回合：敌人出兵图标条已从中间删除",
+		inst.find_child("IntentIcons", true, false) == null
+		and inst.find_child("IntentPanel", true, false) == null)
+	_ok("敌人本体嵌在顶栏 Z4（EnemyDock 是 TopZones 的后代）",
+		inst.find_child("EnemyDock", true, false) != null
+		and inst.find_child("EnemyBar", true, false) != null
+		and _has_ancestor(inst.find_child("EnemyDock", true, false), "TopZones"))
+
+	# --- ②c 底部 HUD：CP 单行横排 / 禁用文字标签 / 右侧两块解耦 ---
+	var cp_label := inst.find_child("CpValue", true, false) as Label
+	_ok("CP 读数是一个 Label 且 autowrap 关闭（横排 `3/3` 的前提）",
+		cp_label != null and cp_label.autowrap_mode == TextServer.AUTOWRAP_OFF)
+	_ok("CP 不再拆成 分子/分母 两个竖排 Label（CpCap 已删除）",
+		inst.find_child("CpCap", true, false) == null)
+	var caption_nodes: Array[String] = ["PopCaption", "DrawCaption", "DiscardCaption"]
+	var caps: Array[String] = []
+	for n in caption_nodes:
+		if inst.find_child(String(n), true, false) != null:
+			caps.append(String(n))
+	_ok("底部 HUD 没有 CP/人口/抽/弃 文字标签节点", caps.is_empty(), ", ".join(caps))
+	var start_btn := inst.find_child("StartButton", true, false) as Button
+	var discard_dock := inst.find_child("DiscardDock", true, false) as Control
+	var end_turn := inst.find_child("EndTurnPanel", true, false) as Control
+	_ok("结束规划与弃牌堆是两块独立件（不共用一个大底板）",
+		start_btn != null and discard_dock != null and end_turn != null
+		and discard_dock.get_parent() != start_btn.get_parent())
 	# --- ③ 只用容器 + 锚点：真实节点树里要有 Margin/HBox/VBox/PanelContainer，且没有裸像素根 ---
 	var n_panel := _count_class(inst, "PanelContainer")
 	var n_box := _count_class(inst, "HBoxContainer") + _count_class(inst, "VBoxContainer")
@@ -1993,6 +2053,52 @@ func _check_runtime_interactions() -> void:
 		not detail_src.contains("play_card_at") and not detail_src.contains("train_card")
 		and not detail_src.contains("PlaceBuild"))
 
+	# ⑤ 悬停 0.12s 去抖：不点也弹浮窗；点一下变锁定；Esc 解锁收起
+	var tile8: Vector2 = inst.call("screen_pos_of_tile", 8)
+	_push_motion(Vector2(8, 300))
+	await create_timer(0.05).timeout
+	inst.call("_clear_tile_detail")
+	await process_frame
+	_push_motion(tile8)
+	await create_timer(0.26).timeout
+	await process_frame
+	var hover := String(inst.get("tile_hover_probe"))
+	_ok("悬停 0.12s 去抖后自动弹格子详情（未点击）",
+		hover.contains("hover=1") and hover.contains("lock=0") and hover.contains("tile=8"), hover)
+	var detail2 := _find_ui(inst, "TileDetail")
+	_ok("悬停态浮窗真的可见（不是只写了个探针）",
+		detail2 != null and (detail2 as Control).is_visible_in_tree())
+	_push_button(tile8, MOUSE_BUTTON_LEFT, true)
+	await process_frame
+	_push_button(tile8, MOUSE_BUTTON_LEFT, false)
+	await create_timer(0.12).timeout
+	var locked := String(inst.get("tile_hover_probe"))
+	_ok("左键点格子 → 浮窗锁定（lock=1）", locked.contains("lock=1") and locked.contains("tile=8"), locked)
+	_push_motion(Vector2(960, 620))
+	await create_timer(0.20).timeout
+	var still_open := String(inst.get("tile_hover_probe"))
+	_ok("锁定态指针移开也不收（换格要点一下才换）",
+		still_open.contains("lock=1") and still_open.contains("tile=8"), still_open)
+	_push_key(KEY_ESCAPE)
+	await process_frame
+	await create_timer(0.10).timeout
+	var after_esc := String(inst.get("tile_hover_probe"))
+	_ok("Esc 解锁并收起浮窗（hover=0 / lock=0 / 浮窗数据清空）",
+		after_esc.contains("hover=0") and after_esc.contains("lock=0")
+		and String(inst.get("tile_probe")) == "",
+		"hover=[%s] tile=[%s]" % [after_esc, String(inst.get("tile_probe"))])
+
+	# ⑥ 底部 HUD / 顶栏三条硬指标（运行时真值，不读源码字符串）
+	var hud_probe := String(inst.get("hand_probe"))
+	_ok("CP 读数是**单行**横排（cp_lines=1，不是竖排 3 / 3）",
+		hud_probe.contains("cp_lines=1"), hud_probe)
+	_ok("底部 HUD 零禁用文字标签（CP / 人口 / 抽 / 弃）",
+		hud_probe.contains("banned=0"), hud_probe)
+	_ok("顶栏是**一条**全宽底板（top_frames=1）", hud_probe.contains("top_frames=1"), hud_probe)
+	_ok("阶段横幅接口在跑（probe 里有 banner=）", hud_probe.contains("banner="), hud_probe)
+	_ok("敌人本体栏探针带塔数（defend 已物理化成塔，不再是 block 数字）",
+		String(inst.get("enemy_probe")).contains("towers="), String(inst.get("enemy_probe")))
+
 	# ⑤ 开战 → 注入天赋/红剑蓝盾 → 默认空态与注入态都可读
 	inst.call("begin_execution")
 	await create_timer(1.4).timeout
@@ -2057,6 +2163,15 @@ func _push_button(at: Vector2, button: int, pressed: bool) -> void:
 	root.push_input(mb, true)
 
 
+## 真按键（走 `_unhandled_input`，不是直接调方法）—— Esc / Enter 这类快捷键的自检入口。
+func _push_key(keycode: int, pressed: bool = true) -> void:
+	var k := InputEventKey.new()
+	k.keycode = keycode
+	k.physical_keycode = keycode
+	k.pressed = pressed
+	root.push_input(k, true)
+
+
 func _count_class(root: Node, cls: String) -> int:
 	var n := 0
 	for c in root.get_children():
@@ -2075,6 +2190,18 @@ func _count_anchored(root: Node) -> int:
 				n += 1
 		n += _count_anchored(c)
 	return n
+
+
+## 节点 `node` 是否挂在名为 `ancestor_name` 的祖先下面（顶栏分区归属判定用）。
+func _has_ancestor(node: Node, ancestor_name: String) -> bool:
+	if node == null:
+		return false
+	var p := node.get_parent()
+	while p != null:
+		if String(p.name) == ancestor_name:
+			return true
+		p = p.get_parent()
+	return false
 
 
 # ===========================================================================
@@ -2307,9 +2434,12 @@ func _check_no_tutorial_text() -> void:
 	_ok("规划期不再常驻提示（pick_tile / info_only / battle_tip 三处已清零）",
 		not field.contains("battle.build.pick_tile") and not field.contains("battle.order.info_only")
 		and not field.contains("battle.phase.battle_tip"))
-	_ok("HUD 只有极短标签（抽 / 弃 / CP 走 I18n，不写长句）",
-		hud.contains("battle.hud.draw_short") and hud.contains("battle.hud.discard_short")
-		and hud.contains("battle.hud.plan_short"))
+	# 2026-11-28 第 6 棒：底部 HUD **一个文字标签都不许有**（只留图标 + 数字）。
+	# 以前这里断言"只有极短标签"，现在收紧成"连极短标签都没有"。
+	_ok("HUD 底部零文字标签（抽 / 弃 / 人口 / CP 全走图标 + 数字，不写任何标签）",
+		not hud.contains("battle.hud.draw_short")
+		and not hud.contains("battle.hud.discard_short")
+		and not hud.contains("battle.hud.pop"))
 
 
 # ===========================================================================

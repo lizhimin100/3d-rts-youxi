@@ -74,6 +74,20 @@ namespace WarIsland.Model
         /// </summary>
         public bool Static;
 
+        /// <summary>
+        /// **防御塔实体**（2026-11-28 第 6 棒）：`static=true` 的一个特化 —— 它不只是"站着不动"，
+        /// 而是《杀戮尖塔》`defend` 意图的**物理化身**：双方都能在战场上真的把塔立起来、
+        /// 真的被打掉、真的从棋盘建筑每轮重生。
+        ///
+        /// 与 <see cref="Static"/> 的区别（所以必须是两个字段，不能合并）：
+        ///   · `Static` 表达"物理上不动"，将来可以有"不动的障碍/图腾"而不是塔；
+        ///   · `IsTower` 表达"这是格挡的实体形态"，结算/光点池/UI 都按它排除
+        ///     （塔既不算人口，也不当光点，更不参与分伤上限）。
+        ///
+        /// 不变式：`IsTower =&gt; Static && move_speed == 0 && pop_weight 全 0`（Validate 逐条卡）。
+        /// </summary>
+        public bool IsTower;
+
         public bool IsMelee => AttackRange < MeleeMaxRange;
 
         public string Role => IsMelee ? "melee" : "ranged";
@@ -223,6 +237,23 @@ namespace WarIsland.Model
                     }
                     if (!u.Projectile)
                         errors.Add($"{tag}：static=true 的哨塔必须是投射物单位（projectile=true）");
+                }
+
+                // 2026-11-28 第 6 棒：防御塔实体 = static 的特化，三条不变式逐条卡死。
+                if (u.IsTower)
+                {
+                    if (!u.Static)
+                        errors.Add($"{tag}：is_tower=true 必须同时 static=true（塔不移动）");
+                    if (u.MoveSpeed > 1e-9)
+                        errors.Add($"{tag}：is_tower=true 的 move_speed 必须为 0（现在是 {u.MoveSpeed}）");
+                    if (u.PopWeight != null)
+                    {
+                        for (int i = 0; i < u.PopWeight.Length; i++)
+                        {
+                            if (u.PopWeight[i] > 1e-9)
+                                errors.Add($"{tag}：is_tower=true 的 pop_weight 必须全 0（塔不进光点池）");
+                        }
+                    }
                 }
 
                 if (u.Armor < 0.0 || u.Armor > 100.0)
@@ -395,6 +426,7 @@ namespace WarIsland.Model
                     ProjectileSpeed = JVal.Double(ud, "projectile_speed", 0.0),
                     PassiveTrait = JVal.Str(ud, "passive_trait", ""),
                     Static = JVal.Bool(ud, "static", false),
+                    IsTower = JVal.Bool(ud, "is_tower", false),
                     Note = JVal.Str(ud, "note", ""),
                 };
                 double[] popWeight = JVal.DoubleArray(ud, "pop_weight", 3);

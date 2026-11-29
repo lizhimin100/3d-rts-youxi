@@ -31,9 +31,8 @@ var _probe := ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	size = get_viewport_rect().size
-	get_viewport().size_changed.connect(_on_resized)
+	# 2026-11-28 第 6 棒：敌人本体栏已经**嵌进统一顶栏的 Z4 槽位**（`战役HUD.tscn` 的子节点），
+	# 尺寸由容器决定 —— 这里绝不再抢视口大小（那是它以前作为独立全屏层时的做法）。
 	for i in SLOT_COUNT:
 		var slot := get_node_or_null("Bar/Slot%d" % i) as Control
 		if slot == null:
@@ -60,7 +59,7 @@ func _ready() -> void:
 
 
 func _on_resized() -> void:
-	size = get_viewport_rect().size
+	pass
 
 
 ## 静态装饰（圆形环底 + 血条底）在这里兜一次：场景里已经配好，脚本只补默认值。
@@ -102,17 +101,28 @@ func _signature(enemies: Array, allocation: Dictionary, phase: String) -> String
 	for e in enemies:
 		var d: Dictionary = e
 		var it: Dictionary = d.get("intent", {})
-		parts.append("%s:%s/%s/%s:%s:%s" % [String(d.get("id", "")), int(d.get("hp", 0)),
-			int(d.get("block", 0)), 1 if bool(d.get("alive", true)) else 0,
-			String(it.get("id", "")), int(it.get("value", 0))])
+		parts.append("%s:%s/%s:%s:%s/%s" % [String(d.get("id", "")), int(d.get("hp", 0)),
+			1 if bool(d.get("alive", true)) else 0,
+			String(it.get("id", "")), int(it.get("value", 0)), int(it.get("towers", 0))])
 	return "|".join(parts)
+
+
+## 血条"流光递减"：沿条子滑到新宽度（0.26s 缓出），而不是瞬间跳一格。
+func _drain_bar(fill: Control, target_right: float) -> void:
+	var key := "drain_tween"
+	var old: Variant = fill.get_meta(key, null)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
+	var t := create_tween()
+	fill.set_meta(key, t)
+	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	t.tween_property(fill, "offset_right", target_right, 0.26)
 
 
 func _apply_slot(slot: Control, index: int, e: Dictionary, allocation: Dictionary, pending: bool) -> void:
 	var alive := bool(e.get("alive", true))
 	var hp := int(e.get("hp", 0))
 	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
-	var block := int(e.get("block", 0))
 
 	# --- 头像 ---
 	var portrait := slot.get_node("Portrait") as TextureRect
@@ -129,22 +139,23 @@ func _apply_slot(slot: Control, index: int, e: Dictionary, allocation: Dictionar
 	if ring != null:
 		ring.modulate = Color(1, 1, 1, 1) if alive else Color(0.5, 0.45, 0.4, 0.8)
 
-	# --- 血条 ---
+	# --- 血条（**流光递减**：不是瞬间跳，而是沿条子滑下去）---
 	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
 	var hp_fill := slot.get_node("HpBar/Fill") as Control
 	var full_w := float(hp_fill.get_parent().size.x) - 4.0
-	hp_fill.offset_right = 2.0 + full_w * ratio
+	var target_right := 2.0 + full_w * ratio
+	if absf(hp_fill.offset_right - target_right) > 0.5:
+		_drain_bar(hp_fill, target_right)
 	hp_fill.modulate = Color(0.78, 0.27, 0.21, 1.0) if ratio > 0.35 else Color(0.90, 0.32, 0.22, 1.0)
 	var hp_text := slot.get_node("HpBar/Text") as Label
 	hp_text.text = "%d/%d" % [hp, max_hp]
 
-	# --- 格挡徽 ---
+	# --- 格挡徽：**永久隐藏** ---
+	# 2026-11-28 第 6 棒：defend 意图不再往本体上写隐形数字，而是战场上的塔实体。
+	# 节点留在场景里只是为了不破坏旧 .tscn 引用，代码里一律不显示。
 	var badge := slot.get_node_or_null("BlockBadge") as Control
 	if badge != null:
-		badge.visible = block > 0
-		var bl := badge.get_node_or_null("Value") as Label
-		if bl != null:
-			bl.text = str(block)
+		badge.visible = false
 
 	# --- 意图 ---
 	var intent: Dictionary = e.get("intent", {})
@@ -191,15 +202,15 @@ func _apply_slot(slot: Control, index: int, e: Dictionary, allocation: Dictionar
 func _build_probe(enemies: Array, allocation: Dictionary, pending: bool) -> String:
 	var types: Array[String] = []
 	var hp_sum := 0
-	var block_sum := 0
+	var tower_sum := 0
 	for e in enemies:
 		var d: Dictionary = e
 		hp_sum += int(d.get("hp", 0))
-		block_sum += int(d.get("block", 0))
 		var it: Dictionary = d.get("intent", {})
+		tower_sum += int(it.get("towers", 0))
 		types.append(String(it.get("type", "-")))
-	return "n=%d hp=%d block=%d intents=%s alloc=%s(%d/%d)" % [
-		enemies.size(), hp_sum, block_sum, ",".join(types),
+	return "n=%d hp=%d towers=%d intents=%s alloc=%s(%d/%d)" % [
+		enemies.size(), hp_sum, tower_sum, ",".join(types),
 		"on" if pending else "off",
 		int(allocation.get("allocated", 0)), int(allocation.get("pool", 0))]
 
@@ -280,36 +291,78 @@ func flash_intent(index: int, ev: Dictionary) -> void:
 # ===========================================================================
 # 受击 / 阵亡演出（结算确认后由光点层撞击触发）
 # ===========================================================================
+## 一次撞击 = 震位 + 白闪 + 红跳字（+ 先扣盾的蓝跳字）；HP 归零则碎成碎片淡出。
 func hit(index: int, hp_lost: int, block_absorbed: int, killed: bool) -> void:
 	if index < 0 or index >= _slots.size():
 		return
 	var slot := _slots[index]
-	# 头像震动
+	# 头像震动（三下，幅度递减）
 	var portrait := slot.get_node("Portrait") as Control
 	var t := create_tween()
 	t.set_trans(Tween.TRANS_SINE)
-	t.tween_property(portrait, "position", portrait.position + Vector2(5, -3), 0.05)
-	t.tween_property(portrait, "position", portrait.position + Vector2(-4, 2), 0.05)
+	t.tween_property(portrait, "position", portrait.position + Vector2(6, -4), 0.05)
+	t.tween_property(portrait, "position", portrait.position + Vector2(-5, 3), 0.05)
+	t.tween_property(portrait, "position", portrait.position + Vector2(3, -1), 0.05)
 	t.tween_property(portrait, "position", portrait.position, 0.07)
+	# 白闪：整格盖一层白，迅速退掉（"被打实了"的第一反应）
+	_flash_white(slot)
 	# 红色扣血跳字 / 蓝色格挡跳字（先扣盾再扣血，两个数字各说各的）
 	if hp_lost > 0:
-		_spawn_float(slot, "-%d" % hp_lost, Color(1.0, 0.42, 0.34, 1.0))
+		_spawn_float(slot, "-%d" % hp_lost, Color(1.0, 0.42, 0.34, 1.0), 22.0, 20)
 	if block_absorbed > 0:
-		_spawn_float(slot, I18n.t("intent.fx.block_absorb", {"n": block_absorbed}), Color(0.42, 0.72, 1.0, 1.0),
-			30.0 if hp_lost <= 0 else 50.0)
+		_spawn_float(slot, I18n.t("intent.fx.block_absorb", {"n": block_absorbed}),
+			Color(0.42, 0.72, 1.0, 1.0), 44.0 if hp_lost <= 0 else 58.0)
 	if killed:
-		var t2 := create_tween()
-		t2.set_parallel(true)
-		t2.tween_property(portrait, "modulate", Color(0.35, 0.32, 0.30, 0.55), 0.45)
-		t2.tween_property(portrait, "scale", Vector2(0.86, 0.86), 0.45)
-		portrait.pivot_offset = portrait.size * 0.5
-		_spawn_float(slot, I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0)
+		_shatter(slot, portrait)
 
 
-func _spawn_float(slot: Control, text: String, color: Color, y_off: float = 30.0) -> void:
+## 白闪：一格白色矩形，0.16s 内退到 0（不挡输入、不进布局）。
+func _flash_white(slot: Control) -> void:
+	var flash := ColorRect.new()
+	flash.color = Color(1, 1, 1, 0.85)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.position = Vector2(8, 20)
+	flash.size = Vector2(56, 56)
+	slot.add_child(flash)
+	var t := create_tween()
+	t.tween_property(flash, "color:a", 0.0, 0.16)
+	t.tween_callback(flash.queue_free)
+
+
+## 阵亡：头像压暗缩一圈 + 碎片四散 + "已倒下"。
+func _shatter(slot: Control, portrait: Control) -> void:
+	portrait.pivot_offset = portrait.size * 0.5
+	var t2 := create_tween()
+	t2.set_parallel(true)
+	t2.tween_property(portrait, "modulate", Color(0.35, 0.32, 0.30, 0.35), 0.5)
+	t2.tween_property(portrait, "scale", Vector2(0.84, 0.84), 0.5)
+	# 碎片：8 块暖金/暗红小方，向外飞散并淡出
+	for i in 8:
+		var shard := ColorRect.new()
+		shard.color = Color(0.85, 0.62, 0.32, 0.95) if i % 2 == 0 else Color(0.72, 0.26, 0.20, 0.95)
+		shard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var s := 5.0 + float(i % 3) * 2.0
+		shard.size = Vector2(s, s)
+		shard.position = Vector2(36.0, 48.0)
+		slot.add_child(shard)
+		var ang := TAU * float(i) / 8.0 + 0.3
+		var dist := 26.0 + float(i % 4) * 9.0
+		var st := create_tween()
+		st.set_parallel(true)
+		st.tween_property(shard, "position",
+			shard.position + Vector2(cos(ang), sin(ang)) * dist, 0.42) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		st.tween_property(shard, "modulate:a", 0.0, 0.42)
+		st.tween_property(shard, "rotation", float(i) * 0.7, 0.42)
+		st.chain().tween_callback(shard.queue_free)
+	_spawn_float(slot, I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 26.0, 15)
+
+
+func _spawn_float(slot: Control, text: String, color: Color, y_off: float = 30.0,
+		font_size: int = 16) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_shadow_color", Color(0.06, 0.05, 0.04, 0.9))
 	label.add_theme_constant_override("shadow_offset_x", 1)

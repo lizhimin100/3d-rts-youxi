@@ -569,6 +569,12 @@ namespace WarIsland.Model
             }
             BattleSession.ScheduleEnemyWaves(Battle, round, level, Arena);
 
+            // 敌方防御塔实体化（defend 意图的物理形态）：必须在 ScheduleEnemyWaves 之后、
+            // BeginFormation 之前立好，这样第 0 帧的列阵快照里就已经有塔。
+            int towerCount = intentPlan != null
+                ? BattleSession.SpawnEnemyTowers(Battle, intentPlan, level, Tuning, Arena)
+                : 0;
+
             // 第 0 帧：一次性全部落场 + 敌我确定性方阵 + 冻结 + 倒计时。
             Battle.BeginFormation(Tuning.FormationSeconds);
 
@@ -578,7 +584,7 @@ namespace WarIsland.Model
             _log.Add($"round:begin{index + 1}:{kind}:army={_plan.UnitCount}:towers={_plan.Towers.Count}" +
                      $":formation={Tuning.FormationSeconds:0.#}s");
             if (intentPlan != null)
-                _log.Add($"round:intent:units={intentPlan.TotalUnits}:block=+{intentPlan.BlockGained}" +
+                _log.Add($"round:intent:units={intentPlan.TotalUnits}:towers={towerCount}" +
                          $":buffs={intentPlan.Buffs.Count}:debuffs={intentPlan.Debuffs.Count}");
         }
 

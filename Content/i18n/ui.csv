@@ -576,8 +576,10 @@ shell.tile.snap_grid,对齐网格,Snap to grid,格子面板
 shell.state.invalid,参数无效：{msg},Invalid: {msg},状态
 battle.base.player,我方基地 {hp}/{max},Our base {hp}/{max},战役 HUD 顶栏
 battle.base.enemy,敌方基地 {hp}/{max},Enemy base {hp}/{max},战役 HUD 顶栏
-battle.phase.planning,规划阶段,Planning,战役 HUD 阶段
+battle.phase.planning,规划阶段,Planning,阶段横幅标题（规划）
 battle.phase.battle,第 {n} 轮 · 交战,Round {n} · Battle,战役 HUD 阶段
+battle.phase.combat,战斗阶段,Combat,阶段横幅标题（战斗）
+battle.phase.round,第 {n} 回合,Turn {n},阶段横幅副标题
 battle.phase.battle_tip,交战开始：单兵自动接战，你只观察,Battle begins: units fight automatically,战役 HUD 提示
 battle.intent.round,第 {round} 轮 · {name} 来犯：{comp},Round {round} · {name}: {comp},战役 HUD 意图栏（明牌：兵种+人数+定位，不显战力）
 battle.round.next,第 {n} 轮规划：重新打牌 / 建造 / 升星,Round {n} planning: redraw, build, upgrade,战役 HUD 提示
@@ -590,7 +592,7 @@ battle.pop,兵力 {used},Forces {used},战役 HUD 顶栏（pop_weight 合计，�
 battle.selected,已选 {n} 名,{n} units selected,战役 HUD 顶栏
 battle.card_cost,{name} · {cost},{name} · {cost},战役 HUD 卡牌
 battle.spawned,已空降 {n} 名（落在兵营格的安全阵列区）,Dropped {n} units into the barracks safe grid,战役 HUD 回执
-battle.start,结束规划 · 开打,End planning · Fight,战役 HUD 按钮
+battle.start,结束规划,End planning,战役 HUD 按钮（零副标题）
 battle.restart,重开一局,Restart,战役 HUD 按钮
 battle.speed_button,倍速 {x}x,Speed {x}x,战役 HUD 按钮
 battle.speed,战斗倍速 {x}x,Battle speed {x}x,战役 HUD 回执
@@ -674,6 +676,8 @@ status.keen_vision.name,视野提升,Keen Vision,状态栏：哨塔横向视野�
 battle.hud.draw_short,抽,Draw,HUD 抽牌堆极短标签（图标+数字）
 battle.hud.discard_short,弃,Disc,HUD 弃牌堆极短标签（图标+数字）
 battle.hud.round_short,R{n},R{n},顶栏回合号（极短）
+battle.hud.round_only,第 {n} 回合,Turn {n},顶栏 Z3 回合号（唯一内容，不许塞敌人信息）
+battle.hud.settings_tip,设置,Settings,顶栏设置齿轮提示
 battle.hud.plan_short,规划,Plan,顶栏阶段（极短）
 battle.hud.exec_short,交战,Fight,顶栏阶段（极短）
 battle.intent.short,{name} ×{n},{name} ×{n},顶中敌方出兵条（极短标签）
@@ -729,11 +733,11 @@ battle.reason.over_cap,超过该敌人能吸收的上限,Over that enemy's absor
 battle.reason.bad_target,目标不合法,Invalid target,分伤拒绝原因
 battle.reason.already_confirmed,已经确认过了,Already confirmed,分伤拒绝原因
 battle.reason.no_draft,没有待结算的分伤,No allocation draft,分伤拒绝原因
-alloc.title,剩余可分配伤害,Damage left to allocate,分伤面板标题
+alloc.title,剩余伤害,Damage left,分伤面板标题（底部光点池）
 alloc.unit,点,pts,分伤面板单位
 alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
 alloc.confirm,确认结算,Confirm,分伤面板主按钮
-alloc.hint.drag,按住光点拖到敌人头像 或用 [−] [+] 精确分配,Drag an orb onto an enemy — or use [−] [+],分伤面板操作提示
+alloc.hint.drag,拖光点或点选光点 丢到敌人头像 也可用 [−] [+] 精确分配,Drag or click an orb onto an enemy — or use [−] [+],分伤面板操作提示
 alloc.hint.spent,点数已分完 可以确认结算,All points allocated — ready to confirm,分伤面板提示
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
@@ -749,29 +753,30 @@ intent.type.debuff,削弱,Debuff,意图类型标签
 intent.type.attack_buff,攻击 + 强化,Attack + Buff,意图类型标签
 intent.type.attack_defend,攻击 + 防御,Attack + Defend,意图类型标签
 intent.attack.text,计划派出 {n} 名部队进攻,Sending {n} units to attack,意图标题模板
-intent.defend.text,准备格挡 {block} 点伤害,Gaining {block} block,意图标题模板
+intent.defend.text,准备在战场立起 {towers} 座防御塔,Deploying {towers} defense towers,意图标题模板
 intent.buff.text,准备{scope}部队攻击 +{stacks},Empowering {scope} attack by {stacks},意图标题模板
 intent.debuff.text,准备对玩家部队施加「{status}」,Applying {status} to your army,意图标题模板
 intent.attack_buff.text,派出 {n} 名部队 并攻击 +{stacks},Sending {n} units with attack +{stacks},意图标题模板
-intent.attack_defend.text,派出 {n} 名部队 并获得 {block} 点格挡,Sending {n} units with {block} block,意图标题模板
+intent.attack_defend.text,派出 {n} 名部队 并立起 {towers} 座防御塔,Sending {n} units with {towers} towers,意图标题模板
 intent.scope.this_round,本轮,this round,强化生效范围
 intent.scope.next_round,下轮,next round,强化生效范围
 intent.tip.squad,{name} ×{n},{name} ×{n},意图浮窗：出兵清单
-intent.tip.block,自身格挡 +{n},Block +{n},意图浮窗：格挡
+intent.tip.towers,将在战场部署 {n} 座防御塔,Deploys {n} defense towers on the field,意图浮窗：防御塔
+intent.tip.block,自身格挡 +{n},Block +{n},意图浮窗：格挡（旧口径，已无生产者）
 intent.tip.buff,{status} ×{n}（{scope}）,{status} ×{n} ({scope}),意图浮窗：强化
 intent.tip.debuff,{status} ×{n}（我方全体）,{status} ×{n} (your army),意图浮窗：负面
 intent.tip.none,纯强化 不出兵,Pure buff — no units,意图浮窗：既不出兵也没挂状态
-intent.fx.block,格挡 +{n},Block +{n},战斗开场意图跳字
+intent.fx.block,立塔 {n} 座,{n} towers raised,战斗开场意图跳字
 intent.fx.buff,强化 +{n},Buff +{n},战斗开场意图跳字
 intent.fx.debuff,削弱 ×{n},Debuff ×{n},战斗开场意图跳字
 intent.warlord_charge.desc,督军亲自带队压上 全员近战肉搏,The warlord leads the charge himself — all melee,意图说明
-intent.warlord_bulwark.desc,一边推进一边竖起盾墙 结算时先吃格挡,Advances behind a shield wall — block absorbs damage first,意图说明
+intent.warlord_bulwark.desc,一边推进一边在阵前竖起壁垒塔 得先把塔拆掉才能推进,Advances behind raised bulwark towers — break them first,意图说明
 intent.warlord_warcry.desc,战吼带起冲锋 本轮出场的部队攻击提高,A war cry drives this round's troops harder,意图说明
 intent.warlord_howl.desc,长嚎鼓舞 下轮出场的部队攻击大幅提高,A long howl empowers next round's troops,意图说明
 intent.shaman_barrage.desc,萨满在射程外铺法术火力,The shaman rains spells from beyond your reach,意图说明
 intent.shaman_curse.desc,诅咒你的阵线 让护甲变薄,Curses your line and thins its armor,意图说明
 intent.shaman_ritual.desc,就地起祭 本轮部队攻击提高,A quick ritual sharpens this round's attacks,意图说明
 intent.hunter_volley.desc,轻装斥候成排推进 数量多但皮薄,Skirmishers advance in ranks — many but fragile,意图说明
-intent.hunter_harry.desc,打了就走 一边骚扰一边给自己结阵,Hit and run — harasses while guarding itself,意图说明
-intent.hunter_guard.desc,缩进掩体 为血量最低的同伴撑盾,Takes cover and shields the weakest ally,意图说明
+intent.hunter_harry.desc,打了就走 顺手在身前留下一座塔,Hit and run — leaves a tower behind,意图说明
+intent.hunter_guard.desc,放弃进攻 只在前线立两座壁垒塔硬顶,Skips attacking — raises two bulwark towers,意图说明
 intent.fx.block_absorb,盾 -{n},Blocked -{n},分伤撞击时的格挡跳字

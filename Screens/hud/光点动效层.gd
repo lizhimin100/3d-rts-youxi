@@ -25,6 +25,10 @@ var _aim_active := false
 var _aim_from := Vector2.ZERO
 var _aim_to := Vector2.ZERO
 var _aim_valid := false
+## Mode A 的"点选拾取"：手里捏着一颗光点跟着指针走（拖拽之外的第二种手感）
+var _carry := false
+var _carry_pos := Vector2.ZERO
+var _carry_valid := false
 var _rings: Array[Dictionary] = []
 var _t := 0.0
 
@@ -45,19 +49,28 @@ func set_pool(rect: Rect2, remaining: int) -> void:
 		queue_redraw()
 
 
-## 幸存单位化作光点：每名单位一个起点，汇聚到池心。
+## 幸存单位化作光点：每名单位按它的 **pop_weight** 化出 1/2/4 颗，从各自站位汇聚到池心。
+## `points` 兼容两种形状：`Vector2`（老口径，1 颗）或 `{pos: Vector2, count: int}`（新口径）。
 func gather(points: Array, remaining: int) -> void:
 	for p in points:
-		var from: Vector2 = p
-		_orbs.append({
-			"from": from,
-			"to": _pool_center() + _scatter(_orbs.size()),
-			"t": 0.0,
-			"dur": gather_duration,
-			"color": pool_color,
-			"size": orb_radius,
-			"phase": "gather",
-		})
+		var from := Vector2.ZERO
+		var n := 1
+		if p is Vector2:
+			from = p
+		else:
+			var d: Dictionary = p
+			from = d.get("pos", Vector2.ZERO)
+			n = maxi(int(d.get("count", 1)), 1)
+		for k in n:
+			_orbs.append({
+				"from": from + _scatter(k),
+				"to": _pool_center() + _scatter(_orbs.size()),
+				"t": 0.0 - 0.012 * float(k),
+				"dur": gather_duration + 0.03 * float(k),
+				"color": pool_color,
+				"size": orb_radius,
+				"phase": "gather",
+			})
 	_idle = maxi(remaining, 0)
 	set_process(true)
 	queue_redraw()
@@ -69,6 +82,16 @@ func update_drag(active: bool, from: Vector2, to: Vector2, valid: bool) -> void:
 	_aim_from = from
 	_aim_to = to
 	_aim_valid = valid
+	queue_redraw()
+
+
+## **Mode A 第二种手感**：单击拾起一颗光点 → 跟着指针 → 再单击敌人头像投出去。
+## `active=false` 时手里的光点消失（投出 / 取消）。
+func set_carry(active: bool, pos: Vector2, valid: bool) -> void:
+	_carry = active
+	_carry_pos = pos
+	_carry_valid = valid
+	set_process(true)
 	queue_redraw()
 
 
@@ -84,12 +107,13 @@ func strike(targets: Array, done: Callable = Callable()) -> void:
 			continue
 		var color: Color = d.get("color", Color(1.0, 0.42, 0.34, 1.0))
 		for i in n:
-			var dur := strike_duration + 0.02 * float(i)
-			max_dur = maxf(max_dur, dur)
+			# 错峰：一颗接一颗（0.035s 间隔），读起来是"连射"而不是"一坨"
+			var dur := strike_duration + 0.035 * float(i)
+			max_dur = maxf(max_dur, dur + 0.035 * float(i))
 			_orbs.append({
-				"from": _pool_center() + _scatter(i),
-				"to": to,
-				"t": 0.0,
+				"from": _pool_center() + _scatter(i * 3),
+				"to": to + _scatter(i),
+				"t": 0.0 - 0.035 * float(i),
 				"dur": dur,
 				"color": color,
 				"size": orb_radius,
@@ -114,12 +138,14 @@ func clear() -> void:
 	_orbs.clear()
 	_rings.clear()
 	_aim_active = false
+	_carry = false
 	_idle = 0
 	queue_redraw()
 
 
 func probe_text() -> String:
-	return "orbs=%d idle=%d aim=%d" % [_orbs.size(), _idle, 1 if _aim_active else 0]
+	return "orbs=%d idle=%d aim=%d carry=%d" % [
+		_orbs.size(), _idle, 1 if _aim_active else 0, 1 if _carry else 0]
 
 
 func _flying() -> bool:
@@ -131,7 +157,7 @@ func _flying() -> bool:
 
 
 func _process(delta: float) -> void:
-	if _orbs.is_empty() and _rings.is_empty() and not _aim_active:
+	if _orbs.is_empty() and _rings.is_empty() and not _aim_active and not _carry:
 		set_process(false)
 		return
 	var alive: Array[Dictionary] = []
@@ -184,6 +210,8 @@ func _draw() -> void:
 	# ② 飞行中的光点（gather 走缓出，strike 走加速弧线）
 	for o in _orbs:
 		var d: Dictionary = o
+		if float(d.get("t", 0.0)) < 0.0:
+			continue      # 还没起飞的（错峰延迟）不画，避免在池子里叠成一坨
 		var dur := maxf(float(d.get("dur", 0.3)), 0.001)
 		var k := clampf(float(d.get("t", 0.0)) / dur, 0.0, 1.0)
 		var from: Vector2 = d.get("from", Vector2.ZERO)
@@ -220,6 +248,13 @@ func _draw() -> void:
 		var col: Color = d.get("color", Color.WHITE)
 		var at: Vector2 = d.get("at", Vector2.ZERO)
 		draw_arc(at, 6.0 + 22.0 * k, 0.0, TAU, 24, Color(col.r, col.g, col.b, (1.0 - k) * 0.8), 2.2, true)
+
+	# ⑤ 点选拾取中的那一颗（跟着指针，目标合法时外圈亮金）
+	if _carry:
+		var ring := pool_color if _carry_valid else aim_bad_color
+		draw_arc(_carry_pos, orb_radius * 3.4, 0.0, TAU, 28,
+			Color(ring.r, ring.g, ring.b, 0.75), 2.0, true)
+		_draw_orb(_carry_pos, pool_color, orb_radius * 1.15, 1.0)
 
 
 func _draw_orb(p: Vector2, color: Color, r: float, a: float) -> void:

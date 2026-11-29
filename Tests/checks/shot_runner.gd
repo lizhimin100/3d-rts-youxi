@@ -437,25 +437,19 @@ func _run() -> void:
 	# 每项：{call, args?, wait?, expect_state?}；纪律同 clicks —— 调了就要有断言。
 	# 被调的方法自己负责"只加速、不绕规则"（见 战役战场.debug_finish_battle 的注释）。
 	if recipe.has("calls"):
-		for job in recipe["calls"]:
-			var jd: Dictionary = job
-			var meth := String(jd.get("call", ""))
-			if meth.is_empty():
-				_fail("calls 里有一项没写 call")
-				return
-			if not _scene.has_method(meth):
-				_fail("场景没有方法：" + meth)
-				return
-			var ret: Variant = _scene.callv(meth, jd.get("args", []))
-			print("[shot] call %s%s → %s" % [meth, str(jd.get("args", [])), str(ret)])
-			if jd.has("expect_state"):
-				if not _assert_state(jd["expect_state"] as Array):
-					return
-			await get_tree().create_timer(float(jd.get("wait", 0.35))).timeout
+		if not await _run_calls(recipe["calls"] as Array):
+			return
 
 	# --- 可选：拖拽之后再点按钮（先"打牌"后"开战"的顺序不能反）---
 	if recipe.has("clicks_after"):
 		if not await _run_clicks(recipe["clicks_after"] as Array):
+			return
+
+	# --- 可选：**点完按钮之后**再调场景方法 ---
+	# 为什么需要它：有些钩子必须发生在"开战之后"（往战斗里立塔、把镜头对准塔群），
+	# 而 `calls` 固定跑在 `clicks_after` 之前。这里补一个后置位，纪律与 `calls` 完全一致。
+	if recipe.has("calls_after_clicks"):
+		if not await _run_calls(recipe["calls_after_clicks"] as Array):
 			return
 
 	# --- 可选：注入头顶接口测试数据（红剑/蓝盾 + 示例天赋），只在截图验收里用 ---
@@ -700,6 +694,27 @@ func _drag_card(job: Dictionary) -> bool:
 	if job.has("expect_after"):
 		if not _assert_state(job["expect_after"] as Array):
 			return false
+	return true
+
+
+## 一串"调场景方法 + 断言"：`calls` 与 `calls_after_clicks` 共用同一份实现。
+## 每项：{call, args?, wait?, expect_state?}；调了就必须配 `expect_state`（调了要有断言）。
+func _run_calls(list: Array) -> bool:
+	for job in list:
+		var jd: Dictionary = job
+		var meth := String(jd.get("call", ""))
+		if meth.is_empty():
+			_fail("calls 里有一项没写 call")
+			return false
+		if not _scene.has_method(meth):
+			_fail("场景没有方法：" + meth)
+			return false
+		var ret: Variant = _scene.callv(meth, jd.get("args", []))
+		print("[shot] call %s%s → %s" % [meth, str(jd.get("args", [])), str(ret)])
+		if jd.has("expect_state"):
+			if not _assert_state(jd["expect_state"] as Array):
+				return false
+		await get_tree().create_timer(float(jd.get("wait", 0.35))).timeout
 	return true
 
 

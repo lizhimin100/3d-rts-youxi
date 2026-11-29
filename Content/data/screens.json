@@ -1188,6 +1188,94 @@
 					">=1"
 				]
 			]
+		},
+		"battle_phase_banner": {
+			"description": "阶段横幅：屏幕中央暗金缎带「规划阶段 / 第 1 回合」淡入停留（0.8s 后上浮收进顶栏回合位）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls": [
+				{
+					"call": "debug_phase_banner",
+					"args": [
+						"planning"
+					],
+					"wait": 0.55
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"banner="
+				]
+			],
+			"wait_after": 0.05,
+			"$note": "截图钩子只重播表现（不碰任何规则状态）；0.55s 正好落在 0.2s 淡入 + 0.8s 停留的中段。"
+		},
+		"battle_tower_defense": {
+			"description": "交战期：敌方阵线立起 2 座防御塔实体（is_tower / 有血条 / 会远程还击），代替敌人血条上的隐形格挡数字",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"wait_after": 0.3,
+			"drag": [
+				{
+					"card": "TrainCard_recruit_footman",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=3"
+					],
+					"wait": 0.4
+				},
+				{
+					"card": "TrainCard_recruit_crossbow",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=6"
+					],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 1.0
+				}
+			],
+			"$note": "塔用生产路径生成（BattleSession.SpawnEnemyTowers），不是贴图；tower_units_enemy 读运行时真值证明场上真有塔。",
+			"calls_after_clicks": [
+				{
+					"call": "debug_spawn_enemy_towers",
+					"args": [
+						2
+					],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"tower_units_enemy",
+							">=2"
+						]
+					]
+				},
+				{
+					"call": "debug_focus_enemy_towers",
+					"args": [
+						34.0,
+						30.0
+					],
+					"wait": 0.35
+				}
+			]
 		}
 	}
 }

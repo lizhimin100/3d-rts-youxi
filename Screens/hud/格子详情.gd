@@ -62,11 +62,55 @@ func show_info(info: Dictionary, screen_pos: Vector2) -> void:
 	visible = true
 	_open = true
 	reset_size()
+	_place(screen_pos)
+
+
+## **智能贴边定位**（2026-11-28 第 6 棒）：
+##   ① 优先放在格子**右侧**（不挡棋盘中心），放不下换左侧，再不行才上下；
+##   ② 任何候选都必须**完整落在安全区**（避开顶栏 / 手牌区 / 屏幕边缘）；
+##   ③ 最后一道闸：如果算出来的矩形还是压住了被检查的那一格，就推到另一边；
+##   ④ 绝不越出视口 —— 宁可贴边也不出屏。
+func _place(anchor: Vector2) -> void:
 	var vp := get_viewport_rect().size
 	var w := size.x
 	var h := size.y
-	var y := clampf(screen_pos.y - h * 0.5, 96.0, maxf(vp.y - h - 150.0, 96.0))
-	position = Vector2(vp.x - w - 22.0, y)
+	var pad := 18.0
+	var top_limit := 124.0                 # 顶栏下沿
+	var bottom_limit := vp.y - 164.0       # 手牌区上沿
+	var gap := 26.0
+	# 被检查格子的"禁压框"（格子投影大约 96×56 像素）
+	var keep := Rect2(anchor - Vector2(48.0, 28.0), Vector2(96.0, 56.0))
+	var candidates: Array[Vector2] = [
+		Vector2(anchor.x + gap + 48.0, anchor.y - h * 0.5),          # 右
+		Vector2(anchor.x - w - gap - 48.0, anchor.y - h * 0.5),      # 左
+		Vector2(anchor.x - w * 0.5, anchor.y - h - gap - 22.0),      # 上
+		Vector2(anchor.x - w * 0.5, anchor.y + gap + 22.0),          # 下
+	]
+	var best := candidates[0]
+	var found := false
+	for c in candidates:
+		var r := Rect2(c, Vector2(w, h))
+		var inside := r.position.x >= pad and r.position.y >= top_limit \
+			and r.position.x + w <= vp.x - pad and r.position.y + h <= bottom_limit
+		if not inside:
+			continue
+		if r.intersects(keep):
+			continue
+		best = c
+		found = true
+		break
+	if not found:
+		# 没有完美位置：贴到右侧并夹紧，再靠"换边"躲开被检查格
+		var x := clampf(anchor.x + gap + 48.0, pad, maxf(vp.x - w - pad, pad))
+		var y := clampf(anchor.y - h * 0.5, top_limit, maxf(bottom_limit - h, top_limit))
+		if Rect2(Vector2(x, y), Vector2(w, h)).intersects(keep):
+			var left_x := clampf(anchor.x - w - gap - 48.0, pad, maxf(vp.x - w - pad, pad))
+			if not Rect2(Vector2(left_x, y), Vector2(w, h)).intersects(keep):
+				x = left_x
+			else:
+				y = clampf(anchor.y + gap + 22.0, top_limit, maxf(bottom_limit - h, top_limit))
+		best = Vector2(x, y)
+	global_position = best
 
 
 func hide_info() -> void:

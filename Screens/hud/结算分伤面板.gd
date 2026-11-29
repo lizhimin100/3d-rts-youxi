@@ -13,6 +13,8 @@ signal allocate_requested(index: int, delta: int)
 signal fill_requested(index: int)
 signal confirm_requested
 signal drag_changed(active: bool, from: Vector2, to: Vector2, valid: bool)
+## Mode A 的第二种手感：单击拾起一颗光点（`active=true` 时它会跟着指针走）
+signal carry_changed(active: bool, pos: Vector2, valid: bool)
 
 @onready var _plate: PanelContainer = $Plate
 @onready var _head: Label = $Plate/VBox/Head
@@ -26,6 +28,9 @@ signal drag_changed(active: bool, from: Vector2, to: Vector2, valid: bool)
 ## 由战役战场注入：屏幕坐标 → 敌人本体下标（-1 = 没指着谁）。
 var _slot_at: Callable = Callable()
 var _dragging := false
+var _pressed_at := Vector2.ZERO
+var _carry := false
+var _carry_pos := Vector2.ZERO
 var _remaining := 0
 var _pool := 0
 var _probe := "off"
@@ -42,6 +47,8 @@ func _ready() -> void:
 	_confirm.pressed.connect(func() -> void: confirm_requested.emit())
 	_orbs.gui_input.connect(_on_orbs_input)
 	_orbs.mouse_filter = Control.MOUSE_FILTER_STOP
+	# 拾取态要跟着指针走，所以必须收全局输入（Orbs 只在指针压着它时才有事件）
+	set_process_input(true)
 
 
 func setup(slot_at: Callable) -> void:
@@ -55,6 +62,8 @@ func apply(allocation: Dictionary, phase: String) -> void:
 	if not pending:
 		if _dragging:
 			_cancel_drag()
+		if _carry:
+			_cancel_carry()
 		_probe = "off"
 		return
 	_pool = int(allocation.get("pool", 0))
@@ -64,7 +73,11 @@ func apply(allocation: Dictionary, phase: String) -> void:
 		Color(1.0, 0.86, 0.52, 1.0) if _remaining > 0 else Color(0.55, 0.52, 0.46, 1.0))
 	_confirm.disabled = _remaining > 0
 	_hint.text = I18n.t("alloc.hint.spent") if _remaining <= 0 else I18n.t("alloc.hint.drag")
-	_probe = "on pool=%d remain=%d drag=%d" % [_pool, _remaining, 1 if _dragging else 0]
+	# 点数见底时手里的光点也自动消散（不然会捏着一颗不存在的点）
+	if _carry and _remaining <= 0:
+		_cancel_carry()
+	_probe = "on pool=%d remain=%d drag=%d carry=%d" % [
+		_pool, _remaining, 1 if _dragging else 0, 1 if _carry else 0]
 
 
 func probe_text() -> String:
@@ -91,6 +104,10 @@ func remaining() -> int:
 # 拖拽：按住光点槽 → 拉出瞄准线 → 松手在某个敌人头像上即 +1
 # （Godot 在按下后会把后续 motion 都送给这个控件，所以拖到面板外也收得到）
 # ===========================================================================
+## 拖拽：按住光点槽 → 拉出瞄准线 → 松手在某个敌人头像上即 +1。
+## **点选**：原地按下又原地松开（位移 < 8px）→ 拾起一颗光点跟着指针，
+## 再点敌人头像投出去（Esc/右键/点空白取消）。两条路都只发 `allocate_requested`，
+## 数字永远由 Model 的同一份草稿决定。
 func _on_orbs_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -102,23 +119,78 @@ func _on_orbs_input(event: InputEvent) -> void:
 			if _remaining <= 0:
 				return
 			_dragging = true
+			_pressed_at = mb.global_position
 			var from := _orbs.get_global_rect().get_center()
 			drag_changed.emit(true, from, mb.global_position, _target_at(mb.global_position) >= 0)
 			accept_event()
 		else:
 			if not _dragging:
 				return
-			var idx := _target_at(mb.global_position)
 			_dragging = false
 			drag_changed.emit(false, Vector2.ZERO, Vector2.ZERO, false)
+			var idx := _target_at(mb.global_position)
+			var moved := mb.global_position.distance_to(_pressed_at)
 			if idx >= 0:
 				allocate_requested.emit(idx, 1)
+			elif moved < 8.0:
+				# 原地单击 = 拾起（Mode A 的第二种手感）
+				_begin_carry(mb.global_position)
 			accept_event()
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
 		var idx := _target_at(mm.global_position)
 		drag_changed.emit(true, _orbs.get_global_rect().get_center(), mm.global_position, idx >= 0)
 		accept_event()
+
+
+## 拾取态：全局收输入（指针已经离开 Orbs 了，只有 _input 还能收到）。
+func _input(event: InputEvent) -> void:
+	if not _carry:
+		return
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		_carry_pos = mm.position
+		carry_changed.emit(true, _carry_pos, _target_at(_carry_pos) >= 0)
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			_cancel_carry()
+			get_viewport().set_input_as_handled()
+			return
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			var idx := _target_at(mb.position)
+			if idx >= 0:
+				_cancel_carry()
+				allocate_requested.emit(idx, 1)
+			else:
+				_cancel_carry()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if k.pressed and k.keycode == KEY_ESCAPE:
+			_cancel_carry()
+			get_viewport().set_input_as_handled()
+
+
+func _begin_carry(pos: Vector2) -> void:
+	if _remaining <= 0:
+		return
+	_carry = true
+	_carry_pos = pos
+	carry_changed.emit(true, pos, _target_at(pos) >= 0)
+
+
+func _cancel_carry() -> void:
+	if not _carry:
+		return
+	_carry = false
+	carry_changed.emit(false, Vector2.ZERO, false)
+
+
+func is_carrying() -> bool:
+	return _carry
 
 
 func _target_at(pos: Vector2) -> int:

@@ -87,17 +87,20 @@ namespace WarIsland.Model
             }
         }
 
-        /// <summary>意图图标旁那个数字的口径（表现层只读它，不自己猜）。</summary>
-        public static string ValueOf(string type, int attackCount, int block, int buffStacks, int debuffStacks)
+        /// <summary>
+        /// 意图图标旁那个数字的口径（表现层只读它，不自己猜）。
+        /// 2026-11-28 第 6 棒：`defend` 的数字 = **战场上要立几座塔**（不再等于格挡点数）。
+        /// </summary>
+        public static string ValueOf(string type, int attackCount, int towerCount, int buffStacks, int debuffStacks)
         {
             switch (type)
             {
                 case Attack: return attackCount.ToString();
-                case Defend: return block.ToString();
+                case Defend: return towerCount.ToString();
                 case Buff: return "+" + buffStacks;
                 case Debuff: return "×" + debuffStacks;
                 case AttackBuff: return attackCount + "/+" + buffStacks;
-                case AttackDefend: return attackCount + "/" + block;
+                case AttackDefend: return attackCount + "/" + towerCount;
                 default: return attackCount.ToString();
             }
         }
@@ -132,10 +135,18 @@ namespace WarIsland.Model
         public readonly List<WaveSquad> Squads = new List<WaveSquad>();
         /// <summary>出兵总人数（= Squads 的 count 合计）。</summary>
         public int AttackCount;
-        /// <summary>本轮获得的格挡点数（defend / attack_defend &gt; 0）。</summary>
+        /// <summary>
+        /// 本轮获得的格挡点数。**2026-11-28 第 6 棒起恒为 0**：
+        /// 格挡不再是敌人本体血条上的隐形数字，而是战场上的**塔实体**（见 <see cref="TowerCount"/>）。
+        /// 字段保留只为兼容旧快照，界面**不许**再画它。
+        /// </summary>
         public int Block;
-        /// <summary>格挡给谁：self / ally_lowest（友方里血最少的那名）。</summary>
+        /// <summary>格挡给谁：self / ally_lowest（旧口径，保留兼容）。</summary>
         public string BlockTarget = "self";
+        /// <summary>本轮要在战场立起几座防御塔（defend / attack_defend 专用；0 = 不立）。</summary>
+        public int TowerCount;
+        /// <summary>立哪种塔（`units.json` 的 `is_tower=true` 单位）。</summary>
+        public string TowerUnit = "";
         /// <summary>强化状态 id（status_effects.json）+ 层数 + 生效范围。</summary>
         public string BuffStatus = "";
         public int BuffStacks;

@@ -1954,7 +1954,11 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 幸存单位的 pop_weight 之和（结算唯一口径；static 单位 pop_weight 恒 0）。
+        /// 幸存单位的 pop_weight 之和（结算唯一口径）。
+        ///
+        /// 2026-11-28 第 6 棒：**防御塔实体（`is_tower`）一律跳过** —— 不管它的 pop_weight
+        /// 填了什么，塔都不进光点池、也不对敌人本体造成任何结算伤害。
+        /// （`Static` 也继续跳过：那是"物理上不动"的上一道闸。）
         /// <paramref name="cap"/> &lt;= 0 表示不封顶。
         /// </summary>
         public double SurvivorBaseDamage(int side, int cap = 0)
@@ -1964,7 +1968,7 @@ namespace WarIsland.Model
             for (int i = 0; i < list.Count; i++)
             {
                 BattleUnit s = list[i];
-                if (s.Static) continue;
+                if (s.Static || s.Def.IsTower) continue;
                 sum += s.Def.PopWeightOf(s.Star);
             }
             if (cap > 0 && sum > cap) sum = cap;
@@ -2201,6 +2205,7 @@ namespace WarIsland.Model
                     StateAge = Round2(s.StateAge),
                     Moving = s.Moving,
                     Age = Round2(s.Age),
+                    IsTower = s.Def.IsTower,
                     BodyRadius = UnitBody.BodyMeters(s.Def),
                     AttackCooldown = s.Def.AttackCooldown,
                     AttackValue = s.Def.AttackDamage

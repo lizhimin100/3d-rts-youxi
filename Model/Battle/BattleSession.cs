@@ -140,5 +140,57 @@ namespace WarIsland.Model
             for (int wi = 0; wi < round.Waves.Count; wi++)
                 battle.ScheduleWaveAtLine(round.Waves[wi], 1, enemyFront.X, enemyFront.Y, 1, 0.0);
         }
+
+        /// <summary>
+        /// **敌方防御塔实体化**（2026-11-28 第 6 棒）：`defend` 意图不再给敌人本体加隐形格挡数字，
+        /// 而是在敌方阵线前方真的立起 N 座塔。
+        ///
+        /// 纪律：
+        ///   · 塔只按 `is_tower=true` 的单位生成，位置在敌线朝战场中心一侧（真的挡在兵线前面）；
+        ///   · 生成后立刻 `OrderHold`：塔永远不移动，只在自己的射程里还击；
+        ///   · 塔是**每轮重置**的战场实体 —— 打掉不影响棋盘建筑，下一轮建筑还在就再立一遍；
+        ///   · 结算层（<see cref="BattleSim.SurvivorBaseDamage"/>）无条件跳过塔，
+        ///     所以"塔活着"永远不会变成对敌人本体的伤害。
+        /// 返回真正立起来的座数。
+        /// </summary>
+        public static int SpawnEnemyTowers(
+            BattleSim battle,
+            EnemyWavePlan plan,
+            LevelDef level,
+            BattleTuning tuning,
+            BattleArena arena)
+        {
+            if (battle == null || plan == null || plan.Towers.Count == 0 || level == null || arena == null) return 0;
+            tuning = tuning ?? new BattleTuning();
+            Battlefield bf = level.Battlefield ?? new Battlefield();
+            UnitCatalog units = battle.Units;
+            int files = FormationPlan.FilesForWidth(bf.Width, bf.Edge, tuning.FilePitch, tuning.MaxFiles);
+            double flankZ = Math.Max(files * 0.5 - 1.0, 1.0) * tuning.FilePitch * 0.5;
+            int made = 0;
+            int k = 0;
+            foreach (EnemyTowerSpawn t in plan.Towers)
+            {
+                UnitDef def = units.Get(t.Unit);
+                if (def == null || !def.Enabled || !def.Static || !def.IsTower) continue;
+                int count = Math.Max(t.Count, 1);
+                for (int n = 0; n < count; n++)
+                {
+                    int sideSign = (k % 2 == 0) ? 1 : -1;
+                    int rank = k / 2;
+                    // 敌线在 +X，朝战场中心是 -X：塔站在自家阵线前面一点，形成一道物理屏障。
+                    double x = bf.DeployEnemy - (rank + 1) * tuning.RankPitch;
+                    double z = sideSign * (flankZ + rank * tuning.FilePitch);
+                    Vec2 world = arena.LaneToWorld(x, z);
+                    int id = battle.AddUnit(1, def.Id, Math.Clamp(t.Star, 1, 3), world.X, world.Y);
+                    if (id > 0)
+                    {
+                        battle.OrderHold(id);
+                        made += 1;
+                    }
+                    k += 1;
+                }
+            }
+            return made;
+        }
     }
 }
