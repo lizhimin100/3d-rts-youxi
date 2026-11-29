@@ -738,10 +738,12 @@ namespace WarIsland.EditorStudio
         {
             root.BeginCheck();
             string projectRoot = root.Doc.Model.RootDir;
+            // Godot 的 OS.* 只在主线程取一次；后台线程里只碰 System.Diagnostics，避免跨线程调引擎 API。
+            string godotExe = OS.GetExecutablePath();
             var thread = new Thread(() =>
             {
                 int code;
-                string output = RunCheck(projectRoot, out code);
+                string output = RunCheck(projectRoot, godotExe, out code);
                 root.CallDeferred(nameof(StudioRoot.OnCheckFinished), code, output);
             })
             {
@@ -782,7 +784,7 @@ namespace WarIsland.EditorStudio
         /// 先跑正规入口 run-game --check；如果它连 C# 重建都过不去（编辑器子进程里 SDK 解析失败 / 程序集被占用），
         /// 就退回"只跑体检脚本、不重建"—— 数据保存与断言校验照样完成，日志里会写明为什么退了这一步。
         /// </summary>
-        private static string RunCheck(string projectRoot, out int exitCode)
+        private static string RunCheck(string projectRoot, string godotExe, out int exitCode)
         {
             string output = Execute(projectRoot, out exitCode);
             bool buildFailed = exitCode < 0
@@ -797,19 +799,19 @@ namespace WarIsland.EditorStudio
             {
                 return output; // 体检真的红了：把原始输出交回去，不要掩盖
             }
-            string direct = RunCheckScript(projectRoot, out int directCode);
+            string direct = RunCheckScript(projectRoot, godotExe, out int directCode);
             exitCode = directCode;
             return "[保存并校验] run-game 的 C# 重建没跑通（编辑器子进程里 MSBuild SDK 解析失败或程序集被占用），"
                 + "已退回直接执行体检脚本（不重建）。\n\n" + direct;
         }
 
         /// <summary>直接跑 Tests/checks/check_all.gd（不 dotnet build）。优先用带 _console 后缀的 Godot，stdout 才抓得到。</summary>
-        private static string RunCheckScript(string projectRoot, out int exitCode)
+        private static string RunCheckScript(string projectRoot, string godotExe, out int exitCode)
         {
             exitCode = -1;
             try
             {
-                string exe = OS.GetExecutablePath();
+                string exe = string.IsNullOrEmpty(godotExe) ? "godot" : godotExe;
                 string dir = System.IO.Path.GetDirectoryName(exe) ?? "";
                 string stem = System.IO.Path.GetFileNameWithoutExtension(exe);
                 string console = System.IO.Path.Combine(dir, stem + "_console.exe");
