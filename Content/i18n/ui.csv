@@ -33,7 +33,7 @@ short.no_build_in_exec,执行阶段只能施工规划阶段下单的建筑,Build
 short.build_no_order,这栋建筑没有规划订单，不能建,No planning order for this building,短局
 short.cp_hidden,执行阶段不显示 CP：CP 只在规划阶段出现并消耗,CP is hidden during execution,短局
 short.build_cancel_refund,已取消建造：{name}（规划阶段撤销，CP 已退还）,Construction cancelled: {name} (CP refunded),短局
-short.build_cancel_keep,已取消建造：{name}（执行阶段不退 CP，订单保留可重新选址）,Construction cancelled: {name} (no refund, order kept),短局
+short.build_cancel_keep,已取消建造：{name}（执行阶段不退 CP，订单保留可重新选址）,"Construction cancelled: {name} (no refund, order kept)",短局
 hint.squad,（{n} 人一队）,({n} per squad),提示
 hint.pop,  占人口 {pop},  pop {pop},提示
 short.no_cancel_train,执行阶段不能取消训练（队列在下单时锁定）,Training is locked during execution,短局
@@ -55,18 +55,18 @@ unit.murloc_hunter,鱼人猎人,Murloc Hunter,兵种显示名（开发者编辑�
 unit.murloc_lord,鱼人领主,Murloc Lord,兵种显示名（开发者编辑器写回）
 unit.alliance_footman.desc,联盟步兵：血 {hp} / 攻 {atk} / 甲 {armor}。最便宜的填线兵。,Alliance Footman. HP {hp} / ATK {atk} / armor {armor}. The cheapest line holder.,单位图鉴
 unit.alliance_pikeman.desc,长枪兵：血 {hp} / 攻 {atk} / 甲 {armor}。攻高一点，用来啃厚甲。,Pikeman. HP {hp} / ATK {atk} / armor {armor}. Slightly harder hits for armored targets.,单位图鉴
-unit.alliance_archer.desc,弓箭手：血 {hp} / 攻 {atk} / 甲 {armor}。远程起手快，怕贴脸。,Archer. HP {hp} / ATK {atk} / armor {armor}. Fast ranged opener, fragile up close.,单位图鉴
+unit.alliance_archer.desc,弓箭手：血 {hp} / 攻 {atk} / 甲 {armor}。远程起手快，怕贴脸。,"Archer. HP {hp} / ATK {atk} / armor {armor}. Fast ranged opener, fragile up close.",单位图鉴
 unit.alliance_crossbowman.desc,弩兵：血 {hp} / 攻 {atk} / 甲 {armor}。破甲远程，输出最高也最脆。,Crossbowman. HP {hp} / ATK {atk} / armor {armor}. Armor-piercing ranged damage.,单位图鉴
 unit.bandit_scout.desc,豺狼人斥候：血 {hp} / 攻 {atk}。跑得快、死得也快。,Gnoll Scout. HP {hp} / ATK {atk}. Fast and fragile.,单位图鉴
 unit.bandit_marauder.desc,豺狼人战士：血 {hp} / 攻 {atk} / 甲 {armor}。敌方主力填线。,Gnoll Marauder. HP {hp} / ATK {atk} / armor {armor}. The enemy's line infantry.,单位图鉴
 unit.bandit_chief.desc,豺狼人萨满：血 {hp} / 攻 {atk}。会给队友上强化。,Gnoll Shaman. HP {hp} / ATK {atk}. Buffs its allies.,单位图鉴
-unit.bandit_lord.desc,豺狼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。精英单位，默认未启用。,Gnoll Lord. HP {hp} / ATK {atk} / armor {armor}. Elite, disabled by default.,单位图鉴
+unit.bandit_lord.desc,豺狼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。精英单位，默认未启用。,"Gnoll Lord. HP {hp} / ATK {atk} / armor {armor}. Elite, disabled by default.",单位图鉴
 unit.murloc_slave.desc,鱼人奴隶：血 {hp} / 攻 {atk}。数量就是它的护甲。,Murloc Slave. HP {hp} / ATK {atk}. Numbers are its armor.,单位图鉴
 unit.murloc_raider.desc,鱼人掠夺者：血 {hp} / 攻 {atk} / 甲 {armor}。低中端混编的中坚。,Murloc Raider. HP {hp} / ATK {atk} / armor {armor}. The mid-line of the shoal.,单位图鉴
 unit.murloc_hunter.desc,鱼人猎人：血 {hp} / 攻 {atk}。远程骚扰，专打后排。,Murloc Hunter. HP {hp} / ATK {atk}. Ranged harasser.,单位图鉴
 unit.murloc_lord.desc,鱼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。血最厚的杂鱼头目。,Murloc Lord. HP {hp} / ATK {atk} / armor {armor}. The thickest of the shoal.,单位图鉴
-unit.watchtower_bolt.desc,哨塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,Watchtower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.,单位图鉴
-unit.arrow_tower_bolt.desc,箭塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,Arrow Tower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.,单位图鉴
+unit.watchtower_bolt.desc,哨塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,"Watchtower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.",单位图鉴
+unit.arrow_tower_bolt.desc,箭塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,"Arrow Tower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.",单位图鉴
 unit.enemy_defense_tower.desc,蛮牙壁垒塔：血 {hp} / 攻 {atk}。敌人立起来挡路的塔。,Bulwark Tower. HP {hp} / ATK {atk}. The tower enemies raise against you.,单位图鉴
 building.keep,基地,Keep,建筑显示名（开发者编辑器写回）
 building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
@@ -87,10 +87,10 @@ card.strategy_forced_march,急行军,Forced March,卡牌显示名（开发者编
 card.strategy_bulwark,坚壁,Bulwark,卡牌显示名（开发者编辑器写回）
 card.strategy_focus,致命瞄准,Deadly Aim,卡牌显示名（开发者编辑器写回）
 card.recruit_footman,征召步兵,Muster Footman,卡牌名
-card.recruit_footman.desc,每格产出 {units} 名步兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,Deploys {units} footmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.,卡牌说明
+card.recruit_footman.desc,每格产出 {units} 名步兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,"Deploys {units} footmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.",卡牌说明
 card.recruit_footman.tip,低血量基准兵：用农场上下夹住出兵格，每张牌能多产 2 名。,Cheap baseline infantry. Sandwich the tile between farms to add extra bodies.,卡牌悬停
 card.recruit_crossbow,征召弩兵,Muster Crossbowman,卡牌名
-card.recruit_crossbow.desc,每格产出 {units} 名弩兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,Deploys {units} crossbowmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.,卡牌说明
+card.recruit_crossbow.desc,每格产出 {units} 名弩兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,"Deploys {units} crossbowmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.",卡牌说明
 card.recruit_crossbow.tip,脆皮远程：射程比步兵远，但血只有 {hp}，别顶在最前面。,Fragile ranged unit. Outranges infantry but has only {hp} HP.,卡牌悬停
 card.build_watchtower,建造哨塔,Build Watchtower,卡牌名
 card.build_barracks.desc,在空格落一座兵营（血 {hp} / 甲 {armor}），该格获得征召标签，费用 {cost} CP。,Places a barracks (HP {hp} / armor {armor}). The tile gains the recruit tag. Costs {cost} CP.,卡牌说明
@@ -614,7 +614,7 @@ battle.phase.combat,战斗阶段,Combat,阶段横幅标题（战斗）
 battle.phase.round,第 {n} 回合,Turn {n},阶段横幅副标题
 battle.phase.battle_tip,交战开始：单兵自动接战，你只观察,Battle begins: units fight automatically,战役 HUD 提示
 battle.intent.round,第 {round} 轮 · {name} 来犯：{comp},Round {round} · {name}: {comp},战役 HUD 意图栏（明牌：兵种+人数+定位，不显战力）
-battle.round.next,第 {n} 轮规划：重新打牌 / 建造 / 升星,Round {n} planning: redraw, build, upgrade,战役 HUD 提示
+battle.round.next,第 {n} 轮规划：重新打牌 / 建造 / 升星,"Round {n} planning: redraw, build, upgrade",战役 HUD 提示
 battle.info.state.fight,交战中,Fighting,选中单位状态
 battle.info.state.march,推进中,Advancing,选中单位状态
 battle.card.train,征召,Recruit,卡面派系条：征召
@@ -769,7 +769,7 @@ alloc.title,剩余伤害,Damage left,分伤面板标题（底部光点池）
 alloc.unit,点,pts,分伤面板单位
 alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
 alloc.confirm,确认结算,Confirm,分伤面板主按钮
-alloc.hint.drag,拖光点到敌人头像 │ [−] [+] 微调 │ Shift 整团,Drag an orb onto an enemy — [−] [+] fine-tune, Shift assigns all,分伤面板操作提示
+alloc.hint.drag,拖光点到敌人头像 │ [−] [+] 微调 │ Shift 整团,"Drag an orb onto an enemy — [−] [+] fine-tune, Shift assigns all",分伤面板操作提示
 alloc.hint.spent,点数已分完 可以确认结算,All points allocated — ready to confirm,分伤面板提示
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
