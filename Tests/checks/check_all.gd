@@ -172,6 +172,8 @@ func _run() -> void:
 	_check_base_removed()
 	await _check_planning_framing()
 	await _check_runtime_interactions()
+	await _check_alloc_ui()
+	await _check_topbar_zones()
 	_finish()
 
 
@@ -3051,6 +3053,187 @@ func _ok(name: String, cond: bool, detail: String = "") -> void:
 		_fail += 1
 		_names.append(name)
 		print("  FAIL " + name + (("  " + detail) if not detail.is_empty() else ""))
+
+
+# ===========================================================================
+# 6h. 分伤 UI 零件（2026-11-29 第 6 棒）：数字分配器横排 / 瞄准高亮 / 化光爆闪 / Shift 整团
+#     这一组专门盯"界面真的排出来了"和"两条输入路径同一份契约"，
+#     不重推任何规则 —— 规则在 Model 的 DamageAllocation，这里只验呈现与接线。
+# ===========================================================================
+func _check_alloc_ui() -> void:
+	var enemies := [
+		{"id": "a", "hp": 13, "max_hp": 13, "alive": true, "portrait": "",
+			"name_key": "enemy.gnoll_warlord.name",
+			"intent": {"type": "attack", "icon": "", "value": "4", "color": "#FF5242", "towers": 0}},
+		{"id": "b", "hp": 8, "max_hp": 10, "alive": true, "portrait": "",
+			"name_key": "enemy.gnoll_shaman.name",
+			"intent": {"type": "defend", "icon": "", "value": "2", "color": "#4C9EFF", "towers": 2}},
+	]
+	var alloc := {"pending": true, "pool": 5, "remaining": 5, "allocated": 2,
+		"rows": [{"index": 0, "amount": 2}, {"index": 1, "amount": 0}]}
+
+	var bar_scene := load("res://Screens/hud/敌人本体栏.tscn") as PackedScene
+	var bar: Control = bar_scene.instantiate() as Control if bar_scene != null else null
+	if bar == null:
+		_ok("敌人本体栏可实例化", false)
+		return
+	root.add_child(bar)
+	await process_frame
+	bar.call("apply", enemies, alloc, "allocation")
+	await process_frame
+	await process_frame
+
+	# ① 数字分配器必须是**四个横排控件**（不是叠在一起的一坨）
+	var slot0 := bar.find_child("Slot0", true, false) as Control
+	var row := slot0.get_node_or_null("Alloc/Row") as Control if slot0 != null else null
+	_ok("分伤：每个头像下真的展开了 Alloc 行", row != null and row.is_visible_in_tree())
+	var widths: Array[float] = []
+	var xs: Array[float] = []
+	if row != null:
+		for n in ["Minus", "Amount", "Plus", "Fill"]:
+			var c := row.get_node_or_null(n) as Control
+			if c == null:
+				widths.append(-1.0)
+				xs.append(-1.0)
+				continue
+			widths.append(c.size.x)
+			xs.append(c.position.x)
+	var ordered := row != null and xs[0] >= 0.0 and xs[0] < xs[1] and xs[1] < xs[2] and xs[2] < xs[3]
+	var wide := row != null and widths[0] >= 12.0 and widths[2] >= 12.0 and widths[3] >= 18.0
+	_ok("分伤：[-] 数字 [+] [满] 四件**横排不重叠**（widths=%s x=%s）" % [str(widths), str(xs)],
+		ordered and wide)
+	var amt := row.get_node_or_null("Amount") as Label if row != null else null
+	_ok("分伤：数字分配器读的是 Model 草稿（显示 2）", amt != null and amt.text == "2",
+		amt.text if amt != null else "no-label")
+	var alloc_rect := (slot0.get_node("Alloc") as Control).get_global_rect()
+	var row_rect := row.get_global_rect()
+	var slot_rect := slot0.get_global_rect()
+	_ok("分伤：分配器完整落在槽位内（不越出顶栏 / 不压血条）",
+		slot_rect.encloses(alloc_rect) and alloc_rect.encloses(row_rect),
+		"slot=%s alloc=%s row=%s" % [str(slot_rect), str(alloc_rect), str(row_rect)])
+
+	# ② 瞄准高亮：只点亮命中的那一个环（Mode A 的"松手会落到谁身上"）
+	var ring0 := slot0.get_node("Ring") as Control
+	var ring1 := (bar.find_child("Slot1", true, false) as Control).get_node("Ring") as Control
+	bar.call("set_aim_target", 1)
+	await create_timer(0.14).timeout
+	_ok("分伤瞄准：set_aim_target(1) 命中 1 号，环色与 0 号不同",
+		int(bar.call("aim_target")) == 1 and ring1.self_modulate != ring0.self_modulate,
+		"ring0=%s ring1=%s" % [str(ring0.self_modulate), str(ring1.self_modulate)])
+	bar.call("set_aim_target", -1)
+	await create_timer(0.14).timeout
+	_ok("分伤瞄准：松手/移开后环恢复默认（aim=-1）",
+		int(bar.call("aim_target")) == -1 and ring1.self_modulate == Color(1, 1, 1, 1),
+		str(ring1.self_modulate))
+
+	# ③ 两条输入路径（Mode B 按钮 / Mode A 光点）必须是同一个信号契约
+	var hits: Array[String] = []
+	bar.connect("allocate_requested", func(i: int, d: int) -> void: hits.append("bar:%d:%+d" % [i, d]))
+	var plus := row.get_node("Plus") as Button
+	plus.emit_signal("pressed")
+	await process_frame
+	_ok("分伤：点 [+] 走 allocate_requested(+1)（与拖光点同一入口）",
+		hits == ["bar:0:+1"], str(hits))
+
+	# ④ 光点层：幸存者先"化光爆闪"，再起飞
+	var orb_scene := load("res://Screens/hud/光点动效层.tscn") as PackedScene
+	var orbs: Control = orb_scene.instantiate() as Control if orb_scene != null else null
+	_ok("光点动效层可实例化", orbs != null)
+	if orbs != null:
+		root.add_child(orbs)
+		await process_frame
+		orbs.call("gather", [
+			{"pos": Vector2(120, 200), "count": 2},
+			{"pos": Vector2(240, 220), "count": 3},
+		], 5)
+		var op := String(orbs.call("probe_text"))
+		_ok("光点：每名幸存者先闪一团金光（flashes=2 / orbs=5）",
+			op.contains("flashes=2") and op.contains("orbs=5"), op)
+		await create_timer(0.30).timeout
+		_ok("光点：爆闪 0.22s 后自动收掉（不残留白团）",
+			String(orbs.call("probe_text")).contains("flashes=0"), String(orbs.call("probe_text")))
+		orbs.call("clear")
+
+	# ⑤ Shift = 整团（面板 release 带上 shift 时发 fill_requested）
+	var panel_scene := load("res://Screens/hud/结算分伤面板.tscn") as PackedScene
+	var panel: Control = panel_scene.instantiate() as Control if panel_scene != null else null
+	_ok("分伤面板可实例化", panel != null)
+	if panel != null:
+		root.add_child(panel)
+		await process_frame
+		panel.call("apply", alloc, "allocation")
+		await process_frame
+		panel.set("_slot_at", func(_p: Vector2) -> int: return 0)
+		var pe: Array[String] = []
+		panel.connect("allocate_requested", func(i: int, d: int) -> void: pe.append("panel:%d:%+d" % [i, d]))
+		panel.connect("fill_requested", func(i: int) -> void: pe.append("panel:%d:fill" % i))
+		var at: Vector2 = (panel.call("pool_center") as Vector2)
+		var down := InputEventMouseButton.new()
+		down.button_index = MOUSE_BUTTON_LEFT
+		down.pressed = true
+		down.global_position = at
+		panel.call("_on_orbs_input", down)
+		var up := InputEventMouseButton.new()
+		up.button_index = MOUSE_BUTTON_LEFT
+		up.pressed = false
+		up.shift_pressed = true
+		up.global_position = at + Vector2(90, -60)
+		panel.call("_on_orbs_input", up)
+		await process_frame
+		_ok("分伤：Shift + 松手 = 整团（fill_requested，不是 +1）",
+			pe == ["panel:0:fill"], str(pe))
+
+	bar.queue_free()
+	if orbs != null:
+		orbs.queue_free()
+	if panel != null:
+		panel.queue_free()
+	await process_frame
+
+
+# ===========================================================================
+# 6i. 统一顶栏的 5 区顺序（第 6 棒硬契约）
+#     Z1 头像/血量 · Z2 金币/卷轴 · Z3 回合（唯一）· Z4 敌人本体+意图 · Z5 地图/设置
+# ===========================================================================
+func _check_topbar_zones() -> void:
+	var packed := load(HUD_SCENE) as PackedScene
+	if packed == null:
+		_ok("统一顶栏：场景可加载", false)
+		return
+	var hud: Control = packed.instantiate() as Control
+	root.add_child(hud)
+	await process_frame
+	await process_frame
+	var zones := hud.find_child("TopZones", true, false) as Control
+	_ok("统一顶栏：TopZones 存在", zones != null)
+	if zones == null:
+		hud.queue_free()
+		return
+	var order: Array[String] = []
+	for c in zones.get_children():
+		var nm := String(c.name)
+		if nm.begins_with("ZoneSep"):
+			continue
+		order.append(nm)
+	_ok("统一顶栏：5 区从左到右严格为 Z1..Z5",
+		order == ["PlayerBlock", "EconomyBlock", "RoundBlock", "EnemyDock", "SystemBlock"], str(order))
+	var round_block := hud.find_child("RoundBlock", true, false) as Control
+	var z3: Array[String] = []
+	if round_block != null:
+		for c in round_block.get_children():
+			z3.append(String(c.name))
+	_ok("统一顶栏：Z3 只有阶段/回合/倒计时（不许塞敌人兵力摘要）",
+		z3 == ["PhaseLabel", "RoundLabel", "TimerLabel"], str(z3))
+	var enemy_bar := hud.find_child("EnemyBar", true, false) as Control
+	_ok("统一顶栏：敌人本体栏**嵌在 Z4 槽位里**（不是左侧浮块）",
+		enemy_bar != null and String(enemy_bar.get_parent().name) == "EnemyDock",
+		"parent=%s" % (String(enemy_bar.get_parent().name) if enemy_bar != null else "null"))
+	var frame := hud.find_child("TopFrame", true, false) as Control
+	var vp := hud.get_viewport_rect().size
+	_ok("统一顶栏：底板是一条**全宽**连续框（%.0f/%.0f）" % [frame.size.x if frame != null else 0.0, vp.x],
+		frame != null and frame.size.x >= vp.x * 0.98 and frame.size.y >= 100.0)
+	hud.queue_free()
+	await process_frame
 
 
 func _finish() -> void:

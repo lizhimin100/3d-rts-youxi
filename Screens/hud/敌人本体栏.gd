@@ -26,6 +26,8 @@ var _slots: Array[Control] = []
 var _intents: Array[Control] = []
 var _sig := ""
 var _hover_index := -1
+## 分伤瞄准中的敌人下标（-1 = 没有）：光点拖到哪个头像上，就只亮那一个环。
+var _aim_index := -1
 var _probe := ""
 
 
@@ -40,13 +42,16 @@ func _ready() -> void:
 		_slots.append(slot)
 		var intent := slot.get_node_or_null("Intent") as Control
 		_intents.append(intent)
+		var ring := slot.get_node_or_null("Ring") as Control
+		if ring != null:
+			ring.pivot_offset = ring.size * 0.5
 		if intent != null:
 			intent.mouse_filter = Control.MOUSE_FILTER_STOP
 			intent.mouse_entered.connect(_on_intent_enter.bind(i))
 			intent.mouse_exited.connect(_on_intent_exit.bind(i))
-		var minus := slot.get_node_or_null("Alloc/Minus") as Button
-		var plus := slot.get_node_or_null("Alloc/Plus") as Button
-		var fill := slot.get_node_or_null("Alloc/Fill") as Button
+		var minus := slot.get_node_or_null("Alloc/Row/Minus") as Button
+		var plus := slot.get_node_or_null("Alloc/Row/Plus") as Button
+		var fill := slot.get_node_or_null("Alloc/Row/Fill") as Button
 		if minus != null:
 			minus.pressed.connect(func() -> void: allocate_requested.emit(i, -1))
 		if plus != null:
@@ -64,7 +69,7 @@ func _on_resized() -> void:
 
 ## 静态装饰（圆形环底 + 血条底）在这里兜一次：场景里已经配好，脚本只补默认值。
 func _style_static(slot: Control) -> void:
-	var amt := slot.get_node_or_null("Alloc/Amount") as Label
+	var amt := slot.get_node_or_null("Alloc/Row/Amount") as Label
 	if amt != null:
 		amt.text = "0"
 
@@ -182,8 +187,12 @@ func _apply_slot(slot: Control, index: int, e: Dictionary, allocation: Dictionar
 
 	# --- 数字分配器（只有结算分伤态展开）---
 	var alloc := slot.get_node_or_null("Alloc") as Control
+	var nm_row := slot.get_node_or_null("Name") as Control
+	var amount_now := 0
 	if alloc != null:
 		alloc.visible = pending and alive
+		if nm_row != null and alloc.visible:
+			nm_row.visible = false          # 名字与分配器共用一行：分伤时只留分配器
 		if alloc.visible:
 			var amount := 0
 			for r in allocation.get("rows", []):
@@ -191,12 +200,16 @@ func _apply_slot(slot: Control, index: int, e: Dictionary, allocation: Dictionar
 				if int(row.get("index", -1)) == index:
 					amount = int(row.get("amount", 0))
 					break
-			var amt_label := alloc.get_node("Amount") as Label
+			amount_now = amount
+			var amt_label := alloc.get_node("Row/Amount") as Label
 			amt_label.text = str(amount)
 			amt_label.add_theme_color_override("font_color",
 				Color(1.0, 0.86, 0.55, 1.0) if amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
-			if ring != null:
-				ring.self_modulate = Color(1.0, 0.92, 0.72, 1.0) if amount > 0 else Color(1, 1, 1, 1)
+	if nm_row != null and (alloc == null or not alloc.visible):
+		nm_row.visible = true
+	if ring != null:
+		# 只改颜色：缩放由 set_aim_target 的 Tween 独占（否则 10Hz 刷新会把脉冲按回去）
+		ring.self_modulate = _ring_color(index, amount_now)
 
 
 func _build_probe(enemies: Array, allocation: Dictionary, pending: bool) -> String:
@@ -217,6 +230,41 @@ func _build_probe(enemies: Array, allocation: Dictionary, pending: bool) -> Stri
 
 func probe_text() -> String:
 	return _probe
+
+
+## 环色：瞄准中的目标 > 已分配 > 默认。三个状态一眼可分，且只用 self_modulate（不动布局）。
+func _ring_color(index: int, amount: int) -> Color:
+	if index == _aim_index:
+		return Color(1.0, 0.88, 0.46, 1.0)
+	return Color(1.0, 0.92, 0.72, 1.0) if amount > 0 else Color(1, 1, 1, 1)
+
+
+## 分伤瞄准：光点拖到 / 拾起到哪个头像上，就把那个环点亮（-1 = 全部熄）。
+## 只改环的颜色与微缩放，不参与任何规则判定（命中判定仍在 `slot_at_screen`）。
+func set_aim_target(index: int) -> void:
+	var idx := index if index >= 0 and index < _slots.size() else -1
+	if idx == _aim_index:
+		return
+	_aim_index = idx
+	for i in _slots.size():
+		var ring := _slots[i].get_node_or_null("Ring") as Control
+		if ring == null:
+			continue
+		ring.pivot_offset = ring.size * 0.5
+		var amount := 0
+		var alloc := _slots[i].get_node_or_null("Alloc") as Control
+		if alloc != null and alloc.visible:
+			var amt := alloc.get_node_or_null("Row/Amount") as Label
+			amount = int(amt.text) if amt != null else 0
+		ring.self_modulate = _ring_color(i, amount)
+		var tw := create_tween()
+		tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(ring, "scale", Vector2.ONE * (1.10 if i == _aim_index else 1.0), 0.10)
+
+
+## 分伤态是否正指着某个敌人（自检读它，避免只看颜色猜）。
+func aim_target() -> int:
+	return _aim_index
 
 
 # ===========================================================================

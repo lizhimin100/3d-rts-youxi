@@ -737,7 +737,7 @@ alloc.title,剩余伤害,Damage left,分伤面板标题（底部光点池）
 alloc.unit,点,pts,分伤面板单位
 alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
 alloc.confirm,确认结算,Confirm,分伤面板主按钮
-alloc.hint.drag,拖光点或点选光点 丢到敌人头像 也可用 [−] [+] 精确分配,Drag or click an orb onto an enemy — or use [−] [+],分伤面板操作提示
+alloc.hint.drag,拖光点到敌人头像 │ [−] [+] 微调 │ Shift 整团,Drag an orb onto an enemy — [−] [+] fine-tune, Shift assigns all,分伤面板操作提示
 alloc.hint.spent,点数已分完 可以确认结算,All points allocated — ready to confirm,分伤面板提示
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名

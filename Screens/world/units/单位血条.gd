@@ -172,19 +172,32 @@ func _draw() -> void:
 		if hp <= 0.0 or max_hp <= 0.0:
 			continue
 		var sel := _selected.has(int(sq.get("id", 0)))
-		if not sel and hp >= max_hp - 0.01:
+		# 2026-11-29 第 6 棒：**防御塔永远挂牌**（它是战场上最需要被读血量的实体，
+		# 不能因为"满血未选中"就被藏起来）；普通单兵仍按老口径只在掉血/选中时画。
+		var is_tower := bool(sq.get("is_tower", false))
+
+		if not sel and not is_tower and hp >= max_hp - 0.01:
 			continue
-		var sp := _camera.unproject_position(Vector3(float(sq.get("x", 0.0)), 2.12, float(sq.get("z", 0.0))))
+		# 塔比人高得多：血条抬到 3.4m（人身高取 2.12m），否则会埋进塔身中段。
+		var bar_y := 3.7 if is_tower else 2.12
+		var bar_w := 64.0 if is_tower else BAR_W
+		var bar_h := 9.0 if is_tower else BAR_H
+		var sp := _camera.unproject_position(Vector3(float(sq.get("x", 0.0)), bar_y, float(sq.get("z", 0.0))))
 		if sp.x < -40.0 or sp.x > vp.x + 40.0 or sp.y < -20.0 or sp.y > vp.y + 40.0:
 			continue
 		var frac := clampf(hp / max_hp, 0.0, 1.0)
-		var x := sp.x - BAR_W * 0.5
+		var x := sp.x - bar_w * 0.5
 		var y := sp.y
-		draw_rect(Rect2(x - 1.0, y - 1.0, BAR_W + 2.0, BAR_H + 2.0), BG)
-		draw_rect(Rect2(x, y, BAR_W, BAR_H), Color(0.16, 0.18, 0.2, 0.9))
-		draw_rect(Rect2(x, y, BAR_W * frac, BAR_H), _hp_color(frac))
+		var bg_a := 0.92 if is_tower else 1.0
+		draw_rect(Rect2(x - 1.5 if is_tower else x - 1.0, y - 1.5 if is_tower else y - 1.0,
+			bar_w + (3.0 if is_tower else 2.0), bar_h + (3.0 if is_tower else 2.0)),
+			Color(BG.r, BG.g, BG.b, BG.a * bg_a))
+		draw_rect(Rect2(x, y, bar_w, bar_h), Color(0.16, 0.18, 0.2, 0.9))
+		draw_rect(Rect2(x, y, bar_w * frac, bar_h), _hp_color(frac))
 		var edge := PLAYER_EDGE if int(sq.get("side", 0)) == 0 else ENEMY_EDGE
-		draw_rect(Rect2(x - 1.0, y - 1.0, BAR_W + 2.0, BAR_H + 2.0), edge, false, 1.0)
+		draw_rect(Rect2(x - 1.5 if is_tower else x - 1.0, y - 1.5 if is_tower else y - 1.0,
+			bar_w + (3.0 if is_tower else 2.0), bar_h + (3.0 if is_tower else 2.0)),
+			edge, false, 1.5 if is_tower else 1.0)
 
 
 func _hp_color(frac: float) -> Color:

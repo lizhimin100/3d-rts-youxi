@@ -30,6 +30,9 @@ var _carry := false
 var _carry_pos := Vector2.ZERO
 var _carry_valid := false
 var _rings: Array[Dictionary] = []
+## 单兵"化光"的那一下：每个幸存者在原位先闪一团暖金（0.22s 扩张 + 淡出），
+## 然后光点才起飞。没有这一层，光点就像凭空从池子里冒出来的。
+var _flashes: Array[Dictionary] = []
 var _t := 0.0
 
 
@@ -62,10 +65,14 @@ func gather(points: Array, remaining: int) -> void:
 			from = d.get("pos", Vector2.ZERO)
 			n = maxi(int(d.get("count", 1)), 1)
 		for k in n:
+			# 先闪一下"人化成了能量"，再起飞；错峰让一串单兵像被依次点亮。
+			if k == 0:
+				_flashes.append({"at": from, "t": 0.0, "dur": 0.22,
+					"color": pool_color, "scale": 1.0})
 			_orbs.append({
 				"from": from + _scatter(k),
 				"to": _pool_center() + _scatter(_orbs.size()),
-				"t": 0.0 - 0.012 * float(k),
+				"t": -0.02 - 0.012 * float(k),
 				"dur": gather_duration + 0.03 * float(k),
 				"color": pool_color,
 				"size": orb_radius,
@@ -116,7 +123,7 @@ func strike(targets: Array, done: Callable = Callable()) -> void:
 				"t": 0.0 - 0.035 * float(i),
 				"dur": dur,
 				"color": color,
-				"size": orb_radius,
+				"size": orb_radius * 1.4,
 				"phase": "strike",
 			})
 	_idle = 0
@@ -137,6 +144,7 @@ func burst(at: Vector2, color: Color) -> void:
 func clear() -> void:
 	_orbs.clear()
 	_rings.clear()
+	_flashes.clear()
 	_aim_active = false
 	_carry = false
 	_idle = 0
@@ -144,8 +152,8 @@ func clear() -> void:
 
 
 func probe_text() -> String:
-	return "orbs=%d idle=%d aim=%d carry=%d" % [
-		_orbs.size(), _idle, 1 if _aim_active else 0, 1 if _carry else 0]
+	return "orbs=%d idle=%d aim=%d carry=%d flashes=%d" % [
+		_orbs.size(), _idle, 1 if _aim_active else 0, 1 if _carry else 0, _flashes.size()]
 
 
 func _flying() -> bool:
@@ -157,7 +165,8 @@ func _flying() -> bool:
 
 
 func _process(delta: float) -> void:
-	if _orbs.is_empty() and _rings.is_empty() and not _aim_active and not _carry:
+	if _orbs.is_empty() and _rings.is_empty() and _flashes.is_empty() \
+			and not _aim_active and not _carry:
 		set_process(false)
 		return
 	var alive: Array[Dictionary] = []
@@ -177,6 +186,13 @@ func _process(delta: float) -> void:
 		if float(d["t"]) < float(d.get("dur", 0.3)):
 			rings.append(d)
 	_rings = rings
+	var flashes: Array[Dictionary] = []
+	for f in _flashes:
+		var d: Dictionary = f
+		d["t"] = float(d.get("t", 0.0)) + delta
+		if float(d["t"]) < float(d.get("dur", 0.22)):
+			flashes.append(d)
+	_flashes = flashes
 	queue_redraw()
 
 
@@ -195,6 +211,17 @@ func _scatter(i: int) -> Vector2:
 
 
 func _draw() -> void:
+	# ⓪ 单兵化光的爆闪（在光点之下：先亮一团，再被光点带走）
+	for f in _flashes:
+		var d: Dictionary = f
+		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.22)), 0.001), 0.0, 1.0)
+		var at: Vector2 = d.get("at", Vector2.ZERO)
+		var col: Color = d.get("color", pool_color)
+		draw_circle(at, 7.0 + 16.0 * k, Color(col.r, col.g, col.b, (1.0 - k) * 0.30))
+		draw_circle(at, 3.4 + 8.0 * k, Color(1, 0.96, 0.82, (1.0 - k) * 0.85))
+		draw_arc(at, 10.0 + 26.0 * k, 0.0, TAU, 22,
+			Color(col.r, col.g, col.b, (1.0 - k) * 0.55), 1.6, true)
+
 	# ① 池子里的待分配光点（一到两排，暖金）
 	if _idle > 0:
 		var per_row := 7
@@ -222,7 +249,9 @@ func _draw() -> void:
 		_draw_orb(p, color, float(d.get("size", orb_radius)), a)
 		# 拖尾
 		var trail := _arc(from, to, maxf(k - 0.12, 0.0), String(d.get("phase", "")) == "strike")
-		draw_line(trail, p, Color(color.r, color.g, color.b, a * 0.35), maxf(orb_radius * 0.8, 1.0), true)
+		var fast := String(d.get("phase", "")) == "strike"
+		draw_line(trail, p, Color(color.r, color.g, color.b, a * (0.55 if fast else 0.35)),
+			maxf(orb_radius * (1.1 if fast else 0.8), 1.0), true)
 
 	# ③ 拖拽瞄准线（贝塞尔 + 箭头）
 	if _aim_active:

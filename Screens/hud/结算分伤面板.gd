@@ -131,7 +131,11 @@ func _on_orbs_input(event: InputEvent) -> void:
 			var idx := _target_at(mb.global_position)
 			var moved := mb.global_position.distance_to(_pressed_at)
 			if idx >= 0:
-				allocate_requested.emit(idx, 1)
+				# Shift = 整团：把剩余点数一次灌给这名敌人（与 [满] 同一条 Model 入口）
+				if mb.shift_pressed or Input.is_key_pressed(KEY_SHIFT):
+					fill_requested.emit(idx)
+				else:
+					allocate_requested.emit(idx, 1)
 			elif moved < 8.0:
 				# 原地单击 = 拾起（Mode A 的第二种手感）
 				_begin_carry(mb.global_position)
@@ -162,7 +166,10 @@ func _input(event: InputEvent) -> void:
 			var idx := _target_at(mb.position)
 			if idx >= 0:
 				_cancel_carry()
-				allocate_requested.emit(idx, 1)
+				if Input.is_key_pressed(KEY_SHIFT):
+					fill_requested.emit(idx)
+				else:
+					allocate_requested.emit(idx, 1)
 			else:
 				_cancel_carry()
 			get_viewport().set_input_as_handled()

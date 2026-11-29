@@ -195,6 +195,9 @@ func _print_squad_report(res: Dictionary, games: int, seed_base: int) -> void:
 		var parts2: Array[String] = []
 		for k in ks:
 			parts2.append("%s %d" % [String(k), int(intents[k])])
+		print("防御塔：每局立起 %.1f 座（玩家 %.1f）｜ 有塔轮次 %.1f%% ｜ 每局被打掉 %.1f 座" % [
+			float(res.get("avg_towers_per_game", 0.0)), float(res.get("player_towers", 0)),
+			float(res.get("tower_round_rate", 0.0)) * 100.0, float(res.get("avg_towers_killed", 0.0))])
 		print("敌人本体：整场 %d 名 ｜ 每局平均击杀 %.1f 名 ｜ 分伤轮 %.1f ｜ 每局分伤 %.1f 点（单轮池中位 %d）" % [
 			int(res.get("enemy_bodies", 0)), float(res.get("avg_enemy_bodies_killed", 0.0)),
 			float(res.get("avg_allocation_rounds", 0.0)), float(res.get("avg_allocated", 0.0)),
@@ -308,6 +311,13 @@ func _squad_summary(res: Dictionary, games: int, seed_base: int) -> Dictionary:
 		"tie_diff_rounds": int(res.get("tie_diff_rounds", 0)),
 		"tie_diff_round_rate": float(res.get("tie_diff_round_rate", 0.0)),
 		"campaign_mode": String(res.get("mode", "base")),
+		"towers_spawned": int(res.get("towers_spawned", 0)),
+		"tower_rounds": int(res.get("tower_rounds", 0)),
+		"tower_round_rate": float(res.get("tower_round_rate", 0.0)),
+		"towers_killed": int(res.get("towers_killed", 0)),
+		"player_towers": int(res.get("player_towers", 0)),
+		"avg_towers_per_game": float(res.get("avg_towers_per_game", 0.0)),
+		"avg_towers_killed": float(res.get("avg_towers_killed", 0.0)),
 		"enemy_bodies": int(res.get("enemy_bodies", 0)),
 		"avg_enemy_bodies_killed": float(res.get("avg_enemy_bodies_killed", 0.0)),
 		"avg_allocation_rounds": float(res.get("avg_allocation_rounds", 0.0)),

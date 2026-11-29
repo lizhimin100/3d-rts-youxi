@@ -22,8 +22,8 @@ content_margin_bottom = 10.0
 
 [node name="TileDetail" type="PanelContainer"]
 visible = false
-custom_minimum_size = Vector2(252, 0)
-offset_right = 252.0
+custom_minimum_size = Vector2(272, 0)
+offset_right = 272.0
 offset_bottom = 190.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("SB_tile")

@@ -731,12 +731,17 @@ func _on_alloc_fill(index: int) -> void:
 func _on_alloc_drag(active: bool, from: Vector2, to: Vector2, valid: bool) -> void:
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("update_drag", active, from, to, valid)
+	# 瞄准时把命中的那个头像环点亮（这是"松手会落到谁身上"的唯一视觉确认）。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("set_aim_target", _slot_at_screen(to) if active else -1)
 
 
 ## Mode A 第二种手感：点选拾起一颗光点 → 它跟着指针走（战役战场只转发，规则还在 Model）。
 func _on_alloc_carry(active: bool, pos: Vector2, valid: bool) -> void:
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("set_carry", active, pos, valid)
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("set_aim_target", _slot_at_screen(pos) if active else -1)
 
 
 func _slot_at_screen(pos: Vector2) -> int:
@@ -767,6 +772,8 @@ func _confirm_allocation() -> void:
 	# 注意：**先不换 _state** —— 光点还在飞，血条要等到撞击那一刻才掉（否则血先掉、光后到）。
 	_pending_state = res.get("info", {})
 	_alloc_striking = true
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("set_aim_target", -1)
 	_refresh(true)                       # 面板此刻收起，光点从池子起飞
 	var applied: Array = res.get("applied", [])
 	var targets: Array = []

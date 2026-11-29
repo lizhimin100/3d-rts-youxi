@@ -105,6 +105,14 @@ namespace WarIsland.Model
         public double AvgEnemyBodiesKilled;
         public double AvgAllocationRounds;
         public double AvgAllocated;
+        /// <summary>整场防御塔读数（第 6 棒）：立起总座数 / 有塔的轮次 / 被打掉的总座数 / 玩家侧塔数。</summary>
+        public int TotalTowersSpawned;
+        public int TowerRounds;
+        public int TotalTowersKilled;
+        public int TotalPlayerTowers;
+        public double AvgTowersPerGame;
+        public double TowerRoundRate;
+        public double AvgTowersKilled;
         public double AvgBlockAbsorbed;
         /// <summary>每轮分伤点数的中位数（光点池规模）。</summary>
         public int PoolP50;
@@ -177,6 +185,10 @@ namespace WarIsland.Model
                         summary.AvgAllocationRounds += cr.AllocationRounds;
                         summary.AvgAllocated += cr.TotalAllocated;
                         summary.AvgBlockAbsorbed += cr.TotalBlockAbsorbed;
+                        summary.TotalTowersSpawned += cr.TowersSpawned;
+                        summary.TowerRounds += cr.TowerRounds;
+                        summary.TotalTowersKilled += cr.TowersKilled;
+                        summary.TotalPlayerTowers += cr.PlayerTowersSpawned;
                         foreach (int pool in cr.Pools) pools.Add(pool);
                         foreach (var kv in cr.IntentCounts)
                         {
@@ -337,6 +349,11 @@ namespace WarIsland.Model
                 summary.AvgAllocationRounds = Round1(summary.AvgAllocationRounds / nGames);
                 summary.AvgAllocated = Round1(summary.AvgAllocated / nGames);
                 summary.AvgBlockAbsorbed = Round1(summary.AvgBlockAbsorbed / nGames);
+                summary.AvgTowersPerGame = Round1((double)summary.TotalTowersSpawned / nGames);
+                summary.AvgTowersKilled = Round1((double)summary.TotalTowersKilled / nGames);
+                summary.TowerRoundRate = summary.TotalRounds > 0
+                    ? Math.Round((double)summary.TowerRounds / summary.TotalRounds * 1000.0) / 1000.0
+                    : 0.0;
                 if (pools.Count > 0)
                 {
                     var sortedPools = new List<int>(pools);

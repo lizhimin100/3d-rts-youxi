@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 110528
+			"size": 108560
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -179,7 +179,7 @@
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd",
-			"size": 9454
+			"size": 10858
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd.uid",
@@ -295,7 +295,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 26708
+			"size": 25955
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -319,7 +319,7 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd",
-			"size": 15701
+			"size": 17733
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd.uid",
@@ -327,7 +327,7 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.tscn",
-			"size": 22586
+			"size": 22574
 		},
 		{
 			"path": "Screens/hud/格子详情.gd",
@@ -367,7 +367,7 @@
 		},
 		{
 			"path": "Screens/hud/结算分伤面板.gd",
-			"size": 7149
+			"size": 7432
 		},
 		{
 			"path": "Screens/hud/结算分伤面板.gd.uid",
@@ -379,7 +379,7 @@
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd",
-			"size": 4383
+			"size": 4550
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd.uid",
@@ -579,7 +579,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 70019
+			"size": 70492
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -639,7 +639,7 @@
 		},
 		{
 			"path": "Screens/world/units/单位血条.gd",
-			"size": 7321
+			"size": 8129
 		},
 		{
 			"path": "Screens/world/units/单位血条.gd.uid",
@@ -979,7 +979,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSimulator.cs",
-			"size": 23704
+			"size": 24783
 		},
 		{
 			"path": "Model/Squad/BattleSimulator.cs.uid",
@@ -1223,7 +1223,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 144555
+			"size": 153161
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1251,7 +1251,7 @@
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd",
-			"size": 16845
+			"size": 17549
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd.uid",
@@ -1691,7 +1691,7 @@
 		},
 		{
 			"path": "Content/data/enemies.json",
-			"size": 6898
+			"size": 6663
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
@@ -1715,7 +1715,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 31614
+			"size": 31763
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1739,7 +1739,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 15430
+			"size": 14877
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
@@ -1747,7 +1747,7 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 62645
+			"size": 62644
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",

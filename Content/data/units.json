@@ -520,10 +520,10 @@
 			"display_name": "蛮牙壁垒塔",
 			"faction": "bandit",
 			"enabled": true,
-			"hp": 16,
-			"attack_damage": 4,
-			"attack_cooldown": 1.9,
-			"attack_range": 560.0,
+			"hp": 50,
+			"attack_damage": 12,
+			"attack_cooldown": 1.4,
+			"attack_range": 760.0,
 			"attack_type": "穿刺",
 			"armor": 2.0,
 			"armor_type": "重甲",
@@ -548,7 +548,7 @@
 			"model_path": "res://Content/art/模型/箭塔.glb",
 			"model_scale": 0.075,
 			"use_placeholder_mesh": false,
-			"note": "蛮牙壁垒塔：16 血 / 4 攻 / 2 甲，豺狼人 defend 意图的**物理形态** —— 它不是敌人血条上的隐形格挡数字，而是战场上真的要打掉的一座塔。塔死不影响棋盘建筑，下一轮建筑还在就再立一遍。"
+			"note": "蛮牙壁垒塔：26 血 / 6 攻 / 2 甲，豺狼人 defend 意图的**物理形态** —— 它不是敌人血条上的隐形格挡数字，而是战场上真的要打掉的一座塔。塔死不影响棋盘建筑，下一轮建筑还在就再立一遍。"
 		}
 	]
 }

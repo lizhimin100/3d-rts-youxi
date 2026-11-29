@@ -1173,7 +1173,7 @@
 			"clicks_after": [
 				{
 					"click": "AllocConfirm",
-					"wait": 0.42,
+					"wait": 0.3,
 					"expect_state": [
 						[
 							"alloc_confirms",
@@ -1212,7 +1212,7 @@
 			"$note": "截图钩子只重播表现（不碰任何规则状态）；0.55s 正好落在 0.2s 淡入 + 0.8s 停留的中段。"
 		},
 		"battle_tower_defense": {
-			"description": "交战期：敌方阵线立起 2 座防御塔实体（is_tower / 有血条 / 会远程还击），代替敌人血条上的隐形格挡数字",
+			"description": "交战期：敌方阵线真的立起防御塔实体（is_tower / 有血条 / 远程还击），defend 意图不再往本体血条上写隐形格挡数字",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"wait_after": 0.3,
@@ -1249,7 +1249,7 @@
 						"phase_name",
 						"battle"
 					],
-					"wait": 1.0
+					"wait": 7.6
 				}
 			],
 			"$note": "塔用生产路径生成（BattleSession.SpawnEnemyTowers），不是贴图；tower_units_enemy 读运行时真值证明场上真有塔。",
@@ -1259,7 +1259,7 @@
 					"args": [
 						2
 					],
-					"wait": 0.5,
+					"wait": 0.6,
 					"expect_state": [
 						[
 							"tower_units_enemy",
@@ -1270,11 +1270,21 @@
 				{
 					"call": "debug_focus_enemy_towers",
 					"args": [
-						34.0,
-						30.0
+						52.0,
+						48.0
 					],
-					"wait": 0.35
+					"wait": 0.4
 				}
+			],
+			"expect_scene_state": [
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"tower_units_enemy",
+					">=2"
+				]
 			]
 		}
 	}

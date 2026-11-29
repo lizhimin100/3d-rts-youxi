@@ -88,9 +88,10 @@ func play(title: String, subtitle: String, target: Vector2) -> void:
 
 
 ## 缎带几何**完全由视口算**：不依赖父容器排版（父节点还没排版时也不会飘到屏幕外）。
+## 注意：根节点已是 full-rect 锚点，**不要再写 size = vp** —— 那会触发
+## "non-equal opposite anchors" 警告，而且下一帧就被锚点覆盖回去。
 func _layout_ribbon() -> void:
 	var vp := get_viewport_rect().size
-	size = vp
 	var w := minf(ribbon_width, maxf(vp.x - 80.0, 200.0))
 	var h := ribbon_height
 	_ribbon.size = Vector2(w, h)

@@ -75,7 +75,8 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 
 ### 已确认
 
-- **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：① 敌人从「基地血」换成 **1~3 名敌人本体**（`Content/data/enemies.json`：头像/血量/格挡上限/意图轮换池），关卡在 `levels.json` 的 `enemies[]` 编组，**有编组就忽略 `rounds[].enemy_waves`**；② 意图严格六型 `attack / defend / buff / debuff / attack_buff / attack_defend`，规划期明牌、开战时 attack 汇总成一道波次、defend 变格挡、buff/debuff 走 `status_effects.json` 状态总线；③ 打赢进 `DamageAllocation`：幸存单兵 pop_weight = 光点池，拖光点与数字分配器共享 Model 的**一份草稿**（超分配/已阵亡/负数/没分完一律拒绝），确认时先扣格挡再扣血；④ 敌人本体全灭 = 整场胜利（唯一判据）。细则见 `Documents/多敌人与意图与分伤.md`。
+- **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：① 敌人从「基地血」换成 1~3 名敌人本体（`enemies.json`：头像/血量/格挡上限/意图池），关卡在 `levels.json` 的 `enemies[]` 编组，**有编组就忽略 `rounds[].enemy_waves`**；② 意图六型 `attack/defend/buff/debuff/attack_buff/attack_defend`，规划期明牌、开战汇总成一道波次（defend 在 2026-11-29 改为立塔，见下条）；③ 打赢进 `DamageAllocation`，拖光点与数字分配器共享 Model **一份草稿**；④ 敌人本体全灭 = 唯一胜利判据。细则见 `Documents/多敌人与意图与分伤.md`。
+- **2026-11-29 防御塔物理化 + 统一顶栏 + 分伤双模式（第 6 棒）**：① defend 不再写隐形格挡，改为在敌线立起 `towers` 座 `enemy_defense_tower`（static，pop_weight=0）；塔每轮重置、打掉不影响棋盘建筑，结算无条件跳过塔；玩家塔同样经 `ArmyPlan.Towers` 实体化。② 顶栏一条全宽 5 区，`阶段横幅` 进规划/战斗压出并上浮收进 Z3。③ 分伤：幸存者爆金光化 pop_weight 颗光点入池；拖拽/点选与 `[−] n [+] [满]` 共享同一份草稿（Shift=整团），确认后错峰撞击。④配平：本体15/12/10血、塔50血12攻760射程；100局胜率47%、300局54%，塔覆盖51%轮次。细则见 `Documents/多敌人与意图与分伤.md`§7。
 - **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划构图矩形只取 18 个 `role=build` 格（主堡只作视觉伴随物），注视点 X = 棋盘几何中心（对称偏差 0.0000），二分 dist + dz 贴满安全区；② `Content/ui/icons/` 11 个 `viewBox="0 0 64 64"` SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
 
 - **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `Screens/hud/卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。

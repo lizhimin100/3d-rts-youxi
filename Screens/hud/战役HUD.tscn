@@ -71,6 +71,8 @@ corner_radius_bottom_right = 8
 corner_radius_bottom_left = 8
 corner_detail = 12
 
+[sub_resource type="StyleBoxEmpty" id="sb_bare"]
+
 [node name="CampaignHUD" type="Control"]
 layout_mode = 3
 anchors_preset = 15
@@ -340,7 +342,7 @@ theme_override_styles/panel = SubResource("sb_zsep")
 
 [node name="EnemyDock" type="Control" parent="TopBar/TopFrame/TopZones"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(244, 100)
+custom_minimum_size = Vector2(268, 106)
 layout_mode = 2
 size_flags_vertical = 6
 mouse_filter = 2
@@ -419,7 +421,7 @@ layout_mode = 2
 mouse_filter = 2
 
 [node name="SlotRow" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLCol"]
-custom_minimum_size = Vector2(0, 74)
+custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
@@ -438,7 +440,7 @@ theme_override_constants/separation = 8
 
 [node name="PopIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/PopSlot/PopRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 40)
+custom_minimum_size = Vector2(52, 52)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -452,7 +454,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"BattlePop"
 theme_override_colors/font_color = Color(0.965, 0.898, 0.741, 1.000)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 28
 text = "0"
 vertical_alignment = 1
 
@@ -470,7 +472,7 @@ theme_override_constants/separation = 8
 
 [node name="DrawIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLCol/SlotRow/DrawSlot/DrawRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 40)
+custom_minimum_size = Vector2(52, 52)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -484,7 +486,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"BattleLabel"
 theme_override_colors/font_color = Color(0.965, 0.898, 0.741, 1.000)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 28
 text = "0"
 vertical_alignment = 1
 
@@ -559,13 +561,13 @@ alignment = 2
 
 [node name="EndTurnPanel" type="PanelContainer" parent="BottomRightPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_gear_n")
+theme_override_styles/panel = SubResource("sb_bare")
 
 [node name="StartButton" type="Button" parent="BottomRightPanel/EndTurnPanel"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.129, 0.094, 0.024, 1)
@@ -579,8 +581,9 @@ text = "结束规划"
 
 [node name="DiscardDock" type="PanelContainer" parent="BottomRightPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 66)
+custom_minimum_size = Vector2(148, 54)
 layout_mode = 2
+size_flags_horizontal = 8
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("17_widget")
 
@@ -592,7 +595,7 @@ theme_override_constants/separation = 8
 
 [node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/DiscardDock/DiscardRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 40)
+custom_minimum_size = Vector2(44, 44)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -606,7 +609,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"BattleLabel"
 theme_override_colors/font_color = Color(0.965, 0.898, 0.741, 1.000)
-theme_override_font_sizes/font_size = 24
+theme_override_font_sizes/font_size = 26
 text = "0"
 vertical_alignment = 1
 
@@ -797,7 +800,7 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -286.0
+offset_left = -306.0
 offset_top = 132.0
 offset_right = -22.0
 offset_bottom = 342.0
