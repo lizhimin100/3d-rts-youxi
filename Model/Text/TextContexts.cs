@@ -1,0 +1,418 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace WarIsland.Model.Text
+{
+    /// <summary>
+    /// 实体 → 模板变量字典（**唯一实现**）。
+    ///
+    /// 为什么集中在一处：运行时 HUD 与编辑器「说明文案」的实时预览必须算出**同一组变量**，
+    /// 否则策划在编辑器里看到的成品和玩家在游戏里看到的不一样（这类 bug 最难查）。
+    ///
+    /// 输入是 JSON 行的纯 .NET 形态（string / double / long / bool / List&lt;object&gt; / Dictionary&lt;string,object&gt;），
+    /// 不依赖 Godot，也不依赖编辑器那套 JSON DOM。
+    /// </summary>
+    public static class TextContexts
+    {
+        /// <summary>实体种类：unit / card / building / enemy / intent。</summary>
+        public static readonly string[] Kinds = { "unit", "card", "building", "enemy", "intent" };
+
+        /// <summary>给 UI 用的变量芯片（名字 + 中文说明）。</summary>
+        public sealed class VarChip
+        {
+            public string Name = "";
+            public string Label = "";
+            public string Value = "";
+        }
+
+        /// <summary>
+        /// 取某个实体的变量表。<paramref name="related"/> 是关联实体（卡牌 → 它产出的单位/建筑；意图 → 它的敌人）。
+        /// </summary>
+        public static Dictionary<string, string> For(
+            string kind,
+            IReadOnlyDictionary<string, object> row,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related = null)
+        {
+            var ctx = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (row == null) return ctx;
+
+            // ① 先把这一行里所有标量字段按原名放进去（{hp} / {attack_damage} / {cost_cp} 直接可用）
+            foreach (var kv in row)
+            {
+                string s = ScalarText(kv.Value);
+                if (s != null) ctx[kv.Key] = s;
+            }
+            // 名字别名
+            if (row.ContainsKey("display_name")) ctx["name"] = Str(row, "display_name");
+            if (row.ContainsKey("i18n_name")) ctx["name_key"] = Str(row, "i18n_name");
+
+            switch (kind)
+            {
+                case "unit":
+                    UnitAliases(ctx, row);
+                    break;
+                case "card":
+                    CardAliases(ctx, row, related);
+                    break;
+                case "building":
+                    BuildingAliases(ctx, row);
+                    break;
+                case "enemy":
+                    EnemyAliases(ctx, row);
+                    break;
+                case "intent":
+                    IntentAliases(ctx, row, related);
+                    break;
+            }
+            return ctx;
+        }
+
+        /// <summary>该实体当前可用的变量芯片（按业务优先级排，只列真的存在的）。</summary>
+        public static List<VarChip> Chips(
+            string kind,
+            IReadOnlyDictionary<string, object> row,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related = null)
+        {
+            var ctx = For(kind, row, related);
+            var chips = new List<VarChip>();
+            foreach (string name in Preferred(kind))
+            {
+                string value;
+                if (!ctx.TryGetValue(name, out value)) continue;
+                chips.Add(new VarChip { Name = name, Label = Label(kind, name), Value = value });
+            }
+            return chips;
+        }
+
+        /// <summary>变量名对应的中文说明（UI 芯片 / 文档都用这一张表）。</summary>
+        public static string Label(string kind, string name)
+        {
+            string key = kind + "." + name;
+            string label;
+            if (Labels.TryGetValue(key, out label)) return label;
+            if (Labels.TryGetValue(name, out label)) return label;
+            return name;
+        }
+
+        /// <summary>芯片展示顺序（也是"这个实体能引用哪些变量"的权威清单）。</summary>
+        public static IEnumerable<string> Preferred(string kind)
+        {
+            switch (kind)
+            {
+                case "unit":
+                    return new[]
+                    {
+                        "hp", "atk", "armor", "attack_cooldown", "attack_range", "move_speed",
+                        "pop_weight", "hit", "dodge", "crit", "is_tower", "star",
+                    };
+                case "card":
+                    return new[]
+                    {
+                        "cost", "spawn_count", "units", "star", "card_type", "lifecycle",
+                        "unit.hp", "unit.atk", "unit.armor", "hp", "armor",
+                    };
+                case "building":
+                    return new[]
+                    {
+                        "hp", "armor", "star", "tier", "aura_value", "effect_value",
+                        "units_add", "range_add", "tag",
+                    };
+                case "enemy":
+                    return new[]
+                    {
+                        "max_hp", "threat", "block_cap", "start_block", "intent_count", "faction",
+                    };
+                case "intent":
+                    return new[]
+                    {
+                        "intent_type", "intent_value", "count", "tower_count", "block",
+                        "buff_stacks", "debuff_stacks", "weight", "enemy.max_hp",
+                    };
+                default:
+                    return new[] { "id", "name" };
+            }
+        }
+
+        // ===================================================================
+        // 各实体别名
+        // ===================================================================
+        private static void UnitAliases(Dictionary<string, string> ctx, IReadOnlyDictionary<string, object> row)
+        {
+            Put(ctx, "atk", NumText(row, "attack_damage"));
+            Put(ctx, "damage", NumText(row, "attack_damage"));
+            Put(ctx, "pop_weight", NumText(row, "pop_weight"));
+            var pop = Arr(row, "pop_weight");
+            if (pop != null)
+            {
+                for (int i = 0; i < pop.Count && i < 3; i++)
+                    ctx["pop_weight_" + (i + 1)] = ScalarText(pop[i]) ?? "0";
+            }
+            bool tower = BoolOf(row, "is_tower") || BoolOf(row, "static");
+            ctx["is_tower"] = tower ? "1" : "0";
+            if (!ctx.ContainsKey("star")) ctx["star"] = "1";
+        }
+
+        private static void CardAliases(
+            Dictionary<string, string> ctx,
+            IReadOnlyDictionary<string, object> row,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related)
+        {
+            Put(ctx, "cost", NumText(row, "cost_cp"));
+            Put(ctx, "spawn_count", NumText(row, "count"));
+            Put(ctx, "count", NumText(row, "count"));
+            if (!ctx.ContainsKey("star")) ctx["star"] = "1";
+
+            IReadOnlyDictionary<string, object> unit;
+            if (related != null && related.TryGetValue("unit", out unit) && unit != null)
+            {
+                Put(ctx, "unit.hp", NumText(unit, "hp"));
+                Put(ctx, "unit.atk", NumText(unit, "attack_damage"));
+                Put(ctx, "unit.armor", NumText(unit, "armor"));
+                Put(ctx, "unit.attack_cooldown", NumText(unit, "attack_cooldown"));
+                Put(ctx, "unit.attack_range", NumText(unit, "attack_range"));
+                Put(ctx, "unit.name", Str(unit, "display_name"));
+                // 卡牌说明里 {hp} 指"这张牌产出的单位"，{atk} 同理（与建筑的 {hp} 不冲突：一张牌只可能是其中一类）
+                if (!ctx.ContainsKey("hp")) Put(ctx, "hp", NumText(unit, "hp"));
+                if (!ctx.ContainsKey("atk")) Put(ctx, "atk", NumText(unit, "attack_damage"));
+                if (!ctx.ContainsKey("armor")) Put(ctx, "armor", NumText(unit, "armor"));
+            }
+
+            IReadOnlyDictionary<string, object> building;
+            if (related != null && related.TryGetValue("building", out building) && building != null)
+            {
+                Put(ctx, "building.hp", NumText(building, "hp"));
+                Put(ctx, "building.armor", NumText(building, "armor"));
+                Put(ctx, "building.name", Str(building, "display_name"));
+                if (!ctx.ContainsKey("hp")) Put(ctx, "hp", NumText(building, "hp"));
+                if (!ctx.ContainsKey("armor")) Put(ctx, "armor", NumText(building, "armor"));
+            }
+        }
+
+        private static void BuildingAliases(Dictionary<string, string> ctx, IReadOnlyDictionary<string, object> row)
+        {
+            ctx["star"] = "1";
+            ctx["tier"] = "1";
+            var effects = Arr(row, "effects");
+            string aura = null;
+            if (effects != null && effects.Count > 0)
+            {
+                var first = effects[0] as IReadOnlyDictionary<string, object>;
+                if (first != null)
+                {
+                    var eff = Obj(first, "effect");
+                    if (eff != null)
+                    {
+                        foreach (string key in new[] { "units_add", "range_add", "attack_add", "armor_add", "damage_taken_mult", "hp_add" })
+                        {
+                            string v = NumText(eff, key);
+                            if (v == null) continue;
+                            ctx[key] = v;
+                            if (aura == null) aura = v;
+                        }
+                    }
+                }
+            }
+            ctx["aura_value"] = aura ?? "0";
+            ctx["effect_value"] = aura ?? "0";
+            var defense = Obj(row, "defense");
+            if (defense != null) Put(ctx, "defense_count", NumText(defense, "count_per_building"));
+        }
+
+        private static void EnemyAliases(Dictionary<string, string> ctx, IReadOnlyDictionary<string, object> row)
+        {
+            var intents = Arr(row, "intents");
+            ctx["intent_count"] = intents != null ? intents.Count.ToString(CultureInfo.InvariantCulture) : "0";
+        }
+
+        private static void IntentAliases(
+            Dictionary<string, string> ctx,
+            IReadOnlyDictionary<string, object> row,
+            IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related)
+        {
+            string type = Str(row, "type");
+            Put(ctx, "intent_type", type);
+            Put(ctx, "type", type);
+
+            int count = 0;
+            var squads = Arr(row, "squads");
+            if (squads != null && squads.Count > 0)
+            {
+                var first = squads[0] as IReadOnlyDictionary<string, object>;
+                if (first != null) count = (int)Math.Round(Num(first, "count", 0));
+                int total = 0;
+                foreach (var s in squads)
+                {
+                    var sq = s as IReadOnlyDictionary<string, object>;
+                    if (sq != null) total += (int)Math.Round(Num(sq, "count", 0));
+                }
+                ctx["count"] = count.ToString(CultureInfo.InvariantCulture);
+                ctx["squad_total"] = total.ToString(CultureInfo.InvariantCulture);
+                if (first != null) Put(ctx, "squad_unit", Str(first, "unit"));
+            }
+            else
+            {
+                ctx["count"] = "0";
+            }
+            Put(ctx, "tower_count", NumText(row, "towers"));
+            if (!ctx.ContainsKey("tower_count")) ctx["tower_count"] = "0";
+
+            var buff = Obj(row, "buff");
+            if (buff != null)
+            {
+                Put(ctx, "buff_status", Str(buff, "status"));
+                Put(ctx, "buff_stacks", NumText(buff, "stacks"));
+            }
+            var debuff = Obj(row, "debuff");
+            if (debuff != null)
+            {
+                Put(ctx, "debuff_status", Str(debuff, "status"));
+                Put(ctx, "debuff_stacks", NumText(debuff, "stacks"));
+            }
+
+            // 「这条意图最想被引用的那个数」：出兵人数 > 立塔数 > 格挡 > 强化层数
+            string primary = null;
+            if (count > 0) primary = count.ToString(CultureInfo.InvariantCulture);
+            else if (ctx.ContainsKey("tower_count") && ctx["tower_count"] != "0") primary = ctx["tower_count"];
+            else if (ctx.ContainsKey("block")) primary = ctx["block"];
+            else if (ctx.ContainsKey("buff_stacks")) primary = ctx["buff_stacks"];
+            else if (ctx.ContainsKey("debuff_stacks")) primary = ctx["debuff_stacks"];
+            ctx["intent_value"] = primary ?? "0";
+
+            IReadOnlyDictionary<string, object> enemy;
+            if (related != null && related.TryGetValue("enemy", out enemy) && enemy != null)
+            {
+                Put(ctx, "enemy.max_hp", NumText(enemy, "max_hp"));
+                Put(ctx, "enemy.threat", NumText(enemy, "threat"));
+                Put(ctx, "enemy.name", Str(enemy, "i18n_name"));
+            }
+        }
+
+        // ===================================================================
+        // 小工具
+        // ===================================================================
+        private static void Put(Dictionary<string, string> ctx, string key, string value)
+        {
+            if (value == null) return;
+            ctx[key] = value;
+        }
+
+        private static bool BoolOf(IReadOnlyDictionary<string, object> row, string key)
+        {
+            object v;
+            if (row == null || !row.TryGetValue(key, out v)) return false;
+            if (v is bool b) return b;
+            string s = v as string;
+            return s != null && (s == "true" || s == "1");
+        }
+
+        private static string Str(IReadOnlyDictionary<string, object> row, string key)
+        {
+            object v;
+            if (row == null || !row.TryGetValue(key, out v) || v == null) return null;
+            var s = v as string;
+            if (s != null) return s;
+            return Convert.ToString(v, CultureInfo.InvariantCulture);
+        }
+
+        private static double Num(IReadOnlyDictionary<string, object> row, string key, double fallback)
+        {
+            object v;
+            if (row == null || !row.TryGetValue(key, out v) || v == null) return fallback;
+            return ToDouble(v, fallback);
+        }
+
+        private static double ToDouble(object v, double fallback = 0.0)
+        {
+            if (v is double d) return d;
+            if (v is int i) return i;
+            if (v is long l) return l;
+            if (v is float f) return f;
+            if (v is decimal m) return (double)m;
+            if (v is bool b) return b ? 1.0 : 0.0;
+            string s = v as string;
+            double parsed;
+            if (s != null && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)) return parsed;
+            return fallback;
+        }
+
+        /// <summary>数值字段 → 文案（整数不带小数点）；数组取第一项；不是数值则返回 null。</summary>
+        private static string NumText(IReadOnlyDictionary<string, object> row, string key)
+        {
+            object v;
+            if (row == null || !row.TryGetValue(key, out v) || v == null) return null;
+            var list = v as IList<object>;
+            if (list != null)
+            {
+                if (list.Count == 0) return null;
+                return TextTemplateResolver.FormatNumber(ToDouble(list[0]));
+            }
+            if (v is string s)
+            {
+                double parsed;
+                if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+                    return TextTemplateResolver.FormatNumber(parsed);
+                return null;
+            }
+            if (v is bool) return null;
+            return TextTemplateResolver.FormatNumber(ToDouble(v));
+        }
+
+        private static string ScalarText(object v)
+        {
+            if (v == null) return null;
+            if (v is string s) return s;
+            if (v is bool b) return b ? "true" : "false";
+            if (v is double d) return TextTemplateResolver.FormatNumber(d);
+            if (v is int || v is long || v is float || v is decimal) return TextTemplateResolver.FormatNumber(ToDouble(v));
+            return null; // 数组/字典不进标量表，避免出现 "[...]" 这种鬼东西
+        }
+
+        private static IList<object> Arr(IReadOnlyDictionary<string, object> row, string key)
+        {
+            object v;
+            if (row == null || !row.TryGetValue(key, out v)) return null;
+            return v as IList<object>;
+        }
+
+        private static IReadOnlyDictionary<string, object> Obj(IReadOnlyDictionary<string, object> row, string key)
+        {
+            object v;
+            if (row == null || !row.TryGetValue(key, out v)) return null;
+            return v as IReadOnlyDictionary<string, object>;
+        }
+
+        private static readonly Dictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // 通用
+            { "id", "标识" }, { "name", "名称" }, { "name_key", "名字 key" },
+            // 单位
+            { "unit.hp", "血量" }, { "unit.atk", "攻击" }, { "unit.armor", "护甲" },
+            { "unit.attack_cooldown", "攻击间隔" }, { "unit.attack_range", "射程（游戏数值）" },
+            { "unit.name", "单位名" },
+            { "hp", "血量" }, { "atk", "攻击" }, { "damage", "攻击" }, { "armor", "护甲" },
+            { "attack_cooldown", "攻击间隔" }, { "attack_range", "射程（游戏数值）" },
+            { "move_speed", "移速" }, { "pop_weight", "人口权重（1 星）" },
+            { "pop_weight_1", "人口权重 1 星" }, { "pop_weight_2", "人口权重 2 星" }, { "pop_weight_3", "人口权重 3 星" },
+            { "hit", "命中" }, { "dodge", "闪避" }, { "crit", "暴击" }, { "is_tower", "是否塔" },
+            // 卡牌
+            { "cost", "费用 CP" }, { "cost_cp", "费用 CP" }, { "spawn_count", "产出/数量" },
+            { "count", "数量" }, { "units", "每格人数" }, { "star", "星级" },
+            { "card_type", "卡牌类型" }, { "lifecycle", "生命周期" },
+            // 建筑
+            { "tier", "层级" }, { "aura_value", "光环数值" }, { "effect_value", "效果数值" },
+            { "units_add", "产兵加成" }, { "range_add", "射程加成" }, { "attack_add", "攻击加成" },
+            { "armor_add", "护甲加成" }, { "tag", "标签" }, { "defense_count", "守备单位数" },
+            // 敌人
+            { "max_hp", "最大血量" }, { "threat", "威胁值" }, { "block_cap", "格挡上限" },
+            { "start_block", "初始格挡" }, { "intent_count", "意图数" }, { "faction", "阵营" },
+            // 意图
+            { "intent_type", "意图类型" }, { "type", "意图类型" }, { "intent_value", "意图主数值" },
+            { "tower_count", "立塔数" }, { "block", "格挡点数" }, { "weight", "抽中权重" },
+            { "buff_status", "强化状态" }, { "buff_stacks", "强化层数" },
+            { "debuff_status", "负面状态" }, { "debuff_stacks", "负面层数" },
+            { "squad_total", "出兵总数" }, { "squad_unit", "出兵单位" },
+            { "enemy.max_hp", "敌人最大血量" }, { "enemy.threat", "敌人威胁值" }, { "enemy.name", "敌人名" },
+        };
+    }
+}

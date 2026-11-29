@@ -1,0 +1,293 @@
+#if TOOLS
+using System;
+using System.Collections.Generic;
+using Godot;
+using WarIsland.Model.Text;
+
+namespace WarIsland.EditorStudio
+{
+    /// <summary>
+    /// 数据工作台的 **Godot 门面**：把 <see cref="StudioModel"/> 的纯 C# 能力摊成 Variant 字典。
+    ///
+    /// 谁在用：
+    ///   · 编辑器主屏的 <see cref="StudioRoot"/>（C# 直接用 Model，不绕门面）；
+    ///   · <c>Tests/checks/check_all.gd</c> 的往返测试（GDScript 经 load().new() 拿到它）。
+    ///
+    /// 纪律：门面里**不写业务**，只做转发与装箱；所有判断都在 <see cref="StudioModel"/> / Model/Text。
+    /// </summary>
+    [GlobalClass]
+    public partial class StudioDocument : RefCounted
+    {
+        public StudioModel Model = new StudioModel();
+
+        /// <summary>测试用：把根目录指到临时夹具（.test_profile/…），别碰真实 Content。</summary>
+        public void SetRoot(string root)
+        {
+            if (!string.IsNullOrEmpty(root)) Model.RootDir = root.Replace("\\", "/").TrimEnd('/');
+        }
+
+        public string RootPath() => Model.RootDir;
+
+        public Godot.Collections.Dictionary Load()
+        {
+            bool ok = Model.LoadAll();
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", ok },
+                { "error", Model.LoadError },
+                { "revision", Model.Revision },
+                { "sheets", SheetIds() },
+                { "text_rows", Model.TextRows.Count },
+            };
+        }
+
+        public Godot.Collections.Array SheetIds()
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (Sheet s in Model.Sheets) arr.Add(s.Id);
+            return arr;
+        }
+
+        /// <summary>一张表的列定义（UI 画表头 / 测试断言列存在）。</summary>
+        public Godot.Collections.Array Columns(string sheetId)
+        {
+            var arr = new Godot.Collections.Array();
+            Sheet sheet = Model.SheetById(sheetId);
+            if (sheet == null) return arr;
+            foreach (TableColumn c in sheet.Columns)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", c.Id },
+                    { "label", c.Label },
+                    { "type", c.Type.ToString() },
+                    { "min", c.Min },
+                    { "max", c.Max },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>一张表的行（id / 参考名 / 每个单元格的显示文本）。</summary>
+        public Godot.Collections.Array Rows(string sheetId)
+        {
+            var arr = new Godot.Collections.Array();
+            Sheet sheet = Model.SheetById(sheetId);
+            if (sheet == null) return arr;
+            for (int i = 0; i < sheet.Rows.Count; i++)
+            {
+                SheetRow row = sheet.Rows[i];
+                var cells = new Godot.Collections.Dictionary();
+                foreach (TableColumn c in sheet.Columns) cells[c.Id] = row.Cell(c);
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "index", i },
+                    { "id", row.Id },
+                    { "ref", row.RefName },
+                    { "tag", row.Tag },
+                    { "enemy_id", row.EnemyId },
+                    { "intent_index", row.IntentIndex },
+                    { "cells", cells },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>按 id 找行下标（测试与 UI 的"定位到某一行"都走它）。</summary>
+        public int RowIndex(string sheetId, string id)
+        {
+            Sheet sheet = Model.SheetById(sheetId);
+            if (sheet == null) return -1;
+            for (int i = 0; i < sheet.Rows.Count; i++)
+            {
+                if (sheet.Rows[i].Id == id) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>写一个单元格。<paramref name="row"/> 可以是行下标，也可以是 id（字符串）。</summary>
+        public Godot.Collections.Dictionary SetCell(string sheetId, Variant row, string colId, string text)
+        {
+            int index = ResolveRow(sheetId, row);
+            if (index < 0) return Fail("找不到行：" + row.ToString());
+            string err = Model.SetCell(sheetId, index, colId, text);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" }, { "revision", Model.Revision } }
+                : Fail(err);
+        }
+
+        public Godot.Collections.Dictionary Cell(string sheetId, Variant row, string colId)
+        {
+            int index = ResolveRow(sheetId, row);
+            Sheet sheet = Model.SheetById(sheetId);
+            if (index < 0 || sheet == null || index >= sheet.Rows.Count) return Fail("找不到行");
+            foreach (TableColumn c in sheet.Columns)
+            {
+                if (c.Id == colId) return new Godot.Collections.Dictionary { { "ok", true }, { "text", sheet.Rows[index].Cell(c) } };
+            }
+            return Fail("没有这一列");
+        }
+
+        private int ResolveRow(string sheetId, Variant row)
+        {
+            if (row.VariantType == Variant.Type.String) return RowIndex(sheetId, row.AsString());
+            if (row.VariantType == Variant.Type.Int) return row.AsInt32();
+            return -1;
+        }
+
+        /// <summary>改一条文案（lang = zh / en）。</summary>
+        public Godot.Collections.Dictionary SetText(string key, string lang, string text)
+        {
+            string err = Model.SetText(key, lang, text);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" }, { "revision", Model.Revision } }
+                : Fail(err);
+        }
+
+        public Godot.Collections.Dictionary AddTextKey(string key, string zh, string en)
+        {
+            string err = Model.AddTextKey(key, zh, en);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
+                : Fail(err);
+        }
+
+        /// <summary>取一条文案（lang = zh / en；缺列回退中文）。</summary>
+        public Godot.Collections.Dictionary Text(string key, string lang)
+        {
+            if (Model.Csv == null) return Fail("ui.csv 未加载");
+            CsvRecord rec = Model.Csv.Find(key);
+            if (rec == null) return Fail("没有这一行：" + key);
+            int col = Model.Csv.Column(lang);
+            if (col < 0) col = Model.Csv.Column("zh");
+            var d = new Godot.Collections.Dictionary { { "ok", true }, { "text", rec.Get(col) }, { "zh", rec.Get(Model.Csv.Column("zh")) }, { "en", rec.Get(Model.Csv.Column("en")) } };
+            return d;
+        }
+
+        /// <summary>文案行清单（可按分组过滤：card / building / unit / enemy / general / all）。</summary>
+        public Godot.Collections.Array TextRows(string group = "all")
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (TextRowInfo r in Model.TextRowsOf(group))
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "key", r.Key },
+                    { "group", r.Group },
+                    { "entity_kind", r.EntityKind },
+                    { "entity_id", r.EntityId },
+                    { "label", r.Label },
+                    { "zh", r.Zh },
+                    { "en", r.En },
+                    { "note", r.Note },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>实时成品预览（用**内存里的当前数值**替换 {变量}，带缺变量清单）。</summary>
+        public Godot.Collections.Dictionary Preview(string key, string lang = "zh")
+        {
+            PreviewResult p = Model.Preview(key, lang);
+            var unknown = new Godot.Collections.Array();
+            foreach (string u in p.Unknown) unknown.Add(u);
+            var used = new Godot.Collections.Array();
+            foreach (string u in p.Used) used.Add(u);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", p.Error.Length == 0 },
+                { "error", p.Error },
+                { "text", p.Text },
+                { "unknown", unknown },
+                { "used", used },
+                { "runtime_vars", p.RuntimeVars },
+            };
+        }
+
+        /// <summary>实体可引用变量芯片。</summary>
+        public Godot.Collections.Array Chips(string kind, string id)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (TextContexts.VarChip chip in Model.ChipsFor(kind, id))
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "name", chip.Name },
+                    { "label", chip.Label },
+                    { "value", chip.Value },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>实体变量上下文（测试断言"改了 hp，上下文立刻变"用）。</summary>
+        public Godot.Collections.Dictionary Context(string kind, string id)
+        {
+            string err;
+            Dictionary<string, string> ctx = Model.ContextFor(kind, id, out err);
+            var d = new Godot.Collections.Dictionary();
+            foreach (var kv in ctx) d[kv.Key] = kv.Value;
+            d["__error"] = err;
+            return d;
+        }
+
+        /// <summary>保存前硬校验：任何一条都不许落盘。</summary>
+        public Godot.Collections.Dictionary Validate()
+        {
+            var errors = new Godot.Collections.Array();
+            foreach (string e in Model.ValidateForSave()) errors.Add(e);
+            var warnings = new Godot.Collections.Array();
+            foreach (string w in Model.Warnings()) warnings.Add(w);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", errors.Count == 0 },
+                { "errors", errors },
+                { "warnings", warnings },
+            };
+        }
+
+        /// <summary>写回。校验不过就直接拒绝（返回 ok=false + errors）。</summary>
+        public Godot.Collections.Dictionary Save()
+        {
+            List<string> errors = Model.ValidateForSave();
+            if (errors.Count > 0)
+            {
+                var arr = new Godot.Collections.Array();
+                foreach (string e in errors) arr.Add(e);
+                return new Godot.Collections.Dictionary { { "ok", false }, { "errors", arr }, { "paths", new Godot.Collections.Array() } };
+            }
+            List<string> paths = Model.SaveAll();
+            var okArr = new Godot.Collections.Array();
+            foreach (string p in paths) okArr.Add(p);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "errors", new Godot.Collections.Array() },
+                { "paths", okArr },
+                { "dirty", Model.Dirty },
+            };
+        }
+
+        /// <summary>内存里的 JSON / CSV 文本（测试：比对未暴露字段是否原样保留）。</summary>
+        public string Serialize(string docId)
+        {
+            return docId == "csv" ? Model.SerializeCsv() : Model.SerializeDoc(docId);
+        }
+
+        /// <summary>读盘上的原始文本（测试：比对"没动过的字节"）。</summary>
+        public string Original(string docId)
+        {
+            return Model.OriginalText(docId);
+        }
+
+        public bool Dirty() => Model.Dirty;
+
+        public int Revision() => Model.Revision;
+
+        private static Godot.Collections.Dictionary Fail(string message)
+        {
+            return new Godot.Collections.Dictionary { { "ok", false }, { "error", message } };
+        }
+    }
+}
+#endif

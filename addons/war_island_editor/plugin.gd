@@ -1,38 +1,49 @@
 @tool
 extends EditorPlugin
-## 战争原岛开发者编辑器 · Godot 主屏插件
+## 战争原岛开发者数据工作台 · Godot 编辑器主屏插件（入口）
 ##
-## 为什么要有它：Screens/scenes/dev_editor.tscn 是运行时场景，
-## 但策划真正会打开的是 Godot 编辑器。这里把同一个场景嵌进编辑器主屏，
-## 顶部页签就叫「战争原岛开发者编辑器」，不再显示旧 RTS 地图编辑器。
+## 这一层只做四件事，**不许**再长出业务：
+##   1. 认领主屏页签（_has_main_screen / _get_plugin_name / _get_plugin_icon）——
+##      页签的名字、图标、位置由 plugin.cfg 与下面两个函数决定，2026-11-29 整块重写时**原样保留**；
+##   2. 把 C# 工作室（addons/war_island_editor/studio/StudioRoot.cs）挂进主屏；
+##   3. 跟随主屏尺寸做全屏布局；
+##   4. 提供两个命令行自检口：--dev-editor-selftest / --dev-editor-shot=<png>。
 ##
-## 旧 addons/map_editor 默认禁用（project.godot 的 editor_plugins 只列本插件）；
-## 需要地形地图编辑时，手动在「项目设置 → 插件」里重新启用它。
+## 历史：旧实现加载 Screens/scenes/dev_editor.tscn（五页签表单：单位/建筑/布局卡/遭遇卡/组装）。
+## 那套 UI 已于 2026-11-29 整体下线（Screens/editor 下的页面脚本已删），
+## 现在主屏里是「数值配置 / 说明文案」双工作台。
 
-const SCENE := "res://Screens/scenes/dev_editor.tscn"
+const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 const CFG := "res://addons/war_island_editor/plugin.cfg"
 
+## 主屏根（C# StudioRoot）。为 null 时 _fallback 会顶上来，页签不至于变成空白。
 var _root: Control = null
+var _fallback: Control = null
 var _ms: Control = null
 var _plugin_name := ""
 
 
 func _enter_tree() -> void:
 	_plugin_name = _read_name()
-	var packed: PackedScene = load(SCENE)
-	if packed == null:
-		push_error("War Island editor scene missing: " + SCENE)
-		return
-	_root = packed.instantiate() as Control
+	_ms = get_editor_interface().get_editor_main_screen()
+	_root = _instantiate_studio()
 	if _root == null:
-		push_error("War Island editor scene root is not Control: " + SCENE)
+		_fallback = _build_fallback()
+		get_editor_interface().get_editor_main_screen().add_child(_fallback)
+		# 主屏按 Control 的 name 索引；让它和插件页签名一致，set_main_screen_editor 才找得到
+		_fallback.name = _plugin_name
+		_fallback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_fallback.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_fallback.visible = false
+		_ms.resized.connect(_sync_size)
+		_sync_size.call_deferred()
+		push_warning("[WarIslandStudio] C# studio not available; run dotnet build " + "first.")
 		return
-	# 主屏按 Control 的 name 索引；让它和插件页签名一致，set_main_screen_editor 才找得到
+	get_editor_interface().get_editor_main_screen().add_child(_root)
+	# 主屏按 Control 的 name 索引 —— 必须在入树之后再钉名字（C# _Ready 里会改 name）
 	_root.name = _plugin_name
 	_root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_ms = get_editor_interface().get_editor_main_screen()
-	_ms.add_child(_root)
 	_ms.resized.connect(_sync_size)
 	_root.visible = false
 	_sync_size.call_deferred()
@@ -50,10 +61,12 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	if _root != null and _root.get_parent() != null:
-		_root.get_parent().remove_child(_root)
-		_root.queue_free()
+	for node in [_root, _fallback]:
+		if node != null and node.get_parent() != null:
+			node.get_parent().remove_child(node)
+			node.queue_free()
 	_root = null
+	_fallback = null
 
 
 func _has_main_screen() -> bool:
@@ -64,10 +77,11 @@ func _get_plugin_name() -> String:
 	if _plugin_name.is_empty():
 		_plugin_name = _read_name()
 	if _plugin_name.is_empty():
-		return "War Island Editor"
+		return "War Island Studio"
 	return _plugin_name
 
 
+## 图标与 2026-11-29 之前完全一致：16x16 深岩底 + 冷蓝边 + 金色对角 + 绿色竖点。
 func _get_plugin_icon() -> Texture2D:
 	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
@@ -89,26 +103,63 @@ func _get_plugin_icon() -> Texture2D:
 
 
 func _make_visible(visible: bool) -> void:
-	if _root != null:
-		_root.visible = visible
-		if visible:
-			_sync_size()
+	var node := _active_root()
+	if node == null:
+		return
+	node.visible = visible
+	if visible:
+		_sync_size()
 
 
 func _sync_size() -> void:
-	if _root == null or _ms == null:
+	var node := _active_root()
+	if node == null or _ms == null:
 		return
-	_root.position = Vector2.ZERO
-	_root.size = _ms.size
+	node.position = Vector2.ZERO
+	node.size = _ms.size
+
+
+func _active_root() -> Control:
+	return _root if _root != null else _fallback
 
 
 func _read_name() -> String:
 	var cf := ConfigFile.new()
 	if cf.load(CFG) == OK:
-		var n := String(cf.get_value("plugin", "name", "War Island Editor"))
+		var n := String(cf.get_value("plugin", "name", "War Island Studio"))
 		if not n.is_empty():
 			return n
-	return "War Island Editor"
+	return "War Island Studio"
+
+
+## 实例化 C# 工作室。非 .NET 版 Godot / 还没 dotnet build 时返回 null（由 _fallback 顶上，
+## 而不是抛一堆 No loader found 把编辑器控制台刷红）。
+func _instantiate_studio() -> Control:
+	if not ClassDB.class_exists("CSharpScript"):
+		return null
+	if not FileAccess.file_exists(STUDIO_SCRIPT):
+		return null
+	if not ResourceLoader.exists(STUDIO_SCRIPT, "Script"):
+		return null
+	var script := load(STUDIO_SCRIPT) as Script
+	if script == null:
+		return null
+	var node := script.new() as Control
+	return node
+
+
+func _build_fallback() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "studio_fallback"
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var title := Label.new()
+	title.text = "War Island Studio: C# assembly not built"
+	title.add_theme_font_size_override("font_size", 18)
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = "Run  dotnet build 战争原岛.csproj  in the project root, then reopen this tab."
+	box.add_child(hint)
+	return box
 
 
 func _open_tab() -> void:
@@ -121,8 +172,9 @@ func _open_tab() -> void:
 	for _i in range(18):
 		await get_tree().process_frame
 	get_editor_interface().set_main_screen_editor(_get_plugin_name())
-	if _root != null:
-		_root.visible = true
+	var node := _active_root()
+	if node != null:
+		node.visible = true
 		_sync_size()
 
 
@@ -130,10 +182,20 @@ func _find(n: Node, target: String) -> Node:
 	if n.name == target:
 		return n
 	for c in n.get_children():
-		var h := _find(c, target)
-		if h != null:
-			return h
+		var hit := _find(c, target)
+		if hit != null:
+			return hit
 	return null
+
+
+const REQUIRED_NUMERIC := [
+	"ws_numeric", "ws_texts", "search",
+	"btn_reload", "btn_save", "btn_save_check",
+	"numeric_tree", "subtab_cards", "subtab_units", "subtab_buildings", "subtab_enemies",
+]
+const REQUIRED_TEXTS := [
+	"text_scroll", "subtab_card", "subtab_building", "subtab_unit", "subtab_enemy", "subtab_general",
+]
 
 
 func _selftest() -> void:
@@ -141,33 +203,56 @@ func _selftest() -> void:
 	await get_tree().process_frame
 	var problems: Array[String] = []
 	if _root == null:
-		problems.append("root")
-	for n in ["page_units", "page_build", "page_layouts", "page_encounters", "page_assembly"]:
-		if _root == null or _find(_root, n) == null:
-			problems.append(n)
+		problems.append("studio_root_null")
+	else:
+		for n in REQUIRED_NUMERIC:
+			if _find(_root, n) == null:
+				problems.append(n)
+		_root.call("ForceSwitch", "texts")
+		for _i in range(4):
+			await get_tree().process_frame
+		for n in REQUIRED_TEXTS:
+			if _find(_root, n) == null:
+				problems.append(n)
+		_root.call("ForceSwitch", "numeric")
+		for _i in range(2):
+			await get_tree().process_frame
 	get_editor_interface().set_main_screen_editor(_get_plugin_name())
 	for _i in range(10):
 		await get_tree().process_frame
-	if _root != null:
-		print("[DevEditor] root=", _root.get_class(), " size=", _root.size, " ms=", _ms.size if _ms != null else Vector2.ZERO,
-			" pages=", _find(_root, "page_units") != null,
-			_find(_root, "page_build") != null, _find(_root, "page_assembly") != null)
-	print("[DevEditor] selftest=", "PASS" if problems.is_empty() else "FAIL " + str(problems))
+	if _root == null:
+		print("[Studio] root=null")
+	else:
+		print("[Studio] root=", _root.get_class(), " size=", _root.size,
+			" ms=", _ms.size if _ms != null else Vector2.ZERO,
+			" probe=", _root.call("ProbeText") if _root.has_method("ProbeText") else "?")
+	print("[Studio] selftest=", "PASS" if problems.is_empty() else "FAIL " + str(problems))
 	get_tree().quit(0 if problems.is_empty() else 1)
 
 
 func _shot_to(path: String) -> void:
 	await get_tree().process_frame
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dev-editor-ws=") and _root != null:
+			_root.call("ForceSwitch", a.substr("--dev-editor-ws=".length()))
+		elif a.begins_with("--dev-editor-sub=") and _root != null:
+			_root.call("ForceSubTab", int(a.substr("--dev-editor-sub=".length())))
+		elif a.begins_with("--dev-editor-scroll=") and _root != null:
+			_root.call("ForceScroll", int(a.substr("--dev-editor-scroll=".length())))
 	get_editor_interface().set_main_screen_editor(_get_plugin_name())
-	for _i in range(40):
+	for _i in range(24):
+		await get_tree().process_frame
+	# 另一个编辑器插件（地图底壳）也会 deferred 抢主屏，稳定后再切一次
+	get_editor_interface().set_main_screen_editor(_get_plugin_name())
+	for _i in range(24):
 		await get_tree().process_frame
 	_sync_size()
 	var vp: Viewport = get_viewport()
 	var img: Image = vp.get_texture().get_image() if vp != null else null
 	if img != null:
 		var err := img.save_png(path)
-		print("[DevEditor] shot ", path, " err=", err, " size=", img.get_size())
+		print("[Studio] shot ", path, " err=", err, " size=", img.get_size())
 	else:
-		print("[DevEditor] shot failed: no viewport image")
+		print("[Studio] shot failed: no viewport image")
 	await get_tree().process_frame
 	get_tree().quit()
