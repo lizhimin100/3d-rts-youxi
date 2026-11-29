@@ -20,13 +20,15 @@ namespace WarIsland.EditorStudio
     public partial class StudioTextView : VBoxContainer
     {
         private const float RowH = 112f;
-        private const float ContentW = 1620f;
-        private const float ColKey = 208f;
-        private const float ColEntity = 118f;
-        private const float ColZh = 320f;
-        private const float ColEn = 292f;
-        private const float ColChips = 230f;
-        private const float ColPreview = 400f;
+        // 六列总宽 ≈1400：编辑器主屏（≈1500）与 1600×900 截图都能完整放下，
+        // 不会把最右边的「英文预览」开关挤出可视区（宽度 = 列宽 + 5×8 间距 + 面板内边距）。
+        private const float ContentW = 1435f;
+        private const float ColKey = 190f;
+        private const float ColEntity = 110f;
+        private const float ColZh = 300f;
+        private const float ColEn = 275f;
+        private const float ColChips = 200f;
+        private const float ColPreview = 320f;
 
         private StudioRoot _root;
         private ScrollContainer _scroll;
@@ -56,18 +58,28 @@ namespace WarIsland.EditorStudio
             var h = StudioSkin.HBox(12);
             hv.AddChild(h);
             var hint = StudioSkin.Caption(
-                "中文 / 英文模板可直接写多行；{变量} 点右侧芯片插入（Ctrl+点击 = 复制）。预览用的是**数值工作台内存里的当前值**，改数字立刻变。",
+                "多行模板 · {变量} 点芯片插入（Ctrl+点击复制）· 预览用内存当前值",
                 StudioSkin.Dim);
+            hint.TooltipText = "中文 / 英文模板可直接写多行；{变量} 点右侧芯片插入（Ctrl+点击 = 复制到剪贴板）。"
+                + "预览用的是数值工作台内存里的当前值 —— 在单位表改一个 hp，这里不用保存就立刻变。";
             hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            hint.AutowrapMode = TextServer.AutowrapMode.Off;
+            hint.ClipText = true;
+            hint.CustomMinimumSize = new Vector2(240, 0);
             h.AddChild(hint);
-            _showEn = new CheckBox { Text = "英文预览", ButtonPressed = true, FocusMode = FocusModeEnum.None };
+            _showEn = new CheckBox
+            {
+                Text = "英文预览",
+                ButtonPressed = true,
+                FocusMode = FocusModeEnum.None,
+                CustomMinimumSize = new Vector2(96, 0),
+            };
             _showEn.AddThemeFontSizeOverride("font_size", StudioSkin.FontSmall);
             _showEn.Toggled += OnShowEnToggled;
             h.AddChild(_showEn);
+            // 行数不进表头（表头只放"能干什么"），改由状态栏统一播报；表头少两个控件就不会被挤爆。
             _stat = StudioSkin.Caption("", StudioSkin.Sub);
-            _stat.HorizontalAlignment = HorizontalAlignment.Right;
-            h.AddChild(_stat);
+            _stat.Visible = false;
             AddChild(head);
 
             var header = StudioSkin.PanelBox(StudioSkin.Card, StudioSkin.StrokeSoft, 0, 10f, 4f);

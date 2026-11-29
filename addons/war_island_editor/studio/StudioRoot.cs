@@ -650,6 +650,11 @@ namespace WarIsland.EditorStudio
 
         public override void _UnhandledInput(InputEvent @event)
         {
+            // 只有"焦点在工作台里面"时才接管 Ctrl+S / Ctrl+R / Ctrl+F：
+            // 否则在编辑器里改场景按 Ctrl+S 会被这里截胡（主屏只是编辑器的一个子节点）。
+            if (!Visible) return;
+            Control focus = GetViewport()?.GuiGetFocusOwner();
+            if (focus == null || (focus != this && !IsAncestorOf(focus))) return;
             if (@event is InputEventKey key && key.Pressed && key.CtrlPressed)
             {
                 if (key.Keycode == Key.S)
