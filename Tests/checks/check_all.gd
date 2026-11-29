@@ -1625,6 +1625,43 @@ func _lum(c: Color) -> float:
 	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
 
 
+## 阶段横幅的**落点守卫**（2026-11-29 第 7 棒修掉的那个真 bug）：
+## 第 1 回合顶栏容器还没跑完首次 rect 计算，`Control.global_position` 采样出来是 (0,0)，
+## 旧版把它缓存成落点 → 缎带一头扎进屏幕左上角。
+## 这里**新开一个刚入树的 HUD**（正是那一帧），并把落点提供者设成 Vector2.ZERO，
+## 让"未排版的顶栏"这个条件稳定复现；收尾飞行到 82% 时读运行时矩形：
+##   守卫生效 → cx 仍在屏幕中线（drift=0）
+##   守卫生效失败 → 缎带已经飞到左边 1/4 以内（drift=1）
+func _check_banner_guard() -> void:
+	var label := "阶段横幅落点守卫（第 1 回合不飘到左上角）"
+	var packed := load(HUD_SCENE) as PackedScene
+	if packed == null:
+		_ok(label, false, "HUD 场景加载失败")
+		return
+	var hud := packed.instantiate() as Control
+	root.add_child(hud)
+	var banner := hud.find_child("PhaseBanner", true, false)
+	if banner == null:
+		_ok(label, false, "找不到 PhaseBanner")
+		hud.queue_free()
+		return
+	# 刚入树的同一帧就开播 —— 和"第 1 回合首屏"完全同构
+	banner.call("play", "probe", "r1", Callable(self, "_zero_target"))
+	# 0.24 入场 + 0.65 停留 + 0.28×0.82 收尾 ≈ 1.12s：此刻缎带已经飞出去 82%
+	await create_timer(1.12).timeout
+	var probe := String(banner.call("probe_text"))
+	_ok(label, probe.contains("drift=0") and probe.contains("cx="), probe)
+	await create_timer(0.35).timeout
+	var after := String(banner.call("probe_text"))
+	_ok("阶段横幅收尾后自动收起（不常驻、不挡战场）", after.begins_with("banner=off"), after)
+	hud.queue_free()
+
+
+## "未排版的顶栏"给的落点：正是旧版缓存到的那个 (0, 0)。
+func _zero_target() -> Vector2:
+	return Vector2.ZERO
+
+
 func _check_hud_rules() -> void:
 	# --- ① 必须是**可编辑 .tscn**（不是代码里拼出来的） ---
 	var packed := load(HUD_SCENE) as PackedScene
@@ -1779,17 +1816,17 @@ func _check_card_layer() -> void:
 		from_bottom = 1.0 - band.anchor_top
 	_ok("出牌判定线在距底 26%%~30%% 处（实测 %.0f%%）" % (from_bottom * 100.0),
 		from_bottom >= 0.26 and from_bottom <= 0.30, "anchor_top=%.2f" % (band.anchor_top if band != null else -1.0))
-	# --- ③ 手感参数落在规格上：0.07 错峰 / 0.24 飞入 / 0.05 错峰 / 0.22 飞出 / 洗牌 3~5 ---
+	# --- ③ 手感参数落在规格上：0.06 错峰 / 0.24 飞入 / 0.045 错峰 / 0.22 飞出 / 洗牌 3~5 ---
 	var stag := float(inst.get("draw_stagger"))
 	var fly := float(inst.get("draw_duration"))
 	var dstag := float(inst.get("discard_stagger"))
 	var dfly := float(inst.get("discard_duration"))
 	var shuf := int(inst.get("shuffle_count"))
 	var shuf_dur := float(inst.get("shuffle_duration"))
-	_ok("抽牌：错峰 %.2fs / 时长 %.2fs（规格 0.07 / 0.24）" % [stag, fly],
-		is_equal_approx(stag, 0.07) and is_equal_approx(fly, 0.24))
-	_ok("弃牌：错峰 %.2fs / 时长 %.2fs（规格 0.05 / 0.22）" % [dstag, dfly],
-		is_equal_approx(dstag, 0.05) and is_equal_approx(dfly, 0.22))
+	_ok("抽牌：错峰 %.3fs / 时长 %.2fs（规格 0.06 / 0.24）" % [stag, fly],
+		is_equal_approx(stag, 0.06) and is_equal_approx(fly, 0.24))
+	_ok("弃牌：错峰 %.3fs / 时长 %.2fs（规格 0.045 / 0.22）" % [dstag, dfly],
+		is_equal_approx(dstag, 0.045) and is_equal_approx(dfly, 0.22))
 	_ok("洗牌残影 %d 张 / %.2fs（规格 3~5 张、约 0.3s）" % [shuf, shuf_dur],
 		shuf >= 3 and shuf <= 5 and shuf_dur >= 0.25 and shuf_dur <= 0.36)
 	_ok("悬停上浮/放大/让位是编辑器可调参数（%.2f 倍 / %.0fpx / %.0fpx）" % [
@@ -2100,9 +2137,32 @@ func _check_runtime_interactions() -> void:
 	_ok("阶段横幅接口在跑（probe 里有 banner=）", hud_probe.contains("banner="), hud_probe)
 	_ok("敌人本体栏探针带塔数（defend 已物理化成塔，不再是 block 数字）",
 		String(inst.get("enemy_probe")).contains("towers="), String(inst.get("enemy_probe")))
+	_ok("结束规划有独立的状态机相位（flow=idle/discarding/transition）",
+		hud_probe.contains("flow="), hud_probe)
+
+	# ⑥ 阶段横幅的"第 1 回合不飘到左上角"守卫（2026-11-29 第 7 棒的真 bug）。
+	# 做法：**新开一个 HUD 实例**（正是"容器还没排版"的那一帧），把落点提供者设成
+	# Vector2.ZERO（= 未排版的 TopHUD 会给的值），看缎带是不是还老实落在屏幕中间。
+	await _check_banner_guard()
+
+	# ⑦ 结束规划的两段式时序：先收牌 → 全部落定 → 才压幕布换场
+	var hud_node: Variant = inst.get("_hud")
+	var transition_node: Variant = inst.get("_transition")
+	var accepted := bool(inst.call("begin_execution"))
+	var dup := bool(inst.call("begin_execution"))
+	_ok("结束规划幂等：收牌途中再点一次直接忽略（第二次返回 false）",
+		accepted and not dup, "first=%s second=%s" % [accepted, dup])
+	_ok("收牌期间幕布**没**压下来（换场必须等所有牌落定）",
+		transition_node != null and is_instance_valid(transition_node)
+		and not bool((transition_node as Node).call("is_playing"))
+		and bool(inst.get("_closing")),
+		"closing=%s playing=%s" % [str(inst.get("_closing")),
+			str((transition_node as Node).call("is_playing")) if transition_node != null else "?"])
+	_ok("收牌期间手牌全锁（HUD 的 flow=discarding + 卡堆只许飞走）",
+		hud_node != null and is_instance_valid(hud_node)
+		and String((hud_node as Node).call("probe_text")).contains("flow=discarding"), "")
 
 	# ⑤ 开战 → 注入天赋/红剑蓝盾 → 默认空态与注入态都可读
-	inst.call("begin_execution")
 	await create_timer(1.4).timeout
 	await process_frame
 	var view: Dictionary = _mdl().call("BattleSnapshot", h)

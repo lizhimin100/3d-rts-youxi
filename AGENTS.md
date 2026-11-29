@@ -75,15 +75,16 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 
 ### 已确认
 
-- **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：① 敌人从「基地血」换成 1~3 名敌人本体（`enemies.json`：头像/血量/格挡上限/意图池），关卡在 `levels.json` 的 `enemies[]` 编组，**有编组就忽略 `rounds[].enemy_waves`**；② 意图六型 `attack/defend/buff/debuff/attack_buff/attack_defend`，规划期明牌、开战汇总成一道波次（defend 在 2026-11-29 改为立塔，见下条）；③ 打赢进 `DamageAllocation`，拖光点与数字分配器共享 Model **一份草稿**；④ 敌人本体全灭 = 唯一胜利判据。细则见 `Documents/多敌人与意图与分伤.md`。
-- **2026-11-29 防御塔物理化 + 统一顶栏 + 分伤双模式（第 6 棒）**：① defend 不再写隐形格挡，改为在敌线立起 `towers` 座 `enemy_defense_tower`（static，pop_weight=0）；塔每轮重置、打掉不影响棋盘建筑，结算无条件跳过塔；玩家塔同样经 `ArmyPlan.Towers` 实体化。② 顶栏一条全宽 5 区，`阶段横幅` 进规划/战斗压出并上浮收进 Z3。③ 分伤：幸存者爆金光化 pop_weight 颗光点入池；拖拽/点选与 `[−] n [+] [满]` 共享同一份草稿（Shift=整团），确认后错峰撞击。④配平：本体15/12/10血、塔50血12攻760射程；100局胜率47%、300局54%，塔覆盖51%轮次。细则见 `Documents/多敌人与意图与分伤.md`§7。
-- **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划构图矩形只取 18 个 `role=build` 格（主堡只作视觉伴随物），注视点 X = 棋盘几何中心（对称偏差 0.0000），二分 dist + dz 贴满安全区；② `Content/ui/icons/` 11 个 `viewBox="0 0 64 64"` SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
+- **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：① 敌人从「基地血」换成 1~3 名本体（`enemies.json`），关卡 `levels.json` 的 `enemies[]` 编组，**有编组就忽略 `rounds[].enemy_waves`**；② 意图六型（attack/defend/buff/debuff/attack_buff/attack_defend）规划期明牌、开战汇总一道波次（defend 已改立塔）；③ 打赢进 `DamageAllocation`，光点与数字共用 Model 一份草稿；④ 本体全灭 = 唯一胜利判据。细则见 `Documents/多敌人与意图与分伤.md`。
+- **2026-11-29 防御塔物理化 + 统一顶栏 + 分伤双模式（第 6 棒）**：① defend 改为在敌线立起 `enemy_defense_tower`（static / pop_weight=0），结算无条件跳过塔；玩家塔经 `ArmyPlan.Towers`；② 顶栏一条全宽 5 区（Z3 回合位 = 阶段横幅落点）；③ 分伤光点双模式（拖拽/点选与 `[−] n [+] [满]` 共用一份草稿，Shift=整团）。配平与细则见 `Documents/多敌人与意图与分伤.md` §7。
+- **2026-11-29 HUD 放大去胶囊 + 横幅落点守卫 + 结束规划两段式（第 7 棒）**：① 阶段横幅改绝对定位 + Tween（顶落 0.24s / 停 0.65s / 收进 Z3 0.28s），落点**逐帧动态采样**且 `x < 屏宽25%` 兜底顶栏正中 —— 第 1 回合不再飘左上角；② 顶栏图标 36~44px / 数字 24~28px，底部 CP 圆球 / 人口徽记 / 抽弃**纯卡堆图标零底板**、数字 28~34px、结束规划改锐角暗金铭牌；③ 结束规划两段式：锁手牌 → 全飞进弃牌堆 → 回执才压幕布（`flow=` 三态 + `_closing` 幂等 + 1.6s 兜底）。细则 `Documents/卡牌交互与动画.md` §2/§7。
+- **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划取景只算 18 个 `role=build` 格（主堡只作视觉伴随物）、注视点 X = 棋盘几何中心，二分 dist + dz 贴满安全区；② `Content/ui/icons/` 的 64×64 SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
 
 - **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `Screens/hud/卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。
 
-- **2026-11-27 冻结版核心**：① 只花 CP，**删人口上限**，单位权重唯一字段 `units.json.pop_weight`（1/2/3 星，塔全 0；兼作人口计数与扣血权重）；② 棋盘 `(col,row)` 6×3，按列填满，`BoardArena.GetNeighbors(col,row,AxisMask)` 唯一邻接；开局 1 基地 + 1 兵营(0,1) + 2 农场(0,0)/(0,2) 夹心；③ 建筑只填数据（`grants` / `effects`），`TriggerBus` 在征召瞬间烙印，战斗不算距离；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`（叠打 + 凑齐），产物本轮免费高星牌；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区（10% 内边距 / 避开底座 / 0.62→0.38 微缩 / 全员真实落位）；⑦ 三段状态机 `FormationCountdown(3s 冻结) → CombatActive(60s) → Settlement`，第 0 帧全员列阵、归零同帧解冻冲锋。**细则见 `Documents/单兵制.md` §7。**
+- **2026-11-27 冻结版核心**：① 只花 CP、**删人口上限**，唯一权重 `units.json.pop_weight`（1/2/3 星，塔 0；兼作人口计数与扣血权重）；② 棋盘 `(col,row)` 6×3 按列填满，`BoardArena.GetNeighbors` 唯一邻接；开局 1 基地 + 兵营(0,1) + 农场(0,0)/(0,2)；③ 建筑只填数据（`grants`/`effects`），`TriggerBus` 征召瞬间烙印，战斗不算距离；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`，产物本轮免费高星牌；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区；⑦ 三段状态机 `FormationCountdown(3s) → CombatActive(60s) → Settlement`。**细则见 `Documents/单兵制.md` §7。**
 
-- **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒；34s 狂暴；按幸存 `base_damage` 差值扣基地血；护甲/攻击各 4 类 + 跳字；棋盘每列 3 格、填满才开下一列。Phase 1 已落运动学。详见 `Documents/单兵制.md`。
+- **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒、34s 狂暴；按幸存 `base_damage` 差值扣基地血；护甲/攻击各 4 类 + 跳字；棋盘每列 3 格、填满开下一列。详见 `Documents/单兵制.md`。
 
 - **2026-11-22 单兵制（推翻「真小队」）**：一张征召牌产 N 名**独立单兵**，`SquadFormation.cs` 物理删除；玩家指令白名单**清空**（只观察）。详见 `Documents/单兵制.md`。
 

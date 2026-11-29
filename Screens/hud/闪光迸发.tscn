@@ -1,0 +1,23 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/闪光迸发.gd" id="1_flash"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/fx_glow.svg" id="2_glow"]
+
+[node name="FlashBurst" type="Control"]
+mouse_filter = 2
+script = ExtResource("1_flash")
+
+[node name="Sparks" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+mouse_filter = 2
+
+[node name="Glow" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 150.0
+offset_bottom = 150.0
+mouse_filter = 2
+texture = ExtResource("2_glow")
+expand_mode = 1
+stretch_mode = 5

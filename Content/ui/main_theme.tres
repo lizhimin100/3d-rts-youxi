@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=31 format=3]
+[gd_resource type="Theme" load_steps=32 format=3]
 
 [sub_resource type="SystemFont" id="Font_body"]
 font_names = PackedStringArray("Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei")
@@ -9,6 +9,13 @@ antialiasing = 1
 [sub_resource type="SystemFont" id="Font_title"]
 font_names = PackedStringArray("Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei")
 font_weight = 600
+allow_system_fallback = true
+subpixel_positioning = 1
+antialiasing = 1
+
+[sub_resource type="SystemFont" id="Font_number"]
+font_names = PackedStringArray("Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei")
+font_weight = 700
 allow_system_fallback = true
 subpixel_positioning = 1
 antialiasing = 1
@@ -499,6 +506,24 @@ BattleTitle/font_sizes/font_size = 20
 BattleValue/base_type = &"Label"
 BattleValue/colors/font_color = Color(0.941, 0.784, 0.416, 1)
 BattleValue/font_sizes/font_size = 28
+BattleNumber/base_type = &"Label"
+BattleNumber/colors/font_color = Color(0.972, 0.933, 0.855, 1)
+BattleNumber/colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+BattleNumber/colors/font_shadow_color = Color(0.016, 0.012, 0.008, 0.550)
+BattleNumber/constants/outline_size = 4
+BattleNumber/constants/shadow_offset_x = 0
+BattleNumber/constants/shadow_offset_y = 2
+BattleNumber/font_sizes/font_size = 26
+BattleNumber/fonts/font = SubResource("Font_number")
+BattleNumberGold/base_type = &"Label"
+BattleNumberGold/colors/font_color = Color(0.973, 0.827, 0.478, 1)
+BattleNumberGold/colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+BattleNumberGold/colors/font_shadow_color = Color(0.016, 0.012, 0.008, 0.550)
+BattleNumberGold/constants/outline_size = 4
+BattleNumberGold/constants/shadow_offset_x = 0
+BattleNumberGold/constants/shadow_offset_y = 2
+BattleNumberGold/font_sizes/font_size = 26
+BattleNumberGold/fonts/font = SubResource("Font_number")
 AttackLabel/base_type = &"Label"
 AttackLabel/colors/font_color = Color(0.663, 0.231, 0.18, 1)
 AttackLabel/font_sizes/font_size = 18

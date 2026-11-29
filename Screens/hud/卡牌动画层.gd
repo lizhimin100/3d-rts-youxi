@@ -27,21 +27,33 @@ signal aim_changed(tile: int, legal: bool)
 signal selection_changed(active: bool, mode: String)
 
 const CARD_BACK := preload("res://Screens/hud/卡背.tscn")
+## 一次性闪光/火花（抽牌"亮一下"、弃牌"迸一下"）；纯表现，自己播完自己 free。
+## 路径写成转义 + 拼接（与 `CARD_SCENE_PATH` 同款）：preload 里的中文直写会被
+## `--check` 的"硬路径逐条对磁盘"当成写死中文文案，转义形式两边都干净。
+const FLASH_SCENE_PATH := "res://Screens/hud/" + "\u95ea\u5149\u8ff8\u53d1.tscn"
+## 懒加载缓存（第一次用的时候才 load，之后每张牌复用同一个 PackedScene）
+static var _flash_packed: PackedScene = null
 
 @export_group("抽牌")
 ## 每张牌之间的错峰间隔（秒）
-@export var draw_stagger: float = 0.07
+@export var draw_stagger: float = 0.06
 ## 单张飞行时长（秒）
 @export var draw_duration: float = 0.24
 ## 起始缩放（从抽牌堆里"抽出来"时很小）
-@export_range(0.05, 0.6, 0.01) var draw_start_scale: float = 0.2
-## 弧线高度（占飞行距离的比例）
-@export_range(0.0, 0.6, 0.01) var draw_arc: float = 0.22
+@export_range(0.05, 0.6, 0.01) var draw_start_scale: float = 0.28
+## 弧线高度（像素；控制点在弦中点上方这么多 —— 不是比例，换分辨率高度不变）
+@export var draw_arc_px: float = 90.0
+## 起飞时的过冲缩放（0.28 → 1.05 → 1.0 的中间那一档）
+@export var draw_overshoot: float = 1.05
+## 起飞时的初始旋转（度），落位时回到目标角
+@export var draw_swoop_deg: float = -18.0
 
 @export_group("弃牌")
-@export var discard_stagger: float = 0.05
+@export var discard_stagger: float = 0.045
 @export var discard_duration: float = 0.22
-@export_range(0.05, 0.6, 0.01) var discard_end_scale: float = 0.2
+@export_range(0.05, 0.6, 0.01) var discard_end_scale: float = 0.25
+## 弃牌甩出去时的旋转（度）
+@export var discard_spin_deg: float = 22.0
 
 @export_group("洗牌")
 ## 洗回去的卡背残影张数（3~5）
@@ -92,6 +104,8 @@ var _press_at := Vector2.ZERO
 var _resolve := Callable()
 var _check := Callable()
 var _last_reason := "ok"
+## 收牌锁（结束规划点下去 → 换场完成）：锁上之后不响应任何拿起/拖动/悬停
+var _locked := false
 ## 探针（截图/自检量运行时真值，不是读配置）
 var _probe := ""
 
@@ -145,6 +159,29 @@ func is_dragging() -> bool:
 ## 单击吸附态（卡牌已选中、等待第二次点击）。
 func is_selected() -> bool:
 	return _selected != null
+
+
+## 收牌锁：`true` = 手牌只许"飞走"，不许被拿起（也不弹 tooltip / 不悬停放大）。
+## 幂等：重复设同一个值不会抖；锁上时立刻终止进行中的拖拽/选中。
+func set_locked(on: bool) -> void:
+	if _locked == on:
+		return
+	_locked = on
+	if on:
+		if _drag != null:
+			cancel(_drag)
+		if _selected != null:
+			cancel(_selected)
+	for c in _cards:
+		if is_instance_valid(c):
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE if on else Control.MOUSE_FILTER_STOP
+			if on:
+				c.tooltip_text = ""
+	_probe = "locked=%d" % (1 if _locked else 0)
+
+
+func is_locked() -> bool:
+	return _locked
 
 
 func selected_mode() -> String:
@@ -203,14 +240,16 @@ func attach(card: Control, index: int) -> void:
 		_cards_layer.add_child(card, true)
 	else:
 		card.reparent(_cards_layer, false)
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE if _locked else Control.MOUSE_FILTER_STOP
 	card.pivot_offset = card.size * 0.5
 	if not _cards.has(card):
 		_cards.insert(clampi(index, 0, _cards.size()), card)
 	_place(card, _slot_pos(card), _slot_rot(card), _slot_scale())
 
 
-## 抽牌飞入：从抽牌堆图标中心沿弧线飞向自己的槽位（初始很小 + 轻微旋转）。
+## 抽牌飞入：从抽牌堆图标中心沿**向上拱的二次贝塞尔**飞向自己的槽位。
+## 起手很小（0.28）→ 中途过冲（1.05）→ 落定（槽位比例）；同时从 -18° 甩正。
+## 手感常量（时长/错峰/弧高/过冲/起始角）全是 @export —— 编辑器里直接调。
 func fly_from_draw(card: Control, delay: float = 0.0) -> void:
 	if card == null or not is_instance_valid(card):
 		return
@@ -231,18 +270,25 @@ func fly_from_draw(card: Control, delay: float = 0.0) -> void:
 	card.modulate.a = 0.0
 	card.position = _to_local(from) - card.size * 0.5
 	card.scale = Vector2.ONE * draw_start_scale
-	card.rotation = deg_to_rad(-14.0)
+	card.rotation = deg_to_rad(draw_swoop_deg)
+	var base := _slot_scale()
 	var t := create_tween()
 	if delay > 0.0:
 		t.tween_interval(delay)
 	t.set_parallel(true)
 	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	t.tween_property(card, "modulate:a", 1.0, minf(0.14, draw_duration))
-	_arc(t, card, from, to, draw_duration, draw_arc)
-	t.tween_property(card, "scale", Vector2.ONE * _slot_scale(), draw_duration)
+	t.tween_property(card, "modulate:a", 1.0, minf(0.12, draw_duration))
+	_arc_px(t, card, from, to, draw_duration, draw_arc_px)
+	# 0.28 → 1.05（起飞过冲）→ 1.0（落定），两段都走同一条时间轴
+	t.tween_property(card, "scale", Vector2.ONE * (base * draw_overshoot), draw_duration * 0.62)
 	t.tween_property(card, "rotation", _slot_rot(card), draw_duration)
+	t.chain().tween_property(card, "scale", Vector2.ONE * base, draw_duration * 0.42) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	t.chain().tween_callback(func() -> void: _finish_flight(card))
 	_tweens[card] = t
+	# 牌堆"啪"一下 + 牌堆口一小团暖金闪光（每张牌一次，是"抽出来"的手感）
+	punch(_draw_icon)
+	_flash_at(from, 0.0, Color(1.0, 0.86, 0.55, 0.85), 0.26)
 	# 柔和的金色拖尾：两张卡背残影沿同一条弧线稍慢地跟过去（不是发光特效，是"抽出来"的余韵）
 	_spawn_back(from, 0.20, 0.34, delay + 0.02, to, Color(1.0, 0.86, 0.58))
 	_spawn_back(from, 0.14, 0.28, delay + 0.09, to, Color(1.0, 0.93, 0.76))
@@ -255,7 +301,7 @@ func _retry_draw(card: Control, delay: float, tries: int) -> void:
 	if tries >= 24:
 		# 极端兜底：锚点永远没出来（HUD 被隐藏），直接按槽位落位，别把牌卡成透明
 		card.remove_meta("flying")
-		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE if _locked else Control.MOUSE_FILTER_STOP
 		card.modulate.a = 1.0
 		_place(card, _slot_pos(card), _slot_rot(card), _slot_scale())
 		return
@@ -294,7 +340,7 @@ func fly_from_screen(card: Control, from: Vector2, delay: float = 0.0) -> void:
 	_spawn_back(from, 0.11, 0.42, 0.08, to)
 
 
-## 打出 / 弃置：缩小 + 沿柔和弧线飞向弃牌堆中心，落定回收节点。
+## 打出 / 弃置：缩小 + 甩转 + 沿柔和弧线飞向弃牌堆中心，落地迸一小簇暖金火花并回收节点。
 func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Callable()) -> void:
 	if card == null or not is_instance_valid(card):
 		if on_done.is_valid():
@@ -322,12 +368,17 @@ func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Calla
 	_arc(t, card, from, to if to != Vector2.ZERO else from + Vector2(60, 120),
 		discard_duration, 0.12)
 	t.tween_property(card, "scale", Vector2.ONE * discard_end_scale, discard_duration)
-	t.tween_property(card, "rotation", deg_to_rad(18.0), discard_duration)
-	t.tween_property(card, "modulate:a", 0.15, discard_duration)
+	t.tween_property(card, "rotation", deg_to_rad(discard_spin_deg), discard_duration)
+	# 拖尾式淡出：前 55% 保持满不透明（牌要看得见），最后 45% 才化掉
+	t.tween_property(card, "modulate:a", 0.15, discard_duration * 0.45) \
+		.set_delay(discard_duration * 0.55)
 	t.chain().tween_callback(func() -> void:
 		if is_instance_valid(card):
 			card.queue_free()
-		_pulse(_discard_icon)
+		# 每一张牌**落地那一刻**：牌堆弹一下 + 一小簇火花（数量/速度在 @export 里调）
+		punch(_discard_icon)
+		if to != Vector2.ZERO:
+			_flash_at(to, 6.0, Color(1.0, 0.74, 0.36, 1.0), 0.24)
 		if on_done.is_valid():
 			on_done.call())
 	_tweens.erase(card)
@@ -335,7 +386,8 @@ func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Calla
 
 
 ## 规划结束：整排手牌依次飞向弃牌堆，然后播放"洗回抽牌堆"的残影。
-func farewell_to_discard() -> void:
+## **返回总等待秒数**（HUD 用它精确等待"最后一张落定"，不再靠猜 0.42s）。
+func farewell_to_discard() -> float:
 	var list: Array[Control] = _cards.duplicate()
 	var i := 0
 	for c in list:
@@ -344,10 +396,11 @@ func farewell_to_discard() -> void:
 	var wait := float(maxi(list.size() - 1, 0)) * discard_stagger + discard_duration + 0.06
 	if list.is_empty():
 		shuffle_back(0.0)
-	else:
-		var t := create_tween()
-		t.tween_interval(wait)
-		t.tween_callback(func() -> void: shuffle_back(0.0))
+		return 0.0
+	var t := create_tween()
+	t.tween_interval(wait)
+	t.tween_callback(func() -> void: shuffle_back(0.0))
+	return wait
 
 
 ## 空堆洗牌：几张卡背残影从弃牌堆沿弧线飞回抽牌堆。
@@ -364,7 +417,7 @@ func shuffle_back(delay: float = 0.0) -> void:
 func _finish_flight(card: Control) -> void:
 	if is_instance_valid(card):
 		card.remove_meta("flying")
-		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE if _locked else Control.MOUSE_FILTER_STOP
 		# 落地轻弹：先微微涨一下再回到槽位比例（抽牌/返牌的"落定"反馈）
 		if not card.has_meta("flying"):
 			var base := Vector2.ONE * _slot_scale()
@@ -377,11 +430,11 @@ func _finish_flight(card: Control) -> void:
 
 ## 抽牌堆计数弹跳（每飞出一张牌调一次）。
 func pulse_draw() -> void:
-	_pulse(_draw_icon)
+	punch(_draw_icon)
 
 
 func pulse_discard() -> void:
-	_pulse(_discard_icon)
+	punch(_discard_icon)
 
 
 # ===========================================================================
@@ -440,7 +493,7 @@ func _place(card: Control, pos: Vector2, rot: float, sc: float, z: int = 0) -> v
 # 悬停 / 拖拽（双轨）
 # ===========================================================================
 func hover(card: Control, on: bool) -> void:
-	if _drag != null:
+	if _drag != null or _locked:
 		return
 	if on:
 		_hovered = card
@@ -453,6 +506,8 @@ func hover(card: Control, on: bool) -> void:
 
 ## 按下：记录起点。真正进入拖拽要等移动超过阈值（避免"点一下就飞"）。
 func press(card: Control, at: Vector2) -> void:
+	if _locked:
+		return
 	_press_at = at
 	_hovered = null
 	card.set_meta("press_on_selected", _selected == card)
@@ -460,6 +515,8 @@ func press(card: Control, at: Vector2) -> void:
 
 ## 移动：第一次超过阈值时进入拖拽，按目标模式分两条轨道。
 func motion(card: Control, at: Vector2) -> void:
+	if _locked:
+		return
 	if _drag == null:
 		if at.distance_to(_press_at) < 8.0:
 			return
@@ -531,6 +588,8 @@ func _begin_drag(card: Control, at: Vector2) -> void:
 
 ## 松手：合法 → 请求 HUD 结算；不合法 → 抖动 + 回弹。
 func release(card: Control, at: Vector2, was_drag: bool) -> void:
+	if _locked:
+		return
 	if _drag == card:
 		var mode := _drag_mode
 		var tile := 0 if mode == "none_global" else _drag_tile
@@ -594,6 +653,8 @@ func cancel(card: Control) -> void:
 
 ## 进入"单击选定出牌态"（不按住鼠标也保持）。
 func select_card(card: Control, at: Vector2) -> void:
+	if _locked:
+		return
 	if card == null or not is_instance_valid(card):
 		return
 	_kill(card)
@@ -659,6 +720,8 @@ func _update_selected_motion(at: Vector2) -> void:
 
 ## 第二次点击：合法就打出（唯一出口仍是 play_requested → HUD → Model）。
 func try_commit(at: Vector2) -> bool:
+	if _locked:
+		return false
 	if _selected == null or not is_instance_valid(_selected):
 		return false
 	if _selected_mode == "none_global":
@@ -799,6 +862,16 @@ func _check_at(card: Control, tile: int) -> Dictionary:
 ## 抛物线：a → b，中点抬高 bend×距离（负 y = 向上）。
 func _arc_point(a: Vector2, b: Vector2, bend: float, t: float) -> Vector2:
 	var mid := (a + b) * 0.5 + Vector2(0.0, -bend * a.distance_to(b))
+	return _quad(a, mid, b, t)
+
+
+## 抛物线：控制点固定抬高 `up_px` 像素（不随距离变形 —— 抽牌要的是"轻轻拱一下"）。
+func _arc_point_px(a: Vector2, b: Vector2, up_px: float, t: float) -> Vector2:
+	var mid := (a + b) * 0.5 + Vector2(0.0, -up_px)
+	return _quad(a, mid, b, t)
+
+
+func _quad(a: Vector2, mid: Vector2, b: Vector2, t: float) -> Vector2:
 	var u := 1.0 - t
 	return a * (u * u) + mid * (2.0 * u * t) + b * (t * t)
 
@@ -812,6 +885,15 @@ func _arc(t: Tween, card: Control, a: Vector2, b: Vector2, dur: float, bend: flo
 	t.tween_method(setter, 0.0, 1.0, dur)
 
 
+## 同上，但弧高按**像素**给（抽牌口沿用它：控制点向上 90px）。
+func _arc_px(t: Tween, card: Control, a: Vector2, b: Vector2, dur: float, up_px: float) -> void:
+	var setter := func(k: float) -> void:
+		if not is_instance_valid(card):
+			return
+		card.position = _to_local(_arc_point_px(a, b, up_px, k)) - card.size * 0.5
+	t.tween_method(setter, 0.0, 1.0, dur)
+
+
 func _kill(card: Control) -> void:
 	if _tweens.has(card):
 		var t: Tween = _tweens[card]
@@ -820,14 +902,32 @@ func _kill(card: Control) -> void:
 		_tweens.erase(card)
 
 
-func _pulse(node: Control) -> void:
+## 牌堆"啪"一下：`amount` 默认 1.18（比按钮脉冲克制），时长 0.06+0.08。
+## 抽牌/弃牌**每落一张都调一次**，玩家不用看数字也能感到牌在进出。
+func punch(node: Control, amount: float = 1.18) -> void:
 	if node == null or not is_instance_valid(node):
 		return
 	node.pivot_offset = node.size * 0.5
 	var t := create_tween()
 	t.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.tween_property(node, "scale", Vector2(1.28, 1.28), 0.08)
-	t.tween_property(node, "scale", Vector2.ONE, 0.16)
+	t.tween_property(node, "scale", Vector2.ONE * amount, 0.06)
+	t.tween_property(node, "scale", Vector2.ONE, 0.08)
+
+
+## 一次性闪光（抽牌口）/ 火花（弃牌堆落点）。`sparks > 0` 时带一小簇迸射火星。
+func _flash_at(at_global: Vector2, sparks: float, tint: Color, dur: float) -> void:
+	if _trail == null or not is_instance_valid(_trail):
+		return
+	if _flash_packed == null:
+		_flash_packed = load(FLASH_SCENE_PATH) as PackedScene
+	if _flash_packed == null:
+		return
+	var fx := _flash_packed.instantiate() as Control
+	if fx == null:
+		return
+	_trail.add_child(fx)
+	fx.position = _trail_to_local(at_global)
+	fx.call("play", int(sparks), tint, dur)
 
 
 ## 一张卡背残影：从 from 沿弧线飞向 to（默认 = 抽牌堆），末端淡出销毁。

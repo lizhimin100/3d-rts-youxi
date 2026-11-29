@@ -239,7 +239,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
-			"size": 32546
+			"size": 37243
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd.uid",
@@ -287,7 +287,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 34507
+			"size": 41674
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -295,7 +295,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 25955
+			"size": 27050
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -319,7 +319,7 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd",
-			"size": 17733
+			"size": 18545
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd.uid",
@@ -327,7 +327,7 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.tscn",
-			"size": 22574
+			"size": 22798
 		},
 		{
 			"path": "Screens/hud/格子详情.gd",
@@ -378,8 +378,20 @@
 			"size": 5423
 		},
 		{
+			"path": "Screens/hud/闪光迸发.gd",
+			"size": 3013
+		},
+		{
+			"path": "Screens/hud/闪光迸发.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/闪光迸发.tscn",
+			"size": 621
+		},
+		{
 			"path": "Screens/hud/阶段横幅.gd",
-			"size": 4550
+			"size": 8687
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd.uid",
@@ -387,7 +399,7 @@
 		},
 		{
 			"path": "Screens/hud/阶段横幅.tscn",
-			"size": 1992
+			"size": 1896
 		},
 		{
 			"path": "Screens/scenes/dev_editor.tscn",
@@ -579,7 +591,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 70492
+			"size": 74413
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1223,7 +1235,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 153161
+			"size": 159765
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1715,7 +1727,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 31763
+			"size": 36261
 		},
 		{
 			"path": "Content/data/shell_board.json",

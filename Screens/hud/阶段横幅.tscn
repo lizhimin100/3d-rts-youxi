@@ -19,14 +19,9 @@ script = ExtResource("1_banner")
 [node name="Ribbon" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -268.0
-offset_top = -54.0
-offset_right = 268.0
-offset_bottom = 54.0
-grow_horizontal = 2
+anchors_preset = 0
+offset_right = 536.0
+offset_bottom = 108.0
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("3_ribbon")
 

@@ -24,6 +24,8 @@ const TIP_SCENE_H := 0.0
 
 var _slots: Array[Control] = []
 var _intents: Array[Control] = []
+## 每个槽血条的"流光"补间（按 Fill 节点索引；不用 meta，见 _drain_bar）
+var _drain_tweens: Dictionary = {}
 var _sig := ""
 var _hover_index := -1
 ## 分伤瞄准中的敌人下标（-1 = 没有）：光点拖到哪个头像上，就只亮那一个环。
@@ -113,13 +115,14 @@ func _signature(enemies: Array, allocation: Dictionary, phase: String) -> String
 
 
 ## 血条"流光递减"：沿条子滑到新宽度（0.26s 缓出），而不是瞬间跳一格。
+## 旧版把 Tween 塞进节点的 meta：`get_meta(key, null)` 在 Godot 里等价于"没给默认值"，
+## 每个槽第一次扣血都会刷一条 `no 'meta' values` 报错。改用本层字典持有，顺手修掉。
 func _drain_bar(fill: Control, target_right: float) -> void:
-	var key := "drain_tween"
-	var old: Variant = fill.get_meta(key, null)
+	var old: Variant = _drain_tweens.get(fill, null)
 	if old is Tween and (old as Tween).is_valid():
 		(old as Tween).kill()
 	var t := create_tween()
-	fill.set_meta(key, t)
+	_drain_tweens[fill] = t
 	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_property(fill, "offset_right", target_right, 0.26)
 

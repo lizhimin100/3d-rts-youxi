@@ -136,6 +136,10 @@ var _selected_tile := 0
 var _hud_tick := 0.0
 var _round_seconds := ROUND_SECONDS
 var _switching := false
+## 正在"收牌"（点了结束规划 → 等 HUD 把手牌全部飞进弃牌堆 → 回执才换场）
+var _closing := false
+## 收牌兜底秒表（HUD 万一没回执也不能把玩家永远卡在规划画面）
+var _close_watchdog := 0.0
 
 var _planning_scene: Node3D = null
 var _battle_scene: Node3D = null
@@ -297,6 +301,8 @@ func _new_session() -> bool:
 	round_kind = ""
 	round_index = 0
 	phase_left = _round_seconds
+	_closing = false
+	_close_watchdog = 0.0
 	_selected.clear()
 	_selected_tile = 0
 	last_order = ""
@@ -465,6 +471,7 @@ func _on_transition_covered() -> void:
 func _process(delta: float) -> void:
 	if _handle == 0:
 		return
+	_tick_closing(delta)
 	if phase_name == "battle" and not _switching:
 		var step: Dictionary = _mdl.call("BattleStep", _handle, minf(delta, 0.1))
 		if _battle_scene != null and is_instance_valid(_battle_scene):
@@ -573,20 +580,62 @@ func _card_busy() -> bool:
 # ===========================================================================
 # 阶段切换（唯一入口）
 # ===========================================================================
-func begin_execution() -> void:
-	if _handle == 0 or phase_name != "planning" or _switching:
-		return
+## 收牌最长时间：超过它无论 HUD 有没有回执都强行换场（防御"await 挂死"）
+const CLOSE_WATCHDOG := 1.6
+
+
+## HUD 的【结束规划】按钮只调这一个（= 请求收牌 → 收完再换场）。
+func request_end_planning() -> void:
+	begin_execution()
+
+
+## 规划 → 战斗。**两段式**（2026-11-29 第 7 棒）：
+## ① 立刻锁死规划：`phase_name = "battle"` + `_switching = true`，HUD 收到这次刷新后
+##    开始把手牌一张张飞进弃牌堆（玩家看到的是"牌在收"）；
+## ② HUD 等**所有牌落定 + 0.10s 拍**后回调 `confirm_end_planning()`，这时才压幕布换场。
+## 不变式：幕布绝不会在还有牌飞在半空时压下来；空手走短拍，不会卡住。
+func begin_execution() -> bool:
+	if _handle == 0 or phase_name != "planning" or _switching or _closing:
+		return false
 	cancel_arm()
 	cancel_selected_card()
 	set_aim_tile(0, "none")
 	_clear_tile_detail()
-	# 立刻切 HUD 阶段：手牌开始飞向弃牌堆（玩家先看到"收牌"），
-	# 0.16s 后幕布压到最黑时才真正换地图/开战。
 	phase_name = "battle"
 	round_kind = "battle"
 	status_text = ""
+	_closing = true
+	_close_watchdog = CLOSE_WATCHDOG
+	_switching = true
 	_refresh(true)
+	# 没有 HUD（纯逻辑测试 / 无头推演）时没人接"收牌"这活，直接开门
+	if _hud == null or not is_instance_valid(_hud) or not _hud.has_method("begin_end_planning"):
+		confirm_end_planning()
+	return true
+
+
+## HUD 回执：手牌已经全部落进弃牌堆（或本来就是空手），现在才真正换场。
+## 幂等：`_closing` 一置 false，重复回执 / 兜底秒表都变成空操作。
+func confirm_end_planning() -> void:
+	if not _closing:
+		return
+	_closing = false
+	_close_watchdog = 0.0
+	if _handle == 0:
+		_switching = false
+		return
+	_switching = false
 	_play_transition(func() -> void: _swap_to_battle())
+
+
+## 收牌阶段的兜底推进（`_process` 里每帧调）：兜底秒表归零就强行确认。
+func _tick_closing(delta: float) -> void:
+	if not _closing:
+		return
+	_close_watchdog -= delta
+	if _close_watchdog <= 0.0:
+		push_warning("[battle] discard hand timeout, forcing scene switch")
+		confirm_end_planning()
 
 
 func _swap_to_battle() -> void:
@@ -856,6 +905,8 @@ func _swap_to_planning() -> void:
 	round_kind = ""
 	round_index = int(_state.get("round_index", 0))
 	phase_left = _round_seconds
+	_closing = false
+	_close_watchdog = 0.0
 	_selected.clear()
 	armed_card = ""
 	_selected_tile = 0

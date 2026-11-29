@@ -1,10 +1,11 @@
 extends Control
-## 职责：战役 HUD —— **规划期可编辑 UI**（杀戮尖塔式 3 CP 经济；2026-11-28 第 6 棒起统一顶栏）。
+## 职责：战役 HUD —— **规划期可编辑 UI**（杀戮尖塔式 3 CP 经济；2026-11-29 第 7 棒起放大 + 去胶囊）。
 ##       **一条全宽顶栏**从左到右 5 区：玩家头像/血量 · 金币/卷轴 · 回合（唯一）· 敌人本体+意图 · 地图/设置；
-##       中央 `阶段横幅` 在每次进入规划/战斗时压出缎带并上浮收进顶栏回合位；
-##       底部左：**半嵌在台沿上的 CP 徽记**（单行 `3/3`）+ 人口 / 抽牌堆两块内嵌小板；
-##       底部右：**两块互不相连的独立件** —— 结束规划主按钮 + 弃牌堆小件；
+##       中央 `阶段横幅` 砸落淡入后收进顶栏回合位（落点逐帧采样，绝不再飘到左上角）；
+##       底部左：**圆形 CP 能量球**（单行 `3/3`）+ 人口徽记 + **纯卡堆抽牌图标**（无底板无边框）；
+##       底部右：**锐角暗金铭牌**「结束规划」+ **纯卡堆弃牌图标**（两者互不相连）；
 ##       中间：卡牌动画层（扇形手牌 + 抽/弃/洗牌飞行 + 双轨拖拽出牌）。
+##       结束规划是**两段式**：先把手牌一张张收进弃牌堆（全部落定）→ 才压幕布换场。
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
 ## 纪律：
@@ -27,6 +28,21 @@ const BTN_PRESS_SCALE := 0.975
 ## 自检直接读这个常量 + 场景节点文本，双向对齐。
 const BANNED_LABELS := ["CP", "\u4eba\u53e3", "\u62bd", "\u5f03"]
 
+## 结束规划的**单向往返**状态机（2026-11-29 第 7 棒）：
+##   IDLE → DISCARDING_HAND（锁输入、整排手牌飞向弃牌堆）→ TRANSITION（幕布 → 战场）
+## 幂等：非 IDLE 时再点【结束规划】一律忽略；空手也要走一次短拍，绝不让 await 挂死。
+const FLOW_IDLE := "idle"
+const FLOW_DISCARDING := "discarding"
+const FLOW_TRANSITION := "transition"
+## 收牌落定后的"拍"（秒）：让玩家看清楚"牌收完了"再压幕布
+const BEAT_AFTER_DISCARD := 0.10
+## 手牌本来就是空的时候只停这一小拍（不为空列表等飞行）
+const BEAT_EMPTY_HAND := 0.05
+## 抽/弃卡堆的悬停手感：图标连同角标一起放大，并微微提亮（0.10s）
+const PILE_HOVER_SCALE := 1.10
+const PILE_HOVER_TIME := 0.10
+const PILE_HOVER_TINT := Color(1.22, 1.14, 0.90)
+
 var _root: Node = null
 
 var _hand_sig := ""
@@ -43,6 +59,8 @@ var _last_extra: Dictionary = {}
 var _last_status := ""
 ## 已经播过横幅的阶段（"" = 还没播过；同阶段连续刷新不许重播）
 var _announced_phase := ""
+## 结束规划的当前环节（见 FLOW_* 常量）
+var _flow := FLOW_IDLE
 
 @onready var _hp_value: Label = %HpValue
 @onready var _hp_fill: Control = %Fill
@@ -80,6 +98,11 @@ var _announced_phase := ""
 @onready var _banner: Control = %PhaseBanner
 @onready var _fx: Control = %FxLayer
 @onready var _anim: Control = %CardAnimationLayer
+## 底部左右两个"纯卡堆"（无底板无边框，只有图标 + 角标）
+@onready var _draw_stack: Control = %DrawStack
+@onready var _discard_dock: Control = %DiscardDock
+## 顶栏 Z3 回合位（阶段横幅的收尾落点；到达时脉冲一次）
+@onready var _round_block: Control = %RoundBlock
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
@@ -101,11 +124,38 @@ func _ready() -> void:
 	_localize_static()
 	_wire_buttons()
 	_wire_anim()
+	_wire_stacks()
 	_result_panel.visible = false
 	_toast.visible = false
 	_info.visible = false
 	if _tile_detail != null:
 		_tile_detail.call("hide_info")
+
+
+## 底部两个卡堆的悬停反馈：图标放大 1.10 + 暖金提亮（0.10s）。
+## 只有图标本身会缩放 —— 抽/弃飞行的"起点/终点"读的是图标的世界矩形，缩放后依然准。
+func _wire_stacks() -> void:
+	for pair in [[_draw_stack, _draw_icon], [_discard_dock, _discard_icon]]:
+		var stack: Control = pair[0]
+		var icon: Control = pair[1]
+		if stack == null or icon == null:
+			continue
+		stack.mouse_entered.connect(_stack_hover.bind(stack, icon, true))
+		stack.mouse_exited.connect(_stack_hover.bind(stack, icon, false))
+
+
+func _stack_hover(stack: Control, icon: Control, on: bool) -> void:
+	if _flow != FLOW_IDLE:
+		# 收牌/开战途中不许再玩悬停：牌堆是动画的落点，别让它跳
+		icon.self_modulate = Color(1, 1, 1, 1)
+		stack.scale = Vector2.ONE
+		return
+	icon.self_modulate = PILE_HOVER_TINT if on else Color(1, 1, 1, 1)
+	stack.pivot_offset = stack.size * 0.5
+	var t := create_tween()
+	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	t.tween_property(stack, "scale", Vector2.ONE * (PILE_HOVER_SCALE if on else 1.0),
+		PILE_HOVER_TIME)
 
 
 ## 动画层只做表现：位置由它算，规则问 Model，格子问 3D 场景（本函数是唯一的接线处）。
@@ -172,10 +222,7 @@ func _localize_static() -> void:
 
 
 func _wire_buttons() -> void:
-	_start_btn.pressed.connect(func() -> void:
-		_call_root("begin_execution")
-		# 立刻开演"收牌 + 洗回"，不等下一次 10Hz 刷新（否则飞行会被截在尾声）
-		_refresh_phase_fx("battle"))
+	_start_btn.pressed.connect(_on_start_pressed)
 	_speed_btn.pressed.connect(_toggle_speed)
 	_restart_btn.pressed.connect(func() -> void: _call_root("restart"))
 	_map_button.pressed.connect(_on_map_pressed)
@@ -185,6 +232,58 @@ func _wire_buttons() -> void:
 	_start_btn.mouse_exited.connect(func() -> void: _btn_scale(1.0, 0.12))
 	_start_btn.button_down.connect(func() -> void: _btn_scale(BTN_PRESS_SCALE, 0.06))
 	_start_btn.button_up.connect(func() -> void: _btn_scale(BTN_HOVER_SCALE, 0.10))
+
+
+## 【结束规划】的唯一入口：**先收牌，再换场**（2026-11-29 第 7 棒）。
+## 幂等：连点两下只算一次；点下去立刻置灰，所有手牌同时锁死（不响应拖拽/点击/悬停）。
+func _on_start_pressed() -> void:
+	if _flow != FLOW_IDLE:
+		return
+	if _last_phase != PHASE_PLANNING:
+		return
+	# 先接走"收牌"这活（立刻锁输入），再请场景把阶段锁死；场景刷新回来时不会再进第二次
+	if not begin_end_planning():
+		return
+	_call_root("request_end_planning")
+
+
+## **收牌接管**（非协程，立刻返回"接没接"）：
+## 返回 true = 由本 HUD 负责把牌收完再回执场景；false = 已经在收了 / 没有动画层。
+## 场景侧 `begin_execution()` 用它判断"有没有人接手收牌"，没人接手就直接换场。
+func begin_end_planning() -> bool:
+	if _flow != FLOW_IDLE:
+		return false
+	if _anim == null or not is_instance_valid(_anim):
+		return false
+	_flow = FLOW_DISCARDING
+	_lock_cards(true)
+	_start_btn.disabled = true
+	_hand_sig = ""
+	_farewell_done = true
+	_was_planning = false
+	_run_end_planning_sequence()
+	return true
+
+
+## 收牌时序：整排手牌依次飞向弃牌堆 → 等**全部落定** + 0.10s 拍 → 回执换场。
+## 空手不等待飞行，但仍走 0.05s 短拍（保证"点了有反应"）。任何情况下都不会挂死。
+func _run_end_planning_sequence() -> void:
+	var n := int(_anim.call("count"))
+	if n > 0:
+		var wait := float(_anim.call("farewell_to_discard"))
+		await get_tree().create_timer(maxf(wait, 0.0)).timeout
+		await get_tree().create_timer(BEAT_AFTER_DISCARD).timeout
+	else:
+		await get_tree().create_timer(BEAT_EMPTY_HAND).timeout
+	_flow = FLOW_TRANSITION
+	# 场景侧确认：幕布压下来 → 换战斗场景 → 3s 列阵倒计时
+	_call_root("confirm_end_planning")
+
+
+## 手牌锁：收牌途中不许再拿起任何一张（也不许弹 tooltip）。
+func _lock_cards(on: bool) -> void:
+	if _anim != null and is_instance_valid(_anim):
+		_anim.call("set_locked", on)
 
 
 func _btn_scale(target: float, dur: float) -> void:
@@ -257,9 +356,10 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 	var hp := int(round(float(view.get("player_hp", 0.0))))
 	var hp_max := int(round(float(view.get("player_hp_max", 0.0))))
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": hp, "max": hp_max})
+	# 健康 = 暖白大字（读得清）；掉到 35% 以下才转血红（唯一的"危险"色）
 	_hp_value.add_theme_color_override("font_color",
-		Color(0.878, 0.404, 0.322) if hp_max <= 0 or hp > hp_max * 0.35
-		else Color(0.722, 0.322, 0.263))
+		Color(0.973, 0.933, 0.855) if hp_max > 0 and hp > float(hp_max) * 0.35
+		else Color(0.965, 0.365, 0.302))
 	if _hp_fill != null and _hp_fill.get_parent() != null:
 		var full_w: float = float(_hp_fill.get_parent().size.x)
 		var ratio: float = clampf(float(hp) / float(maxi(hp_max, 1)), 0.0, 1.0)
@@ -297,12 +397,45 @@ func _announce_phase(phase: String, round_no: int) -> void:
 	var title := I18n.t("battle.phase.planning") if phase == PHASE_PLANNING \
 		else I18n.t("battle.phase.combat")
 	var sub := I18n.t("battle.phase.round", {"n": round_no})
-	# 落点 = 顶栏 Z3 回合位。首帧容器还没排版（矩形为 0）时退到"顶栏正中"的解析解 ——
-	# Z3 本来就是全宽顶栏的水平中点，所以这个兜底和真值几乎重合。
-	var anchor := _round_label.get_global_rect().get_center()
-	if anchor == Vector2.ZERO:
-		anchor = Vector2(size.x * 0.5, 58.0)
-	_banner.call("play", title, sub, anchor)
+	_play_banner_after_layout(title, sub)
+
+
+## **先等一帧排版**再播（2026-11-29 第 7 棒）：第 1 回合的顶栏容器在这一帧才跑完
+## 首次 rect 计算，早一帧采样就是 (0, 0)。落点本身也不缓存 —— 传 Callable，
+## 由横幅在收尾的每一帧重新问一次（双保险，顶层还有 X<25% 兜底）。
+func _play_banner_after_layout(title: String, sub: String) -> void:
+	await get_tree().process_frame
+	if _banner == null or not is_instance_valid(_banner):
+		return
+	if not _banner.recycled.is_connected(_on_banner_recycled):
+		_banner.recycled.connect(_on_banner_recycled)
+	_banner.call("play", title, sub, Callable(self, "banner_target"))
+
+
+## 横幅收尾落点 = 顶栏 Z3 回合位的**当前**屏幕中心（每次调用都现算）。
+func banner_target() -> Vector2:
+	if _round_block != null and is_instance_valid(_round_block):
+		var r := _round_block.get_global_rect()
+		var c := r.get_center()
+		if r.size.x > 1.0 and c.x > 0.0:
+			return c
+	if _round_label != null and is_instance_valid(_round_label):
+		return _round_label.get_global_rect().get_center()
+	return Vector2(size.x * 0.5, 58.0)
+
+
+## 缎带飞进回合位：回合读数脉冲一下（1.0 → 1.18 → 1.0，0.14s），提示"阶段记在这儿"。
+func _on_banner_recycled() -> void:
+	if _round_block == null or not is_instance_valid(_round_block):
+		return
+	_round_block.pivot_offset = _round_block.size * 0.5
+	var t := create_tween()
+	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	t.tween_property(_round_block, "scale", Vector2(1.18, 1.18), 0.07)
+	t.tween_property(_round_block, "scale", Vector2.ONE, 0.07)
+
+
+## 卡堆计数弹跳由动画层 `punch()` 负责（每落一张牌一次），HUD 不再重复一份。
 
 
 ## 选中信息（只读）：这是"选中己方/敌方单位"唯一会发生的事。
@@ -368,8 +501,10 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 
 func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> void:
 	# 结束规划是**独立一件**：非规划期整块收起（不能只剩个空底板）
+	# 收牌途中（flow != idle）一律保持禁用 —— 否则 10Hz 刷新会把按钮又点活
+	var planning := phase == PHASE_PLANNING and _flow == FLOW_IDLE
 	_start_btn.visible = phase == PHASE_PLANNING
-	_start_btn.disabled = phase != PHASE_PLANNING
+	_start_btn.disabled = not planning
 	if _end_turn_panel != null:
 		_end_turn_panel.visible = phase == PHASE_PLANNING
 	_speed_btn.visible = phase == "battle"
@@ -400,17 +535,21 @@ func _refresh_merge_fx(extra: Dictionary) -> void:
 		_merge_screen = screen
 
 
-## 规划结束：整排手牌飞向弃牌堆 → 再播"洗回抽牌堆"的卡背残影。
+## 阶段切换的表现收尾。**关键顺序（2026-11-29 第 7 棒）**：
+## 进入非规划阶段时，先让手牌一张张飞进弃牌堆，**全部落定**后才允许压幕布换场 ——
+## 所以这里只负责"开演"，真正的换场由 `_begin_end_planning` 走完拍子后回调场景。
 func _refresh_phase_fx(phase: String) -> void:
 	if phase == PHASE_PLANNING:
 		_was_planning = true
 		_farewell_done = false
+		# 回到规划：解锁手牌与按钮，状态机复位（下一轮还能再点结束规划）
+		if _flow != FLOW_IDLE:
+			_flow = FLOW_IDLE
+			_lock_cards(false)
+			_start_btn.disabled = false
 		return
 	if _was_planning and not _farewell_done:
-		_farewell_done = true
-		_was_planning = false
-		_hand_sig = ""
-		_anim.call("farewell_to_discard")
+		begin_end_planning()
 
 
 func _show_toast(text: String, hold: float) -> void:
@@ -438,6 +577,10 @@ func _process(delta: float) -> void:
 # 手牌：差量同步（新增从抽牌堆飞入 / 消失飞向弃牌堆）
 # ===========================================================================
 func _sync_hand(state: Dictionary, phase: String, extra: Dictionary) -> void:
+	# 收牌途中（flow != idle）：Model 的手牌还没变，但动画层已经把牌全飞走了。
+	# 这时再同步一次就会把刚飞出去的牌"凭空补回来" —— 必须整段跳过。
+	if _flow != FLOW_IDLE:
+		return
 	if _anim != null and (bool(_anim.call("is_dragging")) or bool(_anim.call("is_selected"))):
 		return
 	var hand: Array = state.get("hand", [])
@@ -729,12 +872,13 @@ func probe_text() -> String:
 	var cp_lines := _cp_value.get_line_count() if _cp_value != null else -1
 	var banned := count_banned_labels()
 	var top_frames := count_top_frames()
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d banner=%s" % [
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
 		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status,
 		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
+		_flow,
 		String(_banner.call("probe_text")) if _banner != null else "banner=off"]
 
 
@@ -783,12 +927,18 @@ func round_anchor() -> Vector2:
 
 
 ## 截图钩子：强制重播一次阶段横幅（纯表现，不改任何规则状态）。
+## 与 `_announce_phase` 不同：这里**不延迟一帧**，因为截图要精确卡在"砸落中段 / 收尾途中"。
 func replay_banner(phase: String) -> bool:
 	if _banner == null:
 		return false
 	_announced_phase = ""
 	var round_no := maxi(int(_last_state.get("planning_index", 1)), 1)
-	_announce_phase(phase, round_no)
+	var title := I18n.t("battle.phase.planning") if phase == PHASE_PLANNING \
+		else I18n.t("battle.phase.combat")
+	var sub := I18n.t("battle.phase.round", {"n": round_no})
+	if not _banner.recycled.is_connected(_on_banner_recycled):
+		_banner.recycled.connect(_on_banner_recycled)
+	_banner.call("play", title, sub, Callable(self, "banner_target"))
 	return true
 
 

@@ -715,31 +715,32 @@
 			"$note": "取消之后手牌还是 5 张、军队还是 0 —— 证明取消不是打出去再撤销。"
 		},
 		"card_discard": {
-			"description": "结束规划：整排手牌依次飞向弃牌堆，弃牌堆图标弹一下，随后卡背残影洗回抽牌堆",
+			"description": "结束规划·第 1 段（DISCARDING_HAND）：点下去立刻锁输入，整排手牌依次甩进右下弃牌堆，每一张落地都迸一小簇暖金火花",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"clicks": [
 				{
 					"click": "StartButton",
+					"settle": 0.02,
 					"expect_state": [
-						"phase_name",
-						"battle"
+						"hand_probe",
+						"flow=discarding"
 					],
-					"wait": 0.13
+					"wait": 0.115
 				}
 			],
 			"expect_scene_state": [
 				[
-					"hand_count",
-					"0"
+					"hand_probe",
+					"flow=discarding"
 				],
 				[
-					"draw_count",
-					">=10"
+					"phase_name",
+					"battle"
 				]
 			],
 			"wait_after": 0.0,
-			"$note": "0.34s 处截停 = 前几张已落进弃牌堆、后面几张还在飞；EndPlanning 会把弃牌堆洗回抽牌堆（Model 的真实规则），所以断言读 draw_count>=10 而不是弃牌堆张数。"
+			"$note": "0.10s 处截停 = 整排手牌在\"手牌区 → 右下弃牌堆\"之间拉成一串（每张 0.045s 错峰、0.22s 弧线）。断言读 flow=discarding：证明此刻还在收牌、幕布没压下来（换场必须等全部落定）。"
 		},
 		"card_merge_grant": {
 			"description": "三合一返牌：免费高星建造牌从棋盘投影点带金光飞进手牌槽",
@@ -759,31 +760,28 @@
 			"$note": "重播（纯表现）：起点就是兵营格 (0,1) 投影到屏幕的那个点，落点是手牌槽 —— 和真正三合一时的路径完全一致。"
 		},
 		"card_shuffle": {
-			"description": "空堆洗牌：弃牌堆 → 抽牌堆的卡背残影（4 张，0.045s 错峰 / 0.3s 弧线）",
+			"description": "结束规划·收牌尾声：手牌全部落定后卡背残影从弃牌堆洗回抽牌堆（4 张 / 0.045s 错峰 / 0.3s 弧线）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"clicks": [
 				{
 					"click": "StartButton",
+					"settle": 0.02,
 					"expect_state": [
-						"phase_name",
-						"battle"
+						"hand_probe",
+						"flow=discarding"
 					],
-					"wait": 0.62
+					"wait": 0.5
 				}
 			],
 			"expect_scene_state": [
 				[
-					"hand_count",
-					"0"
-				],
-				[
-					"draw_count",
-					">=10"
+					"hand_probe",
+					"cards=0"
 				]
 			],
 			"wait_after": 0.0,
-			"$note": "收牌飞行（0.42s）之后才轮到洗牌残影：0.62s 处截停正好是卡背往回飞的中间帧。"
+			"$note": "收牌 5 张 = 4×0.045 + 0.22 + 0.06 ≈ 0.46s 之后才开始洗回；0.50s 截停正好是卡背往回飞的中间帧，幕布还没压到最黑。"
 		},
 		"battle_status": {
 			"description": "战斗中的头顶接口：天赋栏默认整栏隐藏、旧状态圆标已下线；红剑/蓝盾只由敌人 debuff 意图点亮（每单位最多 2 个）",
@@ -1286,6 +1284,107 @@
 					">=2"
 				]
 			]
+		},
+		"card_transition": {
+			"description": "结束规划·第 2 段（TRANSITION_TO_BATTLE）：所有牌落定 + 0.10s 拍之后幕布才压下来，换到独立战斗场景并进入 3s 列阵倒计时",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"clicks": [
+				{
+					"click": "StartButton",
+					"settle": 0.02,
+					"expect_state": [
+						"hand_probe",
+						"flow=discarding"
+					],
+					"wait": 0.95
+				}
+			],
+			"expect_scene_state": [
+				[
+					"battle_phase",
+					"formation_countdown"
+				],
+				[
+					"hand_count",
+					"0"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "0.95s = 收牌 0.56s + 幕布压入 0.16s + 淡出中段：此时已经在独立战斗场景里跑 3s 列阵倒计时。若换场提前（幕布压下来时还有牌在飞）这条会截到规划棋盘。"
+		},
+		"battle_banner_drop": {
+			"description": "阶段横幅·入场：从屏幕中心上方 110px 砸落淡入（0.24s BACK/OUT，scale 1.08→1.0）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls": [
+				{
+					"call": "debug_phase_banner",
+					"args": [
+						"planning"
+					],
+					"expect_state": [
+						"hand_probe",
+						"banner="
+					],
+					"wait": 0.05
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"drift=0"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "0.10s 处截停 = 砸落中段（还没落定）。drift=0 是硬指标：缎带中心 X 必须在屏幕右侧 3/4，绝不允许飘到左上角 (0,0)。"
+		},
+		"battle_banner_recycled": {
+			"description": "阶段横幅·收尾：停留 0.65s 后 0.28s 收进顶栏 Z3 回合位（缩到 0.28 + 淡出，逐帧采样落点）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls": [
+				{
+					"call": "debug_phase_banner",
+					"args": [
+						"planning"
+					],
+					"expect_state": [
+						"hand_probe",
+						"banner="
+					],
+					"wait": 1.1
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"drift=0"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "0.24 入场 + 0.65 停留 = 0.89s 起飞；收尾曲线是 CUBIC/IN（起步慢、越飞越快），1.10s 正好是飞行段 75% —— 缎带已经缩到约 0.7 且在往上钻。断言 drift=0：中心仍在屏幕中偏右，没飘到左上角。"
+		},
+		"hud_bottom": {
+			"description": "规划期底部 HUD：圆形 CP 能量球 + 纯卡堆抽/弃图标（零底板零边框）+ 人口图标数字 + 锐角暗金铭牌按钮",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"banned=0"
+				],
+				[
+					"hand_probe",
+					"flow=idle"
+				],
+				[
+					"hand_probe",
+					"cp_lines=1"
+				]
+			],
+			"wait_after": 0.2,
+			"$note": "三条硬指标都是运行时真值：banned=0（底部零文字标签）、flow=idle（没有收牌残留）、cp_lines=1（CP 单行横排）。"
 		}
 	}
 }

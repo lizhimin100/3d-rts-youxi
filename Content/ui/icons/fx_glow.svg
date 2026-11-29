@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="softGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.95"/>
+      <stop offset="0.28" stop-color="#FFF7E2" stop-opacity="0.62"/>
+      <stop offset="0.58" stop-color="#FFD98A" stop-opacity="0.24"/>
+      <stop offset="0.82" stop-color="#FFC65A" stop-opacity="0.07"/>
+      <stop offset="1" stop-color="#FFB23C" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="softCore" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="0.6" stop-color="#FFF4D6" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#FFE1A6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <!-- 两层软光：外层大晕 + 内层实心核，叠起来是"亮了一下"而不是一个白圆点 -->
+  <circle cx="32" cy="32" r="31" fill="url(#softGlow)"/>
+  <circle cx="32" cy="32" r="13" fill="url(#softCore)"/>
+</svg>
