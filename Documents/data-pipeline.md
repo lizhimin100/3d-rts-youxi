@@ -1,6 +1,12 @@
 # 内容数据管线（唯一数值源 = JSON）
 
-> 状态：现行（2026-11-14）。改数值/加内容之前先读这一页。
+> **[DEPRECATED_LEGACY_DOC]**（2026-12-02 标记）数据真源仍是 `Content/data/*.json`，但**本文描述的读取链已作废**：
+> `Cfg` / `CardStore` / `UnitTable` / `技能表` / `野怪营地表` / `Content/data/cards/*.json` / `Content/maps/*.tres` / `Content/legacy/cards/`
+> 全部随 `Game/config` 删除而消失（`Game/` 现在只剩 `Game/adapters/bridge.gd`）。
+> **现行唯一规则内核是 `Model/`（纯 C#）**：JSON 由 `Model/Data/*Catalog.cs` 解析，桥 `DataValidate` 校验；
+> 编辑器读写走 `Screens/editor/dev_data.gd`。现行口径见 `AGENTS.md` 硬约定 4 与 `Documents/开发者编辑器.md`。
+
+> 状态：历史（2026-11-14）。改数值/加内容之前先读这一页。
 > 规则：**改数值只改 `Content/data/*.json`**；代码里不再有可调默认值。
 ## 0. Content 是唯一真源，不是中转站
 

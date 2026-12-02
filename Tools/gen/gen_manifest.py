@@ -31,7 +31,9 @@ def main() -> int:
             if p.suffix.lower() in SKIP_EXT:
                 continue
             entries.append({"path": rel, "size": p.stat().st_size})
-    OUT.write_text(json.dumps({"version": 1, "files": entries}, ensure_ascii=False, indent="\t") + "\n", encoding="utf-8")
+    # newline="\n"：仓库约定 eol=lf，Windows 上默认写 CRLF 会让 diff 整文件变脏
+    with OUT.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"version": 1, "files": entries}, ensure_ascii=False, indent="\t") + "\n")
     print("Content/manifest.json：%d 个文件" % len(entries))
     return 0
 

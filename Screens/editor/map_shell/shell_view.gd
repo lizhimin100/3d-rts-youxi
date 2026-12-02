@@ -970,7 +970,7 @@ func _flat_vertex_mat() -> StandardMaterial3D:
 # 脊线（通道本身；分区改由多边形区域负责）
 # ===========================================================================
 func _build_ribbon() -> void:
-	var width_m := float((shell.get("spine", {}) as Dictionary).get("width_logic", 420.0)) * ShellStore.R1
+	var width_m := float((shell.get("spine", {}) as Dictionary).get("width_logic", 420.0)) * ShellStore.r1()
 	var samples := ShellStore.sample_spine(shell, 96)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -2705,7 +2705,7 @@ func frame_canvas() -> void:
 func set_spine_width(width_logic: float) -> void:
 	var spine: Dictionary = shell.get("spine", {})
 	spine["width_logic"] = clampf(round(width_logic), 100.0, 999.0)
-	spine["width_m"] = snappedf(float(spine["width_logic"]) * ShellStore.R1, 0.001)
+	spine["width_m"] = snappedf(float(spine["width_logic"]) * ShellStore.r1(), 0.001)
 	shell["spine"] = spine
 	_build_ribbon()
 	changed.emit()

@@ -32,7 +32,9 @@ def main() -> int:
             continue
         files[rel] = {"sha256": sha256(p), "size": p.stat().st_size}
     version = (ENGINE / "VERSION").read_text(encoding="utf-8").strip() if (ENGINE / "VERSION").exists() else ""
-    OUT.write_text(json.dumps({"version": version, "files": files}, ensure_ascii=False, indent="\t") + "\n", encoding="utf-8")
+    # newline="\n"：仓库约定 eol=lf；Windows 默认写 CRLF 会让 pin 的 diff 与哈希口径漂移
+    with OUT.open("w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps({"version": version, "files": files}, ensure_ascii=False, indent="\t") + "\n")
     print("Engine/pin.json：%d 个文件，版本 %s" % (len(files), version))
     return 0
 

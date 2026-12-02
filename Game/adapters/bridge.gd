@@ -14,6 +14,16 @@ static var _checked: bool = false
 static var _unavailable: bool = false
 
 
+## 距离铁律 R1（米 / 游戏数值）：唯一真源 = Model/Core/RtsUnits.cs。
+## 内核取不到（非 .NET 版 Godot / 没编 C#）时返回 -1.0，调用方必须显式退化：
+## **不许**在 GDScript 里写 0.015 兜底 —— 那会变成第二条真值，和内核静默分叉。
+static func r1() -> float:
+	var mdl := get_bridge()
+	if mdl == null:
+		return -1.0
+	return float(mdl.call("R1"))
+
+
 ## 取桥。非 .NET 版 Godot（例如 Steam 标准版）会安静地返回 null：
 ##   · 编辑器仍然能改数据/写回（dev_data 只读 JSON，不依赖 C#）；
 ##   · DPS 靶场会显示“需要 .NET 内核”，而不是刷一堆 No loader found。

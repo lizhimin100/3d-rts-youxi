@@ -800,15 +800,17 @@ func _check_model_purity() -> void:
 func _check_distance_law() -> void:
 	var src := _read("res://Model/Core/RtsUnits.cs")
 	_ok("R1 = 0.015 的唯一真源在 Model/Core/RtsUnits.cs", src.contains("0.015"))
-	var cjk: Array[String] = []
+	# 表现层 + 编辑器工具一起扫：任何 .gd 里出现 0.015，就说明又开了一条真值。
+	# 不扫 Screens/world/art：那里的 0.015 是 UV / 旋转弧度参数，与距离无关。
+	var hits: Array[String] = []
 	for f in _walk("res://Screens/world/battle") + _walk("res://Screens/world/units") \
-			+ _walk("res://Screens/hud") + _walk("res://Screens/ui"):
+			+ _walk("res://Screens/hud") + _walk("res://Screens/ui") + _walk("res://Screens/editor"):
 		if not f.ends_with(".gd"):
 			continue
 		if _read(f).contains("0.015") or _read(f).contains("66.6"):
-			cjk.append(f.replace("res://", ""))
-	_ok("Screens 侧不写 0.015 字面量（一律走 r1()/米()/值()）", cjk.is_empty(),
-		", ".join(cjk.slice(0, 4)))
+			hits.append(f.replace("res://", ""))
+	_ok("Screens 侧（含 editor）不写 0.015 字面量（一律走 r1()/米()/值()）", hits.is_empty(),
+		", ".join(hits.slice(0, 4)))
 	var mdl := _mdl()
 	if mdl != null:
 		_ok("桥的 R1 / 换算是直通真源（0.015 / 60 米 = 4000 游戏数值）",

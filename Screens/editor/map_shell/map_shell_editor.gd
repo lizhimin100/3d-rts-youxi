@@ -599,7 +599,7 @@ func _update_hover_label() -> void:
 			"x": "%.1f" % float(info.get("x", 0.0)),
 			"z": "%.1f" % float(info.get("z", 0.0)),
 			"y": "%.2f" % float(info.get("y", 0.0)),
-			"raw": "%.0f" % (absf(float(info.get("x", 0.0))) / ShellStore.R1),
+			"raw": "%.0f" % (absf(float(info.get("x", 0.0))) / ShellStore.r1()),
 		})
 
 
@@ -1129,7 +1129,7 @@ func _build_spine_panel() -> void:
 	wh.add_child(_width_edit)
 	var wm := ThemeKit.caption(T("shell.spine.width_value", {
 		"v": "%.0f" % float((shell.get("spine", {}) as Dictionary).get("width_logic", 420.0)),
-		"m": "%.2f" % (float((shell.get("spine", {}) as Dictionary).get("width_logic", 420.0)) * ShellStore.R1),
+		"m": "%.2f" % (float((shell.get("spine", {}) as Dictionary).get("width_logic", 420.0)) * ShellStore.r1()),
 	}), ShellTheme.LEGACY_GOLD_HI)
 	wm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	wh.add_child(wm)

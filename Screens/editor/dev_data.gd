@@ -330,8 +330,13 @@ func enemy_buildings() -> Array:
 	return level().get("enemy_buildings", []) as Array
 
 
+## 距离铁律 R1：唯一真源在 Model/Core/RtsUnits.cs（经 shell_store 的桥转发）。
+## 内核取不到时退回 combat.json 的 r1 镜像字段，仍然不写字面量 —— 避免第二条真值。
 func r1() -> float:
-	return float(combat.get("r1", 0.015))
+	var v := ShellStore.r1()
+	if v > 0.0:
+		return v
+	return float(combat.get("r1", 0.0))
 
 
 func meters(raw: float) -> float:
@@ -629,7 +634,7 @@ func compose_level(shell_id: String, layout_id: String, encounter_id: String) ->
 			"shell": shell_id,
 			"player_layout": layout_id,
 			"enemy_encounter": encounter_id,
-			"r1": ShellStore.R1,
+			"r1": ShellStore.r1(),
 		},
 	}
 	return lv

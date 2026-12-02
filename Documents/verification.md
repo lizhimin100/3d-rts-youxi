@@ -1,5 +1,11 @@
 # 本次交付的验证记录（2026-11-14 · 第二轮）
 
+> **[DEPRECATED_LEGACY_DOC]**（2026-12-02 标记）这是一份**历史快照**：记录 2026-11-14 那次的输出，不是现行验收标准。
+> 里面的 `Game/config/*`、`Game/systems/*`、`Views/`、`Content/legacy/cards/` 等路径均已从磁盘删除
+>（`Game/` 现在只剩 `Game/adapters/bridge.gd`）；断言条数（94 项）也早已过期。
+> **现行唯一规则内核是 `Model/`（纯 C#）**；现行验收命令与判据见 `AGENTS.md`「验证命令」，
+> 门禁数字以每次 `--check / --simulate / --shot` 的原始输出为准。
+
 > 环境：Godot 4.7.2.stable.mono（Windows）；无头/离屏；测试存档走项目内 `.test_profile/`。
 > 日志里的 `Failed to read the root certificate store` 是沙箱读不到 Windows 证书库，与游戏无关。
 

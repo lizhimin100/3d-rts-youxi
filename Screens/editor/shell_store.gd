@@ -12,7 +12,21 @@ extends RefCounted
 ## 方位：x 向右（-size.x/2 .. +size.x/2），z 向玩家（-size.z/2 .. +size.z/2），y 向上。
 ## 玩家区在左（x < 0），敌方区在右（x > 0）。
 
-const R1 := 0.015
+## 距离铁律（米 / 游戏数值）：唯一真源在 Model/Core/RtsUnits.cs，经 Game/adapters/bridge.gd 的 r1() 转发。
+## 编辑器侧也**不许**再写 R1 的数值字面量（check_all 的 R1 扫描已覆盖 Screens/editor/）。
+## 内核取不到时返回 0.0 并告警：几何会明显塌成零，比和内核静默分叉诚实。
+static var _r1_m := 0.0
+static func r1() -> float:
+	if _r1_m > 0.0:
+		return _r1_m
+	var sc: Script = load("res://Game/adapters/bridge.gd") as Script
+	if sc != null:
+		_r1_m = float(sc.call("r1"))
+	if _r1_m <= 0.0:
+		push_warning("[shell_store] C# kernel unavailable: R1 unresolved (dotnet build / mono Godot?)")
+		return 0.0
+	return _r1_m
+
 const CELL := 1.5
 const TILE_SIZE_DEFAULT := 6.0
 const TILE_SIZE_KEEP := 10.0
@@ -80,11 +94,11 @@ static func bridge() -> RefCounted:
 # R1 与逻辑刻度
 # ===========================================================================
 static func logic_of(meters: float) -> float:
-	return roundf(meters / R1)
+	return roundf(meters / r1())
 
 
 static func meters_of(logic: float) -> float:
-	return logic * R1
+	return logic * r1()
 
 
 # ===========================================================================
@@ -224,13 +238,13 @@ static func height_at(shell: Dictionary, x: float, z: float) -> float:
 	var c0 := int(floor(fx))
 	var r0 := int(floor(fz))
 	var c1 := mini(c0 + 1, cols - 1)
-	var r1 := mini(r0 + 1, rows - 1)
+	var r1i := mini(r0 + 1, rows - 1)
 	var tx := fx - float(c0)
 	var tz := fz - float(r0)
 	var h00 := heights[r0 * cols + c0]
 	var h10 := heights[r0 * cols + c1]
-	var h01 := heights[r1 * cols + c0]
-	var h11 := heights[r1 * cols + c1]
+	var h01 := heights[r1i * cols + c0]
+	var h11 := heights[r1i * cols + c1]
 	var a := lerpf(h00, h10, tx)
 	var b := lerpf(h01, h11, tx)
 	return lerpf(a, b, tz)
@@ -468,7 +482,7 @@ static func apply_map_size(shell: Dictionary, new_size: Vector2, scale_tiles: bo
 		row["x"] = snappedf(float(row.get("x", 0.0)) * ratio.x, 0.01)
 		row["z"] = snappedf(float(row.get("z", 0.0)) * ratio.y, 0.01)
 	spine["points"] = spts
-	spine["width_m"] = snappedf(float(spine.get("width_logic", 420.0)) * R1, 0.001)
+	spine["width_m"] = snappedf(float(spine.get("width_logic", 420.0)) * r1(), 0.001)
 	resized["spine"] = spine
 
 	# ---- 3. 装饰：位置跟着走（y 由视口按新地形重贴）----
