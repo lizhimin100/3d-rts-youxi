@@ -181,7 +181,9 @@ namespace WarIsland.Model
                     double x = bf.DeployEnemy - (rank + 1) * tuning.RankPitch;
                     double z = sideSign * (flankZ + rank * tuning.FilePitch);
                     Vec2 world = arena.LaneToWorld(x, z);
-                    int id = battle.AddUnit(1, def.Id, Math.Clamp(t.Star, 1, 3), world.X, world.Y);
+                    // 塔带上"谁召来的"（只用于 HUD/复盘；塔血量与本体血量完全独立）。
+                    int id = battle.AddUnit(1, def.Id, Math.Clamp(t.Star, 1, 3), world.X, world.Y,
+                        "", 0, null, 0.0, 0, t.OwnerId);
                     if (id > 0)
                     {
                         battle.OrderHold(id);

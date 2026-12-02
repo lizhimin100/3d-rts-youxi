@@ -68,8 +68,10 @@ namespace WarIsland.Model
             {
                 board.BeginPlanning();
                 CampaignRun.CountBuildCards(board, result, true);
+                int handAtStart = board.Match.Hand.Count;
                 ScriptedPlanner.Plan(board);
                 CampaignRun.CountBuildCards(board, result, false);
+                CampaignRun.CountEarlyBricks(board, result, ri, handAtStart);
                 board.EndPlanning();
                 ArmyPlan plan = board.BuildArmyPlan();
                 result.PlayerUnitsProduced += plan.UnitCount;

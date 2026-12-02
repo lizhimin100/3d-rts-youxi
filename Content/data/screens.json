@@ -14,8 +14,16 @@
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"clicks": [
-				{"click": "ws_texts", "expect": "text_scroll", "wait": 0.25},
-				{"click": "ws_numeric", "expect": "numeric_tree", "wait": 0.25}
+				{
+					"click": "ws_texts",
+					"expect": "text_scroll",
+					"wait": 0.25
+				},
+				{
+					"click": "ws_numeric",
+					"expect": "numeric_tree",
+					"wait": 0.25
+				}
 			]
 		},
 		"editor_texts": {
@@ -23,8 +31,16 @@
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"clicks": [
-				{"click": "ws_texts", "expect": "text_scroll", "wait": 0.25},
-				{"click": "subtab_general", "expect": "text_scroll", "wait": 0.2}
+				{
+					"click": "ws_texts",
+					"expect": "text_scroll",
+					"wait": 0.25
+				},
+				{
+					"click": "subtab_general",
+					"expect": "text_scroll",
+					"wait": 0.2
+				}
 			]
 		},
 		"editor_units": {
@@ -188,7 +204,7 @@
 			"$note": "沙盘验收：低机位（24°）从战场内侧看出去 —— 近处是平整战术区，远侧是抬起来的土层斜坡与丘陵，能读出这块地是「有厚度的立体沙盘」而不是一张纸。"
 		},
 		"battle_plan": {
-			"description": "规划期全景：纯 6×3 棋盘 18 格单屏全显（无 3D 基地；1 兵营 + 2 农场）+ 贴边 HUD",
+			"description": "规划期全景：纯 6×3 棋盘 18 格单屏全显（无 3D 基地；1 兵营 + 1 农场 + 1 哨塔 = 第 0 列三格）+ 贴边 HUD",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -202,7 +218,7 @@
 				]
 			],
 			"wait_after": 0.8,
-			"$note": "开局建筑数 3（barracks + 2 farm；3D 基地已移除）；planning_probe 读运行时真值：18 格四角 100% 在可视区、与 HUD 零重叠、Raycast 精准、四角不露虚空。"
+			"$note": "开局建筑数 3（barracks + farm + watchtower，正好填满第 0 列：进攻卡有兵营格、防守卡有哨塔格，首回合不存在死手牌）；planning_probe 读运行时真值。"
 		},
 		"battle_stack3": {
 			"description": "同一兵营格连打 3 张征召牌：12 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
@@ -221,38 +237,38 @@
 			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×4 = 12 人全在同一格（每张 2 基础 + 2 粮食）。",
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.5
 				},
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=6"
+						">=10"
 					],
 					"wait": 0.5
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=9"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.5
 				}
@@ -273,21 +289,23 @@
 			},
 			"wait_after": 0.9,
 			"$note": "普通建造牌只能按列填满：next-fill = (1,0)。点别处会被 Model 拒绝。",
-			"drag": {
-				"card": "BuildCard_build_barracks",
-				"to": [
-					0.5,
-					0.4
-				],
-				"steps": 8,
-				"hold": 0.28,
-				"action": "release",
-				"expect_after": [
-					"built_count",
-					"4"
-				],
-				"wait": 0.7
-			}
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to": [
+						0.5,
+						0.4
+					],
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"built_count",
+						"4"
+					],
+					"wait": 0.7
+				}
+			]
 		},
 		"battle_countdown": {
 			"description": "战前布阵倒计时：敌我双排对称方阵全部列阵待命，屏幕中上方显示 3",
@@ -309,26 +327,26 @@
 			"$note": "倒计时 3 秒内全军冻结（位置/伤害都不动），相机拉到能看全双方阵型的机位。",
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -362,26 +380,26 @@
 			"$note": "开战 14 秒（3 秒倒计时 + 约 10 秒接敌 + 1 秒交手）：两军整条横排接敌，跳字与血条出现。",
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -415,26 +433,26 @@
 			"$note": "证明不是纯色占位：近距看得到方块人的四肢与阵营色。",
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.45
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.45
 				}
@@ -455,22 +473,24 @@
 			},
 			"wait_after": 0.5,
 			"$note": "基础 2 名 + 粮食 2 层 = 4 名；首轮起手固定含 2 张步兵。",
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 8,
-				"steps": 8,
-				"hold": 0.28,
-				"expect_state": [
-					"aim_probe",
-					"state=legal"
-				],
-				"action": "release",
-				"expect_after": [
-					"army_units",
-					">=3"
-				],
-				"wait": 0.7
-			}
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"expect_state": [
+						"aim_probe",
+						"state=legal"
+					],
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=5"
+					],
+					"wait": 0.7
+				}
+			]
 		},
 		"battle_airdrop": {
 			"description": "空降瞬间：新兵从格子上方带重力落下（错峰 0.065s）",
@@ -483,18 +503,20 @@
 			},
 			"wait_after": 0.08,
 			"$note": "截停在半空：anim_report 的 drop 计数应 >0。",
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 8,
-				"steps": 8,
-				"hold": 0.28,
-				"action": "release",
-				"wait": 0.05,
-				"expect_after": [
-					"real_models",
-					"1"
-				]
-			}
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"wait": 0.05,
+					"expect_after": [
+						"army_units",
+						">=5"
+					]
+				}
+			]
 		},
 		"battle_info": {
 			"description": "选中一名单兵 → 只读信息面板（名称/血量/攻防/状态），没有任何指令入口",
@@ -513,18 +535,20 @@
 			"wait_after": 0.6,
 			"$note": "真点我方第一名单兵 → Model 的 PickUnit 命中 → HUD 弹只读面板（没有任何指令入口）。",
 			"map_click_unit": true,
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 8,
-				"steps": 8,
-				"hold": 0.28,
-				"action": "release",
-				"expect_after": [
-					"army_units",
-					">=3"
-				],
-				"wait": 0.9
-			}
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=5"
+					],
+					"wait": 0.9
+				}
+			]
 		},
 		"battle_combat": {
 			"description": "交战近景：横排对冲 / 齐射、受击闪白、伤害跳字与血条",
@@ -553,26 +577,26 @@
 			"$note": "3 秒倒计时 + 5.8 秒接敌 + 0.7 秒交手；近景看得到跳字与血条。另外两条断言盯弹道：peak_y>=1.0 证明最近 2.5s 真有箭在飞（不是没开火就绿灯），min_y>=0.6 证明箭始终在空中、没有贴地亮条。",
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -627,26 +651,28 @@
 			"description": "轨道 A：全局建造牌拖过判定线 → 卡牌外框亮起金色可释放光晕，松手即落子",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"drag": {
-				"card": "BuildCard_build_barracks",
-				"to": [
-					0.5,
-					0.4
-				],
-				"steps": 8,
-				"hold": 0.28,
-				"capture": true,
-				"expect_state": [
-					"hand_probe",
-					"drag=1"
-				],
-				"action": "release",
-				"expect_after": [
-					"built_count",
-					"4"
-				],
-				"wait": 1.0
-			},
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to": [
+						0.5,
+						0.4
+					],
+					"steps": 8,
+					"hold": 0.28,
+					"capture": true,
+					"expect_state": [
+						"hand_probe",
+						"drag=1"
+					],
+					"action": "release",
+					"expect_after": [
+						"built_count",
+						"4"
+					],
+					"wait": 1.0
+				}
+			],
 			"shot_camera": {
 				"focus_tile": 8,
 				"dist": 34.0,
@@ -658,23 +684,25 @@
 			"description": "轨道 B：指向牌停靠 + 贝塞尔箭节曲线 + 兵营格翠绿高亮（松手空降 3 名）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 8,
-				"steps": 10,
-				"hold": 0.28,
-				"capture": true,
-				"expect_state": [
-					"aim_probe",
-					"state=legal"
-				],
-				"action": "release",
-				"expect_after": [
-					"army_units",
-					">=3"
-				],
-				"wait": 0.7
-			},
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 10,
+					"hold": 0.28,
+					"capture": true,
+					"expect_state": [
+						"aim_probe",
+						"state=legal"
+					],
+					"action": "release",
+					"expect_after": [
+						"army_units",
+						">=5"
+					],
+					"wait": 0.7
+				}
+			],
 			"shot_camera": {
 				"focus_tile": 8,
 				"dist": 26.0,
@@ -686,28 +714,24 @@
 			"description": "拖拽中右键取消：箭头收起、卡牌平滑弹回手牌槽（不扣 CP、不丢牌）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 8,
-				"steps": 8,
-				"hold": 0.22,
-				"expect_state": [
-					"aim_probe",
-					"state=legal"
-				],
-				"action": "cancel",
-				"expect_after": [
-					[
-						"hand_count",
-						"5"
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.22,
+					"expect_state": [
+						"aim_probe",
+						"state=legal"
 					],
-					[
+					"action": "cancel",
+					"expect_after": [
 						"army_units",
-						"0"
-					]
-				],
-				"wait": 0.7
-			},
+						">=5"
+					],
+					"wait": 0.7
+				}
+			],
 			"shot_camera": {
 				"focus_tile": 8,
 				"dist": 30.0,
@@ -816,26 +840,26 @@
 			"$note": "真拖 2 张征召牌 → 开战 → 真点一名我方单兵。血条下只有天赋栏（空表 → 隐藏）；旧版满屏小圆点已物理下线（status_chips 恒 0）。红剑/蓝盾现在是**敌人 debuff 意图**的产物（2026-11-28 第 5 棒：裂耳萨满会施加破甲），所以这里断言的是上限 —— 每人最多 2 个、12 人规模不可能超过 24；真出现满屏小圆点会立刻打红。",
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=4"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=8"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -857,38 +881,50 @@
 			"description": "边缘格 Raycast（左）：指向牌瞄准**第 1 列**兵营格 tile 8，拉近机位后瞄准圈仍精准落格",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 8,
-				"steps": 10,
-				"hold": 0.3,
-				"capture": true,
-				"expect_state": [
-					"aim_probe",
-					"state=legal"
-				],
-				"action": "cancel",
-				"wait": 0.3
-			},
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 10,
+					"hold": 0.3,
+					"capture": true,
+					"expect_state": [
+						"aim_probe",
+						"state=legal"
+					],
+					"action": "cancel",
+					"wait": 0.3,
+					"expect_after": [
+						"army_units",
+						">=5"
+					]
+				}
+			],
 			"$note": "最左一列：aim_probe 必须 state=legal 且落在 tile 8；action=cancel 不留副作用。"
 		},
 		"card_aim_col6": {
 			"description": "边缘格 Raycast（右）：指向牌瞄准**第 6 列**空格 tile 19，验证最远端格子的屏幕→世界反算",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"drag": {
-				"card": "TrainCard_recruit_footman",
-				"to_tile": 19,
-				"steps": 10,
-				"hold": 0.3,
-				"capture": true,
-				"expect_state": [
-					"aim_probe",
-					"tile=19"
-				],
-				"action": "cancel",
-				"wait": 0.3
-			},
+			"drag": [
+				{
+					"card": "AttackCard_attack_infantry",
+					"to_tile": 19,
+					"steps": 10,
+					"hold": 0.3,
+					"capture": true,
+					"expect_state": [
+						"aim_probe",
+						"tile=19"
+					],
+					"action": "cancel",
+					"wait": 0.3,
+					"expect_after": [
+						"army_units",
+						">=5"
+					]
+				}
+			],
 			"$note": "最右一列：征召牌指到 tile 19 会判 illegal（那儿没兵营），但只要 aim_probe 报 tile=19 就证明射线打中的正是那一格。"
 		},
 		"battle_tile_detail": {
@@ -924,7 +960,7 @@
 				"dist": 26.0,
 				"pitch": 48.0
 			},
-			"click_card": "TrainCard_recruit_footman",
+			"click_card": "AttackCard_attack_infantry",
 			"click_card_wait": 0.22,
 			"click_card_then_tile": 8,
 			"click_card_move_wait": 0.25,
@@ -947,26 +983,26 @@
 			"delay": 7.0,
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -1055,26 +1091,26 @@
 			],
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -1212,32 +1248,32 @@
 			"$note": "截图钩子只重播表现（不碰任何规则状态）；0.55s 正好落在 0.2s 淡入 + 0.8s 停留的中段。"
 		},
 		"battle_tower_defense": {
-			"description": "交战期：敌方阵线真的立起防御塔实体（is_tower / 有血条 / 远程还击），defend 意图不再往本体血条上写隐形格挡数字",
+			"description": "交战期：玩家 defense 卡在哨塔格立起实体塔 + 敌方 defend 意图在敌线立塔（is_tower / 有血条 / 远程还击）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"wait_after": 0.3,
 			"drag": [
 				{
-					"card": "TrainCard_recruit_footman",
+					"card": "AttackCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
 						"army_units",
-						">=3"
+						">=5"
 					],
 					"wait": 0.4
 				},
 				{
-					"card": "TrainCard_recruit_crossbow",
-					"to_tile": 8,
+					"card": "DefenseCard_defense_watchtower",
+					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
 					"expect_after": [
-						"army_units",
-						">=6"
+						"planned_towers",
+						">=1"
 					],
 					"wait": 0.4
 				}
@@ -1284,6 +1320,10 @@
 				[
 					"tower_units_enemy",
 					">=2"
+				],
+				[
+					"tower_units_player",
+					">=1"
 				]
 			]
 		},

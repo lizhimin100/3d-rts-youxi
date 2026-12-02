@@ -33,6 +33,12 @@ namespace WarIsland.Model
         /// <summary>建造牌卡手率：抽到的建造牌里，规划结束时还攥在手里的比例。</summary>
         public int BuildCardsDrawn;
         public int BuildCardsStuck;
+        /// <summary>
+        /// 第 1~2 轮的**死手牌**读数（2026-12-02）：抽到的牌数 / 其中"在这块棋盘上一格都打不出去"的张数。
+        /// 含 CP 不够的不算死牌 —— 那是经济问题。开局三建筑就是为了把这个数压到 0。
+        /// </summary>
+        public int EarlyCardsSeen;
+        public int EarlyBricks;
         public double PlayerBaseDamageDealt;
         public double PlayerBaseDamageTaken;
 
@@ -113,8 +119,10 @@ namespace WarIsland.Model
             {
                 board.BeginPlanning();
                 CountBuildCards(board, result, true);
+                int handAtStart = board.Match.Hand.Count;
                 ScriptedPlanner.Plan(board);
                 CountBuildCards(board, result, false);
+                CountEarlyBricks(board, result, ri, handAtStart);
                 board.EndPlanning();
                 ArmyPlan plan = board.BuildArmyPlan();
                 result.PlayerUnitsProduced += plan.UnitCount;
@@ -168,6 +176,17 @@ namespace WarIsland.Model
                 result.OutcomeText = $"僵持 · {MaxRounds} 轮仍未分出胜负（我方 {result.PlayerBaseHp:0} / 敌方 {result.EnemyBaseHp:0}）";
             }
             return result;
+        }
+
+        /// <summary>
+        /// 第 1~2 轮的死手牌读数（唯一实现）：`handAtStart` = 本轮实际抽到几张，
+        /// 打完后仍在手里且"一格都打不出去"的算死牌。
+        /// </summary>
+        internal static void CountEarlyBricks(BoardSession board, CampaignResult result, int roundIndex, int handAtStart)
+        {
+            if (roundIndex >= 2) return;
+            result.EarlyCardsSeen += handAtStart;
+            result.EarlyBricks += board.CountBrickHand();
         }
 
         /// <summary>

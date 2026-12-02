@@ -61,11 +61,15 @@ namespace WarIsland.Model
                 report.Expect(caught, "反向验错：target_mode 写成非法值会被 Validate 抓住", caught ? "" : "没报错");
             }
 
-            // ---- 2. 语义：征召牌指向格子，建造牌全局/空格 ----
-            CardDef recruit = planning.Cards.TryGetValue("recruit_footman", out CardDef rc) ? rc : null;
-            report.Expect(recruit != null && recruit.TargetMode == CardTargetModes.FriendlyRecruitTile,
-                "征召牌 target_mode = friendly_recruit_tile",
-                recruit != null ? recruit.TargetMode : "missing");
+            // ---- 2. 语义：attack/defense 卡指向"带地块策略"的格子，建造牌全局/空格 ----
+            CardDef attack = planning.Cards.TryGetValue("attack_infantry", out CardDef rc) ? rc : null;
+            report.Expect(attack != null && attack.TargetMode == CardTargetModes.StrategyTile,
+                "进攻牌 target_mode = strategy_tile",
+                attack != null ? attack.TargetMode : "missing");
+            CardDef defense = planning.Cards.TryGetValue("defense_watchtower", out CardDef dc) ? dc : null;
+            report.Expect(defense != null && defense.TargetMode == CardTargetModes.StrategyTile,
+                "防守牌 target_mode = strategy_tile",
+                defense != null ? defense.TargetMode : "missing");
             report.Expect(farmCard != null && farmCard.TargetMode == CardTargetModes.NoneGlobal &&
                           farmCard.TargetModeFree == CardTargetModes.EmptyBuildTile,
                 "普通建造牌 none_global，本轮免费高星牌切到 empty_build_tile",
@@ -82,22 +86,57 @@ namespace WarIsland.Model
                 "夹具就绪：兵营格 / 农场格 / 下一个空位都能定位",
                 $"barracks={barracksTile} farm={farmTile} empty={emptyTile}");
 
-            // ---- 4. 征召牌的目标判定（含反向验错）----
-            CardInstance hand = board.Match.InstanceOf("recruit_footman");
-            report.Expect(hand != null, "起手有征召步兵（首轮固定起手）");
+            // ---- 4. attack 牌的目标判定（含反向验错：策略不匹配必须拒）----
+            CardInstance hand = board.Match.InstanceOf("attack_infantry");
+            report.Expect(hand != null, "起手有进攻牌（attack_infantry，首轮固定起手）");
             if (hand == null) return report;
 
             TargetCheck onBarracks = board.CheckTarget(hand.Token, barracksTile);
-            report.Expect(onBarracks.Ok && onBarracks.Mode == CardTargetModes.FriendlyRecruitTile,
-                "征召牌指向兵营格 → 合法", onBarracks.Line());
+            report.Expect(onBarracks.Ok && onBarracks.Mode == CardTargetModes.StrategyTile,
+                "进攻牌指向兵营格 → 合法", onBarracks.Line());
 
             TargetCheck onFarm = board.CheckTarget(hand.Token, farmTile);
-            report.Expect(!onFarm.Ok && onFarm.Reason == TargetReasons.NotRecruitTile,
-                "反向验错：征召牌指向农场格（无征召标签）→ 拒绝", onFarm.Line());
+            report.Expect(!onFarm.Ok && onFarm.Reason == TargetReasons.NotStrategyTile,
+                "反向验错：进攻牌指向农场格（不给兵营策略）→ 拒绝", onFarm.Line());
 
             TargetCheck onEmpty = board.CheckTarget(hand.Token, emptyTile);
-            report.Expect(!onEmpty.Ok && onEmpty.Reason == TargetReasons.NotRecruitTile,
-                "反向验错：征召牌指向空位（无征召标签）→ 拒绝", onEmpty.Line());
+            report.Expect(!onEmpty.Ok && onEmpty.Reason == TargetReasons.NotStrategyTile,
+                "反向验错：进攻牌指向空位 → 拒绝", onEmpty.Line());
+
+            int towerTile = board.Arena.TileAt(0, 2);
+            TargetCheck onTower = board.CheckTarget(hand.Token, towerTile);
+            report.Expect(!onTower.Ok && onTower.Reason == TargetReasons.NotStrategyTile,
+                "反向验错 A：attack 牌打到哨塔格（watchtower_defense）→ 拒绝", onTower.Line());
+
+            CardInstance defenseCard = board.Match.InstanceOf("defense_watchtower");
+            TargetCheck defenseOnBarracks = defenseCard != null
+                ? board.CheckTarget(defenseCard.Token, barracksTile) : new TargetCheck();
+            report.Expect(defenseCard != null && !defenseOnBarracks.Ok &&
+                          defenseOnBarracks.Reason == TargetReasons.NotStrategyTile,
+                "反向验错 A：defense 牌打到兵营格（barracks_recruit）→ 拒绝", defenseOnBarracks.Line());
+            TargetCheck defenseOnTower = defenseCard != null
+                ? board.CheckTarget(defenseCard.Token, towerTile) : new TargetCheck();
+            report.Expect(defenseOnTower.Ok,
+                "defense 牌指向哨塔格 → 合法（塔只能由防守卡立起来）", defenseOnTower.Line());
+
+            // 弩兵卡：兵营上必须拒、射场上必须过（射场用免费牌的特许落子权临时放一格）
+            CardDef crossbow = planning.Cards.TryGetValue("attack_crossbowman", out CardDef cc) ? cc : null;
+            if (crossbow != null)
+            {
+                CardInstance crossInst = board.Match.NewInstance("attack_crossbowman", 1, false, false);
+                board.Match.AddToHand(crossInst);
+                TargetCheck crossOnBarracks = board.CheckTarget(crossInst.Token, barracksTile);
+                report.Expect(!crossOnBarracks.Ok && crossOnBarracks.Reason == TargetReasons.NotStrategyTile,
+                    "反向验错 A：弩兵卡打到兵营格 → 拒绝（需要 archery_recruit）", crossOnBarracks.Line());
+
+                CardInstance rangeCard = board.Match.NewInstance("build_archery_range", 1, true, true);
+                board.Match.AddToHand(rangeCard);
+                int rangeCell = board.Arena.TileAt(1, 2);
+                bool rangeOk = board.PlaceBuild(rangeCard.Token, rangeCell) > 0;
+                TargetCheck crossOnRange = board.CheckTarget(crossInst.Token, rangeCell);
+                report.Expect(rangeOk && crossOnRange.Ok,
+                    "弩兵卡打到射场格 → 合法（archery_recruit 接通）", crossOnRange.Line());
+            }
 
             TargetCheck noTile = board.CheckTarget(hand.Token, 0);
             report.Expect(!noTile.Ok && noTile.Reason == TargetReasons.NoTarget,
@@ -109,29 +148,28 @@ namespace WarIsland.Model
             int discardBefore = board.Match.Discard.Count;
             int armyBefore = board.Match.Army.Count;
             PlayResult denied = board.PlayAt(hand.Token, farmTile);
-            report.Expect(!denied.Ok && denied.Reason == TargetReasons.NotRecruitTile,
+            report.Expect(!denied.Ok && denied.Reason == TargetReasons.NotStrategyTile,
                 "反向验错：PlayAt 到农场格 → 被 Model 拒绝", denied.Line());
             report.Expect(board.Match.Cp == cpBefore && board.Match.Hand.Count == handBefore &&
                           board.Match.Discard.Count == discardBefore && board.Match.Army.Count == armyBefore,
                 "被拒的那一次出牌没有副作用（CP / 手牌 / 弃牌堆 / 军队全不变）",
                 $"cp={board.Match.Cp}/{cpBefore} hand={board.Match.Hand.Count}/{handBefore}");
 
-            // ---- 5. 合法征召：只对这一格生效，产出 = 2 + 粮食 2 ----
-            int produced = 0;
+            // ---- 5. 合法进攻：只对这一格生效，产出 = 2 张卡面 + 1 层农场 ----
             PlayResult ok = board.PlayAt(hand.Token, barracksTile);
-            produced = ok.Produced;
-            report.Expect(ok.Ok && produced == 4,
-                "征召牌落到兵营格 → 产出 4 名（基础 2 + 农场夹心 2）", ok.Line());
+            int produced = ok.Produced;
+            report.Expect(ok.Ok && produced == 5 && ok.Towers == 0,
+                "进攻牌落到兵营格 → 产出 5 名（卡面 4 + 农场 1 层）", ok.Line());
 
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);
-            CardInstance brokeHand = brokeBoard.Match.InstanceOf("recruit_footman");
+            CardInstance brokeHand = brokeBoard.Match.InstanceOf("attack_infantry");
             int brokeBarracks = brokeBoard.Arena.TileAt(0, 1);
             int brokeHandCount = brokeBoard.Match.Hand.Count;
             int brokeDiscard = brokeBoard.Match.Discard.Count;
             TargetCheck brokeCheck = brokeBoard.CheckTarget(brokeHand.Token, brokeBarracks);
             report.Expect(!brokeCheck.Ok && brokeCheck.Reason == TargetReasons.NoCp,
-                "反向验错：CP=0 时征召牌的目标判定返回 no_cp", brokeCheck.Line());
+                "反向验错：CP=0 时进攻牌的目标判定返回 no_cp", brokeCheck.Line());
             PlayResult brokePlay = brokeBoard.PlayAt(brokeHand.Token, brokeBarracks);
             report.Expect(!brokePlay.Ok && brokeBoard.Match.Hand.Count == brokeHandCount &&
                           brokeBoard.Match.Discard.Count == brokeDiscard && brokeBoard.Match.Cp == 0,
@@ -243,14 +281,15 @@ namespace WarIsland.Model
                 "反向验错：any_building_tile 指向空格 → 拒绝", anyBuildingNo.Line());
 
             // ---- 10. 枚举表自身 ----
-            report.Expect(CardTargetModes.All.Length == 4 &&
+            report.Expect(CardTargetModes.All.Length == 5 &&
                           CardTargetModes.IsValid(CardTargetModes.NoneGlobal) &&
+                          CardTargetModes.IsValid(CardTargetModes.StrategyTile) &&
                           CardTargetModes.IsValid(CardTargetModes.FriendlyRecruitTile) &&
                           CardTargetModes.IsValid(CardTargetModes.EmptyBuildTile) &&
                           CardTargetModes.IsValid(CardTargetModes.AnyBuildingTile) &&
                           !CardTargetModes.IsValid("") && !CardTargetModes.IsValid("NONE_GLOBAL"),
-                "目标模式枚举恰好 4 个、大小写敏感", string.Join(",", CardTargetModes.All));
-            report.Expect(CardTargetModes.NeedsTile(CardTargetModes.FriendlyRecruitTile) &&
+                "目标模式枚举恰好 5 个、大小写敏感", string.Join(",", CardTargetModes.All));
+            report.Expect(CardTargetModes.NeedsTile(CardTargetModes.StrategyTile) &&
                           !CardTargetModes.NeedsTile(CardTargetModes.NoneGlobal),
                 "needs_tile 口径：指向牌要格子，全局牌不要");
 
@@ -275,6 +314,7 @@ namespace WarIsland.Model
                 StarAttack = planning.StarAttack,
                 StarHp = planning.StarHp,
                 StarPop = planning.StarPop,
+                StarArmorAdd = planning.StarArmorAdd,
                 Cols = planning.Cols,
                 Rows = planning.Rows,
                 FootprintRatio = planning.FootprintRatio,
@@ -285,6 +325,9 @@ namespace WarIsland.Model
             foreach (var kv in planning.Buildings) broke.Buildings[kv.Key] = kv.Value;
             foreach (var kv in planning.Cards) broke.Cards[kv.Key] = kv.Value;
             foreach (var kv in planning.Strategies) broke.Strategies[kv.Key] = kv.Value;
+            foreach (var kv in planning.TileStrategyTable) broke.TileStrategyTable[kv.Key] = kv.Value;
+            foreach (var kv in planning.StarRoles) broke.StarRoles[kv.Key] = kv.Value;
+            foreach (var kv in planning.StarTiers) broke.StarTiers[kv.Key] = kv.Value;
             broke.StartBuildings.AddRange(planning.StartBuildings);
             broke.OpeningHand.AddRange(planning.OpeningHand);
 

@@ -103,7 +103,7 @@ namespace WarIsland.Model
             report.Expect(planning.Cols == 6 && planning.Rows == 3, "棋盘是 6 列 × 3 行（(col,row) 二维）",
                 $"{planning.Cols}×{planning.Rows}");
 
-            int keepCnt = 0, farmCnt = 0, producerCnt = 0;
+            int keepCnt = 0, farmCnt = 0, producerCnt = 0, defenseCnt = 0;
             foreach (StartBuilding sb in planning.StartBuildings)
             {
                 if (planning.Buildings.TryGetValue(sb.Building, out BuildingDef bd))
@@ -111,10 +111,12 @@ namespace WarIsland.Model
                     if (bd.Kind == BuildingKinds.Keep) keepCnt += 1;
                     else if (bd.Tag == "farm") farmCnt += 1;
                     if (bd.Kind == BuildingKinds.Producer) producerCnt += 1;
+                    if (bd.Kind == BuildingKinds.Defense) defenseCnt += 1;
                 }
             }
-            report.Expect(keepCnt == 0 && farmCnt == 2 && producerCnt == 1,
-                "开局预设 = 2 农场 + 1 兵营（无 3D 基地）", $"{keepCnt}/{farmCnt}/{producerCnt}");
+            report.Expect(keepCnt == 0 && farmCnt == 1 && producerCnt == 1 && defenseCnt == 1,
+                "开局预设 = 1 农场 + 1 兵营 + 1 哨塔（无 3D 基地）",
+                $"{keepCnt}/{farmCnt}/{producerCnt}/{defenseCnt}");
 
             // ---- 4. 关卡 ----
             LevelDef level = levels.Get(levelId) ?? (levels.Levels.Count > 0 ? levels.Levels[0] : null);
@@ -132,20 +134,24 @@ namespace WarIsland.Model
                 "(col,row) 拓扑 = 6×3", $"{arena.ColumnCount}×{arena.RowCount}");
 
             int barracksTile = arena.TileAt(0, 1);
+            var startDesc = new System.Text.StringBuilder();
+            foreach (var rec in board.Log) startDesc.Append(rec).Append(' ');
             report.Expect(barracksTile > 0 && board.BuildingAt(barracksTile) != null &&
                           board.BuildingAt(barracksTile).DefId == "barracks",
-                "兵营落在 (0,1)（纵向夹心正中）",
-                $"tile={barracksTile}");
+                "兵营落在 (0,1)",
+                $"tile={barracksTile} log={startDesc}");
             report.Expect(board.BuildingAt(arena.TileAt(0, 0)) != null &&
                           board.BuildingAt(arena.TileAt(0, 2)) != null,
-                "两座农场分别在 (0,0) 与 (0,2)");
+                "农场在 (0,0)、哨塔在 (0,2)（第 0 列一站齐三种地块策略）");
 
-            // 粮食层数：上下两座农场 → 兵营格 +2 人
+            // 粮食层数：纵向相邻的农场 → 兵营格 +1 人
             CellBuff barracksBuff = board.BuffAt(barracksTile);
-            report.Expect(barracksBuff.UnitsAdd == 2 && barracksBuff.LayersOf("food") == 2,
-                "农场纵向夹心 → 兵营格「粮食充足」×2（每张征召 +2 人）",
+            report.Expect(barracksBuff.UnitsAdd == 1 && barracksBuff.LayersOf("food") == 1,
+                "农场纵向相邻 → 兵营格「粮食充足」×1（每张进攻牌 +1 人）",
                 barracksBuff.Describe());
-            report.Expect(barracksBuff.HasTag("recruit"), "兵营本格获得「征召训练」标签");
+            BuildingDef barracksDef = planning.Buildings["barracks"];
+            report.Expect(barracksDef.HasTileStrategy(TileStrategies.BarracksRecruit),
+                "兵营本格授予 tile_strategy=barracks_recruit");
 
             // 纵向/横向的反向验错：农场只认纵向，哨塔只认横向
             var farmList = new List<BoardBuilding>
@@ -195,12 +201,12 @@ namespace WarIsland.Model
             report.Expect(placed == next, "合法落子落在 next-fill 上", $"tile={placed}");
 
             // ---- 7. 只吃 CP，没有人口上限 ----
-            board.Match.AddToHand(board.Match.NewInstance("recruit_footman", 1, false, false));
+            board.Match.AddToHand(board.Match.NewInstance("attack_infantry", 1, false, false));
             int cpBefore = board.Match.Cp;
-            int men = board.PlayTrain("recruit_footman");
-            report.Expect(men > 0 && board.Match.Cp == cpBefore - board.Cfg.Cards["recruit_footman"].CostCp,
-                "征召牌只扣 CP（没有任何人口上限拦截）", $"men={men} cp={board.Match.Cp}");
-            report.Expect(board.Match.ArmyPop == men, "征召产出计入战场人口（pop_weight 计数）",
+            int men = board.PlayActivate("attack_infantry");
+            report.Expect(men > 0 && board.Match.Cp == cpBefore - board.Cfg.Cards["attack_infantry"].CostCp,
+                "进攻牌只扣 CP（没有任何人口上限拦截）", $"men={men} cp={board.Match.Cp}");
+            report.Expect(board.Match.ArmyPop > 0, "进攻产出计入战场人口（pop_weight 计数）",
                 $"pop={board.Match.ArmyPop}");
 
             // ---- 8. 三合一 · 轨道 1（手牌叠打） ----
@@ -285,25 +291,45 @@ namespace WarIsland.Model
                 "转正后按 star_cost_mult 变成正常高费牌",
                 normal != null ? $"cost={carryBoard.Match.CostOf(normal)}" : "none");
 
-            // ---- 11. 出生烙印 ----
+            // ---- 11. 出生烙印（2026-12-02 口径：农场给兵加人、哨塔给远程加射程） ----
             BoardSession imprintBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 19, new List<string>());
             imprintBoard.BeginPlanning();
-            // (1,0) 与 (1,1) 各放一座哨塔 —— 第 2 座正好横向贴着兵营 (0,1)。
-            for (int i = 0; i < 2; i++)
+            // 用"本轮免费高星牌"的特许落子权把射场直接放到 (1,2)：它横向贴着开局哨塔 (0,2)。
+            // （不按列填满，避免顺位落子把三座哨塔凑成三合一，把开局哨塔吃掉。）
+            CardInstance rangeCard = imprintBoard.Match.NewInstance("build_archery_range", 1, true, true);
+            imprintBoard.Match.AddToHand(rangeCard);
+            int rangeCell = imprintBoard.Arena.TileAt(1, 2);
+            bool rangePlaced = imprintBoard.PlaceBuild(rangeCard.Token, rangeCell) > 0;
+
+            int rangeTile = 0;
+            var boardDesc = new System.Text.StringBuilder();
+            foreach (BoardBuilding bb in imprintBoard.Buildings)
             {
-                CardInstance towerCard = imprintBoard.Match.NewInstance("build_watchtower", 1, false, false);
-                imprintBoard.Match.AddToHand(towerCard);
-                imprintBoard.PlaceBuild(towerCard.Token);
+                boardDesc.Append($"{bb.DefId}@({imprintBoard.Arena.ColumnOf(bb.Tile)},{imprintBoard.Arena.RowOf(bb.Tile)})★{bb.Star} ");
+                if (bb.DefId == "archery_range") rangeTile = bb.Tile;
             }
-            imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("recruit_crossbow", 1, false, false));
+            CellBuff rangeBuff = imprintBoard.BuffAt(rangeTile);
+            imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_crossbowman", 1, false, false));
             var produced = new List<PlannedSquad>();
-            imprintBoard.PlayTrain("recruit_crossbow", 0, produced);
-            bool imprint = produced.Count > 0 && produced.TrueForAll(p => Math.Abs(p.RangeAdd - 100.0) < 1e-9);
-            report.Expect(imprint, "出生烙印：哨塔横邻的兵营产出的弩兵自带 +100 射程",
-                produced.Count > 0 ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units}" : "no squad");
-            bool farmBonus = produced.Count > 0 && produced[0].Units >= 4;
-            report.Expect(farmBonus, "出生烙印：粮食 ×2 让每张征召产 4 名（2 + 2）",
-                produced.Count > 0 ? $"units={produced[0].Units}" : "no squad");
+            imprintBoard.PlayActivate("attack_crossbowman", rangeTile, produced);
+            bool imprint = rangePlaced && produced.Count > 0 &&
+                           produced.TrueForAll(p => Math.Abs(p.RangeAdd - 100.0) < 1e-9 && p.Units == 4);
+            report.Expect(imprint, "出生烙印：哨塔横邻的射场产出的弩兵自带 +100 射程",
+                produced.Count > 0
+                    ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units} buff={rangeBuff.Describe()} board={boardDesc}"
+                    : $"no squad board={boardDesc}");
+
+            // 下一轮再测农场增产（本轮 3 CP 已花在射场 + 弩兵上）。
+            imprintBoard.BeginPlanning();
+            int imprintBarracksTile = 0;
+            foreach (BoardBuilding bb in imprintBoard.Buildings)
+                if (bb.DefId == "barracks") imprintBarracksTile = bb.Tile;
+            var footmen = new List<PlannedSquad>();
+            imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_infantry", 1, false, false));
+            imprintBoard.PlayActivate("attack_infantry", imprintBarracksTile, footmen);
+            bool farmBonus = footmen.Count > 0 && footmen[0].Units == 5 && footmen[0].UnitsAdd == 1;
+            report.Expect(farmBonus, "出生烙印：农场 1 层粮食让每张进攻牌从 4 名变 5 名",
+                footmen.Count > 0 ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd}" : "no squad");
 
             // ---- 12. 结算封顶 ----
             var applied = RoundResolver.Resolve(999.0, 0.0, tuning.BaseDamageCap, false);

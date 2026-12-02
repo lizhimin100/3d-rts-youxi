@@ -207,6 +207,11 @@ func _print_squad_report(res: Dictionary, games: int, seed_base: int) -> void:
 	print("输出：我方总伤害 %.0f ｜ 战斗 DPS %.1f ｜ 人均 DPS %.2f" % [
 		float(res.get("avg_player_damage", 0.0)), float(res.get("avg_player_dps", 0.0)),
 		float(res.get("avg_player_dps_per_unit", 0.0))])
+	print("并发单位：单侧最大同时在场 我方 %d / 敌方 %d" % [
+		int(res.get("max_concurrent_player", 0)), int(res.get("max_concurrent_enemy", 0))])
+	print("第 1~2 轮死手牌：抽到 %d 张 / 一格都打不出去 %d 张（%.1f%%）" % [
+		int(res.get("early_cards_seen", 0)), int(res.get("early_bricks", 0)),
+		float(res.get("early_brick_rate", 0.0)) * 100.0])
 	print("建造牌卡手：抽到 %d 张 / 打不出 %d 张（%.1f%%）" % [
 		int(res.get("build_cards_drawn", 0)), int(res.get("build_cards_stuck", 0)),
 		float(res.get("build_card_stuck_rate", 0.0)) * 100.0])
@@ -304,6 +309,11 @@ func _squad_summary(res: Dictionary, games: int, seed_base: int) -> Dictionary:
 		"build_cards_drawn": int(res.get("build_cards_drawn", 0)),
 		"build_cards_stuck": int(res.get("build_cards_stuck", 0)),
 		"build_card_stuck_rate": float(res.get("build_card_stuck_rate", 0.0)),
+		"max_concurrent_player": int(res.get("max_concurrent_player", 0)),
+		"max_concurrent_enemy": int(res.get("max_concurrent_enemy", 0)),
+		"early_cards_seen": int(res.get("early_cards_seen", 0)),
+		"early_bricks": int(res.get("early_bricks", 0)),
+		"early_brick_rate": float(res.get("early_brick_rate", 0.0)),
 		"berserk_rounds": int(res.get("berserk_rounds", 0)),
 		"berserk_round_rate": float(res.get("berserk_round_rate", 0.0)),
 		"round_seconds_p50": float(res.get("round_seconds_p50", 0.0)),

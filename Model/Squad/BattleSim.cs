@@ -39,6 +39,8 @@ namespace WarIsland.Model
         public double DamageTakenMult = 1.0;
         /// <summary>静止实体（哨塔/箭塔）：不移动、invMass=0。</summary>
         public bool Static;
+        /// <summary>这座塔是哪名敌人本体召来的（敌方塔非空；只喂 HUD，不参与伤害）。</summary>
+        public string TowerOwner = "";
 
         public UnitOrder Order = UnitOrder.Hold;
         public double OrderX;
@@ -430,7 +432,7 @@ namespace WarIsland.Model
         /// </summary>
         public int AddUnit(int side, string unitId, int star, double worldX, double worldZ,
             string sourceBuilding = "", int spawnTile = 0, ModifierSet mods = null, double rangeAdd = 0.0,
-            int unitsAdd = 0)
+            int unitsAdd = 0, string towerOwner = "")
         {
             UnitDef def = _catalog.Get(unitId);
             if (def == null || !def.Enabled) return -1;
@@ -455,6 +457,7 @@ namespace WarIsland.Model
                 SpawnRangeAdd = rangeAdd,
                 SpawnUnitsAdd = Math.Max(unitsAdd, 0),
                 Static = def.Static,
+                TowerOwner = towerOwner ?? "",
             };
 
             double starHp = _planning != null ? _planning.StarHpMult(unit.Star) : 1.0;
@@ -462,6 +465,8 @@ namespace WarIsland.Model
             unit.MoveMult = roundMods.MoveMult > 0.0 ? roundMods.MoveMult : 1.0;
             unit.ArmorMult = roundMods.ArmorMult > 0.0 ? roundMods.ArmorMult : 1.0;
             unit.CritAdd = roundMods.CritAdd;
+            // 星级档位（2026-12-02）：3★ 通常 +1 护甲，与 star_tiers.armor_add 同源。
+            if (_planning != null) unit.ArmorAdd += _planning.StarArmorAddOf(unit.Star);
             if (mods != null)
             {
                 unit.AttackMult = mods.AttackMult > 0.0 ? mods.AttackMult : 1.0;
@@ -1986,12 +1991,18 @@ namespace WarIsland.Model
 
         private void UpdateStats(double dt)
         {
+            int aliveP = 0, aliveE = 0;
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit s = _units[i];
                 if (!s.Alive) continue;
                 StatOf(s.Side, s.Def.Id).AliveSeconds += dt;
+                if (s.Side == 0) aliveP += 1;
+                else aliveE += 1;
             }
+            // 单侧最大同时在场人数（--simulate 报告口径；塔也算实体，因为它是真实战场对象）。
+            if (aliveP > _stats.MaxConcurrentPlayer) _stats.MaxConcurrentPlayer = aliveP;
+            if (aliveE > _stats.MaxConcurrentEnemy) _stats.MaxConcurrentEnemy = aliveE;
         }
 
         private UnitStat StatOf(int side, string unitId)
@@ -2206,6 +2217,7 @@ namespace WarIsland.Model
                     Moving = s.Moving,
                     Age = Round2(s.Age),
                     IsTower = s.Def.IsTower,
+                    TowerOwner = s.TowerOwner,
                     BodyRadius = UnitBody.BodyMeters(s.Def),
                     AttackCooldown = s.Def.AttackCooldown,
                     AttackValue = s.Def.AttackDamage

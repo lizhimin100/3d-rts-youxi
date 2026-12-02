@@ -74,6 +74,94 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// 三权分立探针（--check 专用）：真实跑 PlayActivate / CheckTarget / BattleSession，
+        /// 返回星级继承、策略对撞、塔光点、牌堆与开局读数。检查侧只读结果，不重推规则。
+        /// </summary>
+        public Godot.Collections.Dictionary ThreeWayProbeRun(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            LevelDef level = levels.Get(levelId);
+            if (level == null) return Err("找不到关卡：" + levelId);
+
+            var lvDict = FindRow(ToPlainDict(levelsDict), "levels", levelId);
+            var asm = JValDict(lvDict, "assembly");
+            string shellId = asm != null ? StrOf(asm, "shell") : "";
+            string layoutId = asm != null ? StrOf(asm, "player_layout") : "";
+            string encounterId = asm != null ? StrOf(asm, "enemy_encounter") : "";
+            var shell = FindRow(ToPlainDict(shellsDict), "shells", shellId);
+            var layout = FindRow(ToPlainDict(layoutsDict), "layouts", layoutId);
+            var encounter = FindRow(ToPlainDict(encountersDict), "encounters", encounterId);
+            if (shell == null || layout == null) return Err("缺底壳或布局卡");
+
+            var arena = BattleArena.FromDict(lvDict, shell, layout, encounter, units, ToPlainDict(tuningDict));
+            var tuning = BattleTuning.FromDict(ToPlainDict(tuningDict));
+            ThreeWayProbe probe = ThreeWayProbe.Run(planning, units, rules, arena, shell, layout, level, tuning);
+
+            var starRows = new Godot.Collections.Array();
+            foreach (StarTierProbeRow r in probe.StarRows)
+            {
+                starRows.Add(new Godot.Collections.Dictionary
+                {
+                    { "building_star", r.BuildingStar },
+                    { "unit_star", r.UnitStar },
+                    { "units", r.Units },
+                    { "hp", r.Hp },
+                    { "attack", r.Attack },
+                    { "armor", r.Armor },
+                    { "ok", r.Ok },
+                    { "detail", r.Detail },
+                });
+            }
+            var stratRows = new Godot.Collections.Array();
+            foreach (StrategyProbeRow r in probe.StrategyRows)
+            {
+                stratRows.Add(new Godot.Collections.Dictionary
+                {
+                    { "card_id", r.CardId },
+                    { "card_type", r.CardType },
+                    { "tile_building", r.TileBuilding },
+                    { "strategy", r.Strategy },
+                    { "ok", r.Ok },
+                    { "reason", r.Reason },
+                });
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", probe.Ok },
+                { "errors", ToGodotArray(probe.Errors) },
+                { "card_types", ToGodotArray(CardKinds.All) },
+                { "star_rows", starRows },
+                { "strategy_rows", stratRows },
+                { "tower_orbs", probe.TowerOrbs },
+                { "tower_survivors", probe.TowerSurvivors },
+                { "tower_ok", probe.TowerProbeOk },
+                { "tower_detail", probe.TowerDetail },
+                { "deck_size", probe.DeckSize },
+                { "deck_attack_infantry", probe.DeckAttackInfantry },
+                { "deck_defense_watchtower", probe.DeckDefenseWatchtower },
+                { "deck_build", probe.DeckBuild },
+                { "starter_barracks", probe.StarterBarracks },
+                { "starter_farm", probe.StarterFarm },
+                { "starter_watchtower", probe.StarterWatchtower },
+                { "starter_keep", probe.StarterKeep },
+                { "reward_sample_cards", probe.RewardSampleCards },
+            };
+        }
+
+        /// <summary>
         /// 靶子模拟器（数据工作台「单位」页用）：给一组攻/防参数，返回期望伤害 / DPS / 各步中间量。
         /// 中间量全部由 <see cref="CombatCalculator"/> 提供，桥不重算公式。
         /// </summary>
@@ -241,7 +329,7 @@ namespace WarIsland.Bridge
         {
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
-            int n = session.PlayTrainCard(cardId);
+            int n = session.PlayActivateCard(cardId);
             var d = InfoDict(session);
             d["produced"] = n;
             return d;
@@ -289,6 +377,7 @@ namespace WarIsland.Bridge
                 { "reason", r.Reason },
                 { "tile", r.Tile },
                 { "produced", r.Produced },
+                { "towers", r.Towers },
                 { "mode", r.Mode },
                 { "kind", r.Kind },
                 { "cost_cp", r.CostCp },
@@ -397,6 +486,7 @@ namespace WarIsland.Bridge
                 { "building", info.BuildingId },
                 { "building_name", info.BuildingName },
                 { "building_kind", info.BuildingKind },
+                { "tile_strategy", info.TileStrategy },
                 { "star", info.Star },
                 { "stack", info.Stack },
                 { "units_add", info.UnitsAdd },
@@ -443,12 +533,12 @@ namespace WarIsland.Bridge
             };
         }
 
-        /// <summary>打一张策略牌（只影响本轮）。</summary>
+        /// <summary>打一张战术牌（只影响本轮）。</summary>
         public Godot.Collections.Dictionary CampaignStrategy(int handle, string cardId)
         {
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
-            bool ok = session.Board.PlayStrategy(cardId);
+            bool ok = session.Board.PlayTactic(cardId);
             var d = InfoDict(session);
             d["played"] = ok;
             return d;
@@ -735,6 +825,7 @@ namespace WarIsland.Bridge
                 { "army_pop", st.ArmyPop },
                 { "merge_cards", st.MergeCards },
                 { "army_units", st.ArmyUnits },
+                { "planned_towers", st.PlannedTowers },
                 { "next_fill_tile", st.NextFillTile },
                 { "next_fill_col", st.NextFillCol },
                 { "next_fill_row", st.NextFillRow },
@@ -949,6 +1040,7 @@ namespace WarIsland.Bridge
                     { "moving", u.Moving },
                     { "age", u.Age },
                     { "is_tower", u.IsTower },
+                    { "tower_owner", u.TowerOwner },
                     { "body_radius", u.BodyRadius },
                     { "attack_cooldown", u.AttackCooldown },
                     { "attack_value", u.AttackValue },
@@ -1166,6 +1258,8 @@ namespace WarIsland.Bridge
                     { "lifecycle", c.Lifecycle },
                     { "unit_id", c.UnitId },
                     { "unit_name", c.UnitName },
+                    { "required_tile_strategy", c.RequiredTileStrategy },
+                    { "towers", c.Towers },
                     { "building_id", c.BuildingId },
                     { "target_tag", c.TargetTag },
                     { "target_mode", c.TargetMode },
@@ -1891,6 +1985,11 @@ namespace WarIsland.Bridge
                 { "build_cards_drawn", sim.BuildCardsDrawn },
                 { "build_cards_stuck", sim.BuildCardsStuck },
                 { "build_card_stuck_rate", sim.BuildCardStuckRate },
+                { "early_cards_seen", sim.EarlyCardsSeen },
+                { "early_bricks", sim.EarlyBricks },
+                { "early_brick_rate", sim.EarlyBrickRate },
+                { "max_concurrent_player", sim.MaxConcurrentPlayer },
+                { "max_concurrent_enemy", sim.MaxConcurrentEnemy },
                 { "berserk_rounds", sim.TotalBerserkRounds },
                 { "berserk_round_rate", sim.BerserkRoundRate },
                 { "tie_diff_rounds", sim.TotalTieDiffRounds },
@@ -1935,6 +2034,8 @@ namespace WarIsland.Bridge
                     { "base_damage_dealt", r.BaseDamageDealt },
                     { "berserk_rounds", r.BerserkRounds },
                     { "tie_diff_rounds", r.TieDiffRounds },
+                    { "max_concurrent_player", r.MaxConcurrentPlayer },
+                    { "max_concurrent_enemy", r.MaxConcurrentEnemy },
                     { "cp_left", r.CpLeft },
                     { "top_reason", r.TopReason },
                 });
@@ -2245,33 +2346,6 @@ namespace WarIsland.Bridge
             foreach (var u in units.All)
             {
                 if (u.Enabled) n++;
-            }
-            return n;
-        }
-
-        private static int CountCards(PlanningConfig cfg, CardKind kind)
-        {
-            int n = 0;
-            foreach (var c in cfg.Cards.Values)
-            {
-                if (c.Kind == kind) n++;
-            }
-            return n;
-        }
-
-        private static int CountTrainTagClosure(PlanningConfig cfg, UnitCatalog units)
-        {
-            int n = 0;
-            foreach (var c in cfg.Cards.Values)
-            {
-                if (c.Kind != CardKind.Recruit) continue;
-                bool matched = false;
-                foreach (var b in cfg.Buildings.Values)
-                {
-                    if (!b.HasGrant(c.TargetTag)) continue;
-                    if (b.Trains.Contains(c.Unit)) matched = true;
-                }
-                if (matched) n++;
             }
             return n;
         }

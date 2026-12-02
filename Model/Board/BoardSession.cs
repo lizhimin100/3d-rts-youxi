@@ -52,6 +52,8 @@ namespace WarIsland.Model
 
         /// <summary>tile → 建筑（唯一的建筑位置表；Plot 直接等于 tile，不再有第二套编号）。</summary>
         private readonly Dictionary<int, BoardBuilding> _byTile = new Dictionary<int, BoardBuilding>();
+        /// <summary>本轮由 defense 卡产出的塔（每轮清空；塔不再从棋盘被动投射）。</summary>
+        private readonly List<PlannedSquad> _towerSquads = new List<PlannedSquad>();
         private readonly List<string> _log = new List<string>();
         private readonly List<BoardEvent> _events = new List<BoardEvent>();
 
@@ -224,10 +226,14 @@ namespace WarIsland.Model
         {
             Match.BeginPlanning();
             MergeCardsGranted = 0;
+            _towerSquads.Clear();
             LastEconomyCp = MechanicBus.CollectCp(Cfg, new List<BoardBuilding>(_byTile.Values));
             if (LastEconomyCp > 0) Match.AddCp(LastEconomyCp);
             _log.Add($"planning:{Match.PlanningIndex}:eco+{LastEconomyCp}");
         }
+
+        /// <summary>本轮由 defense 卡立起来的塔（只读；BuildArmyPlan 与自检读它）。</summary>
+        public IReadOnlyList<PlannedSquad> TowerSquads => _towerSquads;
 
         /// <summary>
         /// 打建造牌（token = 手牌实例标识）。
@@ -387,6 +393,19 @@ namespace WarIsland.Model
             pb.Star = bb.Star;
         }
 
+        /// <summary>
+        /// **自检钩子**：直接把某一格的建筑改成指定星级（1..3）。
+        /// 只给 `--check` 的"星级档位"断言用 —— 真玩法里星级只能靠三合一提。
+        /// </summary>
+        public bool SetBuildingStarForCheck(int tile, int star)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null) return false;
+            b.Star = Math.Clamp(star, 1, Cfg.MaxStar);
+            SyncPlanBuilding(b);
+            return true;
+        }
+
         /// <summary>拆除/铲除：把格子清空（默认不返还 CP）。空出来的格子自然成为下一个填充位。</summary>
         public bool Demolish(int tile)
         {
@@ -459,7 +478,7 @@ namespace WarIsland.Model
                         check.Reason = TargetReasons.NotBuildingTile;
                         return check;
                     }
-                    if (card.Kind == CardKind.Strategy || CanPlaceAt(tile, inst.FreeThisTurn))
+                    if (CanPlaceAt(tile, inst.FreeThisTurn))
                     {
                         check.Ok = true;
                         check.Reason = TargetReasons.Ok;
@@ -468,7 +487,14 @@ namespace WarIsland.Model
                     check.Reason = TargetReasons.NotEmptyTile;
                     return check;
 
+                case CardTargetModes.StrategyTile:
+                    if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
+                    if (!IsStrategyCell(tile, card)) { check.Reason = TargetReasons.NotStrategyTile; return check; }
+                    check.Ok = true;
+                    return check;
+
                 case CardTargetModes.FriendlyRecruitTile:
+                    // 旧口径（按 grants 标签）：只为老数据保留报错通道，新卡一律走 strategy_tile。
                     if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
                     if (!IsRecruitCell(tile, card)) { check.Reason = TargetReasons.NotRecruitTile; return check; }
                     check.Ok = true;
@@ -490,17 +516,75 @@ namespace WarIsland.Model
             return check;
         }
 
-        /// <summary>这一格是不是"己方带目标标签、且真的训练该兵种"的征召格。</summary>
+        /// <summary>
+        /// 这一格能不能接这张 attack/defense 卡（**三权分立第三权的唯一判定口**）：
+        ///   ① 格子上有建筑；② 建筑的 tile_strategy == 卡面的 required_tile_strategy；
+        ///   ③ 策略表里这条策略接受这张卡的类型，且允许产出它 spawn_entries 里的兵种。
+        /// 任何一条不满足都判假 —— 兵营接不了 defense 卡、哨塔接不了 attack 卡，就是这个函数返回 false。
+        /// </summary>
+        public bool IsStrategyCell(int tile, CardDef card)
+        {
+            if (card == null || string.IsNullOrEmpty(card.RequiredTileStrategy)) return false;
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null) return false;
+            if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return false;
+            if (!def.HasTileStrategy(card.RequiredTileStrategy)) return false;
+            if (!Cfg.TileStrategyTable.TryGetValue(card.RequiredTileStrategy, out TileStrategyDef sdef)) return false;
+            if (!sdef.CardTypes.Contains(card.CardType)) return false;
+            for (int i = 0; i < card.SpawnEntries.Count; i++)
+            {
+                if (!Cfg.StrategyAllows(card.RequiredTileStrategy, card.SpawnEntries[i].UnitId)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 这张 attack/defense 牌**此刻**打出去会产出多少（HUD 卡面读数，与 PlayActivate 同一口径）：
+        /// `yield` = 兵的人数 + 塔的座数；`cells` = 能接这张牌的地块数；`towers` = 其中的塔座数。
+        /// </summary>
+        public int PreviewYield(CardDef card, out int cells, out int towers)
+        {
+            cells = 0;
+            towers = 0;
+            if (card == null || !card.SpawnsEntities) return 0;
+            var buffs = CellBuffs();
+            int total = 0;
+            foreach (BoardBuilding b in _byTile.Values)
+            {
+                if (!IsStrategyCell(b.Tile, card)) continue;
+                cells += 1;
+                CellBuff buff = buffs.TryGetValue(b.Tile, out CellBuff cb) ? cb : new CellBuff();
+                for (int i = 0; i < card.SpawnEntries.Count; i++)
+                {
+                    SpawnEntry entry = card.SpawnEntries[i];
+                    UnitDef unit = Units.Get(entry.UnitId);
+                    if (unit == null || !unit.Enabled) continue;
+                    bool isTower = unit.IsTower || unit.Static;
+                    int men = Match.Mods.CountOf(entry.Count);
+                    if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
+                    else towers += men;
+                    total += men;
+                }
+            }
+            return total;
+        }
+
+        /// <summary>旧口径（grants 标签 + trains）—— 只服务 friendly_recruit_tile 的兼容数据。</summary>
         public bool IsRecruitCell(int tile, CardDef card)
         {
             if (card == null) return false;
             BoardBuilding b = BuildingAt(tile);
             if (b == null) return false;
             if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return false;
-            return def.HasGrant(card.TargetTag) && def.Trains.Contains(card.Unit);
+            if (!def.HasGrant("recruit")) return false;
+            for (int i = 0; i < card.SpawnEntries.Count; i++)
+            {
+                if (!def.Trains.Contains(card.SpawnEntries[i].UnitId)) return false;
+            }
+            return true;
         }
 
-        /// <summary>非征召牌的"有建筑"落点：建造牌要能叠打，策略牌只要有建筑。</summary>
+        /// <summary>非 attack/defense 牌的"有建筑"落点：建造牌要能叠打。</summary>
         private bool IsBuildingCell(int tile, CardDef card, CardInstance inst)
         {
             BoardBuilding b = BuildingAt(tile);
@@ -514,7 +598,7 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 统一出牌：先 <see cref="CheckTarget"/> 再动手，失败**绝不改状态**（不扣 CP、不丢牌）。
-        /// 这是界面的唯一出牌入口；旧的 PlaceBuild / PlayTrain / PlayStrategy 仍保留给推演与自检。
+        /// 这是界面的唯一出牌入口；旧的 PlaceBuild / PlayActivate / PlayTactic 仍保留给推演与自检。
         /// </summary>
         public PlayResult PlayAt(string token, int tile)
         {
@@ -535,12 +619,14 @@ namespace WarIsland.Model
                 case CardKind.Build:
                     result.Tile = PlaceBuild(token, tile);
                     break;
-                case CardKind.Recruit:
+                case CardKind.Attack:
+                case CardKind.Defense:
                     result.Tile = tile;
-                    result.Produced = PlayTrain(token, tile);
+                    result.Produced = PlayActivate(token, tile);
+                    result.Towers = _lastTowers;
                     break;
-                case CardKind.Strategy:
-                    result.Ok = PlayStrategyCard(token);
+                case CardKind.Tactic:
+                    result.Ok = PlayTacticCard(token);
                     result.Tile = tile;
                     result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.NoCp;
                     return result;
@@ -556,97 +642,123 @@ namespace WarIsland.Model
             return result;
         }
 
-        public bool PlayStrategy(string token) => PlayStrategyCard(token);
+        /// <summary>最近一次 PlayActivate 里塔的座数（PlayResult.Towers 用；只在同一线程内读）。</summary>
+        private int _lastTowers;
 
-        private bool PlayStrategyCard(string token)
+        public bool PlayTactic(string token) => PlayTacticCard(token);
+
+        private bool PlayTacticCard(string token)
         {
             CardInstance inst = Match.InstanceOf(token);
             if (inst == null) return false;
-            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.Strategy) return false;
+            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.Tactic) return false;
             int cost = Match.CostOf(inst);
             if (!Match.SpendCp(cost)) return false;
             Match.RemoveFromHand(inst);
             Match.ToDiscard(inst);
             if (Cfg.Strategies.TryGetValue(card.Effect, out StrategyDef s)) Match.Mods.Apply(s);
-            _log.Add($"strategy:{card.Effect}");
+            _log.Add($"tactic:{card.Effect}");
             return true;
         }
 
         /// <summary>
-        /// 征召牌（出生烙印的唯一落点）：
-        ///   ① 找出所有**带 target_tag 标签**的格子（兵营授予 recruit）；`tile &gt; 0` 时只认这一格；
-        ///   ② 每个格子的 `units` = 卡面 units + 本格粮食层数，再乘「加快训练」；
-        ///   ③ 远程单位立刻吃本格视野层数（射程 += 层数×100），写进 PlannedSquad；
-        ///   ④ 星级继承建筑星级。
-        /// 这里产出的数字就是战场上的真实人数 —— 绝不做任何数量压缩。
+        /// **attack / defense 卡的唯一激活口**（三权分立的两权在这里交汇）：
+        ///   ① 目标格 = 拖到的那一格，或（tile=0 时）所有**带匹配 tile_strategy** 的格子；
+        ///   ② 每格按卡面 `spawn_entries` 逐条产出；**星级一律继承落点建筑**（1★→1★、2★→2★、3★→3★）；
+        ///   ③ 非塔单位吃本格「粮食充足」层数（每层 +1 人）；**塔不吃**（defense 卡只按卡面座数立塔）；
+        ///   ④ 远程单位吃本格「视野提升」层数（射程 += 层数×100），写进 PlannedSquad；
+        ///   ⑤ 塔进 <see cref="_towerSquads"/>（本轮战场实体），兵进 Match.Army。
+        /// 返回产出人数 + 塔座数（表现层用来打"召唤 x 名 / 立 x 座"）。
         /// </summary>
-        public int PlayTrain(string token, int tile = 0, List<PlannedSquad> produced = null)
+        public int PlayActivate(string token, int tile = 0, List<PlannedSquad> produced = null)
         {
+            _lastTowers = 0;
             CardInstance inst = Match.InstanceOf(token);
-            if (inst == null) { _log.Add($"train:{token}=not_in_hand"); return 0; }
-            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.Recruit)
+            if (inst == null) { _log.Add($"activate:{token}=not_in_hand"); return 0; }
+            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || !card.SpawnsEntities)
             {
-                _log.Add($"train:{token}=not_recruit");
+                _log.Add($"activate:{token}=not_spawn_card");
                 return 0;
             }
-            UnitDef unit = Units.Get(card.Unit);
-            if (unit == null || !unit.Enabled) { _log.Add($"train:{token}=unit_disabled"); return 0; }
             int cost = Match.CostOf(inst);
-            if (Match.Cp < cost) { _log.Add($"train:{token}=no_cp"); return 0; }
+            if (Match.Cp < cost) { _log.Add($"activate:{token}=no_cp"); return 0; }
 
             var targets = new List<int>();
             if (tile > 0)
             {
-                // 指向模式：只对这一格生效（拖到农场/空格必须落空，绝不"顺手"打到兵营）。
-                if (IsRecruitCell(tile, card)) targets.Add(tile);
+                // 指向模式：只对这一格生效（拖到不匹配的地块必须落空，绝不"顺手"打到别处）。
+                if (IsStrategyCell(tile, card)) targets.Add(tile);
             }
             else
             {
                 foreach (BoardBuilding b in _byTile.Values)
                 {
                     if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
-                    if (!def.HasGrant(card.TargetTag)) continue;
-                    if (!def.Trains.Contains(card.Unit)) continue;
+                    if (!def.HasTileStrategy(card.RequiredTileStrategy)) continue;
                     targets.Add(b.Tile);
                 }
                 targets.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
             }
-            if (targets.Count == 0) { _log.Add($"train:{token}=no_cell"); return 0; }
+            if (targets.Count == 0) { _log.Add($"activate:{token}=no_cell"); return 0; }
 
-            if (!Match.SpendCp(cost)) { _log.Add($"train:{token}=no_cp"); return 0; }
+            if (!Match.SpendCp(cost)) { _log.Add($"activate:{token}=no_cp"); return 0; }
             Match.RemoveFromHand(inst);
             ConsumeAfterPlay(inst);
 
             var buffs = CellBuffs();
-            int baseUnits = Match.Mods.UnitsOf(card);
-            int n = 0;
+            int total = 0;
             foreach (int cell in targets)
             {
                 BoardBuilding b = BuildingAt(cell);
                 if (b == null) continue;
                 CellBuff buff = buffs.TryGetValue(cell, out CellBuff cb) ? cb : new CellBuff();
-                int men = Math.Max(baseUnits + buff.UnitsAdd, 1);
-                double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
-
-                var squad = new PlannedSquad
+                int star = Math.Clamp(b.Star, 1, Cfg.MaxStar);   // 三权分立：星级只由建筑决定
+                for (int i = 0; i < card.SpawnEntries.Count; i++)
                 {
-                    UnitId = unit.Id,
-                    Star = b.Star,
-                    SourceBuilding = b.DefId,
-                    SourcePlot = cell,
-                    SourceTile = cell,
-                    Units = men,
-                    RangeAdd = rangeAdd,
-                    UnitsAdd = buff.UnitsAdd,
-                };
-                Match.Army.Add(squad);
-                produced?.Add(squad);
-                n += men;
-                _log.Add($"recruit:{unit.Id}@{tile}×{men}{(buff.UnitsAdd > 0 ? $"({buff.Describe()})" : "")}" +
-                         (rangeAdd > 0.0 ? $"+{rangeAdd:0}射程" : ""));
+                    SpawnEntry entry = card.SpawnEntries[i];
+                    UnitDef unit = Units.Get(entry.UnitId);
+                    if (unit == null || !unit.Enabled)
+                    {
+                        _log.Add($"activate:{token}=unit_missing({entry.UnitId})");
+                        continue;
+                    }
+                    bool isTower = unit.IsTower || unit.Static;
+                    // 塔：只按卡面座数；兵：卡面人数 + 粮食层数。
+                    int men = Match.Mods.CountOf(entry.Count);
+                    if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
+                    double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
+
+                    var squad = new PlannedSquad
+                    {
+                        UnitId = unit.Id,
+                        Star = star,
+                        SourceBuilding = b.DefId,
+                        SourcePlot = cell,
+                        SourceTile = cell,
+                        Units = men,
+                        RangeAdd = rangeAdd,
+                        UnitsAdd = isTower ? 0 : buff.UnitsAdd,
+                        IsTower = isTower,
+                    };
+                    if (isTower)
+                    {
+                        _towerSquads.Add(squad);
+                        _lastTowers += men;
+                        _log.Add($"tower:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
+                    }
+                    else
+                    {
+                        Match.Army.Add(squad);
+                        _log.Add($"spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})" +
+                                 (buff.UnitsAdd > 0 ? $"({buff.Describe()})" : "") +
+                                 (rangeAdd > 0.0 ? $"+{rangeAdd:0}射程" : ""));
+                    }
+                    produced?.Add(squad);
+                    total += men;
+                }
             }
-            _log.Add($"train:{unit.Id}x{n}");
-            return n;
+            _log.Add($"activate:{card.Id}→{total}");
+            return total;
         }
 
         public void EndPlanning()
@@ -676,23 +788,52 @@ namespace WarIsland.Model
                 });
             }
 
-            // 防御建筑 → 实体塔（不进 Units，不贡献基地伤害）
-            foreach (BoardBuilding b in _byTile.Values)
+            // 防御塔：**只认本轮 defense 卡立起来的那些**（2026-12-02）。
+            // 棋盘上的哨塔建筑本身不再每轮白送塔 —— 想有塔就得打 defense 卡。
+            for (int i = 0; i < _towerSquads.Count; i++)
             {
-                if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
-                if (def.Kind != BuildingKinds.Defense || def.Defense == null) continue;
+                PlannedSquad sq = _towerSquads[i];
                 plan.Towers.Add(new ArmyUnit
                 {
-                    UnitId = def.Defense.Unit,
-                    Star = b.Star,
-                    Count = Math.Max(def.Defense.CountPerBuilding, 1),
-                    SourceBuilding = def.Id,
-                    SourceTile = b.Tile,
+                    UnitId = sq.UnitId,
+                    Star = Math.Max(sq.Star, 1),
+                    Count = Math.Max(sq.Units, 1),
+                    SourceBuilding = sq.SourceBuilding,
+                    SourceTile = sq.SourceTile,
                 });
             }
 
             MechanicBus.ApplyPlanningEnd(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), plan.Modifiers);
             return plan;
+        }
+
+        /// <summary>
+        /// 手牌里"在这个棋盘上一格都打不出去"的张数（**不含"CP 不够"** —— 那是经济问题，不是死牌）。
+        /// 口径：attack/defense 卡没有任何匹配 tile_strategy 的格子；建造牌既没有顺位空格、也没有可叠打目标。
+        /// 推演报告里的"第 1~2 轮死手牌率"就读它（建设出牌顺序正确时应当为 0）。
+        /// </summary>
+        public int CountBrickHand()
+        {
+            int n = 0;
+            foreach (CardInstance inst in Match.Hand)
+            {
+                if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                if (card.SpawnsEntities)
+                {
+                    PreviewYield(card, out int cells, out int _);
+                    if (cells <= 0) n += 1;
+                    continue;
+                }
+                if (card.Kind == CardKind.Build)
+                {
+                    if (NextFillTile() > 0) continue;
+                    bool stack = false;
+                    foreach (BoardBuilding b in _byTile.Values)
+                        if (MergePipeline.CanStack(Cfg, b, card.Building, inst.Star)) stack = true;
+                    if (!stack) n += 1;
+                }
+            }
+            return n;
         }
 
         public string DebugLine()

@@ -96,7 +96,7 @@ namespace WarIsland.Model
                         }
                         else if (card.Building == "watchtower")
                         {
-                            // 哨塔=每轮白送一台 420 血 / 47 伤的固定炮台，第一座价值极高（后期不叠）。
+                            // 哨塔建筑 = defense 卡的落点（本身不再白送塔），价值在于"开一格防守位"。
                             score = defenses < 1 ? 130 : 20;
                         }
                         else
@@ -118,17 +118,18 @@ namespace WarIsland.Model
                         break;
                     }
 
-                    case CardKind.Recruit:
+                    case CardKind.Attack:
                     {
                         if (m.Cp < cost) break;
-                        UnitDef unit = m.Units.Get(card.Unit);
+                        // 进攻牌：只看第一条兵种的线（近战先手弱一点，远程射程 850 先手更强）。
+                        UnitDef unit = card.SpawnEntries.Count > 0 ? m.Units.Get(card.SpawnEntries[0].UnitId) : null;
                         if (unit == null) break;
                         int owned = 0;
                         foreach (PlannedSquad s in m.Army)
                         {
                             if (s.UnitId == unit.Id) owned += Math.Max(s.Units, 1);
                         }
-                        // 征召牌是唯一"立刻变成战斗力"的牌；弩兵射程 850，先手更强一点。
+                        // 进攻牌是唯一"立刻变成战斗力"的牌；场上兵已经够多时把它让给别的牌。
                         double score = unit.Projectile ? 104.0 : 100.0;
                         if (owned >= 24) score -= 25;
                         string cid = token;
@@ -136,12 +137,28 @@ namespace WarIsland.Model
                         {
                             Score = score,
                             Key = "card:" + token,
-                            Run = () => board.PlayTrain(cid) > 0,
+                            Run = () => board.PlayActivate(cid) > 0,
                         });
                         break;
                     }
 
-                    case CardKind.Strategy:
+                    case CardKind.Defense:
+                    {
+                        if (m.Cp < cost) break;
+                        // 防守牌：立塔不产光点，只在"场上还没塔"时值钱（第 2 座之后打折）。
+                        int towers = board.TowerSquads.Count;
+                        double score = towers < 1 ? 90.0 : 30.0;
+                        string cid = token;
+                        list.Add(new Candidate
+                        {
+                            Score = score,
+                            Key = "card:" + token,
+                            Run = () => board.PlayActivate(cid) > 0,
+                        });
+                        break;
+                    }
+
+                    case CardKind.Tactic:
                     {
                         if (m.Cp < cost) break;
                         double score = m.Army.Count > 0 ? 62 : 0;
@@ -150,7 +167,7 @@ namespace WarIsland.Model
                         {
                             Score = score,
                             Key = "card:" + token,
-                            Run = () => board.PlayStrategy(cid),
+                            Run = () => board.PlayTactic(cid),
                         });
                         break;
                     }

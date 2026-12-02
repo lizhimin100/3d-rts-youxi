@@ -65,6 +65,14 @@ namespace WarIsland.Model
         public int BuildCardsDrawn;
         public int BuildCardsStuck;
 
+        /// <summary>第 1~2 轮抽到的牌数 / 其中"一格都打不出去"的死手牌数（2026-12-02）。</summary>
+        public int EarlyCardsSeen;
+        public int EarlyBricks;
+
+        /// <summary>本局单侧最大同时在场实体数（跨轮取最大；塔也算实体）。</summary>
+        public int MaxConcurrentPlayer;
+        public int MaxConcurrentEnemy;
+
         public readonly List<MatchRound> Rounds = new List<MatchRound>();
         public readonly Dictionary<string, UnitStat> PlayerByUnit = new Dictionary<string, UnitStat>(StringComparer.Ordinal);
         public readonly Dictionary<string, UnitStat> EnemyByUnit = new Dictionary<string, UnitStat>(StringComparer.Ordinal);

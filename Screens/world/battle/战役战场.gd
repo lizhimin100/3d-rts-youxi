@@ -191,6 +191,8 @@ var tile_hover_probe := ""
 
 # --- 手牌 / 动画运行时可断言读数 ---
 var hand_count := 0
+## 规划期已立起来的塔座数（defense 卡产出；screens.json 的断言读它）
+var planned_towers := 0
 var draw_count := 0
 var discard_count := 0
 var hand_probe := ""
@@ -1014,6 +1016,7 @@ func _refresh(force: bool) -> void:
 ## 纯文本探针（每帧刷，很便宜）：场景/转场/手牌。
 func text_probes() -> void:
 	hand_count = int(_state.get("hand_count", 0))
+	planned_towers = int(_state.get("planned_towers", 0))
 	draw_count = int(_state.get("draw_pile", 0))
 	discard_count = int(_state.get("discard_pile", 0))
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):

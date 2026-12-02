@@ -107,6 +107,16 @@ namespace WarIsland.Model
             return outArr;
         }
 
+        public static int[] IntArray(IDictionary<string, object> d, string key, int expected = -1)
+        {
+            var list = List(d, key);
+            if (list == null) return null;
+            if (expected > 0 && list.Count != expected) return null;
+            var outArr = new int[list.Count];
+            for (int i = 0; i < list.Count; i++) outArr[i] = ToInt(list[i]);
+            return outArr;
+        }
+
         public static string[] StringArray(IDictionary<string, object> d, string key)
         {
             var list = List(d, key);

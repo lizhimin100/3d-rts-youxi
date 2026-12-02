@@ -4,20 +4,84 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// 卡牌大类（2026-11-27 冻结版）：由 JSON 的 `card_type` 驱动。
-    ///   · Recruit  —— 征召：在带目标标签的格子上产兵，循环回牌堆；
-    ///   · Build    —— 建造：落到空格（或叠打同星同名建筑），Exhaust；
-    ///   · Strategy —— 策略：只影响本轮；
-    ///   · General  —— 通用/英雄，预留（当前没有牌）。
-    /// `Train` 是 Recruit 的历史别名，保留只为不让老调用点炸掉。
+    /// 卡牌大类（2026-12-02 第 8 棒「三权分立」）：由 JSON 的 `card_type` 驱动。
+    ///   · Attack  —— 进攻：在带某个 tile_strategy 的格子上按 spawn_entries 产兵；
+    ///   · Defense —— 防守：在同一套落点规则上产**防御塔实体**（塔不进光点池）；
+    ///   · Build   —— 建造：落到空格（或叠打同星同名建筑），Exhaust；
+    ///   · Tactic  —— 战术：只影响本轮（effect 指向 strategies 表里的条目）；
+    ///   · General —— 通用/英雄：必须显式挂一个已定义的效果，否则校验判死牌。
+    /// 旧的 recruit / train / strategy 三个词已物理删除（2026-12-02），不留别名。
     /// </summary>
     public enum CardKind
     {
         Build = 0,
-        Recruit = 1,
-        Strategy = 2,
-        General = 3,
-        Train = Recruit,
+        Attack = 1,
+        Defense = 2,
+        Tactic = 3,
+        General = 4,
+    }
+
+    /// <summary>
+    /// `card_type` 字符串 ↔ <see cref="CardKind"/> 的唯一映射（五类，别处不许再写 switch）。
+    /// </summary>
+    public static class CardKinds
+    {
+        public const string Attack = "attack";
+        public const string Defense = "defense";
+        public const string Build = "build";
+        public const string Tactic = "tactic";
+        public const string General = "general";
+
+        public static readonly string[] All = { Attack, Defense, Build, Tactic, General };
+
+        public static bool IsValid(string t)
+        {
+            for (int i = 0; i < All.Length; i++)
+                if (string.Equals(All[i], t, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        public static bool TryParse(string t, out CardKind kind)
+        {
+            kind = CardKind.Build;
+            switch ((t ?? "").Trim())
+            {
+                case Attack: kind = CardKind.Attack; return true;
+                case Defense: kind = CardKind.Defense; return true;
+                case Build: kind = CardKind.Build; return true;
+                case Tactic: kind = CardKind.Tactic; return true;
+                case General: kind = CardKind.General; return true;
+                default: return false;
+            }
+        }
+
+        public static string NameOf(CardKind kind)
+        {
+            switch (kind)
+            {
+                case CardKind.Attack: return Attack;
+                case CardKind.Defense: return Defense;
+                case CardKind.Build: return Build;
+                case CardKind.Tactic: return Tactic;
+                case CardKind.General: return General;
+                default: return "";
+            }
+        }
+
+        /// <summary>是不是"按地块策略产实体（兵/塔）"的牌。</summary>
+        public static bool SpawnsEntities(CardKind kind) =>
+            kind == CardKind.Attack || kind == CardKind.Defense;
+    }
+
+    /// <summary>
+    /// 一条产兵指令：`{ unit_id, count }`。
+    /// 一张 attack/defense 卡可以有多条（混合编组），人数**只**由卡面决定，
+    /// 星级由落点建筑决定，光环（粮食）只在每条的人口数上做加法。
+    /// </summary>
+    public sealed class SpawnEntry
+    {
+        public string UnitId = "";
+        public int Count = 1;
     }
 
     /// <summary>
@@ -79,7 +143,8 @@ namespace WarIsland.Model
         public string Trigger = TriggerBus.OnRecruit;
         public string Grant = "";
         public string Scope = "neighbors";
-        public string Axis = AxisNames.Vertical;
+        /// <summary>邻接轴（vertical / horizontal / all）。不写默认 horizontal（2026-12-02 口径）。</summary>
+        public string Axis = AxisNames.Horizontal;
         public int Radius = 1;
         public bool IncludeSelf;
         public int UnitsAdd;
@@ -112,13 +177,16 @@ namespace WarIsland.Model
         }
     }
 
-    /// <summary>防御建筑：每场战斗投射几台什么实体塔、放在哪。</summary>
-    public sealed class BuildingDefense
+    /// <summary>
+    /// 建筑格授予的**地块策略**（三权分立里的第三权）：
+    /// 卡只写"我需要哪条策略"，建筑只写"我提供哪条策略"，两边在
+    /// <see cref="BoardSession.CheckTarget"/> 里对撞 —— 代码里没有 `if (buildingId == ...)`。
+    /// </summary>
+    public static class TileStrategies
     {
-        public string Unit = "";
-        public int CountPerBuilding = 1;
-        /// <summary>flank（部署线后方两翼）/ center（部署线后方中间）。</summary>
-        public string Anchor = "flank";
+        public const string BarracksRecruit = "barracks_recruit";
+        public const string WatchtowerDefense = "watchtower_defense";
+        public const string ArcheryRecruit = "archery_recruit";
     }
 
     public sealed class BuildingDef
@@ -129,18 +197,22 @@ namespace WarIsland.Model
         public string Kind = "";
         /// <summary>大类下的细分：base / farm / infantry / ranged / economy / forge / tower。</summary>
         public string Tag = "";
+        /// <summary>
+        /// 本格授予的地块策略 id（空 = 只提供空间光环，不接受 attack/defense 卡）。
+        /// 唯一消费者是 <see cref="BoardSession.IsStrategyCell"/>。
+        /// </summary>
+        public string TileStrategy = "";
         public double Armor;
         public int ArmorType;
         public double Hp;
         public bool Buildable;
         public List<string> Trains = new List<string>();
-        /// <summary>本格赋予的标签（例如兵营 → recruit）：征召牌按标签找落点。</summary>
+        /// <summary>本格赋予的标签（保留给 HUD/旧检查读；规则落点已改走 <see cref="TileStrategy"/>）。</summary>
         public List<string> Grants = new List<string>();
         /// <summary>Trigger & Effect 数据（农场增产 / 哨塔视野 / 未来光环）。</summary>
         public List<BuildingEffect> Effects = new List<BuildingEffect>();
 
         public BuildingEconomy Economy;
-        public BuildingDefense Defense;
 
         public bool HasGrant(string tag)
         {
@@ -150,6 +222,9 @@ namespace WarIsland.Model
             }
             return false;
         }
+
+        public bool HasTileStrategy(string strategy) =>
+            !string.IsNullOrEmpty(strategy) && string.Equals(TileStrategy, strategy, StringComparison.Ordinal);
     }
 
     public sealed class CardDef
@@ -157,14 +232,33 @@ namespace WarIsland.Model
         public string Id = "";
         public string DisplayName = "";
         public CardKind Kind;
-        /// <summary>原始 card_type 串（recruit/build/strategy/general），给 UI 与自检看。</summary>
+        /// <summary>原始 card_type 串（attack/defense/build/tactic/general），给 UI 与自检看。</summary>
         public string CardType = "";
         /// <summary>normal / exhaust / power_persist / temp_free_this_turn。</summary>
         public string Lifecycle = CardLifecycles.Normal;
         public string Building = "";
-        public string Unit = "";
-        /// <summary>征召牌匹配的格子标签（2026-11-27 由 building_tag 改名：规则认"格子有标签"，不认建筑 id）。</summary>
-        public string TargetTag = "recruit";
+        /// <summary>attack/defense 卡的落点要求：必须与格子建筑的 <see cref="BuildingDef.TileStrategy"/> 相同。</summary>
+        public string RequiredTileStrategy = "";
+        /// <summary>
+        /// attack/defense 卡的产出清单（唯一真源）：每条 = 一个兵种 + 数量。
+        /// 一张牌可以混编（例如 2 步兵 + 1 弩兵），人数不做任何压缩。
+        /// </summary>
+        public readonly List<SpawnEntry> SpawnEntries = new List<SpawnEntry>();
+
+        /// <summary>卡面总人数 = spawn_entries 的 count 之和（不含光环层数）。</summary>
+        public int Units
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < SpawnEntries.Count; i++) n += Math.Max(SpawnEntries[i].Count, 0);
+                return n;
+            }
+        }
+
+        /// <summary>第一条产出的兵种（UI 图标/文案的默认值；混合编组时只作代表）。</summary>
+        public string Unit => SpawnEntries.Count > 0 ? SpawnEntries[0].UnitId : "";
+
         /// <summary>
         /// 拖拽出牌的目标模式（<see cref="CardTargetModes"/>）。**必填**，缺了就报错：
         /// 界面按它决定走"轨道 A（拖出判定线）"还是"轨道 B（贝塞尔瞄准格子）"。
@@ -175,21 +269,18 @@ namespace WarIsland.Model
         /// 例：普通建造牌是 `none_global`（自动顺位），免费高星牌是 `empty_build_tile`（任意空格）。
         /// </summary>
         public string TargetModeFree = "";
+        /// <summary>tactic 卡指向 strategies 表的条目 id。</summary>
         public string Effect = "";
         public int CostCp;
-        /// <summary>卡组里的副本数（一张卡 = 几张牌）。</summary>
+        /// <summary>卡组里的副本数（一张卡 = 几张牌；0 = 只存在于奖励池，不进初始牌堆）。</summary>
         public int Count = 1;
-        /// <summary>一张征召牌在**每个**匹配格子上产几名独立单兵。</summary>
-        public int Units = 1;
-        /// <summary>per_cell（每个匹配格各产，默认）/ split（总数分摊）。</summary>
-        public string UnitsMode = "per_cell";
-
-        public bool PerCell => UnitsMode != "split";
 
         /// <summary>Exhaust 由 lifecycle 派生（数据只有一处真源）。</summary>
         public bool Exhaust => Lifecycle == CardLifecycles.Exhaust;
         /// <summary>本轮免费牌（三合一的产物）。</summary>
         public bool TempFree => Lifecycle == CardLifecycles.TempFreeThisTurn;
+        /// <summary>是不是"按地块策略产实体"的牌（attack/defense）。</summary>
+        public bool SpawnsEntities => CardKinds.SpawnsEntities(Kind);
     }
 
     public sealed class StrategyDef
@@ -201,6 +292,31 @@ namespace WarIsland.Model
         public double CritAdd;
         /// <summary>本回合征召牌产出数量的倍率（只乘在征召牌上，不跨回合）。</summary>
         public double TrainCountMult = 1.0;
+    }
+
+    /// <summary>
+    /// 字面星级档位表的一行（role → unit + 三个星级的 hp/atk/armor）。
+    /// 它不是第二份规则：<see cref="PlanningConfig.Validate"/> 会逐项核对它等于
+    /// `round(units.json 基础值 × star_tiers.*_mult)`，对不上直接打红。
+    /// </summary>
+    public sealed class StarTierRow
+    {
+        public string Role = "";
+        public string UnitId = "";
+        public int[] Hp = new int[3];
+        public int[] Attack = new int[3];
+        public double[] Armor = new double[3];
+    }
+
+    /// <summary>地块策略定义（JSON 的 tile_strategies.entries[]）。</summary>
+    public sealed class TileStrategyDef
+    {
+        public string Id = "";
+        public string Label = "";
+        /// <summary>接受哪些 card_type（attack / defense …）。</summary>
+        public readonly List<string> CardTypes = new List<string>();
+        /// <summary>它允许产出的兵种 id（校验卡面 spawn_entries 与建筑 trains 的唯一桥梁）。</summary>
+        public readonly List<string> UnitIds = new List<string>();
     }
 
     /// <summary>棋盘开局预设：按 (col,row) 指定，role=keep 的那条落在主堡格上。</summary>
@@ -247,9 +363,26 @@ namespace WarIsland.Model
         /// </summary>
         public double[] StarCostMult = { 1.0, 1.6, 2.4 };
 
-        public double[] StarAttack = { 1.0, 1.35, 1.8 };
-        public double[] StarHp = { 1.0, 1.4, 2.0 };
+        /// <summary>
+        /// 建筑星级 → 产出单位/塔的数值档位（2026-12-02 第 8 棒）。
+        /// `StarHp/StarAttack/StarPop` 是规则内核真正乘的倍率，`StarArmorAdd` 是加算护甲；
+        /// `StarTiers` 是 JSON 里那张**字面档位表**（给策划/UI/自检读），
+        /// <see cref="Validate"/> 会逐行核对"字面表 == round(base × 倍率)"且严格递增。
+        /// </summary>
+        public double[] StarAttack = { 1.0, 1.45, 2.0 };
+        public double[] StarHp = { 1.0, 1.45, 2.0 };
         public double[] StarPop = { 1.0, 1.4, 2.0 };
+        public double[] StarArmorAdd = { 0.0, 0.0, 1.0 };
+
+        /// <summary>角色名（infantry/spearman/cavalry/crossbowman/archer/ranger/tower）→ 兵种 id。</summary>
+        public readonly Dictionary<string, string> StarRoles = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>字面档位表：unit_id → (hp[3], atk[3], armor[3])。</summary>
+        public readonly Dictionary<string, StarTierRow> StarTiers = new Dictionary<string, StarTierRow>(StringComparer.Ordinal);
+
+        /// <summary>地块策略表：strategy id → 定义（label / 接受哪些卡类型 / 允许产出的兵种）。</summary>
+        public readonly Dictionary<string, TileStrategyDef> TileStrategyTable =
+            new Dictionary<string, TileStrategyDef>(StringComparer.Ordinal);
 
         public int Cols = 6;
         public int Rows = 3;
@@ -275,6 +408,28 @@ namespace WarIsland.Model
         public double StarAttackMult(int star) => Pick(StarAttack, star);
         public double StarHpMult(int star) => Pick(StarHp, star);
         public double StarPopMult(int star) => Pick(StarPop, star);
+
+        /// <summary>星级加算护甲（3★ 通常 +1）。越界/负数按 0 处理。</summary>
+        public double StarArmorAddOf(int star)
+        {
+            if (StarArmorAdd == null || StarArmorAdd.Length == 0) return 0.0;
+            int i = Math.Max(star, 1) - 1;
+            if (i < 0) i = 0;
+            if (i >= StarArmorAdd.Length) i = StarArmorAdd.Length - 1;
+            return StarArmorAdd[i] > 0.0 ? StarArmorAdd[i] : 0.0;
+        }
+
+        /// <summary>某块地（建筑定义）授予的策略 id；不给就是空。</summary>
+        public string TileStrategyOf(BuildingDef b) => b != null ? b.TileStrategy : "";
+
+        /// <summary>某个 strategy 允许产出的兵种 id 集合（表里没有 = 空集合）。</summary>
+        public bool StrategyAllows(string strategy, string unitId)
+        {
+            if (!TileStrategyTable.TryGetValue(strategy ?? "", out TileStrategyDef def)) return false;
+            for (int i = 0; i < def.UnitIds.Count; i++)
+                if (string.Equals(def.UnitIds[i], unitId, StringComparison.Ordinal)) return true;
+            return false;
+        }
 
         /// <summary>
         /// 这张牌**此刻**生效的目标模式：本轮免费牌走 `target_mode_when_free` 覆盖，其余走 `target_mode`。
@@ -317,13 +472,13 @@ namespace WarIsland.Model
             return arr[i] > 0.0 ? arr[i] : 1.0;
         }
 
-        /// <summary>牌堆初始内容：每个 card.count = 牌堆里的副本数。</summary>
+        /// <summary>牌堆初始内容：每个 card.count = 牌堆里的副本数（count=0 的样例卡不进堆）。</summary>
         public List<string> MakeDeck()
         {
             var deck = new List<string>();
             foreach (var c in Cards.Values)
             {
-                for (int i = 0; i < Math.Max(c.Count, 1); i++) deck.Add(c.Id);
+                for (int i = 0; i < c.Count; i++) deck.Add(c.Id);
             }
             deck.Sort(StringComparer.Ordinal);
             return deck;
@@ -374,17 +529,75 @@ namespace WarIsland.Model
                 if (mult != null) cfg.StarCostMult = mult;
             }
 
-            var star = JVal.Dict(d, "star");
-            if (star != null)
+            // ---- 星级档位（2026-12-02：star_tiers 是唯一真源；旧的 star 段已删除）----
+            var tiers = JVal.Dict(d, "star_tiers");
+            if (tiers != null)
             {
-                var a = JVal.DoubleArray(star, "attack_mult", 3);
+                var a = JVal.DoubleArray(tiers, "attack_mult", 3);
                 if (a != null) cfg.StarAttack = a;
-                var h = JVal.DoubleArray(star, "hp_mult", 3);
+                var h = JVal.DoubleArray(tiers, "hp_mult", 3);
                 if (h != null) cfg.StarHp = h;
-                var p = JVal.DoubleArray(star, "pop_mult", 3);
+                var p = JVal.DoubleArray(tiers, "pop_mult", 3);
                 if (p != null) cfg.StarPop = p;
+                var ar = JVal.DoubleArray(tiers, "armor_add", 3);
+                if (ar != null) cfg.StarArmorAdd = ar;
+
+                var roles = JVal.Dict(tiers, "roles");
+                if (roles != null)
+                {
+                    foreach (var kv in roles)
+                        cfg.StarRoles[kv.Key] = kv.Value as string ?? "";
+                }
+
+                var rows = JVal.List(tiers, "tiers");
+                if (rows != null)
+                {
+                    foreach (object o in rows)
+                    {
+                        var rd = JVal.AsDict(o);
+                        if (rd == null) continue;
+                        var row = new StarTierRow
+                        {
+                            Role = JVal.Str(rd, "role", ""),
+                            UnitId = JVal.Str(rd, "unit_id", ""),
+                        };
+                        var hp = JVal.IntArray(rd, "hp", 3);
+                        if (hp != null) row.Hp = hp;
+                        var atk = JVal.IntArray(rd, "attack", 3);
+                        if (atk != null) row.Attack = atk;
+                        var arm = JVal.DoubleArray(rd, "armor", 3);
+                        if (arm != null) row.Armor = arm;
+                        if (!string.IsNullOrEmpty(row.UnitId)) cfg.StarTiers[row.UnitId] = row;
+                    }
+                }
             }
-            else notes.Add("缺少 star");
+            else notes.Add("缺少 star_tiers（星级档位表的唯一真源）");
+
+            // ---- 地块策略表 ----
+            var strat = JVal.Dict(d, "tile_strategies");
+            if (strat != null)
+            {
+                var entries = JVal.List(strat, "entries");
+                if (entries != null)
+                {
+                    foreach (object o in entries)
+                    {
+                        var ed = JVal.AsDict(o);
+                        if (ed == null) continue;
+                        var def = new TileStrategyDef
+                        {
+                            Id = JVal.Str(ed, "id", ""),
+                            Label = JVal.Str(ed, "label", ""),
+                        };
+                        var cts = JVal.StringArray(ed, "card_types");
+                        if (cts != null) def.CardTypes.AddRange(cts);
+                        var uids = JVal.StringArray(ed, "unit_ids");
+                        if (uids != null) def.UnitIds.AddRange(uids);
+                        if (!string.IsNullOrEmpty(def.Id)) cfg.TileStrategyTable[def.Id] = def;
+                    }
+                }
+            }
+            else notes.Add("缺少 tile_strategies（卡牌落点策略表）");
 
             // ---- 轴表（先装载：棋盘邻接与建筑效果都要用）----
             var axes = JVal.Dict(d, "axes");
@@ -462,6 +675,7 @@ namespace WarIsland.Model
                         DisplayName = JVal.Str(bd, "display_name", ""),
                         Kind = JVal.Str(bd, "kind", ""),
                         Tag = JVal.Str(bd, "tag", ""),
+                        TileStrategy = JVal.Str(bd, "tile_strategy", ""),
                         Armor = JVal.Double(bd, "armor", 0.0),
                         Hp = JVal.Double(bd, "hp", 0.0),
                         Buildable = JVal.Bool(bd, "buildable", false),
@@ -486,7 +700,7 @@ namespace WarIsland.Model
                                 Trigger = JVal.Str(ed, "trigger", TriggerBus.OnRecruit),
                                 Grant = JVal.Str(ed, "grant", ""),
                                 Scope = JVal.Str(ed, "scope", "neighbors"),
-                                Axis = JVal.Str(ed, "axis", AxisNames.Vertical),
+                                Axis = JVal.Str(ed, "axis", AxisNames.Horizontal),
                                 Radius = JVal.Int(ed, "radius", 1),
                                 IncludeSelf = JVal.Bool(ed, "include_self", false),
                             };
@@ -519,12 +733,9 @@ namespace WarIsland.Model
                     var def = JVal.Dict(bd, "defense");
                     if (def != null)
                     {
-                        b.Defense = new BuildingDefense
-                        {
-                            Unit = JVal.Str(def, "unit", ""),
-                            CountPerBuilding = JVal.Int(def, "count_per_building", 1),
-                            Anchor = JVal.Str(def, "anchor", "flank"),
-                        };
+                        // 2026-12-02：棋盘不再被动投射塔（塔由 defense 卡的 spawn_entries 决定），
+                        // 旧字段留着只为了让老数据报出来而不是静默失效。
+                        notes.Add($"建筑 {b.Id} 仍写着 defense 段：塔已改由 defense 卡的 spawn_entries 产出，这段会被忽略");
                     }
 
                     if (cfg.Buildings.ContainsKey(b.Id))
@@ -571,29 +782,38 @@ namespace WarIsland.Model
                         CardType = cardType,
                         Lifecycle = JVal.Str(cd, "lifecycle", CardLifecycles.Normal),
                         Building = JVal.Str(cd, "building", ""),
-                        Unit = JVal.Str(cd, "unit", ""),
-                        // 兼容旧字段：tag → building_tag → target_tag
-                        TargetTag = JVal.Str(cd, "target_tag",
-                            JVal.Str(cd, "building_tag", JVal.Str(cd, "tag", "recruit"))),
+                        RequiredTileStrategy = JVal.Str(cd, "required_tile_strategy", ""),
                         TargetMode = JVal.Str(cd, "target_mode", ""),
                         TargetModeFree = JVal.Str(cd, "target_mode_when_free", ""),
                         Effect = JVal.Str(cd, "effect", ""),
                         CostCp = JVal.Int(cd, "cost_cp", 0),
                         Count = JVal.Int(cd, "count", 1),
-                        Units = JVal.Int(cd, "units", 1),
-                        UnitsMode = JVal.Str(cd, "units_mode", "per_cell"),
                     };
-                    switch (cardType)
+                    var entries = JVal.List(cd, "spawn_entries");
+                    if (entries != null)
                     {
-                        case "build": c.Kind = CardKind.Build; break;
-                        case "recruit":
-                        case "train": c.Kind = CardKind.Recruit; break;
-                        case "strategy": c.Kind = CardKind.Strategy; break;
-                        case "general": c.Kind = CardKind.General; break;
-                        default:
-                            c.Kind = (CardKind)(-1);
-                            notes.Add($"卡 {c.Id}：card_type={cardType} 非法（recruit/build/strategy/general）");
-                            break;
+                        foreach (object eo in entries)
+                        {
+                            var ed = JVal.AsDict(eo);
+                            if (ed == null) continue;
+                            c.SpawnEntries.Add(new SpawnEntry
+                            {
+                                UnitId = JVal.Str(ed, "unit_id", ""),
+                                Count = JVal.Int(ed, "count", 1),
+                            });
+                        }
+                    }
+                    // 旧字段 unit/units 只做搬迁提示，不再静默兼容（否则会悄悄少出兵）。
+                    if (JVal.Str(cd, "unit", "").Length > 0 || cd.ContainsKey("units"))
+                        notes.Add($"卡 {c.Id} 仍在用旧字段 unit/units：请改成 spawn_entries[]");
+                    if (!CardKinds.TryParse(cardType, out CardKind kind))
+                    {
+                        c.Kind = (CardKind)(-1);
+                        notes.Add($"卡 {c.Id}：card_type={cardType} 非法（{string.Join("/", CardKinds.All)}）");
+                    }
+                    else
+                    {
+                        c.Kind = kind;
                     }
                     if (!CardLifecycles.IsValid(c.Lifecycle))
                         notes.Add($"卡 {c.Id}：lifecycle={c.Lifecycle} 非法（normal/exhaust/power_persist/temp_free_this_turn）");
@@ -619,6 +839,68 @@ namespace WarIsland.Model
             return cfg;
         }
 
+        private bool HasMechanic(string id)
+        {
+            for (int i = 0; i < Mechanics.Count; i++)
+                if (string.Equals(Mechanics[i].Id, id, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// 星级档位表自洽性（唯一校验点）：
+        ///   ① 角色表里每个 role 都要在 tiers 里有一行，且 unit_id 与 roles 一致；
+        ///   ② 每行的 hp/attack/armor 必须等于 `round(units.json 基础值 × star_tiers 倍率)`（AwayFromZero）；
+        ///   ③ 每个角色的 hp/attack 必须**严格递增**（1★ &lt; 2★ &lt; 3★），护甲不许回退。
+        /// 反着验：把任意一行的 3★ 血改小 → 这里报"严格递增"；把 2★ 攻改成基础值 → 报"与倍率不一致"。
+        /// </summary>
+        public List<string> ValidateStarTiers(UnitCatalog units)
+        {
+            var errors = new List<string>();
+            if (units == null) return errors;
+
+            foreach (var kv in StarRoles)
+            {
+                string role = kv.Key;
+                string unitId = kv.Value;
+                UnitDef u = units.Get(unitId);
+                if (u == null) { errors.Add($"star_tiers.roles.{role}={unitId} 未定义"); continue; }
+                if (!StarTiers.ContainsKey(unitId))
+                    errors.Add($"star_tiers 缺 {role}（{unitId}）的档位行");
+            }
+
+            foreach (var kv in StarTiers)
+            {
+                StarTierRow row = kv.Value;
+                UnitDef u = units.Get(kv.Key);
+                if (u == null) { errors.Add($"star_tiers.tiers 里的 {kv.Key} 未定义"); continue; }
+                if (string.IsNullOrEmpty(row.Role))
+                    errors.Add($"star_tiers.tiers[{kv.Key}] 缺 role");
+                else if (StarRoles.TryGetValue(row.Role, out string mapped) && mapped != kv.Key)
+                    errors.Add($"star_tiers.tiers[{kv.Key}] 的 role={row.Role} 在 roles 表里映射到 {mapped}");
+
+                for (int i = 0; i < 3; i++)
+                {
+                    int star = i + 1;
+                    int wantHp = (int)Math.Round(u.Hp * Pick(StarHp, star), MidpointRounding.AwayFromZero);
+                    int wantAtk = (int)Math.Round(u.AttackDamage * Pick(StarAttack, star), MidpointRounding.AwayFromZero);
+                    double wantArmor = u.Armor + StarArmorAddOf(star);
+                    if (row.Hp[i] != wantHp)
+                        errors.Add($"{kv.Key} ★{star} 血={row.Hp[i]}，按倍率应为 {wantHp}");
+                    if (row.Attack[i] != wantAtk)
+                        errors.Add($"{kv.Key} ★{star} 攻={row.Attack[i]}，按倍率应为 {wantAtk}");
+                    if (Math.Abs(row.Armor[i] - wantArmor) > 1e-9)
+                        errors.Add($"{kv.Key} ★{star} 甲={row.Armor[i]}，按基础+加算应为 {wantArmor}");
+                }
+                if (!(row.Hp[0] < row.Hp[1] && row.Hp[1] < row.Hp[2]))
+                    errors.Add($"{kv.Key} 的 hp 档位没有严格递增（{row.Hp[0]}/{row.Hp[1]}/{row.Hp[2]}）");
+                if (!(row.Attack[0] < row.Attack[1] && row.Attack[1] < row.Attack[2]))
+                    errors.Add($"{kv.Key} 的 attack 档位没有严格递增（{row.Attack[0]}/{row.Attack[1]}/{row.Attack[2]}）");
+                if (row.Armor[0] > row.Armor[1] + 1e-9 || row.Armor[1] > row.Armor[2] + 1e-9)
+                    errors.Add($"{kv.Key} 的护甲档位回退了（{row.Armor[0]}/{row.Armor[1]}/{row.Armor[2]}）");
+            }
+            return errors;
+        }
+
         public List<string> Validate(UnitCatalog units)
         {
             var errors = new List<string>();
@@ -638,21 +920,23 @@ namespace WarIsland.Model
             if (MaxStar != 3)
                 errors.Add($"merge.max_star={MaxStar}，规格是满 3 星");
             if (StarAttack == null || StarAttack.Length != 3 || StarHp == null || StarHp.Length != 3 ||
-                StarPop == null || StarPop.Length != 3)
-                errors.Add("star 三个倍率数组都必须是 3 项（1/2/3 星）");
-            else if (Math.Abs(StarAttack[0] - 1.0) > 1e-9 || Math.Abs(StarHp[0] - 1.0) > 1e-9)
+                StarPop == null || StarPop.Length != 3 || StarArmorAdd == null || StarArmorAdd.Length != 3)
+                errors.Add("star_tiers 的四个数组（hp_mult / attack_mult / pop_mult / armor_add）都必须是 3 项（1/2/3 星）");
+            else if (Math.Abs(StarAttack[0] - 1.0) > 1e-9 || Math.Abs(StarHp[0] - 1.0) > 1e-9 ||
+                     Math.Abs(StarPop[0] - 1.0) > 1e-9)
                 errors.Add("1 星倍率必须是 1.0（新造出来不该有隐藏加成）");
             if (StarCostMult == null || StarCostMult.Length != 3 || StarCostMult[0] < 1.0)
                 errors.Add("merge.star_cost_mult 必须是 3 项且首项 >= 1.0");
+            errors.AddRange(ValidateStarTiers(units));
 
             if (Cols < 1 || Cols > 12) errors.Add($"board.cols={Cols} 越界（1..12）");
             if (FootprintRatio < 0.38 || FootprintRatio > 0.44)
                 errors.Add($"placement.footprint_ratio={FootprintRatio} 越界（0.38..0.44）");
             if (Rows != 3) errors.Add($"board.rows={Rows}，冻结规格是每列 3 格");
 
-            // 开局预设（2026-11-28 第 1 棒）：**纯 6×3 棋盘内 1 兵营 + 2 农场**。
-            // 棋盘外侧不再有 3D 基地实体；主堡格只作为基地血量锚点留在底壳数据里。
-            int startBases = 0, startFarms = 0, startProducers = 0;
+            // 开局预设（2026-12-02 第 8 棒）：**纯 6×3 棋盘内 1 兵营 + 1 农场 + 1 哨塔**。
+            // 兵营给 attack 卡落点、哨塔给 defense 卡落点、农场贴住兵营 → 第 1 回合不存在死手牌。
+            int startBases = 0, startFarms = 0, startProducers = 0, startDefense = 0;
             var usedCells = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sb in StartBuildings)
             {
@@ -664,6 +948,7 @@ namespace WarIsland.Model
                 if (b.Kind == BuildingKinds.Keep) { startBases += 1; }
                 else if (b.Tag == "farm") startFarms += 1;
                 if (b.Kind == BuildingKinds.Producer) startProducers += 1;
+                if (b.Kind == BuildingKinds.Defense) startDefense += 1;
 
                 if (sb.IsKeep) continue;
                 if (sb.Col < 0 || sb.Col >= Cols || sb.Row < 0 || sb.Row >= Rows)
@@ -673,8 +958,9 @@ namespace WarIsland.Model
             }
             if (startBases != 0)
                 errors.Add($"开局不该再有 3D 基地（kind=keep）开局建筑，现在是 {startBases}");
-            if (startFarms != 2 || startProducers != 1)
-                errors.Add($"开局预设必须是 2 农场 + 1 产兵建筑（纯 6×3 棋盘内），现在是 {startFarms}/{startProducers}");
+            if (startFarms != 1 || startProducers != 1 || startDefense != 1)
+                errors.Add($"开局预设必须是 1 农场 + 1 产兵建筑 + 1 防御建筑（纯 6×3 棋盘内），" +
+                           $"现在是 农{startFarms}/产{startProducers}/防{startDefense}");
 
             foreach (var kv in Buildings)
             {
@@ -694,6 +980,20 @@ namespace WarIsland.Model
                 {
                     if (units == null || units.Get(uid) == null)
                         errors.Add($"建筑 {b.Id} trains → 未定义单位 {uid}");
+                }
+                if (!string.IsNullOrEmpty(b.TileStrategy) && !TileStrategyTable.ContainsKey(b.TileStrategy))
+                    errors.Add($"建筑 {b.Id} 的 tile_strategy={b.TileStrategy} 不在 tile_strategies.entries 里");
+                if (!string.IsNullOrEmpty(b.TileStrategy))
+                {
+                    // 建筑授予的策略，它自己必须"真的产得出"表里列的兵（塔除外：塔走 defense 卡）。
+                    var sdef = TileStrategyTable[b.TileStrategy];
+                    foreach (string uid in sdef.UnitIds)
+                    {
+                        UnitDef u = units != null ? units.Get(uid) : null;
+                        if (u == null) continue;
+                        if (!u.IsTower && !b.Trains.Contains(uid) && b.Kind == BuildingKinds.Producer)
+                            errors.Add($"建筑 {b.Id} 授予 {b.TileStrategy}，但 trains 里没有 {uid}");
+                    }
                 }
                 foreach (var g in b.Grants)
                 {
@@ -722,35 +1022,35 @@ namespace WarIsland.Model
                     foreach (int v in b.Economy.CpPerPlanning)
                         if (v < 0 || v > 6) errors.Add($"建筑 {b.Id} 的 economy.cp_per_planning={v} 越界（0..6）");
                 }
-                if (b.Defense != null)
+            }
+
+            // 地块策略表：接受类型必须是五类里的合法值。
+            foreach (var kv in TileStrategyTable)
+            {
+                if (kv.Value.CardTypes.Count == 0)
+                    errors.Add($"地块策略 {kv.Key} 没有声明接受哪些 card_type");
+                for (int i = 0; i < kv.Value.CardTypes.Count; i++)
                 {
-                    if (b.Kind != BuildingKinds.Defense)
-                        errors.Add($"建筑 {b.Id} 有 defense 但 kind={b.Kind}（应为 defense）");
-                    UnitDef tower = units != null ? units.Get(b.Defense.Unit) : null;
-                    if (tower == null) errors.Add($"建筑 {b.Id} 的 defense.unit={b.Defense.Unit} 未定义");
-                    else if (!tower.Static) errors.Add($"建筑 {b.Id} 的 defense.unit={b.Defense.Unit} 不是 static 单位");
-                    if (b.Defense.CountPerBuilding < 1 || b.Defense.CountPerBuilding > 4)
-                        errors.Add($"建筑 {b.Id} 的 defense.count_per_building={b.Defense.CountPerBuilding} 越界（1..4）");
-                    if (b.Defense.Anchor != "flank" && b.Defense.Anchor != "center")
-                        errors.Add($"建筑 {b.Id} 的 defense.anchor={b.Defense.Anchor} 非法（flank/center）");
+                    if (!CardKinds.IsValid(kv.Value.CardTypes[i]))
+                        errors.Add($"地块策略 {kv.Key} 的 card_types 含非法值 {kv.Value.CardTypes[i]}");
                 }
             }
 
             var seenCards = new HashSet<string>(StringComparer.Ordinal);
-            int buildCards = 0, recruitCards = 0, strategyCards = 0, deckSize = 0;
+            int buildCards = 0, attackCards = 0, defenseCards = 0, deckSize = 0;
             foreach (var kv in Cards)
             {
                 var c = kv.Value;
                 if (string.IsNullOrEmpty(c.Id)) errors.Add("卡缺 id");
                 if (!seenCards.Add(c.Id)) errors.Add($"卡 {c.Id} 重复");
                 if (string.IsNullOrWhiteSpace(c.DisplayName)) errors.Add($"卡 {c.Id} 缺 display_name");
-                if (c.Count < 1) errors.Add($"卡 {c.Id} 的 count<1");
+                if (c.Count < 0) errors.Add($"卡 {c.Id} 的 count<0（0 = 只在奖励池，不进初始牌堆）");
                 if (c.CostCp < 0) errors.Add($"卡 {c.Id} 的 cost_cp<0");
                 // 3 CP 经济：单张牌的费用不能超过一轮的全部能量（否则抽到就是死牌）。
                 if (CpCap > 0 && c.CostCp > CpCap)
                     errors.Add($"卡 {c.Id} 的 cost_cp={c.CostCp} 超过单轮 CP 上限 {CpCap}（会变成死牌）");
                 if (!CardLifecycles.IsValid(c.Lifecycle)) errors.Add($"卡 {c.Id} 的 lifecycle 非法");
-                // 拖拽出牌的目标模式：必须是 4 个合法枚举之一（缺省也算错 —— 界面不许猜）。
+                // 拖拽出牌的目标模式：必须是合法枚举之一（缺省也算错 —— 界面不许猜）。
                 if (!CardTargetModes.IsValid(c.TargetMode))
                 {
                     errors.Add($"卡 {c.Id} 的 target_mode='{c.TargetMode}' 非法（必须是 {CardTargetModes.List()}）");
@@ -763,105 +1063,132 @@ namespace WarIsland.Model
                 {
                     errors.Add($"卡 {c.Id} 写了 target_mode_when_free，但它不是建造牌（本轮免费牌只会是建造牌）");
                 }
-                if (c.Kind == CardKind.Recruit && c.TargetMode != CardTargetModes.FriendlyRecruitTile)
-                {
-                    errors.Add($"征召牌 {c.Id} 的 target_mode 必须是 {CardTargetModes.FriendlyRecruitTile}（要指向兵营格）");
-                }
-                if (c.Kind == CardKind.Build && c.TargetMode == CardTargetModes.FriendlyRecruitTile)
-                {
-                    errors.Add($"建造牌 {c.Id} 不能用 {CardTargetModes.FriendlyRecruitTile}（那是征召牌的落点口径）");
-                }
                 if ((int)c.Kind < 0)
                 {
                     errors.Add($"卡 {c.Id} 的 card_type 非法");
                     continue;
                 }
-                deckSize += Math.Max(c.Count, 1);
+                if (!CardKinds.IsValid(c.CardType) || CardKinds.NameOf(c.Kind) != c.CardType)
+                    errors.Add($"卡 {c.Id} 的 card_type 与解析结果不一致（{c.CardType} / {c.Kind}）");
+                deckSize += c.Count;
 
-                switch (c.Kind)
+                if (c.SpawnsEntities)
                 {
-                    case CardKind.Build:
-                        buildCards++;
-                        if (!Buildings.TryGetValue(c.Building, out BuildingDef bdef))
+                    if (c.Kind == CardKind.Attack) attackCards++;
+                    else defenseCards++;
+                    if (c.TargetMode != CardTargetModes.StrategyTile)
+                    {
+                        errors.Add($"{c.CardType} 牌 {c.Id} 的 target_mode 必须是 " +
+                                   $"{CardTargetModes.StrategyTile}（要指向带 required_tile_strategy 的格子）");
+                    }
+                    if (string.IsNullOrEmpty(c.RequiredTileStrategy))
+                    {
+                        errors.Add($"{c.CardType} 牌 {c.Id} 缺 required_tile_strategy（地块策略是唯一落点口径）");
+                    }
+                    else
+                    {
+                        if (!TileStrategyTable.TryGetValue(c.RequiredTileStrategy, out TileStrategyDef sdef))
+                            errors.Add($"{c.CardType} 牌 {c.Id} 的 required_tile_strategy={c.RequiredTileStrategy} 不在策略表里");
+                        else if (!sdef.CardTypes.Contains(c.CardType))
+                            errors.Add($"{c.CardType} 牌 {c.Id} 挂在 {c.RequiredTileStrategy} 上，但那条策略不接受 {c.CardType}");
+                        int granted = 0;
+                        foreach (var bd in Buildings.Values)
+                            if (bd.HasTileStrategy(c.RequiredTileStrategy)) granted++;
+                        if (granted == 0)
+                            errors.Add($"{c.CardType} 牌 {c.Id} 的 required_tile_strategy={c.RequiredTileStrategy} 没有任何建筑授予");
+                    }
+                    if (c.SpawnEntries.Count == 0)
+                    {
+                        errors.Add($"{c.CardType} 牌 {c.Id} 缺 spawn_entries（至少一条 {{unit_id, count}}）");
+                    }
+                    for (int i = 0; i < c.SpawnEntries.Count; i++)
+                    {
+                        SpawnEntry e = c.SpawnEntries[i];
+                        if (string.IsNullOrEmpty(e.UnitId))
                         {
-                            errors.Add($"建造牌 {c.Id} → 未定义建筑 {c.Building}");
+                            errors.Add($"{c.CardType} 牌 {c.Id} 的 spawn_entries[{i}] 缺 unit_id");
+                            continue;
                         }
-                        else if (!bdef.Buildable)
-                        {
-                            errors.Add($"建造牌 {c.Id} → 建筑 {c.Building} 不可建造");
-                        }
-                        if (c.Lifecycle != CardLifecycles.Exhaust)
-                            errors.Add($"建造牌 {c.Id} 必须 lifecycle=exhaust（打出即移出本局）");
-                        // 死牌保护（反向验错靶子）：任意星级的恢复费用都必须 ≤ 单轮 CP 上限。
-                        for (int star = 1; star <= Math.Max(MaxStar, 1); star++)
-                        {
-                            int restored = CostForStar(c.CostCp, star);
-                            if (CpCap > 0 && restored > CpCap)
-                                errors.Add($"建造牌 {c.Id} 的 ★{star} 恢复费用 {restored} 超过 CP 上限 {CpCap}（死牌）");
-                        }
-                        break;
-
-                    case CardKind.Recruit:
-                        recruitCards++;
-                        if (units == null || units.Get(c.Unit) == null)
-                            errors.Add($"征召牌 {c.Id} → 未定义单位 {c.Unit}");
-                        else if (!units.Get(c.Unit).Enabled)
-                            errors.Add($"征召牌 {c.Id} → 单位 {c.Unit} 已禁用");
-                        if (string.IsNullOrEmpty(c.TargetTag))
-                        {
-                            errors.Add($"征召牌 {c.Id} 缺 target_tag（按格子标签产兵）");
-                        }
-                        else
-                        {
-                            int granted = 0;
-                            foreach (var bd in Buildings.Values)
+                        UnitDef u = units != null ? units.Get(e.UnitId) : null;
+                        if (u == null) { errors.Add($"{c.CardType} 牌 {c.Id} → 未定义单位 {e.UnitId}"); continue; }
+                        if (!u.Enabled) errors.Add($"{c.CardType} 牌 {c.Id} → 单位 {e.UnitId} 已禁用");
+                        if (e.Count < 1 || e.Count > 12)
+                            errors.Add($"{c.CardType} 牌 {c.Id} 的 spawn_entries[{i}].count={e.Count} 越界（1..12）");
+                        // 塔只能由 defense 卡产出；士兵只能由 attack 卡产出（三权分立：塔=防守的物理形态）。
+                        if (u.IsTower && c.Kind != CardKind.Defense)
+                            errors.Add($"{c.CardType} 牌 {c.Id} 产出防御塔 {e.UnitId}，但只有 defense 卡能立塔");
+                        if (!u.IsTower && c.Kind == CardKind.Defense)
+                            errors.Add($"defense 牌 {c.Id} 产出了非塔单位 {e.UnitId}（防守牌只能立塔）");
+                        if (!string.IsNullOrEmpty(c.RequiredTileStrategy) &&
+                            !StrategyAllows(c.RequiredTileStrategy, e.UnitId) && TileStrategyTable.ContainsKey(c.RequiredTileStrategy))
+                            errors.Add($"{c.CardType} 牌 {c.Id} 的 {e.UnitId} 不在策略 {c.RequiredTileStrategy} 允许的 unit_ids 里");
+                    }
+                    if (c.Lifecycle != CardLifecycles.Normal && c.Lifecycle != CardLifecycles.TempFreeThisTurn)
+                        errors.Add($"{c.CardType} 牌 {c.Id} 必须循环（lifecycle=normal）");
+                    if (c.Units < 1 || c.Units > 12)
+                        errors.Add($"{c.CardType} 牌 {c.Id} 的 spawn_entries 总人数={c.Units} 越界（1..12）");
+                }
+                else
+                {
+                    switch (c.Kind)
+                    {
+                        case CardKind.Build:
+                            buildCards++;
+                            if (!Buildings.TryGetValue(c.Building, out BuildingDef bdef))
                             {
-                                if (bd.HasGrant(c.TargetTag)) granted++;
+                                errors.Add($"建造牌 {c.Id} → 未定义建筑 {c.Building}");
                             }
-                            if (granted == 0)
+                            else if (!bdef.Buildable)
                             {
-                                errors.Add($"征召牌 {c.Id} 的 target_tag={c.TargetTag} 没有任何建筑授予");
+                                errors.Add($"建造牌 {c.Id} → 建筑 {c.Building} 不可建造");
                             }
-                            bool trains = false;
-                            foreach (var bd in Buildings.Values)
+                            if (c.Lifecycle != CardLifecycles.Exhaust)
+                                errors.Add($"建造牌 {c.Id} 必须 lifecycle=exhaust（打出即移出本局）");
+                            if (c.TargetMode == CardTargetModes.FriendlyRecruitTile ||
+                                c.TargetMode == CardTargetModes.StrategyTile)
+                                errors.Add($"建造牌 {c.Id} 不能用 {c.TargetMode}（那是 attack/defense 卡的落点口径）");
+                            // 死牌保护（反向验错靶子）：任意星级的恢复费用都必须 ≤ 单轮 CP 上限。
+                            for (int star = 1; star <= Math.Max(MaxStar, 1); star++)
                             {
-                                if (bd.HasGrant(c.TargetTag) && bd.Trains.Contains(c.Unit)) trains = true;
+                                int restored = CostForStar(c.CostCp, star);
+                                if (CpCap > 0 && restored > CpCap)
+                                    errors.Add($"建造牌 {c.Id} 的 ★{star} 恢复费用 {restored} 超过 CP 上限 {CpCap}（死牌）");
                             }
-                            if (!trains)
-                                errors.Add($"征召牌 {c.Id} → 授予 {c.TargetTag} 的建筑都不训练 {c.Unit}");
-                        }
-                        if (c.Lifecycle != CardLifecycles.Normal && c.Lifecycle != CardLifecycles.TempFreeThisTurn)
-                            errors.Add($"征召牌 {c.Id} 必须循环（lifecycle=normal）");
-                        if (c.Units < 1 || c.Units > 12)
-                            errors.Add($"征召牌 {c.Id} 的 units={c.Units} 越界（1..12 名单兵）");
-                        if (c.UnitsMode != "per_cell" && c.UnitsMode != "per_building" && c.UnitsMode != "split")
-                            errors.Add($"征召牌 {c.Id} 的 units_mode={c.UnitsMode} 非法（per_cell/split）");
-                        break;
+                            break;
 
-                    case CardKind.Strategy:
-                        strategyCards++;
-                        if (!Strategies.ContainsKey(c.Effect))
-                            errors.Add($"策略牌 {c.Id} → 未定义策略 {c.Effect}");
-                        if (c.Lifecycle != CardLifecycles.Normal)
-                            errors.Add($"策略牌 {c.Id} 必须循环（lifecycle=normal）");
-                        break;
+                        case CardKind.Tactic:
+                            // 战术牌：effect 必须是 strategies 表里真实存在的一条，否则就是"打出去什么都没发生"的死牌。
+                            if (string.IsNullOrEmpty(c.Effect) || !Strategies.ContainsKey(c.Effect))
+                                errors.Add($"战术牌 {c.Id} → 未定义战术效果 effect='{c.Effect}'（不许静默死牌）");
+                            if (c.Lifecycle != CardLifecycles.Normal)
+                                errors.Add($"战术牌 {c.Id} 必须循环（lifecycle=normal）");
+                            if (c.SpawnEntries.Count > 0)
+                                errors.Add($"战术牌 {c.Id} 不该有 spawn_entries（它不产实体）");
+                            break;
 
-                    case CardKind.General:
-                        errors.Add($"通用牌 {c.Id} 尚未实现（当前允许的类型但禁止上牌）");
-                        break;
+                        case CardKind.General:
+                            // 通用/英雄牌：同样必须挂一个已定义的效果（战术表或机制总线），否则判死牌。
+                            if (string.IsNullOrEmpty(c.Effect))
+                                errors.Add($"通用牌 {c.Id} 必须显式写 effect（指向 strategies 里的效果），不许空牌");
+                            else if (!Strategies.ContainsKey(c.Effect) && !HasMechanic(c.Effect))
+                                errors.Add($"通用牌 {c.Id} 的 effect='{c.Effect}' 既不在 strategies 也不在 mechanics 里（死牌）");
+                            break;
+                    }
                 }
             }
 
             foreach (var kv in Strategies)
             {
                 if (kv.Value.TrainCountMult < 1.0 || kv.Value.TrainCountMult > 3.0)
-                    errors.Add($"策略 {kv.Key} 的 train_count_mult={kv.Value.TrainCountMult} 越界（1.0..3.0）");
+                    errors.Add($"战术 {kv.Key} 的 train_count_mult={kv.Value.TrainCountMult} 越界（1.0..3.0）");
             }
 
             if (buildCards == 0) errors.Add("没有建造牌");
-            if (recruitCards == 0) errors.Add("没有征召牌");
+            if (attackCards == 0) errors.Add("没有进攻牌（attack）");
             if (deckSize < Draw)
                 errors.Add($"牌堆只有 {deckSize} 张，少于每轮抽牌数 {Draw}");
+            if (deckSize != 12)
+                errors.Add($"初始牌堆必须是 12 张（5 进攻 + 4 防守 + 3 建造），现在是 {deckSize}");
 
             // 起手牌：必须真实存在，且副本数够
             var openingCounts = new Dictionary<string, int>(StringComparer.Ordinal);

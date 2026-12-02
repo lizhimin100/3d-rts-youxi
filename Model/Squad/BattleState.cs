@@ -134,6 +134,11 @@ namespace WarIsland.Model
         /// 规则层用它保证"塔不算人口、不进分伤、不参与格挡数字"。
         /// </summary>
         public bool IsTower;
+        /// <summary>
+        /// 这座塔是哪名敌人本体召来的（只有敌方塔非空）。**只用于 HUD 说明与复盘**，
+        /// 不参与任何伤害计算：塔的血量与本体血量完全独立。
+        /// </summary>
+        public string TowerOwner = "";
         /// <summary>身位半径（米）—— 血条/落点圈按它算。</summary>
         public double BodyRadius = 0.45;
         /// <summary>攻击间隔（秒）—— 表现层按这个节拍重播攻击动作/弹道。</summary>
@@ -191,6 +196,9 @@ namespace WarIsland.Model
         public int EnemyUnitsLost;
         public int PlayerUnitsSpawned;
         public int EnemyUnitsSpawned;
+        /// <summary>单侧最大同时在场实体数（2026-12-02：--simulate 报告"最大并发单位数"）。</summary>
+        public int MaxConcurrentPlayer;
+        public int MaxConcurrentEnemy;
         public int StuckEvents;
         public int Repaths;
         public double PlannedPathLength;

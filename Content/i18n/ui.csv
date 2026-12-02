@@ -86,6 +86,18 @@ card.train_crossbow,征召弩兵,Muster Crossbow,卡牌显示名（开发者编�
 card.strategy_forced_march,急行军,Forced March,卡牌显示名（开发者编辑器写回）
 card.strategy_bulwark,坚壁,Bulwark,卡牌显示名（开发者编辑器写回）
 card.strategy_focus,致命瞄准,Deadly Aim,卡牌显示名（开发者编辑器写回）
+card.attack_infantry,步兵·进攻,Infantry Assault,卡牌名
+card.attack_infantry.desc,在兵营格产 {units} 名步兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,Deploys {units} infantry on a barracks tile (HP {hp} / ATK {atk}), costs {cost} CP.,卡牌说明
+card.attack_infantry.tip,基础进攻：用农场贴住兵营格，每张牌多产 1 人。,Baseline attack. Park a farm next to the barracks tile for +1 body per card.,卡牌悬停
+card.defense_watchtower,哨塔·防守,Tower Defense,卡牌名
+card.defense_watchtower.desc,在哨塔格立起 {towers} 座塔（血 {hp} / 攻 {atk}），本场有效，费用 {cost} CP。,Raises {towers} tower(s) on a watchtower tile (HP {hp} / ATK {atk}) for this battle, costs {cost} CP.,卡牌说明
+card.defense_watchtower.tip,塔只挡不打分：活着不产生伤害光点，打掉也不扣敌人本体血。,Towers never score: they generate no damage orbs and killing one never hurts an enemy body.,卡牌悬停
+card.attack_spearman,枪兵·进攻,Spearman Assault,卡牌名
+card.attack_spearman.desc,在兵营格产 {units} 名枪兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,Deploys {units} spearmen on a barracks tile (HP {hp} / ATK {atk}), costs {cost} CP.,卡牌说明
+card.attack_cavalry,骑兵·进攻,Cavalry Assault,卡牌名
+card.attack_cavalry.desc,在兵营格产 {units} 名骑兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,Deploys {units} cavalry on a barracks tile (HP {hp} / ATK {atk}), costs {cost} CP.,卡牌说明
+card.attack_crossbowman,弩兵·进攻,Crossbow Assault,卡牌名
+card.attack_crossbowman.desc,在射场格产 {units} 名弩兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,**Archery range only**: deploys {units} crossbowmen (HP {hp} / ATK {atk}), costs {cost} CP.,卡牌说明
 card.recruit_footman,征召步兵,Muster Footman,卡牌名
 card.recruit_footman.desc,每格产出 {units} 名步兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,"Deploys {units} footmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.",卡牌说明
 card.recruit_footman.tip,低血量基准兵：用农场上下夹住出兵格，每张牌能多产 2 名。,Cheap baseline infantry. Sandwich the tile between farms to add extra bodies.,卡牌悬停
@@ -663,6 +675,12 @@ battle.hud.hand,手牌,Hand,手牌区标题
 battle.hud.pop,人口,Pop,人口
 battle.card.units,{n} 名,{n} units,卡面产出人数
 battle.card.build,建造,Build,卡面派系条：建造
+battle.card.attack,进攻,Attack,卡面派系条：进攻
+battle.card.defense,防守,Defense,卡面派系条：防守
+battle.card.tactic,战术,Tactic,卡面派系条：战术
+battle.card.general,通用,General,卡面派系条：通用
+battle.card.desc_attack,每格产 {units} 名,Each cell: {units} units,进攻牌卡面一行
+battle.card.desc_defense,每格立 {towers} 座塔,Each cell: {towers} tower(s),防守牌卡面一行
 battle.card.strategy,策略,Skill,卡面派系条：策略
 battle.play_zone,出牌区,Play zone,拖拽出牌提示区
 battle.play_zone_hint,把卡拖到这里打出,Drag a card here to play,出牌区副标题
@@ -678,6 +696,7 @@ battle.hud.phase_sep,·,·,顶部阶段分隔符
 battle.card.desc_train,每个征召格产 {units} 名{role},Each recruit cell: {units} {role},征召牌描述（每格人数，已含粮食层数）
 battle.card.desc_build,占 1 格 · 按列填满,Takes 1 tile · fills columns in order,建造牌描述
 battle.card.desc_strategy,本回合征召产出 +{pct}%,+{pct}% recruits this turn,策略牌描述
+battle.card.desc_tactic,本回合征召产出 +{pct}%,+{pct}% recruits this turn,战术牌描述
 battle.order.info_only,只能查看单位信息（本作不做战斗微操）,View only — no micro control,右键提示
 battle.info.title,单位信息,Unit info,选中信息面板标题
 battle.info.stats,攻 {dmg} · 护甲 {armor} · 间隔 {cd}s,ATK {dmg} · ARM {armor} · {cd}s,选中信息数值行
@@ -695,6 +714,7 @@ battle.release_line,出牌判定线,Drag past this line,拖拽判定线标签
 battle.drag.global,拖过判定线松手打出（右键取消）,Release past the line to play (right-click to cancel),轨道 A 提示
 battle.drag.target,指向合法的兵营格 / 空格再松手（右键取消）,Aim at a valid cell then release (right-click to cancel),轨道 B 提示
 battle.drag.cancel,已取消出牌,Play cancelled,拖拽取消回执
+battle.reason.not_strategy_tile,这一格的建筑不给这张牌提供落点（地块策略不匹配）,This tile grants no matching tile strategy,拖到非法格
 battle.reason.not_recruit_tile,这一格不能征召（要带「征召训练」标签的兵营格）,Not a recruit cell (needs a barracks tile),拖到非法格
 battle.reason.not_empty_tile,这一格已经有建筑了,Pick an empty tile,拖到非法格
 battle.reason.not_building_tile,这一格没有可用的建筑,No building on this tile,拖到非法格

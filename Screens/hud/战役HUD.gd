@@ -706,6 +706,7 @@ func _wire_card(card: Control) -> void:
 
 ## 节点名 = 可点击契约（screens.json / 自检按名字点）。
 ## token 可能带后缀（`build_barracks@2+f#7`）：节点名只取 defId + 星级，保持可读。
+## 前缀按**五类卡**（2026-12-02）：AttackCard_ / DefenseCard_ / BuildCard_ / TacticCard_ / GeneralCard_。
 func _card_node_name(token: String) -> String:
 	var base := token.split("@")[0].split("+")[0].split("#")[0]
 	var star := 1
@@ -713,11 +714,15 @@ func _card_node_name(token: String) -> String:
 		var rest := token.split("@")[1]
 		star = int(rest.split("+")[0].split("#")[0])
 	var suffix := "" if star <= 1 else "_s%d" % star
+	if base.begins_with("attack_"):
+		return "AttackCard_" + base + suffix
+	if base.begins_with("defense_"):
+		return "DefenseCard_" + base + suffix
+	if base.begins_with("tactic_"):
+		return "TacticCard_" + base + suffix
 	if base.begins_with("build_"):
 		return "BuildCard_" + base + suffix
-	if base.begins_with("strategy_"):
-		return "StrategyCard_" + base + suffix
-	return "TrainCard_" + base + suffix
+	return "GeneralCard_" + base + suffix
 
 
 func _apply_card(card: Control, state: Dictionary, phase: String, extra: Dictionary) -> void:
@@ -778,38 +783,48 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 	}
 
 
-## Model 的 card_type（recruit/build/strategy/general）→ 卡牌组件的 kind。
+## Model 的 card_type（五类：attack/defense/build/tactic/general）→ 卡牌组件的 kind（同名直通）。
 func _kind_of(card_type: String) -> String:
 	match card_type:
+		"attack":
+			return "attack"
+		"defense":
+			return "defense"
 		"build":
 			return "build"
-		"strategy":
-			return "strategy"
-		"general":
-			return "general"
+		"tactic":
+			return "tactic"
 		_:
-			return "train"
+			return "general"
 
 
 ## 卡牌大类语义色（顶部色条 + 描边；卡面本体仍走浅色，保证手牌一眼可读）
 func _card_tint(kind: String) -> String:
 	match kind:
+		"attack":
+			return "#C4553F"    # 砖红：进攻
+		"defense":
+			return "#3A7A7E"    # 青铜绿：防守
 		"build":
-			return "#C08A4E"
-		"strategy":
-			return "#8E7BC0"
-		"general":
-			return "#E3D3A6"
+			return "#C08A4E"    # 木金：建造
+		"tactic":
+			return "#8E7BC0"    # 紫：战术
 		_:
-			return "#4C8ECB"
+			return "#E3D3A6"    # 米金：通用
 
 
 func _role_label(kind: String) -> String:
-	if kind == "build":
-		return I18n.t("battle.card.build")
-	if kind == "strategy":
-		return I18n.t("battle.card.strategy")
-	return I18n.t("battle.card.train")
+	match kind:
+		"attack":
+			return I18n.t("battle.card.attack")
+		"defense":
+			return I18n.t("battle.card.defense")
+		"build":
+			return I18n.t("battle.card.build")
+		"tactic":
+			return I18n.t("battle.card.tactic")
+		_:
+			return I18n.t("battle.card.general")
 
 
 ## 卡面说明：**先看 ui.csv 的 card.<id>.desc**（编辑器可改、可带 {cost}/{spawn_count}/{hp} 变量），
@@ -820,14 +835,22 @@ func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
 		var custom := I18n.tc("card." + card_id + ".desc", vars)
 		if not custom.is_empty():
 			return custom
-	if kind == "train":
-		# 卡面只留一行"每格 N 名"（派系条已经写了征召），116px 宽也一眼可读
-		var line := I18n.t("battle.card.desc_cell", {"units": units})
+	if kind == "attack":
+		# 卡面只留一行"每个匹配格 N 名"（派系条已经写了进攻），116px 宽也一眼可读
+		var line := I18n.t("battle.card.desc_attack", {"units": units})
 		if star > 1:
 			line += "  ★%d" % star
 		if free:
 			line += "  " + I18n.t("battle.hand.token_free")
 		return line
+	if kind == "defense":
+		var towers := 0
+		for e in d.get("spawn_entries", []):
+			towers += int((e as Dictionary).get("count", 0))
+		var tline := I18n.t("battle.card.desc_defense", {"towers": maxi(towers, 1)})
+		if free:
+			tline += "  " + I18n.t("battle.hand.token_free")
+		return tline
 	if kind == "build":
 		var line := I18n.t("battle.card.desc_build")
 		if star > 1:
@@ -835,23 +858,28 @@ func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
 		if free:
 			line += "  " + I18n.t("battle.hand.token_free")
 		return line
-	# 卡面写的是这张策略牌自己的倍率（不是"当前是否已生效"）。
+	# 卡面写的是这张战术牌自己的倍率（不是"当前是否已生效"）。
 	var eff := String(d.get("effect", ""))
 	var sdef: Dictionary = (extra.get("strategies", {}) as Dictionary).get(eff, {})
 	var mult := float(sdef.get("train_count_mult", 1.5))
 	var pct := int(round((mult - 1.0) * 100.0))
-	return I18n.t("battle.card.desc_strategy", {"pct": pct})
+	return I18n.t("battle.card.desc_tactic", {"pct": pct})
 
 
 func _card_icon(kind: String, d: Dictionary, extra: Dictionary) -> String:
 	if kind == "build":
 		var b: Dictionary = (extra.get("buildings", {}) as Dictionary).get(String(d.get("building", "")), {})
 		return String(b.get("icon_path", ""))
-	if kind == "strategy":
+	if kind == "tactic":
 		var s: Dictionary = (extra.get("strategies", {}) as Dictionary).get(String(d.get("effect", "")), {})
 		return String(s.get("icon_path", ""))
-	var u: Dictionary = (extra.get("units", {}) as Dictionary).get(String(d.get("unit", "")), {})
-	return String(u.get("icon_path", ""))
+	var entries: Array = d.get("spawn_entries", [])
+	var first_unit := String((entries[0] as Dictionary).get("unit_id", "")) if not entries.is_empty() else ""
+	var u: Dictionary = (extra.get("units", {}) as Dictionary).get(first_unit, {})
+	var icon := String(u.get("icon_path", ""))
+	if icon.is_empty():
+		icon = String(d.get("icon_path", ""))
+	return icon
 
 
 # ===========================================================================

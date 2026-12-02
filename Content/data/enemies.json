@@ -45,7 +45,7 @@
 			"desc_key": "enemy.gnoll_warlord.desc",
 			"faction": "bandit",
 			"portrait": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
-			"max_hp": 15,
+			"max_hp": 23,
 			"start_block": 0,
 			"block_cap": 8,
 			"threat": 3,
@@ -126,7 +126,7 @@
 			"desc_key": "enemy.gnoll_shaman.desc",
 			"faction": "bandit",
 			"portrait": "res://Content/ui/icons/enemy_gnoll_shaman.svg",
-			"max_hp": 12,
+			"max_hp": 20,
 			"start_block": 0,
 			"block_cap": 6,
 			"threat": 2,
@@ -140,7 +140,7 @@
 					"squads": [
 						{
 							"unit": "bandit_chief",
-							"count": 3,
+							"count": 2,
 							"star": 1
 						}
 					],
@@ -181,7 +181,7 @@
 			"desc_key": "enemy.gnoll_hunter.desc",
 			"faction": "bandit",
 			"portrait": "res://Content/ui/icons/enemy_gnoll_hunter.svg",
-			"max_hp": 10,
+			"max_hp": 17,
 			"start_block": 0,
 			"block_cap": 10,
 			"threat": 2,

@@ -7,16 +7,19 @@ namespace WarIsland.Model
     /// 出牌目标模式的**唯一枚举表**（《杀戮尖塔》式双轨拖拽的规则侧）。
     ///
     /// 口径（数据在 Content/data/planning.json 的 cards[].target_mode）：
-    ///   · `none_global`          —— 不需要指定格子，全局/自动顺位生效（普通建造牌、加 CP、全局破规策略）；
-    ///   · `friendly_recruit_tile`—— 必须指向己方带「征召训练」标签的格子（征召牌只在兵营格产兵）；
+    ///   · `none_global`          —— 不需要指定格子，全局/自动顺位生效（建造牌）；
+    ///   · `strategy_tile`        —— 必须指向己方带 `required_tile_strategy` 的格子
+    ///                               （attack 卡找兵营/射场格、defense 卡找哨塔格 —— 2026-12-02 第 8 棒）；
+    ///   · `friendly_recruit_tile`—— 旧口径（按 grants 标签），保留枚举只为老数据能报错，新卡不许用；
     ///   · `empty_build_tile`     —— 必须指向任意已解锁空格（三合一返还的高星牌，特许落子权）；
-    ///   · `any_building_tile`    —— 必须指向己方已有建筑的格子（叠打升星 / 单体建筑策略）。
+    ///   · `any_building_tile`    —— 必须指向己方已有建筑的格子（单体建筑效果）。
     ///
     /// 界面**不许**自己 switch 卡牌 id 决定能不能放到哪一格：一律问 <see cref="BoardSession.CheckTarget"/>。
     /// </summary>
     public static class CardTargetModes
     {
         public const string NoneGlobal = "none_global";
+        public const string StrategyTile = "strategy_tile";
         public const string FriendlyRecruitTile = "friendly_recruit_tile";
         public const string EmptyBuildTile = "empty_build_tile";
         public const string AnyBuildingTile = "any_building_tile";
@@ -24,6 +27,7 @@ namespace WarIsland.Model
         public static readonly string[] All =
         {
             NoneGlobal,
+            StrategyTile,
             FriendlyRecruitTile,
             EmptyBuildTile,
             AnyBuildingTile,
@@ -54,6 +58,8 @@ namespace WarIsland.Model
         public const string NoCp = "no_cp";
         /// <summary>指向的格子没有「征召训练」标签（空位/农场/敌方格）。</summary>
         public const string NotRecruitTile = "not_recruit_tile";
+        /// <summary>指向的格子不提供这张牌需要的地块策略（兵营 ≠ 哨塔 ≠ 射场）。</summary>
+        public const string NotStrategyTile = "not_strategy_tile";
         /// <summary>指向的格子不是"已解锁空格"（已有建筑 / 未激活）。</summary>
         public const string NotEmptyTile = "not_empty_tile";
         /// <summary>指向的格子没有可叠打/可施法的建筑。</summary>
@@ -98,10 +104,13 @@ namespace WarIsland.Model
         public string Reason = TargetReasons.Ok;
         /// <summary>建筑落位 / 被叠打的格子；0 = 没落成。</summary>
         public int Tile;
-        /// <summary>征召产出的人数（其它牌为 0）。</summary>
+        /// <summary>attack/defense 产出的人数 + 塔座数（其它牌为 0）。</summary>
         public int Produced;
+        /// <summary>defense 卡立起来的塔座数（HUD 用来打"立 x 座"）。</summary>
+        public int Towers;
         public int CostCp;
 
         public string Line() =>
-            $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} produced={Produced} cost={CostCp}";    }
+            $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} produced={Produced} " +
+            $"towers={Towers} cost={CostCp}";    }
 }

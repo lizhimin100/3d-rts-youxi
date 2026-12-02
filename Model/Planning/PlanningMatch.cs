@@ -68,12 +68,14 @@ namespace WarIsland.Model
         public string SourceBuilding = "";
         public int SourcePlot;
         public int SourceTile;
-        /// <summary>这一批出几名独立单兵（卡面 units + 本格粮食层数，再乘「加快训练」）。</summary>
+        /// <summary>这一批出几名独立单兵（卡面 spawn_entries + 本格粮食层数，再乘「加快训练」）。</summary>
         public int Units = 1;
         /// <summary>出生烙印：本格「视野提升」层数换算出的额外射程（游戏数值，非远程恒 0）。</summary>
         public double RangeAdd;
         /// <summary>出生烙印：本格「粮食充足」层数（只用于状态栏显示 well_fed 的层数）。</summary>
         public int UnitsAdd;
+        /// <summary>true = 这一批是防御塔实体（defense 卡产出）：静止、不占人口、不进光点池。</summary>
+        public bool IsTower;
     }
 
     /// <summary>本轮生效的策略加成。</summary>
@@ -106,12 +108,20 @@ namespace WarIsland.Model
             Active.Add(s.DisplayName);
         }
 
-        /// <summary>这张征召牌每个格子本回合产几名（向上取整）。</summary>
+        /// <summary>一条产兵指令本回合产几名（向上取整；「加快训练」只乘人数，不乘条目数）。</summary>
+        public int CountOf(int baseCount)
+        {
+            double raw = Math.Max(baseCount, 1) * (TrainCountMult > 0.0 ? TrainCountMult : 1.0);
+            return Math.Max(1, (int)Math.Ceiling(raw - 1e-9));
+        }
+
+        /// <summary>这张卡本回合的总人数（= 各 spawn_entries 逐条取整后求和）。</summary>
         public int UnitsOf(CardDef card)
         {
             if (card == null) return 0;
-            double raw = Math.Max(card.Units, 1) * (TrainCountMult > 0.0 ? TrainCountMult : 1.0);
-            return Math.Max(1, (int)Math.Ceiling(raw - 1e-9));
+            int n = 0;
+            for (int i = 0; i < card.SpawnEntries.Count; i++) n += CountOf(card.SpawnEntries[i].Count);
+            return n;
         }
     }
 

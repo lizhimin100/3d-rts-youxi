@@ -10,13 +10,18 @@ namespace WarIsland.Model
         public string Token = "";
         public string CardId = "";
         public string DisplayName = "";
-        /// <summary>recruit / build / strategy / general。</summary>
+        /// <summary>attack / defense / build / tactic / general。</summary>
         public string CardType = "";
         /// <summary>normal / exhaust / power_persist / temp_free_this_turn。</summary>
         public string Lifecycle = "";
         public string UnitId = "";
         public string UnitName = "";
+        /// <summary>attack/defense 卡要求的落点策略（HUD 用来解释"为什么不能打在这"）。</summary>
+        public string RequiredTileStrategy = "";
+        /// <summary>defense 卡会立起的塔座数（卡面读数）。</summary>
+        public int Towers;
         public string BuildingId = "";
+        /// <summary>旧字段（grants 标签），只给老界面兜底。</summary>
         public string TargetTag = "";
         /// <summary>这张牌此刻生效的拖拽目标模式（已按 free_this_turn 走过 when_free 覆盖）。</summary>
         public string TargetMode = "";
@@ -48,6 +53,8 @@ namespace WarIsland.Model
         /// <summary>战场人口（pop_weight 合计）。**没有上限**，只做读数。</summary>
         public int ArmyPop;
         public int ArmyUnits;
+        /// <summary>本轮 defense 卡已经立起来的塔座数（规划期读数；塔不再由棋盘被动投射）。</summary>
+        public int PlannedTowers;
         /// <summary>强制顺次填充格：tile / col / row（0 / -1 = 棋盘已满）。</summary>
         public int NextFillTile;
         public int NextFillCol;
@@ -134,6 +141,8 @@ namespace WarIsland.Model
         public string BuildingId = "";
         public string BuildingName = "";
         public string BuildingKind = "";
+        /// <summary>本格授予的地块策略（barracks_recruit / watchtower_defense / archery_recruit）。</summary>
+        public string TileStrategy = "";
         public int Star;
         public int Stack;
         public int UnitsAdd;
@@ -317,28 +326,29 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 打一张征召牌。即时模式下产出的每批立刻落到对应格子的安全阵列区（表现层预览）；
-        /// 真正的军队在每轮开场由 ArmyPlan 统一落地。
-        /// `tile = 0` = 老口径（所有带标签的格子各产一批）；`tile &gt; 0` = 只对拖到的这一格生效。
+        /// 打一张 attack/defense 牌。即时模式下产出的每一批立刻落到对应格子的安全阵列区（表现层预览）；
+        /// 真正的军队在每轮开场由 ArmyPlan 统一落地（**塔不预览**：它是本场战斗实体，开战时才立起来）。
+        /// `tile = 0` = 老口径（所有带匹配 tile_strategy 的格子各产一批）；`tile &gt; 0` = 只对拖到的这一格生效。
         /// </summary>
-        public int PlayTrainCard(string token, int tile = 0)
+        public int PlayActivateCard(string token, int tile = 0)
         {
             if (_executing) return 0;
             var produced = new List<PlannedSquad>();
-            int n = Board.PlayTrain(token, tile, produced);
+            int n = Board.PlayActivate(token, tile, produced);
             if (InstantTrain && n > 0)
             {
                 Battle.PlanningMode = true;
                 for (int i = 0; i < produced.Count; i++)
                 {
                     PlannedSquad sq = produced[i];
+                    if (sq.IsTower) continue;          // 塔进战场由 SpawnArmy 统一摆位，规划期不预览
                     int cell = sq.SourceTile;
                     if (cell <= 0) continue;
                     Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, cell, sq.SourceBuilding,
                         Math.Max(sq.Units, 1), sq.RangeAdd, sq.UnitsAdd);
                 }
             }
-            _log.Add($"train:{token}->{n}");
+            _log.Add($"activate:{token}->{n}");
             return n;
         }
 
@@ -353,23 +363,26 @@ namespace WarIsland.Model
                 return new PlayResult { Token = token ?? "", Reason = TargetReasons.NotInHand, Tile = tile };
             }
             int armyBefore = Match.Army.Count;
+            int towersBefore = Board.TowerSquads.Count;
             PlayResult result = Board.PlayAt(token, tile);
             if (!result.Ok) return result;
 
-            // 即时模式：新产出的每一批立刻落到目标格的安全阵列区（表现层预览）。
+            // 即时模式：新产出的每一批立刻落到目标格的安全阵列区（表现层预览；塔不预览）。
             if (InstantTrain && Match.Army.Count > armyBefore)
             {
                 Battle.PlanningMode = true;
                 for (int i = armyBefore; i < Match.Army.Count; i++)
                 {
                     PlannedSquad sq = Match.Army[i];
-                    if (sq.SourceTile <= 0) continue;
+                    if (sq.IsTower || sq.SourceTile <= 0) continue;
                     Battle.AddUnitsAtTile(0, sq.UnitId, sq.Star, sq.SourceTile, sq.SourceBuilding,
                         Math.Max(sq.Units, 1), sq.RangeAdd, sq.UnitsAdd);
                 }
             }
+            _ = towersBefore;
             SyncArenaBuildings();
-            _log.Add($"play:{token}@{result.Tile}<{result.Mode}>kind={result.Kind} produced={result.Produced}");
+            _log.Add($"play:{token}@{result.Tile}<{result.Mode}>kind={result.Kind} " +
+                     $"produced={result.Produced} towers={result.Towers}");
             return result;
         }
 
@@ -702,6 +715,8 @@ namespace WarIsland.Model
                 {
                     info.BuildingName = def.DisplayName;
                     info.BuildingKind = def.Kind;
+                    info.TileStrategy = def.TileStrategy;
+                    if (!string.IsNullOrEmpty(def.TileStrategy)) info.Tags.Add(def.TileStrategy);
                 }
             }
 
@@ -754,6 +769,7 @@ namespace WarIsland.Model
                 CpCap = Board.Cfg.CpCap,
                 ArmyPop = Match.ArmyPop,
                 ArmyUnits = _plan != null && _plan.UnitCount > 0 ? _plan.UnitCount : ArmyCount(),
+                PlannedTowers = Math.Max(_plan != null ? _plan.Towers.Count : 0, Board.TowerSquads.Count),
                 NextFillTile = Board.NextFillTile(),
                 NextFillCol = Board.NextFillCol,
                 NextFillRow = Board.NextFillRow,
@@ -770,33 +786,19 @@ namespace WarIsland.Model
                 DefeatRecord = DefeatRecord,
             };
 
-            var buffs = Board.CellBuffs();
             for (int i = 0; i < Match.Hand.Count; i++)
             {
                 CardInstance inst = Match.Hand[i];
                 if (!Board.Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
                 state.Hand.Add(inst.Token);
                 int cells = 0;
-                if (card.Kind == CardKind.Recruit)
+                int towers = 0;
+                int units = 0;
+                if (card.SpawnsEntities)
                 {
-                    foreach (BoardBuilding b in Board.Buildings)
-                    {
-                        if (!Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef bd)) continue;
-                        if (bd.HasGrant(card.TargetTag) && bd.Trains.Contains(card.Unit)) cells += 1;
-                    }
+                    units = Board.PreviewYield(card, out cells, out towers);
                 }
-                int units = card.Kind == CardKind.Recruit ? Match.Mods.UnitsOf(card) : 0;
-                if (cells > 0)
-                {
-                    int extra = 0;
-                    foreach (BoardBuilding b in Board.Buildings)
-                    {
-                        if (!Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef bd)) continue;
-                        if (!bd.HasGrant(card.TargetTag) || !bd.Trains.Contains(card.Unit)) continue;
-                        if (buffs.TryGetValue(b.Tile, out CellBuff cb)) extra += cb.UnitsAdd;
-                    }
-                    units += extra;
-                }
+                if (card.Kind == CardKind.Defense) units = towers;
 
                 var entry = new HandCardEntry
                 {
@@ -807,8 +809,9 @@ namespace WarIsland.Model
                     Lifecycle = card.Lifecycle,
                     UnitId = card.Unit,
                     UnitName = Board.Units.Get(card.Unit) != null ? Board.Units.Get(card.Unit).DisplayName : card.Unit,
+                    RequiredTileStrategy = card.RequiredTileStrategy,
+                    Towers = towers,
                     BuildingId = card.Building,
-                    TargetTag = card.TargetTag,
                     TargetMode = Board.Cfg.TargetModeOf(card, inst.FreeThisTurn),
                     Star = inst.Star,
                     CostCp = Match.CostOf(inst),
@@ -821,7 +824,7 @@ namespace WarIsland.Model
                 };
 
                 if (Match.Cp < entry.CostCp) { entry.Available = false; entry.Reason = "no_cp"; }
-                else if (card.Kind == CardKind.Recruit && cells <= 0)
+                else if (card.SpawnsEntities && cells <= 0)
                 {
                     entry.Available = false;
                     entry.Reason = "no_cell";

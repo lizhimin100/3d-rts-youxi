@@ -23,8 +23,9 @@ signal card_cancelled(card: Control)
 signal card_hovered(card: Control, on: bool)
 
 var card_id := ""
-## 卡牌种类：build / train / strategy（决定名字前缀与色带）
-var kind := "train"
+## 卡牌种类（**五类，2026-12-02 起唯一口径**）：attack / defense / build / tactic / general。
+## 它只决定色带与派系条文字；能不能打、缺什么，一律读 Model 给的 available / reason。
+var kind := "attack"
 var role := ""
 var cost := 0
 var playable := true
@@ -89,18 +90,19 @@ func setup(meta: Dictionary) -> void:
 
 ## 卡面配色（3 CP 经济）：**卡面本体保持浅色纸**（字最清楚），
 ## 大类只染三处 —— 顶部 5px 色条、卡面细描边、费用球（可打暖金 / 不可打暗铜）。
-## 四种大类色条资源在 Content/ui/styles/card_band_*.tres，制作人可直接改。
+## 五类色带资源在 Content/ui/styles/card_band_*.tres，制作人可直接改。
 const BAND_PATHS := {
-	"train": "res://Content/ui/styles/card_band_recruit.tres",
+	"attack": "res://Content/ui/styles/card_band_attack.tres",
+	"defense": "res://Content/ui/styles/card_band_defense.tres",
 	"build": "res://Content/ui/styles/card_band_build.tres",
-	"strategy": "res://Content/ui/styles/card_band_strategy.tres",
+	"tactic": "res://Content/ui/styles/card_band_tactic.tres",
 	"general": "res://Content/ui/styles/card_band_general.tres",
 }
 
 
 func _apply_tint(meta: Dictionary) -> void:
-	var tint := Color(String(meta.get("tint", "#4C8ECB")))
-	var band_path := String(BAND_PATHS.get(kind, BAND_PATHS["train"]))
+	var tint := Color(String(meta.get("tint", "#C4553F")))
+	var band_path := String(BAND_PATHS.get(kind, BAND_PATHS["attack"]))
 	var band := load(band_path) as StyleBoxFlat
 	if band != null:
 		var b := band.duplicate() as StyleBoxFlat

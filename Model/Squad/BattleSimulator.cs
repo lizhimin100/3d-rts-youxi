@@ -38,6 +38,8 @@ namespace WarIsland.Model
         public double BaseDamageDealt;
         public int BerserkRounds;
         public int TieDiffRounds;
+        public int MaxConcurrentPlayer;
+        public int MaxConcurrentEnemy;
     }
 
     /// <summary>一批推演的汇总（--simulate 的返回）。</summary>
@@ -89,6 +91,13 @@ namespace WarIsland.Model
         public int BuildCardsDrawn;
         public int BuildCardsStuck;
         public double BuildCardStuckRate;
+        /// <summary>第 1~2 轮死手牌：抽到几张 / 其中一格都打不出去的几张 / 比例（2026-12-02）。</summary>
+        public int EarlyCardsSeen;
+        public int EarlyBricks;
+        public double EarlyBrickRate;
+        /// <summary>单侧最大同时在场实体数（多局取最大）。</summary>
+        public int MaxConcurrentPlayer;
+        public int MaxConcurrentEnemy;
         public readonly Dictionary<int, int> RoundHistogram = new Dictionary<int, int>();
         public readonly Dictionary<string, int> ReviewCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         public readonly Dictionary<string, UnitStat> PlayerByUnit = new Dictionary<string, UnitStat>(StringComparer.Ordinal);
@@ -230,6 +239,12 @@ namespace WarIsland.Model
                 summary.AvgPlayerBaseDamageDealt += r.PlayerBaseDamageDealt;
                 summary.BuildCardsDrawn += r.BuildCardsDrawn;
                 summary.BuildCardsStuck += r.BuildCardsStuck;
+                summary.EarlyCardsSeen += r.EarlyCardsSeen;
+                summary.EarlyBricks += r.EarlyBricks;
+                if (r.MaxConcurrentPlayer > summary.MaxConcurrentPlayer)
+                    summary.MaxConcurrentPlayer = r.MaxConcurrentPlayer;
+                if (r.MaxConcurrentEnemy > summary.MaxConcurrentEnemy)
+                    summary.MaxConcurrentEnemy = r.MaxConcurrentEnemy;
                 summary.RoundHistogram.TryGetValue(r.RoundsPlayed, out int roundCount);
                 summary.RoundHistogram[r.RoundsPlayed] = roundCount + 1;
                 summary.TotalPlayerKills += r.PlayerKills;
@@ -282,6 +297,8 @@ namespace WarIsland.Model
                     BaseDamageDealt = Math.Round(r.PlayerBaseDamageDealt, 1),
                     BerserkRounds = r.BerserkRounds,
                     TieDiffRounds = r.TieDiffRounds,
+                    MaxConcurrentPlayer = r.MaxConcurrentPlayer,
+                    MaxConcurrentEnemy = r.MaxConcurrentEnemy,
                 });
 
                 if (summary.Samples.Count < 3 && r.Outcome != "win") summary.Samples.Add(r);
@@ -314,7 +331,9 @@ namespace WarIsland.Model
             summary.BuildCardStuckRate = summary.BuildCardsDrawn > 0
                 ? Math.Round((double)summary.BuildCardsStuck / summary.BuildCardsDrawn * 1000.0) / 1000.0
                 : 0.0;
-
+            summary.EarlyBrickRate = summary.EarlyCardsSeen > 0
+                ? Math.Round((double)summary.EarlyBricks / summary.EarlyCardsSeen * 1000.0) / 1000.0
+                : 0.0;
             if (summary.RoundSeconds.Count > 0)
             {
                 var sorted = new List<double>(summary.RoundSeconds);
@@ -396,6 +415,8 @@ namespace WarIsland.Model
                 PlayerBaseDamageDealt = cr.PlayerBaseDamageDealt,
                 BuildCardsDrawn = cr.BuildCardsDrawn,
                 BuildCardsStuck = cr.BuildCardsStuck,
+                EarlyCardsSeen = cr.EarlyCardsSeen,
+                EarlyBricks = cr.EarlyBricks,
                 TopReason = cr.Outcome,
             };
 
@@ -434,6 +455,10 @@ namespace WarIsland.Model
                         r.OverlapDepthAfterMax = rr.Stats.OverlapDepthAfterMax;
                     r.OverlapAfterTicks += rr.Stats.OverlapAfterTicks;
                     r.UnfiredEngagedSeconds += rr.Stats.UnfiredEngagedSeconds;
+                    if (rr.Stats.MaxConcurrentPlayer > r.MaxConcurrentPlayer)
+                        r.MaxConcurrentPlayer = rr.Stats.MaxConcurrentPlayer;
+                    if (rr.Stats.MaxConcurrentEnemy > r.MaxConcurrentEnemy)
+                        r.MaxConcurrentEnemy = rr.Stats.MaxConcurrentEnemy;
                     if (rr.Stats.AvgPathLength > 0.0)
                     {
                         path += rr.Stats.AvgPathLength;
