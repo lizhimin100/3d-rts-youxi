@@ -1830,6 +1830,63 @@ namespace WarIsland.Bridge
             };
         }
 
+        /// <summary>
+        /// 防御塔布阵探针（2026-12-04 BATON_1）：只排 tower 层，返回真实阵位与"底座边缘最小缝"。
+        ///
+        /// 判据不许在 GDScript 里重推：这里直接调 <see cref="FormationPlan.FormationLayout"/>，
+        /// 用 battle.json 的 tower_file_pitch / tower_files_max 和 units.json 的 footprint_radius，
+        /// 返回 min_edge_gap_units（= 最近两塔中心距 − 2×占地半径）。≥0 = 底座不重叠。
+        /// </summary>
+        public Godot.Collections.Dictionary FormationTowerProbe(
+            int towerCount,
+            double footprintUnits,
+            Godot.Collections.Dictionary tuningDict)
+        {
+            var tuning = BattleTuning.FromDict(ToPlainDict(tuningDict));
+            int n = Math.Clamp(towerCount, 1, 24);
+            var counts = new int[4];
+            counts[UnitTiers.IndexOf(UnitTier.Tower)] = n;
+            int files = Math.Max(tuning.MaxFiles, UnitTiers.FrontToBack.Length * 2);
+            FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
+                counts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
+                tuning.TowerFilePitch, tuning.TowerFilesMax);
+
+            var pts = new List<System.Numerics.Vector2>(n);
+            for (int i = 0; i < n; i++)
+                pts.Add(layout.Slot(0.0, 0.0, -1, UnitTier.Tower, i));
+
+            double min = double.MaxValue;
+            for (int i = 0; i < n; i++)
+            {
+                for (int j = i + 1; j < n; j++)
+                {
+                    double dx = pts[i].X - pts[j].X;
+                    double dz = pts[i].Y - pts[j].Y;
+                    double d = Math.Sqrt(dx * dx + dz * dz);
+                    if (d < min) min = d;
+                }
+            }
+            if (n == 1) min = double.MaxValue;
+            double fp = Math.Max(footprintUnits, 1.0);
+            double gap = min == double.MaxValue ? double.MaxValue : min - 2.0 * fp;
+            var positions = new Godot.Collections.Array();
+            foreach (System.Numerics.Vector2 p in pts)
+                positions.Add(new Godot.Collections.Dictionary { { "x", p.X }, { "z", p.Y } });
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", n == 1 || gap >= 0.0 },
+                { "towers", n },
+                { "per_row", layout.TowerFilesMax },
+                { "ranks", layout.TierRanks[UnitTiers.IndexOf(UnitTier.Tower)] },
+                { "tower_file_pitch", layout.TowerFilePitch },
+                { "footprint_units", fp },
+                { "min_center_units", n == 1 ? 0.0 : min },
+                { "min_edge_gap_units", n == 1 ? 0.0 : gap },
+                { "min_edge_gap_m", n == 1 ? 0.0 : gap * RtsUnits.R1 },
+                { "positions", positions },
+            };
+        }
+
         /// <summary>100 局纯 Model 小队攻防推演（胜率 + DPS + 阵型/寻路指标）。</summary>
         /// <summary>
         /// 多敌人本体 / 意图 / 分伤自检（2026-11-28 第 5 棒）：

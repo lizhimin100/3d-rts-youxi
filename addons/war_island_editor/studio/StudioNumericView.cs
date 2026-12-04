@@ -363,10 +363,25 @@ namespace WarIsland.EditorStudio
 
         public void ShowSheet(string sheetId)
         {
+            if (string.IsNullOrEmpty(sheetId)) return;
+            if (!HasSheet(sheetId))
+            {
+                // 页签条与模型不同步时（例如磁盘上的表被删了），宁可停在当前页也不推空表。
+                Godot.GD.PushWarning("[Studio] 数值表不存在，忽略切换：" + sheetId);
+                return;
+            }
             _sheetId = sheetId;
             _selectedRow = -1;
             Rebuild();
             BuildEditorFields();
+        }
+
+        /// <summary>该 id 在当前模型里是否有真实表（SelectSubTab 的守卫读它）。</summary>
+        public bool HasSheet(string sheetId)
+        {
+            if (string.IsNullOrEmpty(sheetId)) return false;
+            return _root != null && _root.Doc != null && _root.Doc.Model != null
+                && _root.Doc.Model.SheetById(sheetId) != null;
         }
 
         public void ApplyFilter(string text)
@@ -434,7 +449,7 @@ namespace WarIsland.EditorStudio
         private static string HintFor(Sheet sheet)
         {
             if (sheet.Id == "cards") return "名称 → ui.csv · card_type 只能 strategy/build/general · cost_cp ≤ CP 上限 · spawn_count 读 spawn_entries";
-            if (sheet.Id == "units") return "hp ≥ 1 · 改 hp/atk/armor 会自动重算 star_tiers 档位 · 塔勾 is_tower";
+            if (sheet.Id == "units") return "hp ≥ 1 · 改 hp/atk/armor 会自动重算 star_tiers 档位 · 塔勾 is_tower 并填占地半径（游戏数值）";
             if (sheet.Id == "buildings") return "棋盘建筑没有血：这里只改名称 / 地块策略 / 悬停说明 / 光环数值";
             return "intent_numeric_value 会自动落到这条意图真实携带的字段（squads / towers / block / stacks）";
         }

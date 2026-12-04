@@ -143,8 +143,24 @@ namespace WarIsland.EditorStudio
         // ===================================================================
         public void ShowGroup(string group)
         {
-            _group = group ?? "card";
+            if (!HasGroup(group))
+            {
+                Godot.GD.PushWarning("[Studio] 文案分组不存在，忽略切换：" + (group ?? "null"));
+                return;
+            }
+            _group = group;
             Rebuild();
+        }
+
+        /// <summary>该分组是否是 <see cref="StudioModel.TextGroups"/> 注册过的真实分组。</summary>
+        public bool HasGroup(string group)
+        {
+            if (string.IsNullOrEmpty(group)) return false;
+            foreach (string[] g in StudioModel.TextGroups)
+            {
+                if (string.Equals(g[0], group, StringComparison.Ordinal)) return true;
+            }
+            return false;
         }
 
         public void ApplyFilter(string text)

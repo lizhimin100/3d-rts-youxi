@@ -272,10 +272,10 @@
 				]
 			],
 			"wait_after": 0.8,
-			"$note": "开局建筑数 3（barracks + farm + watchtower，正好填满第 0 列：进攻卡有兵营格、防守卡有哨塔格，首回合不存在死手牌）；planning_probe 读运行时真值。"
+			"$note": "开局建筑数 3（barracks + farm + watchtower，正好填满第 0 列：产兵策略有兵营格、立塔策略有哨塔格，首回合不存在死手牌）；planning_probe 读运行时真值。"
 		},
 		"battle_stack3": {
-			"description": "同一兵营格连打 3 张征召牌：12 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
+			"description": "同一兵营格连打 3 张步兵策略牌：12 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -288,7 +288,7 @@
 				"pitch": 58.0
 			},
 			"wait_after": 0.9,
-			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×4 = 12 人全在同一格（每张 2 基础 + 2 粮食）。",
+			"$note": "首轮起手固定为 3 张步兵策略 + 1 张哨塔策略 + 1 张建造；3 张步兵策略 = 3×4 = 12 人全在同一格（每张 2 基础 + 2 粮食）。",
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
@@ -513,7 +513,7 @@
 			]
 		},
 		"battle_train": {
-			"description": "真拖一张征召牌到兵营格：4 名新兵错峰空降，落在安全阵列区",
+			"description": "真拖一张步兵策略牌到兵营格：4 名新兵错峰空降，落在安全阵列区",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -891,7 +891,7 @@
 				"pitch": 36.0
 			},
 			"wait_after": 0.5,
-			"$note": "真拖 2 张征召牌 → 开战 → 真点一名我方单兵。血条下只有天赋栏（空表 → 隐藏）；旧版满屏小圆点已物理下线（status_chips 恒 0）。红剑/蓝盾现在是**敌人 debuff 意图**的产物（2026-11-28 第 5 棒：裂耳萨满会施加破甲），所以这里断言的是上限 —— 每人最多 2 个、12 人规模不可能超过 24；真出现满屏小圆点会立刻打红。",
+			"$note": "真拖 2 张步兵策略牌 → 开战 → 真点一名我方单兵。血条下只有天赋栏（空表 → 隐藏）；旧版满屏小圆点已物理下线（status_chips 恒 0）。红剑/蓝盾现在是**敌人 debuff 意图**的产物（2026-11-28 第 5 棒：裂耳萨满会施加破甲），所以这里断言的是上限 —— 每人最多 2 个、12 人规模不可能超过 24；真出现满屏小圆点会立刻打红。",
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
@@ -979,7 +979,7 @@
 					]
 				}
 			],
-			"$note": "最右一列：征召牌指到 tile 19 会判 illegal（那儿没兵营），但只要 aim_probe 报 tile=19 就证明射线打中的正是那一格。"
+			"$note": "最右一列：步兵策略牌指到 tile 19 会判 illegal（那儿没兵营），但只要 aim_probe 报 tile=19 就证明射线打中的正是那一格。"
 		},
 		"battle_tile_detail": {
 			"description": "规划期真点兵营格 → 金色选择框 + 格子悬停浮窗（大字三层：兵营 ★ / ui.csv 一句话说明 / 只列 >0 的实时数值）",
@@ -1359,10 +1359,7 @@
 				},
 				{
 					"call": "debug_focus_enemy_towers",
-					"args": [
-						52.0,
-						48.0
-					],
+					"args": [16.0, 32.0],
 					"wait": 0.4
 				}
 			],
@@ -1481,6 +1478,51 @@
 			],
 			"wait_after": 0.2,
 			"$note": "三条硬指标都是运行时真值：banned=0（底部零文字标签）、flow=idle（没有收牌残留）、cp_lines=1（CP 单行横排）。"
+		},
+		"battle_tower_siege": {
+			"description": "我方防御塔近景：底座明显小于一格、血条高度可调（塔体型与血条验收）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"wait_after": 0.35,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": ["army_units", ">=5"],
+					"wait": 0.4
+				},
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 14,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": ["planned_towers", ">=1"],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": ["phase_name", "battle"],
+					"wait": 14.0
+				}
+			],
+			"calls_after_clicks": [
+				{
+					"call": "debug_focus_towers",
+					"args": [0, 9.0, 26.0],
+					"wait": 0.45
+				}
+			],
+			"expect_scene_state": [
+				["battle_phase", "combat_active"],
+				["tower_units_player", ">=1"]
+			],
+			"$note": "带 5 名步兵撑住兵线，镜头对准第 3 排的我方塔；塔基停火线由 Model 的 TargetPad 保证（见 --check 的塔布阵几何断言与 --simulate 的 0 重叠指标）。"
 		}
 	}
 }

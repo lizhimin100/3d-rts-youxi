@@ -93,7 +93,8 @@ namespace WarIsland.Model
                 tierCounts[UnitTiers.IndexOf(UnitTier.Tower)] += Math.Max(t.Count, 1);
             }
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
-                tierCounts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap);
+                tierCounts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
+                tuning.TowerFilePitch, tuning.TowerFilesMax);
 
             var cursor = new int[4];
             Vec2 goal = arena.LaneToWorld(bf.DeployEnemy, 0.0);

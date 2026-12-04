@@ -159,9 +159,16 @@ namespace WarIsland.Model.Text
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related)
         {
             Put(ctx, "cost", NumText(row, "cost_cp"));
-            // units = 每格产出人数（攻略/卡面真正关心的那个数）；count = 牌堆里的份数
-            Put(ctx, "spawn_count", NumText(row, "units"));
-            Put(ctx, "units", NumText(row, "units"));
+            // units = 每格产出人数（攻略/卡面真正关心的那个数）；copies/count = 牌堆里的份数。
+            // 2026-12-04 BATON_1：产出人数从 `spawn_entries[0].count` 取 —— 旧的 `units` 字段
+            // 早在三权分立时就删了，继续读它会让所有卡面显示 "0 名步兵"。
+            string spawn = SpawnCountText(row);
+            if (spawn != null)
+            {
+                ctx["spawn_count"] = spawn;
+                ctx["units"] = spawn;
+                ctx["towers"] = spawn;   // 立塔卡的模板一直用 {towers}
+            }
             Put(ctx, "copies", NumText(row, "count"));
             Put(ctx, "count", NumText(row, "count"));
             if (!ctx.ContainsKey("star")) ctx["star"] = "1";
@@ -190,6 +197,19 @@ namespace WarIsland.Model.Text
                 if (!ctx.ContainsKey("hp")) Put(ctx, "hp", NumText(building, "hp"));
                 if (!ctx.ContainsKey("armor")) Put(ctx, "armor", NumText(building, "armor"));
             }
+        }
+
+        /// <summary>卡牌每格产出人数（`spawn_entries[0].count`）；建造/通用卡没有这个字段 → null。</summary>
+        private static string SpawnCountText(IReadOnlyDictionary<string, object> row)
+        {
+            if (row == null) return null;
+            object raw;
+            if (!row.TryGetValue("spawn_entries", out raw) || raw == null) return null;
+            var list = raw as IList<object>;
+            if (list == null || list.Count == 0) return null;
+            var first = list[0] as IReadOnlyDictionary<string, object>;
+            if (first == null) return null;
+            return NumText(first, "count");
         }
 
         private static void BuildingAliases(Dictionary<string, string> ctx, IReadOnlyDictionary<string, object> row)

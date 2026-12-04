@@ -535,12 +535,12 @@
 			"faction": "alliance",
 			"formation_tier": "tower",
 			"enabled": true,
-			"hp": 30,
+			"hp": 18,
 			"attack_damage": 1,
 			"attack_cooldown": 2.53,
-			"attack_range": 700.0,
+			"attack_range": 900.0,
 			"attack_type": "穿刺",
-			"armor": 2.0,
+			"armor": 1.0,
 			"armor_type": "重甲",
 			"hit": 100.0,
 			"dodge": 0.0,
@@ -549,6 +549,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.55,
+			"footprint_radius": 34,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -563,7 +564,7 @@
 			"model_path": "res://Content/art/模型/哨塔.glb",
 			"model_scale": 0.18,
 			"use_placeholder_mesh": false,
-			"note": "哨塔弩炮（BATON_03A 重新定位）：30 血 / 1 攻 / 2 甲，静止、投射物、不贡献基地伤害。**站在阵型第 3 层（远程之后）**，攻击压到 1（永不为 0，保证能给残血敌人补刀），坦度保留 —— 它是「物理阻挡 + 补刀」，不是输出塔。射程 700 = 刚好覆盖自家前排（塔位在第 3 层，靠 650 够不到）。"
+			"note": "哨塔弩炮（2026-12-04 BATON_1 重调）：18 血 / 1 攻 / 1 甲 / 射程 900（13.5 米）。塔站在第 3 层，900 足够从第 3 排稳稳支援第 1 排近战交火区（旧 700 只够自家前排，视觉上手短）。占地半径 34（0.51 米）：近战接敌会停在塔基外圈，绝不钻进塔模型中心；塔与塔按 battle.json 的 tower_file_pitch=156 排布。低攻 1 点只为磨死残血，不抢输出；血量按 1★ 18 / 2★ 26 / 3★ 36 走 planning.json 的 star_tiers。"
 		},
 		{
 			"id": "arrow_tower_bolt",
@@ -571,12 +572,12 @@
 			"faction": "alliance",
 			"formation_tier": "tower",
 			"enabled": true,
-			"hp": 20,
-			"attack_damage": 4,
+			"hp": 14,
+			"attack_damage": 2,
 			"attack_cooldown": 1.61,
-			"attack_range": 550.0,
+			"attack_range": 880.0,
 			"attack_type": "穿刺",
-			"armor": 2.0,
+			"armor": 1.0,
 			"armor_type": "重甲",
 			"hit": 100.0,
 			"dodge": 0.0,
@@ -585,6 +586,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.5,
+			"footprint_radius": 32,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -599,7 +601,7 @@
 			"model_path": "res://Content/art/模型/哨塔_中.glb",
 			"model_scale": 0.16,
 			"use_placeholder_mesh": false,
-			"note": "箭塔弩炮：20 血 / 4 攻 / 2 甲，轻量版静止弩炮。"
+			"note": "箭塔弩炮（2026-12-04 BATON_1）：14 血 / 2 攻 / 1 甲 / 射程 880。轻量版静止弩炮，占地半径 32（0.48 米）。血量落在 1★ 14~18 的健康区间：能吃下一波前排集火，但不会拖到狂暴还拆不掉。"
 		},
 		{
 			"id": "enemy_defense_tower",
@@ -607,12 +609,12 @@
 			"faction": "bandit",
 			"formation_tier": "tower",
 			"enabled": true,
-			"hp": 50,
-			"attack_damage": 12,
+			"hp": 40,
+			"attack_damage": 7,
 			"attack_cooldown": 1.4,
-			"attack_range": 760.0,
+			"attack_range": 900.0,
 			"attack_type": "穿刺",
-			"armor": 2.0,
+			"armor": 1.0,
 			"armor_type": "重甲",
 			"hit": 100.0,
 			"dodge": 0.0,
@@ -621,6 +623,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.5,
+			"footprint_radius": 32,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -633,9 +636,9 @@
 			"passive_trait": null,
 			"render": true,
 			"model_path": "res://Content/art/模型/箭塔.glb",
-			"model_scale": 0.075,
+			"model_scale": 0.14,
 			"use_placeholder_mesh": false,
-			"note": "蛮牙壁垒塔：26 血 / 6 攻 / 2 甲，豺狼人 defend 意图的**物理形态** —— 它不是敌人血条上的隐形格挡数字，而是战场上真的要打掉的一座塔。塔死不影响棋盘建筑，下一轮建筑还在就再立一遍。"
+			"note": "蛮牙壁垒塔（2026-12-04 BATON_1）：40 血 / 7 攻 / 1 甲 / 射程 900。豺狼人 defend 意图的物理形态 —— 战场上真的要打掉的一座塔；塔死不影响棋盘建筑，下一轮建筑还在就再立一遍。占地半径 32（0.48 米）：近战沿塔基外圈列阵，塔与塔之间不重叠。"
 		},
 		{
 			"id": "alliance_siege_engine",

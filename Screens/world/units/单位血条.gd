@@ -29,6 +29,9 @@ const POOL_MAX := 64
 const TALENT_SCENE := "res://Screens/hud/" + "\u5355\u4f4d\u5929\u8d4b\u680f.tscn"
 const BADGE_SCENE := "res://Screens/hud/" + "\u5355\u4f4d\u72b6\u6001\u7b80\u6807.tscn"
 
+## 表现调参：塔血条的高度 / 宽度（Content/data/juice_config.json，制作人可实时改）
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+
 var _view: Dictionary = {}
 var _camera: Camera3D = null
 var _selected: Array = []
@@ -178,10 +181,10 @@ func _draw() -> void:
 
 		if not sel and not is_tower and hp >= max_hp - 0.01:
 			continue
-		# 塔比人高得多：血条抬到 3.4m（人身高取 2.12m），否则会埋进塔身中段。
-		var bar_y := 3.7 if is_tower else 2.12
-		var bar_w := 64.0 if is_tower else BAR_W
-		var bar_h := 9.0 if is_tower else BAR_H
+		# 塔比人高得多：血条高度/宽度全部走 juice_config.json（塔体型缩小后不再写死 3.7）。
+		var bar_y := Juice.tower_hpbar_height() if is_tower else 2.12
+		var bar_w := Juice.tower_hpbar_width() if is_tower else BAR_W
+		var bar_h := Juice.tower_hpbar_height_px() if is_tower else BAR_H
 		var sp := _camera.unproject_position(Vector3(float(sq.get("x", 0.0)), bar_y, float(sq.get("z", 0.0))))
 		if sp.x < -40.0 or sp.x > vp.x + 40.0 or sp.y < -20.0 or sp.y > vp.y + 40.0:
 			continue

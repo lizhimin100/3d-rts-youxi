@@ -41,6 +41,9 @@ const ENEMY_COLOR := Color(0.92, 0.42, 0.34)
 const SELECT_COLOR := Color(0.98, 0.96, 0.84, 0.95)
 const SHOT_COLOR := Color(1.0, 0.86, 0.45, 0.9)
 
+## 表现调参：塔体型 / 塔血条位置（Content/data/juice_config.json，制作人可实时改）
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+
 ## 规划期微缩沙盘：展示比例 0.62 → 0.38（人越多越缩），战斗期回到 1.0。
 ## 口径与 Model/Board/TileFormation.cs 的 DisplayScale 一致（那边是规则的唯一实现，
 ## 这里只是把它画出来；改比例要两边一起改，数值不许各写一份）。
@@ -332,6 +335,10 @@ func _make_unit(sq: Dictionary, delay: float) -> void:
 	root.add_child(built["node"])
 	rec["model"] = built["node"]
 	rec["anim"] = built["anim"]
+	# 2026-12-04 BATON_1：**基础缩放必须留档**。动画层每帧写 model.scale 做压扁/回弹，
+	# 以前直接写 Vector3.ONE，把 units.json 的 model_scale 整个抹掉了 ——
+	# 于是所有塔都以 1.0 渲染（17 米高），这才是"塔太大、射程显短"的真正根因。
+	rec["base_scale"] = built["node"].scale
 
 	var ring := MeshInstance3D.new()
 	ring.name = "SelectRing"
@@ -354,6 +361,10 @@ func _build_model(def: Dictionary, side: int) -> Dictionary:
 			push_warning("[unit] model missing: " + path)
 		return {}
 	var scale := float(def.get("model_scale", 1.0))
+	# 2026-12-04 BATON_1：防御塔在数据缩放之上再乘一层"表现倍率"（juice_config.json）。
+	# 旧塔体积过大 → 射程看起来短、多塔挤成一团；这里只改观感，不改任何规则数值。
+	if bool(def.get("is_tower", false)):
+		scale *= Juice.tower_visual_scale()
 	var model: Node3D = ArtKit.build_model(path, scale, Vector3(0.6, 1.7, 0.5))
 	if model == null:
 		return {}
@@ -514,7 +525,8 @@ func _animate(rec: Dictionary, delta: float) -> void:
 			rec["squash"] = maxf(squash - delta * 4.2, 0.0)
 		var sy := 1.0 - squash * 0.34
 		var sxz := 1.0 + squash * 0.26
-		model.scale = Vector3(sxz, sy, sxz)
+		var bs: Vector3 = rec.get("base_scale", Vector3.ONE)
+		model.scale = Vector3(bs.x * sxz, bs.y * sy, bs.z * sxz)
 		model.position = Vector3(0.0, bob, lunge)
 		model.rotation.x = lean
 
@@ -548,14 +560,16 @@ func _drop_tick(rec: Dictionary, delta: float, root: Node3D) -> void:
 	root.position.y = _h(root.position.x, root.position.z) + DROP_HEIGHT * (1.0 - p * p)
 	if model != null:
 		# 下落时纵向拉伸，落地后压扁（Squash & Stretch）
-		model.scale = Vector3(1.0 - 0.12 * p, 1.0 + 0.22 * p, 1.0 - 0.12 * p)
+		var bs2: Vector3 = rec.get("base_scale", Vector3.ONE)
+		model.scale = Vector3(bs2.x * (1.0 - 0.12 * p), bs2.y * (1.0 + 0.22 * p), bs2.z * (1.0 - 0.12 * p))
 	if p < 1.0:
 		return
 	rec["landed"] = true
 	root.position.y = _h(root.position.x, root.position.z)
 	rec["squash"] = 1.0
 	if model != null:
-		model.scale = Vector3.ONE
+		var bs3: Vector3 = rec.get("base_scale", Vector3.ONE)
+		model.scale = bs3
 	_land_ring(root.position)
 	_play_state(rec, "idle", false)
 

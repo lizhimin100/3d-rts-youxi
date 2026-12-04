@@ -1,0 +1,10 @@
+{
+	"version": 1,
+	"note": "表现调参（juice）。**只放观感参数，不放规则数值**：改这里不会影响 Model/ 的结算。防御塔体型与血条位置由制作人在周末实时微调；文件缺失或字段缺失时，表现层回落到 表现调参.gd 里的默认值。",
+	"tower": {
+		"visual_scale": 0.62,
+		"hpbar_height_offset": 2.3,
+		"hpbar_width": 48.0,
+		"hpbar_height_px": 7.0
+	}
+}

@@ -18,6 +18,10 @@ namespace WarIsland.Model
         public double FilePitch = FormationPlan.FilePitchDefault;
         public double RankPitch = FormationPlan.RankPitchDefault;
         public double LineGap = FormationPlan.LineGapDefault;
+        /// <summary>防御塔专属横向间距（游戏数值，三位数）：塔底座之间的呼吸缝靠它保证。</summary>
+        public double TowerFilePitch = FormationPlan.TowerFilePitchDefault;
+        /// <summary>塔层单排上限：超过就沿纵深折第二排，绝不横向挤成一排。</summary>
+        public int TowerFilesMax = FormationPlan.TowerFilesDefault;
         public int MaxFiles = FormationPlan.MaxFilesDefault;
         public int TileFiles = FormationPlan.TileFilesDefault;
 
@@ -51,6 +55,8 @@ namespace WarIsland.Model
                 t.FilePitch = JVal.Double(formation, "file_pitch", t.FilePitch);
                 t.RankPitch = JVal.Double(formation, "rank_pitch", t.RankPitch);
                 t.LineGap = JVal.Double(formation, "line_gap", t.LineGap);
+                t.TowerFilePitch = JVal.Double(formation, "tower_file_pitch", t.TowerFilePitch);
+                t.TowerFilesMax = JVal.Int(formation, "tower_files_max", t.TowerFilesMax);
                 t.MaxFiles = JVal.Int(formation, "max_files", t.MaxFiles);
                 t.TileFiles = JVal.Int(formation, "tile_files", t.TileFiles);
                 t.FormationSeconds = JVal.Double(formation, "countdown_seconds", t.FormationSeconds);
@@ -94,6 +100,12 @@ namespace WarIsland.Model
                 errors.Add($"battle.json：formation.max_files={MaxFiles} 越界（2..64）");
             if (TileFiles < 2 || TileFiles > 12)
                 errors.Add($"battle.json：formation.tile_files={TileFiles} 越界（2..12）");
+            if (TowerFilePitch < 96.0 || TowerFilePitch > 480.0)
+                errors.Add($"battle.json：formation.tower_file_pitch={TowerFilePitch} 越界（96..480）");
+            if (TowerFilePitch < FilePitch)
+                errors.Add($"battle.json：formation.tower_file_pitch={TowerFilePitch} 小于 file_pitch={FilePitch}（塔会挤进步兵间距）");
+            if (TowerFilesMax < 1 || TowerFilesMax > 8)
+                errors.Add($"battle.json：formation.tower_files_max={TowerFilesMax} 越界（1..8）");
             if (FormationSeconds < 0.0 || FormationSeconds > 8.0)
                 errors.Add($"battle.json：formation.countdown_seconds={FormationSeconds} 越界（0..8）");
             if (HardCoreFactor < 0.80 || HardCoreFactor >= 1.0)

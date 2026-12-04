@@ -45,6 +45,12 @@ namespace WarIsland.EditorStudio
 
         private HBoxContainer _subTabs;
         private readonly List<Button> _subButtons = new List<Button>();
+        /// <summary>与 <see cref="_subButtons"/> 一一对应的页签 id（cards/units/... 或 card/building/...）。</summary>
+        private readonly List<string> _subKeys = new List<string>();
+        /// <summary>工作区切换的重入闸：`ButtonPressed` 赋值也会发 pressed，没有它会递归重建。</summary>
+        private bool _switchingWorkspace;
+        /// <summary>最近一次 LoadAll 是否成功：失败时必须让"加载失败"页一直可见。</summary>
+        private bool _loadOk;
 
         private Control _body;
         private StudioNumericView _numeric;
@@ -273,17 +279,32 @@ namespace WarIsland.EditorStudio
 
         private void RebuildSubTabs()
         {
+            if (_subTabs == null || !GodotObject.IsInstanceValid(_subTabs)) return;
+
+            // ① 先把"上一代"按钮从树上摘下来、断掉按下状态，再排队释放。
+            //    只调 QueueFree 是不够的：它帧末才删，本帧里旧按钮仍是 _subTabs 的子节点，
+            //    旧回调捕获的 index 还能被点中（= 崩溃报告里那条 lines 322 → 427 的路径）。
+            for (int i = 0; i < _subButtons.Count; i++)
+            {
+                Button old = _subButtons[i];
+                if (old == null || !GodotObject.IsInstanceValid(old)) continue;
+                old.SetPressedNoSignal(false);
+            }
             foreach (Node child in _subTabs.GetChildren())
             {
+                _subTabs.RemoveChild(child);
                 child.QueueFree();
             }
+            // ② 三个容器必须**同帧**清空：按钮 / id / 页面映射，任何一个落后都会产生悬挂 index。
             _subButtons.Clear();
+            _subKeys.Clear();
+
             var group = new ButtonGroup { AllowUnpress = false };
             string[][] defs = _workspace == Workspace.Numeric
                 ? new[]
                 {
                     new[] { "cards", "卡牌 Cards" },
-                    new[] { "units", "单位 Units" },
+                    new[] { "units", "单位与防御塔 Units & Towers" },
                     new[] { "buildings", "建筑 Buildings" },
                     new[] { "enemies", "敌人与意图 Enemies & Intents" },
                 }
@@ -296,6 +317,7 @@ namespace WarIsland.EditorStudio
                     new[] { "general", "通用界面文案 General UI" },
                 };
 
+            int want = Mathf.Clamp(_subIndex, 0, defs.Length - 1);
             for (int i = 0; i < defs.Length; i++)
             {
                 int index = i;
@@ -306,7 +328,6 @@ namespace WarIsland.EditorStudio
                     ToggleMode = true,
                     FocusMode = FocusModeEnum.None,
                     ButtonGroup = group,
-                    ButtonPressed = i == _subIndex,
                     CustomMinimumSize = new Vector2(0, 32),
                 };
                 b.AddThemeFontSizeOverride("font_size", StudioSkin.FontBody);
@@ -319,10 +340,29 @@ namespace WarIsland.EditorStudio
                 b.AddThemeStyleboxOverride("pressed", sel);
                 b.AddThemeStyleboxOverride("hover_pressed", sel);
                 b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-                b.Pressed += () => SelectSubTab(index);
+                b.SetMeta("sub_index", i);
+                // 回调只捕获**按钮自己**，index 进 meta：这样即使按钮被替换，旧回调也认得出
+                // "我已经不在 _subTabs 里了"并安全退出。
+                b.Pressed += () => OnSubTabButtonPressed(b);
+                b.SetPressedNoSignal(i == want);
                 _subTabs.AddChild(b);
                 _subButtons.Add(b);
+                _subKeys.Add(defs[i][0]);
             }
+        }
+
+        /// <summary>
+        /// 页签按钮的唯一回调入口：先证明"这个按钮还是当前这一代"，再按 meta 取 index。
+        /// 任何过期实例 / 已被重建摘掉的按钮都在这里被静默丢弃，绝不把死 index 传下去。
+        /// </summary>
+        private void OnSubTabButtonPressed(Button b)
+        {
+            if (b == null || !GodotObject.IsInstanceValid(b)) return;
+            if (_subTabs == null || !GodotObject.IsInstanceValid(_subTabs)) return;
+            if (b.GetParent() != _subTabs) return;              // 上一代残留
+            Variant meta = b.GetMeta("sub_index");
+            if (meta.VariantType != Variant.Type.Int) return;
+            SelectSubTab(meta.AsInt32());
         }
 
         // ===================================================================
@@ -411,34 +451,129 @@ namespace WarIsland.EditorStudio
         // ===================================================================
         public void SwitchWorkspace(Workspace ws)
         {
-            _workspace = ws;
-            _wsNumeric.ButtonPressed = ws == Workspace.Numeric;
-            _wsTexts.ButtonPressed = ws == Workspace.Texts;
-            _subIndex = 0;
-            RebuildSubTabs();
-            SelectSubTab(0);
+            // `ButtonPressed = true` 会发 pressed（Godot 4 的 BaseButton 语义），
+            // 而两个切换按钮的 pressed 又指回本函数 —— 没有这道闸就是无限递归。
+            if (_switchingWorkspace) return;
+            if (_wsNumeric == null || _wsTexts == null
+                || !GodotObject.IsInstanceValid(_wsNumeric) || !GodotObject.IsInstanceValid(_wsTexts))
+            {
+                GD.PushWarning("[Studio] SwitchWorkspace 早于顶栏构建，已忽略 " + ws);
+                return;
+            }
+            _switchingWorkspace = true;
+            try
+            {
+                _workspace = ws;
+                _wsNumeric.SetPressedNoSignal(ws == Workspace.Numeric);
+                _wsTexts.SetPressedNoSignal(ws == Workspace.Texts);
+                _subIndex = 0;
+                RebuildSubTabs();
+                SelectSubTab(0);
+            }
+            finally
+            {
+                _switchingWorkspace = false;
+            }
         }
 
+        /// <summary>
+        /// 切换子页签的唯一入口。**任何输入都不许抛异常**：
+        ///   · 视图还没建好（早于 _Ready）→ 记告警后安全返回；
+        ///   · 列表为空 → 先尝试重建一次；
+        ///   · index 越界 → 夹到 [0, count-1] 并告警；
+        ///   · 目标按钮实例已释放/已被替换 → 回退到首个有效页签；
+        ///   · 目标面板 id 在模型里不存在 → 停在"加载失败/空数据"页，不硬切。
+        /// </summary>
         public void SelectSubTab(int index)
         {
-            _subIndex = index;
-            if (index >= 0 && index < _subButtons.Count) _subButtons[index].ButtonPressed = true;
+            if (_numeric == null || _texts == null || _empty == null
+                || !GodotObject.IsInstanceValid(_numeric) || !GodotObject.IsInstanceValid(_texts)
+                || !GodotObject.IsInstanceValid(_empty))
+            {
+                GD.PushWarning("[Studio] SelectSubTab(" + index + ") 早于视图构建，已安全忽略");
+                return;
+            }
+
+            if (_subButtons.Count == 0) RebuildSubTabs();
+            if (_subButtons.Count == 0)
+            {
+                GD.PushWarning("[Studio] SelectSubTab(" + index + ") 没有可用子页签");
+                SetStatus("子页签尚未就绪，已忽略切换请求", StudioSkin.Red);
+                return;
+            }
+
+            int count = _subButtons.Count;
+            int safe = Math.Clamp(index, 0, count - 1);
+            if (safe != index)
+                GD.PushWarning("[Studio] SelectSubTab(" + index + ") 越界，已回退到 " + safe + "（0.." + (count - 1) + "）");
+
+            Button target = _subButtons[safe];
+            if (target == null || !GodotObject.IsInstanceValid(target) || target.GetParent() != _subTabs)
+            {
+                // 按钮实例失效：重建一次再取；仍失败就回退首个页签。
+                GD.PushWarning("[Studio] SelectSubTab(" + safe + ") 的目标按钮已失效，重建页签条");
+                RebuildSubTabs();
+                safe = Math.Clamp(index, 0, Math.Max(_subButtons.Count - 1, 0));
+                target = _subButtons.Count > 0 ? _subButtons[safe] : null;
+                if (target == null || !GodotObject.IsInstanceValid(target) || target.GetParent() != _subTabs)
+                {
+                    GD.PushError("[Studio] 页签条重建后仍无有效按钮，已放弃本次切换");
+                    SetStatus("页签重建失败：目标按钮无效", StudioSkin.Red);
+                    return;
+                }
+            }
+
+            _subIndex = safe;
+            if (!target.ButtonPressed) target.SetPressedNoSignal(true);
+
             bool numeric = _workspace == Workspace.Numeric;
             _numeric.Visible = numeric;
             _texts.Visible = !numeric;
+
+            // 加载失败时，"加载失败"页必须一直可见 —— 切页签不许把它藏掉。
+            if (!_loadOk)
+            {
+                _empty.Visible = true;
+                UpdateStatus();
+                return;
+            }
             _empty.Visible = false;
-            if (numeric)
+
+            string[] ids = numeric
+                ? new[] { "cards", "units", "buildings", "enemies" }
+                : new[] { "card", "building", "unit", "enemy", "general" };
+            string want = ids[Math.Clamp(safe, 0, ids.Length - 1)];
+            try
             {
-                string[] ids = { "cards", "units", "buildings", "enemies" };
-                _numeric.ShowSheet(ids[Math.Clamp(index, 0, ids.Length - 1)]);
+                if (numeric)
+                {
+                    if (!_numeric.HasSheet(want))
+                    {
+                        GD.PushError("[Studio] 数值表不存在：" + want);
+                        SetStatus("数值表不存在：" + want + "（已停在当前页）", StudioSkin.Red);
+                        return;
+                    }
+                    _numeric.ShowSheet(want);
+                }
+                else
+                {
+                    if (!_texts.HasGroup(want))
+                    {
+                        GD.PushError("[Studio] 文案分组不存在：" + want);
+                        SetStatus("文案分组不存在：" + want + "（已停在当前页）", StudioSkin.Red);
+                        return;
+                    }
+                    _texts.ShowGroup(want);
+                }
+                _numeric.ApplyFilter(_filter);
+                _texts.ApplyFilter(_filter);
             }
-            else
+            catch (Exception ex)
             {
-                string[] groups = { "card", "building", "unit", "enemy", "general" };
-                _texts.ShowGroup(groups[Math.Clamp(index, 0, groups.Length - 1)]);
+                // 兜底：视图刷新里的任何意外都只降级成状态栏红字，绝不把异常抛回编辑器主循环。
+                GD.PushError("[Studio] 切换页签失败 " + want + "：" + ex);
+                SetStatus("切换页签失败：" + ex.Message, StudioSkin.Red);
             }
-            _numeric.ApplyFilter(_filter);
-            _texts.ApplyFilter(_filter);
             UpdateStatus();
         }
 
@@ -455,8 +590,15 @@ namespace WarIsland.EditorStudio
         // ===================================================================
         private void LoadAll(bool first)
         {
+            if (_numeric == null || _texts == null || _empty == null
+                || !GodotObject.IsInstanceValid(_numeric) || !GodotObject.IsInstanceValid(_texts))
+            {
+                GD.PushWarning("[Studio] LoadAll 早于视图构建，已忽略");
+                return;
+            }
             Godot.Collections.Dictionary result = Doc.Load();
             bool ok = result["ok"].AsBool();
+            _loadOk = ok;
             if (!ok)
             {
                 _empty.Visible = true;
@@ -691,6 +833,113 @@ namespace WarIsland.EditorStudio
         }
 
         public void ForceSubTab(int index) => SelectSubTab(index);
+
+        public int SubTabCount() => _subButtons.Count;
+
+        /// <summary>当前工作区的页签 id 串（自检断言用）：`cards,units,buildings,enemies`。</summary>
+        public string SubTabKeys() => string.Join(",", _subKeys);
+
+        /// <summary>当前选中的页签 id（越界/空列表返回空串）。</summary>
+        public string CurrentSubKey() => _subIndex >= 0 && _subIndex < _subKeys.Count ? _subKeys[_subIndex] : "";
+
+        /// <summary>
+        /// 无头全遍历自检：两个工作区 × 全部子页签 × 空筛选/筛选后/重载 三种状态，逐个真切。
+        ///
+        /// 为什么写在 C# 里：崩溃点就在本类，只有在这里跑才能真正覆盖 `SelectSubTab` 的守卫；
+        /// GDScript 侧只负责读这一行报告并以 `PASS` 前缀断言。任何一步抛异常都会被就地捕获、
+        /// 记成 FAIL 明细，**不会**把编辑器主循环带崩。
+        /// </summary>
+        public string RunTabTraversal()
+        {
+            var fails = new List<string>();
+            int steps = 0;
+            Action<string, Action> step = (name, act) =>
+            {
+                steps++;
+                try { act(); }
+                catch (Exception ex) { fails.Add(name + " → " + ex.GetType().Name + ": " + ex.Message); }
+            };
+
+            if (_numeric == null || _texts == null)
+                return "FAIL 视图未构建（_numeric/_texts 为 null）";
+
+            foreach (Workspace ws in new[] { Workspace.Numeric, Workspace.Texts })
+            {
+                step("switch " + ws, () => SwitchWorkspace(ws));
+                int count = _subButtons.Count;
+                if (count <= 0)
+                {
+                    fails.Add(ws + " 页签数为 0");
+                    continue;
+                }
+                string[] expect = ws == Workspace.Numeric
+                    ? new[] { "cards", "units", "buildings", "enemies" }
+                    : new[] { "card", "building", "unit", "enemy", "general" };
+                for (int i = 0; i < count; i++)
+                {
+                    int index = i;
+                    step(ws + " sub " + index, () =>
+                    {
+                        SelectSubTab(index);
+                        if (_subIndex != index) fails.Add(ws + " sub " + index + " 未生效（_subIndex=" + _subIndex + "）");
+                        if (index < expect.Length && CurrentSubKey() != expect[index])
+                            fails.Add(ws + " sub " + index + " id=" + CurrentSubKey() + "，期望 " + expect[index]);
+                        bool numeric = ws == Workspace.Numeric;
+                        if (_numeric.Visible != numeric || _texts.Visible == numeric)
+                            fails.Add(ws + " sub " + index + " 可见视图不对（numeric=" + _numeric.Visible + "）");
+                        if (_empty.Visible) fails.Add(ws + " sub " + index + " 仍显示空态");
+                    });
+                }
+                // 越界：必须夹紧而不是抛异常
+                step(ws + " oob -1", () =>
+                {
+                    SelectSubTab(-1);
+                    if (_subIndex != 0) fails.Add(ws + " 越界 -1 没回到 0（" + _subIndex + "）");
+                });
+                step(ws + " oob 99", () =>
+                {
+                    SelectSubTab(99);
+                    if (_subIndex != count - 1) fails.Add(ws + " 越界 99 没夹到末页（" + _subIndex + "）");
+                });
+                // 空筛选：每个页签都必须在"0 行"状态下切一遍
+                step(ws + " filter-empty", () => ForceSearch("__no_such_row_zz__"));
+                for (int i = 0; i < count; i++)
+                {
+                    int index = i;
+                    step(ws + " empty sub " + index, () =>
+                    {
+                        SelectSubTab(index);
+                        if (_subIndex != index) fails.Add(ws + " empty sub " + index + " 未生效");
+                    });
+                }
+                step(ws + " filter-restore", () =>
+                {
+                    ForceSearch("");
+                    if (ListedRows() <= 0) fails.Add(ws + " 清空筛选后仍 0 行");
+                });
+                // 非空筛选（tower）：模拟"筛完只剩少量行"时逐页签切换
+                step(ws + " filter-tower", () => ForceSearch("tower"));
+                for (int i = 0; i < count; i++)
+                {
+                    int index = i;
+                    step(ws + " filtered sub " + index, () =>
+                    {
+                        SelectSubTab(index);
+                        if (_subIndex != index) fails.Add(ws + " filtered sub " + index + " 未生效");
+                    });
+                }
+                step(ws + " filter-restore2", () => ForceSearch(""));
+                // 重载数据后再切一遍（这次只切首/末页，覆盖"模型重建 + 页签条重建"）
+                step(ws + " reload", () => LoadAll(true));
+                step(ws + " after-reload first", () => SelectSubTab(0));
+                step(ws + " after-reload last", () => SelectSubTab(_subButtons.Count - 1));
+            }
+
+            step("final numeric", () => SwitchWorkspace(Workspace.Numeric));
+            string head = fails.Count == 0 ? "PASS" : "FAIL";
+            string detail = fails.Count == 0 ? "" : " " + string.Join(" | ", fails);
+            return head + " steps=" + steps + " tabs=" + _subButtons.Count + detail;
+        }
 
         /// <summary>
         /// 截图/自检用：选中数值表第 <paramref name="row"/> 行（走真实 UI 选中 → 行编辑器出现），

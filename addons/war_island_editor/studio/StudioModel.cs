@@ -428,6 +428,18 @@ namespace WarIsland.EditorStudio
                 Read = r => (BoolOf(r.Node, "is_tower") || BoolOf(r.Node, "static")) ? "1" : "0",
                 Write = (r, text) => WriteTower(r.Node, text == "1"),
             });
+            sheet.Columns.Add(new TableColumn
+            {
+                Id = "footprint",
+                Label = "占地半径",
+                Hint = "游戏数值（42 = 0.63 米）：防御塔的近战停火线按它外扩、塔与塔的间距也按它留缝；兵种留空或 0",
+                Type = CellType.Float,
+                Min = 0,
+                Max = 200,
+                Width = 104f,
+                Read = r => Num(r.Node, "footprint_radius"),
+                Write = (r, v) => WriteNum(r.Node, "footprint_radius", v),
+            });
             sheet.Columns.Add(DescCol("desc", "说明 (ui.csv)", 260f, "unit", ".desc"));
             // 名称列已经读 ui.csv（= 以前"参考名"的位置），不再重复一列。
 

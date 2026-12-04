@@ -50,6 +50,17 @@ namespace WarIsland.Model
         /// <summary>单模型体积半径（米）。</summary>
         public double BodyRadius = 0.45;
 
+        /// <summary>
+        /// **战斗占地半径（游戏数值，三位数）**：目前只对 `is_tower=true` 生效。
+        ///
+        /// 它和 <see cref="BodyRadius"/> 是两个口径，别混：
+        ///   · body_radius 是"一个兵有多宽"（米），决定碰撞与导航；
+        ///   · footprint_radius 是"这座塔在战场上占多大一块地"（游戏数值），
+        ///     决定近战接敌的停火线（必须停在塔基外圈）与塔和塔之间的最小间距。
+        /// 0 = 未配置；塔必须配（Validate 卡死），非塔忽略。
+        /// </summary>
+        public double FootprintRadius;
+
         public bool Projectile;
         public double ProjectileSpeed;
 
@@ -264,6 +275,15 @@ namespace WarIsland.Model
                                 errors.Add($"{tag}：is_tower=true 的 pop_weight 必须全 0（塔不进光点池）");
                         }
                     }
+                    // 2026-12-04 BATON_1：塔必须声明占地半径，否则近战会按塔心停火 → 钻进模型中心。
+                    if (u.FootprintRadius <= 0.0)
+                        errors.Add($"{tag}：is_tower=true 必须配置 footprint_radius > 0（占地半径，游戏数值）");
+                    else if (u.FootprintRadius < 20.0 || u.FootprintRadius > 200.0)
+                        errors.Add($"{tag}：footprint_radius={u.FootprintRadius} 越界（20..200 游戏数值 = 0.3..3.0 米）");
+                }
+                else if (u.FootprintRadius > 0.0 && (u.FootprintRadius < 20.0 || u.FootprintRadius > 200.0))
+                {
+                    errors.Add($"{tag}：footprint_radius={u.FootprintRadius} 越界（20..200 游戏数值；非塔可留 0）");
                 }
 
                 if (u.Armor < 0.0 || u.Armor > 100.0)
@@ -447,6 +467,7 @@ namespace WarIsland.Model
                     ArmorPenPct = JVal.Double(ud, "armor_pen_pct", 0.0),
                     MoveSpeed = JVal.Double(ud, "move_speed", 0.0),
                     BodyRadius = JVal.Double(ud, "body_radius", 0.45),
+                    FootprintRadius = JVal.Double(ud, "footprint_radius", 0.0),
                     Projectile = JVal.Bool(ud, "projectile", false),
                     ProjectileSpeed = JVal.Double(ud, "projectile_speed", 0.0),
                     PassiveTrait = JVal.Str(ud, "passive_trait", ""),

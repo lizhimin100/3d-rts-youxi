@@ -156,6 +156,7 @@ func _run() -> void:
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
+	_check_tower_formation()
 	_check_phase1_kinematics()
 	_check_battle_scene()
 	_check_squad_visuals()
@@ -172,6 +173,7 @@ func _run() -> void:
 	_check_screens()
 	_check_studio_roundtrip()
 	_check_i18n()
+	_check_data_i18n()
 	_check_assets()
 	_check_asset_manifest()
 	_check_manifest()
@@ -187,6 +189,7 @@ func _run() -> void:
 	await _check_alloc_ui()
 	await _check_topbar_zones()
 	await _check_tile_tooltip()
+	await _check_studio_tabs()
 	_finish()
 
 
@@ -375,6 +378,35 @@ func _check_units_data() -> void:
 		if bool(row.get("use_placeholder_mesh", false)):
 			placeholder.append(String(row.get("id", "?")))
 	_ok("没有任何兵种退回占位网格", placeholder.is_empty(), ", ".join(placeholder))
+
+	# ---- 2026-12-04 BATON_1：防御塔战斗契约（数据驱动，逐座卡死）----
+	# 判据：is_tower 必须完整成立（static / move=0 / pop=0）、攻击 ≥1（能补刀）、
+	# 占地半径 footprint_radius > 0（近战停火线要按它外扩）、射程 ≥ 3.5×底座直径（治"手短"）。
+	var tower_bad: Array[String] = []
+	var tower_n := 0
+	for u in units:
+		var row: Dictionary = u
+		if not bool(row.get("is_tower", false)):
+			continue
+		tower_n += 1
+		var uid := String(row.get("id", "?"))
+		if not bool(row.get("static", false)):
+			tower_bad.append(uid + " static!=true")
+		if absf(float(row.get("move_speed", -1.0))) > 0.0001:
+			tower_bad.append(uid + " move_speed!=0")
+		for v in (row.get("pop_weight", []) as Array):
+			if float(v) > 0.0001:
+				tower_bad.append(uid + " pop_weight!=0")
+		if float(row.get("attack_damage", 0.0)) < 1.0:
+			tower_bad.append(uid + " attack<1")
+		var fp := float(row.get("footprint_radius", 0.0))
+		if fp <= 0.0:
+			tower_bad.append(uid + " 缺 footprint_radius")
+		var range_units := float(row.get("attack_range", 0.0))
+		if fp > 0.0 and range_units < fp * 7.0:
+			tower_bad.append("%s 射程 %d < 7×占地半径 %d（手短）" % [uid, int(range_units), int(fp * 7.0)])
+	_ok("防御塔战斗契约（%d 座：is_tower+static+move0+pop0+攻≥1+占地>0+射程≥7×占地）" % tower_n,
+		tower_n >= 2 and tower_bad.is_empty(), ", ".join(tower_bad))
 
 
 func _visible_count(units: Array, faction: String, want_static: bool = false) -> int:
@@ -624,6 +656,15 @@ func _check_planning_data() -> void:
 			tier_bad.append(role + " 攻档位没有严格递增")
 	_ok("星级档位表覆盖 7 个角色，且 == round(基础 × 倍率) 并严格递增",
 		tier_bad.is_empty(), ", ".join(tier_bad.slice(0, 6)))
+
+	# 2026-12-04 BATON_1：塔血必须落在"能吃一波但拆得掉"的低数值健康区间。
+	# 区间是**验收带**（不是精确值），允许制作人在带内微调。
+	var tower_row: Dictionary = tier_by_unit.get(String(roles.get("tower", "")), {})
+	var tower_hp: Array = tower_row.get("hp", [])
+	_ok("防御塔血量在低数值区间（1★ 12..20 / 2★ 22..32 / 3★ 32..48，实测 %s）" % str(tower_hp),
+		tower_hp.size() == 3 and int(tower_hp[0]) >= 12 and int(tower_hp[0]) <= 20
+			and int(tower_hp[1]) >= 22 and int(tower_hp[1]) <= 32
+			and int(tower_hp[2]) >= 32 and int(tower_hp[2]) <= 48)
 
 	var kinds := {}
 	var effect_bad: Array[String] = []
@@ -1611,6 +1652,44 @@ func _check_auto_acquire() -> void:
 	_ok("自动索敌：全程没有「站着发呆」（最长停滞 %.2fs < 6s）" % float(probe.get("max_stall_seconds", 99.0)),
 		float(probe.get("max_stall_seconds", 99.0)) < 6.0,
 		"moved=%.1f m" % float(probe.get("unit_moved_m", 0.0)))
+
+
+## ===========================================================================
+## 6f. 防御塔布阵间距（2026-12-04 BATON_1）：真实 FormationPlan，不在检查里重推坐标
+## ===========================================================================
+## 判据由 ModelBridge.FormationTowerProbe 返回（塔层单排上限 / 排数 / 最近两塔边缘缝）。
+## 反向验错：把参考占地半径放大到 80（> 间距一半），探针必须报重叠 —— 证明它真的在算几何。
+func _check_tower_formation() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("防御塔布阵探针可用", false, "ModelBridge 不可用")
+		return
+	var tuning := JsonFile.read_dict(BATTLE_JSON, {})
+	var formation: Dictionary = tuning.get("formation", {})
+	# 塔的占地半径从 units.json 真值读（不在检查里写死一个数）
+	var fp := 0.0
+	for u in JsonFile.read_dict(UNITS_JSON, {}).get("units", []):
+		if String((u as Dictionary).get("id", "")) == "watchtower_bolt":
+			fp = float((u as Dictionary).get("footprint_radius", 0.0))
+	_ok("哨塔的占地半径已配置（footprint_radius=%d 游戏数值）" % int(fp), fp > 0.0)
+	_ok("防御塔专属间距已进数据（tower_file_pitch=%d / tower_files_max=%d）" % [
+			int(formation.get("tower_file_pitch", 0)), int(formation.get("tower_files_max", 0))],
+		int(formation.get("tower_file_pitch", 0)) >= 96
+			and int(formation.get("tower_files_max", 0)) >= 2)
+	var p4: Dictionary = mdl.call("FormationTowerProbe", 4, fp, tuning)
+	_ok("4 座塔 = 单排 3 + 副排 1，底座边缘留缝 %.2f 米" % float(p4.get("min_edge_gap_m", 0.0)),
+		bool(p4.get("ok", false)) and int(p4.get("per_row", 0)) == 3
+			and int(p4.get("ranks", 0)) == 2 and float(p4.get("min_edge_gap_units", 0.0)) >= 20.0,
+		"per_row=%d ranks=%d gap=%.2f m" % [int(p4.get("per_row", 0)),
+			int(p4.get("ranks", 0)), float(p4.get("min_edge_gap_m", 0.0))])
+	var p6: Dictionary = mdl.call("FormationTowerProbe", 6, fp, tuning)
+	_ok("6 座塔折成 2 排 × 3 座，最近两塔仍不重叠",
+		bool(p6.get("ok", false)) and int(p6.get("ranks", 0)) == 2,
+		"ranks=%d gap=%.2f m" % [int(p6.get("ranks", 0)), float(p6.get("min_edge_gap_m", 0.0))])
+	var pbad: Dictionary = mdl.call("FormationTowerProbe", 4, fp * 2.5, tuning)
+	_ok("反向验错：占地半径放大 2.5 倍时探针报重叠（断言真的在验几何）",
+		not bool(pbad.get("ok", true)),
+		"gap=%.2f m" % float(pbad.get("min_edge_gap_m", 0.0)))
 
 
 func _check_phase1_kinematics() -> void:
@@ -3000,6 +3079,58 @@ const STUDIO_DOC_SCRIPT := "res://addons/war_island_editor/studio/StudioDocument
 var _studio_backup: Dictionary = {}
 
 
+## ===========================================================================
+## 6i. 数据工作台 · 子页签全遍历（2026-12-04 BATON_1）：真跑 C# StudioRoot
+## ===========================================================================
+## 为什么必须真加载场景：崩溃点是 C# 的 SelectSubTab/_numeric 生命周期，
+## 读源码字符串永远证明不了"点得动、不炸"。这里实例化 studio_host.tscn（C# 程序集已装配），
+## 调 StudioRoot.RunTabTraversal() 把双工作区 × 全部页签 × 空筛选/重载 全切一遍，
+## 再真实 emit 一次 pressed 信号验证 signal 链路。任何异常都会变成 FAIL 明细。
+const STUDIO_HOST_SCENE := "res://addons/war_island_editor/studio/studio_host.tscn"
+
+
+func _check_studio_tabs() -> void:
+	if not ResourceLoader.exists(STUDIO_HOST_SCENE):
+		_ok("工作台：studio_host.tscn 可加载", false, STUDIO_HOST_SCENE)
+		return
+	var packed: PackedScene = load(STUDIO_HOST_SCENE) as PackedScene
+	if packed == null:
+		_ok("工作台：studio_host.tscn 可加载", false, "PackedScene=null")
+		return
+	var host: Node = packed.instantiate()
+	root.add_child(host)
+	await process_frame
+	await process_frame
+	var studio: Node = host.get_node_or_null("studio_root")
+	if studio == null:
+		_ok("工作台：C# StudioRoot 已装配", false, "studio_root 缺失（先 dotnet build）")
+		host.queue_free()
+		return
+	var report := String(studio.call("RunTabTraversal"))
+	_ok("工作台：子页签全遍历零空引用（%d 页签 × 双工作区 × 空筛选/重载）" % int(studio.call("SubTabCount")),
+		report.begins_with("PASS"), report)
+	# 真实按钮点击（不是 ForceSubTab）：证明 pressed → SelectSubTab 的 signal 链路没断。
+	studio.call("ForceSwitch", "numeric")
+	await process_frame
+	var btn: Node = host.find_child("subtab_units", true, false)
+	if btn is Button:
+		(btn as Button).emit_signal("pressed")
+		await process_frame
+		var key := String(studio.call("CurrentSubKey"))
+		_ok("工作台：页签按钮真实 pressed 切到 units", key == "units", "当前=" + key)
+	else:
+		_ok("工作台：页签按钮 subtab_units 存在", false, "找不到按钮")
+	# 三大核心页在"筛选后"状态由 RunTabTraversal 内部逐页签切过；
+	# 这里只补一条真实读数：筛选生效后仍能回到数值工作区且当前页 id 合法。
+	studio.call("ForceSearch", "tower")
+	studio.call("ForceSubTab", 1)
+	await process_frame
+	var probe := String(studio.call("ProbeText"))
+	_ok("工作台：筛选后停在 单位与防御塔 页", String(studio.call("CurrentSubKey")) == "units", probe)
+	host.queue_free()
+	await process_frame
+
+
 func _check_studio_roundtrip() -> void:
 	if not ResourceLoader.exists(STUDIO_DOC_SCRIPT, "Script"):
 		_ok("数据工作台：C# 服务存在（addons/war_island_editor/studio）", false, STUDIO_DOC_SCRIPT)
@@ -3490,6 +3621,45 @@ func _check_i18n() -> void:
 			if n > base_n:
 				over.append("%s %d>%d" % [rel, n, base_n])
 	_ok("写死文案不增长（新代码 0 处，旧代码不超预算）", over.is_empty(), "; ".join(over.slice(0, 5)))
+
+
+## ===========================================================================
+## 6j. 数据 → 文案契约（2026-12-04 BATON_1）：所有实体引用的 key 必须存在且非空
+## ===========================================================================
+## 卡牌 / 建筑 / 单位（含防御塔）在界面上从不显示 JSON 的 display_name，
+## 而是按 `card.<id>` / `building.<id>.tip` / `unit.<id>.desc` 约定去 ui.csv 取。
+## 只要有一个 key 缺失或空串，玩家就会看到裸 key 或空白 —— 这里逐条卡死。
+func _check_data_i18n() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		_ok("数据文案契约：I18n 就绪", false)
+		return
+	i18n.call("load_csv")
+	var planning := JsonFile.read_dict(PLANNING_JSON, {})
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var missing: Array[String] = []
+	var checked := 0
+	var groups := [
+		["card", planning.get("cards", []), ["", ".desc"]],
+		["building", planning.get("buildings", []), ["", ".tip"]],
+		["unit", units_doc.get("units", []), ["", ".desc"]],
+	]
+	for g in groups:
+		var prefix := String(g[0])
+		for row in (g[1] as Array):
+			var id := String((row as Dictionary).get("id", ""))
+			if id.is_empty():
+				continue
+			for suffix in (g[2] as Array):
+				var key := prefix + "." + id + String(suffix)
+				checked += 1
+				if not bool(i18n.call("has", key)):
+					missing.append(key + "（缺行）")
+					continue
+				if String(i18n.call("t", key)).strip_edges().is_empty():
+					missing.append(key + "（空文本）")
+	_ok("数据引用的 i18n key 全部存在且非空（%d 条：卡牌/建筑/单位含塔）" % checked,
+		missing.is_empty(), ", ".join(missing.slice(0, 8)))
 
 
 func _check_assets() -> void:

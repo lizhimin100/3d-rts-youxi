@@ -476,7 +476,9 @@ namespace WarIsland.Model
             }
             unit.Speed = unit.Static ? 0.0 : RtsUnits.ToUnits(def.MoveSpeed) * unit.MoveMult;
 
-            unit.ContactRadius = UnitBody.BodyUnits(def);
+            unit.ContactRadius = def.IsTower && def.FootprintRadius > 0.0
+                ? Math.Max(UnitBody.BodyUnits(def), def.FootprintRadius)
+                : UnitBody.BodyUnits(def);
             unit.HpMax = def.Hp * starHp;
             unit.Hp = unit.HpMax;
             unit.Cd = _rng.NextFloat() * 0.3;
@@ -715,7 +717,8 @@ namespace WarIsland.Model
 
             int f = Math.Max(files, 2);
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
-                tierCounts, f, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
+                tierCounts, f, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap,
+                _tuning.TowerFilePitch, _tuning.TowerFilesMax);
             var cursor = new int[4];
             int n = 0;
             for (int i = 0; i < units.Count; i++)
@@ -1343,7 +1346,7 @@ namespace WarIsland.Model
                         BattleUnit t = Find(s.MoveTarget);
                         if (t == null || !t.Alive) { s.Order = UnitOrder.Hold; s.WantsMove = false; break; }
                         s.WantsMove = !s.Locked;
-                        if (!s.Locked) MoveToward(s, t.X, t.Z, dt, standOff);
+                        if (!s.Locked) MoveToward(s, t.X, t.Z, dt, standOff + TargetPad(t));
                         s.OrderX = t.X;
                         s.OrderZ = t.Z;
                         break;
@@ -1370,7 +1373,7 @@ namespace WarIsland.Model
                                 else
                                 {
                                     s.WantsMove = !s.Locked;
-                                    if (!s.Locked) MoveToward(s, t.X, t.Z, dt, standOff);
+                                    if (!s.Locked) MoveToward(s, t.X, t.Z, dt, standOff + TargetPad(t));
                                     break;
                                 }
                             }
@@ -1415,7 +1418,7 @@ namespace WarIsland.Model
                         {
                             BattleUnit t = Find(s.MoveTarget);
                             if (t != null && t.Alive &&
-                                Dist(s.X, s.Z, t.X, t.Z) > s.MaxRange + RangeSlack)
+                                Dist(s.X, s.Z, t.X, t.Z) > s.MaxRange + RangeSlack + TargetPad(t))
                             {
                                 // 出了开火线：转入追击。下一个 tick 由 Attack 分支推着走。
                                 s.Order = UnitOrder.Attack;
@@ -1438,16 +1441,29 @@ namespace WarIsland.Model
         /// <summary>给定半径内是否有活着的敌人 —— 开火判定与锁定滞回共用这一个扫描。</summary>
         private bool HasTargetInRange(BattleUnit s, double range)
         {
-            double r2 = range * range;
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit o = _units[i];
                 if (!o.Alive || o.Side == s.Side) continue;
+                // 防御塔是大体积实体：射程按"边缘到边缘"量，否则近战永远够不着塔心。
+                double r = range + TargetPad(o);
                 double dx = o.X - s.X;
                 double dz = o.Z - s.Z;
-                if (dx * dx + dz * dz <= r2) return true;
+                if (dx * dx + dz * dz <= r * r) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// 目标实体的额外停火半径（游戏数值）：只有防御塔非 0（= 它的占地半径）。
+        ///
+        /// 没有这一项时，近战会按"到塔心 0.92×射程"停下 —— 恰好站进塔身模型里（穿模），
+        /// 而且因为开火线按塔心算，视觉上像在塔内部砍空气。加上它以后，近战沿塔基外圈列阵。
+        /// </summary>
+        internal static double TargetPad(BattleUnit t)
+        {
+            if (t == null || t.Def == null || !t.Def.IsTower) return 0.0;
+            return t.Def.FootprintRadius > 0.0 ? t.Def.FootprintRadius : 0.0;
         }
 
         private void FollowPath(BattleUnit s, double dt)
@@ -1765,11 +1781,12 @@ namespace WarIsland.Model
                 }
 
                 double d = Dist(s.X, s.Z, ts.X, ts.Z);
+                double pad = TargetPad(ts);
                 // Phase 0 读数：冷却已好、也进了攻击态，却因为距离不够打不出去。
                 // 正常战斗应接近 0；停火线在开火线之外时它会持续上涨。
-                if (s.Engaged && d > s.MaxRange + RangeSlack)
+                if (s.Engaged && d > s.MaxRange + RangeSlack + pad)
                     _stats.UnfiredEngagedSeconds += dt;
-                if (d > s.MaxRange + RangeSlack) continue;
+                if (d > s.MaxRange + RangeSlack + pad) continue;
 
                 // 红剑/蓝盾（以及任何 attack_add / armor_add 状态）在出手这一帧求值：
                 // 状态数据只有 status_effects.json 一份，数值修正只有这一处加。
@@ -1846,7 +1863,7 @@ namespace WarIsland.Model
             if (s.AttackTarget >= 0)
             {
                 BattleUnit t = Find(s.AttackTarget);
-                if (t != null && t.Alive && Dist(s.X, s.Z, t.X, t.Z) <= s.MaxRange + RangeSlack)
+                if (t != null && t.Alive && Dist(s.X, s.Z, t.X, t.Z) <= s.MaxRange + RangeSlack + TargetPad(t))
                     return t.Id;
             }
             int best = -1;
@@ -1855,7 +1872,8 @@ namespace WarIsland.Model
             {
                 BattleUnit t = _units[q];
                 if (!t.Alive || t.Side == s.Side) continue;
-                double d = Dist(s.X, s.Z, t.X, t.Z);
+                // 索敌距离也按边缘算：大体积的塔不会被"塔心稍远"误判出圈。
+                double d = Math.Max(0.0, Dist(s.X, s.Z, t.X, t.Z) - TargetPad(t));
                 if (d > bestD) continue;
                 if (d < bestD - 1e-9 || (Math.Abs(d - bestD) <= 1e-9 && t.Id < best))
                 {
@@ -2103,7 +2121,8 @@ namespace WarIsland.Model
                 tierCounts[UnitTiers.IndexOf(FormationPlan.TierOf(def))] += Math.Max(ws.Count, 1);
             }
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
-                tierCounts, files, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
+                tierCounts, files, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap,
+                _tuning.TowerFilePitch, _tuning.TowerFilesMax);
             var cursor = new int[4];
 
             foreach (WaveSquad ws in entry.Wave.Squads)

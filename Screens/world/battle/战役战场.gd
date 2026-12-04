@@ -1230,7 +1230,13 @@ func _build_text_vars() -> void:
 		if cid.is_empty():
 			continue
 		var related := {}
+		# 2026-12-04 BATON_1：卡牌的产出单位在 spawn_entries[0].unit_id（旧 `unit` 字段已删）。
+		# 不补这一步，卡面里的 {hp}/{atk}/{unit.name} 全是空 —— 玩家看到的是一张没有数值的卡。
 		var unit_id := String(c.get("unit", ""))
+		if unit_id.is_empty():
+			var ents: Array = c.get("spawn_entries", [])
+			if not ents.is_empty() and ents[0] is Dictionary:
+				unit_id = String((ents[0] as Dictionary).get("unit_id", ""))
 		if not unit_id.is_empty() and _unit_defs.has(unit_id):
 			related["unit"] = _unit_defs[unit_id]
 		var building_id := String(c.get("building", ""))
@@ -1665,15 +1671,16 @@ func debug_spawn_enemy_towers(n: int = 2) -> bool:
 	return true
 
 
-## 截图钩子：把战斗镜头对准**敌方塔群**（返回一句话，便于截图日志定位问题）。
-func debug_focus_enemy_towers(dist: float = 24.0, pitch: float = 34.0) -> String:
+## 截图钩子：把战斗镜头对准某一方的塔群（side 0 = 我方 / 1 = 敌方）。
+## 返回一句话，便于截图日志定位问题。
+func debug_focus_towers(side: int, dist: float = 24.0, pitch: float = 34.0) -> String:
 	var c := Vector3.ZERO
 	var n := 0
 	for s in _view.get("units", []):
 		var u: Dictionary = s
 		if not bool(u.get("is_tower", false)):
 			continue
-		if int(u.get("side", 0)) != 1:
+		if int(u.get("side", 0)) != side:
 			continue
 		c += Vector3(float(u.get("x", 0.0)), 0.0, float(u.get("z", 0.0)))
 		n += 1
@@ -1683,7 +1690,11 @@ func debug_focus_enemy_towers(dist: float = 24.0, pitch: float = 34.0) -> String
 		return "no_battle_scene(active=%s)" % _active_scene
 	c /= float(n)
 	apply_shot_camera({"focus": [c.x, c.z], "dist": dist, "pitch": pitch})
-	return "ok n=%d focus=%.1f,%.1f" % [n, c.x, c.z]
+	return "ok side=%d n=%d focus=%.1f,%.1f" % [side, n, c.x, c.z]
+
+
+func debug_focus_enemy_towers(dist: float = 24.0, pitch: float = 34.0) -> String:
+	return debug_focus_towers(1, dist, pitch)
 
 
 ## 截图钩子：重播一次阶段横幅（纯表现，不改任何状态）。

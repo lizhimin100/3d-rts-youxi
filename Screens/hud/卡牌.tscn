@@ -154,7 +154,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
 theme_override_font_sizes/font_size = 15
-text = "征召步兵"
+text = ""
 horizontal_alignment = 0
 
 [node name="ArtFrame" type="PanelContainer" parent="Visual/Body"]
@@ -178,7 +178,7 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
 theme_override_font_sizes/font_size = 11
-text = "每格 4 名"
+text = ""
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
@@ -196,7 +196,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.663, 0.231, 0.18, 1)
 theme_override_font_sizes/font_size = 11
-text = "征召"
+text = ""
 
 [node name="Units" type="Label" parent="Visual/Body/Foot"]
 mouse_filter = 2
