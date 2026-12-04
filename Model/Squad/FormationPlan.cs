@@ -1,24 +1,85 @@
 using System;
+using System.Collections.Generic;
 using Vec2 = System.Numerics.Vector2;
 
 namespace WarIsland.Model
 {
-    /// <summary>阵位类别：唯一判据是**是否使用投射物**，不是射程。</summary>
-    public enum UnitLine
+    /// <summary>
+    /// 阵型层级（2026-12-03 BATON_03A）：**严格 4 层，由前到后**。
+    ///   · Melee  —— 近战：顶在最前；
+    ///   · Ranged —— 远程：站在近战之后；
+    ///   · Tower  —— 防御塔：站在远程之后（`static=true`，不动）；
+    ///   · Siege  —— 攻城/战略单位：最后一层（当前没有兵种使用，数学与校验已接通）。
+    /// 数值 = 前后顺序（1..4），比较大小就是比较"谁更靠后"。
+    /// </summary>
+    public enum UnitTier
     {
-        Melee = 0,
-        Ranged = 1,
+        Melee = 1,
+        Ranged = 2,
+        Tower = 3,
+        Siege = 4,
+    }
+
+    /// <summary>
+    /// `formation_tier` 字符串 ↔ <see cref="UnitTier"/> 的唯一映射（别处不许再写 switch）。
+    /// 唯一真源是 `units.json` 的同名字段；卡面不再用 attack/defense 区分兵与塔。
+    /// </summary>
+    public static class UnitTiers
+    {
+        public const string Melee = "melee";
+        public const string Ranged = "ranged";
+        public const string Tower = "tower";
+        public const string Siege = "siege";
+
+        /// <summary>由前到后的唯一顺序（校验/自检/文档都读这一份）。</summary>
+        public static readonly string[] FrontToBack = { Melee, Ranged, Tower, Siege };
+
+        public static bool IsValid(string v)
+        {
+            for (int i = 0; i < FrontToBack.Length; i++)
+                if (string.Equals(FrontToBack[i], v, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        public static UnitTier Parse(string v)
+        {
+            switch ((v ?? "").Trim())
+            {
+                case Ranged: return UnitTier.Ranged;
+                case Tower: return UnitTier.Tower;
+                case Siege: return UnitTier.Siege;
+                default: return UnitTier.Melee;
+            }
+        }
+
+        public static string NameOf(UnitTier tier)
+        {
+            switch (tier)
+            {
+                case UnitTier.Ranged: return Ranged;
+                case UnitTier.Tower: return Tower;
+                case UnitTier.Siege: return Siege;
+                default: return Melee;
+            }
+        }
+
+        /// <summary>0..3（= 前后名次）。</summary>
+        public static int IndexOf(UnitTier tier) => Math.Clamp((int)tier - 1, 0, 3);
+
+        public static string List() => string.Join("/", FrontToBack);
     }
 
     /// <summary>
     /// 自动布阵 —— 纯数学、确定性、全游戏数值（1 = 1.5 cm）。
     ///
-    /// 口径（2026-11-24 冻结）：
-    ///   · 只有两排：无投射物 = 近战前排；有投射物 = 远程后排（长枪兵虽然 155 射程，仍在近战排）；
-    ///   · 同一排内严格按规划期出牌/生成顺序（slot 0,1,2…）；
-    ///   · 中轴（Z=0）向外对称展开：±0.5、±1.5、±2.5… × file_pitch；
-    ///   · 超宽自动折行：slot / files 就是排号，排向后延伸 rank_pitch；
-    ///   · 0 号位在部署线，排号越大越靠自家；远程线再整体后退 meleeRanks×rank_pitch + line_gap。
+    /// 口径（2026-12-03 BATON_03A 取代 2026-11-24 的两排口径）：
+    ///   · **4 层纵深，严格 melee → ranged → tower → siege**：每一层占整数个 rank，
+    ///     哪怕该层没人也占 1 个 rank，所以后一层永远在前一层之后（不会因为空层塌在一起）；
+    ///   · 近战→远程之间保留 `line_gap`（两排之间的视觉/射界缝），之后每层只按 rank 递进；
+    ///   · **同一层内严格按激活顺序从上到下排**（第 1 张打出的牌占最上面的位置，第 2 张往下），
+    ///     不再从中轴向外对称铺开；超过一排宽度（files）才在同一层内折到第二排；
+    ///   · 每一排横向居中（整排的 Z 质心仍在 0），所以"从上到下"填满时整体依然居中；
+    ///   · 敌方用**完全相同的 4 层纵深**，只是 dirX 相反（mirrored facing），横向同样从上到下。
     ///
     /// 这里不读任何 Godot API；Screens 只用 R1 把结果换成米。
     /// </summary>
@@ -30,10 +91,10 @@ namespace WarIsland.Model
         public const int MaxFilesDefault = 24;
         public const int TileFilesDefault = 4;
 
-        /// <summary>唯一分类：有投射物 = 远程；没有 = 近战。</summary>
-        public static UnitLine LineOf(UnitDef def)
+        /// <summary>阵位层级：唯一判据是 units.json 的 `formation_tier`（不在代码里看射程/投射物）。</summary>
+        public static UnitTier TierOf(UnitDef def)
         {
-            return def != null && def.Projectile ? UnitLine.Ranged : UnitLine.Melee;
+            return def != null ? def.Tier : UnitTier.Melee;
         }
 
         /// <summary>n 个人按每排 files 个排，需要几排（0 人 = 0 排）。</summary>
@@ -64,32 +125,8 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 战场阵位（lane 坐标 / 游戏数值）。
-        /// <paramref name="frontX"/> / <paramref name="frontZ"/> 是己方部署线中点；
-        /// <paramref name="dirX"/> = 排向自家延伸的方向：玩家 -1，敌方 +1。
-        /// <paramref name="meleeRanks"/> 只影响远程线的整体后退量。
-        /// </summary>
-        public static Vec2 BattleSlot(double frontX, double frontZ, int dirX, UnitLine line,
-            int slot, int files, int meleeRanks,
-            double filePitch = FilePitchDefault, double rankPitch = RankPitchDefault,
-            double lineGap = LineGapDefault)
-        {
-            int f = Math.Max(files, 1);
-            int rank = slot / f;
-            int k = slot % f;
-            int pair = k / 2;
-            double sign = (k % 2 == 0) ? 1.0 : -1.0;
-            double lateral = (pair + 0.5) * filePitch * sign;
-            double lineOffset = line == UnitLine.Ranged
-                ? (meleeRanks > 0 ? meleeRanks * rankPitch + lineGap : 0.0)
-                : 0.0;
-            double forward = frontX + dirX * (lineOffset + rank * rankPitch);
-            return new Vec2((float)forward, (float)(frontZ + lateral));
-        }
-
-        /// <summary>
-        /// 按战场宽度算每排人数（偶数，保证中轴对称；至少 2）。
-        /// width/edge 都是游戏数值；maxFiles 是数据兜底上限。
+        /// 按战场宽度算每排人数（至少 2；maxFiles 是数据兜底上限）。
+        /// width/edge 都是游戏数值。
         /// </summary>
         public static int FilesForWidth(double widthUnits, double edgeUnits, double filePitch, int maxFiles)
         {
@@ -100,6 +137,120 @@ namespace WarIsland.Model
             int files = pairs * 2;
             int cap = Math.Max(maxFiles, 2);
             return Math.Min(files, cap);
+        }
+
+        /// <summary>
+        /// 一方的 4 层阵位表：先把每层人数/排数算好，再按"层 + 层内序号"取坐标。
+        /// 一次性规划，之后每次取位都是 O(1)，不会因为遍历顺序变化而漂。
+        /// </summary>
+        public sealed class FormationLayout
+        {
+            public int Files = 2;
+            public double FilePitch = FilePitchDefault;
+            public double RankPitch = RankPitchDefault;
+            public double LineGap = LineGapDefault;
+            /// <summary>每层人数（下标 = <see cref="UnitTiers.IndexOf"/>）。</summary>
+            public readonly int[] TierCounts = new int[4];
+            /// <summary>每层排数（0 = 该层没人；布阵时按 max(ranks,1) 占位）。</summary>
+            public readonly int[] TierRanks = new int[4];
+
+            public static FormationLayout Plan(
+                int[] countsPerTier,
+                int files,
+                double filePitch = FilePitchDefault,
+                double rankPitch = RankPitchDefault,
+                double lineGap = LineGapDefault)
+            {
+                var layout = new FormationLayout
+                {
+                    Files = Math.Max(files, 1),
+                    FilePitch = filePitch > 0.0 ? filePitch : FilePitchDefault,
+                    RankPitch = rankPitch > 0.0 ? rankPitch : RankPitchDefault,
+                    LineGap = lineGap >= 0.0 ? lineGap : LineGapDefault,
+                };
+                for (int i = 0; i < 4; i++)
+                {
+                    int n = countsPerTier != null && i < countsPerTier.Length ? Math.Max(countsPerTier[i], 0) : 0;
+                    layout.TierCounts[i] = n;
+                    layout.TierRanks[i] = Ranks(n, layout.Files);
+                }
+                return layout;
+            }
+
+            /// <summary>
+            /// 这一层离部署线有多深（游戏数值，恒 ≥ 0）。
+            /// 每层至少占 1 个 rank；只有"近战 → 远程"之间额外加 `line_gap`。
+            /// </summary>
+            public double DepthOf(UnitTier tier)
+            {
+                int ti = UnitTiers.IndexOf(tier);
+                double depth = 0.0;
+                for (int t = 0; t < ti; t++)
+                {
+                    depth += Math.Max(TierRanks[t], 1) * RankPitch;
+                    if (t == 0) depth += LineGap;
+                }
+                return depth;
+            }
+
+            /// <summary>层内某一排的纵深偏移（第 0 排在该层最前）。</summary>
+            public double RankOffsetOf(UnitTier tier, int indexInTier)
+            {
+                int rank = Math.Max(indexInTier, 0) / Files;
+                return rank * RankPitch;
+            }
+
+            /// <summary>层内横向坐标：**第 0 个在最上（Z 最小）**，同排居中，超宽在同一层内折行。</summary>
+            public double LateralOf(UnitTier tier, int indexInTier)
+            {
+                int ti = UnitTiers.IndexOf(tier);
+                int count = TierCounts[ti];
+                int idx = Math.Max(indexInTier, 0);
+                int rank = idx / Files;
+                int k = idx % Files;
+                int rowCount = Math.Min(Files, Math.Max(count - rank * Files, 1));
+                return (k - (rowCount - 1) * 0.5) * FilePitch;
+            }
+
+            /// <summary>
+            /// 战场阵位（lane 坐标 / 游戏数值）。
+            /// <paramref name="frontX"/> / <paramref name="frontZ"/> 是己方部署线中点；
+            /// <paramref name="dirX"/> = 排向自家延伸的方向：玩家 -1，敌方 +1。
+            /// </summary>
+            public Vec2 Slot(double frontX, double frontZ, int dirX, UnitTier tier, int indexInTier)
+            {
+                double depth = DepthOf(tier) + RankOffsetOf(tier, indexInTier);
+                double lateral = LateralOf(tier, indexInTier);
+                return new Vec2((float)(frontX + dirX * depth), (float)(frontZ + lateral));
+            }
+
+            public string Describe()
+            {
+                return $"files={Files} ranks=[{TierRanks[0]},{TierRanks[1]},{TierRanks[2]},{TierRanks[3]}] " +
+                       $"counts=[{TierCounts[0]},{TierCounts[1]},{TierCounts[2]},{TierCounts[3]}] " +
+                       $"depth=[{DepthOf(UnitTier.Melee):0},{DepthOf(UnitTier.Ranged):0}," +
+                       $"{DepthOf(UnitTier.Tower):0},{DepthOf(UnitTier.Siege):0}]";
+            }
+        }
+
+        /// <summary>
+        /// 便捷建表：把"每条产出（兵种 + 人数）"按 formation_tier 求和。
+        /// 调用方只需要给出有序的 (unit, count) 列表 —— 顺序就是激活顺序。
+        /// </summary>
+        public static FormationLayout PlanFor(List<UnitDef> unitOrder, List<int> counts, int files,
+            double filePitch = FilePitchDefault, double rankPitch = RankPitchDefault,
+            double lineGap = LineGapDefault)
+        {
+            var perTier = new int[4];
+            int n = unitOrder != null ? unitOrder.Count : 0;
+            for (int i = 0; i < n; i++)
+            {
+                UnitDef def = unitOrder[i];
+                if (def == null) continue;
+                int count = counts != null && i < counts.Count ? Math.Max(counts[i], 1) : 1;
+                perTier[UnitTiers.IndexOf(def.Tier)] += count;
+            }
+            return FormationLayout.Plan(perTier, files, filePitch, rankPitch, lineGap);
         }
     }
 }

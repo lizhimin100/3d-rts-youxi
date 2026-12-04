@@ -237,7 +237,7 @@
 			"$note": "首轮起手固定为 2 步兵 + 1 弩兵 + 2 建造；3 张征召 = 3×4 = 12 人全在同一格（每张 2 基础 + 2 粮食）。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -249,7 +249,7 @@
 					"wait": 0.5
 				},
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -261,7 +261,7 @@
 					"wait": 0.5
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -327,7 +327,7 @@
 			"$note": "倒计时 3 秒内全军冻结（位置/伤害都不动），相机拉到能看全双方阵型的机位。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -339,7 +339,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -380,7 +380,7 @@
 			"$note": "开战 14 秒（3 秒倒计时 + 约 10 秒接敌 + 1 秒交手）：两军整条横排接敌，跳字与血条出现。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -392,7 +392,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -433,7 +433,7 @@
 			"$note": "证明不是纯色占位：近距看得到方块人的四肢与阵营色。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -445,7 +445,7 @@
 					"wait": 0.45
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -475,7 +475,7 @@
 			"$note": "基础 2 名 + 粮食 2 层 = 4 名；首轮起手固定含 2 张步兵。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -505,7 +505,7 @@
 			"$note": "截停在半空：anim_report 的 drop 计数应 >0。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -537,7 +537,7 @@
 			"map_click_unit": true,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -577,7 +577,7 @@
 			"$note": "3 秒倒计时 + 5.8 秒接敌 + 0.7 秒交手；近景看得到跳字与血条。另外两条断言盯弹道：peak_y>=1.0 证明最近 2.5s 真有箭在飞（不是没开火就绿灯），min_y>=0.6 证明箭始终在空中、没有贴地亮条。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -589,7 +589,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -686,7 +686,7 @@
 			"delay": 7.0,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 10,
 					"hold": 0.28,
@@ -716,7 +716,7 @@
 			"delay": 7.0,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.22,
@@ -840,7 +840,7 @@
 			"$note": "真拖 2 张征召牌 → 开战 → 真点一名我方单兵。血条下只有天赋栏（空表 → 隐藏）；旧版满屏小圆点已物理下线（status_chips 恒 0）。红剑/蓝盾现在是**敌人 debuff 意图**的产物（2026-11-28 第 5 棒：裂耳萨满会施加破甲），所以这里断言的是上限 —— 每人最多 2 个、12 人规模不可能超过 24；真出现满屏小圆点会立刻打红。",
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -852,7 +852,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -883,7 +883,7 @@
 			"delay": 7.0,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 10,
 					"hold": 0.3,
@@ -908,7 +908,7 @@
 			"delay": 7.0,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 19,
 					"steps": 10,
 					"hold": 0.3,
@@ -960,7 +960,7 @@
 				"dist": 26.0,
 				"pitch": 48.0
 			},
-			"click_card": "AttackCard_attack_infantry",
+			"click_card": "StrategyCard_attack_infantry",
 			"click_card_wait": 0.22,
 			"click_card_then_tile": 8,
 			"click_card_move_wait": 0.25,
@@ -983,7 +983,7 @@
 			"delay": 7.0,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -995,7 +995,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -1091,7 +1091,7 @@
 			],
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -1103,7 +1103,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,
@@ -1254,7 +1254,7 @@
 			"wait_after": 0.3,
 			"drag": [
 				{
-					"card": "AttackCard_attack_infantry",
+					"card": "StrategyCard_attack_infantry",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
@@ -1266,7 +1266,7 @@
 					"wait": 0.4
 				},
 				{
-					"card": "DefenseCard_defense_watchtower",
+					"card": "StrategyCard_defense_watchtower",
 					"to_tile": 14,
 					"steps": 8,
 					"hold": 0.28,

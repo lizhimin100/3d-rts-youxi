@@ -92,6 +92,16 @@ namespace WarIsland.Model
 
         public string Role => IsMelee ? "melee" : "ranged";
 
+        /// <summary>
+        /// **阵型层级（2026-12-03 BATON_03A）**：`units.json` 的 `formation_tier` 驱动。
+        /// 唯一合法值：`melee` → `ranged` → `tower` → `siege`（由前到后 1..4）。
+        /// 卡面不再分 attack/defense —— 兵和塔的区别只在 `IsTower`，站位层由这里决定。
+        /// </summary>
+        public string FormationTierName = UnitTiers.Melee;
+
+        /// <summary>解析后的阵型层级（<see cref="FormationTierName"/> 的唯一消费口径）。</summary>
+        public UnitTier Tier = UnitTier.Melee;
+
         /// <summary>按星级取 pop_weight（人口计数 + 基地伤害权重，唯一的取值入口）。</summary>
         public double PopWeightOf(int star)
         {
@@ -286,7 +296,22 @@ namespace WarIsland.Model
                 errors.AddRange(UnitBody.Validate(u));
 
                 // 2026-11-24：阵位分类只认 projectile（无投射物 = 近战前排；有 = 远程后排）。
-                // 不再用射程分界 —— 长枪兵 155 仍算近战；也允许未来出现"短射程投射物"。
+                // 2026-12-03 BATON_03A：升级成 4 层（melee → ranged → tower → siege），
+                // 但"前两层"仍必须与 projectile 自洽（近战不许有投射物、远程必须有）。
+                if (!UnitTiers.IsValid(u.FormationTierName))
+                    errors.Add($"{tag}：formation_tier={u.FormationTierName} 非法（{UnitTiers.List()}）");
+                else
+                {
+                    u.Tier = UnitTiers.Parse(u.FormationTierName);
+                    if (u.Static && u.Tier != UnitTier.Tower)
+                        errors.Add($"{tag}：static=true 的单位必须 formation_tier=tower（现在是 {u.FormationTierName}）");
+                    if (!u.Static && u.Tier == UnitTier.Tower)
+                        errors.Add($"{tag}：formation_tier=tower 的单位必须 static=true");
+                    if (u.Tier == UnitTier.Melee && u.Projectile)
+                        errors.Add($"{tag}：formation_tier=melee 不许有投射物（远程单位请写 ranged）");
+                    if (u.Tier == UnitTier.Ranged && !u.Projectile)
+                        errors.Add($"{tag}：formation_tier=ranged 必须是投射物单位");
+                }
                 if (u.Projectile && u.ProjectileSpeed <= 0.0)
                     errors.Add($"{tag}：远程投射物速度必须 > 0");
 
@@ -427,10 +452,13 @@ namespace WarIsland.Model
                     PassiveTrait = JVal.Str(ud, "passive_trait", ""),
                     Static = JVal.Bool(ud, "static", false),
                     IsTower = JVal.Bool(ud, "is_tower", false),
+                    FormationTierName = JVal.Str(ud, "formation_tier", UnitTiers.Melee),
                     Note = JVal.Str(ud, "note", ""),
                 };
                 double[] popWeight = JVal.DoubleArray(ud, "pop_weight", 3);
                 if (popWeight != null) u.PopWeight = popWeight;
+
+                if (UnitTiers.IsValid(u.FormationTierName)) u.Tier = UnitTiers.Parse(u.FormationTierName);
 
                 string attackName = JVal.Str(ud, "attack_type", "");
                 u.AttackType = CombatTypes.TryParseAttack(attackName, out int at) ? at : -1;

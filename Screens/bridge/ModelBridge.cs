@@ -138,6 +138,37 @@ namespace WarIsland.Bridge
                     { "reason", r.Reason },
                 });
             }
+            var powerRows = new Godot.Collections.Array();
+            foreach (PowerProbeRow r in probe.PowerRows)
+            {
+                powerRows.Add(new Godot.Collections.Dictionary
+                {
+                    { "card_id", r.CardId },
+                    { "lifecycle", r.Lifecycle },
+                    { "pile_before", r.PileBefore },
+                    { "pile_before_normal", r.PileBeforeNormal },
+                    { "pile_after_normal", r.PileAfterNormal },
+                    { "pile_before_power", r.PileBeforePower },
+                    { "pile_after_play", r.PileAfterPlay },
+                    { "pile_after_next_round", r.PileAfterNextRound },
+                    { "train_mult_round1", r.TrainMultRound1 },
+                    { "train_mult_round2", r.TrainMultRound2 },
+                    { "power_zone", r.PowerZone },
+                    { "ok", r.Ok },
+                    { "detail", r.Detail },
+                });
+            }
+            var formationRows = new Godot.Collections.Array();
+            foreach (FormationProbeRow r in probe.FormationRows)
+            {
+                formationRows.Add(new Godot.Collections.Dictionary
+                {
+                    { "unit_id", r.UnitId },
+                    { "tier", r.Tier },
+                    { "x", r.X },
+                    { "z", r.Z },
+                });
+            }
             return new Godot.Collections.Dictionary
             {
                 { "ok", probe.Ok },
@@ -145,6 +176,11 @@ namespace WarIsland.Bridge
                 { "card_types", ToGodotArray(CardKinds.All) },
                 { "star_rows", starRows },
                 { "strategy_rows", stratRows },
+                { "power_rows", powerRows },
+                { "formation_rows", formationRows },
+                { "tier_order_ok", probe.TierOrderOk },
+                { "top_to_bottom_ok", probe.TopToBottomOk },
+                { "formation_detail", probe.FormationDetail },
                 { "tower_orbs", probe.TowerOrbs },
                 { "tower_survivors", probe.TowerSurvivors },
                 { "tower_ok", probe.TowerProbeOk },
@@ -1980,6 +2016,7 @@ namespace WarIsland.Bridge
                 { "total_rounds", sim.TotalRounds },
                 { "avg_round_base_damage", sim.AvgRoundBaseDamage },
                 { "round_seconds_p50", sim.RoundSecondsP50 },
+                { "round_seconds_all", ToGodotArray(sim.RoundSeconds) },
                 { "round_seconds_in_band_rate", sim.RoundSecondsInBandRate },
                 { "avg_player_base_damage_dealt", sim.AvgPlayerBaseDamageDealt },
                 { "build_cards_drawn", sim.BuildCardsDrawn },
@@ -2515,6 +2552,14 @@ namespace WarIsland.Bridge
             var outArr = new Godot.Collections.Array();
             if (list == null) return outArr;
             foreach (var s in list) outArr.Add(s);
+            return outArr;
+        }
+
+        private static Godot.Collections.Array ToGodotArray(List<double> list)
+        {
+            var outArr = new Godot.Collections.Array();
+            if (list == null) return outArr;
+            foreach (double v in list) outArr.Add(v);
             return outArr;
         }
 

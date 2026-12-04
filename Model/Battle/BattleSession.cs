@@ -56,8 +56,10 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 把 ArmyPlan 摆到玩家部署线：近战在前、远程在后（按 projectile 分类），
-        /// 中轴向外对称、超宽折行；棋盘哨塔投射到部署线后方两翼。
+        /// 把 ArmyPlan 摆到玩家部署线（2026-12-03 BATON_03A：**4 层纵深 + 层内从上到下**）：
+        ///   · 纵深严格 `melee → ranged → tower → siege`；塔不再摆两翼，而是站在第 3 层；
+        ///   · 同一层内按**激活顺序从上到下**（第 1 张打出的牌占最上面的位置），超宽才折行；
+        ///   · 每一排横向居中，所以"从上到下"填满后整体 Z 质心仍在 0（不破坏取景对称）。
         /// 只写位置与指令，不改任何战斗数值。
         /// </summary>
         public static void SpawnArmy(
@@ -77,30 +79,36 @@ namespace WarIsland.Model
             double frontZ = 0.0;
             int dirX = -1; // 玩家排向自家后方（-X）延伸
 
-            int meleeCount = 0;
+            var tierCounts = new int[4];
             foreach (ArmyUnit u in plan.Units)
             {
                 UnitDef def = units.Get(u.UnitId);
                 if (def == null || !def.Enabled) continue;
-                if (FormationPlan.LineOf(def) == UnitLine.Melee) meleeCount += Math.Max(u.Count, 1);
+                tierCounts[UnitTiers.IndexOf(def.Tier)] += Math.Max(u.Count, 1);
             }
-            int meleeRanks = FormationPlan.Ranks(meleeCount, files);
-            int slotMelee = 0;
-            int slotRanged = 0;
+            foreach (ArmyUnit t in plan.Towers)
+            {
+                UnitDef def = units.Get(t.UnitId);
+                if (def == null || !def.Enabled) continue;
+                tierCounts[UnitTiers.IndexOf(UnitTier.Tower)] += Math.Max(t.Count, 1);
+            }
+            FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
+                tierCounts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap);
+
+            var cursor = new int[4];
             Vec2 goal = arena.LaneToWorld(bf.DeployEnemy, 0.0);
 
             foreach (ArmyUnit u in plan.Units)
             {
                 UnitDef def = units.Get(u.UnitId);
                 if (def == null || !def.Enabled) continue;
-                UnitLine line = FormationPlan.LineOf(def);
+                int tierIdx = UnitTiers.IndexOf(def.Tier);
                 int count = Math.Max(u.Count, 1);
                 ModifierSet mods = plan.Modifiers.ForSource(u.SourceBuilding, u.SourceTile);
                 for (int k = 0; k < count; k++)
                 {
-                    int slot = line == UnitLine.Melee ? slotMelee++ : slotRanged++;
-                    Vec2 lane = FormationPlan.BattleSlot(frontX, frontZ, dirX, line, slot, files, meleeRanks,
-                        tuning.FilePitch, tuning.RankPitch, tuning.LineGap);
+                    int slot = cursor[tierIdx]++;
+                    Vec2 lane = layout.Slot(frontX, frontZ, dirX, def.Tier, slot);
                     Vec2 world = arena.LaneToWorld(lane.X, lane.Y);
                     int id = battle.AddUnit(0, def.Id, u.Star, world.X, world.Y,
                         u.SourceBuilding, u.SourceTile, mods, u.RangeAdd, u.UnitsAdd);
@@ -108,9 +116,8 @@ namespace WarIsland.Model
                 }
             }
 
-            // 棋盘哨塔：部署线后方两翼（静止、可被摧毁、不贡献基地伤害）
-            // 放在敌方阵线宽度之内（files/2 - 1），否则两翼会落在敌人行军带之外、整场零输出。
-            double flankZ = Math.Max(files * 0.5 - 1.0, 1.0) * tuning.FilePitch;
+            // 防御塔：第 3 层（远程之后），静止、可被摧毁、不贡献基地伤害。
+            // 层内同样按激活顺序从上到下；不再摆两翼（两翼会落在敌人行军带之外）。
             foreach (ArmyUnit t in plan.Towers)
             {
                 UnitDef def = units.Get(t.UnitId);
@@ -119,11 +126,9 @@ namespace WarIsland.Model
                 ModifierSet mods = plan.Modifiers.ForSource(t.SourceBuilding, t.SourceTile);
                 for (int k = 0; k < count; k++)
                 {
-                    int sideSign = (k % 2 == 0) ? 1 : -1;
-                    int rank = k / 2;
-                    double x = frontX - (rank + 1) * tuning.RankPitch;
-                    double z = sideSign * (flankZ + rank * tuning.FilePitch);
-                    Vec2 world = arena.LaneToWorld(x, z);
+                    int slot = cursor[UnitTiers.IndexOf(UnitTier.Tower)]++;
+                    Vec2 lane = layout.Slot(frontX, frontZ, dirX, UnitTier.Tower, slot);
+                    Vec2 world = arena.LaneToWorld(lane.X, lane.Y);
                     int id = battle.AddUnit(0, def.Id, t.Star, world.X, world.Y,
                         t.SourceBuilding, t.SourceTile, mods);
                     if (id > 0) battle.OrderHold(id);

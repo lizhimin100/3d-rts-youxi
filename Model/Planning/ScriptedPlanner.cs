@@ -118,10 +118,25 @@ namespace WarIsland.Model
                         break;
                     }
 
-                    case CardKind.Attack:
+                    case CardKind.Strategy:
                     {
                         if (m.Cp < cost) break;
-                        // 进攻牌：只看第一条兵种的线（近战先手弱一点，远程射程 850 先手更强）。
+                        // 三类卡里 strategy 同时覆盖"产兵"与"立塔"：看卡面产出的兵种自己（TowerCard）。
+                        if (card.TowerCard)
+                        {
+                            // 立塔不产光点，只在"场上还没塔"时值钱（第 2 座之后打折）。
+                            int towers = board.TowerSquads.Count;
+                            double towerScore = towers < 1 ? 90.0 : 30.0;
+                            string tid = token;
+                            list.Add(new Candidate
+                            {
+                                Score = towerScore,
+                                Key = "card:" + token,
+                                Run = () => board.PlayActivate(tid) > 0,
+                            });
+                            break;
+                        }
+                        // 产兵牌：只看第一条兵种的线（近战先手弱一点，远程射程 850 先手更强）。
                         UnitDef unit = card.SpawnEntries.Count > 0 ? m.Units.Get(card.SpawnEntries[0].UnitId) : null;
                         if (unit == null) break;
                         int owned = 0;
@@ -129,7 +144,7 @@ namespace WarIsland.Model
                         {
                             if (s.UnitId == unit.Id) owned += Math.Max(s.Units, 1);
                         }
-                        // 进攻牌是唯一"立刻变成战斗力"的牌；场上兵已经够多时把它让给别的牌。
+                        // 产兵牌是唯一"立刻变成战斗力"的牌；场上兵已经够多时把它让给别的牌。
                         double score = unit.Projectile ? 104.0 : 100.0;
                         if (owned >= 24) score -= 25;
                         string cid = token;
@@ -142,32 +157,18 @@ namespace WarIsland.Model
                         break;
                     }
 
-                    case CardKind.Defense:
+                    case CardKind.General:
                     {
                         if (m.Cp < cost) break;
-                        // 防守牌：立塔不产光点，只在"场上还没塔"时值钱（第 2 座之后打折）。
-                        int towers = board.TowerSquads.Count;
-                        double score = towers < 1 ? 90.0 : 30.0;
+                        // 通用牌：power（整场常驻）优先；单轮效果只在场上已有兵时值钱。
+                        double score = card.IsPower ? (m.PowerZone.Count < 3 ? 150 : 0)
+                                                    : (m.Army.Count > 0 ? 62 : 0);
                         string cid = token;
                         list.Add(new Candidate
                         {
                             Score = score,
                             Key = "card:" + token,
-                            Run = () => board.PlayActivate(cid) > 0,
-                        });
-                        break;
-                    }
-
-                    case CardKind.Tactic:
-                    {
-                        if (m.Cp < cost) break;
-                        double score = m.Army.Count > 0 ? 62 : 0;
-                        string cid = token;
-                        list.Add(new Candidate
-                        {
-                            Score = score,
-                            Key = "card:" + token,
-                            Run = () => board.PlayTactic(cid),
+                            Run = () => board.PlayAt(cid, 0).Ok,
                         });
                         break;
                     }

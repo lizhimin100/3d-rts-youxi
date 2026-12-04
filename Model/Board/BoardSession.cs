@@ -313,6 +313,7 @@ namespace WarIsland.Model
         private void ConsumeAfterPlay(CardInstance inst)
         {
             if (Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) && card.Exhaust) Match.ToExhaust(inst);
+            else if (card != null && card.IsPower) Match.ToPower(inst);
             else Match.ToDiscard(inst);
         }
 
@@ -560,7 +561,7 @@ namespace WarIsland.Model
                     UnitDef unit = Units.Get(entry.UnitId);
                     if (unit == null || !unit.Enabled) continue;
                     bool isTower = unit.IsTower || unit.Static;
-                    int men = Match.Mods.CountOf(entry.Count);
+                    int men = Match.CountOf(entry.Count);
                     if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
                     else towers += men;
                     total += men;
@@ -619,14 +620,13 @@ namespace WarIsland.Model
                 case CardKind.Build:
                     result.Tile = PlaceBuild(token, tile);
                     break;
-                case CardKind.Attack:
-                case CardKind.Defense:
+                case CardKind.Strategy:
                     result.Tile = tile;
                     result.Produced = PlayActivate(token, tile);
                     result.Towers = _lastTowers;
                     break;
-                case CardKind.Tactic:
-                    result.Ok = PlayTacticCard(token);
+                case CardKind.General:
+                    result.Ok = PlayGeneralCard(token);
                     result.Tile = tile;
                     result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.NoCp;
                     return result;
@@ -645,19 +645,40 @@ namespace WarIsland.Model
         /// <summary>最近一次 PlayActivate 里塔的座数（PlayResult.Towers 用；只在同一线程内读）。</summary>
         private int _lastTowers;
 
-        public bool PlayTactic(string token) => PlayTacticCard(token);
+        public bool PlayTactic(string token) => PlayGeneralCard(token);
 
-        private bool PlayTacticCard(string token)
+        /// <summary>
+        /// 通用牌的唯一打出入口（2026-12-03 三类卡）：
+        ///   · `lifecycle=power`  —— 效果进 <see cref="PlanningMatch.PowerMods"/>（跨轮常驻），
+        ///                           牌进常驻区，**不进弃牌堆 / 消耗堆 / 抽牌堆**；
+        ///   · `lifecycle=normal` —— 效果进 <see cref="PlanningMatch.Mods"/>（只影响本轮），牌进弃牌堆。
+        /// 两种情况都必须先扣 CP，再改状态（失败绝不改状态）。
+        /// </summary>
+        private bool PlayGeneralCard(string token)
         {
             CardInstance inst = Match.InstanceOf(token);
             if (inst == null) return false;
-            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.Tactic) return false;
+            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.General) return false;
+            if (!Cfg.Strategies.TryGetValue(card.Effect, out StrategyDef s))
+            {
+                _log.Add($"general:{card.Id}=no_effect({card.Effect})");
+                return false;
+            }
             int cost = Match.CostOf(inst);
             if (!Match.SpendCp(cost)) return false;
             Match.RemoveFromHand(inst);
-            Match.ToDiscard(inst);
-            if (Cfg.Strategies.TryGetValue(card.Effect, out StrategyDef s)) Match.Mods.Apply(s);
-            _log.Add($"tactic:{card.Effect}");
+            if (card.IsPower)
+            {
+                Match.PowerMods.Apply(s);
+                Match.ToPower(inst);
+                _log.Add($"power:{card.Effect}(×{Match.EffectiveTrainCountMult:0.##})");
+            }
+            else
+            {
+                Match.ToDiscard(inst);
+                Match.Mods.Apply(s);
+                _log.Add($"general:{card.Effect}");
+            }
             return true;
         }
 
@@ -724,7 +745,7 @@ namespace WarIsland.Model
                     }
                     bool isTower = unit.IsTower || unit.Static;
                     // 塔：只按卡面座数；兵：卡面人数 + 粮食层数。
-                    int men = Match.Mods.CountOf(entry.Count);
+                    int men = Match.CountOf(entry.Count);
                     if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
                     double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
 

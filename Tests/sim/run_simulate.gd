@@ -318,6 +318,7 @@ func _squad_summary(res: Dictionary, games: int, seed_base: int) -> Dictionary:
 		"berserk_round_rate": float(res.get("berserk_round_rate", 0.0)),
 		"round_seconds_p50": float(res.get("round_seconds_p50", 0.0)),
 		"round_seconds_in_band_rate": float(res.get("round_seconds_in_band_rate", 0.0)),
+		"round_seconds_all": res.get("round_seconds_all", []),
 		"tie_diff_rounds": int(res.get("tie_diff_rounds", 0)),
 		"tie_diff_round_rate": float(res.get("tie_diff_round_rate", 0.0)),
 		"campaign_mode": String(res.get("mode", "base")),

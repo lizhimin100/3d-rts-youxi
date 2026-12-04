@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 118753
+			"size": 120422
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -139,7 +139,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌.gd",
-			"size": 9521
+			"size": 9533
 		},
 		{
 			"path": "Screens/hud/卡牌.gd.uid",
@@ -147,7 +147,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌.tscn",
-			"size": 7546
+			"size": 7547
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
@@ -199,7 +199,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 44561
+			"size": 45074
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -583,7 +583,7 @@
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs",
-			"size": 9974
+			"size": 10305
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs.uid",
@@ -639,7 +639,11 @@
 		},
 		{
 			"path": "Model/Battle/ThreeWayChecks.cs",
-			"size": 9456
+			"size": 20150
+		},
+		{
+			"path": "Model/Battle/ThreeWayChecks.cs.uid",
+			"size": 20
 		},
 		{
 			"path": "Model/Board/BoardArena.cs",
@@ -651,7 +655,7 @@
 		},
 		{
 			"path": "Model/Board/BoardSession.cs",
-			"size": 38589
+			"size": 39596
 		},
 		{
 			"path": "Model/Board/BoardSession.cs.uid",
@@ -739,7 +743,7 @@
 		},
 		{
 			"path": "Model/Data/UnitCatalog.cs",
-			"size": 20466
+			"size": 22348
 		},
 		{
 			"path": "Model/Data/UnitCatalog.cs.uid",
@@ -843,7 +847,7 @@
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs",
-			"size": 62637
+			"size": 64913
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs.uid",
@@ -851,7 +855,7 @@
 		},
 		{
 			"path": "Model/Planning/PlanningMatch.cs",
-			"size": 19247
+			"size": 21270
 		},
 		{
 			"path": "Model/Planning/PlanningMatch.cs.uid",
@@ -859,7 +863,7 @@
 		},
 		{
 			"path": "Model/Planning/ScriptedPlanner.cs",
-			"size": 8707
+			"size": 9068
 		},
 		{
 			"path": "Model/Planning/ScriptedPlanner.cs.uid",
@@ -879,7 +883,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 101090
+			"size": 101065
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -911,7 +915,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 44037
+			"size": 44042
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -919,7 +923,7 @@
 		},
 		{
 			"path": "Model/Squad/FormationPlan.cs",
-			"size": 4690
+			"size": 11612
 		},
 		{
 			"path": "Model/Squad/FormationPlan.cs.uid",
@@ -1147,7 +1151,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 178681
+			"size": 183471
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1627,7 +1631,7 @@
 		},
 		{
 			"path": "Content/data/planning.json",
-			"size": 14997
+			"size": 15998
 		},
 		{
 			"path": "Content/data/player_layouts.json",
@@ -1635,7 +1639,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 35592
+			"size": 35637
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1659,7 +1663,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 16606
+			"size": 18483
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
@@ -1667,19 +1671,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 70926
+			"size": 71440
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 39352
+			"size": 40596
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 38789
+			"size": 39673
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 44711
+			"size": 46219
 		},
 		{
 			"path": "Content/keys/assets.json",

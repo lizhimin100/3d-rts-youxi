@@ -28,13 +28,52 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// 三权分立的**唯一自检实现**（2026-12-02 第 8 棒）：`--check` 只读这里的结果，不重推规则。
+    /// power 词条探针的一行（BATON_03A）：真实打出一张 `lifecycle=power` 的通用牌，
+    /// 读四个牌堆区的总数与常驻倍率，再推进到下一轮看它们是否还成立。
+    /// </summary>
+    public sealed class PowerProbeRow
+    {
+        public string CardId = "";
+        public string Lifecycle = "";
+        /// <summary>开局时的四堆总数（还没塞测试卡）。</summary>
+        public int PileBefore;
+        /// <summary>塞进普通测试卡之后（= 打它之前的参考值）。</summary>
+        public int PileBeforeNormal;
+        /// <summary>打了一张普通牌后（应当**不变**：手牌→弃牌堆）。</summary>
+        public int PileAfterNormal;
+        /// <summary>塞进 power 卡之后（= 打它之前的参考值）。</summary>
+        public int PileBeforePower;
+        /// <summary>打出 power 牌后（应当 −1：牌停在常驻区，不进任何牌堆）。</summary>
+        public int PileAfterPlay;
+        /// <summary>再走一轮规划后（应当仍等于 PileAfterPlay）。</summary>
+        public int PileAfterNextRound;
+        public double TrainMultRound1;
+        public double TrainMultRound2;
+        public int PowerZone;
+        public bool Ok;
+        public string Detail = "";
+    }
+
+    /// <summary>4 层阵型探针的一行（真实跑 <see cref="BattleSession.SpawnArmy"/> 后的世界坐标）。</summary>
+    public sealed class FormationProbeRow
+    {
+        public string UnitId = "";
+        public string Tier = "";
+        public double X;
+        public double Z;
+    }
+
+    /// <summary>
+    /// 三权分立的**唯一自检实现**（2026-12-02 第 8 棒；2026-12-03 BATON_03A 扩三类卡 + power + 4 层阵型）：
+    /// `--check` 只读这里的结果，不重推规则。
     ///
-    /// 四组证据：
+    /// 六组证据：
     ///   ① 星级继承 —— 兵营 1★/2★/3★ 各打一张 attack_infantry，产出单位星级 = 建筑星级，数值严格递增，人数不变；
-    ///   ② 策略对撞 —— attack 打哨塔、defense 打兵营、弩兵打兵营都必须拒；弩兵打射场必须过；
+    ///   ② 策略对撞 —— 产兵 strategy 打哨塔、立塔 strategy 打兵营、弩兵打兵营都必须拒；弩兵打射场必须过；
     ///   ③ 塔不产光点 —— 只有塔活着的战局，结算产出的伤害光点必须为 0；
-    ///   ④ 牌堆/开局 —— 12 张（5/4/3）与 1 兵营 + 1 农场 + 1 哨塔。
+    ///   ④ 牌堆/开局 —— 12 张（5/4/3）与 1 兵营 + 1 农场 + 1 哨塔；
+    ///   ⑤ power 词条 —— 打完牌四个牌堆总数 −1、跨轮不回涨、常驻倍率跨轮保持；普通牌作反向对照；
+    ///   ⑥ 4 层阵型 —— melee 在 ranged 之前、ranged 在 tower 之前、tower 在 siege 之前，且同层内先激活的在最上。
     /// </summary>
     public sealed class ThreeWayProbe
     {
@@ -55,6 +94,11 @@ namespace WarIsland.Model
         public int StarterWatchtower;
         public int StarterKeep;
         public int RewardSampleCards;
+        public readonly List<PowerProbeRow> PowerRows = new List<PowerProbeRow>();
+        public readonly List<FormationProbeRow> FormationRows = new List<FormationProbeRow>();
+        public bool TierOrderOk;
+        public bool TopToBottomOk;
+        public string FormationDetail = "";
 
         public static ThreeWayProbe Run(
             PlanningConfig cfg,
@@ -147,7 +191,153 @@ namespace WarIsland.Model
 
             if (!probe.StarRows.TrueForAll(r => r.Ok)) { probe.Ok = false; probe.Errors.Add("星级探针有失败行"); }
             if (!probe.TowerProbeOk) { probe.Ok = false; probe.Errors.Add("塔光点探针失败：" + probe.TowerDetail); }
+
+            // ---- ⑤ power 词条：四个牌堆总数 −1 + 跨轮常驻 ----
+            PowerProbeRow power = ProbePower(cfg, units, shell, layout, "general_war_drum", "attack_infantry");
+            if (power != null)
+            {
+                probe.PowerRows.Add(power);
+                if (!power.Ok) { probe.Ok = false; probe.Errors.Add("power 探针失败：" + power.Detail); }
+            }
+
+            // ---- ⑥ 4 层阵型 + 层内从上到下 ----
+            ProbeFormation(cfg, units, rules, arena, level, tuning, probe);
+
             return probe;
+        }
+
+        /// <summary>四个牌堆区的总数（**不含**常驻区：power 牌必须让这个数 −1）。</summary>
+        private static int PileTotal(PlanningMatch match)
+        {
+            return match.DrawPile.Count + match.Hand.Count + match.Discard.Count + match.Exhaust.Count;
+        }
+
+        /// <summary>
+        /// power 词条探针（BATON_03A）：
+        ///   ① 先打一张普通 strategy 牌 → 四个牌堆总数**不变**（手牌 → 弃牌堆，反向对照）；
+        ///   ② 再打 `general_war_drum`（lifecycle=power）→ 总数 **−1**（牌进常驻区，不进任何牌堆）；
+        ///   ③ 收牌 + 开下一轮 → 总数仍 = ②，常驻倍率仍生效（跨轮不清）。
+        /// </summary>
+        private static PowerProbeRow ProbePower(
+            PlanningConfig cfg, UnitCatalog units,
+            IDictionary<string, object> shell, IDictionary<string, object> layout,
+            string powerCardId, string normalCardId)
+        {
+            if (cfg == null || units == null || shell == null || layout == null) return null;
+            if (!cfg.Cards.ContainsKey(powerCardId))
+            {
+                return new PowerProbeRow { CardId = powerCardId, Ok = false, Detail = "power 样例卡未定义" };
+            }
+
+            BoardSession board = BoardSession.Create(cfg, units, shell, layout, 515, new List<string>());
+            board.BeginPlanning();
+            var row = new PowerProbeRow { CardId = powerCardId };
+            row.Lifecycle = cfg.Cards[powerCardId].Lifecycle;
+            row.PileBefore = PileTotal(board.Match);
+
+            // 反向对照：普通牌（手牌 → 弃牌堆，总数不应减少）
+            CardInstance normal = board.Match.NewInstance(normalCardId, 1, false, false);
+            board.Match.AddToHand(normal);
+            int normalBefore = PileTotal(board.Match);
+            bool normalPlayed = board.PlayAt(normal.Token, board.Arena.TileAt(0, 1)).Ok;
+            row.PileBeforeNormal = normalBefore;
+            row.PileAfterNormal = PileTotal(board.Match);
+
+            // 正手：power 牌（总数必须 −1）
+            CardInstance power = board.Match.NewInstance(powerCardId, 1, false, false);
+            board.Match.AddToHand(power);
+            int playBefore = PileTotal(board.Match);
+            bool powerPlayed = board.PlayAt(power.Token, 0).Ok;
+            row.PileBeforePower = playBefore;
+            row.PileAfterPlay = PileTotal(board.Match);
+            row.TrainMultRound1 = board.Match.EffectiveTrainCountMult;
+            row.PowerZone = board.Match.PowerZone.Count;
+
+            // 跨轮：收牌 → 洗牌 → 下一轮抽牌
+            board.EndPlanning();
+            board.BeginPlanning();
+            row.PileAfterNextRound = PileTotal(board.Match);
+            row.TrainMultRound2 = board.Match.EffectiveTrainCountMult;
+
+            bool normalKept = normalPlayed && row.PileAfterNormal == row.PileBeforeNormal;
+            bool powerMinusOne = powerPlayed && row.PileAfterPlay == row.PileBeforePower - 1;
+            bool persists = row.PileAfterNextRound == row.PileAfterPlay;
+            bool boostKept = row.TrainMultRound1 > 1.0 && Math.Abs(row.TrainMultRound2 - row.TrainMultRound1) < 1e-9;
+            bool notInPiles = !board.Match.Discard.Exists(c => c.DefId == powerCardId)
+                              && !board.Match.Exhaust.Exists(c => c.DefId == powerCardId)
+                              && !board.Match.DrawPile.Exists(c => c.DefId == powerCardId)
+                              && !board.Match.Hand.Exists(c => c.DefId == powerCardId);
+            row.Ok = normalKept && powerMinusOne && persists && boostKept && notInPiles && row.PowerZone == 1;
+            row.Detail =
+                $"normal_kept={normalKept}({row.PileAfterNormal}/{row.PileBeforeNormal}) " +
+                $"power-1={powerMinusOne}({row.PileAfterPlay}/{row.PileBeforePower}) " +
+                $"persist={persists}({row.PileAfterNextRound}) " +
+                $"mult={row.TrainMultRound1:0.##}->{row.TrainMultRound2:0.##} " +
+                $"zone={row.PowerZone} piles_clean={notInPiles}";
+            return row;
+        }
+
+        /// <summary>
+        /// 4 层阵型探针（BATON_03A）：真实调用 <see cref="BattleSession.SpawnArmy"/>。
+        ///
+        /// 激活顺序：1 步兵（近战）→ 2 骑兵（近战，同层第 2 个）→ 3 弩兵（远程）→ 4 攻城车（攻城），
+        /// 塔由 plan.Towers 提供（塔层）。玩家在 -X 侧向 +X 打，所以**越靠前 X 越大**：
+        ///   meleeX &gt; rangedX &gt; towerX &gt; siegeX；
+        /// 同层内：先激活的 Z 更小（屏幕更上方）→ 步兵 Z &lt; 骑兵 Z。
+        /// </summary>
+        private static void ProbeFormation(
+            PlanningConfig cfg, UnitCatalog units, CombatRules rules,
+            BattleArena arena, LevelDef level, BattleTuning tuning, ThreeWayProbe probe)
+        {
+            if (rules == null || arena == null || level == null)
+            {
+                probe.FormationDetail = "缺 rules/arena/level，跳过阵型探针";
+                return;
+            }
+            tuning = tuning ?? new BattleTuning();
+            var plan = new ArmyPlan { Label = "formation_probe" };
+            plan.Units.Add(new ArmyUnit { UnitId = "alliance_footman", Count = 1 });
+            plan.Units.Add(new ArmyUnit { UnitId = "alliance_cavalry", Count = 1 });
+            plan.Units.Add(new ArmyUnit { UnitId = "alliance_crossbowman", Count = 1 });
+            plan.Units.Add(new ArmyUnit { UnitId = "alliance_siege_engine", Count = 1 });
+            plan.Towers.Add(new ArmyUnit { UnitId = "watchtower_bolt", Count = 1 });
+
+            var battle = new BattleSim(units, rules, arena, cfg, 4242 + 7, tuning);
+            BattleSession.SpawnArmy(battle, plan, level, tuning, arena);
+
+            var xs = new Dictionary<string, double>(StringComparer.Ordinal);
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (UnitView u in battle.View().Units)
+            {
+                UnitDef def = units.Get(u.UnitId);
+                if (def == null) continue;
+                string tier = UnitTiers.NameOf(def.Tier);
+                probe.FormationRows.Add(new FormationProbeRow { UnitId = u.UnitId, Tier = tier, X = u.X, Z = u.Z });
+                xs.TryGetValue(tier, out double sum);
+                counts.TryGetValue(tier, out int n);
+                xs[tier] = sum + u.X;
+                counts[tier] = n + 1;
+            }
+            double AvgX(string tier) => counts.TryGetValue(tier, out int n) && n > 0 ? xs[tier] / n : double.NaN;
+
+            double meleeX = AvgX(UnitTiers.Melee);
+            double rangedX = AvgX(UnitTiers.Ranged);
+            double towerX = AvgX(UnitTiers.Tower);
+            double siegeX = AvgX(UnitTiers.Siege);
+            probe.TierOrderOk = meleeX > rangedX && rangedX > towerX && towerX > siegeX;
+
+            double footZ = double.NaN, cavZ = double.NaN;
+            foreach (FormationProbeRow r in probe.FormationRows)
+            {
+                if (r.UnitId == "alliance_footman") footZ = r.Z;
+                else if (r.UnitId == "alliance_cavalry") cavZ = r.Z;
+            }
+            probe.TopToBottomOk = footZ < cavZ;   // 先激活的在上方（Z 更小）
+            probe.FormationDetail =
+                $"meleeX={meleeX:0} rangedX={rangedX:0} towerX={towerX:0} siegeX={siegeX:0} " +
+                $"footZ={footZ:0} cavZ={cavZ:0} rows={probe.FormationRows.Count}";
+            if (!probe.TierOrderOk) { probe.Ok = false; probe.Errors.Add("4 层纵深顺序错误：" + probe.FormationDetail); }
+            if (!probe.TopToBottomOk) { probe.Ok = false; probe.Errors.Add("层内从上到下顺序错误：" + probe.FormationDetail); }
         }
 
         /// <summary>在一张干净棋盘上，把某张卡指向某一格，返回判定结果。</summary>

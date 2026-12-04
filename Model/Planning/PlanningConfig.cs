@@ -4,35 +4,30 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// 卡牌大类（2026-12-02 第 8 棒「三权分立」）：由 JSON 的 `card_type` 驱动。
-    ///   · Attack  —— 进攻：在带某个 tile_strategy 的格子上按 spawn_entries 产兵；
-    ///   · Defense —— 防守：在同一套落点规则上产**防御塔实体**（塔不进光点池）；
-    ///   · Build   —— 建造：落到空格（或叠打同星同名建筑），Exhaust；
-    ///   · Tactic  —— 战术：只影响本轮（effect 指向 strategies 表里的条目）；
-    ///   · General —— 通用/英雄：必须显式挂一个已定义的效果，否则校验判死牌。
-    /// 旧的 recruit / train / strategy 三个词已物理删除（2026-12-02），不留别名。
+    /// 卡牌大类（2026-12-03 BATON_03A：**只剩三类**，由 JSON 的 `card_type` 驱动）。
+    ///   · Strategy —— 策略：在带某个 tile_strategy 的格子上按 spawn_entries 产实体；
+    ///                 产兵还是产塔由**兵种自己**（units.json 的 is_tower）决定，卡面不再分 attack/defense；
+    ///   · Build    —— 建造：落到空格（或叠打同星同名建筑），Exhaust；
+    ///   · General  —— 通用：必须显式挂一个已定义的效果；带 `lifecycle=power` 时是**永久词条**。
+    /// 旧的 attack / defense / tactic / recruit / train / strategy 六个词已物理删除（2026-12-03），不留别名。
     /// </summary>
     public enum CardKind
     {
         Build = 0,
-        Attack = 1,
-        Defense = 2,
-        Tactic = 3,
-        General = 4,
+        Strategy = 1,
+        General = 2,
     }
 
     /// <summary>
-    /// `card_type` 字符串 ↔ <see cref="CardKind"/> 的唯一映射（五类，别处不许再写 switch）。
+    /// `card_type` 字符串 ↔ <see cref="CardKind"/> 的唯一映射（三类，别处不许再写 switch）。
     /// </summary>
     public static class CardKinds
     {
-        public const string Attack = "attack";
-        public const string Defense = "defense";
+        public const string Strategy = "strategy";
         public const string Build = "build";
-        public const string Tactic = "tactic";
         public const string General = "general";
 
-        public static readonly string[] All = { Attack, Defense, Build, Tactic, General };
+        public static readonly string[] All = { Strategy, Build, General };
 
         public static bool IsValid(string t)
         {
@@ -46,10 +41,8 @@ namespace WarIsland.Model
             kind = CardKind.Build;
             switch ((t ?? "").Trim())
             {
-                case Attack: kind = CardKind.Attack; return true;
-                case Defense: kind = CardKind.Defense; return true;
+                case Strategy: kind = CardKind.Strategy; return true;
                 case Build: kind = CardKind.Build; return true;
-                case Tactic: kind = CardKind.Tactic; return true;
                 case General: kind = CardKind.General; return true;
                 default: return false;
             }
@@ -59,18 +52,15 @@ namespace WarIsland.Model
         {
             switch (kind)
             {
-                case CardKind.Attack: return Attack;
-                case CardKind.Defense: return Defense;
+                case CardKind.Strategy: return Strategy;
                 case CardKind.Build: return Build;
-                case CardKind.Tactic: return Tactic;
                 case CardKind.General: return General;
                 default: return "";
             }
         }
 
         /// <summary>是不是"按地块策略产实体（兵/塔）"的牌。</summary>
-        public static bool SpawnsEntities(CardKind kind) =>
-            kind == CardKind.Attack || kind == CardKind.Defense;
+        public static bool SpawnsEntities(CardKind kind) => kind == CardKind.Strategy;
     }
 
     /// <summary>
@@ -88,19 +78,20 @@ namespace WarIsland.Model
     /// 卡牌生命周期（唯一枚举，由 JSON 的 `lifecycle` 驱动）：
     ///   · normal              —— 打出后进弃牌堆，本轮结束洗回牌堆；
     ///   · exhaust             —— 打出即移出本局（建造牌）；
-    ///   · power_persist       —— 打出后常驻（预留：装备/遗物）；
+    ///   · power               —— 打出后常驻整场战役：效果跨轮生效，
+    ///                            牌**不进弃牌堆、不进消耗堆、不洗回抽牌堆**（BATON_03A）；
     ///   · temp_free_this_turn —— 本轮免费且带特许落子权；没打出则在收牌时剥离免费标签。
     /// </summary>
     public static class CardLifecycles
     {
         public const string Normal = "normal";
         public const string Exhaust = "exhaust";
-        public const string PowerPersist = "power_persist";
+        public const string Power = "power";
         public const string TempFreeThisTurn = "temp_free_this_turn";
 
         public static bool IsValid(string v)
         {
-            return v == Normal || v == Exhaust || v == PowerPersist || v == TempFreeThisTurn;
+            return v == Normal || v == Exhaust || v == Power || v == TempFreeThisTurn;
         }
     }
 
@@ -232,18 +223,24 @@ namespace WarIsland.Model
         public string Id = "";
         public string DisplayName = "";
         public CardKind Kind;
-        /// <summary>原始 card_type 串（attack/defense/build/tactic/general），给 UI 与自检看。</summary>
+        /// <summary>原始 card_type 串（strategy/build/general），给 UI 与自检看。</summary>
         public string CardType = "";
-        /// <summary>normal / exhaust / power_persist / temp_free_this_turn。</summary>
+        /// <summary>normal / exhaust / power / temp_free_this_turn。</summary>
         public string Lifecycle = CardLifecycles.Normal;
         public string Building = "";
-        /// <summary>attack/defense 卡的落点要求：必须与格子建筑的 <see cref="BuildingDef.TileStrategy"/> 相同。</summary>
+        /// <summary>strategy 卡的落点要求：必须与格子建筑的 <see cref="BuildingDef.TileStrategy"/> 相同。</summary>
         public string RequiredTileStrategy = "";
         /// <summary>
-        /// attack/defense 卡的产出清单（唯一真源）：每条 = 一个兵种 + 数量。
+        /// strategy 卡的产出清单（唯一真源）：每条 = 一个兵种 + 数量。
         /// 一张牌可以混编（例如 2 步兵 + 1 弩兵），人数不做任何压缩。
         /// </summary>
         public readonly List<SpawnEntry> SpawnEntries = new List<SpawnEntry>();
+
+        /// <summary>
+        /// 这张 strategy 卡产出的是不是**防御塔**（由 units.json 的 `is_tower` 决定，载入时算好）。
+        /// 卡面不再用 attack/defense 区分兵与塔 —— 三类卡里只有 strategy，塔/兵是兵种自己的属性。
+        /// </summary>
+        public bool TowerCard;
 
         /// <summary>卡面总人数 = spawn_entries 的 count 之和（不含光环层数）。</summary>
         public int Units
@@ -269,7 +266,7 @@ namespace WarIsland.Model
         /// 例：普通建造牌是 `none_global`（自动顺位），免费高星牌是 `empty_build_tile`（任意空格）。
         /// </summary>
         public string TargetModeFree = "";
-        /// <summary>tactic 卡指向 strategies 表的条目 id。</summary>
+        /// <summary>general 卡指向 strategies 表的条目 id（power 词条也走同一张表）。</summary>
         public string Effect = "";
         public int CostCp;
         /// <summary>卡组里的副本数（一张卡 = 几张牌；0 = 只存在于奖励池，不进初始牌堆）。</summary>
@@ -277,9 +274,11 @@ namespace WarIsland.Model
 
         /// <summary>Exhaust 由 lifecycle 派生（数据只有一处真源）。</summary>
         public bool Exhaust => Lifecycle == CardLifecycles.Exhaust;
+        /// <summary>永久词条（power）：打出后跨轮常驻，且不进入任何牌堆区。</summary>
+        public bool IsPower => Lifecycle == CardLifecycles.Power;
         /// <summary>本轮免费牌（三合一的产物）。</summary>
         public bool TempFree => Lifecycle == CardLifecycles.TempFreeThisTurn;
-        /// <summary>是不是"按地块策略产实体"的牌（attack/defense）。</summary>
+        /// <summary>是不是"按地块策略产实体"的牌（strategy）。</summary>
         public bool SpawnsEntities => CardKinds.SpawnsEntities(Kind);
     }
 
@@ -306,6 +305,12 @@ namespace WarIsland.Model
         public int[] Hp = new int[3];
         public int[] Attack = new int[3];
         public double[] Armor = new double[3];
+        /// <summary>
+        /// 本行专属的攻击曲线（可选，null = 用 star_tiers.attack_mult 全局曲线）。
+        /// 给"基础攻击只有 1"的塔留一条能严格递增的档位（1 → 2 → 3），
+        /// 同时保持"字面表 == round(base × 曲线)"这条唯一不变式。
+        /// </summary>
+        public double[] AttackMult;
     }
 
     /// <summary>地块策略定义（JSON 的 tile_strategies.entries[]）。</summary>
@@ -567,6 +572,8 @@ namespace WarIsland.Model
                         if (atk != null) row.Attack = atk;
                         var arm = JVal.DoubleArray(rd, "armor", 3);
                         if (arm != null) row.Armor = arm;
+                        var rowAtkMult = JVal.DoubleArray(rd, "attack_mult", 3);
+                        if (rowAtkMult != null) row.AttackMult = rowAtkMult;
                         if (!string.IsNullOrEmpty(row.UnitId)) cfg.StarTiers[row.UnitId] = row;
                     }
                 }
@@ -815,8 +822,20 @@ namespace WarIsland.Model
                     {
                         c.Kind = kind;
                     }
+                    // 兵/塔不再由 card_type 区分：只看它产出的兵种自己（units.json 的 is_tower）。
+                    int towers = 0, troops = 0;
+                    foreach (SpawnEntry entry in c.SpawnEntries)
+                    {
+                        UnitDef spawnUnit = units != null ? units.Get(entry.UnitId) : null;
+                        if (spawnUnit == null) continue;
+                        if (spawnUnit.IsTower) towers += 1;
+                        else troops += 1;
+                    }
+                    c.TowerCard = towers > 0;
+                    if (towers > 0 && troops > 0)
+                        notes.Add($"卡 {c.Id} 的 spawn_entries 同时产塔和产兵：阵位分层无法判定，必须拆成两张卡");
                     if (!CardLifecycles.IsValid(c.Lifecycle))
-                        notes.Add($"卡 {c.Id}：lifecycle={c.Lifecycle} 非法（normal/exhaust/power_persist/temp_free_this_turn）");
+                        notes.Add($"卡 {c.Id}：lifecycle={c.Lifecycle} 非法（normal/exhaust/power/temp_free_this_turn）");
                     if (cfg.Cards.ContainsKey(c.Id))
                         notes.Add($"卡 id 重复：{c.Id}（后一条会覆盖前一条）");
                     cfg.Cards[c.Id] = c;
@@ -882,12 +901,13 @@ namespace WarIsland.Model
                 {
                     int star = i + 1;
                     int wantHp = (int)Math.Round(u.Hp * Pick(StarHp, star), MidpointRounding.AwayFromZero);
-                    int wantAtk = (int)Math.Round(u.AttackDamage * Pick(StarAttack, star), MidpointRounding.AwayFromZero);
+                    double[] atkCurve = row.AttackMult ?? StarAttack;
+                    int wantAtk = (int)Math.Round(u.AttackDamage * Pick(atkCurve, star), MidpointRounding.AwayFromZero);
                     double wantArmor = u.Armor + StarArmorAddOf(star);
                     if (row.Hp[i] != wantHp)
                         errors.Add($"{kv.Key} ★{star} 血={row.Hp[i]}，按倍率应为 {wantHp}");
                     if (row.Attack[i] != wantAtk)
-                        errors.Add($"{kv.Key} ★{star} 攻={row.Attack[i]}，按倍率应为 {wantAtk}");
+                        errors.Add($"{kv.Key} ★{star} 攻={row.Attack[i]}，按{(row.AttackMult != null ? "本行" : "全局")}倍率应为 {wantAtk}");
                     if (Math.Abs(row.Armor[i] - wantArmor) > 1e-9)
                         errors.Add($"{kv.Key} ★{star} 甲={row.Armor[i]}，按基础+加算应为 {wantArmor}");
                 }
@@ -1024,7 +1044,7 @@ namespace WarIsland.Model
                 }
             }
 
-            // 地块策略表：接受类型必须是五类里的合法值。
+            // 地块策略表：接受类型必须是三类里的合法值。
             foreach (var kv in TileStrategyTable)
             {
                 if (kv.Value.CardTypes.Count == 0)
@@ -1037,7 +1057,7 @@ namespace WarIsland.Model
             }
 
             var seenCards = new HashSet<string>(StringComparer.Ordinal);
-            int buildCards = 0, attackCards = 0, defenseCards = 0, deckSize = 0;
+            int buildCards = 0, troopDecks = 0, towerDecks = 0, generalCards = 0, deckSize = 0;
             foreach (var kv in Cards)
             {
                 var c = kv.Value;
@@ -1074,8 +1094,8 @@ namespace WarIsland.Model
 
                 if (c.SpawnsEntities)
                 {
-                    if (c.Kind == CardKind.Attack) attackCards++;
-                    else defenseCards++;
+                    // 计数口径 = **副本数**（count），不是卡定义数：队列里实际有几张牌。
+                    if (c.TowerCard) towerDecks += c.Count; else troopDecks += c.Count;
                     if (c.TargetMode != CardTargetModes.StrategyTile)
                     {
                         errors.Add($"{c.CardType} 牌 {c.Id} 的 target_mode 必须是 " +
@@ -1114,11 +1134,10 @@ namespace WarIsland.Model
                         if (!u.Enabled) errors.Add($"{c.CardType} 牌 {c.Id} → 单位 {e.UnitId} 已禁用");
                         if (e.Count < 1 || e.Count > 12)
                             errors.Add($"{c.CardType} 牌 {c.Id} 的 spawn_entries[{i}].count={e.Count} 越界（1..12）");
-                        // 塔只能由 defense 卡产出；士兵只能由 attack 卡产出（三权分立：塔=防守的物理形态）。
-                        if (u.IsTower && c.Kind != CardKind.Defense)
-                            errors.Add($"{c.CardType} 牌 {c.Id} 产出防御塔 {e.UnitId}，但只有 defense 卡能立塔");
-                        if (!u.IsTower && c.Kind == CardKind.Defense)
-                            errors.Add($"defense 牌 {c.Id} 产出了非塔单位 {e.UnitId}（防守牌只能立塔）");
+                        // 兵/塔不再由卡类型区分（三类卡里只有 strategy），但一张牌**不能混产**：
+                        // 布阵分层与「塔不进光点池」都要靠这个布尔判定。
+                        if (u.IsTower != c.TowerCard)
+                            errors.Add($"{c.CardType} 牌 {c.Id} 同时产塔和产兵（{e.UnitId}）；阵位分层无法判定，必须拆成两张卡");
                         if (!string.IsNullOrEmpty(c.RequiredTileStrategy) &&
                             !StrategyAllows(c.RequiredTileStrategy, e.UnitId) && TileStrategyTable.ContainsKey(c.RequiredTileStrategy))
                             errors.Add($"{c.CardType} 牌 {c.Id} 的 {e.UnitId} 不在策略 {c.RequiredTileStrategy} 允许的 unit_ids 里");
@@ -1133,7 +1152,7 @@ namespace WarIsland.Model
                     switch (c.Kind)
                     {
                         case CardKind.Build:
-                            buildCards++;
+                            buildCards += c.Count;
                             if (!Buildings.TryGetValue(c.Building, out BuildingDef bdef))
                             {
                                 errors.Add($"建造牌 {c.Id} → 未定义建筑 {c.Building}");
@@ -1146,7 +1165,7 @@ namespace WarIsland.Model
                                 errors.Add($"建造牌 {c.Id} 必须 lifecycle=exhaust（打出即移出本局）");
                             if (c.TargetMode == CardTargetModes.FriendlyRecruitTile ||
                                 c.TargetMode == CardTargetModes.StrategyTile)
-                                errors.Add($"建造牌 {c.Id} 不能用 {c.TargetMode}（那是 attack/defense 卡的落点口径）");
+                                errors.Add($"建造牌 {c.Id} 不能用 {c.TargetMode}（那是策略卡的落点口径）");
                             // 死牌保护（反向验错靶子）：任意星级的恢复费用都必须 ≤ 单轮 CP 上限。
                             for (int star = 1; star <= Math.Max(MaxStar, 1); star++)
                             {
@@ -1156,22 +1175,28 @@ namespace WarIsland.Model
                             }
                             break;
 
-                        case CardKind.Tactic:
-                            // 战术牌：effect 必须是 strategies 表里真实存在的一条，否则就是"打出去什么都没发生"的死牌。
-                            if (string.IsNullOrEmpty(c.Effect) || !Strategies.ContainsKey(c.Effect))
-                                errors.Add($"战术牌 {c.Id} → 未定义战术效果 effect='{c.Effect}'（不许静默死牌）");
-                            if (c.Lifecycle != CardLifecycles.Normal)
-                                errors.Add($"战术牌 {c.Id} 必须循环（lifecycle=normal）");
-                            if (c.SpawnEntries.Count > 0)
-                                errors.Add($"战术牌 {c.Id} 不该有 spawn_entries（它不产实体）");
-                            break;
-
                         case CardKind.General:
-                            // 通用/英雄牌：同样必须挂一个已定义的效果（战术表或机制总线），否则判死牌。
+                            generalCards++;
+                            // 通用牌：必须显式挂一个已定义的效果（strategies 或机制总线），否则就是死牌。
                             if (string.IsNullOrEmpty(c.Effect))
                                 errors.Add($"通用牌 {c.Id} 必须显式写 effect（指向 strategies 里的效果），不许空牌");
-                            else if (!Strategies.ContainsKey(c.Effect) && !HasMechanic(c.Effect))
+                            else if (c.IsPower && !Strategies.ContainsKey(c.Effect))
+                                errors.Add($"power 牌 {c.Id} 的 effect='{c.Effect}' 不在 strategies 里（常驻效果只能走这张表）");
+                            else if (!c.IsPower && !Strategies.ContainsKey(c.Effect) && !HasMechanic(c.Effect))
                                 errors.Add($"通用牌 {c.Id} 的 effect='{c.Effect}' 既不在 strategies 也不在 mechanics 里（死牌）");
+                            if (c.SpawnEntries.Count > 0)
+                                errors.Add($"通用牌 {c.Id} 不该有 spawn_entries（它不产实体）");
+                            if (c.IsPower)
+                            {
+                                if (c.TargetMode != CardTargetModes.NoneGlobal)
+                                    errors.Add($"power 牌 {c.Id} 必须 target_mode={CardTargetModes.NoneGlobal}（常驻效果不指格子）");
+                                if (c.Count > 0 && !Strategies.ContainsKey(c.Effect))
+                                    errors.Add($"power 牌 {c.Id} 没有可生效的常驻效果");
+                            }
+                            else if (c.Lifecycle != CardLifecycles.Normal)
+                            {
+                                errors.Add($"通用牌 {c.Id} 只有 normal（单轮效果）或 power（整场常驻）两种生命周期");
+                            }
                             break;
                     }
                 }
@@ -1184,11 +1209,14 @@ namespace WarIsland.Model
             }
 
             if (buildCards == 0) errors.Add("没有建造牌");
-            if (attackCards == 0) errors.Add("没有进攻牌（attack）");
+            if (troopDecks == 0) errors.Add("没有产兵策略牌（strategy）");
+            if (towerDecks == 0) errors.Add("没有立塔策略牌（strategy）");
             if (deckSize < Draw)
                 errors.Add($"牌堆只有 {deckSize} 张，少于每轮抽牌数 {Draw}");
-            if (deckSize != 12)
-                errors.Add($"初始牌堆必须是 12 张（5 进攻 + 4 防守 + 3 建造），现在是 {deckSize}");
+            if (deckSize != 12 || troopDecks != 5 || towerDecks != 4 || buildCards != 3)
+                errors.Add($"初始牌堆必须是 12 张（5 产兵 + 4 立塔 + 3 建造），" +
+                           $"现在是 {deckSize}（兵{troopDecks}/塔{towerDecks}/建{buildCards}）");
+            _ = generalCards;
 
             // 起手牌：必须真实存在，且副本数够
             var openingCounts = new Dictionary<string, int>(StringComparer.Ordinal);

@@ -679,8 +679,8 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 前压/后撤：把某一方的单兵整体挪到指定世界点附近。
-        /// 2026-11-24 起用 <see cref="FormationPlan.BattleSlot"/>：
-        /// 近战在前、远程在后（按 `projectile` 判定），中轴向外对称、超宽折行。
+        /// 2026-12-03 BATON_03A 起用 <see cref="FormationPlan.FormationLayout"/>：
+        /// 4 层纵深（近战→远程→塔→攻城）、层内按生成顺序从上到下。
         /// </summary>
         public int StageSide(int side, double worldX, double worldZ)
         {
@@ -691,40 +691,39 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 确定性方阵（lane 坐标）：近战前排 / 远程后排、中轴向外对称、超宽自动折行。
+        /// 确定性方阵（lane 坐标）：**4 层纵深 + 层内从上到下**。
         ///
-        /// 口径（2026-11-27 冻结）：
-        ///   · 分类只认 `projectile`（长枪兵无投射物 → 仍在近战前排）；
-        ///   · 同排内按**生成顺序**（`_units` 里的先后 = 出牌顺序）从中轴向两侧对称铺开；
-        ///   · 排宽超过 `files` 就整齐地向后方开第 2 排、第 3 排，间距由 file/rank pitch 定，
-        ///     严格按 R1 换成米，杜绝重叠；
-        ///   · 远程线整体再后退 `meleeRanks×rank_pitch + line_gap`。
+        /// 口径（2026-12-03 BATON_03A 冻结）：
+        ///   · 层级只认 `units.json` 的 `formation_tier`（melee → ranged → tower → siege）；
+        ///   · 每层至少占 1 个 rank，所以后一层永远在前一层之后（空层不会塌在一起）；
+        ///   · 同层内按**生成顺序**从上到下（第 0 个 Z 最小），超宽才在同一层内折行；
+        ///   · 每排横向居中，整体 Z 质心仍在 0；
+        ///   · 间距由 file/rank pitch 定，严格按 R1 换成米，杜绝重叠。
         /// </summary>
         public int StageSideLane(int side, double frontX, int dirX, int files)
         {
             var units = new List<BattleUnit>();
-            int melee = 0;
+            var tierCounts = new int[4];
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit s = _units[i];
                 if (!s.Alive || s.Purged || s.Side != side) continue;
                 units.Add(s);
-                if (FormationPlan.LineOf(s.Def) == UnitLine.Melee) melee += 1;
+                tierCounts[UnitTiers.IndexOf(FormationPlan.TierOf(s.Def))] += 1;
             }
             if (units.Count == 0) return 0;
 
             int f = Math.Max(files, 2);
-            int meleeRanks = FormationPlan.Ranks(melee, f);
-            int slotMelee = 0;
-            int slotRanged = 0;
+            FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
+                tierCounts, f, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
+            var cursor = new int[4];
             int n = 0;
             for (int i = 0; i < units.Count; i++)
             {
                 BattleUnit s = units[i];
-                UnitLine line = FormationPlan.LineOf(s.Def);
-                int slot = line == UnitLine.Melee ? slotMelee++ : slotRanged++;
-                Vec2 lane = FormationPlan.BattleSlot(frontX, 0.0, dirX, line, slot, f, meleeRanks,
-                    _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
+                UnitTier tier = FormationPlan.TierOf(s.Def);
+                int tierIdx = UnitTiers.IndexOf(tier);
+                Vec2 lane = layout.Slot(frontX, 0.0, dirX, tier, cursor[tierIdx]++);
                 lane = _route.ClampPoint(lane, s.Radius);
                 s.X = lane.X;
                 s.Z = lane.Y;
@@ -1241,12 +1240,20 @@ namespace WarIsland.Model
         ///   · 我方全灭 → 立即结束（后面还有没有敌方波次都不影响结果）；
         ///   · 敌方全灭 → 必须等**所有波次都已出场**，否则会把"下一波还没来"误判成胜利。
         /// 只有打满 45 秒才会触发狂暴，所以这个提前收场也让"狂暴触发率"变成真实读数。
+        ///
+        /// 2026-12-03 BATON_03A：**我方判"全灭"只数战斗单位，不数塔**。
+        /// 塔被压到 1 攻之后，一旦场上只剩塔，残局会变成「塔打不死残敌、残敌一时也拆不完塔」
+        /// 的 60 秒空转（实测玩家侧多出 35 个超时回合，单轮均值被拖到 28s）。
+        /// 塔仍然会被打、会死、会吸伤 —— 只是它不再单独撑着"我方还有人在战斗"。
+        ///
+        /// **敌方不吃这条**：敌塔是 `defend` 意图的物理目标，必须真的拆掉才算全灭，
+        /// 否则 defend 会退化成"兵死完就自动输"的摆设。
         /// </summary>
         private void CheckAnnihilation()
         {
             if (_finished) return;
             if (_phase != BattlePhases.CombatActive) return;
-            if (Survivors(0).Count == 0)
+            if (CombatantCount(0) == 0)
             {
                 _outcome = "lose";
                 _finished = true;
@@ -1257,6 +1264,20 @@ namespace WarIsland.Model
                 _outcome = "win";
                 _finished = true;
             }
+        }
+
+        /// <summary>还在战斗的单位数（**塔不算**：塔只挡不追，不能用来拖满 60 秒）。</summary>
+        private int CombatantCount(int side)
+        {
+            int n = 0;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != side) continue;
+                if (s.Def == null || s.Def.Static || s.Def.IsTower) continue;
+                n += 1;
+            }
+            return n;
         }
 
         /// <summary>
@@ -2034,16 +2055,6 @@ namespace WarIsland.Model
             if (entry.Wave == null) return;
             Vec2 goal = BaseWorld(entry.Side);
 
-            // 先数这一波有几名近战，远程线整体后退 meleeRanks×rank_pitch + line_gap。
-            int melee = 0;
-            foreach (WaveSquad ws in entry.Wave.Squads)
-            {
-                UnitDef def = _catalog.Get(ws.Unit);
-                if (def == null || !def.Enabled) continue;
-                if (FormationPlan.LineOf(def) == UnitLine.Melee) melee += Math.Max(ws.Count, 1);
-            }
-            int files = Math.Max(_tuning.MaxFiles, 2);
-            int meleeRanks = FormationPlan.Ranks(melee, files);
             Vec2 anchor;
             int dirX;
             if (entry.UseLineAnchor)
@@ -2057,20 +2068,30 @@ namespace WarIsland.Model
                 anchor = _arena.WorldToLane(anchorWorld.X, anchorWorld.Y);
                 dirX = entry.Side == 0 ? -1 : 1;
             }
-            int slotMelee = 0;
-            int slotRanged = 0;
+
+            // 2026-12-03 BATON_03A：敌我共用同一张 4 层表（纵深镜像由 dirX 决定）。
+            int files = Math.Max(_tuning.MaxFiles, 2);
+            var tierCounts = new int[4];
+            foreach (WaveSquad ws in entry.Wave.Squads)
+            {
+                UnitDef def = _catalog.Get(ws.Unit);
+                if (def == null || !def.Enabled) continue;
+                tierCounts[UnitTiers.IndexOf(FormationPlan.TierOf(def))] += Math.Max(ws.Count, 1);
+            }
+            FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
+                tierCounts, files, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
+            var cursor = new int[4];
 
             foreach (WaveSquad ws in entry.Wave.Squads)
             {
                 UnitDef def = _catalog.Get(ws.Unit);
                 if (def == null || !def.Enabled) continue;
                 int count = Math.Max(ws.Count, 1);
-                UnitLine line = FormationPlan.LineOf(def);
+                UnitTier tier = FormationPlan.TierOf(def);
+                int tierIdx = UnitTiers.IndexOf(tier);
                 for (int k = 0; k < count; k++)
                 {
-                    int slot = line == UnitLine.Melee ? slotMelee++ : slotRanged++;
-                    Vec2 lane = FormationPlan.BattleSlot(anchor.X, anchor.Y, dirX, line, slot, files, meleeRanks,
-                        _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap);
+                    Vec2 lane = layout.Slot(anchor.X, anchor.Y, dirX, tier, cursor[tierIdx]++);
                     Vec2 world = _arena.LaneToWorld(lane.X, lane.Y);
                     int id = AddUnit(entry.Side, def.Id, Math.Max(ws.Star, 1),
                         world.X, world.Y, "", entry.Tile);

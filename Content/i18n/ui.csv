@@ -98,6 +98,9 @@ card.attack_cavalry,骑兵·进攻,Cavalry Assault,卡牌名
 card.attack_cavalry.desc,在兵营格产 {units} 名骑兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,Deploys {units} cavalry on a barracks tile (HP {hp} / ATK {atk}), costs {cost} CP.,卡牌说明
 card.attack_crossbowman,弩兵·进攻,Crossbow Assault,卡牌名
 card.attack_crossbowman.desc,在射场格产 {units} 名弩兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,**Archery range only**: deploys {units} crossbowmen (HP {hp} / ATK {atk}), costs {cost} CP.,卡牌说明
+card.general_war_drum,战鼓·常驻,War Drum,卡牌名（power 词条样例）
+card.general_war_drum.desc,打出后整场常驻：之后每次征召 +50% 人数（牌不进弃牌堆/消耗堆/抽牌堆）。,Battle-long power: every later recruit gets +50% units (never enters discard or exhaust or the draw pile).,卡牌说明
+card.general_war_drum.tip,永久词条：越早打收益越大；同一场里打两张会叠乘。,Permanent keyword. Play it early; a second copy stacks multiplicatively.,卡牌悬停
 card.recruit_footman,征召步兵,Muster Footman,卡牌名
 card.recruit_footman.desc,每格产出 {units} 名步兵，血 {hp} / 攻 {atk}，费用 {cost} CP。,"Deploys {units} footmen per tile. HP {hp} / ATK {atk}, costs {cost} CP.",卡牌说明
 card.recruit_footman.tip,低血量基准兵：用农场上下夹住出兵格，每张牌能多产 2 名。,Cheap baseline infantry. Sandwich the tile between farms to add extra bodies.,卡牌悬停

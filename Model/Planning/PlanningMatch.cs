@@ -159,9 +159,17 @@ namespace WarIsland.Model
         public readonly List<CardInstance> DrawPile = new List<CardInstance>();
         public readonly List<CardInstance> Discard = new List<CardInstance>();
         public readonly List<CardInstance> Exhaust = new List<CardInstance>();
+        /// <summary>
+        /// **常驻区（power）**：打出的永久词条牌停在这里 —— 不进弃牌堆、不进消耗堆、不洗回抽牌堆。
+        /// 生命周期 = 整场战役（同一个 PlanningMatch）；换一局 = 新建会话，自然清空。
+        /// </summary>
+        public readonly List<CardInstance> PowerZone = new List<CardInstance>();
         public readonly List<CardInstance> Hand = new List<CardInstance>();
         public readonly List<PlannedSquad> Army = new List<PlannedSquad>();
+        /// <summary>本轮生效（每轮 <see cref="BeginPlanning"/> 清空）。</summary>
         public readonly RoundModifiers Mods = new RoundModifiers();
+        /// <summary>常驻生效（power 词条；**跨轮不清**，只随整场战役结束消失）。</summary>
+        public readonly RoundModifiers PowerMods = new RoundModifiers();
         public readonly List<string> Actions = new List<string>();
 
         public int PlanningIndex { get; private set; }
@@ -445,6 +453,37 @@ namespace WarIsland.Model
         public void ToExhaust(CardInstance inst)
         {
             if (inst != null) Exhaust.Add(inst);
+        }
+
+        /// <summary>
+        /// 打出 power 词条：牌停进常驻区（**不进弃牌堆 / 消耗堆 / 抽牌堆**），
+        /// 效果记进 <see cref="PowerMods"/>，跨轮一直生效。
+        /// </summary>
+        public void ToPower(CardInstance inst)
+        {
+            if (inst == null) return;
+            PowerZone.Add(inst);
+            Actions.Add($"power:{inst.DefId}");
+        }
+
+        /// <summary>本轮 + 常驻的征召倍率（唯一读数口：界面与内核都读它，不各自相乘）。</summary>
+        public double EffectiveTrainCountMult =>
+            (Mods.TrainCountMult > 0.0 ? Mods.TrainCountMult : 1.0) *
+            (PowerMods.TrainCountMult > 0.0 ? PowerMods.TrainCountMult : 1.0);
+
+        /// <summary>
+        /// 一条产兵指令此刻产几名：先乘本轮倍率，再乘常驻（power）倍率。
+        /// 内核产兵只走这一处 —— 不许在别处再乘一次。
+        /// </summary>
+        public int CountOf(int baseCount)
+        {
+            int n = Mods.CountOf(baseCount);
+            if (PowerMods.TrainCountMult > 0.0 && Math.Abs(PowerMods.TrainCountMult - 1.0) > 1e-9)
+            {
+                double raw = Math.Max(n, 1) * PowerMods.TrainCountMult;
+                n = Math.Max(1, (int)Math.Ceiling(raw - 1e-9));
+            }
+            return n;
         }
 
         public void AddToHand(CardInstance inst)

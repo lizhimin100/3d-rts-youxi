@@ -377,8 +377,8 @@ func _visible_count(units: Array, faction: String, want_static: bool = false) ->
 
 
 func _check_planning_data() -> void:
-	# 2026-12-02 第 8 棒「三权分立」：五类 card_type + 12 张起手 + 1 兵营/1 农场/1 哨塔
-	# + 星级档位表 + 地块策略表。数值唯一源就是 planning.json / units.json。
+	# 2026-12-03 BATON_03A：三类 card_type（strategy/build/general）+ 12 张起手 + 1 兵营/1 农场/1 哨塔
+	# + 星级档位表 + 地块策略表 + power 词条样例。数值唯一源就是 planning.json / units.json。
 	var doc := JsonFile.read_dict(PLANNING_JSON, {})
 	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
 	var units_by_id := {}
@@ -391,6 +391,7 @@ func _check_planning_data() -> void:
 	var deck_by_type := {}
 	var reward_only: Array[String] = []
 	var spawn_bad: Array[String] = []
+	var power_cards: Array[String] = []
 	for c in doc.get("cards", []):
 		var row: Dictionary = c
 		var cid := String(row.get("id", "?"))
@@ -402,19 +403,21 @@ func _check_planning_data() -> void:
 			bad.append(cid + " 仍用旧字段 kind")
 		if row.has("unit") or row.has("units") or row.has("units_mode") or row.has("target_tag"):
 			bad.append(cid + " 仍有旧字段 unit/units/units_mode/target_tag（必须走 spawn_entries + required_tile_strategy）")
-		if not ["attack", "defense", "build", "tactic", "general"].has(ctype):
-			bad.append("%s card_type 非法：%s" % [cid, ctype])
+		if not ["strategy", "build", "general"].has(ctype):
+			bad.append("%s card_type 非法：%s（只允许 strategy/build/general）" % [cid, ctype])
 			continue
 		by_type[ctype] = int(by_type.get(ctype, 0)) + 1
-		if not ["normal", "exhaust", "power_persist", "temp_free_this_turn"].has(life):
+		if not ["normal", "exhaust", "power", "temp_free_this_turn"].has(life):
 			bad.append(cid + " lifecycle 非法：" + life)
+		if life == "power":
+			power_cards.append(cid)
 		var copies := int(row.get("count", 1))
 		deck += copies
 		if copies > 0:
 			deck_by_type[ctype] = int(deck_by_type.get(ctype, 0)) + copies
 		else:
 			reward_only.append(cid)
-		if ctype in ["attack", "defense"]:
+		if ctype == "strategy":
 			if String(row.get("required_tile_strategy", "")).is_empty():
 				spawn_bad.append(cid + " 缺 required_tile_strategy")
 			if String(row.get("target_mode", "")) != "strategy_tile":
@@ -424,27 +427,49 @@ func _check_planning_data() -> void:
 			var ents: Array = row.get("spawn_entries", [])
 			if ents.is_empty():
 				spawn_bad.append(cid + " 缺 spawn_entries")
+			var has_tower := false
+			var has_troop := false
 			for e in ents:
 				var ed: Dictionary = e
-				if String(ed.get("unit_id", "")).is_empty() or int(ed.get("count", 0)) < 1:
+				var uid := String(ed.get("unit_id", ""))
+				if uid.is_empty() or int(ed.get("count", 0)) < 1:
 					spawn_bad.append(cid + " 的 spawn_entries 条目非法")
+					continue
+				var ud: Dictionary = units_by_id.get(uid, {})
+				if ud.is_empty():
+					spawn_bad.append(cid + " → 未定义单位 " + uid)
+				elif bool(ud.get("is_tower", false)):
+					has_tower = true
+				else:
+					has_troop = true
+			if has_tower == has_troop:
+				spawn_bad.append(cid + " 必须只产兵或只产塔（不能混产）")
 		elif ctype == "build" and life != "exhaust":
 			bad.append(cid + " 建造牌必须 exhaust")
+		elif ctype == "general":
+			if String(row.get("effect", "")).is_empty():
+				bad.append(cid + " 通用牌缺 effect")
+			if not ["normal", "power"].has(life):
+				bad.append(cid + " 通用牌只能是 normal / power")
+			if life == "power" and String(row.get("target_mode", "")) != "none_global":
+				bad.append(cid + " power 牌必须 none_global")
 
-	_ok("五类 card_type 口径（attack %d / defense %d / build %d / tactic %d / general %d，无旧字段）" % [
-			int(by_type.get("attack", 0)), int(by_type.get("defense", 0)), int(by_type.get("build", 0)),
-			int(by_type.get("tactic", 0)), int(by_type.get("general", 0))],
-		int(by_type.get("attack", 0)) >= 1 and int(by_type.get("defense", 0)) >= 1
-		and int(by_type.get("build", 0)) >= 3 and bad.is_empty(), ", ".join(bad))
-	_ok("初始牌堆正好 12 张（5 进攻步兵 + 4 防守哨塔 + 3 建造）",
-		deck == 12 and int(deck_by_type.get("attack", 0)) == 5
-		and int(deck_by_type.get("defense", 0)) == 4 and int(deck_by_type.get("build", 0)) == 3,
-		"deck=%d 进攻=%d 防守=%d 建造=%d" % [deck, int(deck_by_type.get("attack", 0)),
-			int(deck_by_type.get("defense", 0)), int(deck_by_type.get("build", 0))])
+	_ok("三类 card_type 口径（strategy %d / build %d / general %d，无旧字段）" % [
+			int(by_type.get("strategy", 0)), int(by_type.get("build", 0)),
+			int(by_type.get("general", 0))],
+		int(by_type.get("strategy", 0)) >= 5 and int(by_type.get("build", 0)) >= 3
+		and int(by_type.get("general", 0)) >= 1 and bad.is_empty(), ", ".join(bad))
+	_ok("初始牌堆正好 12 张（5 张产兵 strategy + 4 张立塔 strategy + 3 建造）",
+		deck == 12 and int(deck_by_type.get("strategy", 0)) == 9
+		and int(deck_by_type.get("build", 0)) == 3 and int(deck_by_type.get("general", 0)) == 0,
+		"deck=%d strategy=%d build=%d general=%d" % [deck, int(deck_by_type.get("strategy", 0)),
+			int(deck_by_type.get("build", 0)), int(deck_by_type.get("general", 0))])
 	_ok("奖励池样例卡不进初始牌堆（%s）" % ", ".join(reward_only),
 		reward_only.size() >= 3 and reward_only.has("attack_spearman")
 		and reward_only.has("attack_cavalry") and reward_only.has("attack_crossbowman"))
-	_ok("attack/defense 卡都有 required_tile_strategy + spawn_entries[]", spawn_bad.is_empty(),
+	_ok("power 词条样例卡在奖励池里（%s）" % ", ".join(power_cards),
+		power_cards.size() >= 1 and power_cards.has("general_war_drum"))
+	_ok("strategy 卡都有 required_tile_strategy + spawn_entries[]，且不混产兵/塔", spawn_bad.is_empty(),
 		", ".join(spawn_bad))
 
 	var cp: Dictionary = doc.get("cp", {})
@@ -567,12 +592,14 @@ func _check_planning_data() -> void:
 		var hp_t: Array = trow.get("hp", [])
 		var atk_t: Array = trow.get("attack", [])
 		var arm_t: Array = trow.get("armor", [])
-		if hp_t.size() != 3 or atk_t.size() != 3 or arm_t.size() != 3:
+		# 本行可带专属攻击曲线（塔：基础攻 1，全局 ×1.45 会落在 1 上、破坏严格递增）。
+		var row_atk_mult: Array = trow.get("attack_mult", atk_mult)
+		if hp_t.size() != 3 or atk_t.size() != 3 or arm_t.size() != 3 or row_atk_mult.size() != 3:
 			tier_bad.append(role + " 档位不是 3 项")
 			continue
 		for i in 3:
 			var want_hp := int(round(float(base.get("hp", 0)) * float(hp_mult[i])))
-			var want_atk := int(round(float(base.get("attack_damage", 0)) * float(atk_mult[i])))
+			var want_atk := int(round(float(base.get("attack_damage", 0)) * float(row_atk_mult[i])))
 			var want_arm := float(base.get("armor", 0.0)) + float(armor_add[i])
 			if int(hp_t[i]) != want_hp:
 				tier_bad.append("%s ★%d 血 %d≠%d" % [role, i + 1, int(hp_t[i]), want_hp])
@@ -635,15 +662,17 @@ func _check_planning_data() -> void:
 
 
 # ===========================================================================
-# 6x. 三权分立（2026-12-02 第 8 棒）：卡=兵种与数量 / 建筑星级=数值档位 / 地块=落点与光环
+# 6x. 三权分立（2026-12-03 BATON_03A）：三类卡 + power 词条 + 4 层阵型
 # ===========================================================================
-## 五条断言（BATON_02 的 ACCEPTANCE）：
-##   ① 五类 card_type 在 planning.json / Model / 卡牌.gd 三处对齐；
-##   ② 起手 12 张 = 5 进攻 + 4 防守 + 3 建造，开局 = 1 兵营 + 1 农场 + 1 哨塔；
-##   ③ 星级继承：同一张 attack 卡打到 1★/2★/3★ 兵营，产出单位星级跟着走、数值严格递增、人数不变；
-##   ④ 反向 A：策略不匹配必须拒（attack→哨塔 / defense→兵营 / 弩兵→兵营），弩兵→射场必须过；
-##   ⑤ 反向 B：只有塔活着的战局，结算产出的伤害光点必须 = 0。
-## 全部读 ModelBridge.ThreeWayProbeRun（真实跑 PlayActivate / CheckTarget / BattleSession），
+## 七条断言：
+##   ① 三类 card_type 在 planning.json / Model 枚举 / 卡牌.gd 色带三处对齐；
+##   ② 起手 12 张 = 5 产兵 + 4 立塔 + 3 建造，开局 = 1 兵营 + 1 农场 + 1 哨塔；
+##   ③ 星级继承：同一张 strategy 卡打到 1★/2★/3★ 兵营，产出单位星级跟着走、数值严格递增、人数不变；
+##   ④ 反向 A：策略不匹配必须拒（产兵→哨塔 / 立塔→兵营 / 弩兵→兵营），弩兵→射场必须过；
+##   ⑤ 反向 B：只有塔活着的战局，结算产出的伤害光点必须 = 0；
+##   ⑥ power 词条：打出后四个牌堆总数 −1、跨轮不回涨、常驻倍率跨轮保持；普通牌作反向对照；
+##   ⑦ 4 层阵型：melee → ranged → tower → siege 纵深严格递增，且同层内先激活的在最上（Z 更小）。
+## 全部读 ModelBridge.ThreeWayProbeRun（真实跑 PlayAt / CheckTarget / BattleSession.SpawnArmy），
 ## 检查侧不重推任何规则。
 func _check_three_way_split() -> void:
 	var mdl := _mdl()
@@ -655,11 +684,11 @@ func _check_three_way_split() -> void:
 		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
 		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
 		"level_asm_even_four__gnoll_press")
-	_ok("三权分立探针可跑（Model 侧 PlayActivate / CheckTarget / BattleSession）",
+	_ok("三权分立探针可跑（Model 侧 PlayAt / CheckTarget / BattleSession / SpawnArmy）",
 		bool(p.get("ok", false)) or not (p.get("star_rows", []) as Array).is_empty(),
 		_err_text(p.get("errors", [])))
 
-	# ---- ① 五类对齐：Model 枚举 / 卡牌组件五色带 / 数据表里没有非法类型 ----
+	# ---- ① 三类对齐：Model 枚举 / 卡牌组件三色带 / 数据表里没有非法类型 ----
 	var doc := JsonFile.read_dict(PLANNING_JSON, {})
 	var data_types := {}
 	for row in doc.get("cards", []):
@@ -667,7 +696,7 @@ func _check_three_way_split() -> void:
 	var card_src := _read(CARD_SCRIPT)
 	var model_types: Array = p.get("card_types", [])
 	var band_missing: Array[String] = []
-	for t in ["attack", "defense", "build", "tactic", "general"]:
+	for t in ["strategy", "build", "general"]:
 		if not model_types.has(t):
 			band_missing.append("Model 枚举缺 " + t)
 		if not card_src.contains("\"%s\":" % t):
@@ -675,13 +704,18 @@ func _check_three_way_split() -> void:
 	for t2 in data_types.keys():
 		if not model_types.has(t2):
 			band_missing.append("数据表出现非法 card_type：" + String(t2))
+	# 地块策略表只接受 strategy（兵/塔都是 strategy，靠 unit_ids 区分）
+	for e3 in doc.get("tile_strategies", {}).get("entries", []):
+		var accepted: Array = (e3 as Dictionary).get("card_types", [])
+		if accepted != ["strategy"]:
+			band_missing.append("地块策略 %s 的 card_types 不是 [strategy]" % String((e3 as Dictionary).get("id", "")))
 	var v: Dictionary = _content()
-	_ok("五类 card_type 在 Model 枚举 / 卡牌.gd 五色带 / 数据表三处对齐（%d 张卡定义）" % int(v.get("cards", 0)),
-		band_missing.is_empty() and model_types.size() == 5 and int(v.get("cards", 0)) >= 8,
+	_ok("三类 card_type 在 Model 枚举 / 卡牌.gd 三色带 / 数据表三处对齐（%d 张卡定义）" % int(v.get("cards", 0)),
+		band_missing.is_empty() and model_types.size() == 3 and int(v.get("cards", 0)) >= 8,
 		", ".join(band_missing))
 
 	# ---- ② 起手 12 张 + 开局三建筑 ----
-	_ok("起手牌堆 12 张 = 5 进攻 + 4 防守 + 3 建造（Model 读数 %d/%d/%d/%d）" % [
+	_ok("起手牌堆 12 张 = 5 产兵 strategy + 4 立塔 strategy + 3 建造（Model 读数 %d/%d/%d/%d）" % [
 			int(p.get("deck_size", 0)), int(p.get("deck_attack_infantry", 0)),
 			int(p.get("deck_defense_watchtower", 0)), int(p.get("deck_build", 0))],
 		int(p.get("deck_size", 0)) == 12 and int(p.get("deck_attack_infantry", 0)) == 5
@@ -745,6 +779,60 @@ func _check_three_way_split() -> void:
 	_ok("反向验错 B：只活下 2 座塔的战局，结算伤害光点 = 0（%s）" % String(p.get("tower_detail", "")),
 		bool(p.get("tower_ok", false)) and int(p.get("tower_orbs", -1)) == 0
 		and int(p.get("tower_survivors", 0)) > 0)
+
+	# ---- ⑥ power 词条：四个牌堆 −1 + 跨轮常驻（普通牌作反向对照） ----
+	var powers: Array = p.get("power_rows", [])
+	var power_ok := powers.size() == 1
+	var power_detail: Array[String] = []
+	for r in powers:
+		var row: Dictionary = r
+		var before := int(row.get("pile_before", -1))
+		var before_normal := int(row.get("pile_before_normal", -1))
+		var after_normal := int(row.get("pile_after_normal", -1))
+		var before_power := int(row.get("pile_before_power", -1))
+		var after_play := int(row.get("pile_after_play", -1))
+		var after_next := int(row.get("pile_after_next_round", -1))
+		var m1 := float(row.get("train_mult_round1", 0.0))
+		var m2 := float(row.get("train_mult_round2", 0.0))
+		power_detail.append("%s life=%s 四堆 %d；普通 %d→%d；power %d→%d；下一轮 %d；倍率 %.2f→%.2f zone=%d" % [
+			String(row.get("card_id", "")), String(row.get("lifecycle", "")), before,
+			before_normal, after_normal, before_power, after_play, after_next, m1, m2,
+			int(row.get("power_zone", 0))])
+		var one := bool(row.get("ok", false))
+		one = one and before > 0 and before_normal == before + 1 and after_normal == before_normal \
+			and before_power == after_normal + 1 and after_play == before_power - 1 \
+			and after_next == after_play and m1 > 1.0 and absf(m2 - m1) < 0.000001 \
+			and int(row.get("power_zone", 0)) == 1
+		if not one:
+			power_ok = false
+	_ok("power 词条：打出后 抽牌堆+手牌+弃牌堆+消耗堆 总数 −1、跨轮不回涨、常驻倍率跨轮保持（%s）" %
+		" / ".join(power_detail), power_ok)
+
+	# ---- ⑦ 4 层阵型 + 层内从上到下 ----
+	var frows: Array = p.get("formation_rows", [])
+	var order_ok := bool(p.get("tier_order_ok", false))
+	var top_ok := bool(p.get("top_to_bottom_ok", false))
+	var tier_x := {}
+	for r in frows:
+		var row2: Dictionary = r
+		var tier := String(row2.get("tier", ""))
+		tier_x[tier] = float(row2.get("x", 0.0))
+	var foot_z := 0.0
+	var cav_z := 0.0
+	for r in frows:
+		var row3: Dictionary = r
+		if String(row3.get("unit_id", "")) == "alliance_footman":
+			foot_z = float(row3.get("z", 0.0))
+		elif String(row3.get("unit_id", "")) == "alliance_cavalry":
+			cav_z = float(row3.get("z", 0.0))
+	_ok("4 层阵型：melee 在 ranged 之前、ranged 在 tower 之前、tower 在 siege 之前（%s）" %
+		String(p.get("formation_detail", "")),
+		order_ok and tier_x.has("melee") and tier_x.has("ranged") and tier_x.has("tower") and tier_x.has("siege")
+		and float(tier_x.get("melee", 0.0)) > float(tier_x.get("ranged", 0.0))
+		and float(tier_x.get("ranged", 0.0)) > float(tier_x.get("tower", 0.0))
+		and float(tier_x.get("tower", 0.0)) > float(tier_x.get("siege", 0.0)))
+	_ok("层内从上到下：同层第 1 张激活的牌占最上方（步兵 Z %.3f < 骑兵 Z %.3f，单位米）" % [foot_z, cav_z],
+		top_ok and foot_z < cav_z)
 
 func _check_level_data() -> void:
 	var doc := JsonFile.read_dict(LEVELS_JSON, {})
@@ -1272,7 +1360,9 @@ func _check_enemies_and_allocation() -> void:
 		st = mdl.call("CampaignInfo", h)
 		for row in st.get("hand_cards", []):
 			var card: Dictionary = row
-			if String(card.get("card_type", "")) != "attack":
+			if String(card.get("card_type", "")) != "strategy":
+				continue
+			if int(card.get("towers", 0)) > 0:
 				continue
 			if not bool(card.get("available", false)):
 				continue
@@ -1977,9 +2067,9 @@ func _check_hud_rules() -> void:
 	_ok("HUD 脚本不硬拼静态布局（没有 Control.new / 手写 offset 像素）",
 		not src.contains("Control.new") and not src.contains("offset_left =")
 		and not src.contains("custom_minimum_size = Vector2"))
-	_ok("HUD 卡牌五类前缀（进攻/防守/建造/战术/通用）与点击契约一致",
-		src.contains("AttackCard_") and src.contains("DefenseCard_") and src.contains("BuildCard_")
-		and src.contains("TacticCard_") and src.contains("GeneralCard_"))
+	_ok("HUD 卡牌三类前缀（策略/建造/通用）与点击契约一致（不再按兵/塔拆前缀）",
+		src.contains("StrategyCard_") and src.contains("BuildCard_") and src.contains("GeneralCard_")
+		and not src.contains("AttackCard_") and not src.contains("DefenseCard_") and not src.contains("TacticCard_"))
 	_ok("HUD 有开战 / 倍速 / 重开三个按钮（据点按钮已随占区玩法删除）",
 		src.contains("StartButton") and src.contains("SpeedButton")
 		and src.contains("RestartButton") and not src.contains("OutpostButton"))
@@ -2220,8 +2310,8 @@ func _check_runtime_interactions() -> void:
 	for _i in 6:
 		await process_frame
 	await create_timer(1.1).timeout
-	var card := _find_ui(inst, "AttackCard_attack_infantry")
-	_ok("运行时：起手有可单击的进攻牌", card != null, "找不到 AttackCard_attack_infantry")
+	var card := _find_ui(inst, "StrategyCard_attack_infantry")
+	_ok("运行时：起手有可单击的产兵策略牌", card != null, "找不到 StrategyCard_attack_infantry")
 	if card == null:
 		inst.queue_free()
 		await process_frame
@@ -2255,7 +2345,7 @@ func _check_runtime_interactions() -> void:
 		String(inst.get("hand_probe")))
 
 	# ③ 再单击 → 点兵营格 → 真的打出去（扣 CP / 产兵）
-	card = _find_ui(inst, "AttackCard_attack_infantry")
+	card = _find_ui(inst, "StrategyCard_attack_infantry")
 	if card != null:
 		c = card as Control
 		center = c.get_global_rect().get_center()
@@ -2499,13 +2589,13 @@ func _check_cp_economy() -> void:
 		var ctype := String(c.get("card_type", ""))
 		var cost := int(c.get("cost_cp", -1))
 		deck += int(c.get("count", 1))
-		# 3 CP 经济：attack/defense 一律 1 CP；建造牌允许 1~2 CP（兵营/射场 2）。
+		# 3 CP 经济：strategy 一律 1 CP；建造牌允许 1~2 CP（兵营/射场 2）。
 		var want := 1
 		if ctype == "build" and cid in ["build_barracks", "build_archery_range"]:
 			want = 2
 		if cost != want:
 			bad.append("%s=%d(want %d)" % [cid, cost, want])
-	_ok("初始 12 张牌：进攻/防守全部 1 CP，只有大建造 2 CP（实测 %d 张）" % deck,
+	_ok("初始 12 张牌：策略卡全部 1 CP，只有大建造 2 CP（实测 %d 张）" % deck,
 		bad.is_empty() and deck == 12, ", ".join(bad))
 
 	var mdl := _mdl()
@@ -3446,11 +3536,13 @@ func _arena_dict(mdl: RefCounted, h: int) -> Dictionary:
 
 
 ## 起手第一张"能打的征召牌"的 **token**（普通牌 = card_id；三合一产物带 @星级 后缀）。
-## 起手第一张"能打出去的进攻牌"（2026-12-02：card_type=attack；旧的 recruit 已删除）。
+## 2026-12-03 BATON_03A：产兵与立塔都是 card_type=strategy，所以还要排除立塔卡（towers > 0）。
 func _first_train_card(state: Dictionary) -> String:
 	for c in state.get("hand_cards", []):
 		var card: Dictionary = c
-		if String(card.get("card_type", "")) != "attack":
+		if String(card.get("card_type", "")) != "strategy":
+			continue
+		if int(card.get("towers", 0)) > 0:
 			continue
 		if bool(card.get("available", false)):
 			return String(card.get("token", ""))

@@ -10,15 +10,15 @@ namespace WarIsland.Model
         public string Token = "";
         public string CardId = "";
         public string DisplayName = "";
-        /// <summary>attack / defense / build / tactic / general。</summary>
+        /// <summary>strategy / build / general（三类；兵/塔由兵种本身决定）。</summary>
         public string CardType = "";
-        /// <summary>normal / exhaust / power_persist / temp_free_this_turn。</summary>
+        /// <summary>normal / exhaust / power / temp_free_this_turn。</summary>
         public string Lifecycle = "";
         public string UnitId = "";
         public string UnitName = "";
-        /// <summary>attack/defense 卡要求的落点策略（HUD 用来解释"为什么不能打在这"）。</summary>
+        /// <summary>strategy 卡要求的落点策略（HUD 用来解释"为什么不能打在这"）。</summary>
         public string RequiredTileStrategy = "";
-        /// <summary>defense 卡会立起的塔座数（卡面读数）。</summary>
+        /// <summary>立塔策略卡会立起的塔座数（卡面读数）。</summary>
         public int Towers;
         public string BuildingId = "";
         /// <summary>旧字段（grants 标签），只给老界面兜底。</summary>
@@ -775,7 +775,7 @@ namespace WarIsland.Model
                 NextFillRow = Board.NextFillRow,
                 MergeCards = Board.MergeCardsGranted,
                 RoundIndex = Math.Max(_roundIndex, 0),
-                TrainCountMult = Match.Mods.TrainCountMult,
+                TrainCountMult = Match.EffectiveTrainCountMult,
                 DrawPile = Match.DrawPile.Count,
                 DiscardPile = Match.Discard.Count,
                 HandCount = Match.Hand.Count,
@@ -798,7 +798,7 @@ namespace WarIsland.Model
                 {
                     units = Board.PreviewYield(card, out cells, out towers);
                 }
-                if (card.Kind == CardKind.Defense) units = towers;
+                if (card.TowerCard) units = towers;
 
                 var entry = new HandCardEntry
                 {
