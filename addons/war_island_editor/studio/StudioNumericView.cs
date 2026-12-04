@@ -107,7 +107,7 @@ namespace WarIsland.EditorStudio
         {
             _editorPanel = StudioSkin.PanelBox(StudioSkin.Panel, StudioSkin.Stroke, 0, 16f, 6f);
             _editorPanel.Name = "row_editor";
-            _editorPanel.CustomMinimumSize = new Vector2(0, 86);
+            _editorPanel.CustomMinimumSize = new Vector2(0, 104);
             var v = StudioSkin.VBox(3);
             _editorPanel.AddChild(v);
 
@@ -222,12 +222,23 @@ namespace WarIsland.EditorStudio
             var box = StudioSkin.VBox(1);
             box.AddChild(StudioSkin.Caption(col.Label + "（ui.csv）", StudioSkin.Sub));
             string cur = row.Cell(col);
+            // 实时成品预览：与「说明文案」工作区同一个解析器（Model/Text/TextTemplateResolver），
+            // 用的是内存里的当前数值 —— 在单位表改一个 hp，这里的 {hp} 立刻变。
+            Label preview = null;
+            if (col.TextKey != null)
+            {
+                preview = StudioSkin.Label("", StudioSkin.FontSmall, StudioSkin.Dim);
+                preview.CustomMinimumSize = new Vector2(Math.Max(col.Width, 280f), 0);
+                preview.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+                preview.MaxLinesVisible = 2;
+                preview.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            }
             if (col.Multiline)
             {
                 var edit = new TextEdit
                 {
                     Name = "txt_" + col.Id,
-                    CustomMinimumSize = new Vector2(Math.Max(col.Width, 280f), 56),
+                    CustomMinimumSize = new Vector2(Math.Max(col.Width, 280f), 48),
                     WrapMode = TextEdit.LineWrappingMode.Boundary,
                     ScrollFitContentHeight = false,
                     Text = cur,
@@ -237,6 +248,7 @@ namespace WarIsland.EditorStudio
                 {
                     if (_bindingEditor) return;
                     ApplyEdit(sheet, col, edit.Text, "说明", false);
+                    RefreshPreview(preview, col, row);
                 };
                 edit.FocusExited += () => ApplyEdit(sheet, col, edit.Text, "说明");
                 box.AddChild(edit);
@@ -253,7 +265,30 @@ namespace WarIsland.EditorStudio
                 edit.FocusExited += () => ApplyEdit(sheet, col, edit.Text, "名称");
                 box.AddChild(edit);
             }
+            if (preview != null)
+            {
+                box.AddChild(preview);
+                RefreshPreview(preview, col, row);
+            }
             return box;
+        }
+
+        /// <summary>把一条文案的实时成品预览刷进 label（空模板 / 缺变量都有明确颜色）。</summary>
+        private void RefreshPreview(Label label, TableColumn col, SheetRow row)
+        {
+            if (label == null || col.TextKey == null) return;
+            string key = col.TextKey(row);
+            PreviewResult p = _root.Doc.Model.Preview(key, "zh");
+            if (p.Error.Length > 0)
+            {
+                label.Text = "预览：" + p.Error;
+                label.AddThemeColorOverride("font_color", StudioSkin.Gold);
+                return;
+            }
+            label.Text = "预览：" + (p.Text.Length == 0 ? "（空模板）" : p.Text);
+            bool bad = p.Unknown.Count > 0 && !p.RuntimeVars;
+            label.AddThemeColorOverride("font_color", bad ? StudioSkin.Red : StudioSkin.Dim);
+            label.TooltipText = p.Used.Count > 0 ? "用到变量：" + string.Join(", ", p.Used.ToArray()) : "";
         }
 
         private Control BuildCostField(Sheet sheet, SheetRow row, TableColumn col)

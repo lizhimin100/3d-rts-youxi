@@ -53,6 +53,12 @@ unit.murloc_slave,鱼人奴隶,Murloc Slave,兵种显示名（开发者编辑器
 unit.murloc_raider,鱼人掠夺者,Murloc Raider,兵种显示名（开发者编辑器写回）
 unit.murloc_hunter,鱼人猎人,Murloc Hunter,兵种显示名（开发者编辑器写回）
 unit.murloc_lord,鱼人领主,Murloc Lord,兵种显示名（开发者编辑器写回）
+unit.alliance_cavalry,骑兵,Cavalry,兵种显示名（开发者编辑器写回）
+unit.alliance_ranger,游侠,Ranger,兵种显示名（开发者编辑器写回）
+unit.watchtower_bolt,哨塔弩炮,Watchtower Bolt,兵种显示名（开发者编辑器写回）
+unit.arrow_tower_bolt,箭塔弩炮,Arrow Tower Bolt,兵种显示名（开发者编辑器写回）
+unit.enemy_defense_tower,蛮牙壁垒塔,Bulwark Tower,兵种显示名（开发者编辑器写回）
+unit.alliance_siege_engine,联盟攻城车,Alliance Siege Engine,兵种显示名（开发者编辑器写回）
 unit.alliance_footman.desc,联盟步兵：血 {hp} / 攻 {atk} / 甲 {armor}。最便宜的填线兵。,Alliance Footman. HP {hp} / ATK {atk} / armor {armor}. The cheapest line holder.,单位图鉴
 unit.alliance_pikeman.desc,长枪兵：血 {hp} / 攻 {atk} / 甲 {armor}。攻高一点，用来啃厚甲。,Pikeman. HP {hp} / ATK {atk} / armor {armor}. Slightly harder hits for armored targets.,单位图鉴
 unit.alliance_archer.desc,弓箭手：血 {hp} / 攻 {atk} / 甲 {armor}。远程起手快，怕贴脸。,"Archer. HP {hp} / ATK {atk} / armor {armor}. Fast ranged opener, fragile up close.",单位图鉴
