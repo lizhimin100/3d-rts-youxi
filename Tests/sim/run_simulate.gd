@@ -195,9 +195,12 @@ func _print_squad_report(res: Dictionary, games: int, seed_base: int) -> void:
 		var parts2: Array[String] = []
 		for k in ks:
 			parts2.append("%s %d" % [String(k), int(intents[k])])
-		print("防御塔：每局立起 %.1f 座（玩家 %.1f）｜ 有塔轮次 %.1f%% ｜ 每局被打掉 %.1f 座" % [
-			float(res.get("avg_towers_per_game", 0.0)), float(res.get("player_towers", 0)),
+		print("防御塔：每局立起 %.1f 座（玩家每局 %.1f 座）｜ 有塔轮次 %.1f%% ｜ 每局被打掉 %.1f 座" % [
+			float(res.get("avg_towers_per_game", 0.0)),
+			float(res.get("player_towers", 0)) / maxf(float(games), 1.0),
 			float(res.get("tower_round_rate", 0.0)) * 100.0, float(res.get("avg_towers_killed", 0.0))])
+		print("拆塔（自动索敌的硬指标）：每局 %.2f 座 —— 必须 > 0.0，否则说明部队又在路点发呆了" % [
+			float(res.get("avg_towers_killed", 0.0))])
 		print("敌人本体：整场 %d 名 ｜ 每局平均击杀 %.1f 名 ｜ 分伤轮 %.1f ｜ 每局分伤 %.1f 点（单轮池中位 %d）" % [
 			int(res.get("enemy_bodies", 0)), float(res.get("avg_enemy_bodies_killed", 0.0)),
 			float(res.get("avg_allocation_rounds", 0.0)), float(res.get("avg_allocated", 0.0)),

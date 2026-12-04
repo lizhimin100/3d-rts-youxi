@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 120422
+			"size": 128608
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -151,7 +151,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
-			"size": 36259
+			"size": 37243
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd.uid",
@@ -167,7 +167,7 @@
 		},
 		{
 			"path": "Screens/hud/场景转场.gd",
-			"size": 3715
+			"size": 3818
 		},
 		{
 			"path": "Screens/hud/场景转场.gd.uid",
@@ -179,7 +179,7 @@
 		},
 		{
 			"path": "Screens/hud/属性档位.gd",
-			"size": 2172
+			"size": 2244
 		},
 		{
 			"path": "Screens/hud/属性档位.gd.uid",
@@ -207,7 +207,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 26198
+			"size": 27050
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -219,7 +219,7 @@
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.tscn",
-			"size": 1510
+			"size": 1559
 		},
 		{
 			"path": "Screens/hud/手牌区.gd",
@@ -231,7 +231,7 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd",
-			"size": 18988
+			"size": 19451
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.gd.uid",
@@ -239,11 +239,11 @@
 		},
 		{
 			"path": "Screens/hud/敌人本体栏.tscn",
-			"size": 22024
+			"size": 22798
 		},
 		{
 			"path": "Screens/hud/格子详情.gd",
-			"size": 7267
+			"size": 10310
 		},
 		{
 			"path": "Screens/hud/格子详情.gd.uid",
@@ -251,7 +251,7 @@
 		},
 		{
 			"path": "Screens/hud/格子详情.tscn",
-			"size": 4056
+			"size": 3015
 		},
 		{
 			"path": "Screens/hud/状态圆标.gd",
@@ -303,7 +303,7 @@
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd",
-			"size": 8465
+			"size": 8687
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd.uid",
@@ -331,11 +331,11 @@
 		},
 		{
 			"path": "Screens/ui/ThemeShowcase.tscn",
-			"size": 33959
+			"size": 34956
 		},
 		{
 			"path": "Screens/world/art/地表资源.gd",
-			"size": 11979
+			"size": 12264
 		},
 		{
 			"path": "Screens/world/art/地表资源.gd.uid",
@@ -359,7 +359,7 @@
 		},
 		{
 			"path": "Screens/world/art/树库.gd",
-			"size": 11399
+			"size": 11660
 		},
 		{
 			"path": "Screens/world/art/树库.gd.uid",
@@ -471,7 +471,7 @@
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd",
-			"size": 9169
+			"size": 9432
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd.uid",
@@ -483,7 +483,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役地形.gd",
-			"size": 15743
+			"size": 16130
 		},
 		{
 			"path": "Screens/world/battle/战役地形.gd.uid",
@@ -507,7 +507,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd",
-			"size": 27910
+			"size": 28617
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd.uid",
@@ -515,7 +515,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役环境.gd",
-			"size": 4171
+			"size": 4269
 		},
 		{
 			"path": "Screens/world/battle/战役环境.gd.uid",
@@ -531,7 +531,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战斗地形.gd",
-			"size": 15101
+			"size": 15483
 		},
 		{
 			"path": "Screens/world/battle/战斗地形.gd.uid",
@@ -539,7 +539,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战斗镜头.gd",
-			"size": 5373
+			"size": 5574
 		},
 		{
 			"path": "Screens/world/battle/战斗镜头.gd.uid",
@@ -547,7 +547,7 @@
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd",
-			"size": 14119
+			"size": 14517
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
@@ -615,7 +615,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs",
-			"size": 22581
+			"size": 23014
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs.uid",
@@ -631,7 +631,7 @@
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs",
-			"size": 8366
+			"size": 8563
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs.uid",
@@ -883,7 +883,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 101065
+			"size": 104911
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -907,7 +907,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs",
-			"size": 7698
+			"size": 7843
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs.uid",
@@ -983,7 +983,7 @@
 		},
 		{
 			"path": "Engine/audio/synth_bank.gd",
-			"size": 9224
+			"size": 9465
 		},
 		{
 			"path": "Engine/audio/synth_bank.gd.uid",
@@ -999,7 +999,7 @@
 		},
 		{
 			"path": "Engine/boot/app.gd",
-			"size": 4034
+			"size": 4166
 		},
 		{
 			"path": "Engine/boot/app.gd.uid",
@@ -1151,7 +1151,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 183471
+			"size": 200374
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1159,7 +1159,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 35413
+			"size": 36338
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -1171,7 +1171,7 @@
 		},
 		{
 			"path": "Tests/checks/synth_probe.gd",
-			"size": 10672
+			"size": 10928
 		},
 		{
 			"path": "Tests/checks/synth_probe.gd.uid",
@@ -1179,7 +1179,7 @@
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd",
-			"size": 18236
+			"size": 18293
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd.uid",
@@ -1231,7 +1231,7 @@
 		},
 		{
 			"path": "Tools/gen/gen_map_shells.gd",
-			"size": 6274
+			"size": 6422
 		},
 		{
 			"path": "Tools/gen/gen_map_shells.gd.uid",
@@ -1239,7 +1239,7 @@
 		},
 		{
 			"path": "Tools/gen/gen_shell_board.py",
-			"size": 14231
+			"size": 14586
 		},
 		{
 			"path": "Tools/migrate/purge_legacy_units.py",
@@ -1251,7 +1251,7 @@
 		},
 		{
 			"path": "Tools/migrate/v1_report.json",
-			"size": 85553
+			"size": 91711
 		},
 		{
 			"path": "Tools/qa/bridge_probe.ps1",
@@ -1259,7 +1259,7 @@
 		},
 		{
 			"path": "Tools/run-game.ps1",
-			"size": 9685
+			"size": 9893
 		},
 		{
 			"path": "Tools/修举盾姿势.py",
@@ -1271,7 +1271,7 @@
 		},
 		{
 			"path": "Tools/做左右看待机.py",
-			"size": 9348
+			"size": 9597
 		},
 		{
 			"path": "Tools/动画帧图.gd",
@@ -1319,7 +1319,7 @@
 		},
 		{
 			"path": "Tools/地形生成/模板文件/cell_lut_样例.txt",
-			"size": 1351
+			"size": 1381
 		},
 		{
 			"path": "Tools/地形生成/模板文件/terrain_blend.gdshader",
@@ -1371,19 +1371,23 @@
 		},
 		{
 			"path": "Tools/建模/rig_human.py",
-			"size": 21537
+			"size": 21965
 		},
 		{
 			"path": "Tools/建模/rts_kit.py",
-			"size": 43909
+			"size": 45031
 		},
 		{
 			"path": "Tools/建模/run_v2.py",
-			"size": 9070
+			"size": 9310
 		},
 		{
 			"path": "Tools/建模/style_v2.py",
-			"size": 23978
+			"size": 24563
+		},
+		{
+			"path": "Tools/建模/v3/_anim_test.glb",
+			"size": 5172
 		},
 		{
 			"path": "Tools/建模/v3/_anim_test.py",
@@ -1423,7 +1427,7 @@
 		},
 		{
 			"path": "Tools/建模/v3/kit3.py",
-			"size": 32955
+			"size": 33765
 		},
 		{
 			"path": "Tools/建模/v3/props.py",
@@ -1439,7 +1443,7 @@
 		},
 		{
 			"path": "Tools/建模/v5/texgen.py",
-			"size": 19131
+			"size": 19642
 		},
 		{
 			"path": "Tools/建模/v5/textured.py",
@@ -1627,7 +1631,7 @@
 		},
 		{
 			"path": "Content/data/map_shells.json",
-			"size": 480163
+			"size": 522757
 		},
 		{
 			"path": "Content/data/planning.json",
@@ -1635,11 +1639,11 @@
 		},
 		{
 			"path": "Content/data/player_layouts.json",
-			"size": 3047
+			"size": 3201
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 35637
+			"size": 35743
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1655,11 +1659,11 @@
 		},
 		{
 			"path": "Content/data/status_effects.json",
-			"size": 4571
+			"size": 4709
 		},
 		{
 			"path": "Content/data/talents.json",
-			"size": 1070
+			"size": 1085
 		},
 		{
 			"path": "Content/data/units.json",
@@ -1667,11 +1671,11 @@
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
-			"size": 920
+			"size": 950
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 71440
+			"size": 71461
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
@@ -1687,7 +1691,7 @@
 		},
 		{
 			"path": "Content/keys/assets.json",
-			"size": 11669
+			"size": 11881
 		},
 		{
 			"path": "addons/map_shell_editor/plugin.cfg",
@@ -1747,7 +1751,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioDocument.cs",
-			"size": 11904
+			"size": 14115
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioDocument.cs.uid",
@@ -1755,7 +1759,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioModel.cs",
-			"size": 52207
+			"size": 76943
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioModel.cs.uid",
@@ -1763,7 +1767,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs",
-			"size": 14428
+			"size": 27439
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs.uid",

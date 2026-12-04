@@ -44,7 +44,7 @@
 			]
 		},
 		"editor_units": {
-			"description": "数据工作台 · 单位数值表（点单位页签，验证 hp/atk/armor/pop_weight/is_tower 六列）",
+			"description": "数据工作台 · 单位与防御塔（点单位页签：hp/atk/armor/range/move_speed/attack_cd/pop_weight/formation_tier/is_tower/说明）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_units",
@@ -59,8 +59,62 @@
 			"expect": "numeric_tree",
 			"wait_after": 0.2
 		},
+		"editor_buildings_row": {
+			"description": "数据工作台 · 建筑行编辑器（选中一行：名称 LineEdit / tile_strategy 下拉 / 悬停说明多行框；**无 hp**）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_buildings",
+			"expect": "numeric_tree",
+			"calls_after_clicks": [
+				{
+					"call": "debug_select_row",
+					"args": [1],
+					"wait": 0.35,
+					"expect_state": ["row_editor_probe", "fields=3"]
+				},
+				{
+					"call": "debug_select_row",
+					"args": [1],
+					"wait": 0.35,
+					"expect_state": ["row_editor_probe", "kinds=line,option,text"]
+				}
+			],
+			"wait_after": 0.3
+		},
+		"editor_cards_row": {
+			"description": "数据工作台 · 卡牌行编辑器（名称 / card_type 下拉 / CP SpinBox）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_cards",
+			"expect": "numeric_tree",
+			"calls_after_clicks": [
+				{
+					"call": "debug_select_row",
+					"args": [0],
+					"wait": 0.35,
+					"expect_state": ["row_editor_probe", "kinds=line,option,spin"]
+				}
+			],
+			"wait_after": 0.3
+		},
+		"editor_units_row": {
+			"description": "数据工作台 · 单位/塔行编辑器（名称 / formation_tier 下拉 / 说明多行框）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_units",
+			"expect": "numeric_tree",
+			"calls_after_clicks": [
+				{
+					"call": "debug_select_row",
+					"args": [14],
+					"wait": 0.35,
+					"expect_state": ["row_editor_probe", "kinds=line,option,text"]
+				}
+			],
+			"wait_after": 0.3
+		},
 		"editor_buildings": {
-			"description": "数据工作台 · 建筑数值表（点页签，验证 hp/armor/aura 列）",
+			"description": "数据工作台 · 建筑（点页签：名称 / 地块策略下拉 / 悬停说明 / aura 两列；**没有 hp** —— 棋盘建筑没有血）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_buildings",
@@ -928,7 +982,7 @@
 			"$note": "最右一列：征召牌指到 tile 19 会判 illegal（那儿没兵营），但只要 aim_probe 报 tile=19 就证明射线打中的正是那一格。"
 		},
 		"battle_tile_detail": {
-			"description": "规划期真点兵营格 → 金色选择框 + 格子详情浮窗（坐标/建筑/星级/粮食加成/待命单位）",
+			"description": "规划期真点兵营格 → 金色选择框 + 格子悬停浮窗（大字三层：兵营 ★ / ui.csv 一句话说明 / 只列 >0 的实时数值）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect": "TileDetail",

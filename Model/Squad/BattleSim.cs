@@ -1391,11 +1391,35 @@ namespace WarIsland.Model
                     default:
                     {
                         s.WantsMove = false;
-                        // 驻守：不移动；只在射程内自动打（成员自己索敌）
+                        // 驻守/待机（2026-12-04 BATON_04）：**全图自动索敌**。
+                        //
+                        // 旧口径只在 `max(500, R×1.25)` 的圈里找目标、且找到也不许移动，
+                        // 于是行军到路点（FollowPath → Hold）的部队会停在原地：
+                        //   · 圈外的塔（defend 意图立起来的 is_tower）永远够不着 → 每局拆塔 0 座；
+                        //   · 圈内但出了开火线的目标，也只站着不靠近 → 60 秒空转到超时。
+                        // 新不变式：**场上只要还有活着的敌对实体（含塔），移动单位就不许原地待命**。
+                        // 够得着就站着打（远程不主动贴脸），够不着就转 Attack 追过去。
+                        if (s.MoveTarget >= 0)
+                        {
+                            BattleUnit cur = Find(s.MoveTarget);
+                            if (cur == null || !cur.Alive) s.MoveTarget = -1;
+                        }
                         if (s.MoveTarget < 0)
                         {
                             double detect = Math.Max(HoldDetectMin, s.MaxRange * 1.25);
-                            s.MoveTarget = NearestEnemyUnit(s, detect);
+                            int near = NearestEnemyUnit(s, detect);
+                            if (near < 0) near = NearestHostileGlobal(s);
+                            if (near >= 0) s.MoveTarget = near;
+                        }
+                        if (s.MoveTarget >= 0)
+                        {
+                            BattleUnit t = Find(s.MoveTarget);
+                            if (t != null && t.Alive &&
+                                Dist(s.X, s.Z, t.X, t.Z) > s.MaxRange + RangeSlack)
+                            {
+                                // 出了开火线：转入追击。下一个 tick 由 Attack 分支推着走。
+                                s.Order = UnitOrder.Attack;
+                            }
                         }
                         break;
                     }
@@ -2293,6 +2317,52 @@ namespace WarIsland.Model
                 double dz = o.Z - s.Z;
                 double d2 = dx * dx + dz * dz;
                 if (d2 > bestD) continue;
+                if (d2 < bestD - 1e-9 || (Math.Abs(d2 - bestD) <= 1e-9 && o.Id < best))
+                {
+                    bestD = d2;
+                    best = o.Id;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// 本轮**真的被打掉**的防御塔座数（2026-12-04 BATON_04）。
+        ///
+        /// 为什么不能读 <see cref="View"/>：阵亡实体在快照里会被剔除（`KillUnit` 把 `WasAlive`
+        /// 置 false），所以"遍历快照数 !Alive 的塔"永远数到 0 —— 这正是"每局拆塔 0.0 座"
+        /// 这个假读数的第二个根因。这里直接读实体表：`WasAlive=false 且 Purged=false` 就是
+        /// 本场被打死的（轮末清场抹掉的会被打上 Purged，不算）。
+        /// </summary>
+        public int TowersKilled(int side)
+        {
+            int n = 0;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (s.Side != side || s.Def == null || !s.Def.IsTower) continue;
+                if (s.WasAlive || s.Purged) continue;
+                n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// 全图最近敌对实体（**不限半径，含 is_tower 的塔**）。
+        /// 2026-12-04 BATON_04 的唯一用途：待机单位在局部圈里找不到目标时兜底，
+        /// 保证"场上还有敌人就绝不停在原地"。没有敌人返回 -1（不会空转）。
+        /// </summary>
+        private int NearestHostileGlobal(BattleUnit s)
+        {
+            int best = -1;
+            double bestD = double.MaxValue;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit o = _units[i];
+                if (!o.Alive || o.Purged || o.Side == s.Side) continue;
+                double dx = o.X - s.X;
+                double dz = o.Z - s.Z;
+                double d2 = dx * dx + dz * dz;
                 if (d2 < bestD - 1e-9 || (Math.Abs(d2 - bestD) <= 1e-9 && o.Id < best))
                 {
                     bestD = d2;

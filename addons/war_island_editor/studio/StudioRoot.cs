@@ -692,6 +692,16 @@ namespace WarIsland.EditorStudio
 
         public void ForceSubTab(int index) => SelectSubTab(index);
 
+        /// <summary>
+        /// 截图/自检用：选中数值表第 <paramref name="row"/> 行（走真实 UI 选中 → 行编辑器出现），
+        /// 返回行编辑器的探针串（`sheet=… row=… fields=… kinds=option,spin,text`）。
+        /// </summary>
+        public string ForceSelectRow(int row)
+        {
+            _numeric.SelectRow(row);
+            return _numeric.EditorProbe();
+        }
+
         public void ForceScroll(int pixels) => _texts.ForceScroll(pixels);
 
         /// <summary>当前子页过滤后的行数（自检：搜索必须真的减少行数）。</summary>

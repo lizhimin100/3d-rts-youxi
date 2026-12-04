@@ -56,6 +56,11 @@ namespace WarIsland.EditorStudio
             if (sheet == null) return arr;
             foreach (TableColumn c in sheet.Columns)
             {
+                var options = new Godot.Collections.Array();
+                if (c.Type == CellType.Enum)
+                {
+                    foreach (string o in c.OptionList()) options.Add(o);
+                }
                 arr.Add(new Godot.Collections.Dictionary
                 {
                     { "id", c.Id },
@@ -63,9 +68,52 @@ namespace WarIsland.EditorStudio
                     { "type", c.Type.ToString() },
                     { "min", c.Min },
                     { "max", c.Max },
+                    { "multiline", c.Multiline },
+                    { "options", options },
                 });
             }
             return arr;
+        }
+
+        /// <summary>枚举列的候选值（测试断言"卡牌类型只有三个、地块策略来自注册表"）。</summary>
+        public Godot.Collections.Array Options(string sheetId, string colId)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (string o in Model.OptionsFor(sheetId, colId)) arr.Add(o);
+            return arr;
+        }
+
+        /// <summary>读一条 ui.csv 文案（测试断言"改完名称真的落到了 csv"）。</summary>
+        public string EntityText(string key) => Model.EntityText(key);
+
+        /// <summary>star_tiers 里某个兵种的档位行（测试断言"改基础值后档位自动重算"）。</summary>
+        public Godot.Collections.Dictionary StarTier(string unitId)
+        {
+            var d = new Godot.Collections.Dictionary();
+            JNode root = Model.Planning;
+            JNode tiers = root == null ? null : root.Get("star_tiers");
+            JNode rows = tiers == null ? null : tiers.Get("tiers");
+            if (rows == null || !rows.IsArray) return d;
+            foreach (JNode r in rows.Items)
+            {
+                if (r == null || !r.IsObject) continue;
+                JNode uid = r.Get("unit_id");
+                if (uid == null || uid.AsString() != unitId) continue;
+                d["role"] = r.Get("role") != null ? r.Get("role").AsString() : "";
+                d["hp"] = Numbers(r.Get("hp"));
+                d["attack"] = Numbers(r.Get("attack"));
+                d["armor"] = Numbers(r.Get("armor"));
+                return d;
+            }
+            return d;
+        }
+
+        private static Godot.Collections.Array Numbers(JNode arr)
+        {
+            var list = new Godot.Collections.Array();
+            if (arr == null || !arr.IsArray) return list;
+            foreach (JNode n in arr.Items) list.Add(n.AsDouble(0.0));
+            return list;
         }
 
         /// <summary>一张表的行（id / 参考名 / 每个单元格的显示文本）。</summary>

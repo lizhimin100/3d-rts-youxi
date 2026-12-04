@@ -8,10 +8,15 @@ using Godot;
 namespace WarIsland.EditorStudio
 {
     /// <summary>
-    /// 工作区一：数值表（卡牌 / 单位 / 建筑 / 敌人与意图）。
+    /// 工作区一：数值表（卡牌 / 单位与塔 / 建筑 / 敌人与意图）。
     ///
     /// 用 Godot 原生 <see cref="Tree"/> 做表：列宽可拖、行虚拟化、单元格原地编辑都由引擎负责；
     /// 我们只负责"把单元格绑定到 JSON 的那一个字段"，以及把非法值染红。
+    ///
+    /// 2026-12-04 BATON_03B / 04：表格下面多了一条 **行编辑器**（选中一行才出现）——
+    /// 枚举字段（card_type / formation_tier / tile_strategy）用真 <see cref="OptionButton"/>，
+    /// 文案字段（名称 / 说明）用 <see cref="LineEdit"/> / <see cref="TextEdit"/>，
+    /// CP 用 <see cref="SpinBox"/>。这样策划不用记值，也打不出 typo。
     /// </summary>
     [Tool]
     public partial class StudioNumericView : VBoxContainer
@@ -26,6 +31,14 @@ namespace WarIsland.EditorStudio
         private string _sheetId = "";
         private string _filter = "";
         private int _sheetRows;
+
+        // ---- 行编辑器 ----
+        private PanelContainer _editorPanel;
+        private Label _editorTitle;
+        private Label _editorNote;
+        private HFlowContainer _editorFields;
+        private int _selectedRow = -1;
+        private bool _bindingEditor;
 
         public void Setup(StudioRoot root)
         {
@@ -74,19 +87,251 @@ namespace WarIsland.EditorStudio
             _tree.AddThemeConstantOverride("draw_guides", 1);
             _tree.AddThemeConstantOverride("v_separation", 6);
             _tree.ItemEdited += OnItemEdited;
+            _tree.ItemSelected += OnRowSelected;
             AddChild(_tree);
+
+            AddChild(BuildEditorPanel());
 
             var footer = StudioSkin.PanelBox(StudioSkin.Bg, StudioSkin.StrokeSoft, 0, 20f, 4f);
             footer.CustomMinimumSize = new Vector2(0, 26);
             footer.AddChild(StudioSkin.Caption(
-                "双击数值单元格直接改 · 红字 = 非法值（保存会被拦下） · id / 参考名 / 类型 只读", StudioSkin.Dim));
+                "双击数值单元格直接改 · 选中一行后在下方「行编辑器」改名称 / 下拉 / 长文本 / CP · 红字 = 非法值（保存会被拦下）",
+                StudioSkin.Dim));
             AddChild(footer);
+        }
+
+        // ===================================================================
+        // 行编辑器（选中一行才出现）
+        // ===================================================================
+        private Control BuildEditorPanel()
+        {
+            _editorPanel = StudioSkin.PanelBox(StudioSkin.Panel, StudioSkin.Stroke, 0, 16f, 6f);
+            _editorPanel.Name = "row_editor";
+            _editorPanel.CustomMinimumSize = new Vector2(0, 86);
+            var v = StudioSkin.VBox(3);
+            _editorPanel.AddChild(v);
+
+            var head = StudioSkin.HBox(10);
+            _editorTitle = StudioSkin.Label("行编辑器", StudioSkin.FontBody, StudioSkin.Gold);
+            head.AddChild(_editorTitle);
+            _editorNote = StudioSkin.Caption("选中一行后，这里出现名称 / 下拉 / 长文本 / CP 的编辑控件", StudioSkin.Dim);
+            _editorNote.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            _editorNote.ClipText = true;
+            head.AddChild(_editorNote);
+            v.AddChild(head);
+
+            _editorFields = new HFlowContainer();
+            _editorFields.Name = "row_editor_fields";
+            _editorFields.AddThemeConstantOverride("h_separation", 14);
+            _editorFields.AddThemeConstantOverride("v_separation", 6);
+            v.AddChild(_editorFields);
+            return _editorPanel;
+        }
+
+        private void OnRowSelected()
+        {
+            int row = SelectedRowIndex();
+            if (row < 0) return;
+            _selectedRow = row;
+            BuildEditorFields();
+        }
+
+        private int SelectedRowIndex()
+        {
+            TreeItem item = _tree.GetSelected();
+            if (item == null) return -1;
+            Variant meta = item.GetMetadata(0);
+            return meta.VariantType == Variant.Type.Int ? meta.AsInt32() : -1;
+        }
+
+        private void BuildEditorFields()
+        {
+            Sheet sheet = Current;
+            if (sheet == null || _editorFields == null) return;
+            // 先摘下来再 QueueFree：QueueFree 是**帧末**才删，只调它会让 GetChildCount()
+            // 在同一帧里翻倍（截图探针会读到 fields=6 这种假读数）。
+            foreach (Node child in _editorFields.GetChildren())
+            {
+                _editorFields.RemoveChild(child);
+                child.QueueFree();
+            }
+            if (_selectedRow < 0 || _selectedRow >= sheet.Rows.Count)
+            {
+                _editorTitle.Text = "行编辑器";
+                _editorNote.Text = "选中一行后，这里出现名称 / 下拉 / 长文本 / CP 的编辑控件";
+                return;
+            }
+            SheetRow row = sheet.Rows[_selectedRow];
+            _editorTitle.Text = "行编辑器 · " + row.Id;
+            _editorNote.Text = sheet.Title + " · 第 " + (_selectedRow + 1) + " 行（改动只进内存，点「保存全部」才落盘）";
+            _bindingEditor = true;
+            foreach (TableColumn col in sheet.Columns)
+            {
+                if (col.Type == CellType.Enum)
+                {
+                    _editorFields.AddChild(BuildEnumField(sheet, row, col));
+                }
+                else if (col.Type == CellType.Text)
+                {
+                    _editorFields.AddChild(BuildTextField(sheet, row, col));
+                }
+                else if (col.Id == "cost")
+                {
+                    _editorFields.AddChild(BuildCostField(sheet, row, col));
+                }
+            }
+            _bindingEditor = false;
+        }
+
+        private Control BuildEnumField(Sheet sheet, SheetRow row, TableColumn col)
+        {
+            var box = StudioSkin.VBox(1);
+            var label = StudioSkin.Caption(col.Label + "（下拉）", StudioSkin.Sub);
+            box.AddChild(label);
+            var opt = new OptionButton
+            {
+                Name = "opt_" + col.Id,
+                CustomMinimumSize = new Vector2(Math.Max(col.Width, 132f), 30),
+                FocusMode = FocusModeEnum.None,
+            };
+            List<string> options = col.OptionList();
+            string cur = row.Cell(col);
+            for (int i = 0; i < options.Count; i++)
+            {
+                opt.AddItem(options[i], i);
+                if (options[i] == cur) opt.Selected = i;
+            }
+            if (cur.Length > 0 && options.IndexOf(cur) < 0)
+            {
+                // 磁盘上的值不在候选里：原样显示出来（红色），让策划看见问题而不是被静默吞掉
+                opt.AddItem(cur + "（未注册）", options.Count);
+                opt.Selected = options.Count;
+            }
+            opt.ItemSelected += index =>
+            {
+                if (_bindingEditor) return;
+                string pick = opt.GetItemText((int)index).Replace("（未注册）", "");
+                ApplyEdit(sheet, col, pick, "下拉");
+            };
+            box.AddChild(opt);
+            return box;
+        }
+
+        private Control BuildTextField(Sheet sheet, SheetRow row, TableColumn col)
+        {
+            var box = StudioSkin.VBox(1);
+            box.AddChild(StudioSkin.Caption(col.Label + "（ui.csv）", StudioSkin.Sub));
+            string cur = row.Cell(col);
+            if (col.Multiline)
+            {
+                var edit = new TextEdit
+                {
+                    Name = "txt_" + col.Id,
+                    CustomMinimumSize = new Vector2(Math.Max(col.Width, 280f), 56),
+                    WrapMode = TextEdit.LineWrappingMode.Boundary,
+                    ScrollFitContentHeight = false,
+                    Text = cur,
+                };
+                edit.AddThemeFontSizeOverride("font_size", StudioSkin.FontSmall);
+                edit.TextChanged += () =>
+                {
+                    if (_bindingEditor) return;
+                    ApplyEdit(sheet, col, edit.Text, "说明", false);
+                };
+                edit.FocusExited += () => ApplyEdit(sheet, col, edit.Text, "说明");
+                box.AddChild(edit);
+            }
+            else
+            {
+                var edit = new LineEdit
+                {
+                    Name = "txt_" + col.Id,
+                    CustomMinimumSize = new Vector2(Math.Max(col.Width, 180f), 30),
+                    Text = cur,
+                };
+                edit.TextSubmitted += text => ApplyEdit(sheet, col, text, "名称");
+                edit.FocusExited += () => ApplyEdit(sheet, col, edit.Text, "名称");
+                box.AddChild(edit);
+            }
+            return box;
+        }
+
+        private Control BuildCostField(Sheet sheet, SheetRow row, TableColumn col)
+        {
+            var box = StudioSkin.VBox(1);
+            box.AddChild(StudioSkin.Caption("CP 消耗（0.." + (int)col.Max + "）", StudioSkin.Sub));
+            var spin = new SpinBox
+            {
+                Name = "spin_" + col.Id,
+                MinValue = col.Min,
+                MaxValue = col.Max,
+                Step = 1,
+                Value = ParseOr(row.Cell(col), 0),
+                CustomMinimumSize = new Vector2(110, 30),
+                AllowGreater = false,
+                AllowLesser = false,
+            };
+            spin.ValueChanged += value =>
+            {
+                if (_bindingEditor) return;
+                ApplyEdit(sheet, col, ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture), "CP");
+            };
+            box.AddChild(spin);
+            return box;
+        }
+
+        private static double ParseOr(string text, double fallback)
+        {
+            double v;
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out v) ? v : fallback;
+        }
+
+        private void ApplyEdit(Sheet sheet, TableColumn col, string text, string what, bool refreshFields = true)
+        {
+            if (_selectedRow < 0 || _selectedRow >= sheet.Rows.Count) return;
+            string error = _root.Doc.Model.SetCell(sheet.Id, _selectedRow, col.Id, text);
+            SheetRow row = sheet.Rows[_selectedRow];
+            if (error != null)
+            {
+                _root.SetStatus("拒绝编辑：" + error, StudioSkin.Red);
+                if (refreshFields) BuildEditorFields();
+                return;
+            }
+            RefreshRowCells(sheet, _selectedRow);
+            _root.OnModelEdited();
+            _root.SetStatus("已改 " + sheet.Title + " · " + row.Id + " · " + what + " → " + row.Cell(col) + "（未保存）",
+                StudioSkin.Gold);
+            _root.RefreshPreviewsForEntity(sheet.Id, row);
+            if (refreshFields) BuildEditorFields();
+        }
+
+        /// <summary>把某一行的所有单元格文本重新对齐内存真值（不重建整表，保住滚动与选中）。</summary>
+        private void RefreshRowCells(Sheet sheet, int rowIndex)
+        {
+            TreeItem rootItem = _tree.GetRoot();
+            if (rootItem == null) return;
+            SheetRow row = sheet.Rows[rowIndex];
+            foreach (TreeItem item in rootItem.GetChildren())
+            {
+                Variant meta = item.GetMetadata(0);
+                if (meta.VariantType != Variant.Type.Int || meta.AsInt32() != rowIndex) continue;
+                for (int c = 0; c < sheet.Columns.Count; c++)
+                {
+                    TableColumn col = sheet.Columns[c];
+                    string text = row.Cell(col);
+                    if (col.Type == CellType.Bool) item.SetChecked(c, text == "1");
+                    else item.SetText(c, text);
+                }
+                return;
+            }
         }
 
         public void ShowSheet(string sheetId)
         {
             _sheetId = sheetId;
+            _selectedRow = -1;
             Rebuild();
+            BuildEditorFields();
         }
 
         public void ApplyFilter(string text)
@@ -107,6 +352,8 @@ namespace WarIsland.EditorStudio
             _subtitle.Text = sheet.Subtitle + "   ·   " + sheet.Rows.Count + " 行";
             _hint.Text = HintFor(sheet);
 
+            // 重建会清掉选中态：行编辑器跟着回到"请选一行"，避免对着旧行改新表。
+            _selectedRow = -1;
             _tree.Clear();
             _tree.Columns = sheet.Columns.Count;
             for (int c = 0; c < sheet.Columns.Count; c++)
@@ -145,14 +392,15 @@ namespace WarIsland.EditorStudio
                 _sheetRows++;
             }
             RefreshValidation();
+            BuildEditorFields();
             _root?.UpdateStatus();
         }
 
         private static string HintFor(Sheet sheet)
         {
-            if (sheet.Id == "cards") return "cost = 出牌消耗 CP；spawn_count（JSON 里叫 units）= 每格产出人数；count = 牌堆份数";
-            if (sheet.Id == "units") return "hp ≥ 1 · atk / armor ≥ 0 · pop_weight 三个星级用 / 分隔";
-            if (sheet.Id == "buildings") return "aura 两列改的是 effects[0].effect（没有 effects 的建筑只读）";
+            if (sheet.Id == "cards") return "名称 → ui.csv · card_type 只能 strategy/build/general · cost_cp ≤ CP 上限 · spawn_count 读 spawn_entries";
+            if (sheet.Id == "units") return "hp ≥ 1 · 改 hp/atk/armor 会自动重算 star_tiers 档位 · 塔勾 is_tower";
+            if (sheet.Id == "buildings") return "棋盘建筑没有血：这里只改名称 / 地块策略 / 悬停说明 / 光环数值";
             return "intent_numeric_value 会自动落到这条意图真实携带的字段（squads / towers / block / stacks）";
         }
 
@@ -189,6 +437,8 @@ namespace WarIsland.EditorStudio
                     item.SetTooltipText(column, col.Label + (string.IsNullOrEmpty(col.Hint) ? "" : "\n" + col.Hint));
                     break;
                 case CellType.NumArray:
+                case CellType.Text:
+                case CellType.Enum:
                     item.SetCellMode(column, TreeItem.TreeCellMode.String);
                     item.SetEditable(column, true);
                     item.SetSelectable(column, true);
@@ -252,10 +502,55 @@ namespace WarIsland.EditorStudio
             _root.OnModelEdited();
             _root.SetStatus("已改 " + sheet.Title + " · " + row.Id + " · " + col.Label + " → " + row.Cell(col) + "（未保存）", StudioSkin.Gold);
             _root.RefreshPreviewsForEntity(sheet.Id, row);
+            if (rowIndex == _selectedRow) BuildEditorFields();
         }
 
         /// <summary>当前过滤后实际列出的行数（自检用：验证搜索真的在过滤）。</summary>
         public int ListedRows() => _sheetRows;
+
+        /// <summary>自检 / 截图探针：行编辑器当前挂了多少个控件、选中了哪一行。</summary>
+        public string EditorProbe()
+        {
+            int fields = _editorFields == null ? 0 : _editorFields.GetChildCount();
+            var kinds = new StringBuilder();
+            if (_editorFields != null)
+            {
+                foreach (Node c in _editorFields.GetChildren())
+                {
+                    if (kinds.Length > 0) kinds.Append(',');
+                    var box = c as Control;
+                    if (box == null) { kinds.Append('?'); continue; }
+                    string kind = "?";
+                    foreach (Node inner in box.GetChildren())
+                    {
+                        if (inner is OptionButton) kind = "option";
+                        else if (inner is SpinBox) kind = "spin";
+                        else if (inner is TextEdit) kind = "text";
+                        else if (inner is LineEdit) kind = "line";
+                    }
+                    kinds.Append(kind);
+                }
+            }
+            return "sheet=" + _sheetId + " row=" + _selectedRow + " fields=" + fields + " kinds=" + kinds;
+        }
+
+        /// <summary>自检用：按行下标选中一行（会触发 ItemSelected → 建行编辑器）。</summary>
+        public void SelectRow(int rowIndex)
+        {
+            TreeItem rootItem = _tree.GetRoot();
+            if (rootItem == null) return;
+            foreach (TreeItem item in rootItem.GetChildren())
+            {
+                Variant meta = item.GetMetadata(0);
+                if (meta.VariantType == Variant.Type.Int && meta.AsInt32() == rowIndex)
+                {
+                    item.Select(0);
+                    _selectedRow = rowIndex;
+                    BuildEditorFields();
+                    return;
+                }
+            }
+        }
 
         /// <summary>重新扫一遍：非法值染红 + tooltip 写明原因（保存前的可视化守卫）。</summary>
         public void RefreshValidation()
@@ -278,7 +573,11 @@ namespace WarIsland.EditorStudio
                     string problem = CheckCell(col, text);
                     if (problem == null)
                     {
-                        item.SetCustomColor(c, col.Type == CellType.NumArray ? StudioSkin.Cyan : StudioSkin.Text);
+                        Color okColor = col.Type == CellType.NumArray ? StudioSkin.Cyan
+                            : col.Type == CellType.Enum ? StudioSkin.Gold
+                            : col.Type == CellType.Text ? StudioSkin.Text
+                            : StudioSkin.Text;
+                        item.SetCustomColor(c, okColor);
                         item.SetTooltipText(c, col.Label + (string.IsNullOrEmpty(col.Hint) ? "" : "\n" + col.Hint));
                     }
                     else
@@ -292,6 +591,16 @@ namespace WarIsland.EditorStudio
 
         private static string CheckCell(TableColumn col, string text)
         {
+            if (col.Type == CellType.Text) return null;
+            if (col.Type == CellType.Enum)
+            {
+                if (string.IsNullOrEmpty(text)) return "必须选一个值";
+                foreach (string opt in col.OptionList())
+                {
+                    if (string.Equals(opt, text, StringComparison.Ordinal)) return null;
+                }
+                return "不在下拉候选里：" + text;
+            }
             if (string.IsNullOrEmpty(text) || text == "—") return null;
             if (col.Type == CellType.NumArray)
             {

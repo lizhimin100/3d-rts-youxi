@@ -165,16 +165,15 @@ namespace WarIsland.Model
             return result;
         }
 
-        /// <summary>某一方被打掉的防御塔座数（塔是每轮重置的战场实体，不碰棋盘）。</summary>
+        /// <summary>
+        /// 某一方被打掉的防御塔座数（塔是每轮重置的战场实体，不碰棋盘）。
+        /// 2026-12-04 BATON_04：改走 <see cref="BattleSim.TowersKilled"/> —— 旧的
+        /// "遍历快照数 !Alive 的塔"永远数到 0（阵亡实体在快照里已被剔除）。
+        /// </summary>
         private static int CountDeadTowers(BattleSim battle, int side)
         {
             if (battle == null) return 0;
-            int n = 0;
-            foreach (UnitView u in battle.View().Units)
-            {
-                if (u.Side == side && u.IsTower && !u.Alive) n += 1;
-            }
-            return n;
+            return battle.TowersKilled(side);
         }
 
         private static string DescribeHits(AllocationResult ar)

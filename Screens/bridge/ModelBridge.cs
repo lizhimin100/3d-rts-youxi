@@ -1412,6 +1412,174 @@ namespace WarIsland.Bridge
             return session.Battle.AddUnit(side, unitId, star, worldX, worldZ);
         }
 
+        /// <summary>
+        /// **全图自动索敌探针**（2026-12-04 BATON_04，--check 专用）：
+        /// 只摆 1 名我方近战 + 1 座远处敌塔（`is_tower`），开战后按真实 `BattleSim.Step` 推进。
+        ///
+        /// 断言口径（检查侧只读结果，不重推规则）：
+        ///   · `tower_killed` —— 塔被真的打掉（旧 bug 下恒为 false：部队停在路点不动）；
+        ///   · `closing_units` —— 单位到塔的距离是否真的缩短过（证明"追过去"而不是"原地待命"）；
+        ///   · `idle_seconds` —— 塔还活着时，单位速度≈0 且不在开火线的累计秒数（越接近 0 越好）。
+        /// 塔用 `watchtower_bolt`（1★ 攻 1，永不为 0）保证"低攻高血"的实战口径。
+        /// </summary>
+        public Godot.Collections.Dictionary BattleAutoAcquireProbe(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelDict,
+            Godot.Collections.Dictionary shellDict,
+            Godot.Collections.Dictionary layoutDict,
+            Godot.Collections.Dictionary encounterDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusDict,
+            string unitId,
+            string towerId,
+            double seconds)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var statuses = StatusCatalog.FromDict(ToPlainDict(statusDict), notes);
+            var tuning = BattleTuning.FromDict(ToPlainDict(tuningDict));
+            var arena = BattleArena.FromDict(
+                ToPlainDict(levelDict), ToPlainDict(shellDict), ToPlainDict(layoutDict),
+                ToPlainDict(encounterDict), units, ToPlainDict(tuningDict));
+
+            var errors = new List<string>();
+            errors.AddRange(notes);
+            errors.AddRange(units.Validate());
+            errors.AddRange(planning.Validate(units));
+            errors.AddRange(arena.Validate(units));
+            if (errors.Count > 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "errors", ToGodotArray(errors) },
+                };
+            }
+
+            var sim = new BattleSim(units, rules, arena, planning, 20261204, tuning, statuses);
+            sim.CollectHits = false;
+            Battlefield bf = arena.Level != null ? arena.Level.Battlefield : new Battlefield();
+
+            Vec2 unitWorld = arena.LaneToWorld(bf.DeployPlayer, 0.0);
+            Vec2 towerWorld = arena.LaneToWorld(arena.EnemyBaseX, 0.0);
+            int unit = sim.AddUnit(0, unitId, 1, unitWorld.X, unitWorld.Y);
+            int tower = sim.AddUnit(1, towerId, 1, towerWorld.X, towerWorld.Y);
+            if (unit <= 0 || tower <= 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "errors", ToGodotArray(new List<string> { "探针单位生成失败：" + unitId + " / " + towerId }) },
+                };
+            }
+
+            // 开战：与实战同一条路 —— StartCombat 给全军下"沿自己 Z 平推"的行军令。
+            sim.StartCombat();
+
+            double startDist = 0.0;
+            double minDist = double.MaxValue;
+            double maxStall = 0.0;
+            double stall = 0.0;
+            double towerHp = -1.0;
+            double movedTotal = 0.0;
+            double lastX = 0.0;
+            double lastZ = 0.0;
+            double dt = 0.05;
+            int steps = 0;
+            bool sampled = false;
+            bool towerSeen = false;
+            bool unitSeen = false;
+            bool towerKilled = false;
+            bool unitAlive = true;
+            double towerHpLeft = 0.0;
+
+            while (steps * dt < seconds)
+            {
+                sim.Step(dt);
+                steps += 1;
+                BattleView view = sim.View();
+                UnitView u = null;
+                UnitView t = null;
+                foreach (UnitView it in view.Units)
+                {
+                    if (it.Id == unit) u = it;
+                    else if (it.Id == tower) t = it;
+                }
+                // 阵亡实体在快照里会被剔除（KillUnit 把 WasAlive 置 false）——
+                // "上一帧还在、这一帧没了"就是被真的打掉了。
+                if (t == null && towerSeen)
+                {
+                    towerKilled = true;
+                    towerHpLeft = 0.0;
+                    break;
+                }
+                if (u == null && unitSeen)
+                {
+                    unitAlive = false;
+                    break;
+                }
+                if (u == null || t == null) continue;
+                unitSeen = true;
+                towerSeen = true;
+                towerHpLeft = t.Hp;
+                if (!sampled)
+                {
+                    startDist = Dist(u.X, u.Z, t.X, t.Z);
+                    lastX = u.X;
+                    lastZ = u.Z;
+                    sampled = true;
+                }
+                double d = Dist(u.X, u.Z, t.X, t.Z);
+                if (d < minDist) minDist = d;
+                movedTotal += Dist(u.X, u.Z, lastX, lastZ);
+                // "发呆" = 模型说这一 tick 没动 **且** 塔血一点没掉（站着开火不算发呆）。
+                bool stalled = !u.Moving && Math.Abs(t.Hp - towerHp) < 1e-9;
+                stall = stalled ? stall + dt : 0.0;
+                if (stall > maxStall) maxStall = stall;
+                towerHp = t.Hp;
+                lastX = u.X;
+                lastZ = u.Z;
+                if (sim.Finished) break;
+            }
+
+            if (minDist == double.MaxValue) minDist = startDist;
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "errors", new Godot.Collections.Array() },
+                { "unit_id", unitId },
+                { "tower_id", towerId },
+                { "seconds", Math.Round(steps * dt * 100.0) / 100.0 },
+                { "sim_time", Math.Round(sim.Time * 100.0) / 100.0 },
+                { "finished", sim.Finished },
+                { "outcome", sim.Outcome },
+                { "arena_max_x", Math.Round(arena.MaxX * 10.0) / 10.0 },
+                { "enemy_base_x", Math.Round(arena.EnemyBaseX * 10.0) / 10.0 },
+                { "deploy_enemy", Math.Round(bf.DeployEnemy * 10.0) / 10.0 },
+                { "unit_alive", unitAlive },
+                { "tower_alive", !towerKilled },
+                { "tower_killed", towerKilled },
+                { "tower_hp", Math.Round(Math.Max(towerHpLeft, 0.0) * 100.0) / 100.0 },
+                { "start_distance_m", Math.Round(startDist * 100.0) / 100.0 },
+                { "min_distance_m", Math.Round(minDist * 100.0) / 100.0 },
+                { "closing_m", Math.Round((startDist - minDist) * 100.0) / 100.0 },
+                { "unit_moved_m", Math.Round(movedTotal * 100.0) / 100.0 },
+                { "max_stall_seconds", Math.Round(maxStall * 100.0) / 100.0 },
+            };
+        }
+
+        /// <summary>lane 平面两点距离（探针内部用；与 Model 的 Dist 同口径）。</summary>
+        private static double Dist(double ax, double az, double bx, double bz)
+        {
+            double dx = ax - bx;
+            double dz = az - bz;
+            return Math.Sqrt(dx * dx + dz * dz);
+        }
+
         public Godot.Collections.Dictionary BattleDebugPath(int handle, int unitId)
         {
             var session = Session(handle);

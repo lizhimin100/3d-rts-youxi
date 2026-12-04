@@ -7,6 +7,10 @@ extends Control
 
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 
+## 截图/自检探针：debug_select_row 之后这里就是行编辑器的一行读数
+## （`sheet=buildings row=1 fields=3 kinds=line,option,text`）。
+var row_editor_probe := ""
+
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -29,6 +33,20 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.size = size
 	root.visible = true
+
+
+## 截图/自检：选中数值表第 row 行（真实 Tree 选中 → 行编辑器控件出现）。
+## 返回一行可断言的探针串，同时写进 row_editor_probe 供 expect_state 读。
+func debug_select_row(row: int) -> String:
+	var studio := get_node_or_null("studio_root")
+	if studio == null:
+		row_editor_probe = "no studio_root"
+		return row_editor_probe
+	if not studio.has_method("ForceSelectRow"):
+		row_editor_probe = "no ForceSelectRow"
+		return row_editor_probe
+	row_editor_probe = String(studio.call("ForceSelectRow", row))
+	return row_editor_probe
 
 
 func _label(message: String) -> void:

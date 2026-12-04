@@ -119,6 +119,15 @@ var _pass := 0
 var _fail := 0
 var _names: Array[String] = []
 var _content_cache: Dictionary = {}
+var _tr_i18n: Node = null
+
+
+func _tr(key: String) -> String:
+	return String(_tr_i18n.call("t", key))
+
+
+func _tr_c(key: String, vars: Dictionary) -> String:
+	return String(_tr_i18n.call("tc", key, vars))
 
 
 func _initialize() -> void:
@@ -146,6 +155,7 @@ func _run() -> void:
 	_check_phase4_rules()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
+	_check_auto_acquire()
 	_check_phase1_kinematics()
 	_check_battle_scene()
 	_check_squad_visuals()
@@ -176,6 +186,7 @@ func _run() -> void:
 	await _check_runtime_interactions()
 	await _check_alloc_ui()
 	await _check_topbar_zones()
+	await _check_tile_tooltip()
 	_finish()
 
 
@@ -1554,6 +1565,52 @@ func _check_squad_sim() -> void:
 		"berserk=%.1f%% tie=%.1f%%" % [
 			float(a.get("berserk_round_rate", 0.0)) * 100.0,
 			float(a.get("tie_diff_round_rate", 0.0)) * 100.0])
+
+
+## 2026-12-04 BATON_04：**全图自动索敌**（含 is_tower 的防御塔）。
+## 反向验：把 BattleSim 的 Hold 分支退回"只在 500 圈里找、找到也不许动"，
+## 下面三条会同时红（塔拆不掉 / 距离不缩短 / 停滞 > 6s）。
+func _check_auto_acquire() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("自动索敌探针：C# 桥可用", false)
+		return
+
+	# 数据口径先钉死：哨塔 1★ 攻必须 = 1（永不为 0，否则拆塔会退化成"打不死"）。
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var tower_row := _find_unit_row(units_doc, "watchtower_bolt")
+	var planning_doc := JsonFile.read_dict(PLANNING_JSON, {})
+	var st: Dictionary = planning_doc.get("star_tiers", {})
+	var tower_tier := {}
+	for t in st.get("tiers", []):
+		if String((t as Dictionary).get("unit_id", "")) == "watchtower_bolt":
+			tower_tier = t
+			break
+	_ok("哨塔基础攻 = 1（低攻高血，永不为 0）",
+		int(tower_row.get("attack_damage", 0)) == 1, "atk=%d" % int(tower_row.get("attack_damage", 0)))
+	var tower_atk: Array = tower_tier.get("attack", [])
+	_ok("哨塔星级档位攻 = 1/2/3（严格递增且首档为 1）",
+		tower_atk.size() == 3 and int(tower_atk[0]) == 1 and int(tower_atk[1]) == 2
+		and int(tower_atk[2]) == 3, str(tower_atk))
+
+	var probe: Dictionary = mdl.call("BattleAutoAcquireProbe",
+		units_doc, JsonFile.read_dict(COMBAT_JSON, {}), planning_doc, _json_level(),
+		_json_shell(), _json_layout(), _json_encounter(), JsonFile.read_dict(BATTLE_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), "alliance_cavalry", "watchtower_bolt", 60.0)
+	_ok("自动索敌探针：1 名近战 + 1 座远处敌塔（is_tower）能建起来",
+		bool(probe.get("ok", false)), _err_text(probe.get("errors", [])))
+	if not bool(probe.get("ok", false)):
+		return
+
+	_ok("自动索敌：近战主动缩短到塔的距离（%.1f 米）" % float(probe.get("closing_m", 0.0)),
+		float(probe.get("closing_m", 0.0)) > 5.0, str(probe))
+	_ok("自动索敌：远处的塔被真的打掉（tower_killed）",
+		bool(probe.get("tower_killed", false)),
+		"tower_hp=%.0f / 用时 %.1fs" % [float(probe.get("tower_hp", -1.0)),
+			float(probe.get("seconds", 0.0))])
+	_ok("自动索敌：全程没有「站着发呆」（最长停滞 %.2fs < 6s）" % float(probe.get("max_stall_seconds", 99.0)),
+		float(probe.get("max_stall_seconds", 99.0)) < 6.0,
+		"moved=%.1f m" % float(probe.get("unit_moved_m", 0.0)))
 
 
 func _check_phase1_kinematics() -> void:
@@ -2974,6 +3031,16 @@ func _check_studio_roundtrip() -> void:
 	_restore_one(doc, "csv")
 	_studio_test_c(doc)
 	_restore_one(doc, "csv")
+	_studio_test_d(doc)
+	_restore_one(doc, "planning")
+	_restore_one(doc, "csv")
+	_studio_test_e(doc)
+	_restore_one(doc, "units")
+	_restore_one(doc, "planning")
+	_restore_one(doc, "csv")
+	_studio_test_f(doc)
+	_restore_one(doc, "planning")
+	_restore_one(doc, "csv")
 
 	_restore_studio_files()
 	# 还原后让运行时文案表回到磁盘状态（否则后面的 _check_i18n 读到夹具）
@@ -3152,6 +3219,166 @@ func _find_unit_row(units_doc: Dictionary, unit_id: String) -> Dictionary:
 		if String(d.get("id", "")) == unit_id:
 			return d
 	return {}
+
+
+func _find_row_in(rows: Array, id: String) -> Dictionary:
+	for row in rows:
+		var d: Dictionary = row
+		if String(d.get("id", "")) == id:
+			return d
+	return {}
+
+
+func _column_ids(doc: RefCounted, sheet_id: String) -> Array[String]:
+	var out: Array[String] = []
+	for c in doc.call("Columns", sheet_id):
+		out.append(String((c as Dictionary).get("id", "")))
+	return out
+
+
+## Test D（BATON_03B MODULE_1）：卡牌 = 名称(ui.csv) + card_type 下拉 + CP。
+func _studio_test_d(doc: RefCounted) -> void:
+	var card_id := "attack_infantry"
+	var name_key := "card." + card_id
+
+	var ids := _column_ids(doc, "cards")
+	_ok("Test D：卡牌表有 名称 / card_type / cost_cp 三列（%s）" % str(ids),
+		ids.has("name") and ids.has("card_type") and ids.has("cost"), str(ids))
+	var opts: Array = doc.call("Options", "cards", "card_type")
+	_ok("Test D：card_type 下拉候选恰好是 strategy/build/general（不许自由输入）",
+		opts.size() == 3 and opts.has("strategy") and opts.has("build") and opts.has("general"),
+		str(opts))
+
+	# ① 名称 → ui.csv（其它行一个字节都不许动）
+	var before_csv := FileAccess.get_file_as_string(_studio_path("csv"))
+	var res: Dictionary = doc.call("SetCell", "cards", card_id, "name", "步兵·突击")
+	_ok("Test D：改卡名写进 ui.csv 的 " + name_key, bool(res.get("ok", false)), String(res.get("error", "")))
+	var saved: Dictionary = doc.call("Save")
+	_ok("Test D：保存成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	var after_csv := FileAccess.get_file_as_string(_studio_path("csv"))
+	_ok("Test D：ui.csv 里 " + name_key + " 变成新名字",
+		after_csv.contains(name_key + ",步兵·突击,"), "")
+	var before_lines := before_csv.split("\n")
+	var after_lines := after_csv.split("\n")
+	var moved := 0
+	for i in range(mini(before_lines.size(), after_lines.size())):
+		if before_lines[i] != after_lines[i]:
+			moved += 1
+	_ok("Test D：只动了这一行（%d 行变化 / 共 %d 行，表头不变）" % [moved, after_lines.size()],
+		moved == 1 and before_lines.size() == after_lines.size() and before_lines[0] == after_lines[0])
+
+	# ② CP → planning.json
+	res = doc.call("SetCell", "cards", card_id, "cost", "2")
+	_ok("Test D：改 CP = 2", bool(res.get("ok", false)), String(res.get("error", "")))
+	saved = doc.call("Save")
+	_ok("Test D：保存 CP 成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	var planning_now := JsonFile.read_dict(_studio_path("planning"), {})
+	var card_row := _find_row_in(planning_now.get("cards", []), card_id)
+	_ok("Test D：planning.json 的 cost_cp 落盘为 2",
+		int(card_row.get("cost_cp", -1)) == 2, "cost_cp=%d" % int(card_row.get("cost_cp", -1)))
+
+	# ③ 守卫：typo 的 card_type / 超上限的 CP 都必须被拒
+	res = doc.call("SetCell", "cards", card_id, "card_type", "strategyy")
+	_ok("Test D：写错 card_type 被拒（杜绝自由输入 typo）", not bool(res.get("ok", false)),
+		String(res.get("error", "")))
+	res = doc.call("SetCell", "cards", card_id, "cost", "9")
+	_ok("Test D：CP 超过上限被拒（cap = 3）", not bool(res.get("ok", false)), String(res.get("error", "")))
+
+
+## Test E（BATON_03B MODULE_2）：单位 hp / 说明 + star_tiers 自动重算。
+func _studio_test_e(doc: RefCounted) -> void:
+	var unit_id := "alliance_footman"
+	var before: Dictionary = doc.call("StarTier", unit_id)
+	_ok("Test E：star_tiers 里有 %s 的档位行" % unit_id, not before.is_empty(), str(before))
+
+	var ids := _column_ids(doc, "units")
+	_ok("Test E：单位表补齐 range / move_speed / attack_cd / formation_tier / 说明（%s）" % str(ids),
+		ids.has("range") and ids.has("speed") and ids.has("interval")
+		and ids.has("tier") and ids.has("desc"), str(ids))
+	var tiers: Array = doc.call("Options", "units", "tier")
+	_ok("Test E：formation_tier 下拉 = melee/ranged/tower/siege",
+		tiers.size() == 4 and tiers.has("melee") and tiers.has("ranged")
+		and tiers.has("tower") and tiers.has("siege"), str(tiers))
+
+	var res: Dictionary = doc.call("SetCell", "units", unit_id, "hp", "20")
+	_ok("Test E：改基础 hp = 20", bool(res.get("ok", false)), String(res.get("error", "")))
+	var after: Dictionary = doc.call("StarTier", unit_id)
+	var hp_now: Array = after.get("hp", [])
+	_ok("Test E：档位自动重算 = round(20 × 1 / 1.45 / 2) → 20/29/40",
+		hp_now.size() == 3 and int(hp_now[0]) == 20 and int(hp_now[1]) == 29 and int(hp_now[2]) == 40,
+		str(hp_now))
+
+	var saved: Dictionary = doc.call("Save")
+	_ok("Test E：保存成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	# 用**真实内核校验器**复验写出来的 JSON：star_tiers 必须仍然自洽
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("Test E：C# 桥可用", false)
+		return
+	var check: Dictionary = mdl.call("DataValidate",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(ENEMIES_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}))
+	_ok("Test E：改完 hp 后 JSON 仍过内核全量校验（star_tiers 不会红）",
+		bool(check.get("ok", false)), _err_text(check.get("errors", [])))
+
+	# 反向验错：hp=1 会让 ★1/★2 撞成 1/1 → 必须被拒，且内存里的值不能变
+	res = doc.call("SetCell", "units", unit_id, "hp", "1")
+	_ok("Test E：hp=1 被拒（档位必须严格递增）", not bool(res.get("ok", false)),
+		String(res.get("error", "")))
+	var after2: Dictionary = doc.call("StarTier", unit_id)
+	var hp2: Array = after2.get("hp", [])
+	_ok("Test E：被拒后档位没被写坏（仍是 20/29/40）",
+		hp2.size() == 3 and int(hp2[0]) == 20, str(hp2))
+
+	# 说明文案 → ui.csv
+	res = doc.call("SetCell", "units", unit_id, "desc", "步兵：血 {hp} / 攻 {atk}。")
+	_ok("Test E：改单位说明（ui.csv）", bool(res.get("ok", false)), String(res.get("error", "")))
+	saved = doc.call("Save")
+	_ok("Test E：保存说明成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	_ok("Test E：ui.csv 里 unit.alliance_footman.desc 变成新模板",
+		FileAccess.get_file_as_string(_studio_path("csv")).contains("unit.alliance_footman.desc,步兵：血 {hp} / 攻 {atk}。,"))
+
+
+## Test F（BATON_04 MODULE_3）：建筑 = 名称 + 地块策略下拉 + 悬停说明，**没有 hp**。
+func _studio_test_f(doc: RefCounted) -> void:
+	var ids := _column_ids(doc, "buildings")
+	_ok("Test F：建筑表已删除 hp / armor 列（棋盘建筑没有血）",
+		not ids.has("hp") and not ids.has("armor"), str(ids))
+	_ok("Test F：建筑表有 名称 / tile_strategy / 悬停说明 三列",
+		ids.has("name") and ids.has("strategy") and ids.has("desc"), str(ids))
+	var opts: Array = doc.call("Options", "buildings", "strategy")
+	_ok("Test F：地块策略下拉 = none + planning.json 注册表（%s）" % str(opts),
+		opts.has("none") and opts.has("barracks_recruit") and opts.has("watchtower_defense"), str(opts))
+
+	var res: Dictionary = doc.call("SetCell", "buildings", "farm", "strategy", "barracks_recruit")
+	_ok("Test F：农场改成 barracks_recruit", bool(res.get("ok", false)), String(res.get("error", "")))
+	res = doc.call("SetCell", "buildings", "farm", "desc", "上下相邻格各 +1 层粮食。")
+	_ok("Test F：改建筑悬停说明（ui.csv 的 building.farm.tip）",
+		bool(res.get("ok", false)), String(res.get("error", "")))
+	var saved: Dictionary = doc.call("Save")
+	_ok("Test F：保存成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+
+	var planning_now := JsonFile.read_dict(_studio_path("planning"), {})
+	var farm := _find_row_in(planning_now.get("buildings", []), "farm")
+	_ok("Test F：tile_strategy 落盘为 barracks_recruit",
+		String(farm.get("tile_strategy", "")) == "barracks_recruit", str(farm.keys()))
+	_ok("Test F：建筑的光环字段原样保留（effects[0].effect.units_add）",
+		not (farm.get("effects", []) as Array).is_empty(), str(farm.keys()))
+	_ok("Test F：ui.csv 里 building.farm.tip 变成新文案",
+		FileAccess.get_file_as_string(_studio_path("csv")).contains("building.farm.tip,上下相邻格各 +1 层粮食。,"))
+
+	# 选 none → 字段被删掉（农场回到"纯光环建筑"）
+	res = doc.call("SetCell", "buildings", "farm", "strategy", "none")
+	_ok("Test F：选 none", bool(res.get("ok", false)), String(res.get("error", "")))
+	saved = doc.call("Save")
+	_ok("Test F：保存 none 成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	farm = _find_row_in(JsonFile.read_dict(_studio_path("planning"), {}).get("buildings", []), "farm")
+	_ok("Test F：none 会删掉 tile_strategy 字段（不留空串）", not farm.has("tile_strategy"), str(farm.keys()))
+
+	# 反向验错：没注册过的策略必须被拒
+	res = doc.call("SetCell", "buildings", "farm", "strategy", "bogus_strategy")
+	_ok("Test F：未注册策略被拒", not bool(res.get("ok", false)), String(res.get("error", "")))
 
 
 ## 递归比 JSON：只允许 allow 里那一条路径不同（路径 = [key, index, key, …]）。
@@ -3868,3 +4095,99 @@ func _finish() -> void:
 	else:
 		print("CHECK PASS %d / FAIL %d —— %s" % [_pass, _fail, ", ".join(_names)])
 		quit(1)
+
+
+# ===========================================================================
+# 6g. 格子悬停浮窗（2026-12-04 BATON_04）：大字 / 三层信息 / 只列 >0 的实时数值
+# ===========================================================================
+func _check_tile_tooltip() -> void:
+	# --script 模式下自动加载不是编译期全局名：按名找一次（见 AGENTS.md 的坑）
+	var i18n := root.get_node_or_null("I18n")
+	_ok("格子悬停浮窗自检：I18n 自动加载就绪", i18n != null)
+	if i18n == null:
+		return
+	_tr_i18n = i18n
+	var packed := load("res://Screens/hud/格子详情.tscn") as PackedScene
+	_ok("格子悬停浮窗可加载（Screens/hud/格子详情.tscn）", packed != null)
+	if packed == null:
+		return
+	var inst: Control = packed.instantiate()
+	root.add_child(inst)
+	await process_frame
+	await process_frame
+
+	# ① 版式：1080 与 720 两档都必须"扫一眼就读得完"
+	var big: Dictionary = inst.call("style_for_height", 1080.0)
+	var small: Dictionary = inst.call("style_for_height", 720.0)
+	_ok("悬停浮窗字号够大（1080：标题 %d / 星级 %d / 说明 %d / 数值 %d）" % [
+			int(big["title"]), int(big["star"]), int(big["tip"]), int(big["stat"])],
+		int(big["title"]) >= 24 and int(big["star"]) >= 20
+		and int(big["tip"]) >= 16 and int(big["stat"]) >= 14, str(big))
+	_ok("1600×720 矮屏自动放大字号（%.2f×：标题 %d → %d）" % [
+			float(small["boost"]), int(big["title"]), int(small["title"])],
+		float(small["boost"]) > 1.0 and int(small["title"]) > int(big["title"]), str(small))
+	_ok("悬停浮窗宽度可读（%.0f px ≥ 360，且两档一致）" % float(big["width"]),
+		float(big["width"]) >= 360.0 and is_equal_approx(float(big["width"]), float(small["width"])), str(big))
+
+	# ② 内容：建筑名 + 星级徽记 / ui.csv 一句话说明 / 只在 >0 时出现的实时数值
+	var info := {
+		"ok": true, "tile": 8, "col": 0, "row": 1, "empty": false, "placeable": false,
+		"next_fill": false, "building": "barracks", "building_name": "兵营", "star": 2,
+		"stack": 0, "units_add": 1, "range_add": 0, "layers": {"food": 1},
+		"tags": [], "garrison": [], "garrison_total": 5,
+	}
+	var vars := {"units_add": 1, "range_add": 0}
+	inst.call("show_info", info, Vector2(520, 460), vars)
+	await process_frame
+
+	var title: Label = inst.find_child("TileTitle", true, false)
+	var stars: Label = inst.find_child("TileStars", true, false)
+	var tip: Label = inst.find_child("TileTip", true, false)
+	var stats: VBoxContainer = inst.find_child("TileStats", true, false)
+	_ok("悬停浮窗能取到三个信息层（标题 / 星级 / 说明 / 数值区）",
+		title != null and stars != null and tip != null and stats != null)
+	if title == null or stars == null or tip == null or stats == null:
+		inst.queue_free()
+		return
+
+	_ok("第一行 = 建筑名（ui.csv）+ 星级徽记（%s %s）" % [title.text, stars.text],
+		title.text == _tr("building.barracks") and stars.text == "★★",
+		"title=[%s] stars=[%s]" % [title.text, stars.text])
+	var want_tip := _tr_c("building.barracks.tip", vars)
+	_ok("第二行 = ui.csv 的 building.<id>.tip（工作台「建筑」页可直接改）",
+		tip.text == want_tip, "tip=[%s] want=[%s]" % [tip.text, want_tip])
+	_ok("说明是 1~2 行短句（%d 字，不含换行）" % tip.text.length(),
+		tip.text.length() > 0 and tip.text.length() <= 40 and not tip.text.contains("\n"), tip.text)
+
+	var lines: Array[String] = []
+	for c in stats.get_children():
+		if (c as Control).visible:
+			lines.append((c as Label).text)
+	_ok("第三行只列 >0 的实时数值（%d 行：%s）" % [lines.size(), " / ".join(lines)],
+		lines.size() == 3 and "".join(lines).contains("粮食")
+		and "".join(lines).contains("待命"), str(lines))
+	_ok("第三行没有 hp / 样板句（棋盘建筑没有血，浮窗也不许写）",
+		not "".join(lines).contains("血") and not "".join(lines).contains("空间加成"), str(lines))
+
+	# ③ 空格：标题写「空位」，说明只给一句落子提示
+	inst.call("show_info", {
+		"ok": true, "tile": 3, "col": 1, "row": 0, "empty": true, "placeable": true,
+		"next_fill": false, "building": "", "building_name": "", "star": 0, "stack": 0,
+		"units_add": 0, "range_add": 0, "layers": {}, "tags": [], "garrison": [], "garrison_total": 0,
+	}, Vector2(520, 460), {})
+	await process_frame
+	var empty_lines := 0
+	for c in stats.get_children():
+		if (c as Control).visible:
+			empty_lines += 1
+	_ok("空格：标题「空位」+ 一句落子提示 + 零实时数值",
+		title.text == _tr("tile.empty") and tip.text == _tr("tile.placeable") and empty_lines == 0,
+		"title=[%s] tip=[%s] stats=%d" % [title.text, tip.text, empty_lines])
+
+	# ④ 浮窗是只读的：源码里不许出现任何写操作入口
+	var src := _read("res://Screens/hud/格子详情.gd")
+	_ok("格子悬停浮窗没有任何写操作入口（只读）",
+		not src.contains("play_card_at") and not src.contains("train_card") and not src.contains("PlaceBuild"))
+
+	inst.queue_free()
+	await process_frame

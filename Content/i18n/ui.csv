@@ -72,10 +72,10 @@ building.keep,基地,Keep,建筑显示名（开发者编辑器写回）
 building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
 building.barracks,兵营,Barracks,建筑显示名（开发者编辑器写回）
 building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回）
-building.keep.tip,玩家本体：血 {hp} 甲 {armor}。它归零就输掉这一局。,Your base. HP {hp} armor {armor}. Lose it and you lose the run.,建筑悬停
-building.barracks.tip,本格获得征召标签：征召牌只能在这类格子上产兵。血 {hp} 甲 {armor}。,Grants the recruit tag. Recruit cards only deploy on tiles like this. HP {hp} armor {armor}.,建筑悬停
-building.farm.tip,上下相邻格子各得 1 层粮食充足：每层让该格征召多产 {units_add} 名。血 {hp}。,Tiles above and below gain one Food layer. Each layer adds {units_add} body. HP {hp}.,建筑悬停
-building.watchtower.tip,左右相邻格子各得 1 层视野提升：每层让该格远程单位射程 +{range_add}。血 {hp}。,Tiles left and right gain one Vision layer. Each layer adds +{range_add} range to ranged units. HP {hp}.,建筑悬停
+building.keep.tip,你的主堡。它归零就输掉这一局。,Your keep. Lose it and you lose the run.,建筑悬停
+building.barracks.tip,征召格：进攻牌只能落在这种格子上。,Recruit tile: assault cards can only land here.,建筑悬停
+building.farm.tip,上下相邻格各 +1 层粮食，每层让征召多产 {units_add} 人。,Tiles above and below gain a Food layer. Each layer adds {units_add} body.,建筑悬停
+building.watchtower.tip,左右相邻格各 +1 层视野，每层让远程射程 +{range_add}。,Tiles left and right gain a Vision layer. Each layer adds +{range_add} range.,建筑悬停
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
 card.build_barracks,兵营,Barracks,卡牌显示名（开发者编辑器写回）
 card.build_tower,哨塔,Watchtower,卡牌显示名（开发者编辑器写回）
@@ -761,9 +761,9 @@ talent.veteran.name,老兵,Veteran,天赋示例（默认关闭）
 tile.title,格子 T{tile} · 第 {col} 列 · 第 {row} 行,Tile T{tile} · col {col} · row {row},格子详情标题
 tile.empty,空位,Empty,格子详情：没有建筑
 tile.building,{name}  ★{star},{name}  ★{star},格子详情：建筑名 + 星级
-tile.placeable,可以落子（按列从上到下填满）,Can place (fills column top-down),格子详情：空格可落子
-tile.not_placeable,暂不可落子（先填满前面的列）,Cannot place yet (fill earlier columns first),格子详情：空格但不可落子
-tile.next_fill,下一个顺位落子格,Next tile in fill order,格子详情：顺位提示
+tile.placeable,可以落子,Can place,格子详情：空格可落子
+tile.not_placeable,先填满前面的列,Fill earlier columns first,格子详情：空格但不可落子
+tile.next_fill,下一格顺位,Next in fill order,格子详情：顺位提示
 tile.stack,叠打进度 {stack}/2,Stack {stack}/2,格子详情：叠打进度
 tile.built_hint,已建造：征召牌点这一格可指定出兵,Built: aim a recruit card here,格子详情：已有建筑提示
 tile.tag.recruit,征召训练,Recruit training,格子标签：兵营授予
@@ -775,6 +775,10 @@ tile.buff.range,远程射程 +{n},+{n} ranged range,格子加成：额外射程�
 tile.buff.none,无空间加成,No tile buffs,格子加成：空
 tile.garrison.none,暂无待命单位,No units waiting,格子详情：待命单位空
 tile.garrison.line,{name} ×{n}（★{star}）,{name} ×{n} (★{star}),格子详情：待命单位行
+tile.stat.units,每张征召 +{n} 人,+{n} bodies per recruit,格子详情：实时数值（产兵）
+tile.stat.range,远程射程 +{n},+{n} ranged range,格子详情：实时数值（射程）
+tile.stat.garrison,待命 {n} 人,{n} waiting,格子详情：实时数值（待命）
+tile.stat.stack,叠打 {n}/2,Stack {n}/2,格子详情：实时数值（叠打）
 tile.buffs,空间加成,Tile buffs,格子详情：加成分组标题
 tile.garrison,待命单位,Garrison,格子详情：待命单位分组标题
 battle.hud.alloc_short,分伤,Allocate,顶栏阶段（极短）：DamageAllocation
