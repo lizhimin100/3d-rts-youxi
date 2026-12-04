@@ -3266,6 +3266,7 @@ func _studio_test_d(doc: RefCounted) -> void:
 			moved += 1
 	_ok("Test D：只动了这一行（%d 行变化 / 共 %d 行，表头不变）" % [moved, after_lines.size()],
 		moved == 1 and before_lines.size() == after_lines.size() and before_lines[0] == after_lines[0])
+	_ok("Test D：写回仍是 LF（没有一个 \\r）", not after_csv.contains("\r"))
 
 	# ② CP → planning.json
 	res = doc.call("SetCell", "cards", card_id, "cost", "2")
@@ -3310,6 +3311,9 @@ func _studio_test_e(doc: RefCounted) -> void:
 
 	var saved: Dictionary = doc.call("Save")
 	_ok("Test E：保存成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	_ok("Test E：units.json / planning.json 写回仍是 LF（没有一个 \\r）",
+		not FileAccess.get_file_as_string(_studio_path("units")).contains("\r")
+		and not FileAccess.get_file_as_string(_studio_path("planning")).contains("\r"))
 	# 用**真实内核校验器**复验写出来的 JSON：star_tiers 必须仍然自洽
 	var mdl := _mdl()
 	if mdl == null:
