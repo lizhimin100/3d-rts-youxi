@@ -2,20 +2,17 @@
 
 [resource]
 content_margin_left = 20.0
-content_margin_top = 9.0
+content_margin_top = 8.0
 content_margin_right = 20.0
-content_margin_bottom = 7.0
-bg_color = Color(0.129, 0.090, 0.043, 1.000)
+content_margin_bottom = 8.0
+bg_color = Color(0.102, 0.078, 0.047, 0.990)
 border_width_left = 2
-border_width_top = 3
+border_width_top = 2
 border_width_right = 2
-border_width_bottom = 1
-border_color = Color(0.643, 0.510, 0.220, 1.000)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-shadow_color = Color(0.024, 0.020, 0.016, 0.500)
-shadow_size = 4
-shadow_offset = Vector2(0, 1)
+border_width_bottom = 2
+border_color = Color(0.549, 0.435, 0.212, 1.000)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 anti_aliasing = true

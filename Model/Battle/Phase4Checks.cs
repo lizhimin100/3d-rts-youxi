@@ -177,7 +177,14 @@ namespace WarIsland.Model
                 $"hand={brokeBoard.Match.Hand.Count}/{brokeHandCount} discard={brokeBoard.Match.Discard.Count}");
 
             // 建造牌在 CP=0 时同样被拒，且棋盘不长建筑
+            // 起手牌里未必有 build_farm（开局固定起手是 build_barracks）：先按 defId 找，
+            // 找不到就现发一张 —— 否则 InstanceOf 返回 null 会让整段反向验错直接崩掉。
             CardInstance brokeBuild = brokeBoard.Match.InstanceOf("build_farm");
+            if (brokeBuild == null)
+            {
+                brokeBuild = brokeBoard.Match.NewInstance("build_farm", 1, false, false);
+                brokeBoard.Match.AddToHand(brokeBuild);
+            }
             int buildingsBefore = brokeBoard.Buildings.Count;
             bool buildDenied = !brokeBoard.PlayAt(brokeBuild.Token, 0).Ok;
             report.Expect(brokeBuild != null && buildDenied && brokeBoard.Buildings.Count == buildingsBefore,

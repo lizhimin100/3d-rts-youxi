@@ -576,12 +576,61 @@ func _close_inspector() -> void:
 
 
 ## 手上有牌吗（单击选中 或 拖动 或 旧式武装建造）？—— 有的话浮窗一律让位。
+## 牌堆检视弹窗开着也算"忙"：模态期间棋盘悬停与锁定浮窗全部让位。
 func _card_busy() -> bool:
 	if armed_card != "":
 		return true
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("is_card_busy"):
-		return bool(_hud.call("is_card_busy"))
+		if bool(_hud.call("is_card_busy")):
+			return true
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("is_modal_open"):
+		return bool(_hud.call("is_modal_open"))
 	return false
+
+
+## 牌堆检视（**只读**）：kind = draw / discard / exhaust。
+## 桥按稳定展示序排好抽牌堆（防剧透），这里只做转发，不碰任何牌堆状态。
+func pile_cards(kind: String) -> Dictionary:
+	if _handle == 0 or _mdl == null:
+		return {"ok": false}
+	var data: Dictionary = _mdl.call("CampaignPiles", _handle)
+	if not bool(data.get("ok", false)):
+		return {"ok": false}
+	var key := "draw"
+	match kind:
+		"discard":
+			key = "discard"
+		"exhaust":
+			key = "exhaust"
+	return {
+		"ok": true,
+		"kind": kind,
+		"rows": data.get(key, []),
+		"shuffled": kind == "draw" and bool(data.get("draw_shuffled", false)),
+	}
+
+
+## 截图钩子：往手牌里发一张指定定义的牌（奖励池里的 general / power 样例也能进手牌）。
+func debug_grant_card(card_id: String) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugGrantCard", _handle, card_id)
+	if not bool(res.get("ok", false)):
+		return false
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+	text_probes()
+	return true
+
+
+## 截图钩子：立刻收起牌堆检视弹窗（等价于按 Esc / 点遮罩 / 点关闭按钮）。
+func debug_close_pile_viewer() -> bool:
+	if _hud == null or not is_instance_valid(_hud) or not _hud.has_method("close_pile_viewer"):
+		return false
+	var ok := bool(_hud.call("close_pile_viewer"))
+	_refresh(true)
+	text_probes()
+	return ok
 
 
 # ===========================================================================

@@ -835,3 +835,18 @@ intent.hunter_volley.desc,轻装斥候成排推进 数量多但皮薄,Skirmisher
 intent.hunter_harry.desc,打了就走 顺手在身前留下一座塔,Hit and run — leaves a tower behind,意图说明
 intent.hunter_guard.desc,放弃进攻 只在前线立两座壁垒塔硬顶,Skips attacking — raises two bulwark towers,意图说明
 intent.fx.block_absorb,盾 -{n},Blocked -{n},分伤撞击时的格挡跳字
+pile.viewer.title.draw,抽牌堆,Draw Pile,牌堆检视弹窗标题
+pile.viewer.title.discard,弃牌堆,Discard Pile,牌堆检视弹窗标题
+pile.viewer.title.exhaust,消耗堆,Exhaust Pile,牌堆检视弹窗标题
+pile.viewer.shuffled,顺序已打乱,Order hidden,抽牌堆防剧透副标
+pile.viewer.recent,最近进入的在前,Most recent first,弃牌堆与消耗堆副标
+pile.viewer.count,{n} 张,{n} card(s),牌堆检视弹窗张数
+pile.viewer.empty,这一堆是空的,This pile is empty,牌堆检视弹窗空态
+pile.viewer.close,关闭,Close,牌堆检视弹窗关闭按钮
+pile.viewer.hint,点遮罩 / Esc / 右键 关闭,Click outside, Esc or right-click to close,牌堆检视弹窗底部提示
+battle.hud.exhaust_tip,消耗堆 {n} 张,Exhaust pile: {n},消耗堆提示
+card.badge.power,永恒,Power,永久词条（power）卡面顶饰
+card.badge.free,免费,Free,免费牌卡面角标
+card.type.strategy,策略,Strategy,卡面类型短标
+card.type.build,建造,Build,卡面类型短标
+card.type.general,通用,General,卡面类型短标

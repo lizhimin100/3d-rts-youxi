@@ -1523,6 +1523,156 @@
 				["tower_units_player", ">=1"]
 			],
 			"$note": "带 5 名步兵撑住兵线，镜头对准第 3 排的我方塔；塔基停火线由 Model 的 TargetPad 保证（见 --check 的塔布阵几何断言与 --simulate 的 0 重叠指标）。"
+		},
+		"hud_plan_three_types": {
+			"description": "规划期默认画面：暖黑暗金 HUD + 手牌里策略 / 建造 / 通用三类牌一眼可分（通用牌由调试钩子发进手牌）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls": [
+				{
+					"call": "debug_grant_card",
+					"args": ["general_war_drum"],
+					"wait": 0.6,
+					"expect_state": [["hand_count", ">=6"]]
+				}
+			],
+			"expect_scene_state": [
+				["hand_probe", "cards=6"],
+				["hand_probe", "banned=0"]
+			],
+			"wait_after": 0.6,
+			"$note": "三类卡的主色带 / 类型徽章 / 内框都来自 Content/ui/styles/card_*.tres；general_war_drum 带 power 词条 → 卡面右上点亮暗金「永恒」顶饰。"
+		},
+		"pile_draw_open": {
+			"description": "点抽牌堆 → 牌堆检视弹窗（网格 + 「顺序已打乱」副标 + 关闭按钮；不暴露真实抽牌顺序）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"click": "DrawStack",
+			"expect": "DeckPileViewer",
+			"expect_scene_state": [
+				["hand_probe", "pile[open=1 kind=draw"],
+				["hand_probe", "shuffled=1"]
+			],
+			"wait_after": 0.5,
+			"$note": "真点一次底部抽牌堆图标；弹窗层级高于手牌与格子悬停，网格按稳定展示序（类型 → CP → id）排布。"
+		},
+		"pile_discard_open": {
+			"description": "先真打一张策略牌（进弃牌堆）→ 点弃牌堆 → 弹窗按「最近进入的在前」展示",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": ["army_units", ">=5"],
+					"wait": 0.6
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "DiscardDock",
+					"expect": "DeckPileViewer",
+					"wait": 0.5
+				}
+			],
+			"expect_scene_state": [
+				["hand_probe", "pile[open=1 kind=discard"]
+			],
+			"wait_after": 0.4,
+			"$note": "弃牌堆不防剧透：按最近进入倒序展示，标题副标换成「最近进入的在前」。"
+		},
+		"pile_exhaust_open": {
+			"description": "先真打一张建造牌（进消耗堆）→ 消耗堆图标出现 → 点开弹窗",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to": [0.5, 0.4],
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": ["built_count", "4"],
+					"wait": 0.7
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ExhaustStack",
+					"expect": "DeckPileViewer",
+					"wait": 0.5
+				}
+			],
+			"expect_scene_state": [
+				["hand_probe", "pile[open=1 kind=exhaust"]
+			],
+			"wait_after": 0.4,
+			"$note": "消耗堆按钮只在数量 > 0 时出现（建造牌 lifecycle=exhaust）。"
+		},
+		"pile_close_esc": {
+			"description": "弹窗开 → Esc 立刻关闭 → 底层手牌恢复可交互（关闭后不锁死）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"click": "DrawStack",
+			"expect": "DeckPileViewer",
+			"calls_after_clicks": [
+				{
+					"call": "debug_close_pile_viewer",
+					"args": [],
+					"wait": 0.3,
+					"expect_state": [["hand_probe", "pile[open=0"]]
+				}
+			],
+			"wait_after": 0.2,
+			"$note": "关闭走 Esc 语义（调试钩子等价于按 Esc）：弹窗收起、手牌解锁。"
+		},
+		"hud_battle": {
+			"description": "战斗期 HUD：顶栏敌人头像 + 意图、倍速按钮、点选单兵只读浮卡，全部同一套暖黑暗金",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": ["army_units", ">=5"],
+					"wait": 0.4
+				},
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 14,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": ["planned_towers", ">=1"],
+					"wait": 0.4
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": ["phase_name", "battle"],
+					"wait": 7.0
+				}
+			],
+			"map_click_unit": true,
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 13.0,
+				"pitch": 38.0
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				["battle_phase", "combat_active"],
+				["selected_count", ">=1"]
+			],
+			"wait_after": 0.4,
+			"$note": "规划期与战斗期共用同一套样式资源（Content/ui/styles），视觉浑然一体。"
 		}
 	}
 }

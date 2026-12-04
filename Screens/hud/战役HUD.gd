@@ -20,10 +20,13 @@ extends Control
 const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
 ## 属性档位（移速/射程/攻速只显示标签，不显示三位数原值）
 const STAT_BANDS_PATH := "res://Screens/hud/" + "\u5c5e\u6027\u6863\u4f4d.gd"
+## 观感调参的唯一读取口（按钮微动效 / 牌堆悬停 / 弹窗），脚本里不写死手感数值
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 const PHASE_PLANNING := "planning"
-## 结束规划按钮的悬停/按下微动效（比例与时长；想更张扬就在场景里改这两个数）
-const BTN_HOVER_SCALE := 1.035
-const BTN_PRESS_SCALE := 0.975
+## 牌堆三种（弹窗标题 / 图标 / 桥返回的键）
+const PILE_DRAW := "draw"
+const PILE_DISCARD := "discard"
+const PILE_EXHAUST := "exhaust"
 ## 2026-11-28 第 6 棒：底部 HUD **禁止出现的文字标签**（只许图标 + 数字）。
 ## 自检直接读这个常量 + 场景节点文本，双向对齐。
 const BANNED_LABELS := ["CP", "\u4eba\u53e3", "\u62bd", "\u5f03"]
@@ -38,10 +41,6 @@ const FLOW_TRANSITION := "transition"
 const BEAT_AFTER_DISCARD := 0.10
 ## 手牌本来就是空的时候只停这一小拍（不为空列表等飞行）
 const BEAT_EMPTY_HAND := 0.05
-## 抽/弃卡堆的悬停手感：图标连同角标一起放大，并微微提亮（0.10s）
-const PILE_HOVER_SCALE := 1.10
-const PILE_HOVER_TIME := 0.10
-const PILE_HOVER_TINT := Color(1.22, 1.14, 0.90)
 
 var _root: Node = null
 
@@ -103,6 +102,12 @@ var _flow := FLOW_IDLE
 ## 底部左右两个"纯卡堆"（无底板无边框，只有图标 + 角标）
 @onready var _draw_stack: Control = %DrawStack
 @onready var _discard_dock: Control = %DiscardDock
+## 消耗堆（数量 > 0 才出现）
+@onready var _exhaust_stack: Control = %ExhaustStack
+@onready var _exhaust_icon: TextureRect = %ExhaustIcon
+@onready var _exhaust_value: Label = %ExhaustValue
+## 牌堆检视弹窗（模态，层级高于手牌与格子悬停）
+@onready var _pile_viewer: Control = %DeckPileViewer
 ## 顶栏 Z3 回合位（阶段横幅的收尾落点；到达时脉冲一次）
 @onready var _round_block: Control = %RoundBlock
 
@@ -157,30 +162,110 @@ func _build_info_desc() -> void:
 	_info_col.move_child(_info_desc, state_at + 1)
 
 
-## 底部两个卡堆的悬停反馈：图标放大 1.10 + 暖金提亮（0.10s）。
+## 底部三个卡堆按钮：悬停放大提亮（参数走 juice_config）+ 点击打开检视弹窗。
 ## 只有图标本身会缩放 —— 抽/弃飞行的"起点/终点"读的是图标的世界矩形，缩放后依然准。
 func _wire_stacks() -> void:
-	for pair in [[_draw_stack, _draw_icon], [_discard_dock, _discard_icon]]:
+	var pairs := [
+		[_draw_stack, _draw_icon, PILE_DRAW],
+		[_discard_dock, _discard_icon, PILE_DISCARD],
+		[_exhaust_stack, _exhaust_icon, PILE_EXHAUST],
+	]
+	for pair in pairs:
 		var stack: Control = pair[0]
 		var icon: Control = pair[1]
+		var kind: String = pair[2]
 		if stack == null or icon == null:
 			continue
 		stack.mouse_entered.connect(_stack_hover.bind(stack, icon, true))
 		stack.mouse_exited.connect(_stack_hover.bind(stack, icon, false))
+		if stack is BaseButton:
+			(stack as BaseButton).pressed.connect(_open_pile.bind(kind))
 
 
 func _stack_hover(stack: Control, icon: Control, on: bool) -> void:
-	if _flow != FLOW_IDLE:
+	if _flow != FLOW_IDLE or is_modal_open():
 		# 收牌/开战途中不许再玩悬停：牌堆是动画的落点，别让它跳
-		icon.self_modulate = Color(1, 1, 1, 1)
+		icon.self_modulate = Color.WHITE
 		stack.scale = Vector2.ONE
 		return
-	icon.self_modulate = PILE_HOVER_TINT if on else Color(1, 1, 1, 1)
+	icon.self_modulate = Juice.pile_hover_tint() if on else Color.WHITE
 	stack.pivot_offset = stack.size * 0.5
 	var t := create_tween()
 	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	t.tween_property(stack, "scale", Vector2.ONE * (PILE_HOVER_SCALE if on else 1.0),
-		PILE_HOVER_TIME)
+	t.tween_property(stack, "scale",
+		Vector2.ONE * (Juice.pile_hover_scale() if on else 1.0), Juice.pile_hover_time())
+
+
+## 牌堆检视弹窗：只读，问场景要牌堆内容（桥按稳定展示序排好，抽牌堆不暴露真实顺序）。
+func _open_pile(kind: String) -> void:
+	if _pile_viewer == null or _root == null or not _root.has_method("pile_cards"):
+		return
+	if _flow != FLOW_IDLE or is_modal_open():
+		return
+	var data: Dictionary = _root.call("pile_cards", kind)
+	if not bool(data.get("ok", false)):
+		return
+	var rows: Array = data.get("rows", [])
+	var metas: Array = []
+	for r in rows:
+		metas.append(_pile_card_meta(r as Dictionary))
+	_lock_cards(true)
+	if not _pile_viewer.closed.is_connected(_on_pile_closed):
+		_pile_viewer.closed.connect(_on_pile_closed)
+	_pile_viewer.call("open", kind, metas, bool(data.get("shuffled", false)))
+
+
+func _on_pile_closed() -> void:
+	if _flow == FLOW_IDLE:
+		_lock_cards(false)
+
+
+## 弹窗开着吗（战役战场靠它屏蔽格子悬停）
+func is_modal_open() -> bool:
+	return _pile_viewer != null and bool(_pile_viewer.call("is_open"))
+
+
+## 立刻收起牌堆检视弹窗（截图钩子 / 兜底入口）。
+func close_pile_viewer() -> bool:
+	if _pile_viewer == null or not bool(_pile_viewer.call("is_open")):
+		return false
+	_pile_viewer.call("close_now")
+	return true
+
+
+## 牌堆里的一张牌 → 卡面字典（与手牌同一套卡面规则，只是恒为可读预览态）。
+func _pile_card_meta(row: Dictionary) -> Dictionary:
+	var card_id := String(row.get("card_id", ""))
+	var d: Dictionary = (_last_extra.get("cards", {}) as Dictionary).get(card_id, {})
+	var card_type := String(row.get("card_type", d.get("card_type", "general")))
+	var kind := _kind_of(card_type)
+	var star := int(row.get("star", 1))
+	var free := bool(row.get("free_this_turn", false))
+	var card_vars := _vars("card", card_id)
+	var name_key := "card." + card_id
+	var tag_line := ""
+	if star > 1:
+		tag_line += "★%d" % star
+	if free:
+		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("battle.hand.token_free")
+	return {
+		"card_id": card_id,
+		"kind": kind,
+		"card_type": card_type,
+		"lifecycle": String(row.get("lifecycle", d.get("lifecycle", "normal"))),
+		"cost_cp": int(row.get("cost_cp", d.get("cost_cp", 0))),
+		"units": 0,
+		"star": star,
+		"free_this_turn": free,
+		"available": true,
+		"reason": "ok",
+		"target_mode": String(row.get("target_mode", "none_global")),
+		"display_name": _text_or(name_key, String(row.get("display_name", d.get("display_name", card_id))), card_vars),
+		"tag_line": tag_line,
+		"desc": _card_desc(kind, 0, d, _last_extra, star, free, card_id, card_vars),
+		"tip": "",
+		"art": _card_icon(kind, d, _last_extra),
+	}
 
 
 ## 动画层只做表现：位置由它算，规则问 Model，格子问 3D 场景（本函数是唯一的接线处）。
@@ -252,11 +337,11 @@ func _wire_buttons() -> void:
 	_restart_btn.pressed.connect(func() -> void: _call_root("restart"))
 	_map_button.pressed.connect(_on_map_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
-	# 暖金主按钮的悬停/按下微动效（只动 scale，不动 position —— 布局归容器）
-	_start_btn.mouse_entered.connect(func() -> void: _btn_scale(BTN_HOVER_SCALE, 0.10))
-	_start_btn.mouse_exited.connect(func() -> void: _btn_scale(1.0, 0.12))
-	_start_btn.button_down.connect(func() -> void: _btn_scale(BTN_PRESS_SCALE, 0.06))
-	_start_btn.button_up.connect(func() -> void: _btn_scale(BTN_HOVER_SCALE, 0.10))
+	# 暖金主按钮的悬停/按下微动效（只动 scale，不动 position —— 布局归容器；数值走 juice_config）
+	_start_btn.mouse_entered.connect(func() -> void: _btn_scale(Juice.button_hover_scale(), Juice.button_hover_time()))
+	_start_btn.mouse_exited.connect(func() -> void: _btn_scale(1.0, Juice.button_release_time()))
+	_start_btn.button_down.connect(func() -> void: _btn_scale(Juice.button_press_scale(), Juice.button_press_time()))
+	_start_btn.button_up.connect(func() -> void: _btn_scale(Juice.button_hover_scale(), Juice.button_hover_time()))
 
 
 ## 【结束规划】的唯一入口：**先收牌，再换场**（2026-11-29 第 7 棒）。
@@ -538,13 +623,28 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	_discard_value.text = str(int(state.get("discard_pile", 0)))
 	_draw_icon.tooltip_text = I18n.t("battle.hud.deck_tip", {"n": int(state.get("draw_pile", 0))})
 	_discard_icon.tooltip_text = I18n.t("battle.hud.discard_tip", {"n": int(state.get("discard_pile", 0))})
+	# 消耗堆：数量 > 0 才出现（建造牌打出后进这里）
+	var exhaust := int(state.get("exhaust_pile", 0))
+	if _exhaust_stack != null:
+		_exhaust_stack.visible = exhaust > 0 and phase == PHASE_PLANNING
+		_exhaust_value.text = str(exhaust)
+		_exhaust_icon.tooltip_text = I18n.t("battle.hud.exhaust_tip", {"n": exhaust})
 	# 战斗期手牌区收成一条窄带（少挡战场），规划期还原；分伤期整条收走（面板要位置）
-	var target_top := -212.0 if phase == PHASE_PLANNING else -96.0
+	# 矮屏（窗口物理高度 < 960）规划期再多留一截：整排卡牌会放大 1.22 倍（见 手牌区.gd）
+	var target_top := -256.0 if phase == PHASE_PLANNING else -96.0
+	if phase == PHASE_PLANNING and _small_screen():
+		target_top = -312.0
 	if phase == "allocation":
 		target_top = -520.0
 	if not is_equal_approx(_hand_area.offset_top, target_top):
 		_hand_area.offset_top = target_top
 		_anim.call("relayout", false)
+
+
+## 矮屏吗（按**窗口物理高度**判断，不能只看视口：1600×720 的视口高度仍是 1080）
+func _small_screen() -> bool:
+	var win_h := float(DisplayServer.window_get_size().y)
+	return win_h > 0.0 and win_h < 960.0
 
 
 func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> void:
@@ -765,16 +865,17 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		reason = "not_in_hand"
 	var card_vars := _vars("card", card_id)
 	var name_key := "card." + card_id
-	var tint := _card_tint(kind)
-	var tag_line := _role_label(kind)
+	var tag_line := ""
 	if star > 1:
-		tag_line += " ★%d" % star
+		tag_line += "★%d" % star
 	if free:
-		tag_line += " · " + I18n.t("battle.hand.token_free")
+		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("battle.hand.token_free")
 	return {
 		"card_id": token,
 		"kind": kind,
 		"card_type": card_type,
+		"lifecycle": String(row.get("lifecycle", d.get("lifecycle", "normal"))),
+		"star": star,
 		"cost_cp": cost,
 		"units": units,
 		"available": available,
@@ -786,7 +887,6 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"desc": _card_desc(kind, units, d, extra, star, free, card_id, card_vars),
 		"tip": I18n.tc(name_key + ".tip", card_vars) if I18n.has(name_key + ".tip") else "",
 		"art": _card_icon(kind, d, extra),
-		"tint": tint,
 	}
 
 
@@ -802,17 +902,7 @@ func _kind_of(card_type: String) -> String:
 			return "general"
 
 
-## 卡牌大类语义色（顶部色条 + 描边；卡面本体仍走浅色，保证手牌一眼可读）
-func _card_tint(kind: String) -> String:
-	match kind:
-		"strategy":
-			return "#C4553F"    # 砖红：策略（产兵 / 立塔共用）
-		"build":
-			return "#C08A4E"    # 木金：建造
-		_:
-			return "#E3D3A6"    # 米金：通用
-
-
+## 卡牌大类语义色现在全部落在 `Content/ui/styles/card_*.tres`（卡牌.gd 只 load 资源）。
 func _role_label(kind: String) -> String:
 	match kind:
 		"strategy":
@@ -958,14 +1048,15 @@ func probe_text() -> String:
 	var cp_lines := _cp_value.get_line_count() if _cp_value != null else -1
 	var banned := count_banned_labels()
 	var top_frames := count_top_frames()
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s" % [
+	var pile := String(_pile_viewer.call("probe_text")) if _pile_viewer != null else "open=0"
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s]" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
 		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status,
 		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
 		_flow,
-		String(_banner.call("probe_text")) if _banner != null else "banner=off"]
+		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile]
 
 
 ## 底部 HUD 里出现的**禁用文字标签**数量（必须是 0：只许图标 + 数字）。

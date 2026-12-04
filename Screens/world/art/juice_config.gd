@@ -55,3 +55,166 @@ static func tower_hpbar_width() -> float:
 
 static func tower_hpbar_height_px() -> float:
 	return clampf(float(_tower().get("hpbar_height_px", DEFAULT_TOWER_HPBAR_H)), 2.0, 24.0)
+
+
+# ===========================================================================
+# 牌堆检视弹窗（DeckPileViewer）—— 淡入/淡出、遮罩浓度、悬停放大、空堆抖动、网格列数
+# ===========================================================================
+const DEFAULT_VIEWER_FADE_IN := 0.14
+const DEFAULT_VIEWER_FADE_OUT := 0.12
+const DEFAULT_VIEWER_DIM := 0.72
+const DEFAULT_VIEWER_OPEN_SCALE := 0.96
+const DEFAULT_VIEWER_CARD_HOVER_SCALE := 1.08
+const DEFAULT_VIEWER_CARD_HOVER_TIME := 0.10
+const DEFAULT_VIEWER_EMPTY_SHAKE_PX := 8.0
+const DEFAULT_VIEWER_EMPTY_SHAKE_TIME := 0.22
+const DEFAULT_VIEWER_COLUMNS_BIG := 5
+const DEFAULT_VIEWER_COLUMNS_SMALL := 4
+## 矮屏阈值：窗口物理高度低于它就用 columns_720。
+const SMALL_SCREEN_HEIGHT := 960.0
+
+
+static func _section(key: String) -> Dictionary:
+	var v: Variant = config().get(key, {})
+	return v if v is Dictionary else {}
+
+
+static func _num(section: String, field: String, fallback: float, lo: float, hi: float) -> float:
+	return clampf(float(_section(section).get(field, fallback)), lo, hi)
+
+
+static func viewer_fade_in() -> float:
+	return _num("pile_viewer", "fade_in", DEFAULT_VIEWER_FADE_IN, 0.0, 1.0)
+
+
+static func viewer_fade_out() -> float:
+	return _num("pile_viewer", "fade_out", DEFAULT_VIEWER_FADE_OUT, 0.0, 1.0)
+
+
+static func viewer_dim_alpha() -> float:
+	return _num("pile_viewer", "dim_alpha", DEFAULT_VIEWER_DIM, 0.0, 0.98)
+
+
+static func viewer_open_scale() -> float:
+	return _num("pile_viewer", "open_scale", DEFAULT_VIEWER_OPEN_SCALE, 0.5, 1.0)
+
+
+static func viewer_card_hover_scale() -> float:
+	return _num("pile_viewer", "card_hover_scale", DEFAULT_VIEWER_CARD_HOVER_SCALE, 1.0, 1.6)
+
+
+static func viewer_card_hover_time() -> float:
+	return _num("pile_viewer", "card_hover_time", DEFAULT_VIEWER_CARD_HOVER_TIME, 0.0, 0.6)
+
+
+static func viewer_empty_shake_px() -> float:
+	return _num("pile_viewer", "empty_shake_px", DEFAULT_VIEWER_EMPTY_SHAKE_PX, 0.0, 40.0)
+
+
+static func viewer_empty_shake_time() -> float:
+	return _num("pile_viewer", "empty_shake_time", DEFAULT_VIEWER_EMPTY_SHAKE_TIME, 0.0, 1.0)
+
+
+## 网格列数：矮屏（窗口物理高度 < 960）用 columns_720，否则用 columns_1080。
+static func viewer_columns(window_height: float) -> int:
+	var small := window_height > 0.0 and window_height < SMALL_SCREEN_HEIGHT
+	var key := "columns_720" if small else "columns_1080"
+	var fallback := float(DEFAULT_VIEWER_COLUMNS_SMALL if small else DEFAULT_VIEWER_COLUMNS_BIG)
+	return clampi(int(_num("pile_viewer", key, fallback, 1.0, 12.0)), 1, 12)
+
+
+# ===========================================================================
+# HUD 按钮 / 牌堆图标 / 卡牌手感
+# ===========================================================================
+static func button_hover_scale() -> float:
+	return _num("hud_button", "hover_scale", 1.035, 1.0, 1.3)
+
+
+static func button_press_scale() -> float:
+	return _num("hud_button", "press_scale", 0.975, 0.7, 1.0)
+
+
+static func button_hover_time() -> float:
+	return _num("hud_button", "hover_time", 0.10, 0.0, 0.6)
+
+
+static func button_press_time() -> float:
+	return _num("hud_button", "press_time", 0.06, 0.0, 0.6)
+
+
+static func button_release_time() -> float:
+	return _num("hud_button", "release_time", 0.12, 0.0, 0.6)
+
+
+static func pile_hover_scale() -> float:
+	return _num("pile_button", "hover_scale", 1.10, 1.0, 1.4)
+
+
+static func pile_hover_time() -> float:
+	return _num("pile_button", "hover_time", 0.10, 0.0, 0.6)
+
+
+## 牌堆图标悬停时的提亮色（暖白 × gain；gain>1 = 提亮而不是换色）。
+static func pile_hover_tint() -> Color:
+	var hex := String(_section("pile_button").get("hover_tint", "#FFF7E0"))
+	var gain := _num("pile_button", "hover_gain", 1.2, 1.0, 2.0)
+	var c := Color(hex) if hex.begins_with("#") else Color(1.0, 0.969, 0.878, 1.0)
+	return Color(c.r * gain, c.g * gain, c.b * gain, 1.0)
+
+
+static func card_hover_scale() -> float:
+	return _num("card", "hover_scale", 1.12, 1.0, 1.5)
+
+
+static func card_hover_lift() -> float:
+	return _num("card", "hover_lift", 26.0, 0.0, 120.0)
+
+
+static func card_neighbor_push() -> float:
+	return _num("card", "neighbor_push", 12.0, 0.0, 80.0)
+
+
+static func card_relayout_time() -> float:
+	return _num("card", "relayout_time", 0.14, 0.0, 1.0)
+
+
+static func card_draw_stagger() -> float:
+	return _num("card", "draw_stagger", 0.06, 0.0, 0.5)
+
+
+static func card_draw_duration() -> float:
+	return _num("card", "draw_duration", 0.24, 0.05, 1.0)
+
+
+static func card_discard_stagger() -> float:
+	return _num("card", "discard_stagger", 0.045, 0.0, 0.5)
+
+
+static func card_discard_duration() -> float:
+	return _num("card", "discard_duration", 0.22, 0.05, 1.0)
+
+
+static func card_shuffle_count() -> int:
+	return clampi(int(_num("card", "shuffle_count", 4.0, 1.0, 8.0)), 1, 8)
+
+
+static func card_shuffle_duration() -> float:
+	return _num("card", "shuffle_duration", 0.3, 0.05, 1.0)
+
+
+static func card_shuffle_stagger() -> float:
+	return _num("card", "shuffle_stagger", 0.045, 0.0, 0.5)
+
+
+## 矮屏字号补偿：窗口物理高度 < small_screen_height 时放大（1600×720 下卡面不糊）。
+static func card_font_boost(window_height: float) -> float:
+	var threshold := _num("card", "small_screen_height", SMALL_SCREEN_HEIGHT, 240.0, 4320.0)
+	if window_height <= 0.0 or window_height >= threshold:
+		return 1.0
+	return _num("card", "small_screen_font_boost", 1.0, 1.0, 2.0)
+
+
+## 卡面描述里关键数字 / 建筑名的高亮色（bbcode 用）。
+static func card_highlight_color() -> String:
+	var v := String(_section("card").get("highlight_color", "#F0C86A"))
+	return v if v.begins_with("#") else "#F0C86A"

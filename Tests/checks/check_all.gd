@@ -189,6 +189,8 @@ func _run() -> void:
 	await _check_alloc_ui()
 	await _check_topbar_zones()
 	await _check_tile_tooltip()
+	await _check_card_identity()
+	await _check_pile_viewer()
 	await _check_studio_tabs()
 	_finish()
 
@@ -4259,6 +4261,306 @@ func _check_topbar_zones() -> void:
 		frame != null and frame.size.x >= vp.x * 0.98 and frame.size.y >= 100.0)
 	hud.queue_free()
 	await process_frame
+
+
+# ===========================================================================
+# 6k. 三类卡牌视觉区分（BATON_2）：样式全资源化 / 三类主色 / power 顶饰 / 预览态
+# ===========================================================================
+func _check_card_identity() -> void:
+	var packed := load(CARD_SCENE) as PackedScene
+	_ok("卡牌场景可加载（三类视觉区分自检）", packed != null, CARD_SCENE)
+	if packed == null:
+		return
+
+	# ① 三类 × 三态 + 卡面零件的 StyleBoxFlat 全部独立成资源
+	var need: Array[String] = []
+	for kind in ["strategy", "build", "general"]:
+		for state in ["normal", "hover", "disabled"]:
+			need.append("card_%s_%s" % [kind, state])
+		need.append("card_band_" + kind)
+		need.append("card_badge_" + kind)
+		need.append("card_frame_" + kind)
+	for extra in ["card_title_strip", "card_art_frame", "card_desc_plate", "card_cp_orb",
+			"card_cp_orb_free", "card_cp_orb_disabled", "card_power_crest", "card_free_glow",
+			"card_glow_hot", "card_glow_ok", "card_glow_bad"]:
+		need.append(extra)
+	var lack: Array[String] = []
+	for n in need:
+		if not ResourceLoader.exists("res://Content/ui/styles/%s.tres" % n):
+			lack.append(n)
+	_ok("卡面样式全部资源化（%d 个 card_*.tres 都在 Content/ui/styles）" % need.size(),
+		lack.is_empty(), ", ".join(lack))
+
+	var src := _read(CARD_SCRIPT)
+	_ok("卡牌脚本零硬编码颜色（配色只来自 Content/ui/styles）",
+		_count_color_literals(src) == 0, "实测 %d 处" % _count_color_literals(src))
+	_ok("卡牌脚本仍不写死中文文案", _count_cjk_literals(src) == 0,
+		"实测 %d 处" % _count_cjk_literals(src))
+
+	var inst: Control = packed.instantiate() as Control
+	root.add_child(inst)
+	await process_frame
+	var lack_nodes: Array[String] = []
+	for n in ["Visual", "Title", "StarBadge", "TypeBar", "TypeIcon", "TypeText", "Art", "Desc",
+			"RoleTag", "Units", "CostOrb", "Cost", "TypeBand", "InnerFrame", "PowerCrest",
+			"PowerLabel", "FreeGlow", "GlowHot", "GlowOk", "GlowBad"]:
+		if inst.find_child(String(n), true, false) == null:
+			lack_nodes.append(String(n))
+	_ok("卡牌节点契约齐全（类型徽章 / 永恒顶饰 / 免费流光 / 内框）", lack_nodes.is_empty(),
+		", ".join(lack_nodes))
+
+	# ② 运行时真值：三类卡的描边色互不相同，且落在规格色板上
+	var want := {"strategy": "c4533b", "build": "4a7e99", "general": "7b5b99"}
+	var badge_want := {"strategy": "9e3a2b", "build": "2f5d75", "general": "5c4373"}
+	var bad_border: Array[String] = []
+	var bad_badge: Array[String] = []
+	for kind in want.keys():
+		inst.call("setup", {"card_id": "probe_" + kind, "kind": kind, "card_type": kind,
+			"lifecycle": "normal", "star": 1, "cost_cp": 1, "available": true,
+			"display_name": kind, "desc": "", "tag_line": "", "art": ""})
+		await process_frame
+		var visual := inst.find_child("Visual", true, false) as PanelContainer
+		var bar := inst.find_child("TypeBar", true, false) as PanelContainer
+		var sb := visual.get_theme_stylebox("panel") as StyleBoxFlat
+		var bb := bar.get_theme_stylebox("panel") as StyleBoxFlat
+		if sb == null or sb.border_color.to_html(false) != String(want[kind]):
+			bad_border.append("%s=%s" % [kind, sb.border_color.to_html(false) if sb != null else "null"])
+		if bb == null or bb.bg_color.to_html(false) != String(badge_want[kind]):
+			bad_badge.append("%s=%s" % [kind, bb.bg_color.to_html(false) if bb != null else "null"])
+	_ok("三类卡描边主色一眼可分（策略 #C4533B / 建造 #4A7E99 / 通用 #7B5B99）",
+		bad_border.is_empty(), ", ".join(bad_border))
+	_ok("三类卡类型徽章底色各归各（#9E3A2B / #2F5D75 / #5C4373）",
+		bad_badge.is_empty(), ", ".join(bad_badge))
+
+	# ③ 三态：悬停 / 不可打出 只换资源，不写颜色
+	inst.call("setup", {"card_id": "probe", "kind": "build", "card_type": "build",
+		"lifecycle": "normal", "star": 1, "cost_cp": 2, "available": true,
+		"display_name": "probe", "desc": "", "tag_line": "", "art": ""})
+	await process_frame
+	var visual2 := inst.find_child("Visual", true, false) as PanelContainer
+	var normal_path := (visual2.get_theme_stylebox("panel") as StyleBox).resource_path
+	inst.emit_signal("mouse_entered")
+	await process_frame
+	var hover_path := (visual2.get_theme_stylebox("panel") as StyleBox).resource_path
+	inst.emit_signal("mouse_exited")
+	await process_frame
+	inst.call("setup", {"card_id": "probe", "kind": "build", "card_type": "build",
+		"lifecycle": "normal", "star": 1, "cost_cp": 2, "available": false, "reason": "no_cp",
+		"display_name": "probe", "desc": "", "tag_line": "", "art": ""})
+	await process_frame
+	var disabled_path := (visual2.get_theme_stylebox("panel") as StyleBox).resource_path
+	_ok("卡面三态各用各的 StyleBoxFlat（普通 / 悬停 / 不可打出）",
+		normal_path.ends_with("card_build_normal.tres")
+		and hover_path.ends_with("card_build_hover.tres")
+		and disabled_path.ends_with("card_build_disabled.tres"),
+		"%s | %s | %s" % [normal_path.get_file(), hover_path.get_file(), disabled_path.get_file()])
+
+	# ④ 永久词条（power）点亮永恒顶饰；常规牌不亮
+	var crest := inst.find_child("PowerCrest", true, false) as Control
+	inst.call("setup", {"card_id": "probe_power", "kind": "general", "card_type": "general",
+		"lifecycle": "power", "star": 1, "cost_cp": 1, "available": true,
+		"display_name": "probe", "desc": "", "tag_line": "", "art": ""})
+	await process_frame
+	var crest_on := crest != null and crest.visible
+	inst.call("setup", {"card_id": "probe_normal", "kind": "general", "card_type": "general",
+		"lifecycle": "normal", "star": 1, "cost_cp": 1, "available": true,
+		"display_name": "probe", "desc": "", "tag_line": "", "art": ""})
+	await process_frame
+	_ok("power 词条点亮暗金「永恒」顶饰，常规牌不亮",
+		crest_on and crest != null and not crest.visible)
+
+	# ⑤ 星级徽记 / 免费流光
+	inst.call("setup", {"card_id": "probe_s3", "kind": "build", "card_type": "build",
+		"lifecycle": "normal", "star": 3, "free_this_turn": true, "cost_cp": 0,
+		"available": true, "display_name": "probe", "desc": "", "tag_line": "", "art": ""})
+	await process_frame
+	var stars := inst.find_child("StarBadge", true, false) as Label
+	var glow := inst.find_child("FreeGlow", true, false) as Control
+	var orb := inst.find_child("CostOrb", true, false) as PanelContainer
+	_ok("高星 + 免费牌：星级徽记 ★★ 与金色流光边框同时亮起",
+		stars != null and stars.text == "★★" and glow != null and glow.visible
+		and (orb.get_theme_stylebox("panel") as StyleBox).resource_path.ends_with("card_cp_orb_free.tres"),
+		"stars=%s glow=%s" % [stars.text if stars != null else "?", str(glow.visible) if glow != null else "?"])
+
+	# ⑥ 只读预览态：按下 / 拖动都不再抛信号（牌堆检视弹窗里不许把牌打出去）
+	var hits: Array[String] = []
+	inst.connect("card_pressed", func(_c: Control) -> void: hits.append("pressed"))
+	inst.connect("card_released", func(_c: Control, _p: Vector2, _d: bool) -> void: hits.append("released"))
+	inst.call("set_preview", true)
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	inst.call("_gui_input", down)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	inst.call("_gui_input", up)
+	_ok("预览态不响应出牌输入（按下/松手都不抛信号）", hits.is_empty(), str(hits))
+
+	inst.queue_free()
+	await process_frame
+
+
+# ===========================================================================
+# 6l. 牌堆检视弹窗（BATON_2）：可编辑场景 / 共享样式 / 关闭三方式 / 空堆兜底 / 防剧透
+# ===========================================================================
+func _check_pile_viewer() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		_ok("牌堆检视自检：I18n 就绪", false)
+		return
+	_tr_i18n = i18n
+	var packed := load("res://Screens/hud/DeckPileViewer.tscn") as PackedScene
+	_ok("牌堆检视弹窗是可编辑 .tscn（Screens/hud/DeckPileViewer.tscn）", packed != null)
+	if packed == null:
+		return
+	var scene_text := _read("res://Screens/hud/DeckPileViewer.tscn")
+	_ok("弹窗样式统一走 Content/ui/styles（场景里没有内联 StyleBoxFlat）",
+		scene_text.contains("Content/ui/styles/pile_viewer_panel.tres")
+		and not scene_text.contains("type=\"StyleBoxFlat\""))
+	var script_text := _read("res://Screens/hud/DeckPileViewer.gd")
+	_ok("弹窗脚本零写死中文 + 零硬编码颜色",
+		_count_cjk_literals(script_text) == 0 and _count_color_literals(script_text) == 0,
+		"cjk=%d color=%d" % [_count_cjk_literals(script_text), _count_color_literals(script_text)])
+
+	# ① 文案 key 全部有定义
+	var keys := ["pile.viewer.title.draw", "pile.viewer.title.discard", "pile.viewer.title.exhaust",
+		"pile.viewer.shuffled", "pile.viewer.recent", "pile.viewer.count", "pile.viewer.empty",
+		"pile.viewer.close", "pile.viewer.hint", "battle.hud.exhaust_tip",
+		"card.type.strategy", "card.type.build", "card.type.general", "card.badge.power"]
+	var missing: Array[String] = []
+	for k in keys:
+		if not bool(i18n.call("has", k)):
+			missing.append(k)
+	_ok("牌堆检视 / 卡面类型的 i18n key 全部有定义（%d 条）" % keys.size(), missing.is_empty(),
+		", ".join(missing))
+
+	# ② 动效参数全部收口 juice_config.json
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var pv: Dictionary = juice.get("pile_viewer", {})
+	var need_fields := ["fade_in", "fade_out", "dim_alpha", "open_scale", "card_hover_scale",
+		"card_hover_time", "empty_shake_px", "empty_shake_time", "columns_1080", "columns_720"]
+	var lack_f: Array[String] = []
+	for f in need_fields:
+		if not pv.has(f):
+			lack_f.append(f)
+	_ok("弹窗动效参数全部收口 juice_config.json（%d 个字段）" % need_fields.size(),
+		lack_f.is_empty(), ", ".join(lack_f))
+
+	var inst: Control = packed.instantiate() as Control
+	root.add_child(inst)
+	await process_frame
+	var lack_nodes: Array[String] = []
+	for n in ["Dim", "Window", "Title", "TitleIcon", "Count", "ShuffleTag", "ShuffleLabel",
+			"CloseButton", "GridFrame", "Scroll", "Grid", "EmptyLabel", "Hint"]:
+		if inst.find_child(String(n), true, false) == null:
+			lack_nodes.append(String(n))
+	_ok("弹窗节点契约齐全（遮罩 / 标题 / 副标 / 关闭 / 滚动网格 / 空态）", lack_nodes.is_empty(),
+		", ".join(lack_nodes))
+
+	# ③ 打开：网格按 juice 的列数排布，抽牌堆带「顺序已打乱」副标
+	var metas := []
+	for i in 3:
+		metas.append({"card_id": "probe_%d" % i, "kind": "strategy", "card_type": "strategy",
+			"lifecycle": "normal", "star": 1, "cost_cp": 1, "available": true,
+			"display_name": "probe", "desc": "", "tag_line": "", "art": ""})
+	inst.call("open", "draw", metas, true)
+	await process_frame
+	var probe := String(inst.call("probe_text"))
+	_ok("打开抽牌堆：3 张预览卡进网格 + 「顺序已打乱」副标", probe.contains("open=1")
+		and probe.contains("kind=draw") and probe.contains("cards=3") and probe.contains("shuffled=1"),
+		probe)
+	var grid := inst.find_child("Grid", true, false) as GridContainer
+	_ok("网格列数来自 juice_config（1080 档 5 列）", grid != null and grid.columns == 5,
+		"cols=%d" % (grid.columns if grid != null else -1))
+
+	# ④ 关闭三方式：Esc / 右键 / 点遮罩
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	root.push_input(esc, true)
+	await create_timer(0.35).timeout
+	_ok("Esc 立刻关闭弹窗", not bool(inst.call("is_open")), String(inst.call("probe_text")))
+
+	inst.call("open", "discard", metas, false)
+	await process_frame
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	root.push_input(right, true)
+	await create_timer(0.35).timeout
+	_ok("右键立刻关闭弹窗", not bool(inst.call("is_open")), String(inst.call("probe_text")))
+
+	inst.call("open", "exhaust", metas, false)
+	await process_frame
+	var dim := inst.find_child("Dim", true, false) as Control
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	dim.emit_signal("gui_input", click)
+	await create_timer(0.35).timeout
+	_ok("点遮罩关闭弹窗", not bool(inst.call("is_open")), String(inst.call("probe_text")))
+
+	# ⑤ 空堆兜底：显示极简空态，不报错、不卡焦点
+	inst.call("open", "discard", [], false)
+	await process_frame
+	var empty := inst.find_child("EmptyLabel", true, false) as Control
+	_ok("空堆：显示空态提示 + 零张卡（不报错）",
+		bool(inst.call("is_open")) and empty != null and empty.visible
+		and String(inst.call("probe_text")).contains("cards=0"),
+		String(inst.call("probe_text")))
+	inst.call("close_now")
+	await process_frame
+
+	# ⑥ 防剧透：抽牌堆按稳定展示序（类型 → CP → id）返回，绝不暴露真实抽牌栈顶
+	var mdl := _mdl()
+	if mdl != null:
+		var h := _new_session(mdl)
+		if h > 0:
+			var info: Dictionary = mdl.call("CampaignInfo", h)
+			var piles: Dictionary = mdl.call("CampaignPiles", h)
+			var rows: Array = piles.get("draw", [])
+			var order := {"strategy": 0, "build": 1, "general": 2}
+			var sorted_ok := true
+			for i in range(1, rows.size()):
+				var a: Dictionary = rows[i - 1]
+				var b: Dictionary = rows[i]
+				var ka := [int(order.get(String(a.get("card_type", "")), 3)),
+					int(a.get("cost_cp", 0)), String(a.get("card_id", ""))]
+				var kb := [int(order.get(String(b.get("card_type", "")), 3)),
+					int(b.get("cost_cp", 0)), String(b.get("card_id", ""))]
+				if ka[0] > kb[0] or (ka[0] == kb[0] and ka[1] > kb[1]) \
+						or (ka[0] == kb[0] and ka[1] == kb[1] and ka[2] > kb[2]):
+					sorted_ok = false
+			_ok("抽牌堆内容只读且按稳定展示序返回（%d 张，防剧透）" % rows.size(),
+				bool(piles.get("ok", false)) and bool(piles.get("draw_shuffled", false))
+				and rows.size() == int(info.get("draw_pile", -1)) and sorted_ok,
+				"rows=%d draw_pile=%d sorted=%s" % [rows.size(), int(info.get("draw_pile", -1)),
+					str(sorted_ok)])
+			_ok("开局弃牌堆 / 消耗堆为空（桥如实转发 Model）",
+				(piles.get("discard", []) as Array).is_empty()
+				and (piles.get("exhaust", []) as Array).is_empty())
+			# 桥只读：不许在桥里改牌堆（打完一张牌后张数必须由 Model 变化）
+			var card := _first_train_card(info)
+			if card != "":
+				mdl.call("CampaignTrain", h, card)
+				var after: Dictionary = mdl.call("CampaignPiles", h)
+				_ok("打出一张牌后弃牌堆 +1（读数跟着 Model 走，桥不缓存）",
+					(after.get("discard", []) as Array).size() == 1,
+					"discard=%d" % (after.get("discard", []) as Array).size())
+
+	inst.queue_free()
+	await process_frame
+
+
+func _count_color_literals(text: String) -> int:
+	var n := 0
+	for line in text.split("\n"):
+		if line.strip_edges().begins_with("#"):
+			continue
+		n += line.count("Color(")
+	return n
 
 
 func _finish() -> void:

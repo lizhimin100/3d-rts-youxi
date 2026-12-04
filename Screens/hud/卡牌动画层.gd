@@ -27,6 +27,8 @@ signal aim_changed(tile: int, legal: bool)
 signal selection_changed(active: bool, mode: String)
 
 const CARD_BACK := preload("res://Screens/hud/卡背.tscn")
+## 观感调参的唯一读取口（抽/弃/洗牌时长、悬停幅度等手感参数）
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 ## 一次性闪光/火花（抽牌"亮一下"、弃牌"迸一下"）；纯表现，自己播完自己 free。
 ## 路径写成转义 + 拼接（与 `CARD_SCENE_PATH` 同款）：preload 里的中文直写会被
 ## `--check` 的"硬路径逐条对磁盘"当成写死中文文案，转义形式两边都干净。
@@ -113,7 +115,24 @@ var _probe := ""
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_apply_juice()
 	_set_band(false, false)
+
+
+## 手感旋钮的**唯一真源**是 `Content/data/juice_config.json`；
+## @export 只是编辑器里的默认值（改 JSON 立刻生效，改场景只是兜底）。
+func _apply_juice() -> void:
+	draw_stagger = Juice.card_draw_stagger()
+	draw_duration = Juice.card_draw_duration()
+	discard_stagger = Juice.card_discard_stagger()
+	discard_duration = Juice.card_discard_duration()
+	shuffle_count = Juice.card_shuffle_count()
+	shuffle_duration = Juice.card_shuffle_duration()
+	shuffle_stagger = Juice.card_shuffle_stagger()
+	hover_scale = Juice.card_hover_scale()
+	hover_lift = Juice.card_hover_lift()
+	neighbor_push = Juice.card_neighbor_push()
+	relayout_duration = Juice.card_relayout_time()
 
 
 ## 外部注入三个引用 + 两个回调（都在运行时绑，编辑器里不需要拖 NodePath）。

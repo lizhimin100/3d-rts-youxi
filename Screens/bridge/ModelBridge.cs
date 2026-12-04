@@ -614,6 +614,107 @@ namespace WarIsland.Bridge
         }
 
         // =================================================================
+        // 牌堆检视（**只读**）：抽牌堆 / 弃牌堆 / 消耗堆 / 常驻区的内容快照。
+        //
+        // 纪律：
+        //   · 界面只读这一份，不许自己遍历 Model，也不许在这里改任何牌堆状态；
+        //   · **防剧透**：抽牌堆按稳定展示序（类型 → CP → id → 星级）排序后返回，
+        //     绝不暴露真实抽牌栈顶顺序；弃牌堆 / 消耗堆按「最近进入」倒序。
+        // =================================================================
+        public Godot.Collections.Dictionary CampaignPiles(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            PlanningMatch match = session.Match;
+            var draw = new List<CardInstance>(match.DrawPile);
+            draw.Sort((a, b) => CompareForDisplay(session, a, b));
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "draw", PileRows(session, draw, false) },
+                { "discard", PileRows(session, new List<CardInstance>(match.Discard), true) },
+                { "exhaust", PileRows(session, new List<CardInstance>(match.Exhaust), true) },
+                { "power", PileRows(session, new List<CardInstance>(match.PowerZone), true) },
+                { "draw_count", match.DrawPile.Count },
+                { "discard_count", match.Discard.Count },
+                { "exhaust_count", match.Exhaust.Count },
+                { "power_count", match.PowerZone.Count },
+                // 抽牌堆的展示序 ≠ 真实抽牌序：界面据此打「顺序已打乱」副标
+                { "draw_shuffled", true },
+            };
+        }
+
+        /// <summary>牌堆行的稳定展示序：三类卡（策略 → 建造 → 通用）→ CP → id → 星级。</summary>
+        private static int CompareForDisplay(CampaignSession session, CardInstance a, CardInstance b)
+        {
+            CardDef ca = session.Board.Cfg.Cards.TryGetValue(a.DefId, out CardDef x) ? x : null;
+            CardDef cb = session.Board.Cfg.Cards.TryGetValue(b.DefId, out CardDef y) ? y : null;
+            int ta = TypeOrder(ca != null ? ca.CardType : "");
+            int tb = TypeOrder(cb != null ? cb.CardType : "");
+            if (ta != tb) return ta.CompareTo(tb);
+            int costA = ca != null ? ca.CostCp : 0;
+            int costB = cb != null ? cb.CostCp : 0;
+            if (costA != costB) return costA.CompareTo(costB);
+            int byId = string.CompareOrdinal(a.DefId, b.DefId);
+            if (byId != 0) return byId;
+            return a.Star.CompareTo(b.Star);
+        }
+
+        private static int TypeOrder(string cardType)
+        {
+            if (cardType == "strategy") return 0;
+            if (cardType == "build") return 1;
+            if (cardType == "general") return 2;
+            return 3;
+        }
+
+        private static Godot.Collections.Array PileRows(CampaignSession session,
+            List<CardInstance> list, bool newestFirst)
+        {
+            var arr = new Godot.Collections.Array();
+            if (newestFirst) list.Reverse();
+            foreach (CardInstance inst in list)
+            {
+                if (!session.Board.Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "token", inst.Token },
+                    { "card_id", card.Id },
+                    { "display_name", card.DisplayName },
+                    { "card_type", card.CardType },
+                    { "lifecycle", card.Lifecycle },
+                    { "star", inst.Star },
+                    { "free_this_turn", inst.FreeThisTurn },
+                    { "cost_cp", session.Match.CostOf(inst) },
+                    { "building_id", card.Building },
+                    { "unit_id", card.Unit },
+                    { "target_mode", card.TargetMode },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>
+        /// **截图/自检专用**：往手牌里发一张指定定义的牌（奖励池里的 general / power 样例也能进手牌）。
+        /// 正式玩法永远不会调它 —— 发牌只走奖励流程。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugGrantCard(int handle, string cardId)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!session.Board.Cfg.Cards.TryGetValue(cardId ?? "", out CardDef card))
+                return Err("没有这张牌：" + cardId);
+            var inst = new CardInstance { DefId = card.Id, Star = 1 };
+            session.Match.AddToHand(inst);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "token", inst.Token },
+                { "hand", session.Match.Hand.Count },
+            };
+        }
+
+        // =================================================================
         // 2026-11-28 第 5 棒：战后「光点拖拽 / 点选 + 数字分配」双轨分伤
         //
         // 两条输入路径（拖光点 = ±1；图标下 [−] n [+] [满] = 精确值）都落到
@@ -868,6 +969,8 @@ namespace WarIsland.Bridge
                 { "train_count_mult", st.TrainCountMult },
                 { "draw_pile", st.DrawPile },
                 { "discard_pile", st.DiscardPile },
+                { "exhaust_pile", session.Match.Exhaust.Count },
+                { "power_zone", session.Match.PowerZone.Count },
                 { "hand_count", st.HandCount },
                 { "hand", ToGodotArray(st.Hand) },
                 { "hand_cards", HandCardsArray(st.HandCards) },

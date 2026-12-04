@@ -1,115 +1,29 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/卡牌.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://Content/art/图标/单位/footman.png" id="3_art"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_strategy.tres" id="4_band"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_build.tres" id="5_band"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_strategy.tres" id="6_band"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_general.tres" id="7_band"]
-
-[sub_resource type="StyleBoxFlat" id="SB_card_body"]
-content_margin_left = 8.0
-content_margin_top = 10.0
-content_margin_right = 8.0
-content_margin_bottom = 7.0
-bg_color = Color(0.953, 0.925, 0.867, 0.97)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.298, 0.557, 0.796, 0.85)
-corner_radius_top_left = 9
-corner_radius_top_right = 9
-corner_radius_bottom_right = 9
-corner_radius_bottom_left = 9
-shadow_color = Color(0.165, 0.106, 0.059, 0.3)
-shadow_size = 10
-shadow_offset = Vector2(0, 4)
-
-[sub_resource type="StyleBoxFlat" id="SB_orb"]
-content_margin_left = 2.0
-content_margin_top = 2.0
-content_margin_right = 2.0
-content_margin_bottom = 2.0
-bg_color = Color(0.886, 0.698, 0.298, 0.98)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.541, 0.373, 0.086, 1)
-corner_radius_top_left = 20
-corner_radius_top_right = 20
-corner_radius_bottom_right = 20
-corner_radius_bottom_left = 20
-shadow_color = Color(0.165, 0.106, 0.059, 0.35)
-shadow_size = 5
-shadow_offset = Vector2(0, 2)
-
-[sub_resource type="StyleBoxFlat" id="SB_art"]
-content_margin_left = 0.0
-content_margin_top = 0.0
-content_margin_right = 0.0
-content_margin_bottom = 0.0
-bg_color = Color(0.86, 0.83, 0.75, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.28, 0.251, 0.208, 0.35)
-corner_radius_top_left = 5
-corner_radius_top_right = 5
-corner_radius_bottom_right = 5
-corner_radius_bottom_left = 5
-
-[sub_resource type="StyleBoxFlat" id="SB_glow_hot"]
-bg_color = Color(0.98, 0.86, 0.44, 0.06)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(1, 0.85, 0.42, 0.98)
-corner_radius_top_left = 13
-corner_radius_top_right = 13
-corner_radius_bottom_right = 13
-corner_radius_bottom_left = 13
-shadow_color = Color(1, 0.82, 0.38, 0.55)
-shadow_size = 16
-
-[sub_resource type="StyleBoxFlat" id="SB_glow_ok"]
-bg_color = Color(0.42, 0.98, 0.62, 0.05)
-border_width_left = 4
-border_width_top = 4
-border_width_right = 4
-border_width_bottom = 4
-border_color = Color(0.42, 0.98, 0.62, 0.98)
-corner_radius_top_left = 13
-corner_radius_top_right = 13
-corner_radius_bottom_right = 13
-corner_radius_bottom_left = 13
-shadow_color = Color(0.36, 0.95, 0.58, 0.5)
-shadow_size = 16
-
-[sub_resource type="StyleBoxFlat" id="SB_glow_bad"]
-bg_color = Color(0.92, 0.36, 0.3, 0.05)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-border_color = Color(0.92, 0.36, 0.3, 0.85)
-corner_radius_top_left = 13
-corner_radius_top_right = 13
-corner_radius_bottom_right = 13
-corner_radius_bottom_left = 13
-shadow_color = Color(0.86, 0.28, 0.24, 0.35)
-shadow_size = 10
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_strategy_normal.tres" id="4_body"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_strategy.tres" id="5_band"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_badge_strategy.tres" id="6_badge"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_frame_strategy.tres" id="7_frame"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_title_strip.tres" id="8_title"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_art_frame.tres" id="9_artframe"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_desc_plate.tres" id="10_desc"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_cp_orb.tres" id="11_orb"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_power_crest.tres" id="12_crest"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_free_glow.tres" id="13_free"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_glow_hot.tres" id="14_hot"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_glow_ok.tres" id="15_ok"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_glow_bad.tres" id="16_bad"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/card_badge_strategy.svg" id="17_icon"]
 
 [node name="CardRoot" type="Control"]
-custom_minimum_size = Vector2(116, 176)
+custom_minimum_size = Vector2(150, 226)
 layout_mode = 3
 anchors_preset = 0
-offset_right = 116.0
-offset_bottom = 176.0
+offset_right = 150.0
+offset_bottom = 226.0
 theme = ExtResource("2_theme")
 script = ExtResource("1_card")
 
@@ -122,46 +36,108 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_card_body")
-
-[node name="TypeBand" type="Panel" parent="."]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 1.0
-offset_top = 1.0
-offset_right = -1.0
-offset_bottom = 7.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("4_band")
+theme_override_styles/panel = ExtResource("4_body")
 
 [node name="Body" type="VBoxContainer" parent="Visual"]
 mouse_filter = 2
 layout_mode = 2
 theme_override_constants/separation = 3
 
-[node name="TitlePad" type="MarginContainer" parent="Visual/Body"]
+[node name="TitleStrip" type="PanelContainer" parent="Visual/Body"]
 mouse_filter = 2
 layout_mode = 2
-theme_override_constants/margin_left = 24
+theme_override_styles/panel = ExtResource("8_title")
 
-[node name="Title" type="Label" parent="Visual/Body/TitlePad"]
+[node name="TitleRow" type="HBoxContainer" parent="Visual/Body/TitleStrip"]
+mouse_filter = 2
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="TitlePad" type="MarginContainer" parent="Visual/Body/TitleStrip/TitleRow"]
+mouse_filter = 2
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 30
+
+[node name="Title" type="Label" parent="Visual/Body/TitleStrip/TitleRow/TitlePad"]
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 16
 text = ""
 horizontal_alignment = 0
+vertical_alignment = 1
+clip_text = true
+
+[node name="StarBadge" type="Label" parent="Visual/Body/TitleStrip/TitleRow"]
+mouse_filter = 2
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.941, 0.784, 0.416, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="TypeBar" type="PanelContainer" parent="Visual/Body"]
+unique_name_in_owner = true
+mouse_filter = 2
+layout_mode = 2
+theme_override_styles/panel = ExtResource("6_badge")
+
+[node name="TypeRow" type="HBoxContainer" parent="Visual/Body/TypeBar"]
+mouse_filter = 2
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="TypeIcon" type="TextureRect" parent="Visual/Body/TypeBar/TypeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("17_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TypeText" type="Label" parent="Visual/Body/TypeBar/TypeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 12
+text = ""
+
+[node name="PowerCrest" type="PanelContainer" parent="Visual/Body/TypeBar/TypeRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("12_crest")
+
+[node name="PowerLabel" type="Label" parent="Visual/Body/TypeBar/TypeRow/PowerCrest"]
+mouse_filter = 2
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941, 0.784, 0.416, 1)
+theme_override_font_sizes/font_size = 11
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="ArtFrame" type="PanelContainer" parent="Visual/Body"]
 mouse_filter = 2
-custom_minimum_size = Vector2(0, 62)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-theme_override_styles/panel = SubResource("SB_art")
+theme_override_styles/panel = ExtResource("9_artframe")
 
 [node name="Art" type="TextureRect" parent="Visual/Body/ArtFrame"]
 mouse_filter = 2
@@ -171,18 +147,22 @@ texture = ExtResource("3_art")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Desc" type="Label" parent="Visual/Body"]
+[node name="DescPlate" type="PanelContainer" parent="Visual/Body"]
 mouse_filter = 2
-unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_colors/font_color = Color(0.435, 0.357, 0.263, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_styles/panel = ExtResource("10_desc")
+
+[node name="Desc" type="RichTextLabel" parent="Visual/Body/DescPlate"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/normal_font_size = 13
+bbcode_enabled = true
 text = ""
-horizontal_alignment = 1
-vertical_alignment = 1
+scroll_active = false
 autowrap_mode = 3
-max_lines_visible = 2
 
 [node name="Foot" type="HBoxContainer" parent="Visual/Body"]
 mouse_filter = 2
@@ -194,69 +174,131 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.663, 0.231, 0.18, 1)
+theme_override_colors/font_color = Color(0.722, 0.659, 0.565, 1)
 theme_override_font_sizes/font_size = 11
 text = ""
+clip_text = true
 
 [node name="Units" type="Label" parent="Visual/Body/Foot"]
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.22, 0.161, 0.11, 1)
-theme_override_font_sizes/font_size = 11
-text = "4 名"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 12
+text = ""
 horizontal_alignment = 2
+
+[node name="TypeBand" type="Panel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = -2.0
+offset_bottom = 9.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("5_band")
+
+[node name="InnerFrame" type="Panel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("7_frame")
 
 [node name="CostOrb" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 0
-offset_left = -8.0
-offset_top = -8.0
-offset_right = 30.0
-offset_bottom = 30.0
+offset_left = -9.0
+offset_top = -9.0
+offset_right = 31.0
+offset_bottom = 31.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_orb")
+theme_override_styles/panel = ExtResource("11_orb")
 
 [node name="Cost" type="Label" parent="CostOrb"]
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.129, 0.094, 0.024, 1)
-theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.996, 0.925, 0.706, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 22
 text = "1"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="FreeGlow" type="Panel" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -3.0
+offset_top = -3.0
+offset_right = 3.0
+offset_bottom = 3.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("13_free")
 
 [node name="GlowHot" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 offset_left = -4.0
 offset_top = -4.0
 offset_right = 4.0
 offset_bottom = 4.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_glow_hot")
+theme_override_styles/panel = ExtResource("14_hot")
 
 [node name="GlowOk" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 offset_left = -4.0
 offset_top = -4.0
 offset_right = 4.0
 offset_bottom = 4.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_glow_ok")
+theme_override_styles/panel = ExtResource("15_ok")
 
 [node name="GlowBad" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
 offset_left = -3.0
 offset_top = -3.0
 offset_right = 3.0
 offset_bottom = 3.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_glow_bad")
+theme_override_styles/panel = ExtResource("16_bad")

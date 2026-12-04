@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="gnBody" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#A98BD0"/>
+      <stop offset="0.5" stop-color="#7B5B99"/>
+      <stop offset="1" stop-color="#3E2B54"/>
+    </linearGradient>
+    <linearGradient id="gnSilver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F6F0DC"/>
+      <stop offset="0.55" stop-color="#C9BE9C"/>
+      <stop offset="1" stop-color="#857B5C"/>
+    </linearGradient>
+    <radialGradient id="gnGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#C9A8F5" stop-opacity="0.32"/>
+      <stop offset="0.65" stop-color="#7B5B99" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#7B5B99" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="32" rx="28" ry="26" fill="url(#gnGlow)"/>
+  <!-- 通用 = 星环：外环 + 五芒星 -->
+  <circle cx="32" cy="32" r="25" fill="url(#gnBody)" stroke="#1A1410" stroke-width="3"/>
+  <circle cx="32" cy="32" r="20.5" fill="none" stroke="url(#gnSilver)" stroke-width="1.8"/>
+  <circle cx="32" cy="32" r="16" fill="none" stroke="url(#gnSilver)" stroke-width="1" opacity="0.5"/>
+  <path d="M32 15 L35.6 25.6 L46.8 25.9 L37.9 32.9 L41 43.4 L32 37.4 L23 43.4 L26.1 32.9 L17.2 25.9 L28.4 25.6 Z"
+        fill="url(#gnSilver)" stroke="#1A1410" stroke-width="1.8" stroke-linejoin="round"/>
+  <circle cx="32" cy="31" r="2.6" fill="#3E2B54"/>
+  <!-- 受光弧 -->
+  <path d="M14.5 22 A21 21 0 0 1 27 11.8" fill="none" stroke="#F1E4FF" stroke-width="1.5" opacity="0.5" stroke-linecap="round"/>
+</svg>

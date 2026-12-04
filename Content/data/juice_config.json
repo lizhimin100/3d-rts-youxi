@@ -1,10 +1,52 @@
 {
-	"version": 1,
-	"note": "表现调参（juice）。**只放观感参数，不放规则数值**：改这里不会影响 Model/ 的结算。防御塔体型与血条位置由制作人在周末实时微调；文件缺失或字段缺失时，表现层回落到 表现调参.gd 里的默认值。",
+	"version": 2,
+	"note": "表现调参（juice）。**只放观感参数，不放规则数值**：改这里不会影响 Model/ 的结算。防御塔体型与血条位置、牌堆检视弹窗、按钮微动效、卡牌手感都由制作人实时微调；文件缺失或字段缺失时，表现层回落到 表现调参.gd 里的默认值。",
 	"tower": {
 		"visual_scale": 0.62,
 		"hpbar_height_offset": 2.3,
 		"hpbar_width": 48.0,
 		"hpbar_height_px": 7.0
+	},
+	"pile_viewer": {
+		"fade_in": 0.14,
+		"fade_out": 0.12,
+		"dim_alpha": 0.72,
+		"open_scale": 0.96,
+		"card_hover_scale": 1.08,
+		"card_hover_time": 0.1,
+		"empty_shake_px": 8.0,
+		"empty_shake_time": 0.22,
+		"columns_1080": 5,
+		"columns_720": 4
+	},
+	"hud_button": {
+		"hover_scale": 1.035,
+		"press_scale": 0.975,
+		"hover_time": 0.1,
+		"press_time": 0.06,
+		"release_time": 0.12
+	},
+	"pile_button": {
+		"hover_scale": 1.1,
+		"hover_time": 0.1,
+		"hover_tint": "#FFF7E0",
+		"hover_gain": 1.2
+	},
+	"card": {
+		"hover_scale": 1.12,
+		"hover_lift": 26.0,
+		"neighbor_push": 12.0,
+		"relayout_time": 0.14,
+		"draw_stagger": 0.06,
+		"draw_duration": 0.24,
+		"discard_stagger": 0.045,
+		"discard_duration": 0.22,
+		"shuffle_count": 4,
+		"shuffle_duration": 0.3,
+		"shuffle_stagger": 0.045,
+		"small_screen_height": 960.0,
+		"small_screen_font_boost": 1.0,
+		"highlight_color": "#F0C86A",
+		"small_screen_note": "矮屏靠手牌区整排放大（手牌区.gd 的 small_screen_scale）解决可读性，卡面字号不再单独补偿，否则说明会被挤成更多行。"
 	}
 }

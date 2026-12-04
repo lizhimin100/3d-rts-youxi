@@ -39,7 +39,7 @@ extends PanelContainer
 const _GOLD := Color(0.851, 0.71, 0.361, 1.0)
 const _DIM := Color(0.62, 0.6, 0.54, 1.0)
 
-@onready var _body: VBoxContainer = $Body
+@onready var _body: VBoxContainer = $Inner/Body
 @onready var _title: Label = %TileTitle
 @onready var _stars: Label = %TileStars
 @onready var _tip: Label = %TileTip
@@ -72,8 +72,8 @@ func _apply_style() -> void:
 	_body.add_theme_constant_override("separation", line_spacing)
 	var w := float(s["width"])
 	custom_minimum_size = Vector2(w, 0)
-	_body.custom_minimum_size = Vector2(w - 32.0, 0)
-	_tip.custom_minimum_size = Vector2(w - 32.0, 0)
+	_body.custom_minimum_size = Vector2(w - 30.0, 0)
+	_tip.custom_minimum_size = Vector2(w - 30.0, 0)
 	_last_layout = get_viewport_rect().size
 
 

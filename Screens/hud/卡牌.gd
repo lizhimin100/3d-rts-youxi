@@ -1,20 +1,24 @@
 extends Control
-## 职责：一张可打出的卡牌（**可编辑场景** `卡牌.tscn` 的根）——
-##       画卡面（标题/图/描述/费用）、三种边框光晕（可释放 / 合法目标 / 非法目标）、抖动；
+## 职责：一张卡牌（**可编辑场景** `卡牌.tscn` 的根）——
+##       画卡面（标题 / 类型徽章 / 图 / 描述 / 费用 / 星级 / 永恒顶饰）、
+##       三种边框光晕（可释放 / 合法目标 / 非法目标）、抖动；
 ##       把"按下 / 移动 / 松手 / 右键"原样抛给 `卡牌动画层`。
 ## 属于：Screens/hud（屏幕像素层）
 ##
 ## 纪律：
 ##   · 静态布局全部在 `卡牌.tscn` 里（节点名就是契约），本脚本只做三件事：
-##     绑定引用 → 写文本/数值 → 切光晕/抖一下；
+##     绑定引用 → 写文本/数值 → 切样式/光晕/抖一下；
+##   · **配色零写死**：三类卡 × 三态（普通 / 悬停 / 不可打出）的 StyleBoxFlat 全部来自
+##     `Content/ui/styles/card_*.tres`，脚本里只 load 资源、切换资源；
 ##   · **本脚本不再自己动 position / scale / rotation**：位置、扇形角度、飞行、
 ##     悬停上浮、拖拽跟随全部由 `卡牌动画层` 用 Tween 独占（否则两套动画会打架）；
 ##   · 文案零写死中文（全部 I18n.t），卡名/描述来自 Content/data/*.json；
 ##   · 本脚本**不判断规则**：能不能打、缺什么，一律读 Model 给的 available / reason。
 ##
 ## 节点契约（改名要同步 卡牌.tscn 与 卡牌动画层.gd）：
-##   Visual / Body / Title / Art / Desc / Foot / RoleTag / Units / CostOrb / Cost
-##   GlowHot（可释放）/ GlowOk（合法目标）/ GlowBad（非法目标）
+##   Visual / Body / Title / StarBadge / TypeBar / TypeIcon / TypeText / Art / Desc /
+##   RoleTag / Units / CostOrb / Cost / TypeBand / InnerFrame / PowerCrest / PowerLabel /
+##   FreeGlow / GlowHot（可释放）/ GlowOk（合法目标）/ GlowBad（非法目标）
 
 signal card_pressed(card: Control)
 signal card_moved(card: Control, at: Vector2)
@@ -22,119 +26,223 @@ signal card_released(card: Control, at: Vector2, was_drag: bool)
 signal card_cancelled(card: Control)
 signal card_hovered(card: Control, on: bool)
 
+## 观感调参的唯一读取口（矮屏字号补偿 / 描述高亮色）
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+## 共享样式目录（所有卡面 StyleBoxFlat 都在这里，脚本里不写颜色）
+const STYLE_DIR := "res://Content/ui/styles/"
+## 三类卡的类型徽章图标（策略菱形战旗 / 建造方印 / 通用星环）
+const BADGE_ICON_DIR := "res://Content/ui/icons/"
+const KIND_STRATEGY := "strategy"
+const KIND_BUILD := "build"
+const KIND_GENERAL := "general"
+## 三类卡 → 类型短标的 i18n key（脚本只查表，不写颜色、不写文案）
+const KIND_KEYS := {
+	"strategy": "card.type.strategy",
+	"build": "card.type.build",
+	"general": "card.type.general",
+}
+
 var card_id := ""
 ## 卡牌种类（**三类，2026-12-03 BATON_03A 起唯一口径**）：strategy / build / general。
 ## 兵与塔不再分卡类 —— 它们都是 strategy，区别只在产出的兵种自己（is_tower）。
-## 它只决定色带与派系条文字；能不能打、缺什么，一律读 Model 给的 available / reason。
-var kind := "strategy"
+var kind := KIND_STRATEGY
 var role := ""
 var cost := 0
 var playable := true
 var reason := "ok"
 ## 拖拽目标模式（Model 给：none_global / friendly_recruit_tile / empty_build_tile / any_building_tile）
 var target_mode := "none_global"
+## 生命周期（Model 给：normal / exhaust / power / temp_free_this_turn）
+var lifecycle := "normal"
+var star := 1
+## 本轮免费（三合一产物）：0 CP + 金色流光边框
+var free := false
+## 只读预览态（牌堆检视弹窗里用）：不响应拖拽/点击，只响应悬停放大
+var preview := false
 
 var _pressed := false
 var _press_at := Vector2.ZERO
 var _dragging := false
+var _hover := false
 var _shake: Tween = null
 
 @onready var _visual: PanelContainer = %Visual
 @onready var _band: Panel = %TypeBand
+@onready var _frame: Panel = %InnerFrame
 @onready var _title: Label = %Title
+@onready var _stars: Label = %StarBadge
+@onready var _type_bar: PanelContainer = %TypeBar
+@onready var _type_icon: TextureRect = %TypeIcon
+@onready var _type_text: Label = %TypeText
 @onready var _art: TextureRect = %Art
-@onready var _desc: Label = %Desc
+@onready var _desc: RichTextLabel = %Desc
 @onready var _role: Label = %RoleTag
 @onready var _units: Label = %Units
 @onready var _orb: PanelContainer = %CostOrb
 @onready var _cost: Label = %Cost
+@onready var _crest: PanelContainer = %PowerCrest
+@onready var _crest_label: Label = %PowerLabel
+@onready var _free_glow: Panel = %FreeGlow
 @onready var _glow_hot: Control = %GlowHot
 @onready var _glow_ok: Control = %GlowOk
 @onready var _glow_bad: Control = %GlowBad
+
+static var _re_bracket: RegEx = null
+static var _re_number: RegEx = null
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	pivot_offset = size * 0.5
-	mouse_entered.connect(func() -> void: card_hovered.emit(self, true))
-	mouse_exited.connect(func() -> void: card_hovered.emit(self, false))
+	mouse_entered.connect(_on_mouse_entered)
+	mouse_exited.connect(_on_mouse_exited)
 	_glow_hot.visible = false
 	_glow_ok.visible = false
 	_glow_bad.visible = false
+	_apply_fonts()
+	_apply_kind()
+	_apply_state()
 
 
 ## 由 HUD 调用：把 Model/数据里的卡面写进节点。
-## meta = { card_id, display_name, cost_cp, kind, units, available, reason, art, tint,
-##          tag_line, desc, target_mode }
+## meta = { card_id, display_name, cost_cp, kind, card_type, lifecycle, star, free_this_turn,
+##          units, available, reason, art, tag_line, desc, target_mode, tip }
 func setup(meta: Dictionary) -> void:
 	card_id = String(meta.get("card_id", ""))
-	kind = String(meta.get("kind", "train"))
+	kind = String(meta.get("kind", KIND_STRATEGY))
 	role = String(meta.get("role", ""))
 	cost = int(meta.get("cost_cp", 0))
 	playable = bool(meta.get("available", true))
 	reason = String(meta.get("reason", "ok"))
 	target_mode = String(meta.get("target_mode", "none_global"))
+	lifecycle = String(meta.get("lifecycle", "normal"))
+	star = int(meta.get("star", 1))
+	free = bool(meta.get("free_this_turn", false))
 	_title.text = String(meta.get("display_name", card_id))
 	_cost.text = str(cost)
 	_units.text = I18n.t("battle.card.units", {"n": int(meta.get("units", 0))}) \
 		if int(meta.get("units", 0)) > 0 else ""
-	_desc.text = String(meta.get("desc", ""))
+	_desc.text = _highlight(String(meta.get("desc", "")))
 	_role.text = String(meta.get("tag_line", ""))
+	_stars.text = "★".repeat(clampi(star - 1, 0, 2))
 	var tex_path := String(meta.get("art", ""))
 	if not tex_path.is_empty() and ResourceLoader.exists(tex_path):
 		_art.texture = load(tex_path) as Texture2D
 	_art.visible = _art.texture != null
-	_apply_tint(meta)
-	_apply_disabled()
+	_apply_kind()
+	_apply_state()
+	_apply_fonts()
 	tooltip_text = I18n.t("battle.reason." + reason) if not playable else String(meta.get("tip", ""))
 
 
-## 卡面配色（3 CP 经济）：**卡面本体保持浅色纸**（字最清楚），
-## 大类只染三处 —— 顶部 5px 色条、卡面细描边、费用球（可打暖金 / 不可打暗铜）。
-## 三类色带资源在 Content/ui/styles/card_band_{strategy,build,general}.tres，制作人可直接改。
-const BAND_PATHS := {
-	"strategy": "res://Content/ui/styles/card_band_strategy.tres",
-	"build": "res://Content/ui/styles/card_band_build.tres",
-	"general": "res://Content/ui/styles/card_band_general.tres",
-}
+## 只读预览态（牌堆检视弹窗）：不接任何出牌输入，只保留悬停。
+func set_preview(on: bool) -> void:
+	preview = on
+	playable = true
+	_pressed = false
+	_dragging = false
+	_apply_state()
 
 
-func _apply_tint(meta: Dictionary) -> void:
-	var tint := Color(String(meta.get("tint", "#C4553F")))
-	var band_path := String(BAND_PATHS.get(kind, BAND_PATHS["strategy"]))
-	var band := load(band_path) as StyleBoxFlat
+## 悬停 / 不可打出 两态都只是**换一份 StyleBoxFlat 资源**，不写颜色。
+func _apply_state() -> void:
+	var state := "normal"
+	if not playable and not preview:
+		state = "disabled"
+	elif _hover:
+		state = "hover"
+	var body := _style("card_%s_%s.tres" % [kind, state])
+	if body != null:
+		_visual.add_theme_stylebox_override("panel", body)
+	var orb_name := "card_cp_orb.tres"
+	if not playable and not preview:
+		orb_name = "card_cp_orb_disabled.tres"
+	elif free:
+		orb_name = "card_cp_orb_free.tres"
+	var orb := _style(orb_name)
+	if orb != null:
+		_orb.add_theme_stylebox_override("panel", orb)
+	_free_glow.visible = free
+
+
+## 三类卡的固定件：色带 / 类型徽章底 / 徽章图标 / 暗金内框 / 永恒顶饰。
+func _apply_kind() -> void:
+	var band := _style("card_band_%s.tres" % kind)
 	if band != null:
-		var b := band.duplicate() as StyleBoxFlat
-		b.bg_color = tint
-		_band.add_theme_stylebox_override("panel", b)
-	var sb := _visual.get_theme_stylebox("panel")
-	if sb is StyleBoxFlat:
-		var flat := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-		flat.border_color = Color(tint.r, tint.g, tint.b, 0.85)
-		_visual.add_theme_stylebox_override("panel", flat)
-	var orb := _orb.get_theme_stylebox("panel")
-	if orb is StyleBoxFlat:
-		var of := (orb as StyleBoxFlat).duplicate() as StyleBoxFlat
-		if playable:
-			of.bg_color = Color(0.886, 0.698, 0.298, 0.98)
-			of.border_color = Color(0.541, 0.373, 0.086, 1.0)
-			_cost.add_theme_color_override("font_color", Color(0.129, 0.094, 0.024, 1.0))
-		else:
-			of.bg_color = Color(0.204, 0.173, 0.137, 0.95)
-			of.border_color = Color(0.365, 0.322, 0.263, 0.9)
-			_cost.add_theme_color_override("font_color", Color(0.616, 0.573, 0.502, 1.0))
-		_orb.add_theme_stylebox_override("panel", of)
+		_band.add_theme_stylebox_override("panel", band)
+	var badge := _style("card_badge_%s.tres" % kind)
+	if badge != null:
+		_type_bar.add_theme_stylebox_override("panel", badge)
+	var frame := _style("card_frame_%s.tres" % kind)
+	if frame != null:
+		_frame.add_theme_stylebox_override("panel", frame)
+	var icon_path := "%scard_badge_%s.svg" % [BADGE_ICON_DIR, kind]
+	if ResourceLoader.exists(icon_path):
+		_type_icon.texture = load(icon_path) as Texture2D
+	_type_text.text = I18n.t(String(KIND_KEYS.get(kind, KIND_KEYS[KIND_GENERAL])))
+	# 永久词条（power）：额外点亮暗金顶饰 —— 一眼区别于会进弃牌堆的常规牌
+	_crest.visible = lifecycle == "power"
+	if _crest.visible:
+		_crest_label.text = I18n.t("card.badge.power")
 
 
-## 打不出去：整张卡压暗（只压卡面，不动根节点 —— 根节点的 modulate 留给飞行金光）
-func _apply_disabled() -> void:
-	var c := Color(1, 1, 1, 1) if playable else Color(0.82, 0.80, 0.77, 0.95)
-	_visual.modulate = c
-	_orb.modulate = c
+func _style(file: String) -> StyleBox:
+	return load(STYLE_DIR + file) as StyleBox
+
+
+## 矮屏（窗口物理高度 < 阈值）按 juice_config 的系数放大字号 —— 1600×720 下不糊。
+func _apply_fonts() -> void:
+	var boost := Juice.card_font_boost(_window_height())
+	for lb in [_title, _stars, _type_text, _role, _units, _cost, _crest_label]:
+		var label := lb as Label
+		if label == null:
+			continue
+		if not label.has_meta("base_fs"):
+			label.set_meta("base_fs", label.get_theme_font_size("font_size"))
+		label.add_theme_font_size_override("font_size",
+			int(round(float(label.get_meta("base_fs")) * boost)))
+	if _desc != null:
+		if not _desc.has_meta("base_fs"):
+			_desc.set_meta("base_fs", _desc.get_theme_font_size("normal_font_size"))
+		_desc.add_theme_font_size_override("normal_font_size",
+			int(round(float(_desc.get_meta("base_fs")) * boost)))
+
+
+func _window_height() -> float:
+	var win_h := float(DisplayServer.window_get_size().y)
+	if win_h > 0.0:
+		return win_h
+	return get_viewport_rect().size.y
+
+
+## 描述里的关键数字与【建筑名】点亮成暗金（bbcode；颜色来自 juice_config）。
+func _highlight(text: String) -> String:
+	if text.is_empty():
+		return text
+	if _re_bracket == null:
+		_re_bracket = RegEx.new()
+		_re_bracket.compile("\u3010[^\u3011]*\u3011")
+		_re_number = RegEx.new()
+		_re_number.compile("\\d+")
+	var color := Juice.card_highlight_color()
+	var out := _re_bracket.sub(text, "[color=%s]$0[/color]" % color, true)
+	return _re_number.sub(out, "[color=%s]$0[/color]" % color, true)
+
+
+func _on_mouse_entered() -> void:
+	_hover = true
+	_apply_state()
+	card_hovered.emit(self, true)
+
+
+func _on_mouse_exited() -> void:
+	_hover = false
+	_apply_state()
+	card_hovered.emit(self, false)
 
 
 # ===========================================================================
-# 边框光晕（三种，节点与配色都在 卡牌.tscn 里）
+# 边框光晕（三种，节点与样式都在 卡牌.tscn / Content/ui/styles 里）
 # ===========================================================================
 ## 轨道 A：拖过判定线且规则允许 → 金色可释放光晕
 func set_release_hot(on: bool) -> void:
@@ -156,16 +264,13 @@ func set_aim_state(state: String) -> void:
 		t.tween_property(g, "modulate:a", 1.0, 0.12)
 
 
-## 被按住拖拽：卡面提亮一点（位移由动画层负责）
+## 被按住拖拽：切到悬停高亮态（位移由动画层负责）
 func set_drag_visual(on: bool) -> void:
-	_visual.modulate = Color(1, 1, 1, 1) if on else _disabled_color()
+	_hover = on
+	_apply_state()
 	if not on:
 		set_release_hot(false)
 		set_aim_state("none")
-
-
-func _disabled_color() -> Color:
-	return Color(1, 1, 1, 1) if playable else Color(0.82, 0.80, 0.77, 0.95)
 
 
 ## 打不出去：左右抖动（"点一下直接生效"的反面）
@@ -185,6 +290,9 @@ func shake() -> void:
 # 输入：只转发，不做任何位移/规则判断
 # ===========================================================================
 func _gui_input(event: InputEvent) -> void:
+	if preview:
+		# 只读预览：牌堆检视弹窗里不许拖出牌
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:

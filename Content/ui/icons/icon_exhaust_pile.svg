@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="exBack" x1="0.18" y1="0" x2="0.82" y2="1">
+      <stop offset="0" stop-color="#8A3B2A"/>
+      <stop offset="0.5" stop-color="#5E2318"/>
+      <stop offset="1" stop-color="#2E0F0A"/>
+    </linearGradient>
+    <linearGradient id="exGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F8DFA0"/>
+      <stop offset="0.5" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#7A5620"/>
+    </linearGradient>
+    <linearGradient id="exFlame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#C94A3D"/>
+      <stop offset="0.6" stop-color="#F0A84A"/>
+      <stop offset="1" stop-color="#FBE7B0"/>
+    </linearGradient>
+    <radialGradient id="exGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF8A5A" stop-opacity="0.30"/>
+      <stop offset="0.65" stop-color="#C94A3D" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#C94A3D" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="32" cy="34" rx="27" ry="25" fill="url(#exGlow)"/>
+  <!-- 消耗堆 = 烧成灰的牌：只留一张半焦的卡 + 火苗 -->
+  <g transform="translate(26.4 36.6) rotate(-14)">
+    <rect x="-10.4" y="-14.2" width="20.8" height="28.4" rx="2.6"
+          fill="#3A1610" stroke="#1A1410" stroke-width="2.7"/>
+  </g>
+  <g transform="translate(36.6 33.4) rotate(8)">
+    <rect x="-11.4" y="-15.4" width="22.8" height="30.8" rx="2.9"
+          fill="url(#exBack)" stroke="#1A1410" stroke-width="2.9"/>
+    <rect x="-8.8" y="-12.8" width="17.6" height="25.6" rx="1.9"
+          fill="none" stroke="url(#exGold)" stroke-width="1.5" opacity="0.8"/>
+    <!-- 烧穿的一角 -->
+    <path d="M-11.4 -15.4 L-2.6 -15.4 L-4.6 -10.4 L-8.8 -8.6 L-11.4 -4.2 Z"
+          fill="#1A1410" opacity="0.85"/>
+    <!-- 卡面余烬 -->
+    <path d="M0 -6.8 L4.6 0 L0 6.8 L-4.6 0 Z" fill="url(#exFlame)" opacity="0.85"/>
+  </g>
+  <!-- 火苗 -->
+  <path d="M46 12 C50 18 52 22 49.5 27 C47.8 30.6 43.4 31.2 41.2 28 C39.4 25.4 41 22 43 20 C43.4 22.4 45 23.4 46.2 22.6 C47.6 21.6 46.6 16.6 46 12 Z"
+        fill="url(#exFlame)" stroke="#1A1410" stroke-width="1.8" stroke-linejoin="round"/>
+  <path d="M52 22 C54 25 54.6 27.6 53.2 29.6 C51.8 31.4 49.4 31 48.6 29 C48 27.4 49 25.8 50 24.8 Z"
+        fill="#F0A84A" stroke="#1A1410" stroke-width="1.4" stroke-linejoin="round" opacity="0.9"/>
+</svg>

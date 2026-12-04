@@ -1,24 +1,9 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/格子详情.gd" id="1_tile"]
-
-[sub_resource type="StyleBoxFlat" id="SB_tile"]
-bg_color = Color(0.059, 0.067, 0.09, 0.97)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.851, 0.71, 0.361, 0.6)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_right = 12
-corner_radius_bottom_left = 12
-shadow_color = Color(0, 0, 0, 0.5)
-shadow_size = 14
-content_margin_left = 16.0
-content_margin_top = 14.0
-content_margin_right = 16.0
-content_margin_bottom = 14.0
+[ext_resource type="StyleBox" path="res://Content/ui/styles/tip_outer.tres" id="2_outer"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/tip_inner.tres" id="3_inner"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="4_theme"]
 
 [node name="TileDetail" type="PanelContainer"]
 visible = false
@@ -26,81 +11,91 @@ custom_minimum_size = Vector2(420, 0)
 offset_right = 420.0
 offset_bottom = 168.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("SB_tile")
+theme = ExtResource("4_theme")
+theme_override_styles/panel = ExtResource("2_outer")
 script = ExtResource("1_tile")
 
-[node name="Body" type="VBoxContainer" parent="."]
+[node name="Inner" type="PanelContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_inner")
+
+[node name="Body" type="VBoxContainer" parent="Inner"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 7
 
-[node name="TitleRow" type="HBoxContainer" parent="Body"]
+[node name="TitleRow" type="HBoxContainer" parent="Inner/Body"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="TileTitle" type="Label" parent="Body/TitleRow"]
+[node name="TileTitle" type="Label" parent="Inner/Body/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 26
 text = "TILE"
 
-[node name="TileStars" type="Label" parent="Body/TitleRow"]
+[node name="TileStars" type="Label" parent="Inner/Body/TitleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 8
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.98, 0.86, 0.55, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 3
 theme_override_font_sizes/font_size = 22
 text = ""
 
-[node name="Divider" type="ColorRect" parent="Body"]
-custom_minimum_size = Vector2(0, 1)
+[node name="Divider" type="ColorRect" parent="Inner/Body"]
+custom_minimum_size = Vector2(0, 2)
 layout_mode = 2
 mouse_filter = 2
-color = Color(0.851, 0.71, 0.361, 0.3)
+color = Color(0.851, 0.71, 0.361, 0.55)
 
-[node name="TileTip" type="Label" parent="Body"]
+[node name="TileTip" type="Label" parent="Inner/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.93, 0.9, 0.83, 1)
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
 theme_override_font_sizes/font_size = 18
 text = "-"
 autowrap_mode = 2
 
-[node name="TileStats" type="VBoxContainer" parent="Body"]
+[node name="TileStats" type="VBoxContainer" parent="Inner/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 3
 
-[node name="Stat1" type="Label" parent="Body/TileStats"]
+[node name="Stat1" type="Label" parent="Inner/Body/TileStats"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.88, 1)
+theme_override_colors/font_color = Color(0.722, 0.659, 0.565, 1)
 theme_override_font_sizes/font_size = 15
 text = "-"
 
-[node name="Stat2" type="Label" parent="Body/TileStats"]
+[node name="Stat2" type="Label" parent="Inner/Body/TileStats"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.88, 1)
+theme_override_colors/font_color = Color(0.722, 0.659, 0.565, 1)
 theme_override_font_sizes/font_size = 15
 text = "-"
 
-[node name="Stat3" type="Label" parent="Body/TileStats"]
+[node name="Stat3" type="Label" parent="Inner/Body/TileStats"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.88, 1)
+theme_override_colors/font_color = Color(0.722, 0.659, 0.565, 1)
 theme_override_font_sizes/font_size = 15
 text = "-"
 
-[node name="Stat4" type="Label" parent="Body/TileStats"]
+[node name="Stat4" type="Label" parent="Inner/Body/TileStats"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.72, 0.78, 0.88, 1)
+theme_override_colors/font_color = Color(0.722, 0.659, 0.565, 1)
 theme_override_font_sizes/font_size = 15
 text = "-"

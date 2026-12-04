@@ -31,6 +31,16 @@
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_cp_orb.svg" id="32_cporb"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_hp_track.tres" id="33_hp_track"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_hp_fill.tres" id="34_hp_fill"]
+[ext_resource type="PackedScene" path="res://Screens/hud/DeckPileViewer.tscn" id="35_pile"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_exhaust_pile.svg" id="36_exhaust"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/pile_btn_empty.tres" id="37_pile_btn"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/icon_btn_normal.tres" id="38_icon_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/icon_btn_hover.tres" id="39_icon_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/icon_btn_pressed.tres" id="40_icon_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_normal.tres" id="41_dark_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_hover.tres" id="42_dark_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_pressed.tres" id="43_dark_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="44_panel"]
 
 [sub_resource type="Gradient" id="grad_depth"]
 offsets = PackedFloat32Array(0, 0.42, 1)
@@ -380,8 +390,9 @@ layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = ""
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_gear_n")
-theme_override_styles/hover = ExtResource("22_ghost")
+theme_override_styles/normal = ExtResource("38_icon_n")
+theme_override_styles/hover = ExtResource("39_icon_h")
+theme_override_styles/pressed = ExtResource("40_icon_p")
 icon = ExtResource("8_map")
 icon_alignment = 1
 expand_icon = true
@@ -393,8 +404,9 @@ layout_mode = 2
 size_flags_vertical = 4
 tooltip_text = ""
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_gear_n")
-theme_override_styles/hover = ExtResource("22_ghost")
+theme_override_styles/normal = ExtResource("38_icon_n")
+theme_override_styles/hover = ExtResource("39_icon_h")
+theme_override_styles/pressed = ExtResource("40_icon_p")
 icon = ExtResource("9_gear")
 icon_alignment = 1
 expand_icon = true
@@ -427,12 +439,17 @@ mouse_filter = 2
 theme_override_constants/separation = 22
 alignment = 0
 
-[node name="DrawStack" type="Control" parent="BottomLeftPanel/BLMargin/BLRow"]
+[node name="DrawStack" type="Button" parent="BottomLeftPanel/BLMargin/BLRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 96)
 layout_mode = 2
 size_flags_vertical = 8
-mouse_filter = 0
+focus_mode = 0
+theme_override_styles/normal = ExtResource("37_pile_btn")
+theme_override_styles/hover = ExtResource("37_pile_btn")
+theme_override_styles/pressed = ExtResource("37_pile_btn")
+theme_override_styles/focus = ExtResource("37_pile_btn")
+tooltip_text = ""
 
 [node name="DrawIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLRow/DrawStack"]
 unique_name_in_owner = true
@@ -493,6 +510,52 @@ theme_override_colors/font_color = Color(0.878, 0.925, 0.965, 1.000)
 theme_override_font_sizes/font_size = 34
 text = "0"
 vertical_alignment = 1
+
+[node name="ExhaustStack" type="Button" parent="BottomLeftPanel/BLMargin/BLRow"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
+size_flags_vertical = 8
+focus_mode = 0
+theme_override_styles/normal = ExtResource("37_pile_btn")
+theme_override_styles/hover = ExtResource("37_pile_btn")
+theme_override_styles/pressed = ExtResource("37_pile_btn")
+theme_override_styles/focus = ExtResource("37_pile_btn")
+tooltip_text = ""
+
+[node name="ExhaustIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLRow/ExhaustStack"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("36_exhaust")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ExhaustValue" type="Label" parent="BottomLeftPanel/BLMargin/BLRow/ExhaustStack"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -50.0
+offset_top = -50.0
+offset_right = -6.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 30
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 2
 
 [node name="CpCrest" type="PanelContainer" parent="."]
 unique_name_in_owner = true
@@ -593,12 +656,17 @@ theme_override_styles/hover = ExtResource("29_plaque_h")
 theme_override_styles/pressed = ExtResource("30_plaque_p")
 text = "结束规划"
 
-[node name="DiscardDock" type="Control" parent="BottomRightPanel"]
+[node name="DiscardDock" type="Button" parent="BottomRightPanel"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 96)
 layout_mode = 2
 size_flags_horizontal = 8
-mouse_filter = 0
+focus_mode = 0
+theme_override_styles/normal = ExtResource("37_pile_btn")
+theme_override_styles/hover = ExtResource("37_pile_btn")
+theme_override_styles/pressed = ExtResource("37_pile_btn")
+theme_override_styles/focus = ExtResource("37_pile_btn")
+tooltip_text = ""
 
 [node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/DiscardDock"]
 unique_name_in_owner = true
@@ -635,12 +703,17 @@ vertical_alignment = 2
 
 [node name="SpeedButton" type="Button" parent="BottomRightPanel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 focus_mode = 0
-theme_type_variation = &"GhostButton"
-theme_override_styles/hover = ExtResource("22_ghost")
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.965, 0.855, 1)
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = ExtResource("41_dark_n")
+theme_override_styles/hover = ExtResource("42_dark_h")
+theme_override_styles/pressed = ExtResource("43_dark_p")
 text = "1x"
 
 [node name="HandArea" type="Control" parent="."]
@@ -651,7 +724,7 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 360.0
-offset_top = -212.0
+offset_top = -256.0
 offset_right = -256.0
 offset_bottom = -8.0
 grow_horizontal = 2
@@ -758,7 +831,7 @@ offset_right = 770.0
 offset_bottom = -240.0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_styles/panel = ExtResource("18_plate")
+theme_override_styles/panel = ExtResource("44_panel")
 
 [node name="InfoMargin" type="MarginContainer" parent="UnitInfo"]
 layout_mode = 2
@@ -850,3 +923,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="DeckPileViewer" parent="." instance=ExtResource("35_pile")]
+unique_name_in_owner = true
+layout_mode = 1

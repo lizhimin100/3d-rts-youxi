@@ -3,6 +3,13 @@
 [ext_resource type="Script" path="res://Screens/hud/敌人本体栏.gd" id="1_bar"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/intent_attack.svg" id="ic_intent"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_ring.tres" id="s_ring"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_hp_track.tres" id="s_track"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_hp_fill.tres" id="s_fill"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_stepper.tres" id="s_step"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_btn_normal.tres" id="s_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_btn_hover.tres" id="s_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_btn_pressed.tres" id="s_btn_p"]
 [ext_resource type="PackedScene" path="res://Screens/hud/意图提示.tscn" id="9_tip"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/enemy_gnoll_warlord.svg" id="pt0"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/enemy_gnoll_shaman.svg" id="pt1"]
@@ -139,17 +146,17 @@ mouse_filter = 2
 
 [node name="Intent" type="Control" parent="Bar/Slot0"]
 layout_mode = 1
-offset_left = 22.0
-offset_right = 82.0
-offset_bottom = 20.0
+offset_left = 16.0
+offset_right = 88.0
+offset_bottom = 22.0
 mouse_filter = 0
 
 [node name="Icon" type="TextureRect" parent="Bar/Slot0/Intent"]
 layout_mode = 1
 offset_left = 0.0
-offset_top = 1.0
-offset_right = 18.0
-offset_bottom = 19.0
+offset_top = 0.0
+offset_right = 22.0
+offset_bottom = 22.0
 mouse_filter = 2
 texture = ExtResource("ic_intent")
 expand_mode = 1
@@ -157,16 +164,18 @@ stretch_mode = 5
 
 [node name="Value" type="Label" parent="Bar/Slot0/Intent"]
 layout_mode = 1
-offset_left = 18.0
+offset_left = 22.0
 offset_top = -2.0
-offset_right = 60.0
-offset_bottom = 20.0
+offset_right = 72.0
+offset_bottom = 22.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
 theme_override_colors/font_shadow_color = Color(0.039, 0.031, 0.024, 0.900)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 21
 text = "6"
 vertical_alignment = 1
 
@@ -177,7 +186,7 @@ offset_top = 18.0
 offset_right = 84.0
 offset_bottom = 82.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_ring")
+theme_override_styles/panel = ExtResource("s_ring")
 
 [node name="Portrait" type="TextureRect" parent="Bar/Slot0"]
 layout_mode = 1
@@ -217,7 +226,7 @@ layout_mode = 1
 offset_right = 88.0
 offset_bottom = 16.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_hpbg")
+theme_override_styles/panel = ExtResource("s_track")
 
 [node name="Fill" type="Panel" parent="Bar/Slot0/HpBar"]
 layout_mode = 1
@@ -226,7 +235,7 @@ offset_top = 2.0
 offset_right = 86.0
 offset_bottom = 14.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_hpfill")
+theme_override_styles/panel = ExtResource("s_fill")
 
 [node name="Text" type="Label" parent="Bar/Slot0/HpBar"]
 layout_mode = 1
@@ -283,12 +292,12 @@ vertical_alignment = 1
 [node name="Alloc" type="PanelContainer" parent="Bar/Slot0"]
 visible = false
 layout_mode = 1
-offset_left = 6.0
+offset_left = 2.0
 offset_top = 98.0
-offset_right = 98.0
+offset_right = 102.0
 offset_bottom = 124.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_stepper")
+theme_override_styles/panel = ExtResource("s_step")
 
 [node name="Row" type="HBoxContainer" parent="Bar/Slot0/Alloc"]
 layout_mode = 2
@@ -301,9 +310,9 @@ custom_minimum_size = Vector2(16, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 14
 text = "-"
@@ -325,9 +334,9 @@ custom_minimum_size = Vector2(16, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 14
 text = "+"
@@ -337,9 +346,9 @@ custom_minimum_size = Vector2(26, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 12
 text = "满"
@@ -351,17 +360,17 @@ mouse_filter = 2
 
 [node name="Intent" type="Control" parent="Bar/Slot1"]
 layout_mode = 1
-offset_left = 22.0
-offset_right = 82.0
-offset_bottom = 20.0
+offset_left = 16.0
+offset_right = 88.0
+offset_bottom = 22.0
 mouse_filter = 0
 
 [node name="Icon" type="TextureRect" parent="Bar/Slot1/Intent"]
 layout_mode = 1
 offset_left = 0.0
-offset_top = 1.0
-offset_right = 18.0
-offset_bottom = 19.0
+offset_top = 0.0
+offset_right = 22.0
+offset_bottom = 22.0
 mouse_filter = 2
 texture = ExtResource("ic_intent")
 expand_mode = 1
@@ -369,16 +378,18 @@ stretch_mode = 5
 
 [node name="Value" type="Label" parent="Bar/Slot1/Intent"]
 layout_mode = 1
-offset_left = 18.0
+offset_left = 22.0
 offset_top = -2.0
-offset_right = 60.0
-offset_bottom = 20.0
+offset_right = 72.0
+offset_bottom = 22.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
 theme_override_colors/font_shadow_color = Color(0.039, 0.031, 0.024, 0.900)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 21
 text = "6"
 vertical_alignment = 1
 
@@ -389,7 +400,7 @@ offset_top = 18.0
 offset_right = 84.0
 offset_bottom = 82.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_ring")
+theme_override_styles/panel = ExtResource("s_ring")
 
 [node name="Portrait" type="TextureRect" parent="Bar/Slot1"]
 layout_mode = 1
@@ -429,7 +440,7 @@ layout_mode = 1
 offset_right = 88.0
 offset_bottom = 16.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_hpbg")
+theme_override_styles/panel = ExtResource("s_track")
 
 [node name="Fill" type="Panel" parent="Bar/Slot1/HpBar"]
 layout_mode = 1
@@ -438,7 +449,7 @@ offset_top = 2.0
 offset_right = 86.0
 offset_bottom = 14.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_hpfill")
+theme_override_styles/panel = ExtResource("s_fill")
 
 [node name="Text" type="Label" parent="Bar/Slot1/HpBar"]
 layout_mode = 1
@@ -495,12 +506,12 @@ vertical_alignment = 1
 [node name="Alloc" type="PanelContainer" parent="Bar/Slot1"]
 visible = false
 layout_mode = 1
-offset_left = 6.0
+offset_left = 2.0
 offset_top = 98.0
-offset_right = 98.0
+offset_right = 102.0
 offset_bottom = 124.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_stepper")
+theme_override_styles/panel = ExtResource("s_step")
 
 [node name="Row" type="HBoxContainer" parent="Bar/Slot1/Alloc"]
 layout_mode = 2
@@ -513,9 +524,9 @@ custom_minimum_size = Vector2(16, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 14
 text = "-"
@@ -537,9 +548,9 @@ custom_minimum_size = Vector2(16, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 14
 text = "+"
@@ -549,9 +560,9 @@ custom_minimum_size = Vector2(26, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 12
 text = "满"
@@ -563,17 +574,17 @@ mouse_filter = 2
 
 [node name="Intent" type="Control" parent="Bar/Slot2"]
 layout_mode = 1
-offset_left = 22.0
-offset_right = 82.0
-offset_bottom = 20.0
+offset_left = 16.0
+offset_right = 88.0
+offset_bottom = 22.0
 mouse_filter = 0
 
 [node name="Icon" type="TextureRect" parent="Bar/Slot2/Intent"]
 layout_mode = 1
 offset_left = 0.0
-offset_top = 1.0
-offset_right = 18.0
-offset_bottom = 19.0
+offset_top = 0.0
+offset_right = 22.0
+offset_bottom = 22.0
 mouse_filter = 2
 texture = ExtResource("ic_intent")
 expand_mode = 1
@@ -581,16 +592,18 @@ stretch_mode = 5
 
 [node name="Value" type="Label" parent="Bar/Slot2/Intent"]
 layout_mode = 1
-offset_left = 18.0
+offset_left = 22.0
 offset_top = -2.0
-offset_right = 60.0
-offset_bottom = 20.0
+offset_right = 72.0
+offset_bottom = 22.0
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
 theme_override_colors/font_shadow_color = Color(0.039, 0.031, 0.024, 0.900)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 18
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 21
 text = "6"
 vertical_alignment = 1
 
@@ -601,7 +614,7 @@ offset_top = 18.0
 offset_right = 84.0
 offset_bottom = 82.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_ring")
+theme_override_styles/panel = ExtResource("s_ring")
 
 [node name="Portrait" type="TextureRect" parent="Bar/Slot2"]
 layout_mode = 1
@@ -641,7 +654,7 @@ layout_mode = 1
 offset_right = 88.0
 offset_bottom = 16.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_hpbg")
+theme_override_styles/panel = ExtResource("s_track")
 
 [node name="Fill" type="Panel" parent="Bar/Slot2/HpBar"]
 layout_mode = 1
@@ -650,7 +663,7 @@ offset_top = 2.0
 offset_right = 86.0
 offset_bottom = 14.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_hpfill")
+theme_override_styles/panel = ExtResource("s_fill")
 
 [node name="Text" type="Label" parent="Bar/Slot2/HpBar"]
 layout_mode = 1
@@ -707,12 +720,12 @@ vertical_alignment = 1
 [node name="Alloc" type="PanelContainer" parent="Bar/Slot2"]
 visible = false
 layout_mode = 1
-offset_left = 6.0
+offset_left = 2.0
 offset_top = 98.0
-offset_right = 98.0
+offset_right = 102.0
 offset_bottom = 124.0
 mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_stepper")
+theme_override_styles/panel = ExtResource("s_step")
 
 [node name="Row" type="HBoxContainer" parent="Bar/Slot2/Alloc"]
 layout_mode = 2
@@ -725,9 +738,9 @@ custom_minimum_size = Vector2(16, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 14
 text = "-"
@@ -749,9 +762,9 @@ custom_minimum_size = Vector2(16, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 14
 text = "+"
@@ -761,9 +774,9 @@ custom_minimum_size = Vector2(26, 0)
 layout_mode = 2
 size_flags_vertical = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
+theme_override_styles/normal = ExtResource("s_btn_n")
+theme_override_styles/hover = ExtResource("s_btn_h")
+theme_override_styles/pressed = ExtResource("s_btn_p")
 theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
 theme_override_font_sizes/font_size = 12
 text = "满"

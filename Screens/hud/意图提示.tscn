@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://Screens/hud/意图提示.gd" id="1_tip"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/tip_outer.tres" id="3_tip"]
 
 [sub_resource type="StyleBoxFlat" id="tip_panel"]
 bg_color = Color(0.086, 0.071, 0.059, 0.960)
@@ -27,7 +28,7 @@ shadow_offset = Vector2(0, 2)
 [node name="IntentTip" type="PanelContainer"]
 custom_minimum_size = Vector2(262, 0)
 mouse_filter = 2
-theme_override_styles/panel = SubResource("tip_panel")
+theme_override_styles/panel = ExtResource("3_tip")
 script = ExtResource("1_tip")
 
 [node name="VBox" type="VBoxContainer" parent="."]

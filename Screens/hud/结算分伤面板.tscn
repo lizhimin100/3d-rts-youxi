@@ -2,7 +2,11 @@
 
 [ext_resource type="Script" path="res://Screens/hud/结算分伤面板.gd" id="1_alloc"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plate.tres" id="3_plate"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="3_plate"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_normal.tres" id="4_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_hover.tres" id="5_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_pressed.tres" id="6_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_disabled.tres" id="7_d"]
 
 [sub_resource type="StyleBoxFlat" id="sb_btn_n"]
 bg_color = Color(0.165, 0.125, 0.086, 0.980)
@@ -145,10 +149,10 @@ custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
-theme_override_styles/disabled = SubResource("sb_btn_d")
+theme_override_styles/normal = ExtResource("4_n")
+theme_override_styles/hover = ExtResource("5_h")
+theme_override_styles/pressed = ExtResource("6_p")
+theme_override_styles/disabled = ExtResource("7_d")
 theme_override_colors/font_color = Color(0.914, 0.863, 0.745, 1.000)
 theme_override_colors/font_hover_color = Color(1.000, 0.929, 0.706, 1.000)
 theme_override_colors/font_disabled_color = Color(0.420, 0.376, 0.333, 1.000)
@@ -160,10 +164,10 @@ custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
-theme_override_styles/normal = SubResource("sb_btn_n")
-theme_override_styles/hover = SubResource("sb_btn_h")
-theme_override_styles/pressed = SubResource("sb_btn_p")
-theme_override_styles/disabled = SubResource("sb_btn_d")
+theme_override_styles/normal = ExtResource("4_n")
+theme_override_styles/hover = ExtResource("5_h")
+theme_override_styles/pressed = ExtResource("6_p")
+theme_override_styles/disabled = ExtResource("7_d")
 theme_override_colors/font_color = Color(0.914, 0.863, 0.745, 1.000)
 theme_override_colors/font_hover_color = Color(1.000, 0.929, 0.706, 1.000)
 theme_override_colors/font_disabled_color = Color(0.420, 0.376, 0.333, 1.000)
