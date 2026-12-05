@@ -65,10 +65,69 @@ namespace WarIsland.Model
         public const string NotEmptyTile = "not_empty_tile";
         /// <summary>指向的格子没有可叠打/可施法的建筑。</summary>
         public const string NotBuildingTile = "not_building_tile";
+        /// <summary>同名同星建筑已经满星（3★），不再接受叠打升星。</summary>
+        public const string MaxStarReached = "max_star";
         /// <summary>这张牌必须指格子，但松手时没有落在任何格子上。</summary>
         public const string NoTarget = "no_target";
         /// <summary>规则允许，但落地时被 Model 拒（棋盘满 / 叠打已满星等兜底）。</summary>
         public const string Blocked = "blocked";
+    }
+
+    /// <summary>
+    /// 面向玩家的**五个拒绝码**（2026-12-05 BATON_4）—— 界面只按这五个码选文案/做 CP 闪红，
+    /// 不再把十来个细分 reason 直接甩给玩家。
+    ///
+    /// 口径：细分 reason 仍然是规则层的真值（`TargetReasons`），这里只做"翻译"：
+    ///   · insufficient_cp      —— 行动点不够（顶栏 CP 闪红轻震）；
+    ///   · invalid_build_tile   —— 建造牌只能落到空格或同名同星未满建筑上；
+    ///   · max_star_reached     —— 该建筑已经满星；
+    ///   · invalid_strategy_tile—— 策略牌必须落到对应策略格（兵营/哨塔/射场）；
+    ///   · card_unplayable      —— 这张牌当前根本打不出去（不在手牌 / 没有可用格）。
+    /// </summary>
+    public static class RejectCodes
+    {
+        public const string Ok = "ok";
+        public const string InsufficientCp = "insufficient_cp";
+        public const string InvalidBuildTile = "invalid_build_tile";
+        public const string MaxStarReached = "max_star_reached";
+        public const string InvalidStrategyTile = "invalid_strategy_tile";
+        public const string CardUnplayable = "card_unplayable";
+
+        public static readonly string[] All =
+        {
+            Ok, InsufficientCp, InvalidBuildTile, MaxStarReached, InvalidStrategyTile, CardUnplayable,
+        };
+
+        /// <summary>细分 reason + 卡类型 → 面向玩家的拒绝码。规则只有这一份映射。</summary>
+        public static string Of(string reason, bool buildCard, bool strategyCard)
+        {
+            switch (reason ?? "")
+            {
+                case TargetReasons.Ok:
+                    return Ok;
+                case TargetReasons.NoCp:
+                    return InsufficientCp;
+                case TargetReasons.MaxStarReached:
+                    return MaxStarReached;
+                case TargetReasons.NotStrategyTile:
+                case TargetReasons.NotRecruitTile:
+                    return InvalidStrategyTile;
+                case TargetReasons.NotInHand:
+                case TargetReasons.NoTarget:
+                    return CardUnplayable;
+                case TargetReasons.NotEmptyTile:
+                case TargetReasons.NotBuildingTile:
+                case TargetReasons.Blocked:
+                    return buildCard ? InvalidBuildTile
+                        : (strategyCard ? InvalidStrategyTile : CardUnplayable);
+                default:
+                    return CardUnplayable;
+            }
+        }
+
+        /// <summary>i18n key（Content/i18n/ui.csv 的 battle.reject.&lt;code&gt;）。</summary>
+        public static string I18nKey(string code) =>
+            "battle.reject." + (string.IsNullOrEmpty(code) ? CardUnplayable : code);
     }
 
     /// <summary>
@@ -84,13 +143,15 @@ namespace WarIsland.Model
         /// <summary>实际生效的目标模式（已按 free_this_turn 走过 when_free 覆盖）。</summary>
         public string Mode = CardTargetModes.NoneGlobal;
         public string Reason = TargetReasons.Ok;
+        /// <summary>面向玩家的拒绝码（<see cref="RejectCodes"/>）；ok 时 == "ok"。</summary>
+        public string Code = RejectCodes.Ok;
         public int Tile;
         public int CostCp;
         /// <summary>true = 这张牌带特许落子权（本轮免费的高星建造牌）。</summary>
         public bool Privileged;
 
         public string Line() =>
-            $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} cost={CostCp}" +
+            $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} code={Code} cost={CostCp}" +
             (Privileged ? " free=1" : "");
     }
 
@@ -103,6 +164,8 @@ namespace WarIsland.Model
         public string Kind = "";
         public string Mode = CardTargetModes.NoneGlobal;
         public string Reason = TargetReasons.Ok;
+        /// <summary>面向玩家的拒绝码（<see cref="RejectCodes"/>）；界面据此选文案 / CP 闪红。</summary>
+        public string Code = RejectCodes.Ok;
         /// <summary>建筑落位 / 被叠打的格子；0 = 没落成。</summary>
         public int Tile;
         /// <summary>attack/defense 产出的人数 + 塔座数（其它牌为 0）。</summary>
@@ -112,6 +175,6 @@ namespace WarIsland.Model
         public int CostCp;
 
         public string Line() =>
-            $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} produced={Produced} " +
-            $"towers={Towers} cost={CostCp}";    }
+            $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} code={Code} " +
+            $"produced={Produced} towers={Towers} cost={CostCp}";    }
 }

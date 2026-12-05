@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://b4na7toast01"]
+
+[ext_resource type="Script" path="res://Screens/hud/ActionToast.gd" id="1_toast"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plate.tres" id="2_plate"]
+
+[node name="ActionToast" type="PanelContainer"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -322.0
+offset_right = 220.0
+offset_bottom = -278.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("2_plate")
+script = ExtResource("1_toast")
+
+[node name="ToastLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleLabel"
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1

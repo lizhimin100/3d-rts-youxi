@@ -496,7 +496,7 @@ func _run() -> void:
 
 	# --- 动画探针：场景暴露 anim_report 就打印（--shot 的读数，不参与判定） ---
 	if _scene.get("anim_report") != null:
-		print("[shot] anim_report=%s" % String(_scene.get("anim_report")))
+		print("[shot] anim_report=%s" % str(_scene.get("anim_report")))
 
 	# --- 可选：读取场景属性做状态断言（例如 last_order 必须包含某个词） ---
 	if recipe.has("expect_scene_state"):
@@ -766,7 +766,7 @@ func _hand_names() -> String:
 		for c in layer.get_children():
 			if String(c.name) == "Cards":
 				for card in c.get_children():
-					names.append("%s(%s,vis=%d)" % [String(card.name), String(card.get("card_id")),
+					names.append("%s(%s,vis=%d)" % [String(card.name), str(card.get("card_id")),
 						1 if (card is CanvasItem and (card as CanvasItem).is_visible_in_tree()) else 0])
 	return ", ".join(names)
 
@@ -882,7 +882,7 @@ func _select_unit(unit_id: String) -> bool:
 		if u == null or not is_instance_valid(u):
 			continue
 		var d: Variant = u.get("def")
-		if d != null and String(d.get("id")) == unit_id:
+		if d != null and str(d.get("id")) == unit_id:
 			picked.append(u)
 	if picked.is_empty():
 		return false

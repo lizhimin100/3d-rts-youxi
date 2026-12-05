@@ -1,0 +1,233 @@
+[gd_scene load_steps=17 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/EnemyStageCell.gd" id="1_cell"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_stage_glow.tres" id="3_glow"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_stage_ring.tres" id="4_ring"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_stage_hp_track.tres" id="5_track"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_stage_hp_fill.tres" id="6_fill"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_stage_alloc.tres" id="7_alloc"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_btn_normal.tres" id="8_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_btn_hover.tres" id="9_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/enemy_alloc_btn_pressed.tres" id="10_btn_p"]
+[ext_resource type="PackedScene" path="res://Screens/hud/EnemyIntentBubble.tscn" id="11_bubble"]
+[ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_crack.svg" id="12_crack"]
+[ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_impact_flash.svg" id="14_flash"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/enemy_gnoll_warlord.svg" id="13_portrait"]
+
+[node name="EnemyStageCell" type="Control"]
+custom_minimum_size = Vector2(232, 380)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 232.0
+offset_bottom = 380.0
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_cell")
+
+[node name="DropRoot" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Crack" type="TextureRect" parent="DropRoot"]
+visible = false
+z_index = -2
+layout_mode = 0
+offset_left = -44.0
+offset_top = 46.0
+offset_right = 276.0
+offset_bottom = 366.0
+mouse_filter = 2
+texture = ExtResource("12_crack")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ImpactFlash" type="TextureRect" parent="DropRoot"]
+visible = false
+modulate = Color(1, 1, 1, 0)
+z_index = -1
+layout_mode = 0
+offset_left = -4.0
+offset_top = 86.0
+offset_right = 236.0
+offset_bottom = 326.0
+mouse_filter = 2
+texture = ExtResource("14_flash")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Glow" type="Panel" parent="DropRoot"]
+layout_mode = 0
+offset_left = 4.0
+offset_right = 228.0
+offset_bottom = 224.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_glow")
+
+[node name="Ring" type="Panel" parent="DropRoot"]
+layout_mode = 0
+offset_left = 22.0
+offset_top = 18.0
+offset_right = 210.0
+offset_bottom = 206.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("4_ring")
+
+[node name="Portrait" type="TextureRect" parent="DropRoot"]
+layout_mode = 0
+offset_left = 38.0
+offset_top = 34.0
+offset_right = 194.0
+offset_bottom = 190.0
+mouse_filter = 2
+texture = ExtResource("13_portrait")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FallenMark" type="Label" parent="DropRoot"]
+visible = false
+layout_mode = 0
+offset_left = 22.0
+offset_top = 18.0
+offset_right = 210.0
+offset_bottom = 206.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.478, 0.416, 0.353, 1.000)
+theme_override_font_sizes/font_size = 84
+text = "×"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HpBar" type="Control" parent="DropRoot"]
+layout_mode = 0
+offset_left = 16.0
+offset_top = 224.0
+offset_right = 216.0
+offset_bottom = 240.0
+mouse_filter = 2
+
+[node name="Back" type="Panel" parent="DropRoot/HpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("5_track")
+
+[node name="Fill" type="Panel" parent="DropRoot/HpBar"]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 198.0
+offset_bottom = 14.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("6_fill")
+
+[node name="Text" type="Label" parent="DropRoot/HpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_colors/font_color = Color(0.973, 0.933, 0.855, 1.000)
+theme_override_colors/font_outline_color = Color(0.063, 0.047, 0.031, 0.950)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 18
+text = "0/0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Name" type="Label" parent="DropRoot"]
+layout_mode = 0
+offset_top = 248.0
+offset_right = 232.0
+offset_bottom = 268.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
+theme_override_colors/font_outline_color = Color(0.063, 0.047, 0.031, 0.920)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+text = "敌人"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Alloc" type="PanelContainer" parent="DropRoot"]
+visible = false
+layout_mode = 0
+offset_left = 12.0
+offset_top = 270.0
+offset_right = 220.0
+offset_bottom = 304.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("7_alloc")
+
+[node name="Row" type="HBoxContainer" parent="DropRoot/Alloc"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+alignment = 1
+
+[node name="Minus" type="Button" parent="DropRoot/Alloc/Row"]
+custom_minimum_size = Vector2(24, 0)
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 0
+theme_override_styles/normal = ExtResource("8_btn_n")
+theme_override_styles/hover = ExtResource("9_btn_h")
+theme_override_styles/pressed = ExtResource("10_btn_p")
+theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
+theme_override_font_sizes/font_size = 15
+text = "-"
+
+[node name="Amount" type="Label" parent="DropRoot/Alloc/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.620, 0.576, 0.518, 1.000)
+theme_override_colors/font_shadow_color = Color(0.039, 0.031, 0.024, 0.900)
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 18
+text = "0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Plus" type="Button" parent="DropRoot/Alloc/Row"]
+custom_minimum_size = Vector2(24, 0)
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 0
+theme_override_styles/normal = ExtResource("8_btn_n")
+theme_override_styles/hover = ExtResource("9_btn_h")
+theme_override_styles/pressed = ExtResource("10_btn_p")
+theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
+theme_override_font_sizes/font_size = 15
+text = "+"
+
+[node name="Fill" type="Button" parent="DropRoot/Alloc/Row"]
+custom_minimum_size = Vector2(38, 0)
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 0
+theme_override_styles/normal = ExtResource("8_btn_n")
+theme_override_styles/hover = ExtResource("9_btn_h")
+theme_override_styles/pressed = ExtResource("10_btn_p")
+theme_override_colors/font_color = Color(0.894, 0.847, 0.737, 1.000)
+theme_override_font_sizes/font_size = 13
+text = "满"
+
+[node name="Bubble" parent="." instance=ExtResource("11_bubble")]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 270.0
+offset_right = 230.0
+offset_bottom = 374.0

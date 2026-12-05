@@ -601,9 +601,13 @@ namespace WarIsland.EditorStudio
                 {
                     if (!_numeric.HasSheet(want))
                     {
-                        GD.PushError("[Studio] 数值表不存在：" + want);
-                        SetStatus("数值表不存在：" + want + "（已停在当前页）", StudioSkin.Red);
-                        return;
+                        // 自愈：页签 id 与模型不同步时（改了数据 schema / 旧 DLL），
+                        // 退回模型里真实存在的第一张表，而不是把工作区停成空白。
+                        string fallback = FirstAvailableSheet();
+                        GD.PushError("[Studio] 数值表不存在：" + want + "（回退到 " + fallback + "）");
+                        SetStatus("数值表不存在：" + want + "（已回退到 " + fallback + "）", StudioSkin.Red);
+                        if (string.IsNullOrEmpty(fallback)) return;
+                        want = fallback;
                     }
                     _numeric.ShowSheet(want);
                 }
@@ -629,6 +633,17 @@ namespace WarIsland.EditorStudio
             UpdateStatus();
         }
 
+        /// <summary>模型里真实存在的第一张数值表 id（缺表时的自愈落点）；一张都没有返回空串。</summary>
+        private string FirstAvailableSheet()
+        {
+            if (Doc == null || Doc.Model == null) return "";
+            foreach (Sheet s in Doc.Model.Sheets)
+            {
+                if (s != null && !string.IsNullOrEmpty(s.Id) && _numeric.HasSheet(s.Id)) return s.Id;
+            }
+            return "";
+        }
+
         private void OnSearchChanged(string text)
         {
             _filter = text ?? "";
@@ -648,7 +663,22 @@ namespace WarIsland.EditorStudio
                 GD.PushWarning("[Studio] LoadAll 早于视图构建，已忽略");
                 return;
             }
-            Godot.Collections.Dictionary result = Doc.Load();
+            Godot.Collections.Dictionary result;
+            try
+            {
+                result = Doc.Load();
+            }
+            catch (Exception ex)
+            {
+                // 兜底：服务层任何未捕获异常都降级成"加载失败"空态，绝不把编辑器主循环带崩。
+                _loadOk = false;
+                _empty.Visible = true;
+                _numeric.Visible = false;
+                _texts.Visible = false;
+                GD.PushError("[Studio] 加载抛出异常：" + ex);
+                SetStatus("加载抛出异常：" + ex.Message, StudioSkin.Red);
+                return;
+            }
             bool ok = result["ok"].AsBool();
             _loadOk = ok;
             if (!ok)
@@ -1047,6 +1077,14 @@ namespace WarIsland.EditorStudio
             if (string.IsNullOrEmpty(LastCheckLog)) return "";
             return LastCheckLog.Length <= chars ? LastCheckLog : LastCheckLog.Substring(LastCheckLog.Length - chars);
         }
+
+        /// <summary>
+        /// 宿主（plugin.gd / studio_host.gd）挂载前先比对这串版本号：
+        /// DLL 过期时宿主会直接显示"请先 dotnet build"，而不是把旧 UI 挂上来再刷
+        /// `Invalid call. Nonexistent 'String' constructor.` / 四张表全空的假象。
+        /// **只要改了 host 依赖的公开方法（名字/签名），必须同时改这里和两个 .gd 宿主。**
+        /// </summary>
+        public string StudioApiVersion() => "baton5-2026-12-05";
 
         /// <summary>自检探针：返回一行可打印的状态摘要。</summary>
         public string ProbeText()

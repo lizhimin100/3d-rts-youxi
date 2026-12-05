@@ -95,6 +95,9 @@ namespace WarIsland.Model
         public int EarlyCardsSeen;
         public int EarlyBricks;
         public double EarlyBrickRate;
+        /// <summary>2 合 1 升星读数（2026-12-05 BATON_4）：整批对局累计升星次数 / 见过的最高建筑星级。</summary>
+        public int TotalMergeUpgrades;
+        public int MaxBuildingStar;
         /// <summary>单侧最大同时在场实体数（多局取最大）。</summary>
         public int MaxConcurrentPlayer;
         public int MaxConcurrentEnemy;
@@ -241,6 +244,9 @@ namespace WarIsland.Model
                 summary.BuildCardsStuck += r.BuildCardsStuck;
                 summary.EarlyCardsSeen += r.EarlyCardsSeen;
                 summary.EarlyBricks += r.EarlyBricks;
+                summary.TotalMergeUpgrades += r.MergeUpgrades;
+                if (r.MaxBuildingStar > summary.MaxBuildingStar)
+                    summary.MaxBuildingStar = r.MaxBuildingStar;
                 if (r.MaxConcurrentPlayer > summary.MaxConcurrentPlayer)
                     summary.MaxConcurrentPlayer = r.MaxConcurrentPlayer;
                 if (r.MaxConcurrentEnemy > summary.MaxConcurrentEnemy)
@@ -417,6 +423,8 @@ namespace WarIsland.Model
                 BuildCardsStuck = cr.BuildCardsStuck,
                 EarlyCardsSeen = cr.EarlyCardsSeen,
                 EarlyBricks = cr.EarlyBricks,
+                MergeUpgrades = cr.MergeUpgrades,
+                MaxBuildingStar = cr.MaxBuildingStar,
                 TopReason = cr.Outcome,
             };
 

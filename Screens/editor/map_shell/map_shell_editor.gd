@@ -585,7 +585,7 @@ func _process(_delta: float) -> void:
 
 
 func _update_hover_label() -> void:
-	var region_mode := String(view.get("region_mode"))
+	var region_mode := str(view.get("region_mode"))
 	if not region_mode.is_empty():
 		var draft: PackedVector2Array = view.get("region_draft")
 		_hover_label.text = T("shell.region.progress", {
@@ -714,7 +714,7 @@ func _on_box_cleared() -> void:
 
 # --- 区域绘制 -------------------------------------------------------------
 func _on_region_button(kind: String, btn: Button) -> void:
-	var current := String(view.get("region_mode"))
+	var current := str(view.get("region_mode"))
 	if current == kind:
 		view.call("cancel_region")
 		btn.button_pressed = false
@@ -744,7 +744,7 @@ func _on_region_cancelled() -> void:
 
 
 func _sync_region_buttons() -> void:
-	var mode := String(view.get("region_mode"))
+	var mode := str(view.get("region_mode"))
 	for k in _region_buttons.keys():
 		(_region_buttons[k] as Button).button_pressed = String(k) == mode
 

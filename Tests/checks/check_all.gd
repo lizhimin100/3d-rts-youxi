@@ -154,6 +154,7 @@ func _run() -> void:
 	_check_phase3_rules()
 	_check_phase4_rules()
 	_check_tower_balance()
+	_check_baton4()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
@@ -165,6 +166,7 @@ func _run() -> void:
 	_check_board_rules()
 	_check_scene_visuals()
 	_check_hud_rules()
+	_check_no_unsafe_string_ctor()
 	_check_card_layer()
 	_check_cp_economy()
 	_check_status_effects()
@@ -185,15 +187,18 @@ func _run() -> void:
 	_check_low_value_bands()
 	_check_dual_scene()
 	_check_base_removed()
+	await _check_tower_visual_size()
 	await _check_planning_framing()
 	await _check_runtime_interactions()
 	await _check_alloc_ui()
 	await _check_topbar_zones()
+	await _check_enemy_stage_layout()
 	await _check_tile_tooltip()
 	await _check_card_identity()
 	await _check_card_text()
 	await _check_pile_viewer()
 	await _check_studio_tabs()
+	_check_studio_enemy_pool()
 	_finish()
 
 
@@ -528,9 +533,10 @@ func _check_planning_data() -> void:
 		int(hand.get("draw", 0)) == 5 and int(hand.get("max", 0)) >= 5)
 
 	var merge: Dictionary = doc.get("merge", {})
-	_ok("三合一：3 张合 1、封顶 3 星、产物按 star_cost_mult 抬价",
-		int(merge.get("required", 0)) == 3 and int(merge.get("max_star", 0)) == 3
-			and (merge.get("star_cost_mult", []) as Array).size() == 3)
+	_ok("2 合 1：2 张合 1（原地升星）、封顶 3 星、star_cost_mult 仍为 3 项",
+		int(merge.get("required", 0)) == 2 and int(merge.get("max_star", 0)) == 3
+			and (merge.get("star_cost_mult", []) as Array).size() == 3,
+		"required=%d" % int(merge.get("required", 0)))
 
 	var board: Dictionary = doc.get("board", {})
 	_ok("棋盘 6 列 × 3 行（(col,row) 二维，每列固定 3 格）",
@@ -690,10 +696,10 @@ func _check_planning_data() -> void:
 			effect_bad.append("farm 的增产轴必须是 vertical（夹住兵营）")
 		if bool(ed.get("include_self", true)):
 			effect_bad.append("farm 不该给自己加粮食")
+	# 2026-12-05 BATON_4：哨塔不再有「视野提升」光环，effects 必须为空（只留 tile_strategy）。
 	for e2 in (build_defs.get("watchtower", {}) as Dictionary).get("effects", []):
 		var ed2: Dictionary = e2
-		if String(ed2.get("axis", "")) != "horizontal":
-			effect_bad.append("watchtower 的视野轴必须是 horizontal")
+		effect_bad.append("watchtower 仍有相邻光环 %s（已删除，只保留哨塔策略）" % String(ed2.get("id", "?")))
 	_ok("建筑效果全部写在数据里（tile_strategy / effects，不走代码分支）",
 		effect_bad.is_empty(), ", ".join(effect_bad))
 	_ok("建筑大类齐全（keep/producer/economy/defense）", kinds.size() >= 4, str(kinds))
@@ -1369,14 +1375,22 @@ func _check_enemies_and_allocation() -> void:
 		_ok("多敌人会话建得起来", false, "CampaignNew 失败")
 		return
 	var st: Dictionary = mdl.call("CampaignInfo", h)
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		_ok("敌人意图文案自检：I18n 就绪", false, "autoload 缺失")
+		return
 	var enemies: Array = st.get("enemies", [])
-	_ok("规划期就暴露 %d 名敌人本体（血量/格挡/头像/意图）" % enemies.size(),
-		enemies.size() == 3, str(enemies.size()))
+	_ok("默认遭遇战收敛为 1 名敌人本体（容器保留 2~3 名接口）",
+		enemies.size() == 1, "n=%d" % enemies.size())
 	var with_intent := 0
 	var types: Array[String] = []
 	var intent_fields_ok := true
 	var defend_rows := 0
 	var defend_bad := 0
+	var cats_ok := true
+	var cats_detail: Array[String] = []
+	var bubble_bad: Array[String] = []
+	var action_bad: Array[String] = []
 	for e in enemies:
 		var row: Dictionary = e
 		var it: Dictionary = row.get("intent", {})
@@ -1385,8 +1399,36 @@ func _check_enemies_and_allocation() -> void:
 		with_intent += 1
 		types.append(String(it.get("type", "")))
 		if not (it.has("icon") and it.has("text_key") and it.has("desc_key") and it.has("value")
-				and it.has("params") and it.has("squads") and it.has("towers")):
+				and it.has("params") and it.has("squads") and it.has("towers")
+				and it.has("categories") and it.has("bubble_text_key") and it.has("action_desc_key")
+				and it.has("spawn_units") and it.has("spawn_towers") and it.has("apply_statuses")):
 			intent_fields_ok = false
+		# 定性图标：1~2 个，且都在 {attack, defense, buff, debuff} 之内
+		var cats: Array = it.get("categories", [])
+		var cat_names: Array[String] = []
+		for c in cats:
+			cat_names.append(String(c))
+			if not ["attack", "defense", "buff", "debuff"].has(String(c)):
+				cats_ok = false
+			if String(c) == "attack" and (it.get("spawn_units", []) as Array).is_empty():
+				cats_ok = false
+			if String(c) == "defense" and (it.get("spawn_towers", []) as Array).is_empty():
+				cats_ok = false
+		if cats.is_empty() or cats.size() > 2:
+			cats_ok = false
+		cats_detail.append("%s:%s" % [String(it.get("id", "?")), "+".join(cat_names)])
+		# 气泡短句：i18n 渲染后必须非空、不是 key 本身、且**一个阿拉伯数字都没有**
+		var bkey := String(it.get("bubble_text_key", ""))
+		var btext := String(i18n.call("t", bkey))
+		if btext == bkey or btext.strip_edges().is_empty() or _has_digit(btext):
+			bubble_bad.append("%s=%s" % [bkey, btext])
+		var akey := String(it.get("action_desc_key", ""))
+		var avars := {"unit_name": String(i18n.call("t", "unit.bandit_marauder")), "count": 1,
+			"tower_name": String(i18n.call("t", "unit.enemy_defense_tower")), "tower_count": 1,
+			"stacks": 1, "status_name": String(i18n.call("t", "status.attack_up.name"))}
+		var atext := String(i18n.call("tc", akey, avars))
+		if atext == akey or atext.strip_edges().is_empty():
+			action_bad.append("%s=%s" % [akey, atext])
 		# 2026-11-28 第 6 棒：防御意图的快照必须"立塔 > 0、block 恒 0"（隐形数字已彻底下线）
 		var t := String(it.get("type", ""))
 		if t == "defend" or t == "attack_defend":
@@ -1395,8 +1437,12 @@ func _check_enemies_and_allocation() -> void:
 				defend_bad += 1
 	_ok("每名敌人都有本轮意图（%s）" % ",".join(types), with_intent == enemies.size(),
 		"%d/%d" % [with_intent, enemies.size()])
-	_ok("意图快照字段齐全（type / icon / text_key / desc_key / value / params / squads / towers）",
-		intent_fields_ok)
+	_ok("意图快照字段齐全（type/icon/文案双 key/categories/三类结构化载荷）", intent_fields_ok)
+	_ok("定性图标 1~2 个且与载荷一致（%s）" % ",".join(cats_detail), cats_ok)
+	_ok("反向校验：气泡短句渲染后严禁出现阿拉伯数字（%d 条违规）" % bubble_bad.size(),
+		bubble_bad.is_empty(), " | ".join(bubble_bad))
+	_ok("详细行动 key 都能渲染出真实文案（%d 条缺 key）" % action_bad.size(),
+		action_bad.is_empty(), " | ".join(action_bad))
 	_ok("防御意图 = 战场立塔（本回合 %d 条防御意图，全部 towers>0 且 block=0）" % defend_rows,
 		defend_bad == 0, "bad=%d" % defend_bad)
 	_ok("意图类型都在六型之内", _all_intent_types_valid(types), ",".join(types))
@@ -1479,6 +1525,15 @@ func _all_intent_types_valid(types: Array) -> bool:
 		if not allowed.has(String(t)):
 			return false
 	return true
+
+
+## 气泡短句的硬红线：一个阿拉伯数字都不许有（--check 反向校验用）。
+func _has_digit(text: String) -> bool:
+	for i in text.length():
+		var ch := text.unicode_at(i)
+		if ch >= 48 and ch <= 57:
+			return true
+	return false
 
 
 func _check_phase3_rules() -> void:	# Phase 3 的契约断言全部在 C# Phase3Checks（唯一实现，含 4 项反向验错）；
@@ -2118,6 +2173,27 @@ func _zero_target() -> Vector2:
 	return Vector2.ZERO
 
 
+## 反向回归：GDScript 里 **不许** 用 String(...) 直接套一个没有默认值的 .get()。
+## 一旦键不存在 / 节点没这个属性，`get` 返回 null，String 构造器会抛
+## `Invalid call. Nonexistent 'String' constructor.` —— 这类崩溃在成品里极难定位。
+## 正确写法：str(...)（任何 Variant 都能转）或给 .get 一个默认值。
+func _check_no_unsafe_string_ctor() -> void:
+	var re := RegEx.new()
+	re.compile("String\\(\\s*[A-Za-z_][\\w\\.]*\\.get\\(\"[^\"]+\"\\)\\s*\\)")
+	var bad: Array[String] = []
+	for d in ["Screens", "Tests", "Game", "Engine"]:
+		for f in _walk("res://" + d):
+			var path := String(f)
+			if not path.ends_with(".gd"):
+				continue
+			var text := _read(path)
+			for m in re.search_all(text):
+				var line := text.substr(0, m.get_start()).count("\n") + 1
+				bad.append("%s:%d" % [path.get_file(), line])
+	_ok("GDScript 不再用 String(单个 .get(键)) 构造（缺键会抛 Nonexistent 'String' constructor）",
+		bad.is_empty(), ", ".join(bad.slice(0, 8)))
+
+
 func _check_hud_rules() -> void:
 	# --- ① 必须是**可编辑 .tscn**（不是代码里拼出来的） ---
 	var packed := load(HUD_SCENE) as PackedScene
@@ -2133,7 +2209,8 @@ func _check_hud_rules() -> void:
 	var need_nodes: Array[String] = [
 			"TopBar", "TopFrame", "TopZones", "PlayerBlock", "PlayerName", "HpValue", "HpBar",
 			"GoldValue", "ScrollSlots", "PhaseLabel", "RoundLabel", "TimerLabel",
-			"EnemyDock", "EnemyBar", "MapButton", "SettingsButton",
+			"EnemyBar", "Cell0", "Bubble", "BubbleText", "ChipRow",
+			"MapButton", "SettingsButton",
 			"BottomLeftPanel", "CpCrest", "CpValue", "BoostBadge", "PopValue", "PopIcon",
 			"DrawValue", "DrawIcon", "BottomRightPanel", "EndTurnPanel", "StartButton",
 			"SpeedButton", "DiscardDock", "DiscardValue", "DiscardIcon", "HandArea",
@@ -2164,10 +2241,11 @@ func _check_hud_rules() -> void:
 	_ok("顶栏中央（Z3）只放回合：敌人出兵图标条已从中间删除",
 		inst.find_child("IntentIcons", true, false) == null
 		and inst.find_child("IntentPanel", true, false) == null)
-	_ok("敌人本体嵌在顶栏 Z4（EnemyDock 是 TopZones 的后代）",
-		inst.find_child("EnemyDock", true, false) != null
-		and inst.find_child("EnemyBar", true, false) != null
-		and _has_ancestor(inst.find_child("EnemyDock", true, false), "TopZones"))
+	_ok("敌人本体已迁到右侧独立席位（EnemyBar 挂在 HUD 根下，不再嵌在 TopZones）",
+		inst.find_child("EnemyBar", true, false) != null
+		and inst.find_child("EnemyDock", true, false) == null
+		and _has_ancestor(inst.find_child("EnemyBar", true, false), "CampaignHUD")
+		and not _has_ancestor(inst.find_child("EnemyBar", true, false), "TopZones"))
 
 	# --- ②c 底部 HUD：CP 单行横排 / 禁用文字标签 / 右侧两块解耦 ---
 	var cp_label := inst.find_child("CpValue", true, false) as Label
@@ -2481,7 +2559,7 @@ func _check_runtime_interactions() -> void:
 	await create_timer(0.30).timeout
 	await process_frame
 	_ok("单击手牌进入选定出牌态（hand_probe sel=1）",
-		String(inst.get("hand_probe")).contains("sel=1"), String(inst.get("hand_probe")))
+		str(inst.get("hand_probe")).contains("sel=1"), str(inst.get("hand_probe")))
 
 	# ② 右键取消：不扣 CP、不丢牌、不产兵
 	var hand_before := int(inst.get("hand_count"))
@@ -2492,11 +2570,11 @@ func _check_runtime_interactions() -> void:
 	await create_timer(0.35).timeout
 	await process_frame
 	_ok("选定态右键取消：不扣 CP、不丢牌、不产兵（手牌 %d→%d）" % [hand_before, int(inst.get("hand_count"))],
-		not String(inst.get("hand_probe")).contains("sel=1")
+		not str(inst.get("hand_probe")).contains("sel=1")
 		and int(inst.get("hand_count")) == hand_before
 		and int((inst.get("_state") as Dictionary).get("cp", -2)) == cp_before
 		and int(inst.get("army_units")) == 0,
-		String(inst.get("hand_probe")))
+		str(inst.get("hand_probe")))
 
 	# ③ 再单击 → 点兵营格 → 真的打出去（扣 CP / 产兵）
 	card = _find_ui(inst, "StrategyCard_attack_infantry")
@@ -2521,13 +2599,13 @@ func _check_runtime_interactions() -> void:
 				int(inst.get("army_units")), int(inst.get("hand_count"))],
 			int(inst.get("army_units")) >= 3 and int(inst.get("hand_count")) == hand_before - 1
 			and int((inst.get("_state") as Dictionary).get("cp", 99)) < cp_before,
-			String(inst.get("hand_probe")))
+			str(inst.get("hand_probe")))
 
 	# ④ 格子详情：只读、带实时加成与待命单位
 	inst.call("select_tile", 8)
 	await create_timer(0.15).timeout
 	await process_frame
-	var tp := String(inst.get("tile_probe"))
+	var tp := str(inst.get("tile_probe"))
 	_ok("点兵营格 → 格子详情（tile=8 / 有建筑 / 待命单位）",
 		tp.contains("tile=8") and tp.contains("empty=0") and tp.contains("units=")
 		and not tp.contains("units=0"), tp)
@@ -2558,7 +2636,7 @@ func _check_runtime_interactions() -> void:
 	_push_motion(tile8)
 	await create_timer(0.26).timeout
 	await process_frame
-	var hover := String(inst.get("tile_hover_probe"))
+	var hover := str(inst.get("tile_hover_probe"))
 	_ok("悬停 0.12s 去抖后自动弹格子详情（未点击）",
 		hover.contains("hover=1") and hover.contains("lock=0") and hover.contains("tile=8"), hover)
 	var detail2 := _find_ui(inst, "TileDetail")
@@ -2568,24 +2646,24 @@ func _check_runtime_interactions() -> void:
 	await process_frame
 	_push_button(tile8, MOUSE_BUTTON_LEFT, false)
 	await create_timer(0.12).timeout
-	var locked := String(inst.get("tile_hover_probe"))
+	var locked := str(inst.get("tile_hover_probe"))
 	_ok("左键点格子 → 浮窗锁定（lock=1）", locked.contains("lock=1") and locked.contains("tile=8"), locked)
 	_push_motion(Vector2(960, 620))
 	await create_timer(0.20).timeout
-	var still_open := String(inst.get("tile_hover_probe"))
+	var still_open := str(inst.get("tile_hover_probe"))
 	_ok("锁定态指针移开也不收（换格要点一下才换）",
 		still_open.contains("lock=1") and still_open.contains("tile=8"), still_open)
 	_push_key(KEY_ESCAPE)
 	await process_frame
 	await create_timer(0.10).timeout
-	var after_esc := String(inst.get("tile_hover_probe"))
+	var after_esc := str(inst.get("tile_hover_probe"))
 	_ok("Esc 解锁并收起浮窗（hover=0 / lock=0 / 浮窗数据清空）",
 		after_esc.contains("hover=0") and after_esc.contains("lock=0")
-		and String(inst.get("tile_probe")) == "",
-		"hover=[%s] tile=[%s]" % [after_esc, String(inst.get("tile_probe"))])
+		and str(inst.get("tile_probe")) == "",
+		"hover=[%s] tile=[%s]" % [after_esc, str(inst.get("tile_probe"))])
 
 	# ⑥ 底部 HUD / 顶栏三条硬指标（运行时真值，不读源码字符串）
-	var hud_probe := String(inst.get("hand_probe"))
+	var hud_probe := str(inst.get("hand_probe"))
 	_ok("CP 读数是**单行**横排（cp_lines=1，不是竖排 3 / 3）",
 		hud_probe.contains("cp_lines=1"), hud_probe)
 	_ok("底部 HUD 零禁用文字标签（CP / 人口 / 抽 / 弃）",
@@ -2593,7 +2671,7 @@ func _check_runtime_interactions() -> void:
 	_ok("顶栏是**一条**全宽底板（top_frames=1）", hud_probe.contains("top_frames=1"), hud_probe)
 	_ok("阶段横幅接口在跑（probe 里有 banner=）", hud_probe.contains("banner="), hud_probe)
 	_ok("敌人本体栏探针带塔数（defend 已物理化成塔，不再是 block 数字）",
-		String(inst.get("enemy_probe")).contains("towers="), String(inst.get("enemy_probe")))
+		str(inst.get("enemy_probe")).contains("towers="), str(inst.get("enemy_probe")))
 	_ok("结束规划有独立的状态机相位（flow=idle/discarding/transition）",
 		hud_probe.contains("flow="), hud_probe)
 
@@ -2642,7 +2720,7 @@ func _check_runtime_interactions() -> void:
 	await process_frame
 	_ok("注入测试数据后：天赋栏 >=1、红剑/蓝盾 >=1（渲染接口真的亮）",
 		ok_iface and int(inst.get("talent_chips")) >= 1 and int(inst.get("combat_badges")) >= 1,
-		String(inst.get("unit_iface_probe")))
+		str(inst.get("unit_iface_probe")))
 	var unit_id := -1
 	for s in (_mdl().call("BattleSnapshot", h).get("units", []) as Array):
 		var sq2: Dictionary = s
@@ -2827,16 +2905,24 @@ func _check_status_effects() -> void:
 		not bool(bv.get("ok", true)) and (bv.get("errors", []) as Array).size() >= 3,
 		_err_text(bv.get("errors", [])))
 
-	for sid in ["berserk", "well_fed", "keen_vision"]:
+	for sid in ["berserk", "well_fed"]:
 		var hit := false
 		for row in rows:
 			if String((row as Dictionary).get("id", "")) == sid:
 				hit = true
 		_ok("真实机制已接进状态表：" + sid, hit)
 
+	# 2026-12-05 BATON_4：哨塔的「视野提升（+100 射程）」光环已彻底删除，
+	# 状态表里不许再留 keen_vision（否则信息面板会显示一个永远拿不到的烙印）。
+	var vision_left := false
+	for row in rows:
+		if String((row as Dictionary).get("id", "")) == "keen_vision":
+			vision_left = true
+	_ok("视野提升状态已随哨塔光环一并删除（status_effects 无 keen_vision）", not vision_left)
+
 	var i18n := root.get_node_or_null("I18n")
 	if i18n != null:
-		for key in ["status.berserk.name", "status.well_fed.name", "status.keen_vision.name"]:
+		for key in ["status.berserk.name", "status.well_fed.name"]:
 			_ok("状态文案已定义：" + key, bool(i18n.call("has", key)))
 
 
@@ -2985,7 +3071,7 @@ func _check_planning_framing() -> void:
 		_ok("%dx%d 规划期 18 个战术格四角 100%% 可见" % [w, h],
 			int(rep.get("tiles", 0)) == 18 and int(rep.get("bad_corner", 99)) == 0,
 			"tiles=%d bad=%d" % [int(rep.get("tiles", 0)), int(rep.get("bad_corner", -1))])
-		_ok("%dx%d 规划期 18 格全落在黄金可视区（横向 ±0.90 / 纵向 -0.40~+0.74）" % [w, h],
+		_ok("%dx%d 规划期 18 格全落在黄金可视区（横向 ±0.57 / 纵向 -0.40~+0.74）" % [w, h],
 			int(rep.get("bad_zone", 99)) == 0, "bad=%d ndc=%s..%s" % [
 				int(rep.get("bad_zone", -1)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
 		_ok("%dx%d 规划期与 HUD 贴边面板零重叠（手牌 / 顶栏 / 左右控制台）" % [w, h],
@@ -3001,8 +3087,8 @@ func _check_planning_framing() -> void:
 		_ok("%dx%d 规划期 18 格左右严格居中（|min_x+max_x| <= 0.06）" % [w, h],
 			float(rep.get("sym_x", 9.0)) <= 0.06, "sym=%.4f ndc=%s..%s" % [
 				float(rep.get("sym_x", -1.0)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
-		_ok("%dx%d 规划期 18 格撑满画面（宽 >= 74%% 或 高 >= 50%%）" % [w, h],
-			float(rep.get("ratio_w", 0.0)) >= 0.74 or float(rep.get("ratio_h", 0.0)) >= 0.50,
+		_ok("%dx%d 规划期 18 格撑满安全区（宽 >= 56%% 或 高 >= 50%%）" % [w, h],
+			float(rep.get("ratio_w", 0.0)) >= 0.56 or float(rep.get("ratio_h", 0.0)) >= 0.50,
 			"w=%.2f%% h=%.2f%%" % [float(rep.get("ratio_w", 0.0)) * 100.0,
 				float(rep.get("ratio_h", 0.0)) * 100.0])
 		_ok("%dx%d 规划期贴边轴填充率 >= 97%%（先贴 %s 轴）" % [w, h, str(rep.get("lead_axis", "?"))],
@@ -3029,8 +3115,8 @@ func _check_planning_framing() -> void:
 	# 反向验错③：拉远到 130m，18 格占比必须掉到 74% / 50% 以下
 	var far_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
 		{"raw_dist": 130.0, "x": -66.25, "z": 5.1})
-	_ok("反向验错：机位拉到 130m 时「18 格撑满画面」断言必须判红",
-		not (float(far_rep.get("ratio_w", 1.0)) >= 0.74 or float(far_rep.get("ratio_h", 1.0)) >= 0.50),
+	_ok("反向验错：机位拉到 130m 时「18 格撑满安全区」断言必须判红",
+		not (float(far_rep.get("ratio_w", 1.0)) >= 0.56 or float(far_rep.get("ratio_h", 1.0)) >= 0.50),
 		"w=%.2f%% h=%.2f%%" % [float(far_rep.get("ratio_w", 1.0)) * 100.0,
 			float(far_rep.get("ratio_h", 1.0)) * 100.0])
 	inst.queue_free()
@@ -3121,9 +3207,12 @@ func _check_studio_tabs() -> void:
 	await process_frame
 	var studio: Node = host.get_node_or_null("studio_root")
 	if studio == null:
-		_ok("工作台：C# StudioRoot 已装配", false, "studio_root 缺失（先 dotnet build）")
+		_ok("工作台：C# StudioRoot 已装配", false, "studio_root 缺失（DLL 未构建 / API 版本过期）")
 		host.queue_free()
 		return
+	_ok("工作台：宿主与 C# DLL 的 API 版本握手通过（缺这步旧 DLL 会刷 Nonexistent 'String' constructor）",
+		studio.has_method("StudioApiVersion") and not str(studio.call("StudioApiVersion")).is_empty(),
+		str(studio.call("StudioApiVersion")) if studio.has_method("StudioApiVersion") else "no StudioApiVersion")
 	var report := String(studio.call("RunTabTraversal"))
 	_ok("工作台：子页签全遍历零空引用（%d 页签 × 双工作区 × 空筛选/重载）" % int(studio.call("SubTabCount")),
 		report.begins_with("PASS"), report)
@@ -3164,6 +3253,100 @@ func _check_studio_tabs() -> void:
 	_ok("工作台：筛选后停在 单位与防御塔 页", String(studio.call("CurrentSubKey")) == "units", probe)
 	host.queue_free()
 	await process_frame
+
+
+## ===========================================================================
+## 6i-b. 数据工作台 · 敌人与意图池表（BATON_5 结构定型）
+## ===========================================================================
+## 为什么单列一条：2026-12-05 把 enemies.json 从「全局扁平 intents[]」改成
+## 「每名敌人自己的 intent_pool[]」，工作台当时还在读旧键 —— 表现就是敌人表只剩
+## 一行光杆 enemy、意图列全空（还会连带刷 "数值表不存在" 的假象）。
+## 这条检查把「表行数 == 意图池条目数」钉死，并逐行验证定性/载荷/两套文案列非空。
+func _check_studio_enemy_pool() -> void:
+	if not ResourceLoader.exists(STUDIO_DOC_SCRIPT, "Script"):
+		_ok("工作台·敌人意图池：C# 服务存在", false, STUDIO_DOC_SCRIPT)
+		return
+	var script_res: Script = load(STUDIO_DOC_SCRIPT) as Script
+	if script_res == null:
+		_ok("工作台·敌人意图池：C# 服务可加载", false, STUDIO_DOC_SCRIPT)
+		return
+	var doc: RefCounted = script_res.new()
+	if doc == null:
+		_ok("工作台·敌人意图池：服务可实例化", false)
+		return
+	var loaded: Dictionary = doc.call("Load")
+	var sheets: Array = loaded.get("sheets", [])
+	_ok("工作台·敌人意图池：四张表全建成（%s）" % ",".join(sheets),
+		bool(loaded.get("ok", false)) and sheets.size() == 4, String(loaded.get("error", "")))
+	if not bool(loaded.get("ok", false)):
+		return
+
+	# 期望行数 = enemies.json 里所有 intent_pool 条目之和（真值现数，不写死）
+	var data := JsonFile.read_dict(ENEMIES_JSON, {})
+	var want_rows := 0
+	var want_enemies := 0
+	for e in _arr(data.get("enemies", [])):
+		var body: Dictionary = e
+		want_enemies += 1
+		want_rows += _arr(body.get("intent_pool", [])).size()
+	var rows: Array = doc.call("Rows", "enemies")
+	_ok("工作台·敌人意图池：表行数 == 意图池条目数（%d 敌 / %d 条意图）" % [want_enemies, want_rows],
+		rows.size() == want_rows, "表 %d 行" % rows.size())
+
+	var cols: Array = doc.call("Columns", "enemies")
+	var col_ids: Array[String] = []
+	for c in cols:
+		col_ids.append(String((c as Dictionary).get("id", "")))
+	var need_cols := ["enemy_id", "max_hp", "intent_id", "categories", "payload",
+		"spawn_count", "spawn_star", "tower_count", "weight", "cooldown", "bubble", "action"]
+	var lack_cols: Array[String] = []
+	for n in need_cols:
+		if not col_ids.has(n):
+			lack_cols.append(n)
+	_ok("工作台·敌人意图池：列契约齐全（%d 列）" % col_ids.size(), lack_cols.is_empty(),
+		"缺：" + ", ".join(lack_cols))
+
+	var bad: Array[String] = []
+	for r in rows:
+		var row: Dictionary = r
+		var cells: Dictionary = row.get("cells", {})
+		var iid := String(cells.get("intent_id", ""))
+		var cats := String(cells.get("categories", ""))
+		var payload := String(cells.get("payload", ""))
+		var bubble := String(cells.get("bubble", ""))
+		var action := String(cells.get("action", ""))
+		var tag := "%s/%s" % [String(row.get("enemy_id", "?")), iid]
+		if iid.is_empty() or iid.contains("⚠"):
+			bad.append(tag + " intent_id 空")
+		if cats.is_empty() or cats == "—":
+			bad.append(tag + " 定性图标空")
+		if payload.is_empty() or payload == "—":
+			bad.append(tag + " 载荷空")
+		# 气泡/行动列渲染的是 ui.csv 真值：出现 ⚠ 就是 key 闭环断了
+		if bubble.contains("⚠") or bubble.is_empty():
+			bad.append(tag + " 气泡文案 " + bubble)
+		if action.contains("⚠") or action.is_empty():
+			bad.append(tag + " 行动文案 " + action)
+	_ok("工作台·敌人意图池：每行都看得到 定性/载荷/气泡/行动（0 空列）", bad.is_empty(),
+		" | ".join(bad))
+
+	# 源码级兜底：addons 的 GDScript 不许再用 String(x) 构造 ——
+	# 缺键或拿到 Object 时会抛 `Invalid call. Nonexistent 'String' constructor.`，
+	# 真正的错误（方法没装配 / 返回 null）反而被这行噪音盖住。一律 str(x)。
+	var bad_src: Array[String] = []
+	for path in _walk("res://addons"):
+		if not String(path).ends_with(".gd"):
+			continue
+		# 只看代码，不看注释（注释里写 "String()" 是在解释这条规矩本身）
+		for line in _read(path).split("\n"):
+			var code := line
+			var hash := code.find("#")
+			if hash >= 0:
+				code = code.substr(0, hash)
+			if code.contains("String("):
+				bad_src.append(String(path).replace("res://", "") + ":" + code.strip_edges())
+	_ok("工作台：addons GDScript 零 String(x) 构造（一律 str(x)，杜绝 Nonexistent constructor）",
+		bad_src.is_empty(), " | ".join(bad_src))
 
 
 func _check_studio_roundtrip() -> void:
@@ -4146,6 +4329,164 @@ func _check_tower_balance() -> void:
 
 
 # ===========================================================================
+# 6m1. 防御塔真实体型（BATON_4）：量 GLB 的 AABB × 数据缩放，不读注释里的数字
+# ===========================================================================
+## 为什么必须量模型：juice_config 的 visual_scale 只是"乘一层"，真正的米数还得看 GLB 原始高度。
+## 注释写 17.34 m 不代表资产真这么高；断言必须读运行时 AABB（含 model_scale × visual_scale）。
+func _check_tower_visual_size() -> void:
+	var units := JsonFile.read_dict(UNITS_JSON, {})
+	var tower: Dictionary = {}
+	for u in units.get("units", []):
+		if String((u as Dictionary).get("id", "")) == "watchtower_bolt":
+			tower = u
+	if tower.is_empty():
+		_ok("塔体型实测：units.json 有 watchtower_bolt", false)
+		return
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var tw: Dictionary = juice.get("tower", {})
+	var visual := float(tw.get("visual_scale", 0.0))
+	var hpbar := float(tw.get("hpbar_height_offset", 0.0))
+	var model_scale := float(tower.get("model_scale", 1.0))
+	var path := String(tower.get("model_path", ""))
+	var packed: PackedScene = load(path) as PackedScene
+	_ok("塔体型实测：哨塔 GLB 可加载（%s）" % path, packed != null)
+	if packed == null:
+		return
+	var inst: Node3D = packed.instantiate() as Node3D
+	root.add_child(inst)
+	await process_frame
+	var box := _aabb_of_model(inst)
+	inst.queue_free()
+	var k := model_scale * visual
+	var h := box.size.y * k
+	var w := maxf(box.size.x, box.size.z) * k
+	print("  · 哨塔实测：AABB=%.2f×%.2f×%.2f m → 缩放 %.3f 后 高 %.2f m / 底座宽 %.2f m（血条锚点 %.2f m）" % [
+		box.size.x, box.size.y, box.size.z, k, h, w, hpbar])
+	print("  · 哨塔原点偏移：本地 AABB 中心 (%.2f, %.2f, %.2f) m（×%.3f 后 XZ 偏移 %.2f / %.2f m）" % [
+		box.get_center().x, box.get_center().y, box.get_center().z, k,
+		box.get_center().x * k, box.get_center().z * k])
+	_ok("哨塔放大后视觉高度 4.6~5.0 m（实测 %.2f m）" % h, h >= 4.6 and h <= 5.0,
+		"model_scale=%.3f visual_scale=%.3f" % [model_scale, visual])
+	_ok("哨塔放大后底座宽 1.85~2.05 m（实测 %.2f m）" % w, w >= 1.85 and w <= 2.05)
+	_ok("塔血条锚点稳浮在塔顶上方（%.2f m ≥ 塔高 %.2f + 0.15，且不高于塔顶 +0.8）" % [hpbar, h],
+		hpbar >= h + 0.15 and hpbar <= h + 0.8)
+
+
+## 递归合并模型 AABB（换算到 inst 的本地空间；排除 ground_ref 这类建模辅助面）。
+func _aabb_of_model(inst: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	var inv := inst.global_transform.affine_inverse()
+	for mi in _mesh_nodes(inst):
+		var m := mi as MeshInstance3D
+		if not m.visible:
+			continue
+		var aabb: AABB = m.get_aabb()
+		var xf: Transform3D = inv * m.global_transform
+		var g := _xform_aabb(aabb, xf)
+		if first:
+			out = g
+			first = false
+		else:
+			out = out.merge(g)
+	return out
+
+
+func _mesh_nodes(n: Node) -> Array:
+	var out: Array = []
+	for c in n.get_children():
+		if String(c.name).begins_with("ground_ref"):
+			continue
+		if c is MeshInstance3D:
+			out.append(c)
+		out.append_array(_mesh_nodes(c))
+	return out
+
+
+func _xform_aabb(aabb: AABB, xf: Transform3D) -> AABB:
+	var out := AABB(xf * aabb.position, Vector3.ZERO)
+	for i in 8:
+		var p := aabb.position + Vector3(
+			aabb.size.x * float(i & 1),
+			aabb.size.y * float((i >> 1) & 1),
+			aabb.size.z * float((i >> 2) & 1))
+		out = out.expand(xf * p)
+	return out
+
+
+# ===========================================================================
+# 6m2. BATON_4 专项（2026-12-05）：塔群据守 / 2 合 1 原地升星 / 光环大扫除 / 塔几何
+# ===========================================================================
+## 规则全部在 C# `Baton4Checks`（唯一实现，含反向验错）；这里只喂数据、按前缀汇总断言。
+func _check_baton4() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_4 专项自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("Baton4SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var tower_lines := 0
+	var tower_fail := 0
+	var merge_lines := 0
+	var merge_fail := 0
+	var aura_lines := 0
+	var aura_fail := 0
+	var geo_lines := 0
+	var geo_fail := 0
+	for line in lines:
+		var s := String(line)
+		var bad := s.begins_with("FAIL")
+		if s.contains("TowerOnlyHoldCheck"):
+			tower_lines += 1
+			if bad: tower_fail += 1
+		if s.contains("2 合 1"):
+			merge_lines += 1
+			if bad: merge_fail += 1
+		if s.contains("农场仅上下光环") or s.contains("哨塔无相邻光环") or s.contains("邻格预览"):
+			aura_lines += 1
+			if bad: aura_fail += 1
+		if s.contains("塔几何") or s.contains("迷你塔摆位"):
+			geo_lines += 1
+			if bad: geo_fail += 1
+		if bad:
+			print("  · " + s)
+		# 验收要能直接看到"塔群据守"的真实读数（outcome / 塔血量 / 扣血），不只一行汇总。
+		if s.begins_with("OK") and s.contains("TowerOnlyHoldCheck"):
+			print("  · " + s)
+		if s.begins_with("OK") and s.contains("2 合 1 原地升星：1★"):
+			print("  · " + s)
+	_ok("TowerOnlyHoldCheck：塔群据守判定 %d 项" % tower_lines,
+		tower_lines >= 6 and tower_fail == 0, _err_text(res.get("errors", [])))
+	_ok("2 合 1 原地升星断言 %d 项（1★+1张→2★、2★+1张→3★、满星拒绝、不返免费牌）" % merge_lines,
+		merge_lines >= 6 and merge_fail == 0, _err_text(res.get("errors", [])))
+	_ok("农场仅上下光环 & 哨塔无光环断言 %d 项" % aura_lines,
+		aura_lines >= 6 and aura_fail == 0, _err_text(res.get("errors", [])))
+	_ok("放大后多塔 0 穿模几何断言 %d 项（含迷你塔摆位）" % geo_lines,
+		geo_lines >= 7 and geo_fail == 0, _err_text(res.get("errors", [])))
+	_ok("BATON_4 专项自检总体 %d 项" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20,
+		_err_text(res.get("errors", [])))
+	# 五个拒绝码都必须有玩家可读文案（规则给码、文案表给字，界面只做拼接）。
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null:
+		var missing: Array[String] = []
+		for code in ["insufficient_cp", "invalid_build_tile", "max_star_reached",
+				"invalid_strategy_tile", "card_unplayable"]:
+			if not bool(i18n.call("has", "battle.reject." + code)):
+				missing.append(code)
+		_ok("五个拒绝码都有文案（ui.csv 的 battle.reject.*）", missing.is_empty(), ", ".join(missing))
+	if not bool(res.get("ok", true)):
+		for line in lines:
+			if String(line).begins_with("FAIL"):
+				print("  · " + String(line))
+
+
+# ===========================================================================
 # 6n. 卡面 BBCode 与极简文案（BATON_3）
 # ===========================================================================
 ## 每条走**真实渲染链**：I18n.tc 解析模板 → 卡牌.gd 的 _highlight → RichTextLabel.text。
@@ -4277,10 +4618,10 @@ func _check_alloc_ui() -> void:
 	var alloc := {"pending": true, "pool": 5, "remaining": 5, "allocated": 2,
 		"rows": [{"index": 0, "amount": 2}, {"index": 1, "amount": 0}]}
 
-	var bar_scene := load("res://Screens/hud/敌人本体栏.tscn") as PackedScene
+	var bar_scene := load("res://Screens/hud/RightEnemyStage.tscn") as PackedScene
 	var bar: Control = bar_scene.instantiate() as Control if bar_scene != null else null
 	if bar == null:
-		_ok("敌人本体栏可实例化", false)
+		_ok("右侧敌人舞台可实例化", false)
 		return
 	root.add_child(bar)
 	await process_frame
@@ -4289,8 +4630,8 @@ func _check_alloc_ui() -> void:
 	await process_frame
 
 	# ① 数字分配器必须是**四个横排控件**（不是叠在一起的一坨）
-	var slot0 := bar.find_child("Slot0", true, false) as Control
-	var row := slot0.get_node_or_null("Alloc/Row") as Control if slot0 != null else null
+	var slot0 := bar.find_child("Cell0", true, false) as Control
+	var row := slot0.get_node_or_null("DropRoot/Alloc/Row") as Control if slot0 != null else null
 	_ok("分伤：每个头像下真的展开了 Alloc 行", row != null and row.is_visible_in_tree())
 	var widths: Array[float] = []
 	var xs: Array[float] = []
@@ -4310,7 +4651,7 @@ func _check_alloc_ui() -> void:
 	var amt := row.get_node_or_null("Amount") as Label if row != null else null
 	_ok("分伤：数字分配器读的是 Model 草稿（显示 2）", amt != null and amt.text == "2",
 		amt.text if amt != null else "no-label")
-	var alloc_rect := (slot0.get_node("Alloc") as Control).get_global_rect()
+	var alloc_rect := (slot0.get_node("DropRoot/Alloc") as Control).get_global_rect()
 	var row_rect := row.get_global_rect()
 	var slot_rect := slot0.get_global_rect()
 	_ok("分伤：分配器完整落在槽位内（不越出顶栏 / 不压血条）",
@@ -4318,8 +4659,8 @@ func _check_alloc_ui() -> void:
 		"slot=%s alloc=%s row=%s" % [str(slot_rect), str(alloc_rect), str(row_rect)])
 
 	# ② 瞄准高亮：只点亮命中的那一个环（Mode A 的"松手会落到谁身上"）
-	var ring0 := slot0.get_node("Ring") as Control
-	var ring1 := (bar.find_child("Slot1", true, false) as Control).get_node("Ring") as Control
+	var ring0 := slot0.get_node("DropRoot/Ring") as Control
+	var ring1 := (bar.find_child("Cell1", true, false) as Control).get_node("DropRoot/Ring") as Control
 	bar.call("set_aim_target", 1)
 	await create_timer(0.14).timeout
 	_ok("分伤瞄准：set_aim_target(1) 命中 1 号，环色与 0 号不同",
@@ -4388,6 +4729,30 @@ func _check_alloc_ui() -> void:
 		_ok("分伤：Shift + 松手 = 整团（fill_requested，不是 +1）",
 			pe == ["panel:0:fill"], str(pe))
 
+	# ⑤ 单敌结算（BATON_5）：Model 已把池子预填满 → 分配器整块隐藏，
+	#    面板收掉「整团」，只留一个「轰击」。这里用真实实例 + 真实 apply 验，不读源码猜。
+	var single_alloc := {"pending": true, "pool": 13, "remaining": 0, "allocated": 13,
+		"rows": [{"index": 0, "amount": 13, "alive": true}]}
+	bar.call("apply", [enemies[0]], single_alloc, "allocation")
+	await process_frame
+	var single_slot := bar.find_child("Cell0", true, false) as Control
+	var single_drop := single_slot.get_node_or_null("DropRoot/Alloc") as Control if single_slot != null else null
+	_ok("分伤：单敌时分配器整块隐藏（点数已预填满）",
+		single_drop != null and not single_drop.is_visible_in_tree(),
+		"alloc_visible=%s" % (str(single_drop.is_visible_in_tree()) if single_drop != null else "null"))
+	panel.call("apply", single_alloc, "allocation")
+	await process_frame
+	var whole_btn := panel.get_node_or_null("Plate/VBox/Buttons/AllocWhole") as Button
+	var confirm_btn := panel.get_node_or_null("Plate/VBox/Buttons/AllocConfirm") as Button
+	var i18n := root.get_node_or_null("I18n")
+	var want_single := String(i18n.call("t", "alloc.confirm_single")) if i18n != null else "<no i18n>"
+	_ok("分伤：单敌面板只留「轰击」（整团隐藏 / 文案 = alloc.confirm_single）",
+		whole_btn != null and confirm_btn != null and not whole_btn.visible
+			and confirm_btn.text == want_single,
+		"whole=%s confirm=%s want=%s" % [
+			str(whole_btn.visible) if whole_btn != null else "null",
+			confirm_btn.text if confirm_btn != null else "null", want_single])
+
 	bar.queue_free()
 	if orbs != null:
 		orbs.queue_free()
@@ -4420,8 +4785,8 @@ func _check_topbar_zones() -> void:
 		if nm.begins_with("ZoneSep"):
 			continue
 		order.append(nm)
-	_ok("统一顶栏：5 区从左到右严格为 Z1..Z5",
-		order == ["PlayerBlock", "EconomyBlock", "RoundBlock", "EnemyDock", "SystemBlock"], str(order))
+	_ok("顶栏瘦身：四区从左到右 = 玩家 / 回合 / 金币 / 功能（敌人已迁出）",
+		order == ["PlayerBlock", "RoundBlock", "EconomyBlock", "SystemBlock"], str(order))
 	var round_block := hud.find_child("RoundBlock", true, false) as Control
 	var z3: Array[String] = []
 	if round_block != null:
@@ -4429,9 +4794,16 @@ func _check_topbar_zones() -> void:
 			z3.append(String(c.name))
 	_ok("统一顶栏：Z3 只有阶段/回合/倒计时（不许塞敌人兵力摘要）",
 		z3 == ["PhaseLabel", "RoundLabel", "TimerLabel"], str(z3))
+	# 敌人迁出后左右配重必须重新平衡：回合块（= 阶段横幅的落点）要落在真正的屏幕中线上。
+	# 旧实现右边比左边窄 130px，回合块被 HBox 推左 65px，横幅跟着偏 —— 这里用运行时真值钉死。
+	await process_frame
+	await process_frame
+	var off := float(hud.call("topbar_center_offset"))
+	_ok("顶栏配重：回合块落在屏幕中线（偏差 %.1f px ≤ 2）" % off, absf(off) <= 2.0,
+		"offset=%.1f" % off)
 	var enemy_bar := hud.find_child("EnemyBar", true, false) as Control
-	_ok("统一顶栏：敌人本体栏**嵌在 Z4 槽位里**（不是左侧浮块）",
-		enemy_bar != null and String(enemy_bar.get_parent().name) == "EnemyDock",
+	_ok("敌人已迁到右侧独立席位（不在顶栏任何 Zone 里）",
+		enemy_bar != null and String(enemy_bar.get_parent().name) == "CampaignHUD",
 		"parent=%s" % (String(enemy_bar.get_parent().name) if enemy_bar != null else "null"))
 	var frame := hud.find_child("TopFrame", true, false) as Control
 	var vp := hud.get_viewport_rect().size
@@ -4439,6 +4811,73 @@ func _check_topbar_zones() -> void:
 		frame != null and frame.size.x >= vp.x * 0.98 and frame.size.y >= 100.0)
 	hud.queue_free()
 	await process_frame
+
+
+# ===========================================================================
+# 6j. 右侧敌人舞台：双分辨率 0 越界 / 0 压顶栏·棋盘·右下角
+# ===========================================================================
+func _check_enemy_stage_layout() -> void:
+	var packed := load(BATTLE_SCENE) as PackedScene
+	_ok("敌人舞台布局：战役场景可加载", packed != null, BATTLE_SCENE)
+	if packed == null:
+		return
+	# 1600x720 在 `canvas_items + expand` 下逻辑视口是 2400x1080（整块 UI 等比缩到 0.667），
+	# 所以这里按**真实逻辑视口**建 SubViewport；否则 720 的断言只是自造的小屏，和成品无关。
+	for pair in [[Vector2i(1920, 1080), "1920x1080"], [Vector2i(2400, 1080), "1600x720"]]:
+		var size: Vector2i = pair[0]
+		var tag := String(pair[1])
+		var vp := SubViewport.new()
+		vp.size = size
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		root.add_child(vp)
+		var inst: Node = packed.instantiate()
+		vp.add_child(inst)
+		for _i in 5:
+			await process_frame
+		await create_timer(1.0).timeout
+		await process_frame
+		var rects: Dictionary = inst.call("enemy_stage_rects")
+		var board: Rect2 = inst.call("board_screen_rect")
+		var hud := inst.find_child("BattleHUD", true, false) as Control
+		var top_bar := inst.find_child("TopBar", true, false) as Control
+		var vp_rect := Rect2(Vector2.ZERO, Vector2(size))
+		var top_rect := top_bar.get_global_rect() if top_bar != null else Rect2()
+		# 只对"真实按钮"（结束规划 + 弃牌堆）判重叠：BottomRightPanel 上半是空气，
+		# 拿它的 256px 外框会把舞台白缩一圈。
+		var br_rect := Rect2()
+		for nm in ["EndTurnPanel", "DiscardDock"]:
+			var c := inst.find_child(String(nm), true, false) as Control
+			if c == null or not c.is_visible_in_tree():
+				continue
+			br_rect = c.get_global_rect() if br_rect.size.x <= 0.0 else br_rect.merge(c.get_global_rect())
+		var outside: Array[String] = []
+		var hit_top: Array[String] = []
+		var hit_board: Array[String] = []
+		var hit_br: Array[String] = []
+		for key in ["avatar0", "cell0", "bubble0"]:
+			if not rects.has(key):
+				outside.append(key + "=missing")
+				continue
+			var r: Rect2 = rects[key]
+			if not vp_rect.encloses(r):
+				outside.append("%s=%s" % [key, str(r)])
+			if top_rect.size.x > 0.0 and top_rect.intersects(r):
+				hit_top.append(key)
+			if board.size.x > 0.0 and board.intersects(r):
+				hit_board.append(key)
+			if br_rect.size.x > 0.0 and br_rect.intersects(r):
+				hit_br.append(key)
+		var report := String(inst.call("enemy_stage_layout_report"))
+		_ok("[%s] 右侧敌人舞台在屏内（0 越界）%s" % [tag, report], outside.is_empty(), ", ".join(outside))
+		_ok("[%s] 敌人舞台不压顶栏（avatar/hp/bubble）" % tag, hit_top.is_empty(), ", ".join(hit_top))
+		_ok("[%s] 敌人舞台不压中央 6x3 棋盘（board=%s）" % [tag, str(board)],
+			hit_board.is_empty(), ", ".join(hit_board))
+		_ok("[%s] 敌人舞台不压右下角弃牌/结束规划" % tag, hit_br.is_empty(), ", ".join(hit_br))
+		if hud != null:
+			hud.queue_free()
+		inst.queue_free()
+		vp.queue_free()
+		await process_frame
 
 
 # ===========================================================================

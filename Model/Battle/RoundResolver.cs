@@ -80,8 +80,11 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 纯函数结算（唯一口径，检查/推演共用）：
-        ///   · 只有一方有幸存 → 该方全额扣对方；
-        ///   · 双方都有幸存 → 只扣差值（相等不扣）；
+        ///   · `bothSurvived` = **双方都还有存活实体（含防御塔）**：
+        ///       - 两边都有非塔 pop_weight → 只扣差值（相等不扣）；
+        ///       - 任一方 pop_weight 为 0（场上只剩塔）→ 该方"顶住了"，**双方都不扣血**
+        ///         （2026-12-05 BATON_4：塔是实体化格挡，硬扛到超时 = 0 扣血，也不反伤敌人）；
+        ///   · 一方已被清场（连塔都没了）→ 只有幸存方的非塔 pop_weight 扣对方；
         ///   · 单方封顶 cap（&lt;=0 不封顶）。
         /// </summary>
         public static AppliedDamage Resolve(double playerRaw, double enemyRaw, int cap, bool bothSurvived)
@@ -93,8 +96,9 @@ namespace WarIsland.Model
                 if (p > cap) p = cap;
                 if (e > cap) e = cap;
             }
-            if (bothSurvived && p > 0.0 && e > 0.0)
+            if (bothSurvived)
             {
+                if (p <= 0.0 || e <= 0.0) return new AppliedDamage(0.0, 0.0, true);
                 double diff = Math.Abs(p - e);
                 return p > e
                     ? new AppliedDamage(diff, 0.0, true)
@@ -138,7 +142,11 @@ namespace WarIsland.Model
             r.PlayerBaseDamage = pRaw;
             r.EnemyBaseDamage = eRaw;
 
-            bool bothSurvived = pRaw > 0.0 && eRaw > 0.0;
+            // 2026-12-05 BATON_4：「双方还有没有人在场上」按**实体**算（含 is_tower 的塔），
+            // 与"有没有非塔 pop_weight"分开 —— 只剩塔的一方不算被清场，也不吃扣血。
+            bool playerHolds = r.PlayerSurvivors > 0;
+            bool enemyHolds = r.EnemySurvivors > 0;
+            bool bothSurvived = playerHolds && enemyHolds;
             var applied = Resolve(pRaw, eRaw, 0, bothSurvived);
             r.PlayerBaseDamageApplied = applied.PlayerApplied;
             r.EnemyBaseDamageApplied = applied.EnemyApplied;
@@ -148,7 +156,13 @@ namespace WarIsland.Model
 
             if (bothSurvived)
             {
-                if (pRaw > eRaw)
+                if (pRaw <= 0.0 || eRaw <= 0.0)
+                {
+                    // 只剩防御塔的一方 = 硬扛住了：血量 0 扣，也不反伤对手。
+                    r.Notes.Add($"塔群据守：我方非塔 pop_weight {pRaw:0.#} / 敌方 {eRaw:0.#}，" +
+                                $"双方本体 0 扣血（存活塔 {CountTowers(battle, 0)} 座）");
+                }
+                else if (pRaw > eRaw)
                     r.Notes.Add($"60 秒双方均有幸存：{pRaw:0.#} vs {eRaw:0.#}，差值 {applied.PlayerApplied:0.#} 扣敌方基地");
                 else if (eRaw > pRaw)
                 {
@@ -166,18 +180,35 @@ namespace WarIsland.Model
             }
             else if (eRaw > 0.0)
             {
-                r.Notes.Add($"我方全灭：{r.EnemySurvivors} 名幸存，扣我方基地 {eRaw:0.#}");
+                r.Notes.Add($"我方全灭（连塔一起被清光）：{r.EnemySurvivors} 名幸存，扣我方基地 {eRaw:0.#}");
                 CollectEnemyFatalUnits(battle, r);
+            }
+            else if (!playerHolds && !enemyHolds)
+            {
+                r.Notes.Add("双方都被清光（含塔）：本轮不扣血");
             }
             else
             {
-                r.Notes.Add("双方都没有幸存：本轮不扣血");
+                r.Notes.Add($"双方都没有非塔幸存者（存活塔 {CountTowers(battle, 0)}/{CountTowers(battle, 1)} 座）：本轮不扣血");
             }
 
             r.EnemyBaseHpAfter = Math.Max(enemyBaseHpBefore - r.PlayerBaseDamageApplied, 0.0);
             r.PlayerBaseHpAfter = Math.Max(playerBaseHpBefore - r.EnemyBaseDamageApplied, 0.0);
             if (timeUp && !r.TieDiffUsed) r.Notes.Add("60 秒到点，按幸存者结算");
             return r;
+        }
+
+        /// <summary>某一方还站着的防御塔座数（塔是实体，结算口径要能单独读它）。</summary>
+        private static int CountTowers(BattleSim battle, int side)
+        {
+            if (battle == null) return 0;
+            int n = 0;
+            List<BattleUnit> list = battle.Survivors(side);
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Def != null && list[i].Def.IsTower) n += 1;
+            }
+            return n;
         }
 
         private static void CollectEnemyFatalUnits(BattleSim battle, RoundResult r)

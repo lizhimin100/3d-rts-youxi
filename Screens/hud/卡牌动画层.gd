@@ -20,7 +20,7 @@ extends Control
 signal play_requested(card: Control, tile: int)
 signal drag_changed(dragging: bool, mode: String)
 ## 松手但不合法（CP 不够 / 目标格不对）：界面拿 reason 弹一句提示
-signal play_rejected(card: Control, reason: String)
+signal play_rejected(card: Control, reason: String, code: String)
 ## 瞄准中的目标格变了（3D 高亮跟着亮/灭；tile=0 表示没指到格子）
 signal aim_changed(tile: int, legal: bool)
 ## 单击吸附态变化（HUD 用它隐藏信息面板 / 探针）
@@ -106,6 +106,8 @@ var _press_at := Vector2.ZERO
 var _resolve := Callable()
 var _check := Callable()
 var _last_reason := "ok"
+## 面向玩家的拒绝码（battle.reject.<code>），由 Model 的 TargetCheck.Code 给
+var _last_code := "ok"
 ## 收牌锁（结束规划点下去 → 换场完成）：锁上之后不响应任何拿起/拖动/悬停
 var _locked := false
 ## 探针（截图/自检量运行时真值，不是读配置）
@@ -166,7 +168,7 @@ func count() -> int:
 
 func find_by_token(token: String) -> Control:
 	for c in _cards:
-		if is_instance_valid(c) and String(c.get("card_id")) == token:
+		if is_instance_valid(c) and str(c.get("card_id")) == token:
 			return c
 	return null
 
@@ -248,6 +250,11 @@ func probe() -> String:
 
 func last_reason() -> String:
 	return _last_reason
+
+
+## 最近一次判定的面向玩家拒绝码（battle.reject.<code>）
+func last_code() -> String:
+	return _last_code
 
 
 ## 当前整排缩放（探针用：证明手牌真的按手牌区宽度铺开了）
@@ -564,9 +571,10 @@ func motion(card: Control, at: Vector2) -> void:
 		_drag_tile = 0
 		_drag_tile_ok = hot
 		_last_reason = String(res_a.get("reason", "ok"))
+		_last_code = String(res_a.get("code", "ok"))
 		aim_changed.emit(0, false)
 		_probe = "A %s above=%d ok=%d reason=%s" % [
-			String(card.get("card_id")), 1 if above else 0, 1 if hot else 0, _last_reason]
+			str(card.get("card_id")), 1 if above else 0, 1 if hot else 0, _last_reason]
 		return
 	# 轨道 B：卡牌停靠在底部中央偏上，箭头跟着指针，实时问 Model 这一格合不合法
 	card.z_index = 40
@@ -578,15 +586,16 @@ func motion(card: Control, at: Vector2) -> void:
 	var origin := card.global_position + Vector2(card.size.x * 0.5, 6.0)
 	_aim.call("set_aim", origin, at, "legal" if _drag_tile_ok else "illegal")
 	_probe = "B %s tile=%d legal=%d reason=%s" % [
-		String(card.get("card_id")), tile, 1 if _drag_tile_ok else 0, String(res.get("reason", ""))]
+		str(card.get("card_id")), tile, 1 if _drag_tile_ok else 0, String(res.get("reason", ""))]
 	_last_reason = String(res.get("reason", "ok"))
+	_last_code = String(res.get("code", "ok"))
 	aim_changed.emit(tile, _drag_tile_ok)
 
 
 func _begin_drag(card: Control, at: Vector2) -> void:
 	_drag = card
 	_dragging = true
-	_drag_mode = String(card.get("target_mode"))
+	_drag_mode = str(card.get("target_mode"))
 	if _drag_mode.is_empty():
 		_drag_mode = "none_global"
 	_hovered = null
@@ -611,7 +620,7 @@ func _begin_drag(card: Control, at: Vector2) -> void:
 		_aim.call("set_active", true)
 		_aim.call("set_aim", target + Vector2(0, -card.size.y * 0.5), at, "neutral")
 		_set_band(false, true)
-	_probe = "begin %s mode=%s" % [String(card.get("card_id")), _drag_mode]
+	_probe = "begin %s mode=%s" % [str(card.get("card_id")), _drag_mode]
 	drag_changed.emit(true, _drag_mode)
 
 
@@ -630,10 +639,10 @@ func release(card: Control, at: Vector2, was_drag: bool) -> void:
 		# 不够格：抖动 + 弹回手牌槽（不做"飞出去再飞回来"的假动作）
 		card.call("shake")
 		if was_drag:
-			play_rejected.emit(card, _last_reason)
+			play_rejected.emit(card, _last_reason, _last_code)
 		else:
 			# 只是点了一下：明确告诉玩家"这张牌要拖出去"，别让人以为点坏了
-			play_rejected.emit(card, "need_drag")
+			play_rejected.emit(card, "need_drag", "card_unplayable")
 		_aim.call("set_active", false)
 		_set_band(false, false)
 		relayout(true)
@@ -688,7 +697,7 @@ func select_card(card: Control, at: Vector2) -> void:
 		return
 	_kill(card)
 	_selected = card
-	_selected_mode = String(card.get("target_mode"))
+	_selected_mode = str(card.get("target_mode"))
 	if _selected_mode.is_empty():
 		_selected_mode = "none_global"
 	_hovered = null
@@ -712,7 +721,7 @@ func select_card(card: Control, at: Vector2) -> void:
 		_aim.call("set_aim", target + Vector2(0, -card.size.y * 0.5), at, "neutral")
 		_set_band(false, true)
 		_update_selected_motion(at)
-	_probe = "select %s mode=%s" % [String(card.get("card_id")), _selected_mode]
+	_probe = "select %s mode=%s" % [str(card.get("card_id")), _selected_mode]
 	selection_changed.emit(true, _selected_mode)
 
 
@@ -730,9 +739,10 @@ func _update_selected_motion(at: Vector2) -> void:
 		_drag_tile = 0
 		_drag_tile_ok = hot
 		_last_reason = String(res_a.get("reason", "ok"))
+		_last_code = String(res_a.get("code", "ok"))
 		aim_changed.emit(0, false)
 		_probe = "SEL-A %s above=%d ok=%d reason=%s" % [
-			String(_selected.get("card_id")), 1 if above else 0, 1 if hot else 0, _last_reason]
+			str(_selected.get("card_id")), 1 if above else 0, 1 if hot else 0, _last_reason]
 		return
 	var tile := _tile_at(at)
 	_drag_tile = tile
@@ -742,9 +752,10 @@ func _update_selected_motion(at: Vector2) -> void:
 	var origin := _selected.global_position + Vector2(_selected.size.x * 0.5, 6.0)
 	_aim.call("set_aim", origin, at, "legal" if _drag_tile_ok else "illegal")
 	_last_reason = String(res.get("reason", "ok"))
+	_last_code = String(res.get("code", "ok"))
 	aim_changed.emit(tile, _drag_tile_ok)
 	_probe = "SEL-B %s tile=%d legal=%d reason=%s" % [
-		String(_selected.get("card_id")), tile, 1 if _drag_tile_ok else 0, _last_reason]
+		str(_selected.get("card_id")), tile, 1 if _drag_tile_ok else 0, _last_reason]
 
 
 ## 第二次点击：合法就打出（唯一出口仍是 play_requested → HUD → Model）。
@@ -885,7 +896,7 @@ func _tile_at(at: Vector2) -> int:
 func _check_at(card: Control, tile: int) -> Dictionary:
 	if not _check.is_valid():
 		return {}
-	return _check.call(String(card.get("card_id")), tile)
+	return _check.call(str(card.get("card_id")), tile)
 
 
 ## 抛物线：a → b，中点抬高 bend×距离（负 y = 向上）。

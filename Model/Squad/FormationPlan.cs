@@ -215,14 +215,22 @@ namespace WarIsland.Model
                 return depth;
             }
 
-            /// <summary>层内某一排的纵深偏移（第 0 排在该层最前）。</summary>
-            public double RankOffsetOf(UnitTier tier, int indexInTier)
-            {
-                int ti = UnitTiers.IndexOf(tier);
-                int perRow = Math.Max(TierFiles[ti], 1);
-                int rank = Math.Max(indexInTier, 0) / perRow;
-                return rank * RankPitch;
-            }
+        /// <summary>
+        /// 层内某一排的纵深偏移（第 0 排在该层最前）。
+        ///
+        /// 2026-12-05 BATON_4：**塔层折行时用塔专属间距**（≥ 横向 TowerFilePitch）。
+        /// 塔底座放大到 ≈1.93 m 后，按普通 2.16 m 的 rank_pitch 折第二排会让"前排塔 + 后排塔"
+        /// 的斜向中心距缩到 144（2.16 m）→ 底座外缘只剩 12（0.18 m），等于穿模。
+        /// 塔层改成方形格（纵横都 ≥ TowerFilePitch）后，任意两塔中心距恒 ≥ 3.0 m。
+        /// </summary>
+        public double RankOffsetOf(UnitTier tier, int indexInTier)
+        {
+            int ti = UnitTiers.IndexOf(tier);
+            int perRow = Math.Max(TierFiles[ti], 1);
+            int rank = Math.Max(indexInTier, 0) / perRow;
+            double pitch = tier == UnitTier.Tower ? Math.Max(RankPitch, TowerFilePitch) : RankPitch;
+            return rank * pitch;
+        }
 
             /// <summary>
             /// 层内横向坐标：**第 0 个在最上（Z 最小）**，同排居中，超宽在同一层内折行。

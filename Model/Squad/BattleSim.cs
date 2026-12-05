@@ -1239,46 +1239,56 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 一方全灭就收场（不必空跑到 60 秒）：
-        ///   · 我方全灭 → 立即结束（后面还有没有敌方波次都不影响结果）；
-        ///   · 敌方全灭 → 必须等**所有波次都已出场**，否则会把"下一波还没来"误判成胜利。
-        /// 只有打满 45 秒才会触发狂暴，所以这个提前收场也让"狂暴触发率"变成真实读数。
+        /// 一方**连人带塔**全被清光才收场：
+        ///   · 我方清场 → 立即结束（后面还有没有敌方波次都不影响结果）；
+        ///   · 敌方清场 → 必须等**所有波次都已出场**，否则会把"下一波还没来"误判成胜利。
         ///
-        /// 2026-12-03 BATON_03A：**我方判"全灭"只数战斗单位，不数塔**。
-        /// 塔被压到 1 攻之后，一旦场上只剩塔，残局会变成「塔打不死残敌、残敌一时也拆不完塔」
-        /// 的 60 秒空转（实测玩家侧多出 35 个超时回合，单轮均值被拖到 28s）。
-        /// 塔仍然会被打、会死、会吸伤 —— 只是它不再单独撑着"我方还有人在战斗"。
-        ///
-        /// **敌方不吃这条**：敌塔是 `defend` 意图的物理目标，必须真的拆掉才算全灭，
-        /// 否则 defend 会退化成"兵死完就自动输"的摆设。
+        /// 2026-12-05 BATON_4（P0 修复）：撤掉 BATON_03A 的「塔不算存活」特例。
+        /// 旧逻辑在"场上只剩塔、没有非塔士兵"时直接判负 —— 玩家明明还有 2 座活塔，
+        /// 却被当成 0 人清场，敌人顺势扣本体血，直接违背"防御塔 = 实体化格挡"。
+        /// 新铁律：**任何 hp&gt;0 的实体（含 `is_tower`）都算这一方"还有人在场"**，
+        /// 战斗必须打到一方连塔都没了、或 60 秒超时；塔的伤害豁免只发生在结算层
+        /// （<see cref="SurvivorBaseDamage"/> 跳过塔），不发生在"是否被清场"的判定里。
         /// </summary>
         private void CheckAnnihilation()
         {
             if (_finished) return;
             if (_phase != BattlePhases.CombatActive) return;
-            if (CombatantCount(0) == 0)
+            if (AliveEntities(0) == 0)
             {
                 _outcome = "lose";
                 _finished = true;
                 return;
             }
-            if (_nextWave >= _waves.Count && Survivors(1).Count == 0)
+            if (_nextWave >= _waves.Count && AliveEntities(1) == 0)
             {
                 _outcome = "win";
                 _finished = true;
             }
         }
 
-        /// <summary>还在战斗的单位数（**塔不算**：塔只挡不追，不能用来拖满 60 秒）。</summary>
-        private int CombatantCount(int side)
+        /// <summary>某一方还站着的实体数（**含防御塔**）—— "是否被清场"的唯一判据。</summary>
+        public int AliveEntities(int side)
         {
             int n = 0;
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit s = _units[i];
                 if (!s.Alive || s.Purged || s.Side != side) continue;
-                if (s.Def == null || s.Def.Static || s.Def.IsTower) continue;
                 n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>某一方还站着的防御塔座数（自检/复盘读它，不进结算伤害）。</summary>
+        public int AliveTowers(int side)
+        {
+            int n = 0;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != side) continue;
+                if (s.Def != null && s.Def.IsTower) n += 1;
             }
             return n;
         }

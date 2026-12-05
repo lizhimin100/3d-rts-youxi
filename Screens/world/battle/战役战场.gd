@@ -88,6 +88,8 @@ var transition_probe := ""
 var tile_probe := ""
 ## 敌人本体栏探针：`n=3 hp=29 block=0 intents=attack,defend,buff alloc=off(0/0)`
 var enemy_probe := ""
+## 右侧敌人舞台砸落探针：`drop=1 crack=1 bubble=1 single=1`（截图/自检读它）
+var enemy_drop_probe := ""
 ## 分伤面板探针：`on pool=9 remain=4 drag=0`
 var alloc_probe := ""
 ## 分伤阶段累计确认次数（截图/自检断言"真点了一次确认"）
@@ -199,6 +201,14 @@ var hand_probe := ""
 var aim_probe := ""
 ## 建造牌双色高亮探针（`aim=1 empty=18 stack=1 hover=8 neighbor=2 add=1+0`），截图/自检读它。
 var build_aim_probe := ""
+## 规划期迷你防御塔探针（BATON_4）：`towers=N tiles=K badges=B spawned=S`
+var mini_tower_probe := ""
+## 第一座迷你塔的世界坐标/缩放（截图断言"真的站在格子里"）
+var mini_tower_first := ""
+## 出牌被拒飘字探针（ActionToast）：`visible=1 hold=... text=...`
+var toast_probe := ""
+## 塔实际渲染倍率探针（BATON_4）：`scale=0.270 base=0.270 model_scale=0.180`
+var tower_scale_probe := ""
 var tracer_probe := ""
 var tracer_min_y := 999.0
 var tracer_peak_y := -999.0
@@ -215,6 +225,18 @@ func _ready() -> void:
 	_build_hud()
 	_enter_planning_scene()
 	_refresh(true)
+	_maybe_play_enemy_drop()
+
+
+## 2026-12-05 BATON_5：**只在整场战斗第 1 回合**播一次敌人砸落；后续回合只刷新气泡。
+## 舞台自己记 `_dropped`，重复调用是安全的空操作。
+func _maybe_play_enemy_drop() -> void:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return
+	if phase_name != "planning" or round_index != 0:
+		return
+	if _enemy_bar.has_method("play_drop"):
+		_enemy_bar.call("play_drop")
 
 
 ## --phase-seconds=N（只在 test/shot 模式下有意义；正式局恒为 60）
@@ -374,6 +396,8 @@ func _build_hud() -> void:
 		_enemy_bar.connect("fill_requested", _on_alloc_fill)
 		if _enemy_bar.has_method("set_text_vars"):
 			_enemy_bar.call("set_text_vars", _text_vars)
+		if _enemy_bar.has_method("setup_bubble"):
+			_enemy_bar.call("setup_bubble", _enemies_doc.get("category_visuals", {}))
 	# 结算分伤面板（下方居中；只有 allocation 态显示）
 	var alloc_packed := load(ALLOC_PANEL_SCENE) as PackedScene
 	if alloc_packed != null:
@@ -456,6 +480,21 @@ func _free_battle_scene() -> void:
 	if _battle_scene != null and is_instance_valid(_battle_scene):
 		_battle_scene.queue_free()
 	_battle_scene = null
+
+
+## 当前场景的地面高度函数（血条贴地唯一入口；两个场景的地形节点同名 `height_at`）。
+func _active_ground() -> Callable:
+	var scene: Node = null
+	if _active_scene == "planning":
+		scene = _planning_scene
+	elif _active_scene == "battle":
+		scene = _battle_scene
+	if scene == null or not is_instance_valid(scene):
+		return Callable()
+	var terrain: Variant = scene.get("terrain")
+	if terrain == null or not is_instance_valid(terrain):
+		return Callable()
+	return Callable(terrain, "height_at")
 
 
 ## 转场：幕布压下来 → 最不透明时换场景 → 淡出。`mid` 里做真正的切换。
@@ -621,6 +660,15 @@ func debug_grant_card(card_id: String) -> bool:
 		return false
 	_state = _mdl.call("CampaignInfo", _handle)
 	_refresh(true)
+	text_probes()
+	return true
+
+
+## 截图钩子：弹一条指定拒绝码的飘字（真实表现链：ActionToast + CP 闪红）。
+func debug_show_reject(code: String) -> bool:
+	if _hud == null or not is_instance_valid(_hud) or not _hud.has_method("debug_reject"):
+		return false
+	_hud.call("debug_reject", code)
 	text_probes()
 	return true
 
@@ -975,6 +1023,7 @@ func _swap_to_planning() -> void:
 	_enter_planning_scene()
 	_switching = false
 	_refresh(true)
+	_maybe_play_enemy_drop()
 
 
 func _result_text() -> String:
@@ -1015,7 +1064,11 @@ func _refresh(force: bool) -> void:
 
 	var active_camera: Camera3D = null
 	if _active_scene == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
+		# 迷你防御塔：先同步摆位，再刷新（塔层自己按签名差量增删）。
+		_planning_scene.call("set_tower_marks", _state.get("planned_tower_marks", []))
 		_planning_scene.call("refresh", _view, _selected)
+		mini_tower_probe = String(_planning_scene.call("mini_tower_text"))
+		mini_tower_first = String(_planning_scene.call("mini_tower_first"))
 		model_instances = int(_planning_scene.call("model_instance_count"))
 		space_probe = String(_planning_scene.call("space_text"))
 		terrain_probe = String(_planning_scene.call("terrain_text"))
@@ -1033,11 +1086,15 @@ func _refresh(force: bool) -> void:
 		tracer_probe = String(_battle_scene.call("tracer_text"))
 		tracer_min_y = float(_battle_scene.call("tracer_min_y"))
 		tracer_peak_y = float(_battle_scene.call("tracer_peak_y"))
+		tower_scale_probe = String(_battle_scene.call("tower_text"))
 		terrain_probe = String(_battle_scene.call("terrain_text"))
 		active_camera = _battle_scene.get("camera").get("camera")
 	real_models = 1 if model_instances > 0 else 0
 
 	if _blood != null and is_instance_valid(_blood):
+		# 血条的贴地口径与模型一致：两个场景都用自己地形节点的 height_at（切场景时自动换）。
+		_blood.call("set_ground", _active_ground())
+		_blood.call("set_defs", _unit_defs)
 		_blood.call("set_view", _view, active_camera, _selected, _status_meta, _talent_meta)
 		status_chips = int(_blood.call("chip_count"))
 		talent_chips = int(_blood.call("talent_count"))
@@ -1072,9 +1129,24 @@ func text_probes() -> void:
 	discard_count = int(_state.get("discard_pile", 0))
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
 		hand_probe = String(_hud.call("probe_text"))
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("toast_probe"):
+		toast_probe = String(_hud.call("toast_probe"))
 	scene_probe = "active=%s switching=%d" % [_active_scene, 1 if _switching else 0]
 	if _transition != null and is_instance_valid(_transition):
 		transition_probe = String(_transition.call("probe"))
+
+
+## 右侧敌人舞台的"安全底边"：右下角按钮群（结束规划/弃牌堆/倍速）真实顶边 - 8px。
+## 按钮群在 VBox 里是底对齐，面板本身 256px 高但上半是空气 —— 按面板矩形算会白白缩掉舞台。
+func _enemy_safe_bottom() -> float:
+	var y: float = get_viewport().get_visible_rect().size.y - 12.0
+	if _hud == null or not is_instance_valid(_hud):
+		return y
+	for n in ["EndTurnPanel", "DiscardDock", "SpeedButton", "RestartButton"]:
+		var c := _hud.find_child(String(n), true, false) as Control
+		if c != null and c.is_visible_in_tree():
+			y = minf(y, c.get_global_rect().position.y - 8.0)
+	return y
 
 
 ## 敌人本体栏 / 分伤面板 / 光点层的一次性同步（三态共用同一份 InfoDict）。
@@ -1083,9 +1155,13 @@ func _refresh_enemies() -> void:
 	var alloc: Dictionary = _state.get("allocation", {})
 	if _enemy_bar != null and is_instance_valid(_enemy_bar):
 		_enemy_bar.call("set_enemies_cache", enemies)
+		if _enemy_bar.has_method("set_safe_bottom"):
+			_enemy_bar.call("set_safe_bottom", _enemy_safe_bottom())
 		_enemy_bar.call("set_unit_names", _unit_names)
 		_enemy_bar.call("apply", enemies, alloc, phase_name)
 		enemy_probe = String(_enemy_bar.call("probe_text"))
+		if _enemy_bar.has_method("drop_probe"):
+			enemy_drop_probe = String(_enemy_bar.call("drop_probe"))
 	if _alloc_panel != null and is_instance_valid(_alloc_panel):
 		var panel_phase := phase_name
 		if _alloc_striking:
@@ -1637,6 +1713,11 @@ func debug_enter_allocation() -> bool:
 	_swap_to_battle()
 	if phase_name != "battle":
 		return false
+	# 单敌收敛后（BATON_5）敌方波次更厚，3 张起手牌会被清光 → 结算直接判负、进不了分伤。
+	# 截图钩子补 8 名 3★ 步兵：保证"打赢 + 有幸存"，才能演分伤光点（只影响这张截图）。
+	for i in 8:
+		_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 3, -34.0 + float(i) * 1.2, 0.0)
+	_view = _mdl.call("BattleSnapshot", _handle)
 	return debug_finish_battle(3)
 
 
@@ -1685,6 +1766,17 @@ func debug_allocate_all() -> bool:
 	_state = _mdl.call("CampaignInfo", _handle)
 	_refresh(true)
 	return true
+
+
+## 截图钩子：把右侧敌人舞台的砸落演出倒回起点再播一次（纯表现，不动规则状态）。
+func debug_enemy_drop() -> bool:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return false
+	if not _enemy_bar.has_method("debug_replay_drop"):
+		return false
+	var ok := bool(_enemy_bar.call("debug_replay_drop"))
+	enemy_drop_probe = String(_enemy_bar.call("drop_probe"))
+	return ok
 
 
 ## 只分掉一部分（前两名各拿 1/3），池子里留着光点 —— 截图要看"预分配 + 池子还有余量"。
@@ -1807,6 +1899,46 @@ func screen_pos_of_next_fill() -> Vector2:
 	return Vector2(-1.0, -1.0)
 
 
+## 右侧敌人舞台的实测矩形（头像 / 血条 / 气泡），--check 用。
+func enemy_stage_rects() -> Dictionary:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return {}
+	if not _enemy_bar.has_method("rects"):
+		return {}
+	return _enemy_bar.call("rects")
+
+
+func enemy_stage_layout_report() -> String:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return ""
+	if not _enemy_bar.has_method("layout_report"):
+		return ""
+	return String(_enemy_bar.call("layout_report"))
+
+
+## 规划期 18 个可建格的屏幕包围盒（外扩半格），用于"敌人舞台 0 压棋盘"的硬校验。
+func board_screen_rect() -> Rect2:
+	if _active_scene != "planning":
+		return Rect2()
+	var first := true
+	var r := Rect2()
+	for row in _shell.get("tiles", []):
+		var d: Dictionary = row
+		if String(d.get("side", "")) != "player" or String(d.get("role", "")) != "build":
+			continue
+		var p := screen_pos_of_tile(int(d.get("index", -1)))
+		if p.x < 0.0:
+			continue
+		if first:
+			r = Rect2(p, Vector2.ZERO)
+			first = false
+		else:
+			r = r.expand(p)
+	if first:
+		return Rect2()
+	return r.grow(46.0)
+
+
 # ===========================================================================
 # 截图机位
 # ===========================================================================
@@ -1869,17 +2001,17 @@ func aim_tile_at_screen(pos: Vector2) -> Dictionary:
 
 func target_check(token: String, tile: int) -> Dictionary:
 	if _handle == 0:
-		return {"ok": false, "reason": "not_in_hand", "mode": "none_global"}
+		return {"ok": false, "reason": "not_in_hand", "code": "card_unplayable", "mode": "none_global"}
 	return _mdl.call("CampaignTargetCheck", _handle, token, tile)
 
 
 func play_card_at(token: String, tile: int) -> Dictionary:
 	if _handle == 0 or phase_name != "planning":
-		return {"ok": false, "play": {"ok": false, "reason": "not_in_hand"}}
+		return {"ok": false, "play": {"ok": false, "reason": "not_in_hand", "code": "card_unplayable"}}
 	var res: Dictionary = _mdl.call("CampaignPlayAt", _handle, token, tile)
 	var play: Dictionary = res.get("play", {})
 	if not bool(play.get("ok", false)):
-		status_text = I18n.t("battle.reason." + String(play.get("reason", "blocked")))
+		status_text = I18n.t("battle.reject." + String(play.get("code", "card_unplayable")))
 		return res
 	_state = res
 	_arena = _mdl.call("BattleArenaInfo", _handle)

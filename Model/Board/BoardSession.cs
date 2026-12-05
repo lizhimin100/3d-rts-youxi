@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Vec2 = System.Numerics.Vector2;
 
 namespace WarIsland.Model
 {
@@ -82,6 +83,30 @@ namespace WarIsland.Model
 
         /// <summary>最近一次合并产生的免费牌数量（续跑自检 / HUD 提示用）。</summary>
         public int MergeCardsGranted { get; private set; }
+
+        /// <summary>
+        /// 整场累计的**升星次数**（2 合 1：手牌叠打 + 棋盘合并两条轨道都算）。
+        ///
+        /// 为什么单独计数：`MergeCardsGranted` 恒为 0 之后，"到底有没有真的升过星"
+        /// 就没有读数了 —— 推演报告与自检必须能看见"2 合 1 在真实对局里触发了几次"，
+        /// 否则永远分不清"规则没生效"和"没人升星"。
+        /// </summary>
+        public int MergeUpgrades { get; private set; }
+
+        /// <summary>棋盘上的最高建筑星级（0 = 一座建筑都没有）。</summary>
+        public int MaxBuildingStar
+        {
+            get
+            {
+                int best = 0;
+                foreach (BoardBuilding b in _byTile.Values)
+                {
+                    if (b == null) continue;
+                    if (b.Star > best) best = b.Star;
+                }
+                return best;
+            }
+        }
 
         /// <summary>排空建筑事件队列（UI 每帧调一次）。</summary>
         public List<BoardEvent> DrainEvents()
@@ -281,6 +306,110 @@ namespace WarIsland.Model
             return map.TryGetValue(tile, out CellBuff buff) ? buff : new CellBuff();
         }
 
+        /// <summary>
+        /// 规划期「邻格光环预览」的唯一数据源：四邻里**真的给了这一格加成**的建筑，
+        /// 以及每座建筑各记了什么账（农场只作用上下格，所以悬停左右格时农场不出现）。
+        /// </summary>
+        public List<NeighborContribution> NeighborContributions(int tile, string trigger = TriggerBus.OnRecruit)
+        {
+            var list = new List<NeighborContribution>();
+            if (tile <= 0) return list;
+            var buildings = new List<BoardBuilding>(_byTile.Values);
+            for (int dir = 0; dir < 4; dir++)
+            {
+                int n = Arena.Neighbor(tile, dir);
+                if (n <= 0) continue;
+                BoardBuilding nb = BuildingAt(n);
+                if (nb == null) continue;
+                CellBuff delta = TriggerBus.Contribution(Cfg, Arena, buildings, n, tile, trigger);
+                bool touched = delta.UnitsAdd != 0 || Math.Abs(delta.RangeAdd) > 1e-9 || delta.Layers.Count > 0;
+                if (!touched) continue;
+                var row = new NeighborContribution
+                {
+                    FromTile = n,
+                    DefId = nb.DefId,
+                    UnitsAdd = delta.UnitsAdd,
+                    RangeAdd = delta.RangeAdd,
+                };
+                foreach (var kv in delta.Layers) row.Grant = string.IsNullOrEmpty(row.Grant) ? kv.Key : row.Grant;
+                list.Add(row);
+            }
+            list.Sort((a, b) => Arena.OrderOf(a.FromTile).CompareTo(Arena.OrderOf(b.FromTile)));
+            return list;
+        }
+
+        /// <summary>
+        /// 本轮 defense 卡立起来的**迷你防御塔摆位**（规划期表现层的唯一数据源）。
+        ///
+        /// 塔是真实战场实体（开战才立起来），但玩家在规划期必须看得见"这一格已经构筑了几座塔"。
+        /// 位置全部走 <see cref="PlanningTowerPreview"/>（避开左上角建筑底座、右下角起排、超上限给 ×N 角标）；
+        /// 界面只按这份清单画模型，不自己算格子几何。
+        /// </summary>
+        public List<TowerPreviewMark> TowerPreviewMarks()
+        {
+            var marks = new List<TowerPreviewMark>();
+            if (_towerSquads.Count == 0) return marks;
+
+            // 同一格可能打了多张立塔牌：先按格聚合，再统一排位（保证"整齐排列"而不是各排各的）。
+            var byTile = new Dictionary<int, List<PlannedSquad>>();
+            for (int i = 0; i < _towerSquads.Count; i++)
+            {
+                PlannedSquad sq = _towerSquads[i];
+                if (sq.SourceTile <= 0 || sq.Units <= 0) continue;
+                if (!byTile.TryGetValue(sq.SourceTile, out List<PlannedSquad> group))
+                {
+                    group = new List<PlannedSquad>();
+                    byTile[sq.SourceTile] = group;
+                }
+                group.Add(sq);
+            }
+
+            var tiles = new List<int>(byTile.Keys);
+            tiles.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            foreach (int tile in tiles)
+            {
+                TacticalTile t = Arena.Tile(tile);
+                double w = t != null && t.Width > 0.0 ? t.Width : 6.0;
+                double d = t != null && t.Depth > 0.0 ? t.Depth : 6.0;
+                var group = byTile[tile];
+
+                int total = 0;
+                string unitId = "";
+                int star = 1;
+                for (int i = 0; i < group.Count; i++)
+                {
+                    total += Math.Max(group[i].Units, 1);
+                    if (string.IsNullOrEmpty(unitId)) unitId = group[i].UnitId;
+                    star = Math.Max(star, group[i].Star);
+                }
+                if (total <= 0) continue;
+
+                List<Vec2> slots = PlanningTowerPreview.Slots(total, w, d,
+                    Cfg.FootprintRatio, Cfg.AnchorU, Cfg.AnchorV,
+                    PlanningTowerPreview.PitchRatio, Cfg.TowerPreviewMaxSlots);
+                int shown = Math.Min(total, slots.Count);
+                int overflow = total - shown;
+                // 本地米 → 世界米：TacticalTile.ToWorld 是唯一换算（格子可能带 Yaw）。
+                for (int i = 0; i < shown; i++)
+                {
+                    Vec2 world = t != null ? t.ToWorld(slots[i]) : slots[i];
+                    // 超上限：最后一座的角标写**本格塔总数**（×N），一眼读出"这格一共 N 座"。
+                    int badge = (overflow > 0 && i == shown - 1) ? total : 0;
+                    marks.Add(new TowerPreviewMark
+                    {
+                        Tile = tile,
+                        Index = i,
+                        UnitId = unitId,
+                        Star = star,
+                        X = world.X,
+                        Z = world.Y,
+                        Badge = badge,
+                    });
+                }
+            }
+            return marks;
+        }
+
         // =================================================================
         // 规划操作
         // =================================================================
@@ -334,14 +463,22 @@ namespace WarIsland.Model
                 Match.RemoveFromHand(inst);
                 ConsumeAfterPlay(inst);
                 existing.Stack += 1;
-                _log.Add($"stack:{inst.DefId}@{tile}({existing.Stack}/{Cfg.MergeRequired - 1})");
+                _log.Add($"stack:{inst.DefId}@{tile}({existing.Stack}/{Math.Max(Cfg.MergeRequired - 1, 1)})");
                 if (MergePipeline.StackCompletes(Cfg, existing))
                 {
+                    // 2 合 1：这张牌 + 格子里的同名同星建筑 → **原地立刻升星**，不返免费牌。
+                    //
+                    // 结算口径（2026-12-05 BATON_4，唯一一份）：
+                    //   · 升星本身就是这张牌的收益 —— 再返一张「新星级」的免费牌 = 白送一座高星建筑，
+                    //     而且会形成「2×N★ → 1×N+1★ + 1×免费 N+1★ → 再落一张 → 又 2×N+1★」的白嫖链；
+                    //   · 因此 `MergeCardsGranted` 恒为 0；★2 牌的唯一来源是奖励池 / 后续牌堆扩展
+                    //     （当前 12 张初始牌里没有 ★2 建造牌，实战最高只到 ★2 —— 这是内容缺口，不是规则缺口，
+                    //      规则层「2★ + 2★ → 3★」由 Baton4Checks 用一张 ★2 牌直接验证）。
                     existing.Stack = 0;
                     existing.Star = Math.Min(existing.Star + 1, Cfg.MaxStar);
+                    MergeUpgrades += 1;
                     SyncPlanBuilding(existing);
                     Emit("upgraded", tile, existing.DefId, existing.Star);
-                    GrantMergeCard(existing.DefId, existing.Star);
                     _log.Add($"merge(stack):{existing.DefId}@{tile}=★{existing.Star}");
                 }
                 RunMergePipeline();
@@ -382,8 +519,9 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 连环三合一：反复跑 <see cref="MergePipeline.Plan"/> 直到没有可合的组。
-        /// 每次合并都会腾空来源格 + 发一张本轮免费高星建造牌。
+        /// 连环合并（2 合 1）：反复跑 <see cref="MergePipeline.Plan"/> 直到没有可合的组。
+        /// 每次合并腾空来源格、原位升星。**棋盘轨道当前恒返回 null**（见 <see cref="MergePipeline.Plan"/>），
+        /// 所以这里只作为"若将来重新开启棋盘合并"的落点保留；返牌恒为 false。
         /// </summary>
         private void RunMergePipeline()
         {
@@ -394,6 +532,7 @@ namespace WarIsland.Model
                 if (target == null) return false;
                 target.Star = Math.Min(ins.NewStar, Cfg.MaxStar);
                 target.Stack = 0;
+                MergeUpgrades += 1;
                 SyncPlanBuilding(target);
                 Emit("upgraded", ins.TargetTile, target.DefId, target.Star);
                 foreach (int freed in ins.FreedTiles)
@@ -405,8 +544,8 @@ namespace WarIsland.Model
                     Emit("merged_out", freed, gone.DefId, gone.Star);
                     _log.Add($"merge:free@{freed}");
                 }
-                GrantMergeCard(target.DefId, target.Star);
                 _log.Add($"merge(board):{target.DefId}@{ins.TargetTile}=★{target.Star}");
+                if (ins.GrantFreeCard) GrantMergeCard(target.DefId, target.Star);
                 snapshot = new List<BoardBuilding>(_byTile.Values);
                 return true;
             });
@@ -514,8 +653,20 @@ namespace WarIsland.Model
         ///
         /// 判定顺序固定：在手 → CP → 目标模式。
         /// `tile = 0` 只对 `none_global` 合法（= 自动顺位）；指向牌必须给出真实格子。
+        /// 返回值同时带细分原因 `Reason` 与面向玩家的拒绝码 `Code`（<see cref="RejectCodes"/>）。
         /// </summary>
         public TargetCheck CheckTarget(string token, int tile)
+        {
+            TargetCheck check = CheckTargetCore(token, tile);
+            check.Code = check.Ok
+                ? RejectCodes.Ok
+                : RejectCodes.Of(check.Reason,
+                    string.Equals(check.Kind, CardKinds.Build, StringComparison.Ordinal),
+                    string.Equals(check.Kind, CardKinds.Strategy, StringComparison.Ordinal));
+            return check;
+        }
+
+        private TargetCheck CheckTargetCore(string token, int tile)
         {
             var check = new TargetCheck { Token = token ?? "", Tile = tile };
             CardInstance inst = Match.InstanceOf(token);
@@ -547,6 +698,12 @@ namespace WarIsland.Model
                     {
                         check.Ok = true;
                         check.Reason = TargetReasons.Ok;
+                    }
+                    else if (string.Equals(here.DefId, card.Building, StringComparison.Ordinal) &&
+                             here.Star >= Cfg.MaxStar)
+                    {
+                        // 同名同星、但已经 3★ —— 要给玩家一个明确的"已满星"，而不是含糊的"这格不行"。
+                        check.Reason = TargetReasons.MaxStarReached;
                     }
                     else
                     {
@@ -700,6 +857,7 @@ namespace WarIsland.Model
             TargetCheck check = CheckTarget(token, tile);
             result.Mode = check.Mode;
             result.CostCp = check.CostCp;
+            result.Code = check.Ok ? RejectCodes.Ok : check.Code;
             if (!check.Ok) { result.Reason = check.Reason; return result; }
 
             CardInstance inst = Match.InstanceOf(token);
@@ -722,9 +880,11 @@ namespace WarIsland.Model
                     result.Ok = PlayGeneralCard(token);
                     result.Tile = tile;
                     result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.NoCp;
+                    result.Code = result.Ok ? RejectCodes.Ok : RejectCodes.InsufficientCp;
                     return result;
                 default:
                     result.Reason = TargetReasons.Blocked;
+                    result.Code = RejectCodes.CardUnplayable;
                     return result;
             }
 
@@ -732,6 +892,9 @@ namespace WarIsland.Model
                 ? result.Tile > 0
                 : result.Produced > 0;
             result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.Blocked;
+            result.Code = result.Ok
+                ? RejectCodes.Ok
+                : RejectCodes.Of(result.Reason, card.Kind == CardKind.Build, card.Kind == CardKind.Strategy);
             return result;
         }
 

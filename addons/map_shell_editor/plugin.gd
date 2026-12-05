@@ -119,7 +119,7 @@ func _sync_size() -> void:
 func _read_name() -> String:
 	var cf := ConfigFile.new()
 	if cf.load(CFG) == OK:
-		return String(cf.get_value("plugin", "name", "Map Shell Editor"))
+		return str(cf.get_value("plugin", "name", "Map Shell Editor"))
 	return "Map Shell Editor"
 
 
@@ -227,11 +227,11 @@ func _selftest() -> void:
 	for tool_id in probes.keys():
 		if _root == null:
 			break
-		_root.call("_show_tool", String(tool_id))
+		_root.call("_show_tool", str(tool_id))
 		await get_tree().process_frame
 		for n in (probes[tool_id] as Array):
-			if _find_any(String(n)) == null:
-				problems.append(String(tool_id) + ":" + String(n))
+			if _find_any(str(n)) == null:
+				problems.append(str(tool_id) + ":" + str(n))
 	# ── 水体：底壳里不许再有水面节点（水层字段等 view 取到以后再查）──
 	if _find(_root, "Water") != null:
 		problems.append("water-node")
@@ -269,7 +269,7 @@ func _selftest() -> void:
 				problems.append("terrain-atlas")
 			if side_mat == null:
 				problems.append("block-side-material")
-			elif String(side_mat.resource_path).is_empty():
+			elif str(side_mat.resource_path).is_empty():
 				problems.append("block-side-not-tres")
 		# 棋盘：A/B 两份独立 .tres，相邻格子必须取到不同的一份
 		# 路径来自 Content/data/shell_board.json（源码保持 ASCII），所以这里也读表，不写死。
@@ -279,7 +279,7 @@ func _selftest() -> void:
 		for c in (view.get("tiles_root") as Node).get_children():
 			var pm := _find(c, "Plate") as MeshInstance3D
 			if pm != null and pm.material_override != null:
-				plate_paths[String(pm.material_override.resource_path)] = true
+				plate_paths[str(pm.material_override.resource_path)] = true
 		if want_a.is_empty() or want_b.is_empty() or not plate_paths.has(want_a) \
 				or not plate_paths.has(want_b) or want_a == want_b:
 			problems.append("checker-materials=%s" % str(plate_paths.keys()))

@@ -31,6 +31,14 @@ const PILE_EXHAUST := "exhaust"
 ## 自检直接读这个常量 + 场景节点文本，双向对齐。
 const BANNED_LABELS := ["CP", "\u4eba\u53e3", "\u62bd", "\u5f03"]
 
+## 出牌被拒的五个**面向玩家的拒绝码**（与 Model 的 RejectCodes 一一对应，2026-12-05 BATON_4）。
+## 不在这五个里的 code 走旧通道 `battle.reason.<code>`（例如点击未拖动 = need_drag），
+## 这样"要拖出去才能打"这种操作提示不会退化成笼统的"打不出去"。
+const REJECT_CODES := [
+	"insufficient_cp", "invalid_build_tile", "max_star_reached",
+	"invalid_strategy_tile", "card_unplayable",
+]
+
 ## 结束规划的**单向往返**状态机（2026-11-29 第 7 棒）：
 ##   IDLE → DISCARDING_HAND（锁输入、整排手牌飞向弃牌堆）→ TRANSITION（幕布 → 战场）
 ## 幂等：非 IDLE 时再点【结束规划】一律忽略；空手也要走一次短拍，绝不让 await 挂死。
@@ -45,7 +53,8 @@ const BEAT_EMPTY_HAND := 0.05
 var _root: Node = null
 
 var _hand_sig := ""
-var _toast_left := 0.0
+## CP 闪红/轻震（出牌被拒 INSUFFICIENT_CP 时的那一下）
+var _cp_tween: Tween = null
 var _flash: Tween = null
 var _btn_tween: Tween = null
 var _was_planning := false
@@ -85,8 +94,8 @@ var _flow := FLOW_IDLE
 @onready var _speed_btn: Button = %SpeedButton
 @onready var _restart_btn: Button = %RestartButton
 @onready var _hand_area: Control = %HandArea
-@onready var _toast: PanelContainer = %Toast
-@onready var _toast_label: Label = %ToastLabel
+## 出牌被拒的飘字（独立场景 ActionToast.tscn；1.2s 自动淡出，不遮操作）
+@onready var _toast: Control = %Toast
 @onready var _result_panel: PanelContainer = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
 @onready var _info: PanelContainer = %UnitInfo
@@ -110,6 +119,9 @@ var _flow := FLOW_IDLE
 @onready var _pile_viewer: Control = %DeckPileViewer
 ## 顶栏 Z3 回合位（阶段横幅的收尾落点；到达时脉冲一次）
 @onready var _round_block: Control = %RoundBlock
+## 顶栏配重用的左右两组（敌人迁出后必须量真实宽度，不能再写死 5 区等宽）
+@onready var _top_zones: HBoxContainer = $TopBar/TopFrame/TopZones
+@onready var _player_block: Control = $TopBar/TopFrame/TopZones/PlayerBlock
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
@@ -137,10 +149,12 @@ func _ready() -> void:
 	_wire_anim()
 	_wire_stacks()
 	_result_panel.visible = false
-	_toast.visible = false
+	if _toast != null:
+		_toast.call("clear")
 	_info.visible = false
 	if _tile_detail != null:
 		_tile_detail.call("hide_info")
+	_balance_top_zones.call_deferred()
 
 
 ## 选中信息面板补一行"图鉴说明"：文案来自 ui.csv 的 unit.<id>.desc，
@@ -288,9 +302,9 @@ func _on_aim_changed(tile: int, legal: bool) -> void:
 		return
 	var card: Variant = _anim.call("active_card") if _anim != null else null
 	if card != null and is_instance_valid(card) \
-			and String(card.get("target_mode")) == "empty_build_tile":
+			and str(card.get("target_mode")) == "empty_build_tile":
 		if _root.has_method("set_build_aim"):
-			_root.call("set_build_aim", String(card.get("card_id")), tile)
+			_root.call("set_build_aim", str(card.get("card_id")), tile)
 		return
 	if _root.has_method("clear_build_aim"):
 		_root.call("clear_build_aim")
@@ -311,13 +325,42 @@ func _resolve_tile(screen_pos: Vector2) -> int:
 
 func _check_target(token: String, tile: int) -> Dictionary:
 	if _root == null or not _root.has_method("target_check"):
-		return {"ok": true, "reason": "ok", "mode": "none_global"}
+		return {"ok": true, "reason": "ok", "code": "ok", "mode": "none_global"}
 	return _root.call("target_check", token, tile)
 
 
 func _on_viewport_resized() -> void:
 	size = get_viewport_rect().size
 	_anim.call("relayout", false)
+	_balance_top_zones.call_deferred()
+
+
+## 顶栏配重（2026-12-05 BATON_5）：敌人本体迁到右侧舞台后，右边只剩「金币/卷轴 + 功能按钮」，
+## 比左边的玩家块窄 —— HBox 会把回合块整体推偏，横幅落点也跟着偏。
+## 做法：量出回合块真实中心与屏幕中线的差，把左块最小宽度补 2×差（HBox 里左宽 +X 会让
+## 居中块中心右移 X/2）。**一帧只调一次**：容器排序是延迟的，同帧连调会拿旧矩形重复补偿。
+func _balance_top_zones() -> void:
+	if _top_zones == null or _player_block == null or _round_block == null:
+		return
+	if not is_instance_valid(_top_zones) or not is_instance_valid(_round_block):
+		return
+	for _i in 4:
+		await get_tree().process_frame
+		if not is_instance_valid(_player_block) or not is_instance_valid(_round_block):
+			return
+		var vp_w := get_viewport_rect().size.x
+		var delta := vp_w * 0.5 - _round_block.get_global_rect().get_center().x
+		if absf(delta) < 0.75:
+			return
+		_player_block.custom_minimum_size.x = clampf(
+			_player_block.custom_minimum_size.x + delta * 2.0, 0.0, vp_w * 0.45)
+
+
+## 顶栏回合块中心相对屏幕中线的偏差（--check 断言"正中"用；正数 = 偏右）。
+func topbar_center_offset() -> float:
+	if _round_block == null or not is_instance_valid(_round_block):
+		return -1.0
+	return _round_block.get_global_rect().get_center().x - get_viewport_rect().size.x * 0.5
 
 
 ## 静态文案（场景里写的是中文占位，运行时统一换成 I18n；改语言只改 ui.csv）
@@ -327,7 +370,8 @@ func _localize_static() -> void:
 	_map_button.tooltip_text = I18n.t("battle.hud.map_tip")
 	_settings_button.tooltip_text = I18n.t("battle.hud.settings_tip")
 	_boost_badge.text = ""
-	_toast_label.text = ""
+	if _toast != null:
+		_toast.call("clear")
 	_result_label.text = ""
 	_round_label.text = I18n.t("battle.hud.round_only", {"n": 1})
 	_phase_label.text = I18n.t("battle.phase.planning")
@@ -712,25 +756,62 @@ func _refresh_phase_fx(phase: String) -> void:
 		begin_end_planning()
 
 
+## 短提示统一走 `ActionToast.tscn`（自动淡出；HUD 只负责"弹什么字"）。
 func _show_toast(text: String, hold: float) -> void:
-	if text.is_empty():
+	if text.is_empty() or _toast == null:
 		return
-	_toast_label.text = text
-	_toast.visible = true
-	_toast_left = hold
-	_toast.modulate.a = 0.0
-	var t := create_tween()
-	t.tween_property(_toast, "modulate:a", 1.0, 0.12)
-	set_process(true)
+	_toast.call("show_text", text, hold)
 
 
-func _process(delta: float) -> void:
-	if _toast_left > 0.0:
-		_toast_left -= delta
-		if _toast_left <= 0.0:
-			var t := create_tween()
-			t.tween_property(_toast, "modulate:a", 0.0, 0.25)
-			t.tween_callback(func() -> void: _toast.visible = false)
+## 截图/自检钩子：直接在屏幕中下方弹一条指定拒绝码的飘字（不经过真实拖拽）。
+## 只给 --shot 用，正式玩法永远走 _reject()。
+func debug_reject(code: String) -> void:
+	_reject(null, code if not code.is_empty() else "card_unplayable")
+
+
+## 飘字探针：`visible=1 hold=0.42 text=...`（截图断言"提示真的弹出来了"）。
+func toast_probe() -> String:
+	if _toast == null:
+		return "visible=0 hold=0.00 text="
+	return String(_toast.call("probe_text"))
+
+
+## 出牌被拒的**唯一表现入口**（2026-12-05 BATON_4）：
+##   ① 屏幕中下方弹暖黑暗金飘字（文案按五个拒绝码选，全部走 ui.csv）；
+##   ② `insufficient_cp` 额外让 CP 数值闪红 + 轻震一下；
+##   ③ 卡牌平滑弹回手牌槽（由动画层负责位移，HUD 只发指令）。
+func _reject(card: Control, code: String) -> void:
+	var c := code if not code.is_empty() else "card_unplayable"
+	var key := "battle.reject." + c
+	if not REJECT_CODES.has(c):
+		# 旧通道：need_drag（只点了一下没拖）这类**操作提示**仍走 battle.reason.*。
+		key = "battle.reason." + c
+	_show_toast(I18n.t(key), 0.0)
+	if c == "insufficient_cp":
+		_flash_cp()
+	if card != null:
+		card.call("shake")
+		_anim.call("return_card", card)
+
+
+## CP 数值闪红 + 轻震（缩放/抖动都作用在 Label 上，不参与容器布局，绝不挤歪底栏）。
+func _flash_cp() -> void:
+	if _cp_value == null:
+		return
+	if _cp_tween != null and _cp_tween.is_valid():
+		_cp_tween.kill()
+	_cp_value.pivot_offset = _cp_value.size * 0.5
+	var base_scale := _cp_value.scale
+	var base_rot := _cp_value.rotation
+	var t := create_tween().set_parallel(true)
+	t.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.tween_property(_cp_value, "modulate", Juice.cp_flash_color(), Juice.cp_flash_time() * 0.28)
+	t.tween_property(_cp_value, "scale", base_scale * Juice.cp_flash_scale(), Juice.cp_flash_time() * 0.28)
+	t.tween_property(_cp_value, "rotation", deg_to_rad(-3.5), Juice.cp_flash_time() * 0.28)
+	t.chain().tween_property(_cp_value, "modulate", Color.WHITE, Juice.cp_flash_time() * 0.55)
+	t.parallel().tween_property(_cp_value, "scale", base_scale, Juice.cp_flash_time() * 0.55)
+	t.parallel().tween_property(_cp_value, "rotation", base_rot, Juice.cp_flash_time() * 0.55)
+	_cp_tween = t
 
 
 # ===========================================================================
@@ -763,7 +844,7 @@ func _trim_hand(hand: Array) -> void:
 	var cards: Array = _anim.call("cards").duplicate()
 	for i in range(cards.size() - 1, -1, -1):
 		var c: Control = cards[i]
-		var id := String(c.get("card_id"))
+		var id := str(c.get("card_id"))
 		var n := int(kept.get(id, 0))
 		if n >= int(want.get(id, 0)):
 			_anim.call("fly_to_discard", c, 0.0)
@@ -774,7 +855,7 @@ func _trim_hand(hand: Array) -> void:
 func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary) -> void:
 	var have := {}
 	for c in _anim.call("cards"):
-		var id := String(c.get("card_id"))
+		var id := str(c.get("card_id"))
 		have[id] = int(have.get(id, 0)) + 1
 	var merged := false
 	for id in hand:
@@ -845,7 +926,7 @@ func _card_type_of(token: String, extra: Dictionary) -> String:
 
 
 func _apply_card(card: Control, state: Dictionary, phase: String, extra: Dictionary) -> void:
-	var meta := _card_meta(String(card.get("card_id")), state, phase, extra)
+	var meta := _card_meta(str(card.get("card_id")), state, phase, extra)
 	var sig := str(meta)
 	if String(card.get_meta("sig", "")) == sig:
 		return
@@ -892,6 +973,7 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"units": units,
 		"available": available,
 		"reason": reason,
+		"reject_code": String(row.get("reject_code", "ok")),
 		"target_mode": String(row.get("target_mode", "none_global")),
 		"free_this_turn": free,
 		"display_name": _text_or(name_key, String(row.get("display_name", d.get("display_name", card_id))), card_vars),
@@ -990,8 +1072,7 @@ func _card_icon(kind: String, d: Dictionary, extra: Dictionary) -> String:
 # ===========================================================================
 func _on_card_pressed(card: Control) -> void:
 	if not bool(card.get("playable")):
-		card.call("shake")
-		_show_toast(I18n.t("battle.reason." + String(card.get("reason"))), 1.0)
+		_reject(card, str(card.get("reject_code")))
 		return
 	_anim.call("press", card, get_viewport().get_mouse_position())
 
@@ -1015,17 +1096,14 @@ func _on_card_hovered(card: Control, on: bool) -> void:
 
 ## 松手且规则允许：**唯一**的 Model 出牌调用（失败由 Model 给 reason，界面不猜）
 func _on_play_requested(card: Control, tile: int) -> void:
-	var token := String(card.get("card_id"))
+	var token := str(card.get("card_id"))
 	if _root == null or not _root.has_method("play_card_at"):
 		return
 	var res: Dictionary = _root.call("play_card_at", token, tile)
 	_on_aim_changed(0, false)
 	var play: Dictionary = res.get("play", {})
 	if not bool(play.get("ok", false)):
-		card.call("shake")
-		var reason := String(play.get("reason", "blocked"))
-		_show_toast(I18n.t("battle.reason." + reason), 1.0)
-		_anim.call("return_card", card)
+		_reject(card, String(play.get("code", "card_unplayable")))
 		return
 	# 手牌同步可能已经把这张牌送去弃牌堆了（Model 状态先变），别重复飞第二遍
 	if _anim.call("cards").has(card):
@@ -1033,11 +1111,11 @@ func _on_play_requested(card: Control, tile: int) -> void:
 	_hand_sig = ""
 	var st: Variant = _root.get("_state")
 	if st is Dictionary:
-		_sync_hand(st, String(_root.get("phase_name")), _last_extra)
+		_sync_hand(st, str(_root.get("phase_name")), _last_extra)
 
 
-func _on_play_rejected(_card: Control, reason: String) -> void:
-	_show_toast(I18n.t("battle.reason." + reason), 1.0)
+func _on_play_rejected(card: Control, _reason: String, code: String) -> void:
+	_reject(card, code)
 
 
 ## 拖动开始**不再弹操作说明**（说明文字已经全局清零）；只在"非法"时由 Model 的 reason 弹提示。
@@ -1151,6 +1229,10 @@ func commit_selected_card(at: Vector2) -> bool:
 	if bool(_anim.call("try_commit", at)):
 		_on_aim_changed(0, false)
 		return true
+	# 第二次点击落在非法格：和拖拽松手走同一套拒绝反馈（飘字 + 回弹 + CP 闪红）。
+	var picked: Variant = _anim.call("selected_card")
+	if picked != null and is_instance_valid(picked):
+		_reject(picked as Control, String(_anim.call("last_code")))
 	return false
 
 

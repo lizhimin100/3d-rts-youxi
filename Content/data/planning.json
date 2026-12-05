@@ -20,7 +20,7 @@
 		]
 	},
 	"merge": {
-		"required": 3,
+		"required": 2,
 		"max_star": 3,
 		"star_cost_mult": [
 			1.0,
@@ -28,7 +28,7 @@
 			2.4
 		],
 		"cost_cap_follows_cp": true,
-		"note": "同名同星 3 合 1（1→2 星、2→3 星）。产物是「本轮免费的高星建造牌」，落子无视按列填满（特许落子权）；本轮没打出就剥离免费标签，按 star_cost_mult 变成正常高费牌进弃牌堆。**恢复后的费用一律封顶在 cp.cap（3 CP）**。升星立即生效：该格之后每一次 strategy 激活都按新星级产出单位/塔。"
+		"note": "同名同星 2 合 1（2026-12-05 BATON_4 起）：场上已有 1 座同名同星未满建筑 + 手牌拍 1 张同名同星建造牌 → **原地立刻升一星**（1★+1★→2★、2★+2★→3★），没有「叠打 1/2 没反应」的蓄力态。**棋盘自动合并已停用**：两座同类建筑可以并存（每座都是一个策略牌落点），不会被系统吃掉第二座。**不再返还免费高星建造牌** —— 升星本身就是这张牌的收益；返还免费牌会让「2×N★ → 1×N+1★ + 1×免费 N+1★」无限刷到 3★。（star_cost_mult 只为老存档/将来奖励池保留。）"
 	},
 	"star_tiers": {
 		"note": "建筑星级 → 产出单位/塔的星级与数值档位（唯一真源）。倍率是规则内核真正乘的那一份（hp_mult/attack_mult/pop_mult/armor_add），tiers 是给策划/UI/自检读的**字面档位表**（= round(base × mult)，--check 会逐行核对二者一致且严格递增）。曲线：1★ 基准 → 2★ +45% 血/攻 → 3★ +100% 血/攻 且 +1 护甲；塔（BATON_3 重调）单独走 12/17/24 血 + 1/2/3 攻 + 0/0/1 甲（实体化格挡：1★ 0 甲，前期 1 点甲对 3 攻单位等于 33% 减伤，严重失真）。",
@@ -65,44 +65,116 @@
 			{
 				"role": "infantry",
 				"unit_id": "alliance_footman",
-				"hp": [13, 19, 26],
-				"attack": [3, 4, 6],
-				"armor": [1.0, 1.0, 2.0]
+				"hp": [
+					13,
+					19,
+					26
+				],
+				"attack": [
+					3,
+					4,
+					6
+				],
+				"armor": [
+					1.0,
+					1.0,
+					2.0
+				]
 			},
 			{
 				"role": "spearman",
 				"unit_id": "alliance_pikeman",
-				"hp": [12, 17, 24],
-				"attack": [4, 6, 8],
-				"armor": [1.0, 1.0, 2.0]
+				"hp": [
+					12,
+					17,
+					24
+				],
+				"attack": [
+					4,
+					6,
+					8
+				],
+				"armor": [
+					1.0,
+					1.0,
+					2.0
+				]
 			},
 			{
 				"role": "cavalry",
 				"unit_id": "alliance_cavalry",
-				"hp": [18, 26, 36],
-				"attack": [5, 7, 10],
-				"armor": [1.0, 1.0, 2.0]
+				"hp": [
+					18,
+					26,
+					36
+				],
+				"attack": [
+					5,
+					7,
+					10
+				],
+				"armor": [
+					1.0,
+					1.0,
+					2.0
+				]
 			},
 			{
 				"role": "crossbowman",
 				"unit_id": "alliance_crossbowman",
-				"hp": [10, 15, 20],
-				"attack": [5, 7, 10],
-				"armor": [0.0, 0.0, 1.0]
+				"hp": [
+					10,
+					15,
+					20
+				],
+				"attack": [
+					5,
+					7,
+					10
+				],
+				"armor": [
+					0.0,
+					0.0,
+					1.0
+				]
 			},
 			{
 				"role": "archer",
 				"unit_id": "alliance_archer",
-				"hp": [9, 13, 18],
-				"attack": [3, 4, 6],
-				"armor": [0.0, 0.0, 1.0]
+				"hp": [
+					9,
+					13,
+					18
+				],
+				"attack": [
+					3,
+					4,
+					6
+				],
+				"armor": [
+					0.0,
+					0.0,
+					1.0
+				]
 			},
 			{
 				"role": "ranger",
 				"unit_id": "alliance_ranger",
-				"hp": [11, 16, 22],
-				"attack": [4, 6, 8],
-				"armor": [0.0, 0.0, 1.0]
+				"hp": [
+					11,
+					16,
+					22
+				],
+				"attack": [
+					4,
+					6,
+					8
+				],
+				"armor": [
+					0.0,
+					0.0,
+					1.0
+				]
 			},
 			{
 				"role": "tower",
@@ -117,7 +189,11 @@
 					2,
 					3
 				],
-				"attack_mult": [1.0, 2.0, 3.0],
+				"attack_mult": [
+					1.0,
+					2.0,
+					3.0
+				],
 				"armor": [
 					0.0,
 					0.0,
@@ -297,7 +373,7 @@
 					"effect": {
 						"units_add": 1
 					},
-					"note": "相邻格子各得 1 层「粮食充足」；**每层让该格的 attack 卡多产 1 名单位**（塔不吃这一层，见 units_add_applies=troops）。axis 可在数据里改成 horizontal/all，规则不写死。"
+					"note": "**仅正上方 (col,row-1) 与正下方 (col,row+1)** 两格各得 1 层「粮食充足」（axis=vertical；2026-12-05 BATON_4 确认取消左右）。每层让该格的 strategy 卡多产 1 名单位（塔不吃这一层）。"
 				}
 			],
 			"icon_path": "res://Content/art/图标/建筑/farm.png",
@@ -317,27 +393,13 @@
 			"buildable": true,
 			"trains": [],
 			"tile_strategy_note": "本格获得 tile_strategy=watchtower_defense：只接受立塔 strategy 卡（哨塔）。**棋盘本身不再每轮白送塔**，必须打立塔策略卡才立塔。",
-			"effects": [
-				{
-					"id": "vision",
-					"trigger": "on_recruit",
-					"grant": "vision",
-					"scope": "neighbors",
-					"axis": "horizontal",
-					"radius": 1,
-					"include_self": false,
-					"effect": {
-						"range_add": 100,
-						"ranged_only": true
-					},
-					"note": "左右相邻格子各得 1 层「视野提升」；每层让该格产出的远程单位射程 +100 游戏数值（1.5 m），无叠加上限。"
-				}
-			],
+			"effects": [],
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
 			"model_path": "res://Content/art/模型/哨塔.glb",
 			"model_scale": 0.2,
-			"model_scale_note": "BATON_3：哨塔.glb 原始高 17.34 m，1.0 会变成 17 m 巨塔；0.2 ≈ 3.47 m，与战场上的实体塔（0.18 × 1.08 ≈ 3.37 m）同高。",
-			"use_placeholder_mesh": false
+			"model_scale_note": "BATON_3：哨塔.glb 原始高 17.34 m，1.0 会变成 17 m 巨塔；0.2 ≈ 3.47 m，是**棋盘建筑本体**的尺寸（格子左上角那一座）。战场上的实体塔是另一套缩放：units.json 的 0.18 × juice visual_scale 1.50 ≈ 4.68 m（2026-12-05 BATON_4 再放大）。",
+			"use_placeholder_mesh": false,
+			"note": "哨塔（2026-12-05 BATON_4 光环大扫除）：只保留唯一核心能力 —— 本格提供 tile_strategy=watchtower_defense（立塔策略卡的落点）。旧的「视野提升 / 相邻远程 +100 射程」光环已彻底删除：塔不再给任何人加射程，表现层的邻格光环预览也一并清零。"
 		},
 		{
 			"id": "archery_range",
@@ -517,14 +579,15 @@
 		"note": "初始 12 张（固定）：5 张 attack_infantry（产兵 strategy）+ 4 张 defense_watchtower（立塔 strategy）+ 3 张建造（兵营/农场/哨塔）。card.count 就是牌堆里的副本数；count=0 的样例卡只存在于奖励池 schema 里（含 1 张 power 词条样例 general_war_drum）。"
 	},
 	"placement": {
-		"note": "战术格子上「建筑落位」的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%；anchor_u/v = 底座中心相对格中心的本地方向偏移（以格边长为单位，负 X / 负 Z = 格子左上象限）；facing_deg = 朝向增量（工程约定模型正面 -Z，玩家侧 +180 让它面向游玩镜头 +Z）。",
+		"note": "战术格子上「建筑落位」的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%；anchor_u/v = 底座中心相对格中心的本地方向偏移（以格边长为单位，负 X / 负 Z = 格子左上象限）；facing_deg = 朝向增量（工程约定模型正面 -Z，玩家侧 +180 让它面向游玩镜头 +Z）。tower_preview_max_slots = 规划期一格最多摆几座迷你防御塔（超出用 ×N 角标兜住，2026-12-05 BATON_4）。",
 		"footprint_ratio": 0.41,
 		"anchor_u": -0.26,
 		"anchor_v": -0.26,
 		"facing_deg": {
 			"player": 180.0,
 			"enemy": 0.0
-		}
+		},
+		"tower_preview_max_slots": 3
 	},
 	"mechanics": [
 		{

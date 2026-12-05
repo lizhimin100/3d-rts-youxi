@@ -549,7 +549,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.55,
-			"footprint_radius": 34,
+			"footprint_radius": 66,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -564,7 +564,7 @@
 			"model_path": "res://Content/art/模型/哨塔.glb",
 			"model_scale": 0.18,
 			"use_placeholder_mesh": false,
-			"note": "哨塔弩炮（2026-12-04 BATON_3 重调）：12 血 / 1 攻 / 0 甲 / 射程 900（13.5 米）。塔站在第 3 层，900 足够从第 3 排稳稳支援第 1 排近战交火区。占地半径 34（0.51 米）：近战接敌会停在塔基外圈，绝不钻进塔模型中心；塔与塔按 battle.json 的 tower_file_pitch=156 排布。**定位=实体化格挡**：低攻 1 点只磨残血，血量按 1★ 12 / 2★ 17 / 3★ 24 走 planning.json 的 star_tiers；护甲 0/0/1（低数值减法体系下，前期 1 点甲对 3 攻单位等于 33% 减伤，严重失真）。  "
+			"note": "哨塔弩炮（2026-12-05 BATON_4 再放大）：12 血 / 1 攻 / 0 甲 / 射程 900（13.5 米）。战场视觉高度 17.34m x model_scale 0.18 x juice visual_scale 1.50 ≈ 4.68 m，底座宽 ≈1.93 m；占地半径 66（0.99 米）跟着底座同步放大 —— 近战沿塔基外圈列阵、绝不钻进塔模型；塔与塔按 battle.json 的 tower_file_pitch=200（3.0 米）排布，两座底座外缘留 ≥1 m 呼吸缝。定位=实体化格挡：低攻 1 点只磨残血。"
 		},
 		{
 			"id": "arrow_tower_bolt",
@@ -586,7 +586,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.5,
-			"footprint_radius": 32,
+			"footprint_radius": 62,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -601,7 +601,7 @@
 			"model_path": "res://Content/art/模型/哨塔_中.glb",
 			"model_scale": 0.16,
 			"use_placeholder_mesh": false,
-			"note": "箭塔弩炮（2026-12-04 BATON_3）：9 血 / 2 攻 / 0 甲 / 射程 880。轻量版静止弩炮，占地半径 32（0.48 米）。比哨塔更脆（3 刀即倒），定位同样是实体化格挡：挡路线、磨残血，不当炮台。"
+			"note": "箭塔弩炮（2026-12-05 BATON_4）：9 血 / 2 攻 / 0 甲 / 射程 880。轻量版静止弩炮，占地半径 62（0.93 米）与放大后的塔身同步；比哨塔更脆（3 刀即倒），定位同样是实体化格挡。"
 		},
 		{
 			"id": "enemy_defense_tower",
@@ -623,7 +623,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.5,
-			"footprint_radius": 32,
+			"footprint_radius": 62,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -638,7 +638,7 @@
 			"model_path": "res://Content/art/模型/箭塔.glb",
 			"model_scale": 0.14,
 			"use_placeholder_mesh": false,
-			"note": "蛮牙壁垒塔（2026-12-04 BATON_3 回调）：32 血 / 5 攻 / 0 甲 / 射程 900。豺狼人 defend 意图的物理形态 —— 战场上真的要打掉的一座塔；塔死不影响棋盘建筑，下一轮建筑还在就再立一遍。**定位=实体化格挡**：6 名 1★ 步兵约 11 刀拆掉一座（旧 40 血 1 甲要 20 刀），塔的 5 攻在 3 刀内打不死一名 13 血步兵，旧「7 攻团灭前排」的口径已作废。占地半径 32（0.48 米）：近战沿塔基外圈列阵，塔与塔之间不重叠。"
+			"note": "蛮牙壁垒塔（2026-12-05 BATON_4）：32 血 / 5 攻 / 0 甲 / 射程 900。豺狼人 defend 意图的物理形态 —— 战场上真的要打掉的一座塔；塔死不影响棋盘建筑。占地半径 62（0.93 米）与放大后的塔身同步，近战沿塔基外圈列阵、塔与塔之间不重叠。"
 		},
 		{
 			"id": "alliance_siege_engine",

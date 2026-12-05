@@ -37,6 +37,15 @@ var _camera: Camera3D = null
 var _selected: Array = []
 var _status_meta: Dictionary = {}
 var _talent_meta: Dictionary = {}
+## 地面高度查询（`height_at(x, z) -> 米`）。2026-12-05 BATON_4：
+## 血条以前用**绝对 Y**（塔 5.00 / 人 2.12），而战场是带台地的地形 ——
+## 塔站在 -2 m 的下沉区时，血条会飘到塔顶上方 2 m、甚至钻进顶栏。
+## 现在统一写成「地面高度 + 血条高度」，与模型贴地用的是同一个函数。
+var _ground: Callable = Callable()
+## 单位定义表（只读 units.json 的 model_scale）：塔的血条高度要按**这座塔自己的体量**算。
+## 哨塔 0.18 / 箭塔 0.14 / 壁垒塔 0.14 —— 同一个 5.00 m 锚点会让矮塔的血条飘出 1.4 m。
+var _defs: Dictionary = {}
+var _tower_ref_scale := 0.0
 var _talent_pool: Array[Control] = []
 var _badge_pool: Array[Control] = []
 var _talent_scene: PackedScene = null
@@ -45,6 +54,10 @@ var _talents_drawn := 0
 var _badges_drawn := 0
 var _bars_with_talent := 0
 var _bars_with_badge := 0
+## 诊断读数（自检/截图读）：本次 _draw 真正画出来的**塔血条**条数与第一条的屏幕坐标。
+## 2026-12-05 BATON_4：塔放大后必须能证明"血条真的画在塔顶上方"，而不是被跳过。
+var _tower_bars := 0
+var _tower_bar_sp := ""
 
 
 func _ready() -> void:
@@ -54,6 +67,20 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
 	_talent_scene = load(TALENT_SCENE) as PackedScene
 	_badge_scene = load(BADGE_SCENE) as PackedScene
+
+
+## 地面高度函数（战场/规划场景的 `terrain.height_at`）：血条与模型用同一份贴地口径。
+func set_ground(fn: Callable) -> void:
+	_ground = fn
+
+
+## 单位定义表（units.json 的 rows）：只用来读 `model_scale`，不推任何规则。
+func set_defs(defs: Dictionary) -> void:
+	_defs = defs
+	_tower_ref_scale = 0.0
+	var ref: Dictionary = _defs.get("watchtower_bolt", {})
+	if not ref.is_empty():
+		_tower_ref_scale = float(ref.get("model_scale", 0.0))
 
 
 func set_view(view: Dictionary, camera: Camera3D, selected: Array = [],
@@ -167,6 +194,8 @@ func _hide_all(pool: Array[Control]) -> void:
 func _draw() -> void:
 	if _camera == null or _view.is_empty() or not is_instance_valid(_camera):
 		return
+	_tower_bars = 0
+	_tower_bar_sp = ""
 	var vp := get_viewport_rect().size
 	for s in _view.get("units", []):
 		var sq: Dictionary = s
@@ -183,14 +212,29 @@ func _draw() -> void:
 			continue
 		# 塔比人高得多：血条高度/宽度全部走 juice_config.json（塔体型缩小后不再写死 3.7）。
 		var bar_y := Juice.tower_hpbar_height() if is_tower else 2.12
+		if is_tower and _tower_ref_scale > 0.0:
+			# 按"这座塔自己的 model_scale"等比缩放血条锚点：高塔 5.00 m，矮塔按比例落下来。
+			var def: Dictionary = _defs.get(String(sq.get("unit_id", "")), {})
+			var ms := float(def.get("model_scale", 0.0))
+			if ms > 0.0:
+				bar_y *= ms / _tower_ref_scale
 		var bar_w := Juice.tower_hpbar_width() if is_tower else BAR_W
 		var bar_h := Juice.tower_hpbar_height_px() if is_tower else BAR_H
-		var sp := _camera.unproject_position(Vector3(float(sq.get("x", 0.0)), bar_y, float(sq.get("z", 0.0))))
+		var ux := float(sq.get("x", 0.0))
+		var uz := float(sq.get("z", 0.0))
+		var gy := 0.0
+		if _ground.is_valid():
+			gy = float(_ground.call(ux, uz))
+		var sp := _camera.unproject_position(Vector3(ux, gy + bar_y, uz))
 		if sp.x < -40.0 or sp.x > vp.x + 40.0 or sp.y < -20.0 or sp.y > vp.y + 40.0:
 			continue
 		var frac := clampf(hp / max_hp, 0.0, 1.0)
 		var x := sp.x - bar_w * 0.5
 		var y := sp.y
+		if is_tower:
+			_tower_bars += 1
+			if _tower_bar_sp.is_empty():
+				_tower_bar_sp = "%.0f,%.0f" % [sp.x, sp.y]
 		var bg_a := 0.92 if is_tower else 1.0
 		draw_rect(Rect2(x - 1.5 if is_tower else x - 1.0, y - 1.5 if is_tower else y - 1.0,
 			bar_w + (3.0 if is_tower else 2.0), bar_h + (3.0 if is_tower else 2.0)),
@@ -225,5 +269,6 @@ func badge_count() -> int:
 
 
 func iface_probe() -> String:
-	return "talent_bars=%d talents=%d badge_bars=%d badges=%d chips=0" % [
-		_bars_with_talent, _talents_drawn, _bars_with_badge, _badges_drawn]
+	return "talent_bars=%d talents=%d badge_bars=%d badges=%d chips=0 tower_bars=%d tower_at=%s" % [
+		_bars_with_talent, _talents_drawn, _bars_with_badge, _badges_drawn,
+		_tower_bars, _tower_bar_sp]

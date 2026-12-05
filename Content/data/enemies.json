@@ -1,10 +1,32 @@
 {
-	"version": 1.0,
-	"note": "多敌人本体（EnemyBody）+《杀戮尖塔》式意图轮换的唯一数据源（2026-11-28 第 5 棒）。口径：① 一场战斗 1~3 名敌人本体，每名有独立 id / 圆形头像 / 最大血量 / 格挡上限 / 意图轮换池；② 意图类型严格对标 StS 六型：attack（派兵）/ defend（格挡）/ buff（强化）/ debuff（施加负面）/ attack_buff / attack_defend，代码里不许出现第二种术语；③ 意图数值全部在这里：squads 是出兵清单，block 是格挡点数，buff.status/stacks/scope 与 debuff.status/stacks 走 status_effects.json 的统一状态总线（不写第二份效果表）；④ 展示文案只给 i18n key（text_key / desc_key / i18n_name），标题行由 intent.type.*.text 模板 + 运行时参数拼出；⑤ 轮换纪律：weight 权重抽取，min_round 最早出现轮，cooldown_rounds 冷却，once_per_battle 整场只来一次 —— 里没有 if(enemyId==...) 这种特判。",
+	"version": 3.0,
+	"note": "敌人本体 + 专属意图池的唯一数据源（2026-12-05 BATON_5 定型）。口径：① 每名敌人拥有自己的 intent_pool，不再有全局扁平意图表；② 一条意图 = 结构化载荷（spawn_units / spawn_towers / apply_statuses，唯一数值真源）+ 定性枚举 categories（attack/defense/buff/debuff，决定气泡里的低调小图标）+ 两套文案 key（bubble_text_key 纯氛围严禁数字；action_desc_key 悬停详细行动，支持 {unit_name}/{count}/{tower_name}/{tower_count}/{stacks}/{status_name}）；③ 六型 Type 由载荷自动推导，只用于推演统计与战斗开场跳字，界面定性一律读 categories；④ 默认遭遇战收敛为 1 名敌人，容器仍支持 2~3 名；⑤ 轮换纪律：weight 权重抽取、min_round 最早出现轮、cooldown_rounds 冷却、once_per_battle 整场只来一次。",
 	"scaling": {
 		"per_round_count_bonus": 0.0,
 		"squad_count_cap": 24,
-		"note": "敌方规模跨轮成长（2026-11-28 第 5 棒）：每个人数按 intents[].count_bonus_per_round 单独爬坡（精英慢、杂兵快），这里的 per_round_count_bonus 只是没写该字段时的兜底。短局只有 3 CP，玩家兵力涨得慢；波次不爬坡的话第 4 轮起就是 13 打 8 的送分局。想改节奏只改这两个数。"
+		"note": "跨轮成长兜底：每条意图自己的 count_bonus_per_round 优先；没写才用这里的值。短局只有 3 CP，玩家兵力涨得慢，波次不爬坡第 4 轮起就是送分局。"
+	},
+	"category_visuals": {
+		"attack": {
+			"icon": "res://Content/ui/icons/intent_attack.svg",
+			"color": "#FF5242",
+			"label_key": "intent.category.attack"
+		},
+		"defense": {
+			"icon": "res://Content/ui/icons/intent_defend.svg",
+			"color": "#4C9EFF",
+			"label_key": "intent.category.defense"
+		},
+		"buff": {
+			"icon": "res://Content/ui/icons/intent_buff.svg",
+			"color": "#D9B55C",
+			"label_key": "intent.category.buff"
+		},
+		"debuff": {
+			"icon": "res://Content/ui/icons/intent_debuff.svg",
+			"color": "#B07CE0",
+			"label_key": "intent.category.debuff"
+		}
 	},
 	"intent_visuals": {
 		"attack": {
@@ -45,190 +67,110 @@
 			"desc_key": "enemy.gnoll_warlord.desc",
 			"faction": "bandit",
 			"portrait": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
-			"max_hp": 23,
+			"max_hp": 62,
 			"start_block": 0,
-			"block_cap": 8,
-			"threat": 3,
-			"intents": [
+			"block_cap": 0,
+			"threat": 4,
+			"intent_pool": [
 				{
-					"id": "warlord_charge",
-					"type": "attack",
+					"intent_id": "warlord_charge",
+					"categories": ["attack"],
 					"weight": 3.0,
-					"text_key": "intent.attack.text",
-					"desc_key": "intent.warlord_charge.desc",
-					"squads": [
+					"spawn_units": [
 						{
-							"unit": "bandit_marauder",
-							"count": 6,
+							"unit_id": "bandit_marauder",
+							"count": 11,
 							"star": 1
 						}
 					],
-					"count_bonus_per_round": 3.4
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.gnoll_warlord.bubble.charge",
+					"action_desc_key": "enemy.gnoll_warlord.action.charge",
+					"count_bonus_per_round": 4.0
 				},
 				{
-					"id": "warlord_bulwark",
-					"type": "attack_defend",
+					"intent_id": "warlord_bulwark",
+					"categories": ["attack", "defense"],
 					"weight": 2.0,
-					"text_key": "intent.attack_defend.text",
-					"desc_key": "intent.warlord_bulwark.desc",
-					"towers": 2,
-					"tower_unit": "enemy_defense_tower",
-					"tower_star": 1,
-					"squads": [
+					"spawn_units": [
 						{
-							"unit": "bandit_marauder",
-							"count": 4,
+							"unit_id": "bandit_marauder",
+							"count": 8,
 							"star": 1
 						}
 					],
-					"count_bonus_per_round": 2.4
-				},
-				{
-					"id": "warlord_warcry",
-					"type": "attack_buff",
-					"weight": 1.5,
-					"cooldown_rounds": 2,
-					"text_key": "intent.attack_buff.text",
-					"desc_key": "intent.warlord_warcry.desc",
-					"buff": {
-						"status": "attack_up",
-						"stacks": 1,
-						"scope": "this_round"
-					},
-					"squads": [
+					"spawn_towers": [
 						{
-							"unit": "bandit_marauder",
-							"count": 3,
-							"star": 1
-						}
-					],
-					"count_bonus_per_round": 1.7
-				},
-				{
-					"id": "warlord_howl",
-					"type": "buff",
-					"weight": 1.0,
-					"cooldown_rounds": 2,
-					"text_key": "intent.buff.text",
-					"desc_key": "intent.warlord_howl.desc",
-					"buff": {
-						"status": "attack_up",
-						"stacks": 2,
-						"scope": "next_round"
-					},
-					"count_bonus_per_round": 0.0
-				}
-			]
-		},
-		{
-			"id": "gnoll_shaman",
-			"i18n_name": "enemy.gnoll_shaman.name",
-			"desc_key": "enemy.gnoll_shaman.desc",
-			"faction": "bandit",
-			"portrait": "res://Content/ui/icons/enemy_gnoll_shaman.svg",
-			"max_hp": 20,
-			"start_block": 0,
-			"block_cap": 6,
-			"threat": 2,
-			"intents": [
-				{
-					"id": "shaman_barrage",
-					"type": "attack",
-					"weight": 3.0,
-					"text_key": "intent.attack.text",
-					"desc_key": "intent.shaman_barrage.desc",
-					"squads": [
-						{
-							"unit": "bandit_chief",
+							"unit_id": "enemy_defense_tower",
 							"count": 2,
 							"star": 1
 						}
 					],
-					"count_bonus_per_round": 0.5
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.gnoll_warlord.bubble.bulwark",
+					"action_desc_key": "enemy.gnoll_warlord.action.bulwark",
+					"count_bonus_per_round": 2.8
 				},
 				{
-					"id": "shaman_curse",
-					"type": "debuff",
-					"weight": 1.5,
+					"intent_id": "warlord_warcry",
+					"categories": ["attack", "buff"],
+					"weight": 1.4,
 					"cooldown_rounds": 2,
-					"text_key": "intent.debuff.text",
-					"desc_key": "intent.shaman_curse.desc",
-					"debuff": {
-						"status": "armor_down",
-						"stacks": 2,
-						"target": "player_army"
-					},
-					"count_bonus_per_round": 0.0
-				},
-				{
-					"id": "shaman_ritual",
-					"type": "buff",
-					"weight": 1.5,
-					"text_key": "intent.buff.text",
-					"desc_key": "intent.shaman_ritual.desc",
-					"buff": {
-						"status": "attack_up",
-						"stacks": 1,
-						"scope": "this_round"
-					},
-					"count_bonus_per_round": 0.0
-				}
-			]
-		},
-		{
-			"id": "gnoll_hunter",
-			"i18n_name": "enemy.gnoll_hunter.name",
-			"desc_key": "enemy.gnoll_hunter.desc",
-			"faction": "bandit",
-			"portrait": "res://Content/ui/icons/enemy_gnoll_hunter.svg",
-			"max_hp": 17,
-			"start_block": 0,
-			"block_cap": 10,
-			"threat": 2,
-			"intents": [
-				{
-					"id": "hunter_volley",
-					"type": "attack",
-					"weight": 3.0,
-					"text_key": "intent.attack.text",
-					"desc_key": "intent.hunter_volley.desc",
-					"squads": [
+					"spawn_units": [
 						{
-							"unit": "bandit_scout",
-							"count": 5,
+							"unit_id": "bandit_marauder",
+							"count": 6,
 							"star": 1
 						}
 					],
-					"count_bonus_per_round": 5.1
-				},
-				{
-					"id": "hunter_harry",
-					"type": "attack_defend",
-					"weight": 2.0,
-					"text_key": "intent.attack_defend.text",
-					"desc_key": "intent.hunter_harry.desc",
-					"towers": 1,
-					"tower_unit": "enemy_defense_tower",
-					"tower_star": 1,
-					"squads": [
+					"spawn_towers": [],
+					"apply_statuses": [
 						{
-							"unit": "bandit_scout",
-							"count": 3,
-							"star": 1
+							"status_id": "attack_up",
+							"stacks": 1,
+							"target": "enemy_army",
+							"scope": "this_round"
 						}
 					],
-					"count_bonus_per_round": 3.4
+					"bubble_text_key": "enemy.gnoll_warlord.bubble.warcry",
+					"action_desc_key": "enemy.gnoll_warlord.action.warcry",
+					"count_bonus_per_round": 1.8
 				},
 				{
-					"id": "hunter_guard",
-					"type": "defend",
-					"weight": 1.5,
-					"text_key": "intent.defend.text",
-					"desc_key": "intent.hunter_guard.desc",
-					"towers": 2,
-					"tower_unit": "enemy_defense_tower",
-					"tower_star": 1,
-					"count_bonus_per_round": 0.0
+					"intent_id": "warlord_howl",
+					"categories": ["buff"],
+					"weight": 0.9,
+					"cooldown_rounds": 3,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{
+							"status_id": "attack_up",
+							"stacks": 2,
+							"target": "enemy_army",
+							"scope": "next_round"
+						}
+					],
+					"bubble_text_key": "enemy.gnoll_warlord.bubble.howl",
+					"action_desc_key": "enemy.gnoll_warlord.action.howl"
+				},
+				{
+					"intent_id": "warlord_curse",
+					"categories": ["debuff"],
+					"weight": 0.9,
+					"cooldown_rounds": 3,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{
+							"status_id": "armor_down",
+							"stacks": 2,
+							"target": "player_army"
+						}
+					],
+					"bubble_text_key": "enemy.gnoll_warlord.bubble.curse",
+					"action_desc_key": "enemy.gnoll_warlord.action.curse"
 				}
 			]
 		}

@@ -81,6 +81,7 @@ func show_intent(enemy: Dictionary, intent: Dictionary, anchor: Rect2,
 	if lines.is_empty():
 		lines.append(I18n.t("intent.tip.none"))
 	_squads.text = "\n".join(lines)
+	_squads.visible = true
 
 	var desc_key := String(intent.get("desc_key", ""))
 	_flavor.text = I18n.tc(desc_key, merged) if not desc_key.is_empty() else ""
@@ -97,13 +98,20 @@ func show_intent(enemy: Dictionary, intent: Dictionary, anchor: Rect2,
 
 ## 摆位：优先放在图标**正上方**；上方放不下就挪到图标**左侧**（免得盖住头像本身）；
 ## 左侧也没地方才落到下方。三条都贴着视口边缘夹紧。
-func _place(anchor: Rect2) -> void:
+func _place(anchor: Rect2, prefer_left: bool = false) -> void:
 	var vp := get_viewport_rect().size
 	var w := maxf(size.x, 200.0)
 	var h := size.y
 	var x := clampf(anchor.position.x + anchor.size.x * 0.5 - w * 0.5,
 		MARGIN, maxf(vp.x - w - MARGIN, MARGIN))
 	var y := anchor.position.y - h - GAP
+	# 右侧敌人气泡：优先放**左侧**（上方会盖住敌人头像，玩家看不到脸）。
+	if prefer_left:
+		var left_first := anchor.position.x - w - GAP
+		if left_first >= MARGIN:
+			global_position = Vector2(left_first, clampf(anchor.get_center().y - h * 0.5,
+				MARGIN, maxf(vp.y - h - MARGIN, MARGIN)))
+			return
 	if y < MARGIN:
 		# 上方没地方：挪到图标左侧，纵向跟图标对齐
 		var left_x := anchor.position.x - w - GAP
@@ -114,6 +122,24 @@ func _place(anchor: Rect2) -> void:
 		y = anchor.position.y + anchor.size.y + GAP
 	y = clampf(y, MARGIN, maxf(vp.y - h - MARGIN, MARGIN))
 	global_position = Vector2(x, y)
+
+
+## 通用两段式浮窗：标题 + 一段正文（右侧敌人气泡悬停用；正文里可以有真实数值）。
+## 与 `show_intent` 共用同一个暖黑暗金面板与贴边逻辑，只是不显示出兵清单。
+func show_custom(title: String, body: String, anchor: Rect2) -> void:
+	_title.text = title
+	_title.add_theme_color_override("font_color", Color(0.851, 0.710, 0.361, 1.0))
+	_head.text = body
+	_squads.text = ""
+	_squads.visible = false
+	_flavor.text = ""
+	_flavor.visible = false
+	visible = true
+	_open = true
+	await get_tree().process_frame
+	if not _open:
+		return
+	_place(anchor, true)
 
 
 func hide_tip() -> void:

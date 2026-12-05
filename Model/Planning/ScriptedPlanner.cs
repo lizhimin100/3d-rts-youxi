@@ -96,8 +96,10 @@ namespace WarIsland.Model
                         }
                         else if (card.Building == "watchtower")
                         {
-                            // 哨塔建筑 = defense 卡的落点（本身不再白送塔），价值在于"开一格防守位"。
-                            score = defenses < 1 ? 130 : 20;
+                            // 哨塔建筑 = 立塔策略卡的落点（本身不白送塔）。**每一格都让"立塔牌"
+                            // 多立 1 座**（PlayActivate 会把匹配格全点一遍），所以第 2 座仍然值钱：
+                            // 3 CP 经济下"一张牌立 2 座塔"是纯收益，不能让它卡在手里。
+                            score = defenses < 2 ? 140 : 25;
                         }
                         else
                         {
@@ -110,7 +112,7 @@ namespace WarIsland.Model
                         // GetValidBuildTargets 里挑（叠合优先，其次贴建筑吃光环）。
                         BuildTargets targets = board.GetValidBuildTargets(inst);
                         if (!targets.Any) break;
-                        int st = ChooseBuildTarget(board, targets);
+                        int st = ChooseBuildTarget(board, targets, card.Building);
                         if (st <= 0) break;
                         bool completes = CompletesMerge(board, st);
                         string cid = token;
@@ -185,21 +187,20 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 从合法落点里挑一格（纯决策口径，不是规则）：
-        ///   ① 能**立刻凑满三合一**的叠打格最优先（3 CP 经济下只有凑满才值得叠）；
-        ///   ② 否则挑"四邻已有建筑最多"的空格 —— 农场纵邻 +1 人、哨塔横邻 +100 射程，
-        ///      贴着开局兵营/农场建，下一张策略牌立刻吃到光环；
+        ///   ① **先扩产能格**：有空格就落新建筑 —— 多一座兵营 = 每张策略牌多产一批兵，
+        ///      这比把 1 座兵营升到 2★ 更值（2026-12-05 BATON_4：2 合 1 只剩手牌轨道，
+        ///      两座同类建筑可以共存，所以"铺第二座"是合法且最赚的走法）；
+        ///      空格内部按"四邻已有建筑最多"排序（农场纵邻 +1 人）。
+        ///   ② 没有空格了才考虑叠打（同名同星原地升星）。
         ///   ③ 全平手时取棋盘序最前的一格（可复现，不依赖字典顺序）。
         /// </summary>
-        private static int ChooseBuildTarget(BoardSession board, BuildTargets targets)
+        private static int ChooseBuildTarget(BoardSession board, BuildTargets targets, string buildingId)
         {
-            int bestStack = 0;
-            foreach (int t in targets.Stack)
-            {
-                if (!CompletesMerge(board, t)) continue;
-                bestStack = t;
-                break;
-            }
-            if (bestStack > 0) return bestStack;
+            // 哨塔：已经有 1 座时，第二张哨塔建造牌**原地升星**（2★ 哨塔让立塔牌产出 2★ 塔），
+            // 而不是再开一格 —— 多开一格会让每张立塔牌再多立 1 座塔（产能翻倍，容易过强）。
+            if (string.Equals(buildingId, "watchtower", StringComparison.Ordinal) &&
+                board.Match.CountKind(BuildingKinds.Defense) >= 1 && targets.Stack.Count > 0)
+                return targets.Stack[0];
 
             if (targets.Empty.Count == 0) return targets.Stack.Count > 0 ? targets.Stack[0] : 0;
 

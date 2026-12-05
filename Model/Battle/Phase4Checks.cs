@@ -233,8 +233,9 @@ namespace WarIsland.Model
             if (maxStar != null) maxStar.Star = planning.MaxStar;
             TargetCheck onMaxStar = buildBoard.CheckTarget(stackProbe.Token, buildBarracksTile);
             if (maxStar != null) maxStar.Star = savedStar;
-            report.Expect(!onMaxStar.Ok,
-                "反向验错：满星建筑格不再接受叠打", onMaxStar.Line());
+            report.Expect(!onMaxStar.Ok && onMaxStar.Reason == TargetReasons.MaxStarReached &&
+                          onMaxStar.Code == RejectCodes.MaxStarReached,
+                "满星建筑格不再接受叠打，并给出明确的 MAX_STAR_REACHED 拒绝码", onMaxStar.Line());
 
             TargetCheck noBuildTile = buildBoard.CheckTarget(stackProbe.Token, 0);
             report.Expect(!noBuildTile.Ok && noBuildTile.Reason == TargetReasons.NoTarget,
@@ -242,10 +243,10 @@ namespace WarIsland.Model
 
             int stackAt = buildBoard.PlaceBuild(stackProbe.Token, buildBarracksTile);
             BoardBuilding stacked = buildBoard.BuildingAt(buildBarracksTile);
-            report.Expect(stackAt == buildBarracksTile && stacked != null && stacked.Stack == 1 &&
+            report.Expect(stackAt == buildBarracksTile && stacked != null && stacked.Star == 2 && stacked.Stack == 0 &&
                           buildBoard.Buildings.Count == buildingsOnBoard,
-                "叠打真的落在那一格（Stack=1，棋盘不多一格）",
-                $"tile={stackAt} stack={(stacked != null ? stacked.Stack : -1)} n={buildBoard.Buildings.Count}");
+                "2 合 1 真的原地升星（★1 → ★2，Stack 归零，棋盘不多一格）",
+                $"tile={stackAt} star={(stacked != null ? stacked.Star : -1)} stack={(stacked != null ? stacked.Stack : -1)} n={buildBoard.Buildings.Count}");
 
             // 3 CP 经济：上一步叠打已经花掉 2 CP，这一轮只剩 1 —— 换一块新棋盘验"指哪建哪"（保持真规则，不改钱）。
             BoardSession placeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 37, new List<string>());
@@ -265,46 +266,36 @@ namespace WarIsland.Model
                 "建造牌指哪建哪：PlayAt 接受任一空格（测试点故意不选顺位格）",
                 $"tile={placed.Tile} want={placeFar} next={placeBoard.NextFillTile()} cp={placeBoard.Match.Cp}");
 
-            // ---- 8. 三合一免费高星牌：目标模式切到 empty_build_tile（特许落子权）----
+            // ---- 8. 2 合 1 原地升星：农场两张牌 → ★2，不返免费牌；满星后再打给 MAX_STAR_REACHED ----
             BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 41, new List<string>());
             freeBoard.BeginPlanning();
-            // 用农场叠（1 CP/张）：3 CP 一轮正好叠满两张 → 升星；兵营要 2 CP/张，一轮只够一次。
             int freeFarm = freeBoard.Arena.TileAt(0, 0);
-            for (int i = 0; i < planning.MergeRequired - 1; i++)
-            {
-                CardInstance c = freeBoard.Match.NewInstance("build_farm", 1, false, false);
-                freeBoard.Match.AddToHand(c);
-                if (freeBoard.PlaceBuild(c.Token, freeFarm) <= 0) break;
-            }
-            CardInstance free = FindFree(freeBoard.Match.Hand);
-            report.Expect(free != null && free.FreeThisTurn, "叠打满 3 张 → 手牌里出现本轮免费高星牌");
-            if (free != null)
-            {
-                string mode = freeBoard.TargetModeOf(free);
-                report.Expect(mode == CardTargetModes.EmptyBuildTile,
-                    "免费高星建造牌的目标模式自动切到 empty_build_tile", mode);
+            CardInstance farm1 = freeBoard.Match.NewInstance("build_farm", 1, false, false);
+            freeBoard.Match.AddToHand(farm1);
+            int farmAt1 = freeBoard.PlaceBuild(farm1.Token, freeFarm);
+            BoardBuilding farmAfter = freeBoard.BuildingAt(freeFarm);
+            report.Expect(farmAt1 == freeFarm && farmAfter != null && farmAfter.Star == 2,
+                "2 合 1：农场格打 1 张同名同星建造牌 → 立刻 ★2（1 CP 就能升星）",
+                $"tile={farmAt1} star={(farmAfter != null ? farmAfter.Star : -1)}");
+            report.Expect(FindFree(freeBoard.Match.Hand) == null && freeBoard.MergeCardsGranted == 0,
+                "2 合 1 后手牌里**没有**免费高星牌（不再返还，杜绝白嫖循环）",
+                $"grant={freeBoard.MergeCardsGranted}");
 
-                // 任意空格都合法（特许落子权），且不占用顺位填充位
-                var empties = freeBoard.Arena.EmptyTiles(new HashSet<int>(freeBoard.OccupiedTiles()));
-                int far = 0;
-                for (int i = 0; i < empties.Count; i++)
-                {
-                    if (empties[i] != freeBoard.NextFillTile()) { far = empties[i]; break; }
-                }
-                TargetCheck farCheck = freeBoard.CheckTarget(free.Token, far);
-                report.Expect(far > 0 && farCheck.Ok,
-                    "特许落子权：免费高星牌可以落到任意已解锁空格（不是顺位格也行）",
-                    farCheck.Line());
-                // 2026-12-04 BATON_3：同星同名的建筑格不再是"已占用 → 拒绝"，而是**合法叠合点**。
-                TargetCheck stackable = freeBoard.CheckTarget(free.Token, freeFarm);
-                report.Expect(stackable.Ok,
-                    "同名同星建筑格 = 合法叠合点（免费高星牌同口径）", stackable.Line());
+            if (farmAfter != null) farmAfter.Star = planning.MaxStar;   // 自检钩子：直接推到满星
+            CardInstance farm2 = freeBoard.Match.NewInstance("build_farm", planning.MaxStar, false, false);
+            freeBoard.Match.AddToHand(farm2);
+            TargetCheck onMax = freeBoard.CheckTarget(farm2.Token, freeFarm);
+            report.Expect(!onMax.Ok && onMax.Code == RejectCodes.MaxStarReached,
+                "满星农场格拒绝叠打，并给出 MAX_STAR_REACHED", onMax.Line());
 
-                int otherBuilding = freeBoard.Arena.TileAt(0, 1);
-                TargetCheck occupied = freeBoard.CheckTarget(free.Token, otherBuilding);
-                report.Expect(!occupied.Ok && occupied.Reason == TargetReasons.NotBuildingTile,
-                    "反向验错：建造牌指向异名建筑格（兵营）→ 拒绝", occupied.Line());
-            }
+            // ---- 8b. 拒绝码总表：五种码严格区分（界面只按码选文案）----
+            report.Expect(RejectCodes.All.Length == 6 &&
+                          RejectCodes.Of(TargetReasons.NoCp, true, false) == RejectCodes.InsufficientCp &&
+                          RejectCodes.Of(TargetReasons.NotEmptyTile, true, false) == RejectCodes.InvalidBuildTile &&
+                          RejectCodes.Of(TargetReasons.MaxStarReached, true, false) == RejectCodes.MaxStarReached &&
+                          RejectCodes.Of(TargetReasons.NotStrategyTile, false, true) == RejectCodes.InvalidStrategyTile &&
+                          RejectCodes.Of(TargetReasons.NotInHand, false, false) == RejectCodes.CardUnplayable,
+                "拒绝码映射：CP 不足 / 落点非法 / 已满星 / 策略格不对 / 打不出去 五类严格区分");
 
             // ---- 9. any_building_tile 的活证据（夹具卡：只在这里塞，不进正式牌堆）----
             var probeCfg = PlanningConfig.FromDict(planningDict, units, new List<string>());

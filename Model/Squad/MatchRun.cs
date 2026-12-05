@@ -68,6 +68,9 @@ namespace WarIsland.Model
         /// <summary>第 1~2 轮抽到的牌数 / 其中"一格都打不出去"的死手牌数（2026-12-02）。</summary>
         public int EarlyCardsSeen;
         public int EarlyBricks;
+        /// <summary>2 合 1 升星（2026-12-05 BATON_4）：本局升星次数 / 见过的最高建筑星级。</summary>
+        public int MergeUpgrades;
+        public int MaxBuildingStar;
 
         /// <summary>本局单侧最大同时在场实体数（跨轮取最大；塔也算实体）。</summary>
         public int MaxConcurrentPlayer;

@@ -449,6 +449,24 @@ func tracer_peak_y() -> float:
 	return _tracer_hi
 
 
+## 塔的实际渲染倍率（自检/截图读）：`scale=0.270 h=4.68 base=0.270`。
+## 为什么必须读运行时：units.json 的 model_scale 只是第一层，塔还要乘 juice 的 visual_scale；
+## 只看数据会得出"已经放大"的假绿灯，实际渲染可能仍是旧倍率。
+func tower_report() -> String:
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		var def: Dictionary = rec.get("def", {})
+		if not bool(def.get("is_tower", false)):
+			continue
+		var node: Node3D = rec.get("model", null)
+		if not is_instance_valid(node):
+			continue
+		var bs: Vector3 = rec.get("base_scale", Vector3.ONE)
+		return "scale=%.3f base=%.3f model_scale=%.3f" % [
+			node.scale.y, bs.y, float(def.get("model_scale", 1.0))]
+	return "scale=0 base=0 model_scale=0"
+
+
 func _animate(rec: Dictionary, delta: float) -> void:
 	var root: Node3D = rec["root"]
 	var model: Node3D = rec.get("model", null)

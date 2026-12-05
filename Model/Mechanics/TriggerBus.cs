@@ -158,6 +158,47 @@ namespace WarIsland.Model
             return map;
         }
 
+        /// <summary>
+        /// 单点贡献：`fromTile` 上的建筑在 `trigger` 时给 `toTile` 记了哪些账（没有 = 空 CellBuff）。
+        ///
+        /// 唯一用途是规划期的「邻格光环预览」：只点亮**真的给了我加成**的那几格 ——
+        /// 农场只作用上下格，悬停左右格时就不会亮（2026-12-05 BATON_4 光环大扫除）。
+        /// 与 <see cref="Evaluate"/> 共用同一份数据与同一套 axis/radius 判定，不写第二份规则。
+        /// </summary>
+        public static CellBuff Contribution(
+            PlanningConfig cfg,
+            BoardArena arena,
+            IReadOnlyList<BoardBuilding> buildings,
+            int fromTile,
+            int toTile,
+            string trigger)
+        {
+            var buff = new CellBuff();
+            if (cfg == null || arena == null || buildings == null ||
+                fromTile <= 0 || toTile <= 0 || fromTile == toTile)
+                return buff;
+
+            BoardBuilding b = null;
+            for (int i = 0; i < buildings.Count; i++)
+            {
+                if (buildings[i] != null && buildings[i].Tile == fromTile) { b = buildings[i]; break; }
+            }
+            if (b == null || !cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return buff;
+
+            for (int i = 0; i < def.Effects.Count; i++)
+            {
+                BuildingEffect e = def.Effects[i];
+                if (e.Trigger != trigger) continue;
+                double layers = e.LayersOf(b.Star);
+                if (layers <= 0.0) continue;
+                if (string.Equals(e.Scope, "self", StringComparison.Ordinal)) continue;
+                List<int> cells = Neighbors(cfg, arena, fromTile, e.Axis, Math.Max(e.Radius, 1));
+                if (!cells.Contains(toTile)) continue;
+                ApplyLayers(buff, e, layers);
+            }
+            return buff;
+        }
+
         /// <summary>`GetNeighbors(col,row,AxisMask)` 的棋盘层入口（带半径）。</summary>
         public static List<int> Neighbors(PlanningConfig cfg, BoardArena arena, int tile, string axis, int radius)
         {

@@ -230,7 +230,14 @@ namespace WarIsland.Model
             report.Expect(fillFirst && secondOver, "反向验错：分配总额受 Pool 硬约束（绝不超额）");
 
             // ---- 反向验错 ②：向已阵亡敌人分配必须被拒 ----
-            var d2 = new EnemyRun(catalog, roster, 99);
+            // 默认遭遇战已收敛为 1 名敌人（BATON_5），这里临时组 2 名**同一 id** 的样本，
+            // 只为了验"阵亡目标拒收 / 存活目标可收"这条契约，不改任何数据。
+            var pairRoster = new List<EnemySpawn>
+            {
+                new EnemySpawn { Id = roster[0].Id },
+                new EnemySpawn { Id = roster[0].Id },
+            };
+            var d2 = new EnemyRun(catalog, pairRoster, 99);
             d2.RollIntents();
             d2.Bodies[0].Hp = 0;
             DamageAllocation a2 = d2.BeginAllocation(4);
@@ -240,6 +247,8 @@ namespace WarIsland.Model
                 "反向验错：向已阵亡敌人分配伤害被拒绝", a2.LastReason);
 
             // ---- 反向验错 ③：负数 / 超上限 / 没分完 ----
+            // 单敌预填会把 body1 喂满，先清空再验"负数"（否则 -1 是合法减法）。
+            a2.Clear();
             bool negRejected = !a2.TryAdd(1, -1);
             report.Expect(negRejected && a2.LastReason == "negative",
                 "反向验错：非法负数分配被拒绝", a2.LastReason);
@@ -307,7 +316,7 @@ namespace WarIsland.Model
                 a5 != null ? $"{a5.Allocated}/{a5.Pool}" : "null");
 
             // ---- 确定性 AI 集火残血 ----
-            var d6 = new EnemyRun(catalog, roster, 13);
+            var d6 = new EnemyRun(catalog, pairRoster, 13);
             d6.RollIntents();
             d6.Bodies[0].Hp = 2;
             d6.Bodies[0].Block = 0;

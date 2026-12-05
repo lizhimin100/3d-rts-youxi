@@ -218,6 +218,8 @@ func _print_squad_report(res: Dictionary, games: int, seed_base: int) -> void:
 	print("建造牌卡手：抽到 %d 张 / 打不出 %d 张（%.1f%%）" % [
 		int(res.get("build_cards_drawn", 0)), int(res.get("build_cards_stuck", 0)),
 		float(res.get("build_card_stuck_rate", 0.0)) * 100.0])
+	print("2 合 1 升星：累计 %d 次 ｜ 见过最高建筑星级 ★%d" % [
+		int(res.get("merge_upgrades", 0)), int(res.get("max_building_star", 0))])
 	print("寻路：平均路径 %.0f 游戏数值（直线比 %.2f）｜ 卡住脱困 %.1f 次/局" % [
 		float(res.get("avg_path_length", 0.0)), float(res.get("avg_path_ratio", 0.0)),
 		float(res.get("avg_stuck_events", 0.0))])
@@ -317,6 +319,8 @@ func _squad_summary(res: Dictionary, games: int, seed_base: int) -> Dictionary:
 		"early_cards_seen": int(res.get("early_cards_seen", 0)),
 		"early_bricks": int(res.get("early_bricks", 0)),
 		"early_brick_rate": float(res.get("early_brick_rate", 0.0)),
+		"merge_upgrades": int(res.get("merge_upgrades", 0)),
+		"max_building_star": int(res.get("max_building_star", 0)),
 		"berserk_rounds": int(res.get("berserk_rounds", 0)),
 		"berserk_round_rate": float(res.get("berserk_round_rate", 0.0)),
 		"round_seconds_p50": float(res.get("round_seconds_p50", 0.0)),

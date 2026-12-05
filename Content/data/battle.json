@@ -5,12 +5,12 @@
 		"file_pitch": 96,
 		"rank_pitch": 144,
 		"line_gap": 240,
-		"tower_file_pitch": 156,
+		"tower_file_pitch": 200,
 		"tower_files_max": 3,
 		"max_files": 24,
 		"tile_files": 4,
 		"countdown_seconds": 3.0,
-		"note": "file_pitch/rank_pitch = 阵位间距（游戏数值）；tower_file_pitch = 防御塔专属横向间距（156 = 2.34m，保证两座塔底座之间 ≥1m 呼吸缝，绝不重叠）；tower_files_max = 塔单排上限，超了沿纵深折第二排（保持激活顺序从上到下）；countdown_seconds = 战前布阵倒计时（三段状态机的第一段，0 = 直接开打，只给无头推演用）。"
+		"note": "file_pitch/rank_pitch = 阵位间距（游戏数值）；tower_file_pitch = 防御塔专属横向间距（200 = 3.00m：塔底座宽 ≈1.93m，visual_scale 1.50 时两座塔底座外缘之间仍留 ≈1.07m 呼吸缝，绝不重叠）；tower_files_max = 塔单排上限，超了沿纵深折第二排（保持激活顺序从上到下）；countdown_seconds = 战前布阵倒计时（三段状态机的第一段，0 = 直接开打，只给无头推演用）。"
 	},
 	"combat": {
 		"hard_core_factor": 0.9,
@@ -19,10 +19,10 @@
 		"facing_deadzone_deg": 6.0
 	},
 	"berserk": {
-		"start_seconds": 23.0,
+		"start_seconds": 20.5,
 		"attack_speed_mult": 2.0,
 		"armor_zero": true,
-		"note": "倒计时进入第 22 秒触发（2026-12-02 第 8 棒重新标定）：五类 12 张牌的新牌组每轮双方各 14~16 个实体，单轮中位数 15s、尾部更长，20s 线会让 ~31% 的轮次进狂暴（超出 5~30% 健康区间）；22s 把它压回 ~28%，仍然是「最后 38 秒」的兜底段而不是必经段。全员攻速×2、护甲按 0 结算；到 60 秒仍按幸存 base_damage 结算。"
+		"note": "倒计时进入第 21 秒触发（2026-12-05 BATON_5 重新标定：默认遭遇战收敛为 1 名敌人，单轮更短）：五类 12 张牌的新牌组每轮双方各 14~16 个实体，单轮中位数 15s、尾部更长，20s 线会让 ~31% 的轮次进狂暴（超出 5~30% 健康区间）；21s 把它拉回 5~30% 健康带，仍然是「最后 38 秒」的兜底段而不是必经段。全员攻速×2、护甲按 0 结算；到 60 秒仍按幸存 base_damage 结算。"
 	},
 	"settle": {
 		"base_damage_cap": 48,

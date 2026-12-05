@@ -400,6 +400,12 @@ namespace WarIsland.Model
         public double AnchorU = -0.26;
         public double AnchorV = -0.26;
 
+        /// <summary>
+        /// 规划期一格最多摆几座**迷你防御塔**（多出来的由 Model 折算成 `×N` 角标）。
+        /// 这是棋盘表现规则（不是手感参数）：3 座是一眼能读清的上限，超过就用角标兜住。
+        /// </summary>
+        public int TowerPreviewMaxSlots = 3;
+
         /// <summary>(dCol,dRow) 偏移表：vertical / horizontal / all。邻接查询的唯一数据源。</summary>
         public readonly Dictionary<string, List<int[]>> Axes = new Dictionary<string, List<int[]>>(StringComparer.Ordinal);
 
@@ -663,6 +669,7 @@ namespace WarIsland.Model
                 cfg.FootprintRatio = JVal.Double(placement, "footprint_ratio", cfg.FootprintRatio);
                 cfg.AnchorU = JVal.Double(placement, "anchor_u", cfg.AnchorU);
                 cfg.AnchorV = JVal.Double(placement, "anchor_v", cfg.AnchorV);
+                cfg.TowerPreviewMaxSlots = JVal.Int(placement, "tower_preview_max_slots", cfg.TowerPreviewMaxSlots);
             }
 
             var buildings = JVal.List(d, "buildings");
@@ -935,8 +942,8 @@ namespace WarIsland.Model
             if (Draw < 1 || MaxHand < Draw)
                 errors.Add($"hand 配置非法（draw={Draw} max={MaxHand}）");
 
-            if (MergeRequired != 3)
-                errors.Add($"merge.required={MergeRequired}，规格是 3 合 1");
+            if (MergeRequired != 2)
+                errors.Add($"merge.required={MergeRequired}，规格是 2 合 1（2026-12-05 BATON_4 起原地升星）");
             if (MaxStar != 3)
                 errors.Add($"merge.max_star={MaxStar}，规格是满 3 星");
             if (StarAttack == null || StarAttack.Length != 3 || StarHp == null || StarHp.Length != 3 ||
@@ -952,6 +959,8 @@ namespace WarIsland.Model
             if (Cols < 1 || Cols > 12) errors.Add($"board.cols={Cols} 越界（1..12）");
             if (FootprintRatio < 0.38 || FootprintRatio > 0.44)
                 errors.Add($"placement.footprint_ratio={FootprintRatio} 越界（0.38..0.44）");
+            if (TowerPreviewMaxSlots < 1 || TowerPreviewMaxSlots > PlanningTowerPreview.MaxSlots)
+                errors.Add($"placement.tower_preview_max_slots={TowerPreviewMaxSlots} 越界（1..{PlanningTowerPreview.MaxSlots}）");
             if (Rows != 3) errors.Add($"board.rows={Rows}，冻结规格是每列 3 格");
 
             // 开局预设（2026-12-02 第 8 棒）：**纯 6×3 棋盘内 1 兵营 + 1 农场 + 1 哨塔**。

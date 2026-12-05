@@ -1,6 +1,6 @@
 {
 	"version": 2.0,
-	"note": "单位状态注册表（2026-11-27 新增，2026-11-28 第 1 棒拆成两类展示）。口径：① kind='' 的条目只进信息面板（粮食/视野/狂暴这些出生烙印与阶段状态），**不再画在血条正下方**；② kind='combat_state' 的条目是血条侧边的「红剑/蓝盾」简标：combat_slot=attack/armor + polarity=up/down 决定图标，apply.trigger 必须是 manual（只由 Model 显式赋予，求值阶段永不自作主张亮）；③ attack_add / armor_add 是真实数值修正（红剑 +1 攻、破剑 -1 攻、蓝盾 +1 甲、裂盾 -1 甲），在 BattleSim 出手时结算；④ 表现层不许硬编码任何状态逻辑，图标/颜色/是否负面全读这张表；⑤ 非法 status_id 在 StatusCatalog 与 ApplyStatus 被拦截。",
+	"note": "单位状态注册表（2026-11-27 新增，2026-11-28 第 1 棒拆成两类展示）。口径：① kind='' 的条目只进信息面板（粮食/狂暴这些出生烙印与阶段状态；「视野」层已随哨塔光环删除），**不再画在血条正下方**；② kind='combat_state' 的条目是血条侧边的「红剑/蓝盾」简标：combat_slot=attack/armor + polarity=up/down 决定图标，apply.trigger 必须是 manual（只由 Model 显式赋予，求值阶段永不自作主张亮）；③ attack_add / armor_add 是真实数值修正（红剑 +1 攻、破剑 -1 攻、蓝盾 +1 甲、裂盾 -1 甲），在 BattleSim 出手时结算；④ 表现层不许硬编码任何状态逻辑，图标/颜色/是否负面全读这张表；⑤ 非法 status_id 在 StatusCatalog 与 ApplyStatus 被拦截。",
 	"statuses": [
 		{
 			"id": "berserk",
@@ -35,25 +35,6 @@
 				"stacks": "field"
 			},
 			"note": "出生烙印：这一格被农场纵向夹心（粮食层数 ≥1）→ 征召时多产人。层数 = 粮食层数，所以显示 2 就是「粮食充足 ×2」。"
-		},
-		{
-			"id": "keen_vision",
-			"i18n_name": "status.keen_vision.name",
-			"icon_path": "res://Content/ui/icons/status_keen_vision.svg",
-			"badge_color": "#1D5064",
-			"border_color": "#A8DCEA",
-			"is_debuff": false,
-			"show_stacks": true,
-			"enabled": true,
-			"apply": {
-				"trigger": "spawn_stat",
-				"field": "range_add",
-				"sides": "player",
-				"min": 1.0,
-				"stacks": "field_div",
-				"divisor": 100.0
-			},
-			"note": "出生烙印：哨塔横向相邻（视野层数 ≥1）→ 远程单位射程 +100/层。层数 = 射程加成 / 100。"
 		},
 		{
 			"id": "attack_up",

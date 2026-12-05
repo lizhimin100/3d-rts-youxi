@@ -26,6 +26,31 @@ namespace WarIsland.Model
         public const string AttackBuff = "attack_buff";
         public const string AttackDefend = "attack_defend";
 
+        // ---- 2026-12-05 BATON_5：**定性图标枚举**（气泡里的 1~2 个小图标）----
+        // 与六型不是同一套词：六型是"能力位"（defend / attack_defend），
+        // 定性枚举是"玩家看到的四类"（attack / defense / buff / debuff）。
+        // 一条意图可以同时有 attack + defense 两个定性图标。
+        public const string CategoryAttack = "attack";
+        public const string CategoryDefense = "defense";
+        public const string CategoryBuff = "buff";
+        public const string CategoryDebuff = "debuff";
+
+        public static readonly string[] Categories =
+        {
+            CategoryAttack, CategoryDefense, CategoryBuff, CategoryDebuff,
+        };
+
+        /// <summary>状态载荷的目标：敌方部队（强化）/ 玩家部队（削弱）。</summary>
+        public const string TargetEnemyArmy = "enemy_army";
+        public const string TargetPlayerArmy = "player_army";
+
+        public static bool IsValidCategory(string c)
+        {
+            for (int i = 0; i < Categories.Length; i++)
+                if (string.Equals(Categories[i], c, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
         /// <summary>数据里的合法类型（顺序 = 文档/自检的展示顺序）。</summary>
         public static readonly string[] All =
         {
@@ -130,6 +155,20 @@ namespace WarIsland.Model
         public string DescKey = "";
         public string IconPath = "";
         public string Color = "#D9B55C";
+
+        // ---- 2026-12-05 BATON_5：结构化载荷 + 定性枚举 + 两套文案 key ----
+        /// <summary>气泡里的定性图标（1~2 个）：attack/defense/buff/debuff。</summary>
+        public readonly List<string> Categories = new List<string>();
+        /// <summary>气泡短句 key（无数字）。</summary>
+        public string BubbleTextKey = "";
+        /// <summary>悬停详细行动 key（含 {变量}）。</summary>
+        public string ActionDescKey = "";
+        /// <summary>本轮出兵载荷（已按轮次成长算好人数）。</summary>
+        public readonly List<EnemyIntentSpawn> SpawnUnits = new List<EnemyIntentSpawn>();
+        /// <summary>本轮立塔载荷（塔 id + 座数 + 星级）。</summary>
+        public readonly List<EnemyIntentSpawn> SpawnTowers = new List<EnemyIntentSpawn>();
+        /// <summary>本轮状态载荷（状态 id + 层数 + 目标）。</summary>
+        public readonly List<EnemyIntentStatus> ApplyStatuses = new List<EnemyIntentStatus>();
 
         /// <summary>本轮出兵清单（attack / attack_buff / attack_defend 非空）。</summary>
         public readonly List<WaveSquad> Squads = new List<WaveSquad>();

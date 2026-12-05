@@ -82,12 +82,9 @@ building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
 building.barracks,兵营,Barracks,建筑显示名（开发者编辑器写回）
 building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回）
 building.keep.tip,你的主堡。它归零就输掉这一局。,Your keep. Lose it and you lose the run.,建筑悬停
-building.barracks.tip,"兵营可训练步兵、长枪兵与皇家骑士。它是联盟地面部队的起点。
-为本格提供”兵营策略“。",Infantry strategy tile. Tile star sets output. Adjacent farms add food.,建筑悬停
-building.farm.tip,"农场为人类军队提供人口支持。
-为上下格提供”粮食充足“策略。",Aura tile: +1 Food layer above and below. Each layer adds {units_add} body to strategy cards.,建筑悬停
-building.watchtower.tip,"联盟基础防御塔。
-为本格提供”哨塔策略“。",Watchtower strategy tile. Tile star sets output. Left/right: +1 Vision layer (+{range_add} range).,建筑悬停
+building.barracks.tip,兵营可训练步兵、长枪兵与皇家骑士；本格提供兵营策略。,"Infantry strategy tile: train footmen, pikemen and knights.",建筑悬停
+building.farm.tip,为上下相邻格提供粮食充足（每层 +1 人）。,Aura: +1 Food layer on the tile above and below. Each layer adds a body.,建筑悬停
+building.watchtower.tip,本格提供哨塔策略：可打出立塔牌构筑防御塔。,Watchtower strategy tile: play a tower card to raise a defense tower.,建筑悬停
 building.archery_range,射场,Archery Range,建筑显示名（BATON_1 补齐）
 building.archery_range.tip,策略格：只收弩兵策略牌；星级决定产出。,Crossbow strategy tile. Tile star sets output.,卡牌/建筑/单位文案（BATON_1 口径）
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
@@ -115,8 +112,8 @@ card.build_barracks.desc,建造【兵营】\n同名同星可叠合,Build [Barrac
 card.build_barracks.tip,长期产能：2 CP 换一格，越早铺回收越多。,Long-term investment. Two CP for a tile that keeps producing.,卡牌悬停
 card.build_farm.desc,建造【农场】\n纵向邻格 +1 兵力,Build [Farm]\n+1 body to vertical neighbours,卡牌说明（BATON_3 极简口径）
 card.build_farm.tip,产兵放大器：夹住兵营格，每张策略牌多产 {units_add} 人。,Spawn multiplier. Sandwich a barracks tile to add {units_add} body to every strategy card.,卡牌悬停
-card.build_watchtower.desc,建造【哨塔】\n横向邻格 +100 射程,Build [Watchtower]\n+100 range to horizontal neighbours,卡牌说明（BATON_3 极简口径）
-card.build_watchtower.tip,射程增幅：左右相邻远程单位射程 +{range_add}（每层）。,Ranged boost. Adjacent ranged units gain +{range_add} range per Vision layer.,卡牌悬停
+card.build_watchtower.desc,建造【哨塔】\n本格可打出立塔策略,Build [Watchtower]\nUnlocks the tower strategy tile,卡牌说明（BATON_4 光环大扫除：不再加射程）
+card.build_watchtower.tip,哨塔策略格：打出立塔牌，在战场上构筑防御塔。,Watchtower strategy tile: raise a defense tower on the battlefield.,卡牌悬停
 card.build_archery_range,射场,Archery Range,卡牌显示名（BATON_1 补齐）
 card.build_archery_range.desc,建造【射场】\n弩兵策略的落点,Build [Archery Range]\nHome for crossbow strategies,卡牌说明（BATON_3 极简口径）
 card.build_archery_range.tip,弩兵专属格：没有射场，弩兵策略牌无处可落。,"Crossbow-only tile. Without it, crossbow strategy cards have nowhere to land.",卡牌/建筑/单位文案（BATON_1 口径）
@@ -726,7 +723,6 @@ battle.play.done,打好 -> {tile} 号格,Played onto tile {tile},拖拽出牌回
 battle.reason.need_drag,按住这张牌拖出去才能打出,Drag this card out to play it,点了一下没拖
 status.berserk.name,狂暴,Berserk,状态栏：45 秒狂暴（护甲归零 + 攻速提升）
 status.well_fed.name,饱食,Well Fed,状态栏：粮食充足（每层多产 1 人）
-status.keen_vision.name,视野提升,Keen Vision,状态栏：哨塔横向视野（远程射程 +100/层）
 battle.hud.draw_short,抽,Draw,HUD 抽牌堆极短标签（图标+数字）
 battle.hud.discard_short,弃,Disc,HUD 弃牌堆极短标签（图标+数字）
 battle.hud.round_short,R{n},R{n},顶栏回合号（极短）
@@ -737,7 +733,7 @@ battle.hud.exec_short,交战,Fight,顶栏阶段（极短）
 battle.intent.short,{name} ×{n},{name} ×{n},顶中敌方出兵条（极短标签）
 battle.intent.icons_tip,本轮来犯：{comp},Incoming: {comp},敌方出兵图标条的悬停提示
 battle.card.desc_cell,每格 {units} 名,Each tile: {units},征召牌卡面一行文案（已含粮食层数）
-battle.info.stats2,"攻 {dmg} · 护甲 {armor} · {mode} · 速度 {speed} · 攻速 {atkspd} · 射程 {range}","ATK {dmg} · ARM {armor} · {mode} · SPD {speed} · AS {atkspd} · RNG {range}",信息面板：低数值三件套 + 四项档位
+battle.info.stats2,攻 {dmg} · 护甲 {armor} · {mode} · 速度 {speed} · 攻速 {atkspd} · 射程 {range},ATK {dmg} · ARM {armor} · {mode} · SPD {speed} · AS {atkspd} · RNG {range},信息面板：低数值三件套 + 四项档位
 battle.info.mode.melee,近战,Melee,攻击方式档位
 battle.info.mode.ranged,远程,Ranged,攻击方式档位
 battle.info.band.speed,速度,Speed,信息面板：移速档位标签
@@ -767,7 +763,7 @@ tile.stack,叠打进度 {stack}/2,Stack {stack}/2,格子详情：叠打进度
 tile.built_hint,已建造：策略牌点这一格出牌,Built: aim a strategy card at this tile,格子详情：已有建筑提示
 tile.tag.recruit,策略格,Strategy tile,格子标签：兵营授予
 tile.layer.food,粮食充足,Well fed,格子加成层：农场
-tile.layer.vision,视野提升,Keen vision,格子加成层：哨塔
+tile.layer.vision,视野提升,Keen vision,历史层名（BATON_4 起没有建筑再产出这一层，只作老存档兜底）
 tile.layer.line,{name} ×{n},{name} ×{n},格子加成层：通用行
 tile.buff.units,产兵 +{n} 人,+{n} troops,格子加成：每张征召多产
 tile.buff.range,远程射程 +{n},+{n} ranged range,格子加成：额外射程（游戏数值）
@@ -795,6 +791,8 @@ alloc.title,剩余伤害,Damage left,分伤面板标题（底部光点池）
 alloc.unit,点,pts,分伤面板单位
 alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
 alloc.confirm,确认结算,Confirm,分伤面板主按钮
+alloc.confirm_single,轰击,Strike,分伤面板主按钮（单敌一键收尾）
+alloc.hint.single,点数已自动锁定这名敌人 点「轰击」收尾,All points are locked on the sole enemy — strike to finish,分伤面板提示（单敌）
 alloc.hint.drag,拖光点到敌人头像 │ [−] [+] 微调 │ Shift 整团,"Drag an orb onto an enemy — [−] [+] fine-tune, Shift assigns all",分伤面板操作提示
 alloc.hint.spent,点数已分完 可以确认结算,All points allocated — ready to confirm,分伤面板提示
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
@@ -853,3 +851,24 @@ card.badge.free,免费,Free,免费牌卡面角标
 card.type.strategy,策略,Strategy,卡面类型短标
 card.type.build,建造,Build,卡面类型短标
 card.type.general,通用,General,卡面类型短标
+battle.reason.max_star,该建筑已达最高星级,That building is already at max star,拖到满星建筑格
+battle.reject.insufficient_cp,行动点不足,Not enough action points,出牌被拒：CP 不够（顶栏 CP 闪红）
+battle.reject.invalid_build_tile,这里只能放到空格或同名同星建筑上,Build on an empty tile or the same building & star,出牌被拒：建造落点非法
+battle.reject.max_star_reached,该建筑已达最高星级,That building is already max star,出牌被拒：已满星
+battle.reject.invalid_strategy_tile,这张牌只能打到对应策略格（兵营 / 哨塔 / 射场）,Play it on a matching strategy tile (barracks / watchtower / archery range),出牌被拒：策略格不匹配
+battle.reject.card_unplayable,这张牌当前打不出去,This card cannot be played now,出牌被拒：当前不可用
+intent.category.attack,攻击,Attack,意图定性图标
+intent.category.defense,防御,Defense,意图定性图标
+intent.category.buff,强化,Buff,意图定性图标
+intent.category.debuff,削弱,Debuff,意图定性图标
+intent.action.title,本轮行动,This turn,敌人气泡悬停浮窗标题
+enemy.gnoll_warlord.bubble.charge,正面压上 别让他们贴到阵线,Straight at you — do not let them reach the line,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.bulwark,先扎住阵脚 再一步步碾过去,Hold the ground first — then grind forward,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.warcry,吼声一起 刀锋就更沉了,One roar — and every blade falls heavier,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.howl,让他们先乱 再慢慢收网,Let them break first — then close the net,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.curse,你们的甲 挡不住这口巫术,Your armor will not stop this hex,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.action.charge,派出 {count} 名{unit_name}冲阵,Sends {count} {unit_name} in a charge,敌人悬停详细行动
+enemy.gnoll_warlord.action.bulwark,派出 {count} 名{unit_name} 并在敌线立起 {tower_count} 座{tower_name},Sends {count} {unit_name} and raises {tower_count} {tower_name},敌人悬停详细行动
+enemy.gnoll_warlord.action.warcry,派出 {count} 名{unit_name} 本轮敌方全军攻击 +{stacks},Sends {count} {unit_name} with enemy attack +{stacks} this round,敌人悬停详细行动
+enemy.gnoll_warlord.action.howl,下一轮敌方全军攻击 +{stacks}（本轮不出兵）,Next round enemy attack +{stacks} (no units this round),敌人悬停详细行动
+enemy.gnoll_warlord.action.curse,对玩家全军施加 {stacks} 层{status_name},Applies {stacks} {status_name} to your army,敌人悬停详细行动

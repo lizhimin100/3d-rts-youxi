@@ -260,27 +260,59 @@ namespace WarIsland.Model
                 DescKey = def.DescKey,
                 IconPath = style.IconPath,
                 Color = style.Color,
-                Block = def.Block,
-                BlockTarget = def.BlockTarget,
-                TowerCount = IntentTypes.HasDefend(def.Type) ? def.TowerCount : 0,
-                TowerUnit = def.TowerUnit,
-                BuffStatus = def.BuffStatus,
-                BuffStacks = IntentTypes.HasBuff(def.Type) ? def.BuffStacks : 0,
-                BuffScope = def.BuffScope,
-                DebuffStatus = def.DebuffStatus,
-                DebuffStacks = IntentTypes.HasDebuff(def.Type) ? def.DebuffStacks : 0,
+                BubbleTextKey = def.BubbleTextKey,
+                ActionDescKey = def.ActionDescKey,
+                TowerUnit = def.FirstTowerUnit,
             };
+            for (int i = 0; i < def.Categories.Count; i++) plan.Categories.Add(def.Categories[i]);
             var names = new List<string>();
             // 跨轮成长：基础人数 + round(每意图成长率 × 轮次)，封顶 squad_count_cap。
             double rate = def.CountBonusPerRound >= 0.0 ? def.CountBonusPerRound : Math.Max(Catalog.CountBonusPerRound, 0.0);
             int grow = (int)Math.Round(rate * Math.Max(RoundIndex, 0));
-            for (int i = 0; i < def.Squads.Count; i++)
+            for (int i = 0; i < def.SpawnUnits.Count; i++)
             {
-                WaveSquad sq = def.Squads[i];
+                EnemyIntentSpawn sq = def.SpawnUnits[i];
                 int count = Math.Clamp(Math.Max(sq.Count, 1) + grow, 1, Math.Max(Catalog.SquadCountCap, 1));
-                plan.Squads.Add(new WaveSquad { Unit = sq.Unit, Count = count, Star = sq.Star });
+                plan.Squads.Add(new WaveSquad { Unit = sq.UnitId, Count = count, Star = sq.Star });
+                plan.SpawnUnits.Add(new EnemyIntentSpawn { UnitId = sq.UnitId, Count = count, Star = sq.Star });
                 plan.AttackCount += count;
-                names.Add($"{sq.Unit}×{count}");
+                names.Add($"{sq.UnitId}×{count}");
+            }
+            for (int i = 0; i < def.SpawnTowers.Count; i++)
+            {
+                EnemyIntentSpawn tw = def.SpawnTowers[i];
+                plan.SpawnTowers.Add(new EnemyIntentSpawn
+                {
+                    UnitId = tw.UnitId,
+                    Count = Math.Max(tw.Count, 1),
+                    Star = Math.Clamp(tw.Star, 1, 3),
+                });
+                plan.TowerCount += Math.Max(tw.Count, 1);
+            }
+            for (int i = 0; i < def.ApplyStatuses.Count; i++)
+            {
+                EnemyIntentStatus st = def.ApplyStatuses[i];
+                plan.ApplyStatuses.Add(new EnemyIntentStatus
+                {
+                    StatusId = st.StatusId,
+                    Stacks = Math.Max(st.Stacks, 1),
+                    Target = st.Target,
+                    Scope = st.Scope,
+                });
+                if (st.Target == IntentTypes.TargetPlayerArmy)
+                {
+                    if (string.IsNullOrEmpty(plan.DebuffStatus))
+                    {
+                        plan.DebuffStatus = st.StatusId;
+                        plan.DebuffStacks = Math.Max(st.Stacks, 1);
+                    }
+                }
+                else if (string.IsNullOrEmpty(plan.BuffStatus))
+                {
+                    plan.BuffStatus = st.StatusId;
+                    plan.BuffStacks = Math.Max(st.Stacks, 1);
+                    plan.BuffScope = st.Scope;
+                }
             }
             plan.Value = IntentTypes.ValueOf(def.Type, plan.AttackCount, plan.TowerCount,
                 plan.BuffStacks, plan.DebuffStacks);
@@ -341,17 +373,24 @@ namespace WarIsland.Model
 
                 // 2026-11-28 第 6 棒：defend 不再往本体上写隐形格挡数字，
                 // 而是在敌方阵线**真的立起 N 座塔**（有血有甲、会还击、会被打掉）。
-                if (IntentTypes.HasDefend(it.Type) && it.TowerCount > 0)
+                // 2026-12-05 BATON_5：载荷可以有多组（塔 id + 数量 + 星级），逐组立。
+                if (it.SpawnTowers.Count > 0)
                 {
-                    plan.Towers.Add(new EnemyTowerSpawn
+                    int towerTotal = 0;
+                    for (int k = 0; k < it.SpawnTowers.Count; k++)
                     {
-                        Unit = it.TowerUnit,
-                        Count = it.TowerCount,
-                        Star = 1,
-                        OwnerId = body.Id,
-                        IntentId = it.IntentId,
-                    });
-                    plan.TowerCount += it.TowerCount;
+                        EnemyIntentSpawn tw = it.SpawnTowers[k];
+                        plan.Towers.Add(new EnemyTowerSpawn
+                        {
+                            Unit = tw.UnitId,
+                            Count = Math.Max(tw.Count, 1),
+                            Star = Math.Clamp(tw.Star, 1, 3),
+                            OwnerId = body.Id,
+                            IntentId = it.IntentId,
+                        });
+                        towerTotal += Math.Max(tw.Count, 1);
+                    }
+                    plan.TowerCount += towerTotal;
                     _events.Add(new EnemyIntentEvent
                     {
                         Kind = IntentTypes.Defend,
@@ -361,21 +400,45 @@ namespace WarIsland.Model
                         TextKey = it.TextKey,
                         IconPath = it.IconPath,
                         Color = it.Color,
-                        Value = it.TowerCount,
+                        Value = towerTotal,
                         Round = RoundIndex,
                     });
                 }
 
-                if (IntentTypes.HasBuff(it.Type) && !string.IsNullOrEmpty(it.BuffStatus))
+                for (int k = 0; k < it.ApplyStatuses.Count; k++)
                 {
+                    EnemyIntentStatus st = it.ApplyStatuses[k];
+                    if (st.Target == IntentTypes.TargetPlayerArmy)
+                    {
+                        plan.Debuffs.Add(new EnemyStatusApply
+                        {
+                            StatusId = st.StatusId,
+                            Stacks = Math.Max(st.Stacks, 1),
+                            SourceId = body.Id,
+                            IntentId = it.IntentId,
+                        });
+                        _events.Add(new EnemyIntentEvent
+                        {
+                            Kind = IntentTypes.Debuff,
+                            EnemyId = body.Id,
+                            NameKey = body.I18nName,
+                            IntentId = it.IntentId,
+                            TextKey = it.TextKey,
+                            IconPath = it.IconPath,
+                            Color = it.Color,
+                            Value = Math.Max(st.Stacks, 1),
+                            Round = RoundIndex,
+                        });
+                        continue;
+                    }
                     var apply = new EnemyStatusApply
                     {
-                        StatusId = it.BuffStatus,
-                        Stacks = Math.Max(it.BuffStacks, 1),
+                        StatusId = st.StatusId,
+                        Stacks = Math.Max(st.Stacks, 1),
                         SourceId = body.Id,
                         IntentId = it.IntentId,
                     };
-                    if (it.BuffScope == "next_round")
+                    if (st.Scope == "next_round")
                     {
                         _pendingBuffs.Add(apply);
                     }
@@ -395,29 +458,6 @@ namespace WarIsland.Model
                             Round = RoundIndex,
                         });
                     }
-                }
-
-                if (IntentTypes.HasDebuff(it.Type) && !string.IsNullOrEmpty(it.DebuffStatus))
-                {
-                    plan.Debuffs.Add(new EnemyStatusApply
-                    {
-                        StatusId = it.DebuffStatus,
-                        Stacks = Math.Max(it.DebuffStacks, 1),
-                        SourceId = body.Id,
-                        IntentId = it.IntentId,
-                    });
-                    _events.Add(new EnemyIntentEvent
-                    {
-                        Kind = IntentTypes.Debuff,
-                        EnemyId = body.Id,
-                        NameKey = body.I18nName,
-                        IntentId = it.IntentId,
-                        TextKey = it.TextKey,
-                        IconPath = it.IconPath,
-                        Color = it.Color,
-                        Value = Math.Max(it.DebuffStacks, 1),
-                        Round = RoundIndex,
-                    });
                 }
             }
             Recompute();

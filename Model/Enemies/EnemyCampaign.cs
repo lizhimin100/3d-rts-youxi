@@ -72,6 +72,8 @@ namespace WarIsland.Model
                 ScriptedPlanner.Plan(board);
                 CampaignRun.CountBuildCards(board, result, false);
                 CampaignRun.CountEarlyBricks(board, result, ri, handAtStart);
+                if (board.MaxBuildingStar > result.MaxBuildingStar)
+                    result.MaxBuildingStar = board.MaxBuildingStar;
                 board.EndPlanning();
                 ArmyPlan plan = board.BuildArmyPlan();
                 result.PlayerUnitsProduced += plan.UnitCount;
@@ -139,6 +141,7 @@ namespace WarIsland.Model
 
             result.EnemyBodiesKilled = enemies.KilledCount;
             result.Rounds = result.RoundResults.Count;
+            result.MergeUpgrades = board.MergeUpgrades;
             result.PlayerBaseHp = Math.Max(playerHp, 0.0);
             result.EnemyBaseHp = Math.Max(enemies.TotalHp, 0);
             double sec = 0.0;

@@ -247,6 +247,11 @@ func tracer_text() -> String:
 	return String(units.call("tracer_report")) if units != null else "live=0"
 
 
+## 塔的实际渲染倍率（截图/自检读运行时真值，不读数据推算）。
+func tower_text() -> String:
+	return String(units.call("tower_report")) if units != null else "scale=0 base=0 model_scale=0"
+
+
 func tracer_min_y() -> float:
 	return float(units.call("tracer_min_y")) if units != null else 999.0
 

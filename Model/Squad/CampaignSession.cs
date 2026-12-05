@@ -34,6 +34,8 @@ namespace WarIsland.Model
         public bool Available;
         public bool FreeThisTurn;
         public string Reason = "ok";
+        /// <summary>面向玩家的拒绝码（<see cref="RejectCodes"/>）；available 时恒为 "ok"。</summary>
+        public string Code = "ok";
         /// <summary>空 = 普通落子；非空 = 叠打目标格（轨道 1）。</summary>
         public int StackTile;
     }
@@ -55,6 +57,11 @@ namespace WarIsland.Model
         public int ArmyUnits;
         /// <summary>本轮 defense 卡已经立起来的塔座数（规划期读数；塔不再由棋盘被动投射）。</summary>
         public int PlannedTowers;
+        /// <summary>
+        /// 规划期迷你防御塔摆位（2026-12-05 BATON_4）：每座塔一条世界坐标，
+        /// 表现层照着在格子里立小模型；`Badge &gt; 0` 的那一座挂 `×N` 角标。
+        /// </summary>
+        public readonly List<TowerPreviewMark> PlannedTowerMarks = new List<TowerPreviewMark>();
         /// <summary>强制顺次填充格：tile / col / row（0 / -1 = 棋盘已满）。</summary>
         public int NextFillTile;
         public int NextFillCol;
@@ -788,6 +795,9 @@ namespace WarIsland.Model
                 DefeatRecord = DefeatRecord,
             };
 
+            // 规划期才需要迷你塔（开战后塔由战场实体接管；新回合清空重算）。
+            if (state.Phase == "planning") state.PlannedTowerMarks.AddRange(Board.TowerPreviewMarks());
+
             for (int i = 0; i < Match.Hand.Count; i++)
             {
                 CardInstance inst = Match.Hand[i];
@@ -831,6 +841,15 @@ namespace WarIsland.Model
                     entry.Available = false;
                     entry.Reason = "no_cell";
                 }
+                else if (card.Kind == CardKind.Build && !Board.GetValidBuildTargets(card.Building, inst.Star, inst.FreeThisTurn).Any)
+                {
+                    // 棋盘既没有空格、也没有同名同星未满建筑 → 这张建造牌当前真的打不出去。
+                    entry.Available = false;
+                    entry.Reason = TargetReasons.NotEmptyTile;
+                }
+                entry.Code = entry.Available
+                    ? RejectCodes.Ok
+                    : RejectCodes.Of(entry.Reason, card.Kind == CardKind.Build, card.Kind == CardKind.Strategy);
                 state.HandCards.Add(entry);
             }
 

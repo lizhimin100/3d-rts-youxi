@@ -12,14 +12,16 @@ extends RefCounted
 const PATH := "res://Content/data/juice_config.json"
 const JsonFile := preload("res://Engine/util/json_file.gd")
 
-## 0.62 = 在 units.json 的 model_scale 基础上再缩到 62%（塔底座明显小于一格，和士兵比例协调）
-## 2026-12-04 BATON_3：回调到 1.08 —— GLB 原始高 17.34 m × model_scale 0.18 × 1.08 ≈ **3.37 m**，
-## 底座宽 7.16 × 0.18 × 1.08 ≈ 1.39 m：明显高于 1.7 m 步兵、又不至于在 tower_file_pitch=156
-## （2.34 m）下与邻塔穿模。血条锚点 = 3.60 m（塔顶 3.37 + 0.23），稳定浮在塔顶正上方。
-const DEFAULT_TOWER_SCALE := 1.08
-const DEFAULT_TOWER_HPBAR_Y := 3.60
-const DEFAULT_TOWER_HPBAR_W := 48.0
-const DEFAULT_TOWER_HPBAR_H := 7.0
+## 2026-12-05 BATON_4：再放大到 1.50 —— GLB 原始高 17.34 m × model_scale 0.18 × 1.50 ≈ **4.68 m**，
+## 底座宽 7.16 × 0.18 × 1.50 ≈ 1.93 m。战场视角 dist≈43 下是"厚重堡垒"而不是"路边小塔"；
+## 与 battle.json 的 tower_file_pitch=200（3.00 m）配套：两塔底座外缘留 ≈1.07 m 呼吸缝，绝不穿模。
+## 血条锚点 = 5.00 m（塔顶 4.68 + 0.32），稳定浮在塔顶正上方。
+const DEFAULT_TOWER_SCALE := 1.50
+const DEFAULT_TOWER_HPBAR_Y := 5.00
+const DEFAULT_TOWER_HPBAR_W := 58.0
+const DEFAULT_TOWER_HPBAR_H := 8.0
+## 规划期格子里的迷你塔：在 units.json model_scale × tower_visual_scale 之上再乘这个比例（≈2.2 m 高）。
+const DEFAULT_TOWER_PLANNING_SCALE := 0.42
 
 static var _cache: Dictionary = {}
 
@@ -42,8 +44,20 @@ static func _tower() -> Dictionary:
 
 
 ## 防御塔 3D 体型的额外缩放倍率（乘在 units.json 的 model_scale 上）。
+## 上限放到 1.8：制作人可以在 `juice_config.json` 里把塔调到 5 m 以上而不用改代码。
 static func tower_visual_scale() -> float:
-	return clampf(float(_tower().get("visual_scale", DEFAULT_TOWER_SCALE)), 0.2, 1.5)
+	return clampf(float(_tower().get("visual_scale", DEFAULT_TOWER_SCALE)), 0.2, 1.8)
+
+
+## 规划期「格子里的迷你防御塔」缩放（再乘在 tower_visual_scale 之上）。
+static func tower_planning_scale() -> float:
+	return clampf(float(_tower().get("planning_scale", DEFAULT_TOWER_PLANNING_SCALE)), 0.1, 1.0)
+
+
+
+## 迷你塔 `×N` 数量角标的颜色（暖金，和卡面高亮同一支）。
+static func tower_badge_color() -> Color:
+	return _color("tower", "badge_color", "#F0C86A")
 
 
 ## 塔血条的世界高度（米，血条锚点的 Y）。
@@ -58,6 +72,46 @@ static func tower_hpbar_width() -> float:
 
 static func tower_hpbar_height_px() -> float:
 	return clampf(float(_tower().get("hpbar_height_px", DEFAULT_TOWER_HPBAR_H)), 2.0, 24.0)
+
+
+# ===========================================================================
+# 出牌被拒（ActionToast + CP 闪红）
+# ===========================================================================
+const DEFAULT_REJECT_FADE_IN := 0.12
+const DEFAULT_REJECT_HOLD := 1.2
+const DEFAULT_REJECT_FADE_OUT := 0.26
+const DEFAULT_REJECT_RISE_PX := 10.0
+const DEFAULT_CP_FLASH_TIME := 0.42
+const DEFAULT_CP_FLASH_SCALE := 1.10
+
+
+static func reject_fade_in() -> float:
+	return _num("reject", "fade_in", DEFAULT_REJECT_FADE_IN, 0.0, 0.6)
+
+
+static func reject_hold() -> float:
+	return _num("reject", "hold", DEFAULT_REJECT_HOLD, 0.2, 4.0)
+
+
+static func reject_fade_out() -> float:
+	return _num("reject", "fade_out", DEFAULT_REJECT_FADE_OUT, 0.0, 1.0)
+
+
+static func reject_rise_px() -> float:
+	return _num("reject", "rise_px", DEFAULT_REJECT_RISE_PX, 0.0, 60.0)
+
+
+static func cp_flash_time() -> float:
+	return _num("reject", "cp_flash_time", DEFAULT_CP_FLASH_TIME, 0.05, 1.5)
+
+
+static func cp_flash_scale() -> float:
+	return _num("reject", "cp_flash_scale", DEFAULT_CP_FLASH_SCALE, 1.0, 1.5)
+
+
+## CP 不够时数值闪的颜色（暖暗红，和敌方红同一支）。
+static func cp_flash_color() -> Color:
+	return _color("reject", "cp_flash_color", "#FF5242")
 
 
 # ===========================================================================
@@ -267,6 +321,59 @@ static func board_neighbor_ring() -> Color:
 
 static func board_neighbor_ring_alpha() -> float:
 	return _num("board_highlight", "neighbor_ring_alpha", 0.40, 0.0, 1.0)
+
+
+# ===========================================================================
+# 右侧敌人舞台：开战砸落 / 地面裂痕 / 气泡延迟（BATON_5）
+#   参数全在 juice_config.json 的 enemy_stage 块里；缺字段一律回落本文件默认值。
+# ===========================================================================
+const DEFAULT_ENEMY_DROP_HEIGHT := 420.0
+const DEFAULT_ENEMY_DROP_DURATION := 0.42
+const DEFAULT_ENEMY_DROP_SHAKE_AMP := 9.0
+const DEFAULT_ENEMY_CRACK_HOLD := 0.9
+const DEFAULT_ENEMY_CRACK_FADE := 1.4
+const DEFAULT_ENEMY_BUBBLE_DELAY := 0.35
+const DEFAULT_ENEMY_FLASH_SEC := 0.22
+const DEFAULT_ENEMY_FLASH_SCALE := 1.28
+
+
+static func enemy_drop_height() -> float:
+	return _num("enemy_stage", "enemy_drop_height", DEFAULT_ENEMY_DROP_HEIGHT, 40.0, 1200.0)
+
+
+static func enemy_drop_duration() -> float:
+	return _num("enemy_stage", "enemy_drop_duration", DEFAULT_ENEMY_DROP_DURATION, 0.08, 2.0)
+
+
+static func enemy_drop_shake_amp() -> float:
+	return _num("enemy_stage", "enemy_drop_shake_amp", DEFAULT_ENEMY_DROP_SHAKE_AMP, 0.0, 48.0)
+
+
+static func enemy_crack_hold_sec() -> float:
+	return _num("enemy_stage", "enemy_crack_hold_sec", DEFAULT_ENEMY_CRACK_HOLD, 0.0, 6.0)
+
+
+static func enemy_crack_fade_sec() -> float:
+	return _num("enemy_stage", "enemy_crack_fade_sec", DEFAULT_ENEMY_CRACK_FADE, 0.05, 8.0)
+
+
+static func enemy_bubble_delay_sec() -> float:
+	return _num("enemy_stage", "enemy_bubble_delay_sec", DEFAULT_ENEMY_BUBBLE_DELAY, 0.0, 4.0)
+
+
+## 裂痕淡化后保留的残余透明度（"微弱暗痕"，不是彻底消失）。
+static func enemy_crack_min_alpha() -> float:
+	return _num("enemy_stage", "enemy_crack_min_alpha", 0.03, 0.0, 1.0)
+
+
+## 触底暖金爆闪的总时长（秒）。
+static func enemy_flash_sec() -> float:
+	return _num("enemy_stage", "enemy_flash_sec", DEFAULT_ENEMY_FLASH_SEC, 0.02, 1.2)
+
+
+## 爆闪向外炸开的最终倍率（1 = 不扩散）。
+static func enemy_flash_scale() -> float:
+	return _num("enemy_stage", "enemy_flash_scale", DEFAULT_ENEMY_FLASH_SCALE, 0.6, 2.6)
 
 
 static func _color(section: String, field: String, fallback: String) -> Color:

@@ -163,6 +163,8 @@ namespace WarIsland.Model
             int horizontalFood = farmBuffs.TryGetValue(barracksTile, out CellBuff hb) ? hb.UnitsAdd : 0;
             report.Expect(horizontalFood == 0, "反向验错①：农场横向相邻**不**触发粮食增产", $"units_add={horizontalFood}");
 
+            // 2026-12-05 BATON_4：哨塔的「视野提升」光环已彻底删除 ——
+            // 现在无论横邻还是纵邻，都不许给任何格子加射程（这条从"正向"翻成"反向验错"）。
             var towerList = new List<BoardBuilding>
             {
                 new BoardBuilding { Tile = arena.TileAt(1, 1), DefId = "watchtower", Star = 1 },
@@ -170,8 +172,8 @@ namespace WarIsland.Model
             };
             var towerBuffs = TriggerBus.Evaluate(planning, arena, towerList, TriggerBus.OnRecruit);
             double horizontalRange = towerBuffs.TryGetValue(barracksTile, out CellBuff tb) ? tb.RangeAdd : 0.0;
-            report.Expect(Math.Abs(horizontalRange - 100.0) < 1e-9,
-                "哨塔横向相邻 → 「视野提升」×1（远程射程 +100）", $"range_add={horizontalRange:0}");
+            report.Expect(Math.Abs(horizontalRange) < 1e-9,
+                "哨塔无光环：横邻哨塔不再给任何格子加射程（旧 +100 已删）", $"range_add={horizontalRange:0}");
 
             var towerVert = new List<BoardBuilding>
             {
@@ -180,8 +182,8 @@ namespace WarIsland.Model
             };
             var towerVertBuffs = TriggerBus.Evaluate(planning, arena, towerVert, TriggerBus.OnRecruit);
             double verticalRange = towerVertBuffs.TryGetValue(barracksTile, out CellBuff tvb) ? tvb.RangeAdd : 0.0;
-            report.Expect(Math.Abs(verticalRange) < 1e-9, "反向验错②：哨塔纵向相邻**不**触发视野提升",
-                $"range_add={verticalRange:0}");
+            report.Expect(Math.Abs(verticalRange) < 1e-9,
+                "哨塔无光环：纵邻哨塔同样不加射程", $"range_add={verticalRange:0}");
 
             // ---- 6. 自由选格（2026-12-04 BATON_3：废除「按列从上到下填满」）----
             CardInstance barracksCard = board.Match.NewInstance("build_barracks", 1, false, false);
@@ -210,43 +212,39 @@ namespace WarIsland.Model
             report.Expect(board.Match.ArmyPop > 0, "进攻产出计入战场人口（pop_weight 计数）",
                 $"pop={board.Match.ArmyPop}");
 
-            // ---- 8. 三合一 · 轨道 1（手牌叠打） ----
+            // ---- 8. 2 合 1 · 轨道 1（手牌叠打 / 原地立刻升星） ----
             BoardSession stackBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 7, new List<string>());
             stackBoard.BeginPlanning();
             int stackTile = stackBoard.BuildingAtColRow(0, 1) != null
                 ? stackBoard.BuildingAtColRow(0, 1).Tile : 0;
-            int starAfter = 1;
-            for (int i = 0; i < planning.MergeRequired - 1; i++)
-            {
-                // 3 CP 经济：叠打一张兵营要 2 CP，一轮只够一次 —— 跨轮继续叠（真实玩法也是这么走的）。
-                if (i > 0) stackBoard.BeginPlanning();
-                CardInstance c = stackBoard.Match.NewInstance("build_barracks", 1, false, false);
-                stackBoard.Match.AddToHand(c);
-                int at = stackBoard.PlaceBuild(c.Token, stackTile);
-                if (at <= 0) break;
-                BoardBuilding bb = stackBoard.BuildingAt(stackTile);
-                starAfter = bb != null ? bb.Star : 0;
-            }
-            report.Expect(starAfter == 2, "轨道 1：同格叠打 3 张同名同星建造牌 → 升到 2 星", $"star={starAfter}");
-            CardInstance freeCard = FindFree(stackBoard.Match.Hand);
-            report.Expect(freeCard != null && freeCard.Star == 2 && freeCard.FreeThisTurn,
-                "三合一产物：本轮免费的 ★2 建造牌进入手牌",
-                freeCard != null ? freeCard.Token : "none");
+            int starBefore = stackBoard.BuildingAt(stackTile) != null ? stackBoard.BuildingAt(stackTile).Star : 0;
+            CardInstance c1 = stackBoard.Match.NewInstance("build_barracks", 1, false, false);
+            stackBoard.Match.AddToHand(c1);
+            int at1 = stackBoard.PlaceBuild(c1.Token, stackTile);
+            BoardBuilding bb1 = stackBoard.BuildingAt(stackTile);
+            int starAfter = bb1 != null ? bb1.Star : 0;
+            report.Expect(at1 == stackTile && starBefore == 1 && starAfter == 2,
+                "2 合 1 · 轨道 1：场上 1 座 ★1 + 手牌 1 张同名同星 → 原地立刻升到 ★2（无蓄力态）",
+                $"tile={at1} star={starBefore}→{starAfter} stack={(bb1 != null ? bb1.Stack : -1)}");
+            report.Expect(bb1 != null && bb1.Stack == 0 && stackBoard.Buildings.Count == 3,
+                "2 合 1 不占新格：叠打后 Stack 归零、棋盘建筑数不变", $"n={stackBoard.Buildings.Count}");
 
-            // ---- 9. 三合一 · 轨道 2（棋盘凑齐）+ 连环 ----
+            CardInstance freeCard = FindFree(stackBoard.Match.Hand);
+            report.Expect(freeCard == null && stackBoard.MergeCardsGranted == 0,
+                "2 合 1 不再返还免费高星牌（原地升星本身就是收益，杜绝白嫖循环）",
+                freeCard != null ? freeCard.Token : $"granted={stackBoard.MergeCardsGranted}");
+
+            // ---- 9. 2 合 1 · 轨道 2（棋盘凑齐两座）+ 不再连环刷牌 ----
             BoardSession mergeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 11, new List<string>());
             mergeBoard.BeginPlanning();
-            for (int i = 0; i < planning.MergeRequired; i++)
-            {
-                // 每轮 3 CP 只够 1 座兵营（2 CP）—— 棋盘凑齐走三轮，与真实玩法一致。
-                if (i > 0) mergeBoard.BeginPlanning();
-                CardInstance c = mergeBoard.Match.NewInstance("build_barracks", 1, false, false);
-                mergeBoard.Match.AddToHand(c);
-                // 自由选格：每次都落到"当前第一个合法空格"，三座同名同星凑齐后由流水线合并。
-                BuildTargets mt = mergeBoard.GetValidBuildTargets(c);
-                int at = mt.Empty.Count > 0 ? mt.Empty[0] : 0;
-                mergeBoard.PlaceBuild(c.Token, at);
-            }
+            int startBarracks = 0;
+            foreach (BoardBuilding b in mergeBoard.Buildings)
+                if (b.DefId == "barracks") startBarracks += 1;
+            CardInstance c2 = mergeBoard.Match.NewInstance("build_barracks", 1, false, false);
+            mergeBoard.Match.AddToHand(c2);
+            BuildTargets mt = mergeBoard.GetValidBuildTargets(c2);
+            int at2 = mt.Empty.Count > 0 ? mt.Empty[0] : 0;
+            int placedAt2 = mergeBoard.PlaceBuild(c2.Token, at2);
             int barracksCount = 0;
             int star2 = 0;
             foreach (BoardBuilding b in mergeBoard.Buildings)
@@ -255,19 +253,19 @@ namespace WarIsland.Model
                 barracksCount += 1;
                 if (b.Star == 2) star2 += 1;
             }
-            report.Expect(barracksCount == 2 && star2 == 1,
-                "轨道 2：棋盘凑齐 3 座 ★1 → 合成 1 座 ★2（腾空 2 格）",
-                $"barracks={barracksCount} star2={star2}");
+            report.Expect(startBarracks == 1 && placedAt2 > 0 && at2 > 0 &&
+                          barracksCount == 2 && star2 == 0 && mergeBoard.MergeCardsGranted == 0,
+                "2 合 1 只走手牌轨道：第二座兵营**可以共存**（不被棋盘自动合并吃掉产能格）",
+                $"placed={placedAt2}/{at2} barracks={barracksCount} star2={star2} grant={mergeBoard.MergeCardsGranted}");
 
-            // 跨星级不合并（纯流水线口径）
+            // 跨星级不合并（纯流水线口径）：1★ + 2★ 永远不凑成一对
             var mixed = new List<BoardBuilding>
             {
                 new BoardBuilding { Tile = 101, DefId = "barracks", Star = 1 },
-                new BoardBuilding { Tile = 102, DefId = "barracks", Star = 1 },
                 new BoardBuilding { Tile = 103, DefId = "barracks", Star = 2 },
             };
             report.Expect(MergePipeline.Plan(planning, mixed) == null,
-                "反向验错④：同名但跨星级（1/1/2）**不**触发三合一");
+                "反向验错④：同名但跨星级（1★ + 2★）**不**触发 2 合 1");
 
             // ---- 10. 免费牌：特许落子权 + 跨轮转正 ----
             BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 13, new List<string>());
@@ -316,9 +314,11 @@ namespace WarIsland.Model
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_crossbowman", 1, false, false));
             var produced = new List<PlannedSquad>();
             imprintBoard.PlayActivate("attack_crossbowman", rangeTile, produced);
-            bool imprint = rangePlaced && produced.Count > 0 &&
-                           produced.TrueForAll(p => Math.Abs(p.RangeAdd - 100.0) < 1e-9 && p.Units == 4);
-            report.Expect(imprint, "出生烙印：哨塔横邻的射场产出的弩兵自带 +100 射程",
+            // 2026-12-05 BATON_4：哨塔的「视野提升 +100 射程」已彻底删除 ——
+            // 横邻哨塔的射场产出**不再**带任何射程加成（这条断言就是当年的反向验错）。
+            bool noVision = rangePlaced && produced.Count > 0 &&
+                            produced.TrueForAll(p => Math.Abs(p.RangeAdd) < 1e-9 && p.Units == 4);
+            report.Expect(noVision, "出生烙印：哨塔横邻的射场产出**没有**额外射程（视野光环已删）",
                 produced.Count > 0
                     ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units} buff={rangeBuff.Describe()} board={boardDesc}"
                     : $"no squad board={boardDesc}");

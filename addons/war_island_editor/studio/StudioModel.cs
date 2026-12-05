@@ -214,10 +214,22 @@ namespace WarIsland.EditorStudio
             if (Units == null || Planning == null || Enemies == null || Csv == null)
             {
                 if (LoadError.Length == 0) LoadError = "加载失败";
+                Sheets.Clear();
                 return false;
             }
-            RebuildSheets();
-            RebuildTextRows();
+            // 2026-12-05：建表**原子化**。任何一张表抛异常都只让整次加载失败并写明是哪张表，
+            // 绝不把 Sheets 清成空表再让 UI 去逐页签报"数值表不存在：units/buildings/…"。
+            if (!RebuildSheetsAtomic()) return false;
+            try
+            {
+                RebuildTextRows();
+            }
+            catch (Exception ex)
+            {
+                LoadError = "文案分组构建异常：" + ex.GetType().Name + "：" + ex.Message;
+                Sheets.Clear();
+                return false;
+            }
             Revision++;
             return true;
         }
@@ -279,11 +291,46 @@ namespace WarIsland.EditorStudio
         // ===================================================================
         private void RebuildSheets()
         {
+            RebuildSheetsAtomic();
+        }
+
+        /// <summary>
+        /// 四张表全部建成功才替换 <see cref="Sheets"/>；任何一张失败 → 保留旧表（或空表）并把
+        /// 具体表名写进 <see cref="LoadError"/>。这样"某张表挂了"永远不会伪装成"四张表都不存在"。
+        /// </summary>
+        private bool RebuildSheetsAtomic()
+        {
+            var built = new List<Sheet>();
+            foreach (string id in new[] { "cards", "units", "buildings", "enemies" })
+            {
+                Sheet sheet;
+                try
+                {
+                    sheet = id switch
+                    {
+                        "cards" => BuildCards(),
+                        "units" => BuildUnits(),
+                        "buildings" => BuildBuildings(),
+                        _ => BuildEnemies(),
+                    };
+                }
+                catch (Exception ex)
+                {
+                    LoadError = "数值表构建异常：" + id + " → " + ex.GetType().Name + "：" + ex.Message;
+                    Sheets.Clear();
+                    return false;
+                }
+                if (sheet == null || string.IsNullOrEmpty(sheet.Id))
+                {
+                    LoadError = "数值表构建失败：" + id + " 返回空表";
+                    Sheets.Clear();
+                    return false;
+                }
+                built.Add(sheet);
+            }
             Sheets.Clear();
-            Sheets.Add(BuildCards());
-            Sheets.Add(BuildUnits());
-            Sheets.Add(BuildBuildings());
-            Sheets.Add(BuildEnemies());
+            Sheets.AddRange(built);
+            return true;
         }
 
         public Sheet SheetById(string id)
@@ -945,28 +992,51 @@ namespace WarIsland.EditorStudio
             return eff != null && eff.IsObject ? eff : null;
         }
 
+        /// <summary>
+        /// 敌人与意图池（2026-12-05 BATON_5 结构）：**每名敌人拥有自己的 `intent_pool`**，
+        /// 一行 = 一条意图。旧扁平表 `intents[]` 已物理消失，这里再读它就是空表 —— 那是
+        /// "数值表不存在" 之后最容易被忽略的第二种数据错位。
+        ///
+        /// 载荷列（兵 / 塔 / 状态）**只读展示**：它由 spawn_units / spawn_towers / apply_statuses
+        /// 三份数组拼出，真正的数值真源在数组里；可编辑的是数量、星级、权重与冷却。
+        /// </summary>
         private Sheet BuildEnemies()
         {
             var sheet = new Sheet
             {
                 Id = "enemies",
-                Title = "敌人与意图",
-                Subtitle = "enemies.json / enemies[].intents[]",
+                Title = "敌人与意图池",
+                Subtitle = "enemies.json / enemies[].intent_pool[]（一敌一池）",
                 DocId = "enemies",
             };
-            sheet.Columns.Add(ReadonlyCol("enemy_id", "enemy_id", 168f, r => r.EnemyId));
-            sheet.Columns.Add(ReadonlyCol("ref", "参考名", 112f, r => r.RefName));
-            sheet.Columns.Add(IntCol("max_hp", "max_hp", 86f, 1, double.MaxValue,
+            sheet.Columns.Add(ReadonlyCol("enemy_id", "enemy_id", 150f, r => r.EnemyId));
+            sheet.Columns.Add(ReadonlyCol("ref", "参考名", 104f, r => r.RefName));
+            sheet.Columns.Add(IntCol("max_hp", "max_hp", 74f, 1, double.MaxValue,
                 r => Num(r.Owner, "max_hp"),
                 (r, v) => WriteNum(r.Owner, "max_hp", v)));
-            sheet.Columns.Add(ReadonlyCol("intent_index", "intent_index", 100f, r => r.IntentIndex < 0 ? "—" : r.IntentIndex.ToString(CultureInfo.InvariantCulture)));
-            sheet.Columns.Add(ReadonlyCol("intent_type", "intent_type", 116f, r => r.Tag));
-            sheet.Columns.Add(IntCol("intent_value", "intent_numeric_value", 150f, 0, double.MaxValue,
-                r => IntentValueText(r.Node),
-                (r, v) => WriteIntentValue(r.Node, v)));
-            sheet.Columns.Add(FloatCol("weight", "weight", 84f, 0, double.MaxValue,
+            sheet.Columns.Add(ReadonlyCol("intent_id", "intent_id", 148f, r => r.Id));
+            sheet.Columns.Add(ReadonlyCol("categories", "定性图标", 128f, r => CategoriesText(r.Node)));
+            sheet.Columns.Add(ReadonlyCol("payload", "载荷（兵/塔/状态）", 300f, r => PayloadText(r.Node)));
+            sheet.Columns.Add(IntCol("spawn_count", "出兵数①", 86f, 0, double.MaxValue,
+                r => FirstSpawnText(r.Node, "spawn_units", "count"),
+                (r, v) => WriteFirstSpawn(r.Node, "spawn_units", "count", v)));
+            sheet.Columns.Add(IntCol("spawn_star", "星级①", 76f, 1, 9,
+                r => FirstSpawnText(r.Node, "spawn_units", "star"),
+                (r, v) => WriteFirstSpawn(r.Node, "spawn_units", "star", v)));
+            sheet.Columns.Add(IntCol("tower_count", "塔数①", 76f, 0, double.MaxValue,
+                r => FirstSpawnText(r.Node, "spawn_towers", "count"),
+                (r, v) => WriteFirstSpawn(r.Node, "spawn_towers", "count", v)));
+            sheet.Columns.Add(FloatCol("weight", "weight", 76f, 0, double.MaxValue,
                 r => Num(r.Node, "weight"),
                 (r, v) => WriteNum(r.Node, "weight", v)));
+            sheet.Columns.Add(IntCol("cooldown", "冷却轮", 76f, 0, 99,
+                r => Num(r.Node, "cooldown_rounds"),
+                (r, v) => WriteNum(r.Node, "cooldown_rounds", v, true)));
+            sheet.Columns.Add(FloatCol("growth", "每轮成长", 84f, 0, double.MaxValue,
+                r => Num(r.Node, "count_bonus_per_round"),
+                (r, v) => WriteNum(r.Node, "count_bonus_per_round", v, true)));
+            sheet.Columns.Add(ReadonlyCol("bubble", "气泡短句（禁数字）", 220f, r => CsvText(r.Node, "bubble_text_key")));
+            sheet.Columns.Add(ReadonlyCol("action", "悬停行动（可含变量）", 260f, r => CsvText(r.Node, "action_desc_key")));
 
             JNode enemies = ArrayOf(Enemies, "enemies");
             if (enemies != null)
@@ -977,8 +1047,9 @@ namespace WarIsland.EditorStudio
                     if (body == null || !body.IsObject) continue;
                     string id = body.Get("id") != null ? body.Get("id").AsString() : "enemy_" + i;
                     string refName = ReferenceName(body, "enemy." + id + ".name");
-                    JNode intents = body.Get("intents");
-                    if (intents == null || !intents.IsArray || intents.Items.Count == 0)
+                    // 新结构：intent_pool；旧键 intents 只作为"数据没迁移"的显式告警，不静默吃下。
+                    JNode pool = body.Get("intent_pool");
+                    if (pool == null || !pool.IsArray || pool.Items.Count == 0)
                     {
                         sheet.Rows.Add(new SheetRow
                         {
@@ -986,16 +1057,16 @@ namespace WarIsland.EditorStudio
                             Owner = body,
                             Index = i,
                             IntentIndex = -1,
-                            Id = id,
+                            Id = "⚠ 缺 intent_pool",
                             EnemyId = id,
                             RefName = refName,
                             Tag = "—",
                         });
                         continue;
                     }
-                    for (int k = 0; k < intents.Items.Count; k++)
+                    for (int k = 0; k < pool.Items.Count; k++)
                     {
-                        JNode intent = intents.Items[k];
+                        JNode intent = pool.Items[k];
                         if (intent == null || !intent.IsObject) continue;
                         sheet.Rows.Add(new SheetRow
                         {
@@ -1003,15 +1074,112 @@ namespace WarIsland.EditorStudio
                             Owner = body,
                             Index = i,
                             IntentIndex = k,
-                            Id = intent.Get("id") != null ? intent.Get("id").AsString() : id + "#" + k,
+                            Id = intent.Get("intent_id") != null ? intent.Get("intent_id").AsString() : id + "#" + k,
                             EnemyId = id,
                             RefName = refName,
-                            Tag = intent.Get("type") != null ? intent.Get("type").AsString() : "",
+                            Tag = CategoriesText(intent),
                         });
                     }
                 }
             }
             return sheet;
+        }
+
+        /// <summary>`categories` 的展示文本（`attack+defense`）；空表返回 `—`。</summary>
+        private static string CategoriesText(JNode intent)
+        {
+            JNode cats = intent == null ? null : intent.Get("categories");
+            if (cats == null || !cats.IsArray || cats.Items.Count == 0) return "—";
+            var parts = new List<string>();
+            foreach (JNode c in cats.Items)
+            {
+                if (c != null && c.Kind == JKind.String) parts.Add(c.AsString());
+            }
+            return parts.Count == 0 ? "—" : string.Join("+", parts);
+        }
+
+        /// <summary>把三类结构化载荷拼成一行人类可读文本（只读列，数值真源仍在数组里）。</summary>
+        private static string PayloadText(JNode intent)
+        {
+            if (intent == null) return "—";
+            var parts = new List<string>();
+            JNode units = intent.Get("spawn_units");
+            if (units != null && units.IsArray)
+            {
+                foreach (JNode u in units.Items)
+                {
+                    if (u == null || !u.IsObject) continue;
+                    parts.Add("兵 " + NodeStr(u, "unit_id") + "×" + NodeInt(u, "count", 0) +
+                              "★" + NodeInt(u, "star", 1));
+                }
+            }
+            JNode towers = intent.Get("spawn_towers");
+            if (towers != null && towers.IsArray)
+            {
+                foreach (JNode t in towers.Items)
+                {
+                    if (t == null || !t.IsObject) continue;
+                    parts.Add("塔 " + NodeStr(t, "unit_id") + "×" + NodeInt(t, "count", 0) +
+                              "★" + NodeInt(t, "star", 1));
+                }
+            }
+            JNode statuses = intent.Get("apply_statuses");
+            if (statuses != null && statuses.IsArray)
+            {
+                foreach (JNode s in statuses.Items)
+                {
+                    if (s == null || !s.IsObject) continue;
+                    parts.Add("态 " + NodeStr(s, "status_id") + "×" + NodeInt(s, "stacks", 1) +
+                              "@" + NodeStr(s, "target"));
+                }
+            }
+            return parts.Count == 0 ? "（无载荷 · 纯氛围）" : string.Join(" / ", parts);
+        }
+
+        private static string NodeStr(JNode node, string key)
+        {
+            JNode v = node == null ? null : node.Get(key);
+            return v == null ? "?" : v.AsString();
+        }
+
+        private static int NodeInt(JNode node, string key, int fallback)
+        {
+            JNode v = node == null ? null : node.Get(key);
+            return v == null ? fallback : v.AsInt(fallback);
+        }
+
+        /// <summary>取载荷数组第一项的某个字段（多条目时只显示/编辑第一条，其余在载荷列可见）。</summary>
+        private static string FirstSpawnText(JNode intent, string arrayKey, string field)
+        {
+            JNode arr = intent == null ? null : intent.Get(arrayKey);
+            if (arr == null || !arr.IsArray || arr.Items.Count == 0) return "—";
+            JNode first = arr.Items[0];
+            return first == null ? "—" : Num(first, field);
+        }
+
+        private static string WriteFirstSpawn(JNode intent, string arrayKey, string field, string text)
+        {
+            if (intent == null) return "内部错误：没有目标节点";
+            JNode arr = intent.Get(arrayKey);
+            if (arr == null || !arr.IsArray || arr.Items.Count == 0)
+                return "这条意图没有 " + arrayKey + "（要新增条目请直接改 JSON）";
+            if (arr.Items.Count > 1)
+                return "这条意图有 " + arr.Items.Count + " 条 " + arrayKey + "，工作台只改第一条（其余请改 JSON）";
+            return WriteNum(arr.Items[0], field, text);
+        }
+
+        /// <summary>ui.csv 里这条 key 的中文（只读预览列）；缺 key 时把问题写在格子里而不是抛异常。</summary>
+        private string CsvText(JNode node, string keyField)
+        {
+            JNode v = node == null ? null : node.Get(keyField);
+            string key = v == null ? "" : v.AsString();
+            if (string.IsNullOrEmpty(key)) return "⚠ 缺 " + keyField;
+            CsvRecord rec = Csv == null ? null : Csv.Find(key);
+            if (rec == null) return "⚠ ui.csv 没有 " + key;
+            int col = Csv.Column("zh");
+            if (col < 0) return "⚠ ui.csv 缺 zh 列";
+            string text = rec.Get(col);
+            return text.Length == 0 ? "⚠ 空文案 " + key : text;
         }
 
         // ===================================================================
@@ -1193,41 +1361,9 @@ namespace WarIsland.EditorStudio
             return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
 
-        private static string IntentValueText(JNode intent)
-        {
-            if (intent == null) return "—";
-            JNode squads = intent.Get("squads");
-            if (squads != null && squads.IsArray && squads.Items.Count > 0)
-            {
-                JNode first = squads.Items[0];
-                if (first != null && first.Get("count") != null) return Num(first, "count");
-            }
-            if (intent.Get("towers") != null) return Num(intent, "towers");
-            if (intent.Get("block") != null) return Num(intent, "block");
-            JNode buff = intent.Get("buff");
-            if (buff != null && buff.Get("stacks") != null) return Num(buff, "stacks");
-            JNode debuff = intent.Get("debuff");
-            if (debuff != null && debuff.Get("stacks") != null) return Num(debuff, "stacks");
-            return "—";
-        }
-
-        private static string WriteIntentValue(JNode intent, string text)
-        {
-            if (intent == null) return "内部错误：没有目标节点";
-            JNode squads = intent.Get("squads");
-            if (squads != null && squads.IsArray && squads.Items.Count > 0)
-            {
-                JNode first = squads.Items[0];
-                if (first != null && first.Get("count") != null) return WriteNum(first, "count", text);
-            }
-            if (intent.Get("towers") != null) return WriteNum(intent, "towers", text);
-            if (intent.Get("block") != null) return WriteNum(intent, "block", text);
-            JNode buff = intent.Get("buff");
-            if (buff != null && buff.Get("stacks") != null) return WriteNum(buff, "stacks", text);
-            JNode debuff = intent.Get("debuff");
-            if (debuff != null && debuff.Get("stacks") != null) return WriteNum(debuff, "stacks", text);
-            return "这条意图没有可编辑的数值字段";
-        }
+        // 2026-12-05 BATON_5：旧的 IntentValueText / WriteIntentValue 已随扁平 `intents[]`
+        // （squads / block / buff / debuff 四套老字段）一起下线；载荷数值现在直接读写
+        // spawn_units / spawn_towers 数组条目，见 FirstSpawnText / WriteFirstSpawn。
 
         /// <summary>
         /// 参考名：**优先 ui.csv 的 `<c>{kind}.{id}</c>`**（生产者改的就是它，表里必须看到真值），

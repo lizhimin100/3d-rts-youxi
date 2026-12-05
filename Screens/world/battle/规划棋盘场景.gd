@@ -15,6 +15,8 @@ const BOARD_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u68cb\u76d8.gd
 const BUILDINGS_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u5efa\u7b51\u5c42.gd"
 const CAMERA_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u955c\u5934.gd"
 const UNIT_LAYER_PATH := "res://Screens/world/units/" + "\u5355\u5175\u5c42.gd"
+## 规划期迷你防御塔（2026-12-05 BATON_4）：格子里的"已构筑塔"表现层
+const TOWER_LAYER_PATH := "res://Screens/world/battle/" + "\u89c4\u5212\u5854\u5c42.gd"
 
 const TILE_PICK_SLACK := 0.35
 const PLAN_RECT_PAD := 0.2
@@ -26,6 +28,7 @@ var terrain: Node3D = null
 var board: Node3D = null
 var buildings: Node3D = null
 var units: Node3D = null
+var mini_towers: Node3D = null
 var camera: Node3D = null
 
 var _arena: Dictionary = {}
@@ -73,6 +76,14 @@ func build(ctx: Dictionary) -> void:
 	units.call("set_ground", Callable(terrain, "height_at"))
 	units.call("set_arena", _arena)
 	units.call("set_display_mode", true)
+
+	# 迷你防御塔层：只画"打出哨塔策略后格子里真的立起来的塔"（位置由 Model 算）。
+	mini_towers = Node3D.new()
+	mini_towers.name = "MiniTowers"
+	mini_towers.set_script(load(TOWER_LAYER_PATH) as Script)
+	add_child(mini_towers)
+	mini_towers.call("configure", ctx.get("unit_defs", {}))
+	mini_towers.call("set_ground", Callable(terrain, "height_at"))
 
 	camera = Node3D.new()
 	camera.name = "Camera"
@@ -181,6 +192,29 @@ func set_armed(on: bool, free_tiles: Array) -> void:
 
 
 ## 建造牌双色高亮（2026-12-04 BATON_3）：空格新建 / 同名同星叠合 / 悬停邻格光环。
+## 规划期迷你防御塔：Model 的 `planned_tower_marks`（世界米）原样交给塔层。
+func set_tower_marks(marks: Array) -> void:
+	if mini_towers != null and is_instance_valid(mini_towers):
+		mini_towers.call("set_marks", marks)
+
+
+func clear_tower_marks() -> void:
+	if mini_towers != null and is_instance_valid(mini_towers):
+		mini_towers.call("clear")
+
+
+func mini_tower_text() -> String:
+	if mini_towers != null and is_instance_valid(mini_towers):
+		return String(mini_towers.call("probe_text"))
+	return "towers=0 tiles=0 badges=0 spawned=0"
+
+
+func mini_tower_first() -> String:
+	if mini_towers != null and is_instance_valid(mini_towers):
+		return String(mini_towers.call("first_line"))
+	return "key=none"
+
+
 func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}) -> void:
 	if board != null and is_instance_valid(board):
 		board.call("set_build_aim", empty, stack, hover, preview)

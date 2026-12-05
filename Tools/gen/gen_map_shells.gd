@@ -23,7 +23,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var d: RefCounted = DataScript.new()
 	if not bool(d.call("load_all")):
-		push_error("[gen] load failed: " + String(d.get("load_error")))
+		push_error("[gen] load failed: " + str(d.get("load_error")))
 		quit(1)
 		return
 	var doc: Dictionary = d.get("shells")
@@ -45,7 +45,7 @@ func _run() -> void:
 			return
 		print("[gen] assembly ", String(asm.get("id", "?")), " -> ", String(asm.get("level", "?")))
 	if not bool(d.call("save_all")):
-		push_error("[gen] save failed: " + String(d.get("load_error")))
+		push_error("[gen] save failed: " + str(d.get("load_error")))
 		quit(1)
 		return
 	print("[gen] written: Content/data/{map_shells,levels,player_layouts,enemy_encounters}.json")

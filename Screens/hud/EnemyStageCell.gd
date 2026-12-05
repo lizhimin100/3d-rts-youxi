@@ -1,0 +1,393 @@
+extends Control
+## 职责：**右侧敌人舞台里的一格**（一名敌人本体）。
+##       居中大号圆形暗金边框头像 + 正下方血条与数值 + 名字；
+##       血条下面是意图气泡（`EnemyIntentBubble`），结算分伤态时名字下方展开数字分配器。
+## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
+##
+## 纪律：
+##   · 布局/尺寸/颜色全部在 `EnemyStageCell.tscn` 里（节点名就是契约），本脚本只写文本/贴图/宽度；
+##   · 规则一问三不知：意图类型、数值、图标、颜色、文案 key **全部来自 InfoDict**；
+##   · 气泡短句**严禁数字**：只渲染 `bubble_text_key`；真实数值只出现在悬停的 `action_desc_key`；
+##   · 只有 1 名敌人时（`single=true`）分配器整块隐藏 —— 点数已在 Model 里预填满，直接轰击。
+
+signal allocate_requested(index: int, delta: int)
+signal fill_requested(index: int)
+signal bubble_hovered(rect: Rect2, action_text: String)
+signal bubble_unhovered
+
+const SLOT_INDEX := 0
+
+@onready var _drop_root: Control = $DropRoot
+@onready var _crack: TextureRect = $DropRoot/Crack
+@onready var _impact: TextureRect = $DropRoot/ImpactFlash
+@onready var _glow: Panel = $DropRoot/Glow
+@onready var _ring: Panel = $DropRoot/Ring
+@onready var _portrait: TextureRect = $DropRoot/Portrait
+@onready var _hp_fill: Control = $DropRoot/HpBar/Fill
+@onready var _hp_text: Label = $DropRoot/HpBar/Text
+@onready var _name: Label = $DropRoot/Name
+@onready var _alloc: PanelContainer = $DropRoot/Alloc
+@onready var _alloc_amount: Label = $DropRoot/Alloc/Row/Amount
+@onready var _bubble: Control = $Bubble
+
+var _sig := ""
+var _index := 0
+var _drain_tween: Tween = null
+var _unit_names: Dictionary = {}
+var _text_vars: Dictionary = {}
+## 砸落演出期间气泡先不出来（落地稳住后才弹）；`apply` 每 0.1s 刷新时也要尊重它。
+var _bubble_ready := true
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crack.visible = false
+	_alloc.visible = false
+	_bubble.visible = false
+	_bubble.connect("hovered", _on_bubble_hovered)
+	_bubble.connect("unhovered", _on_bubble_unhovered)
+	var minus := get_node_or_null("DropRoot/Alloc/Row/Minus") as Button
+	var plus := get_node_or_null("DropRoot/Alloc/Row/Plus") as Button
+	var fill := get_node_or_null("DropRoot/Alloc/Row/Fill") as Button
+	if minus != null:
+		minus.pressed.connect(func() -> void: allocate_requested.emit(_index, -1))
+	if plus != null:
+		plus.pressed.connect(func() -> void: allocate_requested.emit(_index, 1))
+	if fill != null:
+		fill.pressed.connect(func() -> void: fill_requested.emit(_index))
+	_alloc_amount.text = "0"
+
+
+func setup_bubble(visuals: Dictionary) -> void:
+	if _bubble.has_method("setup"):
+		_bubble.call("setup", visuals)
+
+
+func set_unit_names(names: Dictionary) -> void:
+	_unit_names = names
+
+
+func set_text_vars(vars: Dictionary) -> void:
+	_text_vars = vars
+
+
+## 每 0.1s 由舞台调一次；`sig` 没变就整格不重画。
+func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, single: bool) -> void:
+	_index = index
+	var alive := bool(e.get("alive", true))
+	var hp := int(e.get("hp", 0))
+	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
+	var intent: Dictionary = e.get("intent", {})
+	var sig := "%s:%d/%d:%d:%s:%s:%s" % [String(e.get("id", "")), hp, max_hp,
+		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single)]
+	if sig == _sig:
+		return
+	_sig = sig
+
+	# --- 头像 ---
+	var path := String(e.get("portrait", ""))
+	if not path.is_empty() and ResourceLoader.exists(path):
+		_portrait.texture = load(path) as Texture2D
+	_portrait.modulate = Color(1, 1, 1, 1) if alive else Color(0.44, 0.40, 0.36, 0.72)
+	_ring.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.50, 0.44, 0.80)
+	_glow.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.50, 0.44, 0.70)
+	var fallen := get_node_or_null("DropRoot/FallenMark") as Label
+	if fallen != null:
+		fallen.visible = not alive
+
+	# --- 血条（流光递减）---
+	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
+	var full_w := float(_hp_fill.get_parent().size.x) - 4.0
+	var target_right := 2.0 + full_w * ratio
+	if absf(_hp_fill.offset_right - target_right) > 0.5:
+		_drain_bar(target_right)
+	_hp_fill.modulate = Color(0.78, 0.27, 0.21, 1.0) if ratio > 0.35 else Color(0.92, 0.33, 0.22, 1.0)
+	_hp_text.text = "%d/%d" % [hp, max_hp]
+
+	# --- 名字 ---
+	var name_key := String(e.get("name_key", ""))
+	_name.text = I18n.t(name_key) if not name_key.is_empty() else String(e.get("id", ""))
+	var desc_key := String(e.get("desc_key", ""))
+	if not desc_key.is_empty():
+		var desc := I18n.tc(desc_key, _vars("enemy", String(e.get("id", ""))))
+		_name.tooltip_text = desc
+		_portrait.tooltip_text = desc
+
+	# --- 分配器（单敌整块隐藏：Model 已把点数预填满，直接轰击）---
+	var show_alloc := pending and alive and not single
+	_alloc.visible = show_alloc
+	if show_alloc:
+		var amount := 0
+		for r in allocation.get("rows", []):
+			var row: Dictionary = r
+			if int(row.get("index", -1)) == index:
+				amount = int(row.get("amount", 0))
+				break
+		_alloc_amount.text = str(amount)
+		_alloc_amount.add_theme_color_override("font_color",
+			Color(1.0, 0.86, 0.55, 1.0) if amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
+	_name.visible = not show_alloc
+
+	# --- 意图气泡 ---
+	var bkey := String(intent.get("bubble_text_key", ""))
+	if alive and not intent.is_empty() and _bubble_ready and not pending and not bkey.is_empty():
+		var bubble_text := I18n.t(bkey)
+		var action := _action_text(intent)
+		_bubble.call("show_intent", bubble_text, intent.get("categories", []), action)
+	else:
+		_bubble.call("hide_bubble")
+
+
+func _action_text(intent: Dictionary) -> String:
+	var key := String(intent.get("action_desc_key", ""))
+	if key.is_empty():
+		return ""
+	var vars := _vars("intent", String(intent.get("id", ""))).duplicate()
+	var units: Array = intent.get("spawn_units", [])
+	if not units.is_empty():
+		var u: Dictionary = units[0]
+		var uid := String(u.get("unit_id", ""))
+		vars["unit_name"] = _unit_name(uid)
+		vars["count"] = int(u.get("count", 0))
+		var all_names: Array[String] = []
+		var total := 0
+		for row in units:
+			var d: Dictionary = row
+			all_names.append("%s ×%d" % [_unit_name(String(d.get("unit_id", ""))), int(d.get("count", 0))])
+			total += int(d.get("count", 0))
+		vars["units"] = "、".join(all_names)
+		vars["n"] = total
+	var towers: Array = intent.get("spawn_towers", [])
+	if not towers.is_empty():
+		var t: Dictionary = towers[0]
+		var tid := String(t.get("unit_id", ""))
+		vars["tower_name"] = _unit_name(tid)
+		var tower_total := 0
+		for row in towers:
+			tower_total += int((row as Dictionary).get("count", 0))
+		vars["tower_count"] = tower_total
+		vars["towers"] = tower_total
+	var statuses: Array = intent.get("apply_statuses", [])
+	if not statuses.is_empty():
+		var st: Dictionary = statuses[0]
+		vars["status_name"] = I18n.t("status." + String(st.get("status_id", "")) + ".name")
+		vars["stacks"] = int(st.get("stacks", 1))
+	return I18n.tc(key, vars)
+
+
+func _unit_name(uid: String) -> String:
+	var key := "unit." + uid
+	if I18n.has(key):
+		return I18n.t(key)
+	return String(_unit_names.get(uid, uid))
+
+
+func _vars(kind: String, id: String) -> Dictionary:
+	var bucket: Dictionary = _text_vars.get(kind, {})
+	return bucket.get(id, {})
+
+
+func _drain_bar(target_right: float) -> void:
+	if _drain_tween != null and _drain_tween.is_valid():
+		_drain_tween.kill()
+	_drain_tween = create_tween()
+	_drain_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_drain_tween.tween_property(_hp_fill, "offset_right", target_right, 0.26)
+
+
+func _on_bubble_hovered(rect: Rect2, action_text: String) -> void:
+	bubble_hovered.emit(rect, action_text)
+
+
+func _on_bubble_unhovered() -> void:
+	bubble_unhovered.emit()
+
+
+# ===========================================================================
+# 开战砸落 / 受击演出（舞台脚本调用）
+# ===========================================================================
+func set_drop_offset(y: float) -> void:
+	_drop_root.position.y = y
+
+
+func set_bubble_ready(on: bool) -> void:
+	if on == _bubble_ready:
+		return
+	_bubble_ready = on
+	_sig = ""          # 强制下一帧重画（把气泡补出来 / 收起来）
+	if not on:
+		_bubble.call("hide_bubble")
+
+
+## 落地稳住后，气泡"弹"出来一下（不是硬切）。
+func pop_bubble() -> void:
+	_bubble.pivot_offset = Vector2(_bubble.size.x * 0.5, 0.0)
+	_bubble.scale = Vector2(0.92, 0.92)
+	_bubble.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_bubble, "scale", Vector2.ONE, 0.22)
+	tw.tween_property(_bubble, "modulate:a", 1.0, 0.16)
+
+
+func crack_node() -> Control:
+	return _crack
+
+
+func bubble_open() -> bool:
+	return bool(_bubble.call("is_open"))
+
+
+func set_aim(on: bool) -> void:
+	_ring.self_modulate = Color(1.0, 0.88, 0.46, 1.0) if on else Color(1, 1, 1, 1)
+	_ring.pivot_offset = _ring.size * 0.5
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_ring, "scale", Vector2.ONE * (1.06 if on else 1.0), 0.10)
+
+
+func crack_visible(on: bool) -> void:
+	_crack.visible = on
+	if not on:
+		_impact.visible = false
+		_impact.modulate.a = 0.0
+
+
+## 触底那一下的暖金爆闪：从冲击点（头像底座正中）向外炸开一圈光，0.2s 内收干净。
+## 画在裂痕之上、头像之下（z 序在 tscn 里定死），所以只照亮"地面"，不会糊住脸。
+func impact_flash(duration: float, scale_to: float) -> void:
+	_impact.visible = true
+	_impact.pivot_offset = _impact.size * 0.5
+	_impact.scale = Vector2(0.68, 0.68)
+	_impact.modulate.a = 0.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_impact, "modulate:a", 1.0, 0.04)
+	tw.tween_property(_impact, "scale", Vector2(scale_to, scale_to), duration) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(_impact, "modulate:a", 0.0, duration * 0.55)
+	tw.chain().tween_callback(func() -> void:
+		_impact.visible = false
+		_impact.modulate.a = 0.0)
+
+
+## 触底那一下的"沉重棋子落纸"：底座整体压扁 5% 再弹回（只动 DropRoot 的 scale）。
+func land_bounce() -> void:
+	_drop_root.pivot_offset = Vector2(size.x * 0.5, 300.0)
+	_drop_root.scale = Vector2(1.05, 0.94)
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_drop_root, "scale", Vector2.ONE, 0.22)
+
+
+func crack_rect() -> Rect2:
+	return _crack.get_global_rect()
+
+
+func avatar_rect() -> Rect2:
+	return _ring.get_global_rect()
+
+
+func shuffle_avatar(amp: float, duration: float) -> void:
+	var base := _portrait.position
+	var tw := create_tween()
+	var steps := 5
+	for i in steps:
+		var k := 1.0 - float(i) / float(steps)
+		var dx := amp * k * (1.0 if i % 2 == 0 else -1.0)
+		tw.tween_property(_portrait, "position", base + Vector2(dx, -amp * 0.35 * k),
+			duration / float(steps))
+	tw.tween_property(_portrait, "position", base, 0.06)
+
+
+## 一次撞击 = 震位 + 白闪 + 红跳字；HP 归零则碎成碎片淡出。
+func hit(hp_lost: int, killed: bool) -> void:
+	shuffle_avatar(9.0, 0.26)
+	_flash_white()
+	if hp_lost > 0:
+		_spawn_float("-%d" % hp_lost, Color(1.0, 0.42, 0.34, 1.0), 26.0, 22)
+	if killed:
+		_shatter()
+
+
+func _flash_white() -> void:
+	var flash := ColorRect.new()
+	flash.color = Color(1, 1, 1, 0.85)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.position = _ring.position
+	flash.size = _ring.size
+	_drop_root.add_child(flash)
+	var tw := create_tween()
+	tw.tween_property(flash, "color:a", 0.0, 0.18)
+	tw.tween_callback(flash.queue_free)
+
+
+func _shatter() -> void:
+	_portrait.pivot_offset = _portrait.size * 0.5
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_portrait, "modulate", Color(0.35, 0.32, 0.30, 0.30), 0.5)
+	tw.tween_property(_portrait, "scale", Vector2(0.86, 0.86), 0.5)
+	for i in 8:
+		var shard := ColorRect.new()
+		shard.color = Color(0.85, 0.62, 0.32, 0.95) if i % 2 == 0 else Color(0.72, 0.26, 0.20, 0.95)
+		shard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var s := 6.0 + float(i % 3) * 2.0
+		shard.size = Vector2(s, s)
+		shard.position = _ring.position + _ring.size * 0.5
+		_drop_root.add_child(shard)
+		var ang := TAU * float(i) / 8.0 + 0.3
+		var dist := 42.0 + float(i % 4) * 14.0
+		var st := create_tween()
+		st.set_parallel(true)
+		st.tween_property(shard, "position",
+			shard.position + Vector2(cos(ang), sin(ang)) * dist, 0.46) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		st.tween_property(shard, "modulate:a", 0.0, 0.46)
+		st.chain().tween_callback(shard.queue_free)
+	_spawn_float(I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0, 16)
+
+
+func _spawn_float(text: String, color: Color, y_off: float = 30.0, font_size: int = 18) -> void:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_shadow_color", Color(0.06, 0.05, 0.04, 0.9))
+	label.add_theme_constant_override("shadow_offset_y", 2)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.position = Vector2(size.x * 0.5 - 34.0, y_off)
+	label.size = Vector2(68, 24)
+	_drop_root.add_child(label)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(label, "position:y", label.position.y - 30.0, 0.8)
+	tw.tween_property(label, "modulate:a", 0.0, 0.8).set_delay(0.28)
+	tw.chain().tween_callback(label.queue_free)
+
+
+## 开场意图反馈：气泡弹一下 + 一行小字（"盾 +6" 这类，只在战斗开场用）。
+func flash_intent(ev: Dictionary) -> void:
+	var kind := String(ev.get("kind", ""))
+	var value := int(ev.get("value", 0))
+	var text := ""
+	match kind:
+		"defend":
+			text = I18n.t("intent.fx.block", {"n": value})
+		"buff":
+			text = I18n.t("intent.fx.buff", {"n": value})
+		"debuff":
+			text = I18n.t("intent.fx.debuff", {"n": value})
+		_:
+			return
+	_bubble.pivot_offset = _bubble.size * 0.5
+	var tw := create_tween()
+	tw.tween_property(_bubble, "scale", Vector2(1.06, 1.06), 0.10)
+	tw.tween_property(_bubble, "scale", Vector2.ONE, 0.18)
+	_spawn_float(text, Color(0.851, 0.710, 0.361, 1.0), 300.0, 15)
+
+
+func bubble_rect() -> Rect2:
+	return _bubble.get_global_rect()

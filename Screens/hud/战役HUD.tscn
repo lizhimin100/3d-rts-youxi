@@ -1,4 +1,4 @@
-[gd_scene load_steps=43 format=3]
+[gd_scene load_steps=46 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -23,7 +23,7 @@
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_scroll_slot.svg" id="24_scroll"]
 [ext_resource type="PackedScene" path="res://Screens/hud/格子详情.tscn" id="25_tile"]
 [ext_resource type="PackedScene" path="res://Screens/hud/阶段横幅.tscn" id="26_banner"]
-[ext_resource type="PackedScene" path="res://Screens/hud/敌人本体栏.tscn" id="27_enemy"]
+[ext_resource type="PackedScene" path="res://Screens/hud/RightEnemyStage.tscn" id="27_enemy"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plaque_normal.tres" id="28_plaque_n"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plaque_hover.tres" id="29_plaque_h"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plaque_pressed.tres" id="30_plaque_p"]
@@ -41,6 +41,7 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_hover.tres" id="42_dark_h"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_pressed.tres" id="43_dark_p"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="44_panel"]
+[ext_resource type="PackedScene" path="res://Screens/hud/ActionToast.tscn" id="45_toast"]
 
 [sub_resource type="Gradient" id="grad_depth"]
 offsets = PackedFloat32Array(0, 0.42, 1)
@@ -225,6 +226,54 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("sb_zsep")
 
+[node name="RoundBlock" type="VBoxContainer" parent="TopBar/TopFrame/TopZones"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="PhaseLabel" type="Label" parent="TopBar/TopFrame/TopZones/RoundBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleCaption"
+theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
+theme_override_constants/outline_size = 4
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_font_sizes/font_size = 15
+text = "规划阶段"
+horizontal_alignment = 1
+
+[node name="RoundLabel" type="Label" parent="TopBar/TopFrame/TopZones/RoundBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_colors/font_color = Color(0.965, 0.898, 0.741, 1.000)
+theme_override_font_sizes/font_size = 27
+text = "第 1 回合"
+horizontal_alignment = 1
+
+[node name="TimerLabel" type="Label" parent="TopBar/TopFrame/TopZones/RoundBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_constants/outline_size = 3
+theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
+theme_override_font_sizes/font_size = 16
+text = "--"
+horizontal_alignment = 1
+
+[node name="ZoneSep2" type="Panel" parent="TopBar/TopFrame/TopZones"]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sb_zsep")
+
 [node name="EconomyBlock" type="HBoxContainer" parent="TopBar/TopFrame/TopZones"]
 custom_minimum_size = Vector2(272, 0)
 layout_mode = 2
@@ -304,71 +353,6 @@ texture = ExtResource("24_scroll")
 expand_mode = 1
 stretch_mode = 0
 
-[node name="ZoneSep2" type="Panel" parent="TopBar/TopFrame/TopZones"]
-custom_minimum_size = Vector2(1, 0)
-layout_mode = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_zsep")
-
-[node name="RoundBlock" type="VBoxContainer" parent="TopBar/TopFrame/TopZones"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_constants/separation = 0
-alignment = 1
-
-[node name="PhaseLabel" type="Label" parent="TopBar/TopFrame/TopZones/RoundBlock"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"BattleCaption"
-theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
-theme_override_constants/outline_size = 4
-theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
-theme_override_font_sizes/font_size = 15
-text = "规划阶段"
-horizontal_alignment = 1
-
-[node name="RoundLabel" type="Label" parent="TopBar/TopFrame/TopZones/RoundBlock"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"BattleNumber"
-theme_override_colors/font_color = Color(0.965, 0.898, 0.741, 1.000)
-theme_override_font_sizes/font_size = 27
-text = "第 1 回合"
-horizontal_alignment = 1
-
-[node name="TimerLabel" type="Label" parent="TopBar/TopFrame/TopZones/RoundBlock"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"BattleDim"
-theme_override_constants/outline_size = 3
-theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
-theme_override_font_sizes/font_size = 16
-text = "--"
-horizontal_alignment = 1
-
-[node name="ZoneSep3" type="Panel" parent="TopBar/TopFrame/TopZones"]
-custom_minimum_size = Vector2(1, 0)
-layout_mode = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("sb_zsep")
-
-[node name="EnemyDock" type="Control" parent="TopBar/TopFrame/TopZones"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(336, 120)
-layout_mode = 2
-size_flags_vertical = 6
-mouse_filter = 2
-
-[node name="EnemyBar" parent="TopBar/TopFrame/TopZones/EnemyDock" instance=ExtResource("27_enemy")]
-unique_name_in_owner = true
-layout_mode = 1
-
 [node name="ZoneSep4" type="Panel" parent="TopBar/TopFrame/TopZones"]
 custom_minimum_size = Vector2(1, 0)
 layout_mode = 2
@@ -410,6 +394,10 @@ theme_override_styles/pressed = ExtResource("40_icon_p")
 icon = ExtResource("9_gear")
 icon_alignment = 1
 expand_icon = true
+
+[node name="EnemyBar" parent="." instance=ExtResource("27_enemy")]
+unique_name_in_owner = true
+layout_mode = 1
 
 [node name="BottomLeftPanel" type="Control" parent="."]
 unique_name_in_owner = true
@@ -736,33 +724,9 @@ script = ExtResource("10_hand")
 unique_name_in_owner = true
 layout_mode = 1
 
-[node name="Toast" type="PanelContainer" parent="."]
+[node name="Toast" parent="." instance=ExtResource("45_toast")]
 unique_name_in_owner = true
-visible = false
 layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -220.0
-offset_top = -322.0
-offset_right = 220.0
-offset_bottom = -278.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("18_plate")
-
-[node name="ToastLabel" type="Label" parent="Toast"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"BattleLabel"
-theme_override_font_sizes/font_size = 14
-text = ""
-horizontal_alignment = 1
-vertical_alignment = 1
 
 [node name="ResultPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true

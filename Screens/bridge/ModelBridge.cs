@@ -389,6 +389,7 @@ namespace WarIsland.Bridge
                 { "kind", check.Kind },
                 { "mode", check.Mode },
                 { "reason", check.Reason },
+                { "code", check.Code },
                 { "tile", check.Tile },
                 { "cost_cp", check.CostCp },
                 { "privileged", check.Privileged },
@@ -411,6 +412,7 @@ namespace WarIsland.Bridge
             {
                 { "ok", r.Ok },
                 { "reason", r.Reason },
+                { "code", r.Code },
                 { "tile", r.Tile },
                 { "produced", r.Produced },
                 { "towers", r.Towers },
@@ -487,8 +489,12 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
-        /// 悬停某一格时的「邻格光环预览」：返回它的四邻里**有建筑**的那些格，
-        /// 以及这格当前能吃到多少加成（粮食 +人 / 视野 +射程）。纯 Model 求值，界面只画。
+        /// 悬停某一格时的「邻格光环预览」：返回四邻里**真的给了这一格加成**的建筑，
+        /// 以及这格当前能吃到的加成总量（粮食 +人）。纯 Model 求值，界面只画。
+        ///
+        /// 2026-12-05 BATON_4：旧实现把"四邻里有建筑"的格子全点亮 —— 农场只作用上下格，
+        /// 悬停左右格时农场也会亮，玩家会误读成"这里有加成"。现在改走
+        /// <see cref="BoardSession.NeighborContributions"/>：谁真的记了账才点亮谁。
         /// </summary>
         public Godot.Collections.Dictionary CampaignNeighborPreview(int handle, int tile)
         {
@@ -505,18 +511,19 @@ namespace WarIsland.Bridge
             if (board.BuildingAt(tile) != null) return d;      // 只有空格需要"建在这里能吃到什么"
 
             var tiles = new Godot.Collections.Array();
-            for (int dir = 0; dir < 4; dir++)
+            List<NeighborContribution> list = board.NeighborContributions(tile);
+            for (int i = 0; i < list.Count; i++)
             {
-                int n = board.Arena.Neighbor(tile, dir);
-                if (n <= 0) continue;
-                BoardBuilding nb = board.BuildingAt(n);
-                if (nb == null) continue;
+                NeighborContribution c = list[i];
                 tiles.Add(new Godot.Collections.Dictionary
                 {
-                    { "tile", n },
-                    { "col", board.Arena.ColumnOf(n) },
-                    { "row", board.Arena.RowOf(n) },
-                    { "id", nb.DefId },
+                    { "tile", c.FromTile },
+                    { "col", board.Arena.ColumnOf(c.FromTile) },
+                    { "row", board.Arena.RowOf(c.FromTile) },
+                    { "id", c.DefId },
+                    { "grant", c.Grant },
+                    { "units_add", c.UnitsAdd },
+                    { "range_add", c.RangeAdd },
                 });
             }
             CellBuff buff = board.BuffAt(tile);
@@ -1034,6 +1041,7 @@ namespace WarIsland.Bridge
                 { "merge_cards", st.MergeCards },
                 { "army_units", st.ArmyUnits },
                 { "planned_towers", st.PlannedTowers },
+                { "planned_tower_marks", TowerMarksArray(st.PlannedTowerMarks) },
                 { "next_fill_tile", st.NextFillTile },
                 { "next_fill_col", st.NextFillCol },
                 { "next_fill_row", st.NextFillRow },
@@ -1057,6 +1065,31 @@ namespace WarIsland.Bridge
                 { "allocation", AllocationDict(st.Allocation) },
                 { "allocation_summary", session.AllocationSummary },
             };
+        }
+
+        /// <summary>
+        /// 规划期迷你防御塔摆位（世界米）：表现层照着立模型 —— 位置与 `×N` 角标全部由
+        /// <see cref="PlanningTowerPreview"/> 算好，GDScript 不自己推格子几何。
+        /// </summary>
+        private static Godot.Collections.Array TowerMarksArray(List<TowerPreviewMark> marks)
+        {
+            var arr = new Godot.Collections.Array();
+            if (marks == null) return arr;
+            for (int i = 0; i < marks.Count; i++)
+            {
+                TowerPreviewMark m = marks[i];
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "tile", m.Tile },
+                    { "index", m.Index },
+                    { "unit_id", m.UnitId },
+                    { "star", m.Star },
+                    { "x", m.X },
+                    { "z", m.Z },
+                    { "badge", m.Badge },
+                });
+            }
+            return arr;
         }
 
         /// <summary>
@@ -1098,6 +1131,44 @@ namespace WarIsland.Bridge
                             { "star", sq.Star },
                         });
                     }
+                    // 2026-12-05 BATON_5：结构化载荷 + 定性枚举 + 两套文案 key。
+                    var categories = new Godot.Collections.Array();
+                    for (int k = 0; k < e.Intent.Categories.Count; k++)
+                        categories.Add(e.Intent.Categories[k]);
+                    var spawnUnits = new Godot.Collections.Array();
+                    for (int k = 0; k < e.Intent.SpawnUnits.Count; k++)
+                    {
+                        EnemyIntentSpawn sp = e.Intent.SpawnUnits[k];
+                        spawnUnits.Add(new Godot.Collections.Dictionary
+                        {
+                            { "unit_id", sp.UnitId },
+                            { "count", sp.Count },
+                            { "star", sp.Star },
+                        });
+                    }
+                    var spawnTowers = new Godot.Collections.Array();
+                    for (int k = 0; k < e.Intent.SpawnTowers.Count; k++)
+                    {
+                        EnemyIntentSpawn sp = e.Intent.SpawnTowers[k];
+                        spawnTowers.Add(new Godot.Collections.Dictionary
+                        {
+                            { "unit_id", sp.UnitId },
+                            { "count", sp.Count },
+                            { "star", sp.Star },
+                        });
+                    }
+                    var statuses = new Godot.Collections.Array();
+                    for (int k = 0; k < e.Intent.ApplyStatuses.Count; k++)
+                    {
+                        EnemyIntentStatus st = e.Intent.ApplyStatuses[k];
+                        statuses.Add(new Godot.Collections.Dictionary
+                        {
+                            { "status_id", st.StatusId },
+                            { "stacks", st.Stacks },
+                            { "target", st.Target },
+                            { "scope", st.Scope },
+                        });
+                    }
                     row["intent"] = new Godot.Collections.Dictionary
                     {
                         { "id", e.Intent.IntentId },
@@ -1106,6 +1177,12 @@ namespace WarIsland.Bridge
                         { "color", e.Intent.Color },
                         { "text_key", e.Intent.TextKey },
                         { "desc_key", e.Intent.DescKey },
+                        { "bubble_text_key", e.Intent.BubbleTextKey },
+                        { "action_desc_key", e.Intent.ActionDescKey },
+                        { "categories", categories },
+                        { "spawn_units", spawnUnits },
+                        { "spawn_towers", spawnTowers },
+                        { "apply_statuses", statuses },
                         { "value", e.Intent.Value },
                         { "attack_count", e.Intent.AttackCount },
                         { "block", e.Intent.Block },
@@ -1481,6 +1558,7 @@ namespace WarIsland.Bridge
                     { "available", c.Available },
                     { "free_this_turn", c.FreeThisTurn },
                     { "reason", c.Reason },
+                    { "reject_code", c.Code },
                     { "stack_tile", c.StackTile },
                 });
             }
@@ -2324,6 +2402,62 @@ namespace WarIsland.Bridge
             };
         }
 
+        /// <summary>
+        /// BATON_4 专项自检（纯 Model）：塔群据守判定 / 农场仅上下光环 / 哨塔无光环 /
+        /// 2 合 1 之外的放大塔间距与迷你塔摆位。参数与 <see cref="BalanceSelfCheck"/> 相同。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton4SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusesDict,
+            string levelId)
+        {
+            var plainLevels = ToPlainDict(levelsDict);
+            var levelRow = FindRow(plainLevels, "levels", levelId);
+            if (levelRow == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "checks", 0 },
+                    { "errors", ToGodotArray(new List<string> { "找不到关卡：" + levelId }) },
+                    { "lines", new Godot.Collections.Array() },
+                };
+            }
+            var asm = JValDict(levelRow, "assembly");
+            var shell = asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null;
+            var layout = asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null;
+            if (shell == null || layout == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "checks", 0 },
+                    { "errors", ToGodotArray(new List<string> { "关卡 assembly 缺底壳或布局卡" }) },
+                    { "lines", new Godot.Collections.Array() },
+                };
+            }
+
+            CheckReport report = Baton4Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                plainLevels, shell, layout, ToPlainDict(tuningDict), ToPlainDict(statusesDict), levelId);
+
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
         public Godot.Collections.Dictionary BattleSimulate(
             Godot.Collections.Dictionary unitsDict,
             Godot.Collections.Dictionary combatDict,
@@ -2480,6 +2614,8 @@ namespace WarIsland.Bridge
                 { "early_cards_seen", sim.EarlyCardsSeen },
                 { "early_bricks", sim.EarlyBricks },
                 { "early_brick_rate", sim.EarlyBrickRate },
+                { "merge_upgrades", sim.TotalMergeUpgrades },
+                { "max_building_star", sim.MaxBuildingStar },
                 { "max_concurrent_player", sim.MaxConcurrentPlayer },
                 { "max_concurrent_enemy", sim.MaxConcurrentEnemy },
                 { "berserk_rounds", sim.TotalBerserkRounds },

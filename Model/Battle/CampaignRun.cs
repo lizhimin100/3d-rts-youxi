@@ -39,6 +39,13 @@ namespace WarIsland.Model
         /// </summary>
         public int EarlyCardsSeen;
         public int EarlyBricks;
+        /// <summary>
+        /// 整场**升星次数**（2 合 1 的两条轨道，2026-12-05 BATON_4）。
+        /// 免费返牌取消后 `merge_cards` 恒为 0，读这个才知道"升星规则真的在跑"。
+        /// </summary>
+        public int MergeUpgrades;
+        /// <summary>整场见过的**最高建筑星级**（1~3；0 = 没有建筑）。</summary>
+        public int MaxBuildingStar;
         public double PlayerBaseDamageDealt;
         public double PlayerBaseDamageTaken;
 
@@ -123,6 +130,8 @@ namespace WarIsland.Model
                 ScriptedPlanner.Plan(board);
                 CountBuildCards(board, result, false);
                 CountEarlyBricks(board, result, ri, handAtStart);
+                if (board.MaxBuildingStar > result.MaxBuildingStar)
+                    result.MaxBuildingStar = board.MaxBuildingStar;
                 board.EndPlanning();
                 ArmyPlan plan = board.BuildArmyPlan();
                 result.PlayerUnitsProduced += plan.UnitCount;
@@ -148,6 +157,7 @@ namespace WarIsland.Model
             }
 
             result.Rounds = result.RoundResults.Count;
+            result.MergeUpgrades = board.MergeUpgrades;
             result.PlayerBaseHp = Math.Max(playerHp, 0.0);
             result.EnemyBaseHp = Math.Max(enemyHp, 0.0);
             double sec = 0.0;

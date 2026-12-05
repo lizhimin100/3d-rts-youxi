@@ -551,6 +551,8 @@ namespace WarIsland.EditorStudio
             if (sheet.Id == "cards") return "名称 → ui.csv · card_type 只能 strategy/build/general · cost_cp ≤ CP 上限 · spawn_count 读 spawn_entries";
             if (sheet.Id == "units") return "hp ≥ 1 · 改 hp/atk/armor 会自动重算 star_tiers 档位 · 塔勾 is_tower 并填占地半径（游戏数值）";
             if (sheet.Id == "buildings") return "棋盘建筑没有血：这里只改名称 / 地块策略 / 悬停说明 / 光环数值";
+            if (sheet.Id == "enemies")
+                return "一行 = 一条意图（每名敌人自己的 intent_pool）· 出兵/星级/塔数只改第一条载荷 · 气泡短句严禁数字";
             return "intent_numeric_value 会自动落到这条意图真实携带的字段（squads / towers / block / stacks）";
         }
 

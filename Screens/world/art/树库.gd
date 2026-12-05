@@ -168,7 +168,7 @@ static func mesh(season: String, tier: int, variant: int, height: float) -> Arra
 ## 旧单兵系统的 `UnitDef` 已随 2026-11-22 下线，这里不能把类型绑回旧内核。
 static func build_visual(def: Variant, proc: Dictionary) -> Node3D:
 	var root := Node3D.new()
-	var id: String = String(def.get("id")) if def != null else "tree"
+	var id: String = str(def.get("id")) if def != null else "tree"
 	var seed_val: int = int(proc.get("seed", 0))
 	var season: String = String(proc.get("season", ""))
 	if season.is_empty():

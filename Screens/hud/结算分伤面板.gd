@@ -72,7 +72,20 @@ func apply(allocation: Dictionary, phase: String) -> void:
 	_pool_value.add_theme_color_override("font_color",
 		Color(1.0, 0.86, 0.52, 1.0) if _remaining > 0 else Color(0.55, 0.52, 0.46, 1.0))
 	_confirm.disabled = _remaining > 0
-	_hint.text = I18n.t("alloc.hint.spent") if _remaining <= 0 else I18n.t("alloc.hint.drag")
+	# 2026-12-05 BATON_5：场上只剩 1 名敌人时，点数已由 Model 预填满、分配器整块隐藏，
+	# 主按钮直接变「轰击」——一键收尾，不再让玩家面对多余的多敌加减按钮。
+	var alive := 0
+	for r in allocation.get("rows", []):
+		if bool((r as Dictionary).get("alive", false)):
+			alive += 1
+	# 单敌：池子已预填满，「整团」也是多余按钮 —— 一起收掉，只留一个「轰击」。
+	_whole.visible = alive > 1
+	if alive == 1:
+		_confirm.text = I18n.t("alloc.confirm_single")
+		_hint.text = I18n.t("alloc.hint.single")
+	else:
+		_confirm.text = I18n.t("alloc.confirm")
+		_hint.text = I18n.t("alloc.hint.spent") if _remaining <= 0 else I18n.t("alloc.hint.drag")
 	# 点数见底时手里的光点也自动消散（不然会捏着一颗不存在的点）
 	if _carry and _remaining <= 0:
 		_cancel_carry()

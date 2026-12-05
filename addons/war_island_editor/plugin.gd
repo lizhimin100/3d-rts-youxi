@@ -15,12 +15,16 @@ extends EditorPlugin
 
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 const CFG := "res://addons/war_island_editor/plugin.cfg"
+## 必须与 StudioRoot.StudioApiVersion() 一致；改宿主依赖的方法名/签名时三处一起改。
+const STUDIO_API_VERSION := "baton5-2026-12-05"
 
 ## 主屏根（C# StudioRoot）。为 null 时 _fallback 会顶上来，页签不至于变成空白。
 var _root: Control = null
 var _fallback: Control = null
 var _ms: Control = null
 var _plugin_name := ""
+## 没挂上 C# 工作室时给策划看的具体原因（未构建 / DLL 过期）。
+var _fallback_reason := "C# assembly not built"
 
 
 func _enter_tree() -> void:
@@ -129,7 +133,7 @@ func _active_root() -> Control:
 func _read_name() -> String:
 	var cf := ConfigFile.new()
 	if cf.load(CFG) == OK:
-		var n := String(cf.get_value("plugin", "name", "War Island Studio"))
+		var n := str(cf.get_value("plugin", "name", "War Island Studio"))
 		if not n.is_empty():
 			return n
 	return "War Island Studio"
@@ -148,6 +152,20 @@ func _instantiate_studio() -> Control:
 	if script == null:
 		return null
 	var node := script.new() as Control
+	if node == null:
+		_fallback_reason = "C# studio failed to instantiate"
+		return null
+	# 旧 DLL 的幽灵页面：方法能挂上但行为/签名对不上，表现成
+	# `Invalid call. Nonexistent 'String' constructor.` + 四张表全空。
+	# 宁可整块退回说明页，也不要挂一个会刷红的工作台。
+	var version := ""
+	if node.has_method("StudioApiVersion"):
+		version = str(node.call("StudioApiVersion"))
+	if version != STUDIO_API_VERSION:
+		_fallback_reason = "C# studio DLL is stale (api '%s' != '%s')" % [version, STUDIO_API_VERSION]
+		push_error("[WarIslandStudio] " + _fallback_reason + ". Run: dotnet build <project>.csproj")
+		node.free()
+		return null
 	return node
 
 
@@ -156,11 +174,12 @@ func _build_fallback() -> Control:
 	box.name = "studio_fallback"
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var title := Label.new()
-	title.text = "War Island Studio: C# assembly not built"
+	title.text = "War Island Studio: C# assembly unavailable"
 	title.add_theme_font_size_override("font_size", 18)
 	box.add_child(title)
 	var hint := Label.new()
-	hint.text = "Run  dotnet build <project>.csproj  in the project root, then reopen this tab."
+	hint.text = _fallback_reason + "\nRun  dotnet build <project>.csproj  in the project root, then reopen this tab."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
 	return box
 
@@ -261,7 +280,7 @@ func _savecheck() -> void:
 		waited += 0.5
 	var ok := bool(_root.call("CheckPassed"))
 	print("[Studio] savecheck=", "PASS" if ok else "FAIL", " waited=", waited)
-	print("[Studio] log-tail=", String(_root.call("CheckLogTail", 800)).replace("\n", " | "))
+	print("[Studio] log-tail=", str(_root.call("CheckLogTail", 800)).replace("\n", " | "))
 	get_tree().quit(0 if ok else 1)
 
 

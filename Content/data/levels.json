@@ -310,16 +310,10 @@
 			"player_base_hp": 18.0,
 			"enemy_base_hp": 21.2,
 			"round_seconds": 60.0,
-			"enemies_note": "多敌人本体编组（2026-11-28 第 5 棒）：本关 3 名敌人本体，血量/意图池全部在 enemies.json。有这一段就**忽略 rounds[].enemy_waves**，敌方本轮出兵改由意图 attack 汇总；max_hp 可在这里覆盖（不写就用 enemies.json 的）。1~3 名，顺序 = 敌人本体栏从左到右的顺序。",
+			"enemies_note": "敌人本体编组（2026-12-05 BATON_5 收敛为 1 名）：血量/专属意图池全部在 enemies.json。有这一段就**忽略 rounds[].enemy_waves**，敌方本轮出兵改由意图 attack 汇总；max_hp 可在这里覆盖（不写就用 enemies.json 的）。容器仍支持 1~3 名，顺序 = 右侧敌人舞台从上到下的顺序。",
 			"enemies": [
 				{
 					"id": "gnoll_warlord"
-				},
-				{
-					"id": "gnoll_shaman"
-				},
-				{
-					"id": "gnoll_hunter"
 				}
 			],
 			"lane": {
@@ -647,16 +641,10 @@
 			"player_base_hp": 18.0,
 			"enemy_base_hp": 21.2,
 			"round_seconds": 60.0,
-			"enemies_note": "同一套 3 名敌人本体，只是玩家能用的格子更少（layout_disadvantage_three）。",
+			"enemies_note": "同一名敌人本体（灰牙督军），只是玩家能用的格子更少（layout_disadvantage_three）。",
 			"enemies": [
 				{
 					"id": "gnoll_warlord"
-				},
-				{
-					"id": "gnoll_shaman"
-				},
-				{
-					"id": "gnoll_hunter"
 				}
 			],
 			"lane": {

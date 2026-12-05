@@ -1,0 +1,337 @@
+extends Control
+## 职责：**右侧敌人舞台**（屏幕右侧列 · 中偏上独立席位）。
+##       1 名敌人时居中大号圆形暗金头像 + 血条 + 名字 + 意图气泡；
+##       容器保留竖排 2~3 名的扩展位（自动缩格，不越界）；
+##       每场战斗第 1 回合首次进入规划期时播一次「高空棋子砸落 + 地面裂痕 + 延迟气泡」。
+## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
+##
+## 纪律：
+##   · 布局/尺寸/颜色全在 `RightEnemyStage.tscn` / `EnemyStageCell.tscn` 里；
+##   · 砸落/裂痕/气泡的参数**全部**读 `juice_config.json`（enemy_stage 块），本文件只有默认回落；
+##   · 单敌结算：分配器整块隐藏，点数由 Model 预填满，直接点「轰击」；
+##   · 多敌接口保留：2~3 名时自动恢复数字分配器（`single=false`）。
+##   · 节点名是"可点击契约"（screens.json 的 click 指 `AllocPlus0` 等），改名要同步。
+
+signal allocate_requested(index: int, delta: int)
+signal fill_requested(index: int)
+
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+const CELL_W := 232.0
+const CELL_H := 380.0
+## 2~3 名敌人时竖排的呼吸缝（缩格比例按可用高度现算，保证不越出右列）
+const STACK_GAP := 18.0
+
+@onready var _shake: Control = $Shake
+@onready var _tip: Control = $Shake/IntentTip
+
+var _cells: Array[Control] = []
+var _enemies: Array = []
+var _allocation: Dictionary = {}
+var _phase := ""
+var _single := true
+var _probe := ""
+var _dropped := false
+var _bubble_ready := true
+var _drop_tween: Tween = null
+var _aim_index := -1
+## 右下角按钮群的真实顶边（由战役战场按 HUD 实测传入；0 = 用兜底 256px）
+var _safe_bottom := 0.0
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 3:
+		var cell := _shake.get_node_or_null("Cell%d" % i) as Control
+		if cell == null:
+			continue
+		_cells.append(cell)
+		cell.connect("allocate_requested", _on_alloc_step)
+		cell.connect("fill_requested", _on_alloc_fill)
+		cell.connect("bubble_hovered", _on_bubble_hovered)
+		cell.connect("bubble_unhovered", _on_bubble_unhovered)
+	_tip.call("hide_tip")
+	visible = false
+
+
+func _on_alloc_step(index: int, delta: int) -> void:
+	allocate_requested.emit(index, delta)
+
+
+func _on_alloc_fill(index: int) -> void:
+	fill_requested.emit(index)
+
+
+# ===========================================================================
+# 数据装配（战役战场每 0.1s 调一次）
+# ===========================================================================
+func setup_bubble(visuals: Dictionary) -> void:
+	for cell in _cells:
+		cell.call("setup_bubble", visuals)
+
+
+func set_unit_names(names: Dictionary) -> void:
+	for cell in _cells:
+		cell.call("set_unit_names", names)
+
+
+func set_safe_bottom(y: float) -> void:
+	_safe_bottom = y
+
+
+func set_text_vars(vars: Dictionary) -> void:
+	for cell in _cells:
+		cell.call("set_text_vars", vars)
+
+
+## 兼容旧调用点（战役战场把最近一次敌人数组挂缓存上）。
+func set_enemies_cache(enemies: Array) -> void:
+	_enemies = enemies
+
+
+func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
+	_enemies = enemies
+	_allocation = allocation
+	_phase = phase
+	if enemies.is_empty():
+		visible = false
+		_probe = "n=0"
+		return
+	visible = true
+	_single = enemies.size() == 1
+	_layout(enemies.size())
+	for i in _cells.size():
+		var cell := _cells[i]
+		if i >= enemies.size():
+			cell.visible = false
+			continue
+		cell.visible = true
+		cell.call("apply", i, enemies[i], allocation, bool(allocation.get("pending", false)), _single)
+	_probe = _build_probe(enemies, allocation, phase)
+
+
+func _layout(count: int) -> void:
+	var n := clampi(count, 1, 3)
+	# 可用高度 = 舞台高度，且必须停在右下角（结束规划/弃牌堆）顶边之上：
+	# 右下角按钮群是底对齐的，真实顶边由战役战场实测传入（兜底 256px）。
+	var avail := maxf(size.y, CELL_H)
+	var vp_size := get_viewport_rect().size
+	var safe_bottom := _safe_bottom if _safe_bottom > 0.0 else (vp_size.y - 256.0 - 12.0)
+	if safe_bottom > 0.0:
+		avail = minf(avail, maxf(safe_bottom - global_position.y, 80.0))
+	# 矮屏补偿：1600x720 在 canvas_items+expand 下逻辑视口是 2400x1080（整块 UI 缩到 0.667），
+	# 舞台文字会掉到 9px。按逻辑视口宽度识别矮屏，整体放大 18%（不改变锚点与安全区）。
+	var boost := 1.18 if vp_size.x >= 2200.0 else 1.0
+	# 竖排 n 格 + (n-1) 条呼吸缝必须塞进可用高度：现算等比缩格（矮屏补偿不得突破这个上限）。
+	var max_s := (avail - STACK_GAP * float(n - 1)) / (CELL_H * float(n))
+	var s := 1.0
+	if n > 1:
+		s = clampf(max_s, 0.34, 0.78)
+	else:
+		s = clampf(max_s, 0.42, 1.0)
+	s = minf(s * boost, max_s)
+	var step := CELL_H * s + STACK_GAP
+	for i in _cells.size():
+		var cell := _cells[i]
+		cell.scale = Vector2(s, s)
+		cell.position = Vector2(CELL_W * (1.0 - s), float(i) * step)
+
+
+func _build_probe(enemies: Array, allocation: Dictionary, phase: String) -> String:
+	var types: Array[String] = []
+	var hp_sum := 0
+	var tower_sum := 0
+	for e in enemies:
+		var d: Dictionary = e
+		hp_sum += int(d.get("hp", 0))
+		var it: Dictionary = d.get("intent", {})
+		tower_sum += int(it.get("towers", 0))
+		var cats: Array = it.get("categories", [])
+		types.append("+".join(cats) if not cats.is_empty() else String(it.get("type", "-")))
+	var pending := bool(allocation.get("pending", false)) and phase == "allocation"
+	return "n=%d hp=%d towers=%d intents=%s alloc=%s(%d/%d) single=%d" % [
+		enemies.size(), hp_sum, tower_sum, ",".join(types),
+		"on" if pending else "off",
+		int(allocation.get("allocated", 0)), int(allocation.get("pool", 0)),
+		1 if _single else 0]
+
+
+func probe_text() -> String:
+	return _probe
+
+
+func is_single() -> bool:
+	return _single
+
+
+# ===========================================================================
+# 开战砸落：仅在每场战斗第 1 回合首次进入规划期播一次
+# ===========================================================================
+func play_drop() -> bool:
+	if _dropped or _cells.is_empty():
+		return false
+	_dropped = true
+	_bubble_ready = false
+	var cell := _cells[0]
+	var h := Juice.enemy_drop_height()
+	var dur := Juice.enemy_drop_duration()
+	var amp := Juice.enemy_drop_shake_amp()
+	var hold := Juice.enemy_crack_hold_sec()
+	var fade := Juice.enemy_crack_fade_sec()
+	var delay := Juice.enemy_bubble_delay_sec()
+	var min_a := Juice.enemy_crack_min_alpha()
+
+	cell.call("set_bubble_ready", false)
+	cell.call("crack_visible", false)
+	cell.call("set_drop_offset", -h)
+	_shake.position = Vector2.ZERO
+
+	_drop_tween = create_tween()
+	_drop_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_drop_tween.tween_method(func(v: float) -> void: cell.call("set_drop_offset", v), -h, 0.0, dur)
+	_drop_tween.tween_callback(_on_drop_land.bind(cell, amp, hold, fade, delay, min_a))
+	return true
+
+
+func _on_drop_land(cell: Control, amp: float, hold: float, fade: float, delay: float, min_a: float) -> void:
+	cell.call("set_drop_offset", 0.0)
+	cell.call("crack_visible", true)
+	cell.call("impact_flash", Juice.enemy_flash_sec(), Juice.enemy_flash_scale())
+	cell.call("land_bounce")
+	# 裂痕：0.72 → 1.14（砸开）→ 1.0（稳住）
+	var crack: Control = cell.call("crack_node")
+	crack.pivot_offset = crack.size * 0.5
+	crack.scale = Vector2(0.72, 0.72)
+	crack.modulate.a = 0.62
+	var ct := create_tween()
+	ct.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	ct.tween_property(crack, "scale", Vector2(1.14, 1.14), 0.12)
+	ct.tween_property(crack, "scale", Vector2(1.0, 1.0), 0.14)
+	# 轻震：衰减左右摆两下（只动 Shake 层，不碰布局锚点）
+	_shake_impulse(amp)
+	# 裂痕缓慢淡成微弱暗痕
+	var ft := create_tween()
+	ft.tween_interval(hold)
+	ft.tween_property(crack, "modulate:a", min_a, fade)
+	# 落地稳住 → 延迟弹出气泡
+	var bt := create_tween()
+	bt.tween_interval(delay)
+	bt.tween_callback(func() -> void:
+		_bubble_ready = true
+		cell.call("set_bubble_ready", true)
+		if cell.has_method("pop_bubble"):
+			cell.call("pop_bubble"))
+
+
+func _shake_impulse(amp: float) -> void:
+	if amp <= 0.01:
+		return
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_SINE)
+	tw.tween_property(_shake, "position", Vector2(-amp, amp * 0.3), 0.05)
+	tw.tween_property(_shake, "position", Vector2(amp * 0.8, -amp * 0.2), 0.05)
+	tw.tween_property(_shake, "position", Vector2(-amp * 0.5, 0.0), 0.05)
+	tw.tween_property(_shake, "position", Vector2.ZERO, 0.08)
+
+
+func dropped() -> bool:
+	return _dropped
+
+
+## 截图钩子：把砸落演出倒回起点再播一次（只影响表现，不改任何规则状态）。
+func debug_replay_drop() -> bool:
+	_dropped = false
+	_bubble_ready = true
+	if not _cells.is_empty():
+		var cell := _cells[0]
+		cell.call("set_bubble_ready", true)
+		cell.call("crack_visible", false)
+		cell.call("set_drop_offset", 0.0)
+	return play_drop()
+
+
+func drop_probe() -> String:
+	var crack_on := 0
+	var bubble_on := 0
+	if not _cells.is_empty():
+		var crack: Control = _cells[0].call("crack_node")
+		crack_on = 1 if crack.visible else 0
+		bubble_on = 1 if bool(_cells[0].call("bubble_open")) else 0
+	return "drop=%d crack=%d bubble=%d single=%d" % [
+		1 if _dropped else 0, crack_on, bubble_on, 1 if _single else 0]
+
+
+# ===========================================================================
+# 光点命中 / 受击 / 瞄准（战役战场沿用旧接口）
+# ===========================================================================
+func slot_at_screen(pos: Vector2) -> int:
+	for i in _cells.size():
+		var cell := _cells[i]
+		if not cell.visible or not cell.is_visible_in_tree():
+			continue
+		var rect: Rect2 = cell.call("avatar_rect")
+		if rect.grow(10.0).has_point(pos):
+			return i
+	return -1
+
+
+func slot_center(index: int) -> Vector2:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return Vector2(-1, -1)
+	var rect: Rect2 = _cells[index].call("avatar_rect")
+	return rect.get_center()
+
+
+func set_aim_target(index: int) -> void:
+	_aim_index = index if index >= 0 and index < _cells.size() else -1
+	for i in _cells.size():
+		_cells[i].call("set_aim", i == _aim_index)
+
+
+## 分伤态是否正指着某个敌人（自检读它，避免只看颜色猜）。
+func aim_target() -> int:
+	return _aim_index
+
+
+func hit(index: int, hp_lost: int, block_absorbed: int, killed: bool) -> void:
+	if index < 0 or index >= _cells.size():
+		return
+	_cells[index].call("hit", hp_lost, killed)
+
+
+func flash_intent(index: int, ev: Dictionary) -> void:
+	if index < 0 or index >= _cells.size():
+		return
+	_cells[index].call("flash_intent", ev)
+
+
+# ===========================================================================
+# 布局读数（--check 用：0 越界 / 0 与顶栏·棋盘·右下角按钮重叠）
+# ===========================================================================
+func rects() -> Dictionary:
+	var out := {"stage": get_global_rect()}
+	for i in _cells.size():
+		if _cells[i].visible:
+			out["cell%d" % i] = _cells[i].get_global_rect()
+			out["bubble%d" % i] = _cells[i].call("bubble_rect")
+			out["avatar%d" % i] = _cells[i].call("avatar_rect")
+	return out
+
+
+func layout_report() -> String:
+	var r := get_global_rect()
+	return "stage=%d,%d,%d,%d cells=%d single=%d safe=%.0f" % [
+		int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y),
+		_enemies.size(), 1 if _single else 0, _safe_bottom]
+
+
+# ===========================================================================
+# 气泡悬停：详细行动（真实数值）走暖黑浮窗
+# ===========================================================================
+func _on_bubble_hovered(rect: Rect2, action_text: String) -> void:
+	if action_text.is_empty():
+		return
+	_tip.call("show_custom", I18n.t("intent.action.title"), action_text, rect)
+
+
+func _on_bubble_unhovered() -> void:
+	_tip.call("hide_tip")

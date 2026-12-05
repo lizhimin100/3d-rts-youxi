@@ -6,6 +6,8 @@ extends Control
 ## 纪律：本文件零中文字符串（--check 的写死中文预算对 addons/ 是 0）。
 
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
+## 必须与 StudioRoot.StudioApiVersion() / plugin.gd 的常量一致。
+const STUDIO_API_VERSION := "baton5-2026-12-05"
 
 ## 截图/自检探针：debug_select_row 之后这里就是行编辑器的一行读数
 ## （`sheet=buildings row=1 fields=3 kinds=line,option,text`）。
@@ -28,10 +30,20 @@ func _ready() -> void:
 	if root == null:
 		_label("Studio instantiate failed.")
 		return
+	# 旧 DLL：挂上去只会刷 `Nonexistent 'String' constructor.` + 四张表全空。
+	# 先比对 API 版本，直接给出可执行的失败原因。
+	var version := ""
+	if root.has_method("StudioApiVersion"):
+		version = str(root.call("StudioApiVersion"))
+	if version != STUDIO_API_VERSION:
+		_label("Studio C# DLL is stale (api '%s' != '%s'). Run dotnet build." % [version, STUDIO_API_VERSION])
+		root.free()
+		return
 	add_child(root)
 	root.name = "studio_root"
+	# 全屏锚点由容器负责；这里不要再写 root.size，否则 Godot 会警告
+	# "Nodes with non-equal opposite anchors will have their size overridden after _ready()"。
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.size = size
 	root.visible = true
 
 
@@ -45,7 +57,9 @@ func debug_select_row(row: int) -> String:
 	if not studio.has_method("ForceSelectRow"):
 		row_editor_probe = "no ForceSelectRow"
 		return row_editor_probe
-	row_editor_probe = String(studio.call("ForceSelectRow", row))
+	# 用 str() 而不是 String()：C# 方法缺失/返回 null 时 String(null) 会抛
+	# `Invalid call. Nonexistent 'String' constructor.`，把真正的"方法没装配上"淹没掉。
+	row_editor_probe = str(studio.call("ForceSelectRow", row))
 	return row_editor_probe
 
 

@@ -52,7 +52,7 @@
 			"wait_after": 0.2
 		},
 		"editor_enemies": {
-			"description": "数据工作台 · 敌人与意图表（点页签，验证 max_hp / intent_index / intent_numeric_value）",
+			"description": "数据工作台 · 敌人与意图池表（点页签：每敌自己的 intent_pool；max_hp / 类别 / 载荷 / 出兵数·星级·塔数 / weight / 冷却轮 / 气泡·行动文案）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_enemies",
@@ -68,15 +68,25 @@
 			"calls_after_clicks": [
 				{
 					"call": "debug_select_row",
-					"args": [1],
+					"args": [
+						1
+					],
 					"wait": 0.35,
-					"expect_state": ["row_editor_probe", "fields=3"]
+					"expect_state": [
+						"row_editor_probe",
+						"fields=3"
+					]
 				},
 				{
 					"call": "debug_select_row",
-					"args": [1],
+					"args": [
+						1
+					],
 					"wait": 0.35,
-					"expect_state": ["row_editor_probe", "kinds=line,option,text"]
+					"expect_state": [
+						"row_editor_probe",
+						"kinds=line,option,text"
+					]
 				}
 			],
 			"wait_after": 0.3
@@ -90,9 +100,14 @@
 			"calls_after_clicks": [
 				{
 					"call": "debug_select_row",
-					"args": [0],
+					"args": [
+						0
+					],
 					"wait": 0.35,
-					"expect_state": ["row_editor_probe", "kinds=line,option,spin"]
+					"expect_state": [
+						"row_editor_probe",
+						"kinds=line,option,spin"
+					]
 				}
 			],
 			"wait_after": 0.3
@@ -106,9 +121,14 @@
 			"calls_after_clicks": [
 				{
 					"call": "debug_select_row",
-					"args": [14],
+					"args": [
+						14
+					],
 					"wait": 0.35,
-					"expect_state": ["row_editor_probe", "kinds=line,option,text"]
+					"expect_state": [
+						"row_editor_probe",
+						"kinds=line,option,text"
+					]
 				}
 			],
 			"wait_after": 0.3
@@ -359,7 +379,7 @@
 			]
 		},
 		"battle_build_aim": {
-			"description": "单击选中建造牌 → 棋盘双色高亮：15 个空格（可新建）/ 1 个同名同星建筑（可叠合）/ 悬停格邻接哨塔（视野光环预览）",
+			"description": "单击选中建造牌 → 棋盘双色高亮：15 个空格（可新建）/ 1 个同名同星建筑（可叠合）；悬停格没有邻格光环（左右光环已取消）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"click_card": "BuildCard_build_barracks",
@@ -381,11 +401,11 @@
 				],
 				[
 					"build_aim_probe",
-					"neighbor=1"
+					"neighbor=0"
 				],
 				[
 					"build_aim_probe",
-					"add=0+100"
+					"add=0+0"
 				]
 			],
 			"shot_camera": {
@@ -394,7 +414,7 @@
 				"pitch": 47.0
 			},
 			"wait_after": 0.5,
-			"$note": "高亮清单全部来自 Model 的 CampaignBuildTargets（空格 / 同名同星叠合两类）；悬停 (1,2)=tile15 时横向邻格 (0,2)=tile14 哨塔被冷蓝细环点亮并给出 +100 射程预览，build_aim_probe 读运行时真值。"
+			"$note": "高亮清单全部来自 Model 的 CampaignBuildTargets（空格 / 同名同星叠合两类）；邻格光环只点亮\"真的给了加成\"的格子（BATON_4：农场仅上下、哨塔无光环），悬停 (1,2)=tile15 时不会再有 +100 射程预览。"
 		},
 		"battle_build_targets": {
 			"description": "武装建造牌（无悬浮卡遮挡）→ 棋盘双色高亮全览：15 个空格 = 可新建，1 个同名同星建筑 = 可叠合",
@@ -1266,16 +1286,62 @@
 			"$note": "信息面板只显示血量/攻击/护甲三位具体数字；移速/射程/攻速走 stat_bands.json 映射成档位标签，严禁出现三位数原值。"
 		},
 		"battle_enemy_intents": {
-			"description": "规划期：3 名敌人本体圆形头像（血条 + 格挡）+ 上方 StS 意图图标与数字 + 悬停说明浮窗",
+			"description": "规划期：右侧 1 名敌人圆形头像（血条 + 名字）+ 暖黑暗金气泡（定性短句 + 低调小图标）+ 悬停真实行动浮窗",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
-			"hover_control": "Intent",
+			"hover_control": "BubbleText",
 			"hover_wait": 1.2,
 			"expect": "IntentTip",
 			"expect_scene_state": [
 				[
 					"enemy_probe",
-					"n=3"
+					"n=1"
+				]
+			],
+			"wait_after": 0.2
+		},
+		"battle_right_enemy_drop": {
+			"description": "第 1 回合开战砸落瞬间：圆形图标砸到落点 + 放射状地面裂痕 + 轻震（气泡尚未弹出）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enemy_drop",
+					"args": [],
+					"wait": 0.62
+				}
+			],
+			"expect_scene_state": [
+				[
+					"enemy_drop_probe",
+					"crack=1"
+				],
+				[
+					"enemy_probe",
+					"n=1"
+				]
+			],
+			"wait_after": 0.0
+		},
+		"battle_right_enemy_plan": {
+			"description": "规划期右侧：单敌人圆形头像 + 血条 + 名字 + 意图气泡（定性短句 + 低调小图标）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enemy_drop",
+					"args": [],
+					"wait": 1.5
+				}
+			],
+			"expect_scene_state": [
+				[
+					"enemy_probe",
+					"n=1"
+				],
+				[
+					"enemy_drop_probe",
+					"bubble=1"
 				]
 			],
 			"wait_after": 0.2
@@ -1435,7 +1501,10 @@
 				},
 				{
 					"call": "debug_focus_enemy_towers",
-					"args": [16.0, 32.0],
+					"args": [
+						16.0,
+						32.0
+					],
 					"wait": 0.4
 				}
 			],
@@ -1556,7 +1625,7 @@
 			"$note": "三条硬指标都是运行时真值：banned=0（底部零文字标签）、flow=idle（没有收牌残留）、cp_lines=1（CP 单行横排）。"
 		},
 		"battle_tower_scale": {
-			"description": "战斗期防御塔近景：敌线 2 座塔并排（不穿模）+ 我方步兵接火；塔高约 3.4 m、血条浮在塔顶",
+			"description": "交战期防御塔近景：敌线多座塔并排（底座不穿模）+ 我方步兵接火；塔高约 4.7 m、血条稳浮在塔顶",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"wait_after": 0.3,
@@ -1602,7 +1671,7 @@
 					"args": [
 						2
 					],
-					"wait": 0.4,
+					"wait": 5.0,
 					"expect_state": [
 						"tower_units_enemy",
 						">=2"
@@ -1612,7 +1681,7 @@
 					"call": "debug_focus_towers",
 					"args": [
 						1,
-						26.0,
+						20.0,
 						42.0
 					],
 					"wait": 0.5
@@ -1630,9 +1699,17 @@
 				[
 					"tower_units_player",
 					">=1"
+				],
+				[
+					"unit_iface_probe",
+					"tower_bars="
+				],
+				[
+					"tower_scale_probe",
+					"scale="
 				]
 			],
-			"$note": "塔是真实战斗实体（SpawnEnemyTowers 生产，不是贴图）：tower_units_enemy 证明敌线真的立起 2 座；血条高度走 juice_config 的 tower.hpbar_height_offset。"
+			"$note": "塔是真实战斗实体（SpawnEnemyTowers 生产）：tower_file_pitch=200（3.0 m）保证两座塔底座外缘 ≥1 m 呼吸缝；血条高度走 juice_config 的 tower.hpbar_height_offset=5.00。相机 dist=20 / pitch=42：既能数清底座缝，又不会让塔顶血条钻进顶部 HUD（更近的机位会把血条顶出画）。"
 		},
 		"battle_tower_siege": {
 			"description": "我方防御塔近景：底座明显小于一格、血条高度可调（塔体型与血条验收）",
@@ -1646,7 +1723,10 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": ["army_units", ">=5"],
+					"expect_after": [
+						"army_units",
+						">=5"
+					],
 					"wait": 0.4
 				},
 				{
@@ -1655,27 +1735,43 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": ["planned_towers", ">=1"],
+					"expect_after": [
+						"planned_towers",
+						">=1"
+					],
 					"wait": 0.4
 				}
 			],
 			"clicks_after": [
 				{
 					"click": "StartButton",
-					"expect_state": ["phase_name", "battle"],
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
 					"wait": 14.0
 				}
 			],
 			"calls_after_clicks": [
 				{
 					"call": "debug_focus_towers",
-					"args": [0, 9.0, 26.0],
+					"args": [
+						0,
+						9.0,
+						26.0
+					],
 					"wait": 0.45
 				}
 			],
 			"expect_scene_state": [
-				["battle_phase", "combat_active"],
-				["tower_units_player", ">=1"]
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"tower_units_player",
+					">=1"
+				]
 			],
 			"$note": "带 5 名步兵撑住兵线，镜头对准第 3 排的我方塔；塔基停火线由 Model 的 TargetPad 保证（见 --check 的塔布阵几何断言与 --simulate 的 0 重叠指标）。"
 		},
@@ -1686,14 +1782,27 @@
 			"calls": [
 				{
 					"call": "debug_grant_card",
-					"args": ["general_war_drum"],
+					"args": [
+						"general_war_drum"
+					],
 					"wait": 0.6,
-					"expect_state": [["hand_count", ">=6"]]
+					"expect_state": [
+						[
+							"hand_count",
+							">=6"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
-				["hand_probe", "cards=6"],
-				["hand_probe", "banned=0"]
+				[
+					"hand_probe",
+					"cards=6"
+				],
+				[
+					"hand_probe",
+					"banned=0"
+				]
 			],
 			"wait_after": 0.6,
 			"$note": "三类卡的主色带 / 类型徽章 / 内框都来自 Content/ui/styles/card_*.tres；general_war_drum 带 power 词条 → 卡面右上点亮暗金「永恒」顶饰。"
@@ -1705,8 +1814,14 @@
 			"click": "DrawStack",
 			"expect": "DeckPileViewer",
 			"expect_scene_state": [
-				["hand_probe", "pile[open=1 kind=draw"],
-				["hand_probe", "shuffled=1"]
+				[
+					"hand_probe",
+					"pile[open=1 kind=draw"
+				],
+				[
+					"hand_probe",
+					"shuffled=1"
+				]
 			],
 			"wait_after": 0.5,
 			"$note": "真点一次底部抽牌堆图标；弹窗层级高于手牌与格子悬停，网格按稳定展示序（类型 → CP → id）排布。"
@@ -1722,7 +1837,10 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": ["army_units", ">=5"],
+					"expect_after": [
+						"army_units",
+						">=5"
+					],
 					"wait": 0.6
 				}
 			],
@@ -1734,7 +1852,10 @@
 				}
 			],
 			"expect_scene_state": [
-				["hand_probe", "pile[open=1 kind=discard"]
+				[
+					"hand_probe",
+					"pile[open=1 kind=discard"
+				]
 			],
 			"wait_after": 0.4,
 			"$note": "弃牌堆不防剧透：按最近进入倒序展示，标题副标换成「最近进入的在前」。"
@@ -1746,11 +1867,17 @@
 			"drag": [
 				{
 					"card": "BuildCard_build_barracks",
-					"to": [0.5, 0.4],
+					"to": [
+						0.5,
+						0.4
+					],
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": ["built_count", "4"],
+					"expect_after": [
+						"built_count",
+						"4"
+					],
 					"wait": 0.7
 				}
 			],
@@ -1762,7 +1889,10 @@
 				}
 			],
 			"expect_scene_state": [
-				["hand_probe", "pile[open=1 kind=exhaust"]
+				[
+					"hand_probe",
+					"pile[open=1 kind=exhaust"
+				]
 			],
 			"wait_after": 0.4,
 			"$note": "消耗堆按钮只在数量 > 0 时出现（建造牌 lifecycle=exhaust）。"
@@ -1778,7 +1908,12 @@
 					"call": "debug_close_pile_viewer",
 					"args": [],
 					"wait": 0.3,
-					"expect_state": [["hand_probe", "pile[open=0"]]
+					"expect_state": [
+						[
+							"hand_probe",
+							"pile[open=0"
+						]
+					]
 				}
 			],
 			"wait_after": 0.2,
@@ -1795,7 +1930,10 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": ["army_units", ">=5"],
+					"expect_after": [
+						"army_units",
+						">=5"
+					],
 					"wait": 0.4
 				},
 				{
@@ -1804,14 +1942,20 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": ["planned_towers", ">=1"],
+					"expect_after": [
+						"planned_towers",
+						">=1"
+					],
 					"wait": 0.4
 				}
 			],
 			"clicks_after": [
 				{
 					"click": "StartButton",
-					"expect_state": ["phase_name", "battle"],
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
 					"wait": 7.0
 				}
 			],
@@ -1823,11 +1967,178 @@
 			},
 			"defer_camera": true,
 			"expect_scene_state": [
-				["battle_phase", "combat_active"],
-				["selected_count", ">=1"]
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"selected_count",
+					">=1"
+				]
 			],
 			"wait_after": 0.4,
 			"$note": "规划期与战斗期共用同一套样式资源（Content/ui/styles），视觉浑然一体。"
+		},
+		"battle_farm_aura": {
+			"description": "规划期：农场只作用上下格 —— 在 (1,0) 建农场后，悬停正下方 (1,1) 才点亮邻格光环（+1 人），左右不亮",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "BuildCard_build_farm",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"wait": 0.4,
+					"expect_after": [
+						"built_count",
+						">=4"
+					]
+				}
+			],
+			"click_card": "BuildCard_build_barracks",
+			"click_card_wait": 0.3,
+			"click_card_then_tile": 9,
+			"click_card_move_wait": 0.45,
+			"expect_scene_state": [
+				[
+					"build_aim_probe",
+					"aim=1"
+				],
+				[
+					"build_aim_probe",
+					"neighbor=1"
+				],
+				[
+					"build_aim_probe",
+					"add=1+0"
+				]
+			],
+			"shot_camera": {
+				"focus_tile": 9,
+				"dist": 14.0,
+				"pitch": 52.0
+			},
+			"wait_after": 0.5,
+			"$note": "neighbor 只统计真的给了这一格加成的邻格（BoardSession.NeighborContributions）；农场 axis=vertical，所以只有上下点亮。"
+		},
+		"battle_tower_preview": {
+			"description": "规划期：在哨塔格打出「哨塔策略」→ 格子右下空地立刻立起一座迷你防御塔（左上仍是哨塔建筑本体）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 14,
+					"steps": 8,
+					"hold": 0.28,
+					"action": "release",
+					"expect_after": [
+						"planned_towers",
+						">=1"
+					],
+					"wait": 0.6
+				}
+			],
+			"expect_scene_state": [
+				[
+					"mini_tower_probe",
+					"towers=1"
+				],
+				[
+					"mini_tower_probe",
+					"tiles=1"
+				],
+				[
+					"mini_tower_probe",
+					"badges=0"
+				],
+				[
+					"planned_towers",
+					">=1"
+				],
+				[
+					"mini_tower_first",
+					"key=14:0"
+				],
+				[
+					"mini_tower_first",
+					"scale="
+				]
+			],
+			"shot_camera": {
+				"focus_tile": 14,
+				"dist": 12.0,
+				"pitch": 48.0
+			},
+			"wait_after": 0.6,
+			"$note": "位置全部来自 Model（BoardSession.TowerPreviewMarks → PlanningTowerPreview：避开左上建筑底座、右下角起排）；表现层只按世界坐标立 GLB。"
+		},
+		"battle_reject_tile": {
+			"description": "拖「哨塔策略」到兵营格（非法落点）→ 卡牌弹回 + 屏幕中下方弹暖黑暗金飘字（1.2s 自动淡出）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.25,
+					"action": "release",
+					"wait": 0.3,
+					"expect_after": [
+						"planned_towers",
+						"<=0"
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"toast_probe",
+					"visible=1"
+				],
+				[
+					"toast_probe",
+					"text="
+				],
+				[
+					"planned_towers",
+					"<=0"
+				]
+			],
+			"wait_after": 0.35,
+			"$note": "拒绝码 INVALID_STRATEGY_TILE：文案 battle.reject.invalid_strategy_tile（ui.csv 可改），卡牌由动画层 return_card 平滑弹回。"
+		},
+		"battle_reject_cp": {
+			"description": "行动点不足：屏幕中下方弹飘字 + 顶栏 CP 数值闪红轻震一下（不扣 CP、不丢牌）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_after_clicks": [
+				{
+					"call": "debug_show_reject",
+					"args": [
+						"insufficient_cp"
+					],
+					"wait": 0.02,
+					"expect_state": [
+						"toast_probe",
+						"visible=1"
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"toast_probe",
+					"visible=1"
+				],
+				[
+					"toast_probe",
+					"text="
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "截图钩子只负责触发真实 _reject 链（ActionToast + CP 闪红），不绕过任何规则。"
 		}
 	}
 }
