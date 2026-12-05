@@ -2184,6 +2184,165 @@
 			],
 			"wait_after": 0.0,
 			"$note": "截图钩子只负责触发真实 _reject 链（ActionToast + CP 闪红），不绕过任何规则。"
+		},
+		"tooltip_enemy": {
+			"description": "BATON_7 连环说明：悬停右侧敌人头像 → Level 1「本回合具体行动（真实数字）+ 自身状态」+ Level 2 兵种/塔/状态迷你情报卡",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"hovers": [
+				{
+					"control": "AvatarHover",
+					"expect": "Level1",
+					"wait": 0.55
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"src=enemy"
+				],
+				[
+					"tooltip_probe",
+					"l2=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "真发 MouseMotion 到敌人头像（AvatarHover）；断言读运行时探针：源是 enemy、Level 2 已展开、0 越界。"
+		},
+		"tooltip_enemy_l3": {
+			"description": "BATON_7 连环说明：鼠标穿过 Level 1 滑入 Level 2 的迷你情报卡 → 弹出 Level 3 详述浮窗",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"hovers": [
+				{
+					"control": "AvatarHover",
+					"expect": "Level1",
+					"wait": 0.55
+				},
+				{
+					"control": "MiniInfoCard0",
+					"expect": "Level3",
+					"wait": 0.50
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"l3=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "两张卡的悬停热区由管理器按 get_global_rect 命中；Level 3 出现是运行时读到的，不是只截了个图。"
+		},
+		"tooltip_board": {
+			"description": "BATON_7 棋盘连环说明：悬停兵营格 → Level 1 策略说明 + 农场粮食光环，Level 2 建筑卡（策略签）+ 步兵卡（血攻甲）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"hovers": [
+				{
+					"tile": 8,
+					"expect": "Level1",
+					"wait": 0.60
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"src=tile"
+				],
+				[
+					"tooltip_probe",
+					"cards=2"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "tile 8 = 开局兵营（col0,row1）；农场在正上方，所以 L1 会读到粮食充足 +1。"
+		},
+		"tooltip_board_l3": {
+			"description": "BATON_7 棋盘连环说明：鼠标穿过 Level 1 滑到步兵卡 → Level 3 读 unit.alliance_footman.desc（含射程/移速/攻速）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"hovers": [
+				{
+					"tile": 8,
+					"expect": "Level1",
+					"wait": 0.60
+				},
+				{
+					"control": "MiniInfoCard1",
+					"expect": "Level3",
+					"wait": 0.50
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"l3=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "Level 2 第一张是建筑卡（MiniInfoCard0），第二张是步兵卡（MiniInfoCard1）。"
+		},
+		"tooltip_battle": {
+			"description": "BATON_7 战斗期单体聚焦：悬停战场上具体单兵 → 该单位的迷你情报卡 + 旁侧详细说明（不带格子外围信息）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 6.0,
+			"calls_after_clicks": [
+				{
+					"call": "debug_enter_battle_units",
+					"args": [],
+					"wait": 0.55,
+					"expect_state": [
+						"battle_phase",
+						"combat_active"
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 16.0,
+				"pitch": 34.0
+			},
+			"defer_camera": true,
+			"hovers": [
+				{
+					"unit": true,
+					"expect": "Focus",
+					"wait": 0.60
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"mode=focus"
+				],
+				[
+					"tooltip_probe",
+					"focus=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			],
+			"wait_after": 0.20,
+			"$note": "debug_enter_battle_units 走真实 train_card + _swap_to_battle + BattleStep；镜头先摆好，再按真实单兵屏幕坐标悬停。"
 		}
 	}
 }

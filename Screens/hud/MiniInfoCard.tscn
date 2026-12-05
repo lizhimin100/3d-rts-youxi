@@ -1,0 +1,155 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/MiniInfoCard.gd" id="1_card"]
+[ext_resource type="Theme" path="res://Content/ui/styles/nested_tooltip_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/mini_info_card_combat.tres" id="3_combat"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/mini_info_card_building.tres" id="4_building"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/mini_info_card_chip.tres" id="5_chip"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_hp.svg" id="6_hp"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/status_attack_up.svg" id="7_atk"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/status_armor_up.svg" id="8_armor"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/mini_info_card_art_well.tres" id="9_well"]
+
+[node name="MiniInfoCard" type="PanelContainer"]
+custom_minimum_size = Vector2(236, 168)
+offset_right = 236.0
+offset_bottom = 168.0
+mouse_filter = 1
+theme = ExtResource("2_theme")
+theme_override_styles/panel = ExtResource("3_combat")
+script = ExtResource("1_card")
+
+[node name="Col" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Head" type="HBoxContainer" parent="Col"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Name" type="Label" parent="Col/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = ""
+theme_type_variation = &"CardName"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Count" type="Label" parent="Col/Head"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipNote"
+
+[node name="Star" type="Label" parent="Col/Head"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"CardStar"
+
+[node name="ArtWell" type="PanelContainer" parent="Col"]
+custom_minimum_size = Vector2(0, 60)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("9_well")
+
+[node name="Art" type="TextureRect" parent="Col/ArtWell"]
+self_modulate = Color(1.15, 1.12, 1.05, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HpRow" type="HBoxContainer" parent="Col"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+alignment = 1
+
+[node name="HpIcon" type="TextureRect" parent="Col/HpRow"]
+custom_minimum_size = Vector2(16, 16)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_hp")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Hp" type="Label" parent="Col/HpRow"]
+layout_mode = 2
+mouse_filter = 2
+text = "0"
+theme_type_variation = &"CardHp"
+
+[node name="ChipRow" type="CenterContainer" parent="Col"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Chip" type="PanelContainer" parent="Col/ChipRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("5_chip")
+
+[node name="ChipText" type="Label" parent="Col/ChipRow/Chip"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipChip"
+
+[node name="Foot" type="HBoxContainer" parent="Col"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Atk" type="HBoxContainer" parent="Col/Foot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="AtkIcon" type="TextureRect" parent="Col/Foot/Atk"]
+custom_minimum_size = Vector2(15, 15)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("7_atk")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="AtkValue" type="Label" parent="Col/Foot/Atk"]
+layout_mode = 2
+mouse_filter = 2
+text = "0"
+theme_type_variation = &"CardAtk"
+
+[node name="Spacer" type="Control" parent="Col/Foot"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Armor" type="HBoxContainer" parent="Col/Foot"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ArmorIcon" type="TextureRect" parent="Col/Foot/Armor"]
+custom_minimum_size = Vector2(15, 15)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("8_armor")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ArmorValue" type="Label" parent="Col/Foot/Armor"]
+layout_mode = 2
+mouse_filter = 2
+text = "0"
+theme_type_variation = &"CardArmor"

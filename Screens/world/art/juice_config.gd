@@ -458,3 +458,138 @@ static func enemy_bubble_refresh_sec() -> float:
 static func _color(section: String, field: String, fallback: String) -> Color:
 	var v := String(_section(section).get(field, fallback))
 	return Color(v) if v.begins_with("#") else Color(fallback)
+
+# ===========================================================================
+# 连环可移入悬浮说明引擎（2026-12-05 BATON_7）
+#   宽限桥接 / 桥接带 / 淡入淡出 / 安全边距 / 各层宽度 / 迷你卡尺寸与列数 / 字号
+#   全部读 juice_config.json 的 nested_tooltip 块；缺字段一律回落本文件默认值。
+#   这里**只放观感**，不碰任何规则数值（单位/塔/建筑数值在 Content/data/*.json）。
+# ===========================================================================
+const DEFAULT_TT_GRACE := 0.18
+const DEFAULT_TT_BRIDGE := 8.0
+const DEFAULT_TT_FADE_IN := 0.12
+const DEFAULT_TT_FADE_OUT := 0.10
+const DEFAULT_TT_SAFE := 10.0
+const DEFAULT_TT_GAP := 10.0
+const DEFAULT_TT_OPEN_SCALE := 0.97
+const DEFAULT_TT_NARROW_W := 2200.0
+const DEFAULT_TT_NARROW_BOOST := 1.12
+const DEFAULT_TT_MAX_CARDS := 8
+const DEFAULT_TT_PANEL_PAD := 14.0
+const DEFAULT_TT_LINE := 6
+## 每种文字角色的**兜底字号**（JSON 里逐项可改；窄屏再乘 narrow_font_boost）。
+const TT_FONT_DEFAULTS := {
+	"l1_title": 24, "l1_section": 15, "l1_body": 17, "l1_note": 14,
+	"l2_title": 17, "l3_title": 22, "l3_body": 16,
+	"card_name": 17, "card_stat": 16, "card_star": 15, "card_chip": 14,
+	"status_note": 14,
+}
+
+
+static func _tt() -> Dictionary:
+	var v: Variant = config().get("nested_tooltip", {})
+	return v if v is Dictionary else {}
+
+
+static func tt_grace() -> float:
+	return _num("nested_tooltip", "grace_sec", DEFAULT_TT_GRACE, 0.02, 1.5)
+
+
+static func tt_bridge_px() -> float:
+	return _num("nested_tooltip", "bridge_px", DEFAULT_TT_BRIDGE, 0.0, 40.0)
+
+
+static func tt_fade_in() -> float:
+	return _num("nested_tooltip", "fade_in_sec", DEFAULT_TT_FADE_IN, 0.0, 1.0)
+
+
+static func tt_fade_out() -> float:
+	return _num("nested_tooltip", "fade_out_sec", DEFAULT_TT_FADE_OUT, 0.0, 1.0)
+
+
+static func tt_safe_margin() -> float:
+	return _num("nested_tooltip", "safe_margin_px", DEFAULT_TT_SAFE, 0.0, 64.0)
+
+
+static func tt_panel_gap() -> float:
+	return _num("nested_tooltip", "panel_gap_px", DEFAULT_TT_GAP, 2.0, 40.0)
+
+
+static func tt_open_scale() -> float:
+	return _num("nested_tooltip", "open_scale", DEFAULT_TT_OPEN_SCALE, 0.8, 1.0)
+
+
+## 1600×720 在 canvas_items + expand 下逻辑视口是 2400×1080（整块 UI 缩到 0.667），
+## 所以"窄屏"按**逻辑宽度**判定：宽于阈值 = 物理像素更少 = 需要压缩宽度、放大字号。
+static func tt_narrow_threshold() -> float:
+	return _num("nested_tooltip", "narrow_width_threshold", DEFAULT_TT_NARROW_W, 1200.0, 5000.0)
+
+
+static func tt_is_narrow(viewport_width: float) -> bool:
+	return viewport_width >= tt_narrow_threshold()
+
+
+static func tt_narrow_boost() -> float:
+	return _num("nested_tooltip", "narrow_font_boost", DEFAULT_TT_NARROW_BOOST, 1.0, 1.6)
+
+
+static func tt_l1_width(narrow: bool) -> float:
+	return _num("nested_tooltip", "l1_width_720" if narrow else "l1_width_1080",
+		330.0 if narrow else 384.0, 220.0, 560.0)
+
+
+static func tt_l2_max_width(narrow: bool) -> float:
+	return _num("nested_tooltip", "l2_max_width_720" if narrow else "l2_max_width_1080",
+		560.0 if narrow else 620.0, 220.0, 900.0)
+
+
+static func tt_l3_width(narrow: bool) -> float:
+	return _num("nested_tooltip", "l3_width_720" if narrow else "l3_width_1080",
+		306.0 if narrow else 344.0, 200.0, 560.0)
+
+
+## 迷你情报卡的尺寸（宽, 高）。窄屏压缩一档，但高度保证「图标 + 血/策略签 + 底行」放得下。
+static func tt_card_size(narrow: bool) -> Vector2:
+	var w := _num("nested_tooltip", "mini_card_w_720" if narrow else "mini_card_w_1080",
+		208.0 if narrow else 236.0, 160.0, 320.0)
+	var h := _num("nested_tooltip", "mini_card_h_720" if narrow else "mini_card_h_1080",
+		154.0 if narrow else 168.0, 110.0, 240.0)
+	return Vector2(w, h)
+
+
+static func tt_card_gap() -> float:
+	return _num("nested_tooltip", "mini_card_gap", 8.0, 0.0, 24.0)
+
+
+static func tt_card_cols_max() -> int:
+	return clampi(int(_num("nested_tooltip", "mini_card_cols_max", 2.0, 1.0, 3.0)), 1, 3)
+
+
+static func tt_max_cards() -> int:
+	return clampi(int(_num("nested_tooltip", "max_cards", float(DEFAULT_TT_MAX_CARDS), 1.0, 16.0)), 1, 16)
+
+
+static func tt_panel_pad() -> float:
+	return _num("nested_tooltip", "panel_pad", DEFAULT_TT_PANEL_PAD, 6.0, 28.0)
+
+
+static func tt_line_spacing() -> int:
+	return clampi(int(_num("nested_tooltip", "line_spacing", float(DEFAULT_TT_LINE), 0.0, 16.0)), 0, 16)
+
+
+static func tt_focus_detail_width() -> float:
+	return _num("nested_tooltip", "focus_detail_width", 320.0, 200.0, 520.0)
+
+
+## 状态说明卡的高度（与迷你卡分开：它只有两行文字，不需要整张卡那么高）。
+static func tt_status_note_h(narrow: bool) -> float:
+	return _num("nested_tooltip", "status_note_h_720" if narrow else "status_note_h_1080",
+		54.0 if narrow else 60.0, 40.0, 120.0)
+
+
+## 文字角色 → 字号（窄屏按 narrow_font_boost 放大，圆整到整数）。
+static func tt_font(role: String, narrow: bool) -> int:
+	var fallback := float(TT_FONT_DEFAULTS.get(role, 16))
+	var base := _num("nested_tooltip", role + "_size", fallback, 10.0, 40.0)
+	var boost := tt_narrow_boost() if narrow else 1.0
+	return int(round(base * boost))

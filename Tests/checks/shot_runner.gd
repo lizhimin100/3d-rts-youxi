@@ -467,6 +467,13 @@ func _run() -> void:
 		if not await _apply_camera(recipe["shot_camera"] as Dictionary):
 			return
 
+	# --- 可选：连环悬停（BATON_7）---
+	# 每项：{control|tile|unit|at, expect?, expect_state?, wait?}
+	# 真发 MouseMotion 到目标中心；悬停也必须配断言（遮挡 / 宽限关闭都要打红）。
+	if recipe.has("hovers"):
+		if not await _run_hovers(recipe["hovers"] as Array):
+			return
+
 	# 点一名我方单兵必须排在"拖牌出兵"之后 —— 否则场上还没有人，点不到。
 	# 真点我方第一名单兵（用于验"选中只弹只读信息"）。
 	if recipe.has("map_click_unit") and _scene != null and _scene.has_method("screen_pos_of_friend_unit"):
@@ -587,6 +594,66 @@ func _run() -> void:
 		return
 	print("SHOT PASS %s（%s，%d 字节）" % [_out, _screen, size])
 	get_tree().quit(0)
+
+
+## 连环悬停：control（控件名）/ tile（格子序号）/ unit（第一名我方单兵）/ at（绝对坐标）。
+## 每一项都要有 expect（节点可见）或 expect_state（场景探针）—— 只移动不断言等于没验。
+func _run_hovers(jobs: Array) -> bool:
+	if jobs.is_empty():
+		_fail("hovers 是空数组（配了就要悬停）")
+		return false
+	for job in jobs:
+		var jd: Dictionary = job
+		var at := Vector2(-1.0, -1.0)
+		var what := ""
+		if jd.has("control"):
+			what = String(jd["control"])
+			var n := _find(_scene, what)
+			if n == null or not (n is Control):
+				_fail("悬停目标控件不存在：" + what)
+				return false
+			at = (n as Control).get_global_rect().get_center()
+		elif jd.has("tile"):
+			what = "tile %d" % int(jd["tile"])
+			if not _scene.has_method("screen_pos_of_tile"):
+				_fail("场景没有 screen_pos_of_tile")
+				return false
+			at = _scene.call("screen_pos_of_tile", int(jd["tile"]))
+		elif jd.has("unit"):
+			what = "friend unit"
+			if not _scene.has_method("screen_pos_of_friend_unit"):
+				_fail("场景没有 screen_pos_of_friend_unit")
+				return false
+			at = _scene.call("screen_pos_of_friend_unit")
+		elif jd.has("at"):
+			var arr: Array = jd["at"]
+			if arr.size() < 2:
+				_fail("hovers 的 at 需要 [x, y]")
+				return false
+			at = Vector2(float(arr[0]), float(arr[1]))
+			what = "at %s" % str(at)
+		else:
+			_fail("hovers 里有一项没写 control / tile / unit / at")
+			return false
+		if at.x < 0.0:
+			_fail("悬停 %s 找不到屏幕坐标" % what)
+			return false
+		print("[shot] hover %s at %s" % [what, str(at)])
+		_push_motion(at)
+		await get_tree().create_timer(float(jd.get("wait", 0.45))).timeout
+		var expect_name := String(jd.get("expect", ""))
+		if not expect_name.is_empty() and not _shown(expect_name):
+			_fail("悬停 %s 但 %s 没出现" % [what, expect_name])
+			return false
+		if not expect_name.is_empty():
+			print("[shot] 交互通过：悬停 %s → %s 出现" % [what, expect_name])
+		if jd.has("expect_state"):
+			if not _assert_state(jd["expect_state"] as Array):
+				return false
+		if expect_name.is_empty() and not jd.has("expect_state"):
+			_fail("悬停 %s 没配断言（expect / expect_state）" % what)
+			return false
+	return true
 
 
 ## 用**真实鼠标事件**单击一张手牌：motion → down → up（不移动，走 click-to-select 分支）。

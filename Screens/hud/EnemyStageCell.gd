@@ -14,6 +14,9 @@ signal allocate_requested(index: int, delta: int)
 signal fill_requested(index: int)
 signal bubble_hovered(rect: Rect2, action_text: String)
 signal bubble_unhovered
+## BATON_7：头像热区 → 连环说明（Level 1 行动+状态 / Level 2 兵种·塔·状态卡）。
+signal chain_hovered(rect: Rect2, payload: Dictionary)
+signal chain_left
 
 const SLOT_INDEX := 0
 ## 受击白闪用**柔边径向光**（不是方块）：旧实现 188px 的 ColorRect 会在头像上
@@ -21,6 +24,7 @@ const SLOT_INDEX := 0
 const HIT_FLASH := preload("res://Content/ui/fx/enemy_hit_flash.svg")
 ## 砸落/回弹/气泡弹出的所有时长与倍率都在这里取，脚本里不写死动效数。
 const Juice := preload("res://Screens/world/art/juice_config.gd")
+const TooltipData := preload("res://Screens/hud/TooltipData.gd")
 
 @onready var _drop_root: Control = $DropRoot
 @onready var _crack: TextureRect = $DropRoot/Crack
@@ -34,12 +38,20 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _alloc: PanelContainer = $DropRoot/Alloc
 @onready var _alloc_amount: Label = $DropRoot/Alloc/Row/Amount
 @onready var _bubble: Control = $Bubble
+@onready var _avatar_hover: Control = $DropRoot/AvatarHover
 
 var _sig := ""
 var _index := 0
 var _drain_tween: Tween = null
 var _unit_names: Dictionary = {}
 var _text_vars: Dictionary = {}
+## BATON_7：最近一次 apply 的敌人行（头像悬停时拼连环说明用）
+var _last_enemy: Dictionary = {}
+## 连环说明的数据上下文：unit_defs / star_tiers / status_meta（战役战场一次性注入）
+var _chain_ctx: Dictionary = {}
+## 头像说明的缓存：同一份 apply 数据每帧被 hover 复检时不要重复拼数组/查 I18n
+var _chain_sig := ""
+var _chain_cache: Dictionary = {}
 ## 砸落演出期间气泡先不出来（落地稳住后才弹）；`apply` 每 0.1s 刷新时也要尊重它。
 var _bubble_ready := true
 
@@ -51,6 +63,9 @@ func _ready() -> void:
 	_bubble.visible = false
 	_bubble.connect("hovered", _on_bubble_hovered)
 	_bubble.connect("unhovered", _on_bubble_unhovered)
+	_avatar_hover.mouse_filter = Control.MOUSE_FILTER_STOP
+	_avatar_hover.mouse_entered.connect(_on_avatar_enter)
+	_avatar_hover.mouse_exited.connect(_on_avatar_exit)
 	var minus := get_node_or_null("DropRoot/Alloc/Row/Minus") as Button
 	var plus := get_node_or_null("DropRoot/Alloc/Row/Plus") as Button
 	var fill := get_node_or_null("DropRoot/Alloc/Row/Fill") as Button
@@ -76,6 +91,96 @@ func set_text_vars(vars: Dictionary) -> void:
 	_text_vars = vars
 
 
+## 连环说明的数据上下文（战役战场在数据加载完后注入一次；头像悬停时只做拼装）。
+func set_chain_context(ctx: Dictionary) -> void:
+	_chain_ctx = ctx if ctx is Dictionary else {}
+
+
+func _on_avatar_enter() -> void:
+	if _last_enemy.is_empty() or not bool(_last_enemy.get("alive", true)):
+		return
+	var payload := chain_payload()
+	if payload.is_empty():
+		return
+	chain_hovered.emit(_ring.get_global_rect(), payload)
+
+
+func _on_avatar_exit() -> void:
+	chain_left.emit()
+
+
+## 头像悬停的完整说明：Level 1 = 本回合具体行动（真实数值）+ 自身状态；
+## Level 2 = 意图涉及的兵种 / 塔迷你情报卡 + 强化/负面状态说明卡。
+func chain_payload() -> Dictionary:
+	if _chain_sig == _sig and not _chain_cache.is_empty():
+		return _chain_cache
+	var e := _last_enemy
+	if e.is_empty() or not bool(e.get("alive", true)):
+		return {}
+	var intent: Dictionary = e.get("intent", {})
+	var meta: Dictionary = _chain_ctx.get("status_meta", {})
+	var defs: Dictionary = _chain_ctx.get("unit_defs", {})
+	var tiers: Dictionary = _chain_ctx.get("star_tiers", {})
+	var hp := int(e.get("hp", 0))
+	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
+	var threat := int(e.get("threat", 0))
+	var rows: Array = []
+	var notes: Array = []
+	for st in intent.get("apply_statuses", []):
+		var row: Dictionary = st
+		var sid := String(row.get("status_id", ""))
+		if sid.is_empty():
+			continue
+		var target := String(row.get("target", ""))
+		var stacks := int(row.get("stacks", 1))
+		if target != "player_army":
+			rows.append(TooltipData.status_row(sid, stacks, target, meta))
+		notes.append(TooltipData.status_note(sid, stacks, target, meta))
+	var block := int(e.get("block", 0))
+	if block > 0:
+		rows.append({
+			"name": I18n.t("tooltip.enemy.block"),
+			"stacks": block,
+			"desc": I18n.t("tooltip.enemy.block_desc", {"cap": int(e.get("block_cap", 0))}),
+			"tone": "buff",
+		})
+	var cards: Array = []
+	for u in intent.get("spawn_units", []):
+		var row: Dictionary = u
+		var uid := String(row.get("unit_id", ""))
+		if uid.is_empty():
+			continue
+		cards.append(TooltipData.unit_card(uid, int(row.get("star", 1)), int(row.get("count", 0)),
+			defs, tiers, _vars("unit", uid)))
+	for t in intent.get("spawn_towers", []):
+		var row: Dictionary = t
+		var uid := String(row.get("unit_id", ""))
+		if uid.is_empty():
+			continue
+		cards.append(TooltipData.unit_card(uid, int(row.get("star", 1)), int(row.get("count", 0)),
+			defs, tiers, _vars("unit", uid)))
+	var vars := {"hp": hp, "max": max_hp, "threat": threat}
+	var payload := {
+		"source": "enemy",
+		"dir": -1,
+		"title_key": String(e.get("name_key", "")),
+		"title": String(e.get("id", "")),
+		"title_vars": vars,
+		"subtitle_key": "tooltip.enemy.subtitle",
+		"l1_blocks": [
+			{"header_key": "tooltip.enemy.action_title", "text": _action_text(intent)},
+			{"header_key": "tooltip.enemy.status_title", "rows": rows,
+				"empty_key": "tooltip.enemy.no_status"},
+		],
+		"l2_title_key": "tooltip.enemy.l2_title",
+		"l2_cards": cards,
+		"l2_notes": notes,
+	}
+	_chain_sig = _sig
+	_chain_cache = payload
+	return payload
+
+
 ## 每 0.1s 由舞台调一次；`sig` 没变就整格不重画。
 func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, single: bool) -> void:
 	_index = index
@@ -83,6 +188,7 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 	var hp := int(e.get("hp", 0))
 	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
 	var intent: Dictionary = e.get("intent", {})
+	_last_enemy = e
 	var sig := "%s:%d/%d:%d:%s:%s:%s" % [String(e.get("id", "")), hp, max_hp,
 		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single)]
 	if sig == _sig:

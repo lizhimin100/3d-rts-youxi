@@ -1,0 +1,70 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/StatusNoteCard.gd" id="1_note"]
+[ext_resource type="Theme" path="res://Content/ui/styles/nested_tooltip_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/status_note_card.tres" id="3_style"]
+
+[node name="StatusNoteCard" type="PanelContainer"]
+custom_minimum_size = Vector2(236, 56)
+offset_right = 236.0
+offset_bottom = 56.0
+mouse_filter = 1
+theme = ExtResource("2_theme")
+theme_override_styles/panel = ExtResource("3_style")
+script = ExtResource("1_note")
+
+[node name="Row" type="HBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Icon" type="TextureRect" parent="Row"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Col" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="Top" type="HBoxContainer" parent="Row/Col"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Name" type="Label" parent="Row/Col/Top"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+text = ""
+theme_type_variation = &"StatusName"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Stacks" type="Label" parent="Row/Col/Top"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"StatusStacks"
+
+[node name="Desc" type="Label" parent="Row/Col"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipNote"
+text_overrun_behavior = 3
+clip_text = true
+
+[node name="Target" type="Label" parent="Row/Col"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipNote"
+text_overrun_behavior = 3
+clip_text = true

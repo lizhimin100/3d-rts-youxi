@@ -14,6 +14,9 @@ extends Control
 
 signal allocate_requested(index: int, delta: int)
 signal fill_requested(index: int)
+## BATON_7：某一格头像被悬停 → 连环说明请求（rect = 头像屏幕矩形）。
+signal enemy_chain_requested(rect: Rect2, payload: Dictionary)
+signal enemy_chain_left
 
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 const CELL_W := 232.0
@@ -49,6 +52,8 @@ func _ready() -> void:
 		cell.connect("fill_requested", _on_alloc_fill)
 		cell.connect("bubble_hovered", _on_bubble_hovered)
 		cell.connect("bubble_unhovered", _on_bubble_unhovered)
+		cell.connect("chain_hovered", _on_cell_chain)
+		cell.connect("chain_left", _on_cell_chain_left)
 	_tip.call("hide_tip")
 	visible = false
 
@@ -81,6 +86,46 @@ func set_safe_bottom(y: float) -> void:
 func set_text_vars(vars: Dictionary) -> void:
 	for cell in _cells:
 		cell.call("set_text_vars", vars)
+
+
+## 连环说明的数据上下文：一次注入到所有格（unit_defs / star_tiers / status_meta）。
+func set_chain_context(ctx: Dictionary) -> void:
+	for cell in _cells:
+		cell.call("set_chain_context", ctx)
+
+
+func _on_cell_chain(rect: Rect2, payload: Dictionary) -> void:
+	enemy_chain_requested.emit(rect, payload)
+
+
+## 截图/自检钩子：直接取某一格当前的头像矩形与说明数据（不伪造状态，只省一次鼠标移动）。
+func avatar_rect_at(index: int) -> Rect2:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return Rect2()
+	return _cells[index].call("avatar_rect")
+
+
+func chain_payload_at(index: int) -> Dictionary:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return {}
+	return _cells[index].call("chain_payload")
+
+
+## 屏幕坐标下是哪一格的头像（4px 容差；-1 = 没有）。由战役战场每帧做一次，
+## 不依赖 GUI 的 mouse_entered —— 快速划过 / 面板盖住时它一样准。
+func slot_under(pos: Vector2) -> int:
+	for i in _cells.size():
+		var cell := _cells[i]
+		if not cell.visible or not cell.is_visible_in_tree():
+			continue
+		var rect: Rect2 = cell.call("avatar_rect")
+		if rect.grow(4.0).has_point(pos):
+			return i
+	return -1
+
+
+func _on_cell_chain_left() -> void:
+	enemy_chain_left.emit()
 
 
 ## 兼容旧调用点（战役战场把最近一次敌人数组挂缓存上）。

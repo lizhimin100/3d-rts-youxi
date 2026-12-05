@@ -18,6 +18,7 @@ var _arena: Dictionary = {}
 var _defs: Dictionary = {}          # def_id -> {model_path, model_scale}
 var _spec: Dictionary = {}          # RtsTileSpec.spec_from(planning) 的产物
 var _built := {}                    # "side:tile" -> Node3D
+var _built_box := {}                # "side:tile" -> 模型在 holder 局部空间的 AABB（屏幕投影用）
 var _measured: Array = []           # 每次 rebuild 的实测值（自检/截图断言读它）
 var _player_color := Color(0.30, 0.62, 1.00)
 var _enemy_color := Color(1.00, 0.32, 0.26)
@@ -47,6 +48,7 @@ func rebuild() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_built.clear()
+	_built_box.clear()
 	_measured.clear()
 	for b in _arena.get("player_buildings", []):
 		_add(b as Dictionary, "player", _player_color)
@@ -93,6 +95,7 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	holder.rotation.y = deg_to_rad(RtsTileSpec.yaw_deg(tile, _spec, side))
 	ArtKit.apply_team_color(holder, team_color)
 	_built["%s:%d" % [side, tile_index]] = holder
+	_built_box["%s:%d" % [side, tile_index]] = box
 	_record(side, def_id, tile, holder, box, k)
 
 
@@ -174,6 +177,60 @@ func measure_text() -> String:
 	return "n=%d ratio=%.3f..%.3f uv=%.2f,%.2f yaw_p=%.0f yaw_e=%.0f inside=%d/%d space_ok=%d" % [
 		_measured.size(), lo, hi, uv.x, uv.y, yaw_p, yaw_e, inside, _measured.size(),
 		1 if ok else 0]
+
+
+## 指针是否压在某座建筑的**屏幕投影**上 → 返回它所在的格子（0 = 没压着）。
+## 为什么需要它：规划期格子拾取走"相机射线 → y=0 平面"，指着建筑模型顶部时射线会落到
+## 模型**背后**的格子上，悬停说明就会闪到错误的格。先问一遍建筑投影，指向模型 = 指向它脚下的格。
+func tile_under_screen(cam: Camera3D, pos: Vector2) -> int:
+	if cam == null:
+		return 0
+	for k in _built.keys():
+		var holder: Node3D = _built[k]
+		if not is_instance_valid(holder):
+			continue
+		var r := _project_aabb(cam, holder, _built_box.get(k, AABB()))
+		if r.size.x > 0.0 and r.grow(6.0).has_point(pos):
+			return int(String(k).split(":")[1])
+	return 0
+
+
+## 某格建筑的屏幕包围盒（自检/截图钩子；没有建筑返回空 Rect2）。
+func screen_rect_of_tile(cam: Camera3D, tile: int) -> Rect2:
+	if cam == null:
+		return Rect2()
+	for side in ["player", "enemy"]:
+		var key := "%s:%d" % [side, tile]
+		if not _built.has(key):
+			continue
+		var holder: Node3D = _built[key]
+		if not is_instance_valid(holder):
+			continue
+		return _project_aabb(cam, holder, _built_box.get(key, AABB()))
+	return Rect2()
+
+
+func _project_aabb(cam: Camera3D, holder: Node3D, box: AABB) -> Rect2:
+	if box.size.x <= 0.0 and box.size.y <= 0.0 and box.size.z <= 0.0:
+		return Rect2()
+	var first := true
+	var out := Rect2()
+	var xf := holder.global_transform
+	for i in 8:
+		var corner := box.position + Vector3(
+			box.size.x * float(i & 1),
+			box.size.y * float((i >> 1) & 1),
+			box.size.z * float((i >> 2) & 1))
+		var wp := xf * corner
+		if cam.is_position_behind(wp):
+			return Rect2()
+		var sp := cam.unproject_position(wp)
+		if first:
+			out = Rect2(sp, Vector2.ZERO)
+			first = false
+		else:
+			out = out.expand(sp)
+	return out
 
 
 ## 递归合并所有 MeshInstance3D 的 AABB（换算到 root 的局部空间）

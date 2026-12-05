@@ -1,0 +1,199 @@
+extends PanelContainer
+## 职责：**翻牌式迷你情报卡**（BATON_7）。两种模式，一套场景：
+##   · combat  —— 单位 / 防御塔：顶行「中文名 + 星级」、中央大图标、图标正下方血量、
+##                底行左下攻击（红剑）/ 右下护甲（蓝盾）；
+##   · building—— 棋盘建筑：顶行「建筑名 + 星级」、中央大图标、图标正下方居中暗金策略/光环签。
+##                **绝不渲染血量 / 攻击 / 护甲**（节点可见性由 _apply_mode 唯一决定）。
+## 属于：Screens/hud（样式全走 Content/ui/styles/mini_info_card_*.tres）
+##
+## 纪律：
+##   · 文案 100% 来自 I18n（name_key / chip_key / desc_key）；本文件零写死中文；
+##   · 数值只读调用方传入的字典，不查 Model、不重算星级；
+##   · 尺寸 / 字号全读 juice_config.json 的 nested_tooltip 块（Juice.tt_*）；
+##   · 每张卡自己就是悬停热区（管理器按 get_global_rect() 命中，不依赖 GUI 事件）。
+
+signal card_hovered(card: Control)
+signal card_unhovered(card: Control)
+
+const STYLE_COMBAT := preload("res://Content/ui/styles/mini_info_card_combat.tres")
+const STYLE_BUILDING := preload("res://Content/ui/styles/mini_info_card_building.tres")
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+
+@onready var _name: Label = $Col/Head/Name
+@onready var _count: Label = $Col/Head/Count
+@onready var _star: Label = $Col/Head/Star
+@onready var _art_well: PanelContainer = $Col/ArtWell
+@onready var _art: TextureRect = $Col/ArtWell/Art
+@onready var _hp_row: Control = $Col/HpRow
+@onready var _hp: Label = $Col/HpRow/Hp
+@onready var _chip_row: Control = $Col/ChipRow
+@onready var _chip: PanelContainer = $Col/ChipRow/Chip
+@onready var _chip_text: Label = $Col/ChipRow/Chip/ChipText
+@onready var _foot: Control = $Col/Foot
+@onready var _atk: Control = $Col/Foot/Atk
+@onready var _atk_value: Label = $Col/Foot/Atk/AtkValue
+@onready var _armor: Control = $Col/Foot/Armor
+@onready var _armor_value: Label = $Col/Foot/Armor/ArmorValue
+
+var _data: Dictionary = {}
+var _mode := "combat"
+var _index := -1
+var _narrow := false
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_entered.connect(func() -> void: card_hovered.emit(self))
+	mouse_exited.connect(func() -> void: card_unhovered.emit(self))
+	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_apply_style()
+	_apply_mode()
+
+
+func setup(data: Dictionary, narrow: bool = false) -> void:
+	_data = data
+	_narrow = narrow
+	_mode = String(data.get("mode", "combat"))
+	_apply_style()
+	_apply_text()
+	_apply_mode()
+
+
+func _apply_style() -> void:
+	var card_size := Juice.tt_card_size(_narrow)
+	custom_minimum_size = card_size
+	add_theme_stylebox_override("panel", STYLE_BUILDING if _mode == "building" else STYLE_COMBAT)
+	_name.add_theme_font_size_override("font_size", Juice.tt_font("card_name", _narrow))
+	_count.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow) - 2)
+	_star.add_theme_font_size_override("font_size", Juice.tt_font("card_star", _narrow))
+	_chip_text.add_theme_font_size_override("font_size", Juice.tt_font("card_chip", _narrow))
+	_atk_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
+	_armor_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
+	_hp.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
+	var gap := Juice.tt_panel_gap() * 0.35
+	($Col/Head as HBoxContainer).add_theme_constant_override("separation", int(gap))
+	($Col/Foot as HBoxContainer).add_theme_constant_override("separation", int(gap))
+
+
+func _apply_text() -> void:
+	_name.text = _resolve_name()
+	var star := int(_data.get("star", 0))
+	_star.text = "%d★" % star if star > 0 else ""
+	_star.visible = star > 0
+	var count := int(_data.get("count", 0))
+	_count.text = "×%d" % count
+	_count.visible = count > 1
+	var icon := String(_data.get("icon", ""))
+	if not icon.is_empty() and ResourceLoader.exists(icon):
+		_art.texture = load(icon) as Texture2D
+	else:
+		_art.texture = null
+	var hp := int(_data.get("hp", 0))
+	var hp_max := int(_data.get("hp_max", 0))
+	if hp_max > 0 and hp_max != hp:
+		_hp.text = "%d/%d" % [hp, hp_max]
+	else:
+		_hp.text = "%d" % hp
+	_atk_value.text = _fmt(_data.get("atk", 0))
+	_armor_value.text = _fmt(_data.get("armor", 0))
+	var chip := _chip_text_of()
+	_chip_text.text = chip
+	_chip.visible = not chip.is_empty()
+	_hp.tooltip_text = I18n.t("tooltip.card.hp")
+	_atk_value.tooltip_text = I18n.t("tooltip.card.atk")
+	_armor_value.tooltip_text = I18n.t("tooltip.card.armor")
+	_name.tooltip_text = _name.text
+
+
+func _resolve_name() -> String:
+	var key := String(_data.get("name_key", ""))
+	if not key.is_empty() and I18n.has(key):
+		return I18n.tc(key, _vars())
+	var literal := String(_data.get("name", ""))
+	if not literal.is_empty():
+		return literal
+	return String(_data.get("id", ""))
+
+
+func _chip_text_of() -> String:
+	var key := String(_data.get("chip_key", ""))
+	var vars: Dictionary = _data.get("chip_vars", {})
+	if not key.is_empty() and I18n.has(key):
+		return I18n.tc(key, vars)
+	return String(_data.get("chip", ""))
+
+
+func _vars() -> Dictionary:
+	var v: Variant = _data.get("name_vars", {})
+	return v if v is Dictionary else {}
+
+
+## 战斗实体 vs 棋盘建筑：这里**唯一**决定血/攻/甲节点的可见性。
+func _apply_mode() -> void:
+	var combat := _mode == "combat"
+	_hp_row.visible = combat
+	_foot.visible = combat
+	_chip_row.visible = not combat and not _chip_text.text.is_empty()
+	_art_well.custom_minimum_size = Vector2(0, 52.0 if _narrow else 60.0)
+	if not combat:
+		# 建筑模式连隐藏节点里的旧数值也清掉：截图/自检扫整棵树时不会看到残留数字。
+		_hp.text = ""
+		_atk_value.text = ""
+		_armor_value.text = ""
+
+
+## 建筑模式绝不渲染血/攻/甲：给自检/截图读的运行时读数（数可见的统计节点，不读源码）。
+func visible_stat_nodes() -> int:
+	var n := 0
+	if _hp_row.is_visible_in_tree():
+		n += 1
+	if _atk.is_visible_in_tree():
+		n += 1
+	if _armor.is_visible_in_tree():
+		n += 1
+	return n
+
+
+func detail() -> Dictionary:
+	var desc_key := String(_data.get("desc_key", ""))
+	var desc := ""
+	if not desc_key.is_empty() and I18n.has(desc_key):
+		desc = I18n.tc(desc_key, _vars())
+	var lines: Array = _data.get("detail_lines", [])
+	return {
+		"title": _name.text,
+		"desc": desc,
+		"lines": lines,
+		"icon": String(_data.get("icon", "")),
+		"star": int(_data.get("star", 0)),
+	}
+
+
+func set_index(i: int) -> void:
+	_index = i
+	name = "MiniInfoCard%d" % i
+
+
+func index() -> int:
+	return _index
+
+
+func mode() -> String:
+	return _mode
+
+
+func probe_text() -> String:
+	return "mode=%s stats=%d hp=%d atk=%d armor=%d chip=%d chip_text=%s name=%s star=%d" % [
+		_mode, visible_stat_nodes(),
+		1 if _hp_row.is_visible_in_tree() else 0,
+		1 if _atk.is_visible_in_tree() else 0,
+		1 if _armor.is_visible_in_tree() else 0,
+		1 if _chip.visible else 0, _chip_text.text, _name.text, int(_data.get("star", 0))]
+
+
+func _fmt(v: Variant) -> String:
+	var f := float(v)
+	if absf(f - round(f)) < 0.001:
+		return "%d" % int(round(f))
+	return "%.1f" % f

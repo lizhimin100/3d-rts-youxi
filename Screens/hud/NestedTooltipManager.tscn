@@ -1,0 +1,121 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/NestedTooltipManager.gd" id="1_mgr"]
+[ext_resource type="Theme" path="res://Content/ui/styles/nested_tooltip_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/nested_tooltip_l1.tres" id="3_l1"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/nested_tooltip_l2.tres" id="4_l2"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/nested_tooltip_l3.tres" id="5_l3"]
+
+[node name="NestedTooltipManager" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+z_index = 100
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_mgr")
+
+[node name="Level1" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 0
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("3_l1")
+
+[node name="L1Body" type="VBoxContainer" parent="Level1"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Level2" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 0
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("4_l2")
+
+[node name="L2Col" type="VBoxContainer" parent="Level2"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="L2Title" type="Label" parent="Level2/L2Col"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipSection"
+
+[node name="L2Grid" type="GridContainer" parent="Level2/L2Col"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 1
+
+[node name="Level3" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 0
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("5_l3")
+
+[node name="L3Col" type="VBoxContainer" parent="Level3"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="L3Title" type="Label" parent="Level3/L3Col"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipTitle"
+
+[node name="L3Desc" type="Label" parent="Level3/L3Col"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipBody"
+
+[node name="L3Stats" type="VBoxContainer" parent="Level3/L3Col"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Focus" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 0
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("3_l1")
+
+[node name="FocusRow" type="HBoxContainer" parent="Focus"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="FocusCardSlot" type="Control" parent="Focus/FocusRow"]
+custom_minimum_size = Vector2(236, 152)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FocusCol" type="VBoxContainer" parent="Focus/FocusRow"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="FocusTitle" type="Label" parent="Focus/FocusRow/FocusCol"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipTitle"
+
+[node name="FocusDesc" type="Label" parent="Focus/FocusRow/FocusCol"]
+layout_mode = 2
+mouse_filter = 2
+text = ""
+theme_type_variation = &"TooltipBody"
+
+[node name="FocusStats" type="VBoxContainer" parent="Focus/FocusRow/FocusCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2

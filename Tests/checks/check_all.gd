@@ -195,6 +195,7 @@ func _run() -> void:
 	await _check_topbar_zones()
 	await _check_enemy_stage_layout()
 	await _check_tile_tooltip()
+	await _check_nested_tooltip()
 	await _check_card_identity()
 	await _check_card_text()
 	await _check_pile_viewer()
@@ -2643,8 +2644,17 @@ func _check_runtime_interactions() -> void:
 	_ok("悬停 0.12s 去抖后自动弹格子详情（未点击）",
 		hover.contains("hover=1") and hover.contains("lock=0") and hover.contains("tile=8"), hover)
 	var detail2 := _find_ui(inst, "TileDetail")
-	_ok("悬停态浮窗真的可见（不是只写了个探针）",
-		detail2 != null and (detail2 as Control).is_visible_in_tree())
+	# BATON_7：悬停改走"连环说明 Level 1"，点击锁定的旧格子详情只在左键点过之后才出现。
+	var tip_mgr := inst.find_child("NestedTooltipManager", true, false)
+	var tip_l1 := tip_mgr.find_child("Level1", true, false) if tip_mgr != null else null
+	_ok("悬停态弹出连环说明 Level 1（点击锁定的格子详情此时隐藏）",
+		tip_l1 != null and (tip_l1 as Control).is_visible_in_tree()
+		and (detail2 == null or not (detail2 as Control).is_visible_in_tree())
+		and str(inst.get("tooltip_probe")).contains("src=tile"),
+		"l1=%s detail=%s probe=%s" % [
+			str((tip_l1 as Control).is_visible_in_tree()) if tip_l1 != null else "null",
+			str((detail2 as Control).is_visible_in_tree()) if detail2 != null else "null",
+			str(inst.get("tooltip_probe"))])
 	_push_button(tile8, MOUSE_BUTTON_LEFT, true)
 	await process_frame
 	_push_button(tile8, MOUSE_BUTTON_LEFT, false)
@@ -3154,6 +3164,12 @@ func _check_screens() -> void:
 		# 拖拽也必须配断言：拖一张牌只证明"手指动了"，不证明"牌打出去了"
 		var drags: Variant = rec.get("drag", [])
 		var drag_list: Array = drags if drags is Array else ([drags] if drags != null and not (drags is Array) else [])
+		for job in rec.get("hovers", []):
+			var jh: Dictionary = job
+			if not (jh.has("control") or jh.has("tile") or jh.has("unit") or jh.has("at")):
+				bad.append("%s 的 hovers 没写悬停目标" % name)
+			if not (jh.has("expect") or jh.has("expect_state")):
+				bad.append("%s 的 hovers 悬停了没断言" % name)
 		for d in drag_list:
 			drags_n += 1
 			var jd: Dictionary = d
@@ -5554,6 +5570,620 @@ func _finish() -> void:
 # ===========================================================================
 # 6g. 格子悬停浮窗（2026-12-04 BATON_04）：大字 / 三层信息 / 只列 >0 的实时数值
 # ===========================================================================
+# ===========================================================================
+# 7.6 BATON_7：连环可移入悬浮说明 + 翻牌式迷你情报卡
+# ---------------------------------------------------------------------------
+# 纪律：断言全部走**真实组件**（NestedTooltipManager / MiniInfoCard / 战役场景），
+#       不读源码字符串猜行为；双分辨率用 SubViewport 的真实逻辑视口（1600x720 → 2400x1080）。
+# ===========================================================================
+const TT_MANAGER_SCENE := "res://Screens/hud/NestedTooltipManager.tscn"
+const TT_CARD_SCENE := "res://Screens/hud/MiniInfoCard.tscn"
+const TT_NOTE_SCENE := "res://Screens/hud/StatusNoteCard.tscn"
+const TT_STYLES := ["nested_tooltip_l1", "nested_tooltip_l2", "nested_tooltip_l3",
+	"mini_info_card_combat", "mini_info_card_building", "mini_info_card_chip",
+	"mini_info_card_art_well", "status_note_card", "nested_tooltip_theme"]
+
+
+func _check_nested_tooltip() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	_ok("连环说明自检：I18n 就绪", i18n != null)
+	if i18n == null:
+		return
+	_tr_i18n = i18n
+	var lack: Array[String] = []
+	for s in TT_STYLES:
+		if not ResourceLoader.exists("res://Content/ui/styles/%s.tres" % s):
+			lack.append(s)
+	_ok("连环说明样式全部资源化（%d 个 .tres 暖黑暗金）" % TT_STYLES.size(), lack.is_empty(), ", ".join(lack))
+	for scene in [TT_MANAGER_SCENE, TT_CARD_SCENE, TT_NOTE_SCENE]:
+		_ok("可编辑场景存在：" + String(scene).get_file(), ResourceLoader.exists(scene))
+	for src in ["res://Screens/hud/NestedTooltipManager.gd", "res://Screens/hud/MiniInfoCard.gd",
+			"res://Screens/hud/StatusNoteCard.gd", "res://Screens/hud/TooltipData.gd"]:
+		var n := _count_cjk_literals(_read(src))
+		_ok("零写死中文：" + String(src).get_file(), n == 0, "%d 处" % n)
+	await _tt_check_config()
+	await _tt_check_card_modes()
+	await _tt_check_layout(Vector2i(1920, 1080), "1920x1080")
+	await _tt_check_layout(Vector2i(2400, 1080), "1600x720")
+	await _tt_check_game(Vector2i(1920, 1080), "1920x1080", true)
+	await _tt_check_game(Vector2i(2400, 1080), "1600x720", false)
+
+
+func _tt_check_config() -> void:
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var tt: Dictionary = juice.get("nested_tooltip", {})
+	var need := ["grace_sec", "bridge_px", "fade_in_sec", "fade_out_sec", "safe_margin_px",
+		"panel_gap_px", "l1_width_1080", "l1_width_720", "l2_max_width_1080", "l2_max_width_720",
+		"l3_width_1080", "l3_width_720", "mini_card_w_1080", "mini_card_h_1080",
+		"mini_card_w_720", "mini_card_h_720", "mini_card_gap", "mini_card_cols_max",
+		"max_cards", "panel_pad", "line_spacing", "l1_title_size", "l1_body_size", "l3_body_size"]
+	var miss: Array[String] = []
+	for k in need:
+		if not tt.has(k):
+			miss.append(String(k))
+	_ok("juice_config.json › nested_tooltip 暴露全部观感旋钮（%d 项）" % need.size(),
+		miss.is_empty(), ", ".join(miss))
+	JuiceCfg.reload()
+	var grace := JuiceCfg.tt_grace()
+	var bridge := JuiceCfg.tt_bridge_px()
+	var fade_in := JuiceCfg.tt_fade_in()
+	var fade_out := JuiceCfg.tt_fade_out()
+	_ok("宽限 / 桥接 / 淡入淡出读的是 JSON 真值（%.2fs / %.0fpx / %.2fs / %.2fs）" % [
+			grace, bridge, fade_in, fade_out],
+		is_equal_approx(grace, float(tt.get("grace_sec", -1.0)))
+		and is_equal_approx(bridge, float(tt.get("bridge_px", -1.0)))
+		and fade_in > 0.0 and fade_out > 0.0)
+	var w_big := JuiceCfg.tt_l1_width(false)
+	var w_small := JuiceCfg.tt_l1_width(true)
+	_ok("窄屏压缩单列宽度 + 放大字号（L1 %.0f → %.0f；正文 %d → %d）" % [
+			w_big, w_small, JuiceCfg.tt_font("l1_body", false),
+			JuiceCfg.tt_font("l1_body", true)],
+		w_small < w_big and JuiceCfg.tt_font("l1_body", true)
+		> JuiceCfg.tt_font("l1_body", false))
+	_ok("窄屏识别口径 = 逻辑视口宽度阈值（1920 否 / 2400 是）",
+		not JuiceCfg.tt_is_narrow(1920.0) and JuiceCfg.tt_is_narrow(2400.0))
+	_tr_i18n = root.get_node_or_null("I18n")
+	var keys := ["tooltip.card.hp", "tooltip.card.atk", "tooltip.card.armor",
+		"tooltip.enemy.action_title", "tooltip.enemy.status_title", "tooltip.enemy.no_status",
+		"tooltip.enemy.l2_title", "tooltip.enemy.subtitle", "tooltip.enemy.block",
+		"tooltip.tile.strategy_title", "tooltip.tile.aura_title", "tooltip.tile.no_aura",
+		"tooltip.tile.empty_title", "tooltip.tile.l2_title", "tooltip.tile.live_title",
+		"tooltip.tile.building_subtitle", "tooltip.tile.aura_chip",
+		"tooltip.focus.stats", "tooltip.focus.no_status", "tooltip.status.target.enemy"]
+	var missing: Array[String] = []
+	for k in keys:
+		if not bool(_tr_i18n.call("has", k)):
+			missing.append(String(k))
+		elif String(_tr_i18n.call("t", k)) == String(k):
+			missing.append(String(k) + "=裸key")
+	_ok("连环说明新增文案 100%% 在 ui.csv（%d 条）" % keys.size(), missing.is_empty(),
+		", ".join(missing))
+
+
+const JuiceCfg := preload("res://Screens/world/art/juice_config.gd")
+
+
+func _tt_check_card_modes() -> void:
+	var packed := load(TT_CARD_SCENE) as PackedScene
+	_ok("迷你情报卡场景可加载", packed != null, TT_CARD_SCENE)
+	if packed == null:
+		return
+	var card: Control = packed.instantiate()
+	root.add_child(card)
+	await process_frame
+	card.call("setup", {
+		"mode": "combat", "id": "alliance_footman", "name_key": "unit.alliance_footman",
+		"icon": "res://Content/art/图标/单位/footman.png", "star": 2, "count": 5,
+		"hp": 19, "hp_max": 19, "atk": 4, "armor": 1,
+		"desc_key": "unit.alliance_footman.desc",
+	}, false)
+	await process_frame
+	var probe := String(card.call("probe_text"))
+	var hp := card.find_child("Hp", true, false) as Label
+	var atk := card.find_child("AtkValue", true, false) as Label
+	var armor := card.find_child("ArmorValue", true, false) as Label
+	var star := card.find_child("Star", true, false) as Label
+	var name_lb := card.find_child("Name", true, false) as Label
+	var art := card.find_child("Art", true, false) as TextureRect
+	_ok("战斗实体模式：血 / 攻 / 甲三行全部渲染（stats=3）", probe.contains("mode=combat")
+		and probe.contains("stats=3") and probe.contains("hp=1") and probe.contains("atk=1")
+		and probe.contains("armor=1"), probe)
+	_ok("战斗实体模式：名字 / 2★ 徽标 / 血攻甲数值（%s %s %s/%s/%s）" % [
+			name_lb.text if name_lb != null else "?",
+			star.text if star != null else "?",
+			hp.text if hp != null else "?", atk.text if atk != null else "?",
+			armor.text if armor != null else "?"],
+		name_lb != null and name_lb.text == _tr("unit.alliance_footman")
+		and star != null and star.text == "2★"
+		and hp != null and hp.text == "19" and atk != null and atk.text == "4"
+		and armor != null and armor.text == "1"
+		and art != null and art.texture != null)
+	card.call("setup", {
+		"mode": "building", "id": "barracks", "name_key": "building.barracks",
+		"icon": "res://Content/art/图标/建筑/barracks.png", "star": 2,
+		"chip_key": "strategy.barracks_recruit", "chip_vars": {},
+		"desc_key": "building.barracks.tip", "name_vars": {},
+	}, false)
+	await process_frame
+	probe = String(card.call("probe_text"))
+	var hp_row := card.find_child("HpRow", true, false) as Control
+	var foot := card.find_child("Foot", true, false) as Control
+	var chip := card.find_child("ChipText", true, false) as Label
+	_ok("棋盘建筑模式：绝不渲染血量 / 攻击 / 护甲（stats=0，三节点不可见且文本清空）",
+		probe.contains("mode=building") and probe.contains("stats=0")
+		and probe.contains("hp=0") and probe.contains("atk=0") and probe.contains("armor=0")
+		and not hp_row.visible and not foot.visible
+		and hp.text == "" and atk.text == "" and armor.text == "", probe)
+	_ok("棋盘建筑模式：策略 / 光环签居中可见（%s）" % (chip.text if chip != null else "?"),
+		probe.contains("chip=1") and chip != null and chip.text == _tr("strategy.barracks_recruit"))
+	_ok("建筑模式没有攻/甲图标行（Foot 隐藏即整行不画）", not foot.visible)
+	card.queue_free()
+	await process_frame
+
+
+func _tt_enemy_payload() -> Dictionary:
+	var action := _tr_c("enemy.gnoll_warlord.action.charge",
+		{"count": 11, "unit_name": _tr("unit.bandit_marauder")})
+	var status_desc := _tr("status.attack_up.desc")
+	return {
+		"source": "enemy", "dir": -1, "tile": 0,
+		"title_key": "enemy.gnoll_warlord.name",
+		"subtitle_key": "tooltip.enemy.subtitle",
+		"title_vars": {"hp": 62, "max": 62, "threat": 4},
+		"l1_blocks": [
+			{"header_key": "tooltip.enemy.action_title", "text": action},
+			{"header_key": "tooltip.enemy.status_title", "rows": [
+				{"name": _tr("status.attack_up.name"), "stacks": 2, "desc": status_desc, "tone": "buff"},
+			], "empty_key": "tooltip.enemy.no_status"},
+		],
+		"l2_title_key": "tooltip.enemy.l2_title",
+		"l2_cards": [
+			{"mode": "combat", "id": "alliance_footman", "name_key": "unit.alliance_footman",
+				"icon": "res://Content/art/图标/单位/footman.png", "star": 1, "count": 5,
+				"hp": 13, "atk": 3, "armor": 1, "desc_key": "unit.alliance_footman.desc"},
+			{"mode": "combat", "id": "watchtower_bolt", "name_key": "unit.watchtower_bolt",
+				"icon": "res://Content/art/图标/建筑/watchtower.png", "star": 1, "count": 2,
+				"hp": 12, "atk": 1, "armor": 0, "desc_key": "unit.watchtower_bolt.desc"},
+		],
+		"l2_notes": [
+			{"name_key": "status.attack_up.name", "icon": "res://Content/ui/icons/status_attack_up.svg",
+				"stacks": 2, "desc": status_desc, "tone": "buff",
+				"target": _tr("tooltip.status.target.enemy")},
+		],
+	}
+
+
+func _tt_rects_inside(mgr: Control, size: Vector2i) -> bool:
+	var m := 10.0
+	var area := Rect2(Vector2(m, m), Vector2(float(size.x) - m * 2.0, float(size.y) - m * 2.0))
+	var rects: Dictionary = mgr.call("panel_rects")
+	for key in ["l1", "l2", "l3", "focus"]:
+		var r: Rect2 = rects.get(key, Rect2())
+		if r.size.x > 0.0 and not area.encloses(r):
+			return false
+	return true
+
+
+func _tt_rect_report(mgr: Control) -> String:
+	var rects: Dictionary = mgr.call("panel_rects")
+	return "l1=%s l2=%s l3=%s clip=%d" % [str(rects.get("l1", Rect2())),
+		str(rects.get("l2", Rect2())), str(rects.get("l3", Rect2())),
+		int(mgr.call("clipped_panels"))]
+
+
+func _tt_check_layout(size: Vector2i, tag: String) -> void:
+	var mgr := await _tt_standalone_manager(size)
+	if mgr == null:
+		_ok("[%s] 独立说明引擎实例化" % tag, false)
+		return
+	var payload := _tt_enemy_payload()
+	var anchor := Rect2(Vector2(float(size.x) - 160.0, 240.0), Vector2(96, 96))
+	mgr.call("open_chain", payload, anchor)
+	mgr.call("debug_pointer", anchor.get_center())
+	mgr.call("debug_advance", 0.02)
+	var probe := String(mgr.call("probe_text"))
+	_ok("[%s] 敌人连环：Level 1 + Level 2 同时展开、级联向左" % tag,
+		probe.contains("open=1") and probe.contains("l1=1") and probe.contains("l2=1")
+		and probe.contains("dir=-1"), probe)
+	_ok("[%s] 敌人连环三层 0 越界（clip=0）" % tag,
+		int(mgr.call("clipped_panels")) == 0 and _tt_rects_inside(mgr, size), _tt_rect_report(mgr))
+	var rects: Dictionary = mgr.call("panel_rects")
+	var l1: Rect2 = rects.get("l1", Rect2())
+	var l2: Rect2 = rects.get("l2", Rect2())
+	_ok("[%s] Level 2 紧贴 Level 1 左侧（右缘 %.0f ≤ 左缘 %.0f + 1）" % [tag, l2.end.x, l1.position.x],
+		l2.size.x > 0.0 and l2.end.x <= l1.position.x + 1.0, _tt_rect_report(mgr))
+	var card0: Vector2 = mgr.call("debug_card_center", 0)
+	mgr.call("debug_pointer", card0)
+	mgr.call("debug_advance", 0.02)
+	await create_timer(0.18).timeout
+	probe = String(mgr.call("probe_text"))
+	_ok("[%s] 滑入 Level 2 迷你卡 → Level 3 详述浮窗（clip=0）" % tag,
+		probe.contains("l3=1") and int(mgr.call("clipped_panels")) == 0, _tt_rect_report(mgr))
+	_ok("[%s] Level 3 有可读详述文本（%d 字）" % [tag, String(mgr.call("l3_text")).length()],
+		String(mgr.call("l3_text")).length() > 10)
+	mgr.call("debug_pointer", mgr.call("debug_panel_center", "l1"))
+	mgr.call("debug_advance", 0.02)
+	await create_timer(0.20).timeout
+	probe = String(mgr.call("probe_text"))
+	_ok("[%s] 移回 Level 1 → Level 3 平滑收起、Level 1+2 保留" % tag,
+		probe.contains("l3=0") and probe.contains("l1=1") and probe.contains("l2=1"), probe)
+	var rects2: Dictionary = mgr.call("panel_rects")
+	var a: Rect2 = rects2.get("l1", Rect2())
+	var b: Rect2 = rects2.get("l2", Rect2())
+	var gap_point := Vector2((a.end.x + b.position.x) * 0.5,
+		(a.get_center().y + b.get_center().y) * 0.5)
+	mgr.call("debug_pointer", gap_point)
+	mgr.call("debug_advance", 0.25)
+	mgr.call("debug_advance", 0.25)
+	_ok("[%s] 穿过面板之间的隐形桥接带不关闭（宽限 0.18s 已过）" % tag,
+		String(mgr.call("probe_text")).contains("open=1"), _tt_rect_report(mgr))
+	mgr.call("debug_pointer", Vector2(4, 4))
+	mgr.call("debug_advance", 0.05)
+	_ok("[%s] 离开全部热区但未超宽限 → 仍保持" % tag,
+		String(mgr.call("probe_text")).contains("open=1"))
+	mgr.call("debug_advance", 0.30)
+	_ok("[%s] 离开全部热区超宽限 → 整栈关闭" % tag,
+		String(mgr.call("probe_text")).contains("open=0"))
+	await create_timer(0.20).timeout
+	_ok("[%s] 淡出结束后三个面板都真正隐藏" % tag,
+		String(mgr.call("probe_text")).contains("l1=0") 		and String(mgr.call("probe_text")).contains("l2=0") 		and String(mgr.call("probe_text")).contains("l3=0"))
+	var pin_payload: Dictionary = payload.duplicate(true)
+	pin_payload["pin"] = true
+	mgr.call("open_chain", pin_payload, anchor)
+	mgr.call("debug_pointer", Vector2(4, 4))
+	mgr.call("debug_advance", 1.0)
+	_ok("[%s] pin 锁存模式：指针移开 1 秒仍保持展开（触屏扩展口）" % tag,
+		String(mgr.call("probe_text")).contains("open=1"))
+	mgr.call("force_close")
+	_ok("[%s] force_close 零延迟清空（拖牌/弹窗让路用）" % tag,
+		String(mgr.call("probe_text")).contains("open=0")
+		and String(mgr.call("probe_text")).contains("l1=0"))
+	var board_payload: Dictionary = payload.duplicate(true)
+	board_payload["source"] = "tile"
+	board_payload["dir"] = 0
+	board_payload["tile"] = 8
+	var left_anchor := Rect2(Vector2(86.0, 470.0), Vector2(96, 96))
+	mgr.call("open_chain", board_payload, left_anchor)
+	mgr.call("debug_pointer", left_anchor.get_center())
+	mgr.call("debug_advance", 0.02)
+	probe = String(mgr.call("probe_text"))
+	var l1_left: Rect2 = mgr.call("panel_rects").get("l1", Rect2())
+	_ok("[%s] 棋盘左半区 → 自动向右展开（dir=1）且 L1 在锚点右侧" % tag,
+		probe.contains("dir=1") and l1_left.position.x >= left_anchor.end.x - 1.0, probe)
+	_ok("[%s] 左边角连环 0 越界（clip=0）" % tag, int(mgr.call("clipped_panels")) == 0,
+		_tt_rect_report(mgr))
+	# 8 张迷你卡：高度放不下时自动折成双列（窄屏专属路径）
+	if size.x >= 2200:
+		var many: Dictionary = payload.duplicate(true)
+		var eight: Array = []
+		var base_cards: Array = payload.get("l2_cards", [])
+		for i in 8:
+			var one: Dictionary = (base_cards[i % base_cards.size()] as Dictionary).duplicate(true)
+			one["count"] = i + 1
+			eight.append(one)
+		many["l2_cards"] = eight
+		many["l2_notes"] = []
+		mgr.call("open_chain", many, anchor)
+		mgr.call("debug_pointer", anchor.get_center())
+		mgr.call("debug_advance", 0.02)
+		probe = String(mgr.call("probe_text"))
+		_ok("[%s] 8 张迷你卡自动折叠双列（l2cols=2）且 0 越界" % tag,
+			probe.contains("cards=8") and probe.contains("l2cols=2")
+			and int(mgr.call("clipped_panels")) == 0, probe)
+	# 棋盘右半区：锚点自动向左展开（dir=-1）
+	var right_anchor := Rect2(Vector2(float(size.x) - 280.0, 470.0), Vector2(96, 96))
+	mgr.call("open_chain", board_payload, right_anchor)
+	mgr.call("debug_pointer", right_anchor.get_center())
+	mgr.call("debug_advance", 0.02)
+	_ok("[%s] 棋盘右半区 → 自动向左展开（dir=-1）且 0 越界" % tag,
+		String(mgr.call("probe_text")).contains("dir=-1")
+		and int(mgr.call("clipped_panels")) == 0, String(mgr.call("probe_text")))
+	# 底部边角：竖直方向也必须夹紧（棋盘最后一行）
+	var low := Rect2(Vector2(86.0, float(size.y) - 60.0), Vector2(96, 96))
+	mgr.call("open_chain", payload, low)
+	mgr.call("debug_pointer", low.get_center())
+	mgr.call("debug_advance", 0.02)
+	_ok("[%s] 底部边角锚点 → 面板仍 0 越界（竖直夹紧）" % tag,
+		int(mgr.call("clipped_panels")) == 0, _tt_rect_report(mgr))
+	var vp_node := mgr.get_viewport()
+	vp_node.queue_free()
+	await process_frame
+
+
+func _tt_push(vp: Viewport, at: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = at
+	mm.global_position = at
+	vp.push_input(mm, true)
+
+
+func _tt_button(vp: Viewport, at: Vector2, button: int, pressed: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = pressed
+	mb.position = at
+	mb.global_position = at
+	vp.push_input(mb, true)
+
+
+func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	vp.name = "TTGame%d" % int(size.x)
+	root.add_child(vp)
+	var packed := load(BATTLE_SCENE) as PackedScene
+	if packed == null:
+		_ok("[%s] 战役场景可加载（连环说明接线）" % tag, false)
+		vp.queue_free()
+		return
+	var inst: Node = packed.instantiate()
+	vp.add_child(inst)
+	for _i in 8:
+		await process_frame
+	await create_timer(1.2).timeout
+	var hud := inst.find_child("BattleHUD", true, false) as Control
+	var stage := inst.find_child("EnemyBar", true, false) as Control
+	if hud == null or stage == null:
+		_ok("[%s] 战役 HUD / 右侧敌人舞台就绪" % tag, false)
+		vp.queue_free()
+		return
+	var mgr := hud.find_child("NestedTooltipManager", true, false) as Control
+	_ok("[%s] 说明引擎挂在战斗 HUD 里" % tag, mgr != null)
+	if mgr == null:
+		vp.queue_free()
+		return
+	var deck := hud.find_child("DeckPileViewer", true, false) as Control
+	var result := hud.find_child("ResultPanel", true, false) as Control
+	_ok("[%s] 层级：说明 z=%d > 敌人舞台 z=%d；牌堆弹窗 z=%d / 结算 z=%d 在说明之上" % [
+			tag, int(mgr.z_index), int(stage.z_index), int(deck.z_index), int(result.z_index)],
+		int(mgr.z_index) > int(stage.z_index) and int(deck.z_index) > int(mgr.z_index)
+		and int(result.z_index) > int(mgr.z_index))
+	var av: Rect2 = stage.call("avatar_rect_at", 0)
+	_ok("[%s] 右侧敌人头像热区可用（%s）" % [tag, str(av)], av.size.x > 0.0)
+	_tt_push(vp, av.get_center())
+	await create_timer(0.35).timeout
+	var probe := str(inst.get("tooltip_probe"))
+	_ok("[%s] 悬停敌人头像 → Level 1 行动+状态 & Level 2 迷你卡同时展开" % tag,
+		probe.contains("src=enemy") and probe.contains("l1=1") and probe.contains("l2=1")
+		and int(mgr.call("clipped_panels")) == 0, probe)
+	var l1_text := String(mgr.call("l1_text"))
+	_ok("[%s] Level 1「本回合具体行动」读到真实出兵数字、状态分段齐全" % tag,
+		l1_text.contains(_tr("tooltip.enemy.action_title")) and _has_digit(l1_text)
+		and l1_text.contains(_tr("tooltip.enemy.status_title")), l1_text.left(160))
+	var cards: Array = mgr.call("card_rects")
+	_ok("[%s] Level 2 陈列意图涉及的兵种/塔/状态卡（%d 张，全部在屏内）" % [tag, cards.size()],
+		cards.size() >= 1 and int(mgr.call("clipped_panels")) == 0, str(cards.size()))
+	if cards.is_empty():
+		vp.queue_free()
+		return
+	var card0: Vector2 = (cards[0]["rect"] as Rect2).get_center()
+	_tt_push(vp, card0)
+	await create_timer(0.30).timeout
+	probe = str(inst.get("tooltip_probe"))
+	var l3_text := String(mgr.call("l3_text"))
+	_ok("[%s] 鼠标滑入 Level 2 迷你卡 → Level 3 详述浮窗（%d 字，0 越界）" % [tag, l3_text.length()],
+		probe.contains("l3=1") and l3_text.length() > 10
+		and int(mgr.call("clipped_panels")) == 0, probe + " l3=" + l3_text.left(80))
+	var rects3: Dictionary = mgr.call("panel_rects")
+	var l1_rect: Rect2 = rects3.get("l1", Rect2())
+	_tt_push(vp, l1_rect.get_center())
+	await create_timer(0.30).timeout
+	probe = str(inst.get("tooltip_probe"))
+	_ok("[%s] 移回 Level 1 → Level 3 收起、Level 1+2 保留" % tag,
+		probe.contains("l3=0") and probe.contains("l1=1") and probe.contains("l2=1"), probe)
+	_tt_push(vp, Vector2(6, 6))
+	await create_timer(0.55).timeout
+	_ok("[%s] 离开全部热区超宽限 → 整栈关闭" % tag,
+		str(inst.get("tooltip_probe")).contains("open=0"), str(inst.get("tooltip_probe")))
+	# --- 拖拽手牌：强交互瞬间让路（零延迟）---
+	_tt_push(vp, av.get_center())
+	await create_timer(0.35).timeout
+	_ok("[%s] 拖拽前连环说明重新展开" % tag,
+		str(inst.get("tooltip_probe")).contains("open=1"))
+	var card := _find_ui(inst, "StrategyCard_attack_infantry")
+	_ok("[%s] 起手有可拖的产兵策略牌" % tag, card != null)
+	if card != null:
+		var c := (card as Control).get_global_rect().get_center()
+		_tt_push(vp, c)
+		await process_frame
+		_tt_button(vp, c, MOUSE_BUTTON_LEFT, true)
+		await process_frame
+		for i in 6:
+			_tt_push(vp, c + Vector2(12.0 * float(i + 1), -5.0 * float(i + 1)))
+			await process_frame
+		_ok("[%s] 拖拽手牌瞬间强制关闭整栈（0 延迟）" % tag,
+			str(inst.get("tooltip_probe")).contains("open=0"),
+			str(inst.get("tooltip_probe")))
+		_tt_button(vp, c + Vector2(72, -30), MOUSE_BUTTON_RIGHT, true)
+		await process_frame
+		_tt_button(vp, c + Vector2(72, -30), MOUSE_BUTTON_RIGHT, false)
+		await process_frame
+		_tt_button(vp, c + Vector2(72, -30), MOUSE_BUTTON_LEFT, false)
+		await create_timer(0.30).timeout
+	# --- 打开牌堆弹窗：同样让路 ---
+	_tt_push(vp, av.get_center())
+	await create_timer(0.35).timeout
+	var opened_before := str(inst.get("tooltip_probe")).contains("open=1")
+	hud.call("_open_pile", "draw")
+	await create_timer(0.15).timeout
+	_ok("[%s] 打开牌堆检视弹窗瞬间关闭整栈" % tag,
+		opened_before and str(inst.get("tooltip_probe")).contains("open=0"),
+		str(inst.get("tooltip_probe")))
+	hud.call("close_pile_viewer")
+	await create_timer(0.20).timeout
+	# --- 规划棋盘：先看农场（无策略 / 光环签），再看兵营（策略 + 步兵卡）---
+	var h := int(inst.get("_handle"))
+	var board_rows: Array = _mdl().call("CampaignBoard", h)
+	var farm_tile := 0
+	for raw in board_rows:
+		var br: Dictionary = raw
+		if String(br.get("id", "")) == "farm":
+			farm_tile = int(br.get("tile", 0))
+			break
+	if farm_tile > 0:
+		_tt_push(vp, inst.call("screen_pos_of_tile", farm_tile))
+		await create_timer(0.45).timeout
+		var fprobe := str(inst.get("tooltip_probe"))
+		var fcards: Array = mgr.call("card_rects")
+		_ok("[%s] 悬停农场格 → 建筑卡「无血攻甲」+ 粮食充足光环签" % tag,
+			fprobe.contains("src=tile") and fcards.size() >= 1
+			and String(fcards[0]["probe"]).contains("mode=building")
+			and String(fcards[0]["probe"]).contains("stats=0")
+			and String(fcards[0]["probe"]).contains(_tr("tile.layer.food")),
+			fprobe + " " + (String(fcards[0]["probe"]) if fcards.size() > 0 else ""))
+	# --- 规划棋盘：Level 1 策略+农场光环 / Level 2 建筑卡+步兵卡 ---
+	_tt_push(vp, Vector2(6, 6))
+	await create_timer(0.30).timeout
+	var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 8)
+	_tt_push(vp, tile_pos)
+	await create_timer(0.40).timeout
+	probe = str(inst.get("tooltip_probe"))
+	_ok("[%s] 悬停兵营格 → L1 策略+农场光环 & L2 建筑卡+步兵卡（0 越界）" % tag,
+		probe.contains("src=tile") and probe.contains("l1=1") and probe.contains("l2=1")
+		and probe.contains("cards=2") and int(mgr.call("clipped_panels")) == 0, probe)
+	var l1_board := String(mgr.call("l1_text"))
+	_ok("[%s] L1 读到 strategy.barracks_recruit.desc 与 tile.layer.food（+1）" % tag,
+		l1_board.contains(_tr("strategy.barracks_recruit"))
+		and l1_board.contains(_tr("tile.layer.food")), l1_board.left(220))
+	var bcards: Array = mgr.call("card_rects")
+	_ok("[%s] Level 2 恰为两张卡" % tag, bcards.size() == 2, str(bcards.size()))
+	if bcards.size() >= 2:
+		var b0 := String(bcards[0]["probe"])
+		var b1 := String(bcards[1]["probe"])
+		_ok("[%s] 建筑卡：无血攻甲、策略签=兵营策略、星级徽标" % tag,
+			b0.contains("mode=building") and b0.contains("stats=0") and b0.contains("chip=1")
+			and b0.contains(_tr("strategy.barracks_recruit")), b0)
+		_ok("[%s] 步兵卡：血/攻/甲完整、名字走 ui.csv" % tag,
+			b1.contains("mode=combat") and b1.contains("stats=3")
+			and b1.contains(_tr("unit.alliance_footman")), b1)
+		_tt_push(vp, (bcards[1]["rect"] as Rect2).get_center())
+		await create_timer(0.30).timeout
+		var l3_unit := String(mgr.call("l3_text"))
+		var want_unit := _tr_c("unit.alliance_footman.desc", {"hp": 13, "atk": 3, "armor": 1})
+		var flat := l3_unit.replace("\n", "")
+		_ok("[%s] 步兵卡悬停 → Level 3 读 unit.alliance_footman.desc" % tag,
+			flat.contains(want_unit.replace("\n", "")), flat.left(140))
+		# 指着建筑模型（屋顶）也不能跳到背后那格
+		var b_rect: Rect2 = inst.call("building_screen_rect", 8)
+		if b_rect.size.x > 0.0:
+			var opens_model := int(mgr.call("debug_opens"))
+			_tt_push(vp, b_rect.get_center())
+			await create_timer(0.30).timeout
+			_ok("[%s] 指针压在建筑模型上 → 仍是同一格（不跳到背后格）" % tag,
+				str(inst.get("tooltip_probe")).contains("src=tile")
+				and int(mgr.call("source_tile")) == 8
+				and int(mgr.call("debug_opens")) == opens_model,
+				str(inst.get("tooltip_probe")) + " opens %d→%d" % [
+					opens_model, int(mgr.call("debug_opens"))])
+		# 同一格内移动：不重建、不闪切
+		var opens_before := int(mgr.call("debug_opens"))
+		_tt_push(vp, tile_pos + Vector2(24.0, -8.0))
+		await create_timer(0.25).timeout
+		_ok("[%s] 同一格内移动（建筑角↔空地）不重建、不闪切（opens %d → %d）" % [
+				tag, opens_before, int(mgr.call("debug_opens"))],
+			str(inst.get("tooltip_probe")).contains("src=tile")
+			and int(mgr.call("debug_opens")) == opens_before,
+			str(inst.get("tooltip_probe")))
+	# --- 哨塔格：建筑卡（哨塔策略）+ 防御塔卡（血/攻/甲），验证 "建筑 → 塔" 的产出映射 ---
+	var tower_tile := 0
+	for raw in board_rows:
+		var br2: Dictionary = raw
+		if String(br2.get("id", "")) == "watchtower":
+			tower_tile = int(br2.get("tile", 0))
+			break
+	if tower_tile > 0:
+		_tt_push(vp, Vector2(6, 6))
+		await create_timer(0.30).timeout
+		_tt_push(vp, inst.call("screen_pos_of_tile", tower_tile))
+		await create_timer(0.45).timeout
+		var wcards: Array = mgr.call("card_rects")
+		var w0 := String(wcards[0]["probe"]) if wcards.size() > 0 else ""
+		var w1 := String(wcards[1]["probe"]) if wcards.size() > 1 else ""
+		_ok("[%s] 哨塔格 → 建筑卡（哨塔策略）+ 防御塔卡（血/攻/甲）" % tag,
+			wcards.size() == 2 and w0.contains("mode=building") and w0.contains("stats=0")
+			and w0.contains(_tr("strategy.watchtower_defense"))
+			and w1.contains("mode=combat") and w1.contains("stats=3")
+			and w1.contains(_tr("unit.watchtower_bolt")), w0 + " | " + w1)
+	# --- 纯空格：只轻量 L1 ---
+	var free_list: Array = _mdl().call("CampaignFreeTiles", h)
+	var empty_tile := 0
+	for t in free_list:
+		var tp: Vector2 = inst.call("screen_pos_of_tile", int(t))
+		if tp.x > 0.0:
+			empty_tile = int(t)
+			break
+	if empty_tile > 0:
+		# 先把指针挪开、等旧链关闭，否则新格可能正好落在旧面板下面（会被"面板热区"挡住）
+		_tt_push(vp, Vector2(6, 6))
+		await create_timer(0.35).timeout
+		_tt_push(vp, inst.call("screen_pos_of_tile", empty_tile))
+		await create_timer(0.40).timeout
+		_ok("[%s] 悬停纯空格 → 轻量 L1（Level 2 不出现，不堆砌）" % tag,
+			str(inst.get("tooltip_probe")).contains("src=tile")
+			and str(inst.get("tooltip_probe")).contains("l1=1")
+			and str(inst.get("tooltip_probe")).contains("l2=0"),
+			str(inst.get("tooltip_probe")))
+	# --- 战斗期单体聚焦 ---
+	if with_focus:
+		var ok_battle := bool(inst.call("debug_enter_battle_units"))
+		_ok("[%s] 战斗期：真实出兵 + BattleStep 快进到 combat_active" % tag, ok_battle)
+		await create_timer(0.45).timeout
+		var up: Vector2 = inst.call("screen_pos_of_friend_unit")
+		_ok("[%s] 战场上能定位到我方单兵（%s）" % [tag, str(up)], up.x > 0.0)
+		if up.x > 0.0:
+			_tt_push(vp, up)
+			await create_timer(0.40).timeout
+			probe = str(inst.get("tooltip_probe"))
+			_ok("[%s] 悬停具体单兵 → 单体迷你情报卡 + 旁侧详述（focus=1）" % tag,
+				probe.contains("mode=focus") and probe.contains("focus=1")
+				and int(mgr.call("clipped_panels")) == 0, probe)
+			var fp := String(mgr.call("focus_card_probe"))
+			_ok("[%s] 聚焦卡完整渲染血/攻/甲（不是建筑模式）" % tag,
+				fp.contains("stats=3"), fp)
+			# 防御塔也走同一条链（塔名走 ui.csv，卡片仍渲染血/攻/甲）
+			inst.call("debug_spawn_enemy_towers", 1)
+			await create_timer(0.20).timeout
+			var ok_tower := bool(inst.call("debug_hover_tower"))
+			await create_timer(0.25).timeout
+			var tprobe := str(inst.get("tooltip_probe"))
+			var tcard := String(mgr.call("focus_card_probe"))
+			_ok("[%s] 防御塔单体聚焦：同一张情报卡（%s）" % [tag, tcard.left(48)],
+				ok_tower and tprobe.contains("focus=1")
+				and tcard.contains(_tr("unit.enemy_defense_tower")), tprobe + " " + tcard)
+	else:
+		_tt_push(vp, av.get_center())
+		await create_timer(0.35).timeout
+		_ok("[%s] 切换阶段前连环说明展开" % tag,
+			str(inst.get("tooltip_probe")).contains("open=1"))
+		inst.call("begin_execution")
+		await create_timer(0.10).timeout
+		_ok("[%s] 规划 → 战斗阶段切换瞬间关闭整栈" % tag,
+			str(inst.get("tooltip_probe")).contains("open=0"),
+			str(inst.get("tooltip_probe")))
+	vp.queue_free()
+	await process_frame
+
+
+func _tt_standalone_manager(size: Vector2i) -> Control:
+	var vp := SubViewport.new()
+	vp.size = size
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	vp.name = "TTViewport%d" % int(size.x)
+	root.add_child(vp)
+	var holder := Control.new()
+	holder.size = Vector2(size)
+	vp.add_child(holder)
+	var packed := load(TT_MANAGER_SCENE) as PackedScene
+	if packed == null:
+		return null
+	var mgr: Control = packed.instantiate()
+	holder.add_child(mgr)
+	for _i in 3:
+		await process_frame
+	return mgr
+
+
 func _check_tile_tooltip() -> void:
 	# --script 模式下自动加载不是编译期全局名：按名找一次（见 AGENTS.md 的坑）
 	var i18n := root.get_node_or_null("I18n")

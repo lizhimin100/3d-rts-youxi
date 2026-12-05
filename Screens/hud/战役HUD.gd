@@ -118,6 +118,8 @@ var _flow := FLOW_IDLE
 @onready var _exhaust_value: Label = %ExhaustValue
 ## 牌堆检视弹窗（模态，层级高于手牌与格子悬停）
 @onready var _pile_viewer: Control = %DeckPileViewer
+## BATON_7 连环可移入悬浮说明引擎（z_index 100：高于敌人/意图/光点，低于牌堆弹窗 200 与结算 210）
+@onready var _tooltip: Control = %NestedTooltipManager
 ## 顶栏 Z3 回合位（阶段横幅的收尾落点；到达时脉冲一次）
 @onready var _round_block: Control = %RoundBlock
 ## 顶栏配重用的左右两组（敌人迁出后必须量真实宽度，不能再写死 5 区等宽）
@@ -225,6 +227,7 @@ func _open_pile(kind: String) -> void:
 	for r in rows:
 		metas.append(_pile_card_meta(r as Dictionary))
 	_lock_cards(true)
+	_close_tooltips()
 	if not _pile_viewer.closed.is_connected(_on_pile_closed):
 		_pile_viewer.closed.connect(_on_pile_closed)
 	_pile_viewer.call("open", kind, metas, bool(data.get("shuffled", false)))
@@ -292,6 +295,7 @@ func _wire_anim() -> void:
 	_anim.connect("play_requested", _on_play_requested)
 	_anim.connect("play_rejected", _on_play_rejected)
 	_anim.connect("drag_changed", _on_drag_changed)
+	_anim.connect("selection_changed", _on_selection_changed)
 	_anim.connect("aim_changed", _on_aim_changed)
 
 
@@ -333,6 +337,8 @@ func _check_target(token: String, tile: int) -> Dictionary:
 func _on_viewport_resized() -> void:
 	size = get_viewport_rect().size
 	_anim.call("relayout", false)
+	# 换分辨率/开关面板时整栈收起：宁可关掉也不让旧版式留在屏幕上被裁切
+	_close_tooltips()
 	_balance_top_zones.call_deferred()
 
 
@@ -1120,8 +1126,16 @@ func _on_play_rejected(card: Control, _reason: String, code: String) -> void:
 
 
 ## 拖动开始**不再弹操作说明**（说明文字已经全局清零）；只在"非法"时由 Model 的 reason 弹提示。
-func _on_drag_changed(_dragging: bool, _mode: String) -> void:
-	pass
+## BATON_7：一旦开始拖牌，连环悬浮说明**零延迟整栈关闭**（牌才是这一帧的主角）。
+func _on_drag_changed(dragging: bool, _mode: String) -> void:
+	if dragging:
+		_close_tooltips()
+
+
+## 单击吸附同样算"强交互"：选中一张牌就让悬浮说明立刻让位。
+func _on_selection_changed(active: bool, _mode: String) -> void:
+	if active:
+		_close_tooltips()
 
 
 # ===========================================================================
@@ -1251,6 +1265,8 @@ func cancel_selected_card() -> void:
 # 格子详情（规划期点击格子）
 # ===========================================================================
 func show_tile_detail(info: Dictionary, screen_pos: Vector2) -> void:
+	# 点击锁定是"另一条信息通道"：先把悬停连环说明整栈收起，避免两块面板叠在一起。
+	_close_tooltips()
 	if _tile_detail == null:
 		return
 	var bid := String(info.get("building", ""))
@@ -1260,6 +1276,53 @@ func show_tile_detail(info: Dictionary, screen_pos: Vector2) -> void:
 func hide_tile_detail() -> void:
 	if _tile_detail != null:
 		_tile_detail.call("hide_info")
+
+
+# ===========================================================================
+# BATON_7 连环悬浮说明：HUD 只是转发口，版式/宽限/桥接全在 NestedTooltipManager 里
+# ===========================================================================
+func tooltip_manager() -> Control:
+	return _tooltip
+
+
+func show_enemy_chain(payload: Dictionary, anchor: Rect2) -> void:
+	if _tooltip != null:
+		_tooltip.call("open_chain", payload, anchor)
+
+
+func show_tile_chain(payload: Dictionary, anchor: Rect2) -> void:
+	if _tooltip != null:
+		_tooltip.call("open_chain", payload, anchor)
+
+
+func show_battle_focus(card: Dictionary, detail: Dictionary, anchor: Rect2) -> void:
+	if _tooltip != null:
+		_tooltip.call("open_focus", card, detail, anchor)
+
+
+func close_tooltips(immediate: bool = true) -> void:
+	_close_tooltips(immediate)
+
+
+func _close_tooltips(immediate: bool = true) -> void:
+	if _tooltip == null:
+		return
+	if immediate:
+		_tooltip.call("force_close")
+	else:
+		_tooltip.call("close_all", false)
+
+
+func tooltip_probe() -> String:
+	return String(_tooltip.call("probe_text")) if _tooltip != null else "open=0"
+
+
+func tooltip_rects() -> Dictionary:
+	return _tooltip.call("panel_rects") if _tooltip != null else {}
+
+
+func tooltip_card_rects() -> Array:
+	return _tooltip.call("card_rects") if _tooltip != null else []
 
 
 ## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。count>0 = 只补最后几张。

@@ -123,7 +123,7 @@
 		},
 		{
 			"path": "Screens/hud/EnemyStageCell.gd",
-			"size": 15613
+			"size": 19615
 		},
 		{
 			"path": "Screens/hud/EnemyStageCell.gd.uid",
@@ -131,7 +131,31 @@
 		},
 		{
 			"path": "Screens/hud/EnemyStageCell.tscn",
-			"size": 7259
+			"size": 7432
+		},
+		{
+			"path": "Screens/hud/MiniInfoCard.gd",
+			"size": 7223
+		},
+		{
+			"path": "Screens/hud/MiniInfoCard.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/MiniInfoCard.tscn",
+			"size": 4439
+		},
+		{
+			"path": "Screens/hud/NestedTooltipManager.gd",
+			"size": 30923
+		},
+		{
+			"path": "Screens/hud/NestedTooltipManager.gd.uid",
+			"size": 19
+		},
+		{
+			"path": "Screens/hud/NestedTooltipManager.tscn",
+			"size": 3438
 		},
 		{
 			"path": "Screens/hud/README.md",
@@ -139,7 +163,7 @@
 		},
 		{
 			"path": "Screens/hud/RightEnemyStage.gd",
-			"size": 12501
+			"size": 14104
 		},
 		{
 			"path": "Screens/hud/RightEnemyStage.gd.uid",
@@ -148,6 +172,26 @@
 		{
 			"path": "Screens/hud/RightEnemyStage.tscn",
 			"size": 1528
+		},
+		{
+			"path": "Screens/hud/StatusNoteCard.gd",
+			"size": 2840
+		},
+		{
+			"path": "Screens/hud/StatusNoteCard.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/StatusNoteCard.tscn",
+			"size": 1871
+		},
+		{
+			"path": "Screens/hud/TooltipData.gd",
+			"size": 4644
+		},
+		{
+			"path": "Screens/hud/TooltipData.gd.uid",
+			"size": 20
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd",
@@ -259,7 +303,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 54409
+			"size": 56582
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -267,7 +311,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 28642
+			"size": 28897
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -383,7 +427,7 @@
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
-			"size": 16637
+			"size": 21815
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd.uid",
@@ -547,7 +591,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd",
-			"size": 11069
+			"size": 13050
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd.uid",
@@ -555,7 +599,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 84840
+			"size": 104078
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -611,7 +655,7 @@
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd",
-			"size": 16520
+			"size": 17286
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
@@ -1239,7 +1283,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 272234
+			"size": 304196
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1247,7 +1291,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 35404
+			"size": 37964
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -1715,7 +1759,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 4447
+			"size": 5790
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -1735,7 +1779,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 53461
+			"size": 57284
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1767,19 +1811,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 80672
+			"size": 83857
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 43620
+			"size": 44812
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 43473
+			"size": 45337
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 49791
+			"size": 51099
 		},
 		{
 			"path": "Content/keys/assets.json",
@@ -1843,7 +1887,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioDocument.cs",
-			"size": 22713
+			"size": 23501
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioDocument.cs.uid",
@@ -1867,7 +1911,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs",
-			"size": 42288
+			"size": 42249
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs.uid",
@@ -1899,7 +1943,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioTextView.cs",
-			"size": 30514
+			"size": 30523
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioTextView.cs.uid",

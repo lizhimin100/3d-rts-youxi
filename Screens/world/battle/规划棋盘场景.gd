@@ -143,9 +143,23 @@ func tile_at(x: float, z: float) -> int:
 
 
 func aim_tile_at_screen(pos: Vector2) -> Dictionary:
+	# ① 指向建筑模型（哪怕是屋顶）→ 就是它脚下的格；避免射线穿到模型背后的格子造成闪切。
+	if buildings != null and is_instance_valid(buildings) and camera != null:
+		var bt := int(buildings.call("tile_under_screen", camera.get("camera"), pos))
+		if bt > 0:
+			var row := _tile_of(bt)
+			return {"tile": bt, "x": float(row.get("x", 0.0)), "z": float(row.get("z", 0.0))}
+	# ② 指向空地 → 原来的地面射线
 	var g := ground_at_screen(pos)
 	var t := tile_at(g.x, g.z)
 	return {"tile": t, "x": g.x, "z": g.z}
+
+
+## 某格建筑的屏幕包围盒（棋盘连环说明的自检/截图用）。
+func building_screen_rect(tile: int) -> Rect2:
+	if buildings == null or not is_instance_valid(buildings) or camera == null:
+		return Rect2()
+	return buildings.call("screen_rect_of_tile", camera.get("camera"), tile)
 
 
 func screen_pos_of_tile(tile: int) -> Vector2:

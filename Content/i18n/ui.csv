@@ -898,3 +898,38 @@ editor.fallback.no_build,数据工作台的 C# 程序集还没构建：请先在
 editor.fallback.load_failed,数据工作台脚本加载失败（C# 程序集损坏？）。,Failed to load the studio script (corrupt assembly?).,工作台失败态（加载失败）
 editor.fallback.create_failed,数据工作台实例化失败。,Failed to instantiate the studio.,工作台失败态（实例化失败）
 editor.fallback.stale,数据工作台的 C# 程序集是旧版本（当前 %s，需要 %s）：请重新运行 dotnet build。,"The studio assembly is stale (found %s, expected %s); run dotnet build again.",工作台失败态（DLL 过期）
+tooltip.card.hp,血量,HP,迷你情报卡：血量图标与数值
+tooltip.card.atk,攻击,Attack,迷你情报卡：左下红剑数值
+tooltip.card.armor,护甲,Armor,迷你情报卡：右下蓝盾数值
+tooltip.enemy.action_title,本回合具体行动,This round's move,敌人连环说明 Level 1 上半块
+tooltip.enemy.status_title,自身状态,Self status,敌人连环说明 Level 1 下半块
+tooltip.enemy.no_status,无特殊状态,No special status,敌人没有任何强化/格挡时的极简提示
+tooltip.enemy.l2_title,本回合涉及,In play this round,敌人连环说明 Level 2 标题
+tooltip.enemy.subtitle,本体 {hp}/{max} · 威胁 {threat},Body {hp}/{max} · threat {threat},敌人连环说明副标题
+tooltip.enemy.block,格挡,Block,敌人本体格挡状态徽章
+tooltip.enemy.block_desc,可吸收 {cap} 点伤害；伤害先扣格挡再扣本体。,Absorbs up to {cap} damage before the body takes any.,敌人格挡状态简述
+tooltip.status.target.enemy,敌方全军,enemy army,状态卡作用对象
+tooltip.status.target.player,我方全军,your army,状态卡作用对象
+tooltip.tile.strategy_title,本格策略,Tile strategy,棋盘连环说明 Level 1 策略段
+tooltip.tile.no_strategy,本格不提供策略,No tile strategy,棋盘连环说明：建筑没有策略
+tooltip.tile.aura_title,邻居光环,Neighbour auras,棋盘连环说明 Level 1 光环段
+tooltip.tile.no_aura,无相邻光环,No adjacent aura,棋盘连环说明：格子没有吃到光环
+tooltip.tile.empty_title,空格状态,Empty tile,棋盘连环说明：纯空格
+tooltip.tile.l2_title,本格建筑与产出,Building and output,棋盘连环说明 Level 2 标题
+tooltip.tile.aura_chip,{name} +{n},{name} +{n},建筑卡上的光环签
+tooltip.tile.stat_line,{name} ×{n},{name} ×{n},格子光环行
+tooltip.building.no_chip,无策略光环,No strategy aura,建筑卡：既无策略也无光环
+tooltip.building.star,星级 {star},Star {star},建筑详述行
+tooltip.building.strategy,策略：{name},Strategy: {name},建筑详述行
+tooltip.building.aura,光环：{name} ×{n},Aura: {name} ×{n},建筑详述行
+tooltip.unit.range,射程 {n},Range {n},单位详述行（游戏数值）
+tooltip.unit.speed,移速 {n},Speed {n},单位详述行（游戏数值）
+tooltip.unit.cd,攻击间隔 {n},Attack interval {n},单位详述行（秒）
+tooltip.focus.stats,血 {hp}/{max} · 攻 {atk} · 甲 {armor},HP {hp}/{max} · ATK {atk} · armor {armor},战斗单体聚焦：数值行
+tooltip.focus.status_title,当前状态,Status now,战斗单体聚焦：状态段
+tooltip.focus.tower,防御塔,Defense tower,战斗单体聚焦：实体类型
+tooltip.focus.unit,单兵,Single unit,战斗单体聚焦：实体类型
+tooltip.tile.live_title,本格实时,Live on this tile,棋盘连环说明：实时加成段
+tooltip.tile.building_subtitle,★{star} · {strategy},★{star} · {strategy},棋盘连环说明副标题（建筑星级 + 策略名）
+tooltip.focus.no_status,无状态,No status,战斗单体聚焦：没有任何状态
+tooltip.focus.unit_hint,悬停单兵 / 防御塔看它的情报卡,Hover a unit or tower for its info card,战斗期操作提示（暂无入口，保留给帮助）
