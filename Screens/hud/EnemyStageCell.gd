@@ -16,6 +16,9 @@ signal bubble_hovered(rect: Rect2, action_text: String)
 signal bubble_unhovered
 
 const SLOT_INDEX := 0
+## 受击白闪用**柔边径向光**（不是方块）：旧实现 188px 的 ColorRect 会在头像上
+## 拍出一块白色方卡，0.18 秒虽短但每一击都看得见。纹理由 enemy_hit_flash.svg 提供。
+const HIT_FLASH := preload("res://Content/ui/fx/enemy_hit_flash.svg")
 
 @onready var _drop_root: Control = $DropRoot
 @onready var _crack: TextureRect = $DropRoot/Crack
@@ -312,14 +315,17 @@ func hit(hp_lost: int, killed: bool) -> void:
 
 
 func _flash_white() -> void:
-	var flash := ColorRect.new()
-	flash.color = Color(1, 1, 1, 0.85)
+	var flash := TextureRect.new()
+	flash.texture = HIT_FLASH
+	flash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	flash.stretch_mode = TextureRect.STRETCH_SCALE
+	flash.size = _ring.size * 1.18
+	flash.position = _ring.position - _ring.size * 0.09
+	flash.modulate = Color(1, 1, 1, 0.92)
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	flash.position = _ring.position
-	flash.size = _ring.size
 	_drop_root.add_child(flash)
 	var tw := create_tween()
-	tw.tween_property(flash, "color:a", 0.0, 0.18)
+	tw.tween_property(flash, "modulate:a", 0.0, 0.18)
 	tw.tween_callback(flash.queue_free)
 
 

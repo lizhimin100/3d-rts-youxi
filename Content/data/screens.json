@@ -1347,7 +1347,7 @@
 			"wait_after": 0.2
 		},
 		"battle_damage_alloc": {
-			"description": "战后结算分伤态：幸存单兵化光点汇聚到池子 + 敌人头像下方数字分配器（已预分配）",
+			"description": "战后分伤态（单敌）：幸存单兵化光点汇聚到池子 → Model 已把 32 点全部锁定给唯一敌人，面板只剩「轰击」，头像下不再展开数字分配器",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [

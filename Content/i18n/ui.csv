@@ -788,6 +788,7 @@ battle.reason.bad_target,目标不合法,Invalid target,分伤拒绝原因
 battle.reason.already_confirmed,已经确认过了,Already confirmed,分伤拒绝原因
 battle.reason.no_draft,没有待结算的分伤,No allocation draft,分伤拒绝原因
 alloc.title,剩余伤害,Damage left,分伤面板标题（底部光点池）
+alloc.title.single,锁定伤害,Locked damage,分伤面板标题（单敌：点数已全部预分配给唯一敌人）
 alloc.unit,点,pts,分伤面板单位
 alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
 alloc.confirm,确认结算,Confirm,分伤面板主按钮

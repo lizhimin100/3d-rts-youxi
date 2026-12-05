@@ -4744,14 +4744,24 @@ func _check_alloc_ui() -> void:
 	await process_frame
 	var whole_btn := panel.get_node_or_null("Plate/VBox/Buttons/AllocWhole") as Button
 	var confirm_btn := panel.get_node_or_null("Plate/VBox/Buttons/AllocConfirm") as Button
+	var head_lbl := panel.get_node_or_null("Plate/VBox/Head") as Label
+	var pool_lbl := panel.get_node_or_null("Plate/VBox/PoolRow/PoolValue") as Label
 	var i18n := root.get_node_or_null("I18n")
 	var want_single := String(i18n.call("t", "alloc.confirm_single")) if i18n != null else "<no i18n>"
+	var want_title := String(i18n.call("t", "alloc.title.single")) if i18n != null else "<no i18n>"
 	_ok("分伤：单敌面板只留「轰击」（整团隐藏 / 文案 = alloc.confirm_single）",
 		whole_btn != null and confirm_btn != null and not whole_btn.visible
 			and confirm_btn.text == want_single,
 		"whole=%s confirm=%s want=%s" % [
 			str(whole_btn.visible) if whole_btn != null else "null",
 			confirm_btn.text if confirm_btn != null else "null", want_single])
+	# 「剩余伤害 0 点」在单敌下等于谎报：点数其实全锁定了，必须显示锁定值 13。
+	_ok("分伤：单敌面板显示「锁定伤害 13 点」而不是「剩余 0 点」",
+		head_lbl != null and pool_lbl != null and head_lbl.text == want_title
+			and pool_lbl.text == "13",
+		"head=%s pool=%s want_title=%s" % [
+			head_lbl.text if head_lbl != null else "null",
+			pool_lbl.text if pool_lbl != null else "null", want_title])
 
 	bar.queue_free()
 	if orbs != null:

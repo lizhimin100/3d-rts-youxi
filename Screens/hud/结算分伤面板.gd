@@ -68,19 +68,27 @@ func apply(allocation: Dictionary, phase: String) -> void:
 		return
 	_pool = int(allocation.get("pool", 0))
 	_remaining = int(allocation.get("remaining", 0))
-	_pool_value.text = str(_remaining)
-	_pool_value.add_theme_color_override("font_color",
-		Color(1.0, 0.86, 0.52, 1.0) if _remaining > 0 else Color(0.55, 0.52, 0.46, 1.0))
-	_confirm.disabled = _remaining > 0
 	# 2026-12-05 BATON_5：场上只剩 1 名敌人时，点数已由 Model 预填满、分配器整块隐藏，
 	# 主按钮直接变「轰击」——一键收尾，不再让玩家面对多余的多敌加减按钮。
 	var alive := 0
 	for r in allocation.get("rows", []):
 		if bool((r as Dictionary).get("alive", false)):
 			alive += 1
+	var single := alive == 1
+	# 单敌时 remaining 恒为 0（已全部预分配）；再显示「剩余伤害 0 点」会让人以为没伤害。
+	# 改成「锁定伤害 N 点」，N = 已经灌给唯一敌人的点数。
+	if single:
+		_head.text = I18n.t("alloc.title.single")
+		_pool_value.text = str(int(allocation.get("allocated", 0)))
+	else:
+		_head.text = I18n.t("alloc.title")
+		_pool_value.text = str(_remaining)
+	_pool_value.add_theme_color_override("font_color",
+		Color(1.0, 0.86, 0.52, 1.0) if (single or _remaining > 0) else Color(0.55, 0.52, 0.46, 1.0))
+	_confirm.disabled = _remaining > 0
 	# 单敌：池子已预填满，「整团」也是多余按钮 —— 一起收掉，只留一个「轰击」。
-	_whole.visible = alive > 1
-	if alive == 1:
+	_whole.visible = not single
+	if single:
 		_confirm.text = I18n.t("alloc.confirm_single")
 		_hint.text = I18n.t("alloc.hint.single")
 	else:
