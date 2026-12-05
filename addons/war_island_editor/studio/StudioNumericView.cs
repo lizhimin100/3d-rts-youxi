@@ -39,6 +39,17 @@ namespace WarIsland.EditorStudio
         private HFlowContainer _editorFields;
         private int _selectedRow = -1;
         private bool _bindingEditor;
+        /// <summary>表格本身的具名接线（ItemEdited / ItemSelected）。</summary>
+        private readonly StudioWires _wires = new StudioWires();
+        /// <summary>行编辑器控件的具名接线：每次重建字段先整体断开，避免死委托留在旧控件上。</summary>
+        private readonly StudioWires _fieldWires = new StudioWires();
+
+        public override void _ExitTree()
+        {
+            _fieldWires.UnwireAll();
+            _wires.UnwireAll();
+            base._ExitTree();
+        }
 
         public void Setup(StudioRoot root)
         {
@@ -86,10 +97,9 @@ namespace WarIsland.EditorStudio
             _tree.AddThemeFontSizeOverride("title_button_font_size", StudioSkin.FontSmall);
             _tree.AddThemeConstantOverride("draw_guides", 1);
             _tree.AddThemeConstantOverride("v_separation", 6);
-            _tree.ItemEdited += OnItemEdited;
-            _tree.ItemSelected += OnRowSelected;
+            _wires.Wire(_tree, Tree.SignalName.ItemEdited, new Callable(this, MethodName.OnItemEdited));
+            _wires.Wire(_tree, Tree.SignalName.ItemSelected, new Callable(this, MethodName.OnRowSelected));
             AddChild(_tree);
-
             AddChild(BuildEditorPanel());
 
             var footer = StudioSkin.PanelBox(StudioSkin.Bg, StudioSkin.StrokeSoft, 0, 20f, 4f);
@@ -150,6 +160,7 @@ namespace WarIsland.EditorStudio
             if (sheet == null || _editorFields == null) return;
             // 先摘下来再 QueueFree：QueueFree 是**帧末**才删，只调它会让 GetChildCount()
             // 在同一帧里翻倍（截图探针会读到 fields=6 这种假读数）。
+            _fieldWires.UnwireAll();
             foreach (Node child in _editorFields.GetChildren())
             {
                 _editorFields.RemoveChild(child);
@@ -207,12 +218,12 @@ namespace WarIsland.EditorStudio
                 opt.AddItem(cur + "（未注册）", options.Count);
                 opt.Selected = options.Count;
             }
-            opt.ItemSelected += index =>
-            {
-                if (_bindingEditor) return;
-                string pick = opt.GetItemText((int)index).Replace("（未注册）", "");
-                ApplyEdit(sheet, col, pick, "下拉");
-            };
+            // 具名绑定：参数（行号 + 列 id）放在 StudioRelay 字段里，原生 Callable 指向它的具名方法；
+            // Sheet / TableColumn 在回调里按当前表重新解析（它们不是 GodotObject，不塞 Variant）。
+            int rowIndex = _selectedRow;
+            string columnId = col.Id;
+            _fieldWires.Wire(opt, OptionButton.SignalName.ItemSelected,
+                new StudioRelay { LongHandler = index => OnEnumFieldSelected(index, rowIndex, columnId) }, "FireLong");
             box.AddChild(opt);
             return box;
         }
@@ -228,6 +239,7 @@ namespace WarIsland.EditorStudio
             if (col.TextKey != null)
             {
                 preview = StudioSkin.Label("", StudioSkin.FontSmall, StudioSkin.Dim);
+                preview.Name = "preview_" + col.Id;
                 preview.CustomMinimumSize = new Vector2(Math.Max(col.Width, 280f), 0);
                 preview.AutowrapMode = TextServer.AutowrapMode.WordSmart;
                 preview.MaxLinesVisible = 2;
@@ -244,13 +256,12 @@ namespace WarIsland.EditorStudio
                     Text = cur,
                 };
                 edit.AddThemeFontSizeOverride("font_size", StudioSkin.FontSmall);
-                edit.TextChanged += () =>
-                {
-                    if (_bindingEditor) return;
-                    ApplyEdit(sheet, col, edit.Text, "说明", false);
-                    RefreshPreview(preview, col, row);
-                };
-                edit.FocusExited += () => ApplyEdit(sheet, col, edit.Text, "说明");
+                int rowIndex = _selectedRow;
+                string columnId = col.Id;
+                _fieldWires.Wire(edit, TextEdit.SignalName.TextChanged,
+                    new StudioRelay { Handler = () => OnTextFieldChanged(rowIndex, columnId) });
+                _fieldWires.Wire(edit, Control.SignalName.FocusExited,
+                    new StudioRelay { Handler = () => OnTextFieldFocusExited(rowIndex, columnId) });
                 box.AddChild(edit);
             }
             else
@@ -261,10 +272,13 @@ namespace WarIsland.EditorStudio
                     CustomMinimumSize = new Vector2(Math.Max(col.Width, 180f), 30),
                     Text = cur,
                 };
-                edit.TextSubmitted += text => ApplyEdit(sheet, col, text, "名称");
-                edit.FocusExited += () => ApplyEdit(sheet, col, edit.Text, "名称");
-                box.AddChild(edit);
-            }
+                int rowIndex = _selectedRow;
+                string columnId = col.Id;
+                _fieldWires.Wire(edit, LineEdit.SignalName.TextSubmitted,
+                    new StudioRelay { TextHandler = text => OnLineFieldSubmitted(text, rowIndex, columnId) }, "FireText");
+                _fieldWires.Wire(edit, Control.SignalName.FocusExited,
+                    new StudioRelay { Handler = () => OnLineFieldFocusExited(rowIndex, columnId) });
+                box.AddChild(edit);            }
             if (preview != null)
             {
                 box.AddChild(preview);
@@ -306,13 +320,99 @@ namespace WarIsland.EditorStudio
                 AllowGreater = false,
                 AllowLesser = false,
             };
-            spin.ValueChanged += value =>
-            {
-                if (_bindingEditor) return;
-                ApplyEdit(sheet, col, ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture), "CP");
-            };
+            int spinRow = _selectedRow;
+            string spinCol = col.Id;
+            _fieldWires.Wire(spin, SpinBox.SignalName.ValueChanged,
+                new StudioRelay { DoubleHandler = v => OnCostFieldChanged(v, spinRow, spinCol) }, "FireDouble");
             box.AddChild(spin);
             return box;
+        }
+
+        // ===================================================================
+        // 行编辑器具名回调（信号参数在前、Bind 的「行号 + 列 id」在后）
+        // ===================================================================
+        private TableColumn ColumnById(Sheet sheet, string colId)
+        {
+            if (sheet == null || string.IsNullOrEmpty(colId)) return null;
+            foreach (TableColumn c in sheet.Columns)
+            {
+                if (string.Equals(c.Id, colId, StringComparison.Ordinal)) return c;
+            }
+            return null;
+        }
+
+        private T FieldOf<T>(string prefix, string colId) where T : class
+        {
+            if (_editorFields == null || string.IsNullOrEmpty(colId)) return null;
+            Node hit = _editorFields.FindChild(prefix + colId, true, false);
+            return hit as T;
+        }
+
+        private void OnEnumFieldSelected(long index, int rowIndex, string colId)
+        {
+            if (_bindingEditor) return;
+            Sheet sheet = Current;
+            TableColumn col = ColumnById(sheet, colId);
+            OptionButton opt = FieldOf<OptionButton>("opt_", colId);
+            if (sheet == null || col == null || opt == null) return;
+            _selectedRow = rowIndex;
+            string pick = opt.GetItemText((int)index).Replace("（未注册）", "");
+            ApplyEdit(sheet, col, pick, "下拉");
+        }
+
+        private void OnTextFieldChanged(int rowIndex, string colId)
+        {
+            if (_bindingEditor) return;
+            Sheet sheet = Current;
+            TableColumn col = ColumnById(sheet, colId);
+            TextEdit edit = FieldOf<TextEdit>("txt_", colId);
+            if (sheet == null || col == null || edit == null) return;
+            _selectedRow = rowIndex;
+            ApplyEdit(sheet, col, edit.Text, "说明", false);
+            if (rowIndex >= 0 && rowIndex < sheet.Rows.Count)
+            {
+                Label preview = FieldOf<Label>("preview_", colId);
+                if (preview != null) RefreshPreview(preview, col, sheet.Rows[rowIndex]);
+            }
+        }
+
+        private void OnTextFieldFocusExited(int rowIndex, string colId)
+        {
+            Sheet sheet = Current;
+            TableColumn col = ColumnById(sheet, colId);
+            TextEdit edit = FieldOf<TextEdit>("txt_", colId);
+            if (sheet == null || col == null || edit == null) return;
+            _selectedRow = rowIndex;
+            ApplyEdit(sheet, col, edit.Text, "说明");
+        }
+
+        private void OnLineFieldSubmitted(string text, int rowIndex, string colId)
+        {
+            Sheet sheet = Current;
+            TableColumn col = ColumnById(sheet, colId);
+            if (sheet == null || col == null) return;
+            _selectedRow = rowIndex;
+            ApplyEdit(sheet, col, text, "名称");
+        }
+
+        private void OnLineFieldFocusExited(int rowIndex, string colId)
+        {
+            Sheet sheet = Current;
+            TableColumn col = ColumnById(sheet, colId);
+            LineEdit edit = FieldOf<LineEdit>("txt_", colId);
+            if (sheet == null || col == null || edit == null) return;
+            _selectedRow = rowIndex;
+            ApplyEdit(sheet, col, edit.Text, "名称");
+        }
+
+        private void OnCostFieldChanged(double value, int rowIndex, string colId)
+        {
+            if (_bindingEditor) return;
+            Sheet sheet = Current;
+            TableColumn col = ColumnById(sheet, colId);
+            if (sheet == null || col == null) return;
+            _selectedRow = rowIndex;
+            ApplyEdit(sheet, col, ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture), "CP");
         }
 
         private static double ParseOr(string text, double fallback)

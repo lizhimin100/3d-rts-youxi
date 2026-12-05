@@ -183,22 +183,23 @@ namespace WarIsland.Model
             report.Expect(Math.Abs(verticalRange) < 1e-9, "反向验错②：哨塔纵向相邻**不**触发视野提升",
                 $"range_add={verticalRange:0}");
 
-            // ---- 6. 按列填满 ----
-            int next = board.NextFillTile();
-            report.Expect(next == arena.TileAt(1, 0), "第 0 列填满后，下一个填充位是 (1,0)",
-                $"tile={next}");
-
+            // ---- 6. 自由选格（2026-12-04 BATON_3：废除「按列从上到下填满」）----
             CardInstance barracksCard = board.Match.NewInstance("build_barracks", 1, false, false);
             board.Match.AddToHand(barracksCard);
-            int farTile = arena.TileAt(5, 2);
-            int rejected = board.PlaceBuild(barracksCard.Token, farTile);
-            report.Expect(rejected == 0, "反向验错③：违背「按列从上到下填满」的落子被拒绝",
-                $"tile={farTile}");
-            report.Expect(board.Match.Cp == board.Cfg.CpStart, "被拒绝的落子不扣 CP", $"cp={board.Match.Cp}");
+            int cpBeforeBuild = board.Match.Cp;
+            int noTile = board.PlaceBuild(barracksCard.Token, 0);
+            report.Expect(noTile == 0, "反向验错③：建造牌不给格子（tile=0 空挥）被拒绝", $"ret={noTile}");
+            report.Expect(board.Match.Cp == cpBeforeBuild, "被拒绝的落子不扣 CP", $"cp={board.Match.Cp}");
 
-            // 正常落子（自动顺次）成功
-            int placed = board.PlaceBuild(barracksCard.Token);
-            report.Expect(placed == next, "合法落子落在 next-fill 上", $"tile={placed}");
+            int farTile = arena.TileAt(5, 2);
+            BuildTargets farTargets = board.GetValidBuildTargets(barracksCard);
+            report.Expect(farTargets.Empty.Contains(farTile) && farTargets.Empty.Count == board.EmptyTiles().Count,
+                "GetValidBuildTargets：所有已解锁空格都进 EmptyBuildTiles",
+                farTargets.Describe());
+
+            int placed = board.PlaceBuild(barracksCard.Token, farTile);
+            report.Expect(placed == farTile, "建造牌指哪建哪（落在最远端的 (5,2)，不再被顺位绑住）",
+                $"tile={placed} want={farTile}");
 
             // ---- 7. 只吃 CP，没有人口上限 ----
             board.Match.AddToHand(board.Match.NewInstance("attack_infantry", 1, false, false));
@@ -241,7 +242,10 @@ namespace WarIsland.Model
                 if (i > 0) mergeBoard.BeginPlanning();
                 CardInstance c = mergeBoard.Match.NewInstance("build_barracks", 1, false, false);
                 mergeBoard.Match.AddToHand(c);
-                mergeBoard.PlaceBuild(c.Token);
+                // 自由选格：每次都落到"当前第一个合法空格"，三座同名同星凑齐后由流水线合并。
+                BuildTargets mt = mergeBoard.GetValidBuildTargets(c);
+                int at = mt.Empty.Count > 0 ? mt.Empty[0] : 0;
+                mergeBoard.PlaceBuild(c.Token, at);
             }
             int barracksCount = 0;
             int star2 = 0;

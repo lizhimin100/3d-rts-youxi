@@ -260,7 +260,9 @@ namespace WarIsland.Model
             eventBoard.BeginPlanning();
             CardInstance c = eventBoard.Match.NewInstance("build_farm", 1, false, false);
             eventBoard.Match.AddToHand(c);
-            eventBoard.PlaceBuild(c.Token);
+            // BATON_3：建造牌必须给具体格子（不再按列自动顺位）。
+            BuildTargets ct = eventBoard.GetValidBuildTargets(c);
+            eventBoard.PlaceBuild(c.Token, ct.Empty.Count > 0 ? ct.Empty[0] : 0);
             foreach (BoardEvent e in eventBoard.DrainEvents())
             {
                 if (e.Kind == "placed") placedEvents += 1;

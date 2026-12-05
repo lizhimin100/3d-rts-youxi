@@ -41,6 +41,15 @@ namespace WarIsland.EditorStudio
         private string _filter = "";
         private TextEdit _lastEdit;
         private string _lastEditLang = "zh";
+        /// <summary>表头 / 滚动条这些"长命控件"的具名接线簿；行控件各有自己的一份。</summary>
+        private readonly StudioWires _wires = new StudioWires();
+
+        public override void _ExitTree()
+        {
+            foreach (TextRowWidget w in _pool) w.Wires.UnwireAll();
+            _wires.UnwireAll();
+            base._ExitTree();
+        }
 
         public void Setup(StudioRoot root)
         {
@@ -75,7 +84,8 @@ namespace WarIsland.EditorStudio
                 CustomMinimumSize = new Vector2(96, 0),
             };
             _showEn.AddThemeFontSizeOverride("font_size", StudioSkin.FontSmall);
-            _showEn.Toggled += OnShowEnToggled;
+            _wires.Wire(_showEn, BaseButton.SignalName.Toggled,
+                new StudioRelay { BoolHandler = OnShowEnToggled }, "FireBool");
             h.AddChild(_showEn);
             // 行数不进表头（表头只放"能干什么"），改由状态栏统一播报；表头少两个控件就不会被挤爆。
             _stat = StudioSkin.Caption("", StudioSkin.Sub);
@@ -104,10 +114,21 @@ namespace WarIsland.EditorStudio
                 SizeFlagsVertical = SizeFlags.ExpandFill,
             };
             _scroll.AddChild(_content);
-            _scroll.GetVScrollBar().ValueChanged += _ => Relayout();
-            _scroll.GetHScrollBar().ValueChanged += _ => Relayout();
-            _scroll.Resized += Relayout;
+            // 滚动 / 尺寸变化用同一个具名方法（`_ => Relayout()` 这种 lambda 同样会留下弱句柄）。
+            _wires.Wire(_scroll.GetVScrollBar(), Godot.Range.SignalName.ValueChanged,
+                new StudioRelay { DoubleHandler = OnScrollValueChanged }, "FireDouble");
+            _wires.Wire(_scroll.GetHScrollBar(), Godot.Range.SignalName.ValueChanged,
+                new StudioRelay { DoubleHandler = OnScrollValueChanged }, "FireDouble");
+            _wires.Wire(_scroll, Control.SignalName.Resized, new Callable(this, MethodName.OnScrollResized));
         }
+
+        private void OnScrollValueChanged(double value)
+        {
+            _ = value;
+            Relayout();
+        }
+
+        private void OnScrollResized() => Relayout();
 
         private Control BuildHeaderRow()
         {
@@ -185,6 +206,9 @@ namespace WarIsland.EditorStudio
             _stat.Text = _rows.Count + " / " + model.TextRowsOf(_group).Count + " 条";
             foreach (TextRowWidget w in _pool)
             {
+                // 先断线，再摘节点，最后排队释放：控件池是复用的，漏一条就是"死委托 + 活按钮"。
+                w.Wires.UnwireAll();
+                if (w.Root.GetParent() == _content) _content.RemoveChild(w.Root);
                 w.Root.QueueFree();
             }
             _pool.Clear();
@@ -259,6 +283,10 @@ namespace WarIsland.EditorStudio
             public string Key = "";
             public string ChipOwner = "";
             public bool Binding;
+            /// <summary>本行挂出去的全部具名接线；行被回收时必须先 UnwireAll。</summary>
+            public readonly StudioWires Wires = new StudioWires();
+            /// <summary>变量芯片是一次性控件（每次重绑都重建），单独一本账便于只清它们。</summary>
+            public readonly StudioWires ChipWires = new StudioWires();
         }
 
         private TextRowWidget CreateWidget()
@@ -293,13 +321,17 @@ namespace WarIsland.EditorStudio
             h.AddChild(entityBox);
 
             w.ZhEdit = MakeEditor(ColZh, "zh");
-            w.ZhEdit.TextChanged += () => OnEdited(w, w.ZhEdit, "zh");
-            w.ZhEdit.FocusEntered += () => { _lastEdit = w.ZhEdit; _lastEditLang = "zh"; };
+            w.Wires.Wire(w.ZhEdit, TextEdit.SignalName.TextChanged,
+                new StudioRelay { Handler = () => OnZhTextChanged(w) });
+            w.Wires.Wire(w.ZhEdit, Control.SignalName.FocusEntered,
+                new StudioRelay { Handler = () => OnZhFocusEntered(w) });
             h.AddChild(w.ZhEdit);
 
             w.EnEdit = MakeEditor(ColEn, "en");
-            w.EnEdit.TextChanged += () => OnEdited(w, w.EnEdit, "en");
-            w.EnEdit.FocusEntered += () => { _lastEdit = w.EnEdit; _lastEditLang = "en"; };
+            w.Wires.Wire(w.EnEdit, TextEdit.SignalName.TextChanged,
+                new StudioRelay { Handler = () => OnEnTextChanged(w) });
+            w.Wires.Wire(w.EnEdit, Control.SignalName.FocusEntered,
+                new StudioRelay { Handler = () => OnEnFocusEntered(w) });
             h.AddChild(w.EnEdit);
 
             var chipBox = StudioSkin.VBox(2);
@@ -311,9 +343,12 @@ namespace WarIsland.EditorStudio
             w.More = StudioSkin.Button("更多变量…", StudioSkin.Dim, 20);
             w.More.AddThemeFontSizeOverride("font_size", 10);
             w.More.Visible = false;
-            w.More.Pressed += () => { if (w.ChipMenu != null) w.ChipMenu.Position = new Vector2I((int)DisplayServer.MouseGetPosition().X, (int)DisplayServer.MouseGetPosition().Y); w.ChipMenu?.Popup(); };
+            w.Wires.Wire(w.More, BaseButton.SignalName.Pressed,
+                new StudioRelay { Handler = () => OnChipMorePressed(w) });
             chipBox.AddChild(w.More);
             w.ChipMenu = new PopupMenu { Name = "chip_menu" };
+            w.Wires.Wire(w.ChipMenu, PopupMenu.SignalName.IdPressed,
+                new StudioRelay { LongHandler = id => OnChipPicked(w, id) }, "FireLong");
             chipBox.AddChild(w.ChipMenu);
             h.AddChild(chipBox);
 
@@ -351,6 +386,30 @@ namespace WarIsland.EditorStudio
             t.AddThemeStyleboxOverride("normal", StudioSkin.Box(StudioSkin.CardDeep, StudioSkin.StrokeSoft, 5, 1, 6f, 4f));
             t.AddThemeStyleboxOverride("focus", StudioSkin.Box(StudioSkin.CardDeep, StudioSkin.Cyan, 5, 1, 6f, 4f));
             return t;
+        }
+
+        // ---- 行内具名回调（信号参数在前、Bind 参数在后）-------------------------
+        private void OnZhTextChanged(TextRowWidget w) => OnEdited(w, w.ZhEdit, "zh");
+
+        private void OnEnTextChanged(TextRowWidget w) => OnEdited(w, w.EnEdit, "en");
+
+        private void OnZhFocusEntered(TextRowWidget w)
+        {
+            _lastEdit = w.ZhEdit;
+            _lastEditLang = "zh";
+        }
+
+        private void OnEnFocusEntered(TextRowWidget w)
+        {
+            _lastEdit = w.EnEdit;
+            _lastEditLang = "en";
+        }
+
+        private void OnChipMorePressed(TextRowWidget w)
+        {
+            if (w.ChipMenu == null || !GodotObject.IsInstanceValid(w.ChipMenu)) return;
+            w.ChipMenu.Position = DisplayServer.MouseGetPosition();
+            w.ChipMenu.Popup();
         }
 
         private void Bind(TextRowWidget w, int index)
@@ -400,7 +459,13 @@ namespace WarIsland.EditorStudio
             string owner = info.EntityKind + ":" + info.EntityId;
             if (w.ChipOwner == owner) return;
             w.ChipOwner = owner;
-            foreach (Node child in w.Chips.GetChildren()) child.QueueFree();
+            // 芯片是一次性控件：先断它们自己的线，再摘节点（不许碰行文本框的接线）。
+            w.ChipWires.UnwireAll();
+            foreach (Node child in w.Chips.GetChildren())
+            {
+                w.Chips.RemoveChild(child);
+                child.QueueFree();
+            }
             w.ChipMenu.Clear();
             if (info.EntityKind.Length == 0)
             {
@@ -422,7 +487,6 @@ namespace WarIsland.EditorStudio
                 w.ChipMenu.AddItem("{" + chip.Name + "}  " + chip.Label + " = " + chip.Value);
                 w.ChipMenu.SetItemMetadata(w.ChipMenu.ItemCount - 1, chip.Name);
             }
-            w.ChipMenu.IdPressed += id => OnChipPicked(w, id);
             w.More.Visible = chips.Count > 6;
             if (chips.Count == 0) w.Chips.AddChild(StudioSkin.Label("无可引用变量", 10, StudioSkin.Dim));
         }
@@ -440,17 +504,27 @@ namespace WarIsland.EditorStudio
             b.AddThemeColorOverride("font_color", StudioSkin.Cyan);
             b.AddThemeStyleboxOverride("normal", StudioSkin.Box(new Color(0.30f, 0.63f, 1f, 0.12f), new Color(0.30f, 0.63f, 1f, 0.45f), 5, 1, 5f, 0f));
             b.AddThemeStyleboxOverride("hover", StudioSkin.Box(new Color(0.30f, 0.63f, 1f, 0.24f), StudioSkin.Cyan, 5, 1, 5f, 0f));
-            b.Pressed += () => InsertVariable(w, name);
-            b.GuiInput += ev =>
-            {
-                if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left && mb.CtrlPressed)
-                {
-                    DisplayServer.ClipboardSet("{" + name + "}");
-                    _root.SetStatus("已复制 {" + name + "} 到剪贴板", StudioSkin.Cyan);
-                }
-            };
+            w.ChipWires.Wire(b, BaseButton.SignalName.Pressed,
+                new StudioRelay { Handler = () => OnChipPressed(w, name) });
+            w.ChipWires.Wire(b, Control.SignalName.GuiInput,
+                new StudioRelay { InputHandler = ev => OnChipGuiInput(ev, w, name) }, "FireInput");
             return b;
         }
+
+        private void OnChipPressed(TextRowWidget w, string name) => InsertVariable(w, name);
+
+        /// <summary>芯片上的 Ctrl+点击 = 复制 `{变量}`（普通点击仍走 pressed 插入）。</summary>
+        private void OnChipGuiInput(InputEvent ev, TextRowWidget w, string name)
+        {
+            _ = w;
+            if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left && mb.CtrlPressed)
+            {
+                DisplayServer.ClipboardSet("{" + name + "}");
+                _root.SetStatus("已复制 {" + name + "} 到剪贴板", StudioSkin.Cyan);
+            }
+        }
+
+        private void OnChipIdPressed(long id, TextRowWidget w) => OnChipPicked(w, id);
 
         private void OnChipPicked(TextRowWidget w, long id)
         {

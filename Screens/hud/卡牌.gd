@@ -87,8 +87,7 @@ var _shake: Tween = null
 @onready var _glow_ok: Control = %GlowOk
 @onready var _glow_bad: Control = %GlowBad
 
-static var _re_bracket: RegEx = null
-static var _re_number: RegEx = null
+static var _re_hl: RegEx = null
 
 
 func _ready() -> void:
@@ -216,17 +215,53 @@ func _window_height() -> float:
 
 
 ## 描述里的关键数字与【建筑名】点亮成暗金（bbcode；颜色来自 juice_config）。
+##
+## 2026-12-04 BATON_3 重写（历史 bug：`0C86A]` / 裸露 `[/color]`）：
+##   · 旧实现是"先整串跑【…】替换，再整串跑 \d+ 替换"。第二遍正则会**吃掉色码里的十六进制数字**
+##     （`[color=#E0C86A]` → `[color=#E0[color=#E0C86A]0C86A]`…），于是卡面出现 `0C86A]`；
+##   · 新实现：先按 `[`/`]` 把字符串切成「BBCode 标签」与「纯文本片段」，
+##     **只对纯文本片段**做一次单遍扫描（`【…】` 或连续数字 → 包一层 color），标签原样透传；
+##   · 一遍扫描 + 片段隔离 = 不可能出现嵌套色码、不可能误伤 `#RRGGBB`。
+##   · 另外支持**字面 `\n`**：ui.csv 是单行 CSV，卡面换行用 `\n` 两个字符写，渲染前转成真换行。
 func _highlight(text: String) -> String:
 	if text.is_empty():
 		return text
-	if _re_bracket == null:
-		_re_bracket = RegEx.new()
-		_re_bracket.compile("\u3010[^\u3011]*\u3011")
-		_re_number = RegEx.new()
-		_re_number.compile("\\d+")
+	if _re_hl == null:
+		_re_hl = RegEx.new()
+		# 【建筑名】 或 连续数字（先匹配括号名，避免名字里的数字被单独拆开）
+		_re_hl.compile("(\u3010[^\u3011]*\u3011)|(\\d+)")
+	var src := text.replace("\\n", "\n")
 	var color := Juice.card_highlight_color()
-	var out := _re_bracket.sub(text, "[color=%s]$0[/color]" % color, true)
-	return _re_number.sub(out, "[color=%s]$0[/color]" % color, true)
+	var out := ""
+	var i := 0
+	var n := src.length()
+	while i < n:
+		if src[i] == "[":
+			var close := src.find("]", i)
+			if close > i:
+				out += src.substr(i, close - i + 1)   # 标签原样保留
+				i = close + 1
+				continue
+		var next_tag := src.find("[", i)
+		if next_tag < 0:
+			next_tag = n
+		out += _highlight_plain(src.substr(i, next_tag - i), color)
+		i = next_tag
+	return out
+
+
+## 纯文本片段的单遍高亮：命中项包一层 [color]，其余原样。绝不递归、绝不二次替换。
+func _highlight_plain(chunk: String, color: String) -> String:
+	if chunk.is_empty():
+		return chunk
+	var out := ""
+	var last := 0
+	for m in _re_hl.search_all(chunk):
+		out += chunk.substr(last, m.get_start() - last)
+		out += "[color=%s]%s[/color]" % [color, m.get_string()]
+		last = m.get_end()
+	out += chunk.substr(last)
+	return out
 
 
 func _on_mouse_entered() -> void:

@@ -70,9 +70,9 @@ namespace WarIsland.Model
             report.Expect(defense != null && defense.TargetMode == CardTargetModes.StrategyTile,
                 "防守牌 target_mode = strategy_tile",
                 defense != null ? defense.TargetMode : "missing");
-            report.Expect(farmCard != null && farmCard.TargetMode == CardTargetModes.NoneGlobal &&
+            report.Expect(farmCard != null && farmCard.TargetMode == CardTargetModes.EmptyBuildTile &&
                           farmCard.TargetModeFree == CardTargetModes.EmptyBuildTile,
-                "普通建造牌 none_global，本轮免费高星牌切到 empty_build_tile",
+                "建造牌 target_mode = empty_build_tile（指哪建哪；免费高星牌同口径）",
                 farmCard != null ? $"{farmCard.TargetMode}/{farmCard.TargetModeFree}" : "missing");
 
             // ---- 3. 棋盘夹具 ----
@@ -186,16 +186,17 @@ namespace WarIsland.Model
                 brokeBoard.Match.AddToHand(brokeBuild);
             }
             int buildingsBefore = brokeBoard.Buildings.Count;
-            bool buildDenied = !brokeBoard.PlayAt(brokeBuild.Token, 0).Ok;
+            // 给一个**真实空位**，让拒绝原因只剩"CP 不足"（而不是"没给格子"）。
+            var brokeEmpties = brokeBoard.Arena.EmptyTiles(new HashSet<int>(brokeBoard.OccupiedTiles()));
+            int brokeTarget = brokeEmpties.Count > 0 ? brokeEmpties[0] : 0;
+            bool buildDenied = !brokeBoard.PlayAt(brokeBuild.Token, brokeTarget).Ok;
             report.Expect(brokeBuild != null && buildDenied && brokeBoard.Buildings.Count == buildingsBefore,
                 "反向验错：CP 不足时建造牌也被拒，棋盘不多一座建筑",
                 $"buildings={brokeBoard.Buildings.Count}/{buildingsBefore}");
 
-            // ---- 7. 建造牌：none_global 自动顺位 + 叠打通道 ----
+            // ---- 7. 建造牌：自由选格 + 叠打通道（2026-12-04 BATON_3）----
             BoardSession buildBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 31, new List<string>());
             buildBoard.BeginPlanning();
-            string openingBuildToken = buildBoard.Match.InstanceOf("build_barracks") != null
-                ? buildBoard.Match.InstanceOf("build_barracks").Token : "";
             int buildBarracksTile = buildBoard.Arena.TileAt(0, 1);
             int buildingsOnBoard = buildBoard.Buildings.Count;
 
@@ -203,8 +204,42 @@ namespace WarIsland.Model
             CardInstance stackProbe = buildBoard.Match.NewInstance("build_barracks", 1, false, false);
             buildBoard.Match.AddToHand(stackProbe);
             TargetCheck stackTileCheck = buildBoard.CheckTarget(stackProbe.Token, buildBarracksTile);
-            report.Expect(stackTileCheck.Ok && stackTileCheck.Mode == CardTargetModes.NoneGlobal,
+            report.Expect(stackTileCheck.Ok && stackTileCheck.Mode == CardTargetModes.EmptyBuildTile,
                 "叠打通道：建造牌拖到同名同星建筑格 → 合法", stackTileCheck.Line());
+
+            // 空格：任意已解锁空格都合法（不再是"只有顺位那一格"）
+            var buildEmpties = buildBoard.Arena.EmptyTiles(new HashSet<int>(buildBoard.OccupiedTiles()));
+            int farBuild = 0;
+            for (int i = 0; i < buildEmpties.Count; i++)
+            {
+                if (buildEmpties[i] != buildBoard.NextFillTile()) { farBuild = buildEmpties[i]; break; }
+            }
+            TargetCheck farBuildCheck = buildBoard.CheckTarget(stackProbe.Token, farBuild);
+            report.Expect(farBuild > 0 && farBuildCheck.Ok,
+                "反向验错解除：非顺位空格现在也能建（自由选格）", farBuildCheck.Line());
+
+            BuildTargets bt = buildBoard.GetValidBuildTargets(stackProbe);
+            report.Expect(bt.Stack.Contains(buildBarracksTile) && bt.Empty.Contains(farBuild),
+                "GetValidBuildTargets 同时给出 EmptyBuildTiles 与 StackMergeTiles", bt.Describe());
+
+            // 反向验错：异名建筑格 / 满星建筑格 / 棋盘外 一律拒绝
+            int farmCell = buildBoard.Arena.TileAt(0, 0);
+            TargetCheck onFarmBuild = buildBoard.CheckTarget(stackProbe.Token, farmCell);
+            report.Expect(!onFarmBuild.Ok && onFarmBuild.Reason == TargetReasons.NotBuildingTile,
+                "反向验错：建造牌打到异名建筑（农场）格 → 拒绝", onFarmBuild.Line());
+
+            BoardBuilding maxStar = buildBoard.BuildingAt(buildBarracksTile);
+            int savedStar = maxStar != null ? maxStar.Star : 1;
+            if (maxStar != null) maxStar.Star = planning.MaxStar;
+            TargetCheck onMaxStar = buildBoard.CheckTarget(stackProbe.Token, buildBarracksTile);
+            if (maxStar != null) maxStar.Star = savedStar;
+            report.Expect(!onMaxStar.Ok,
+                "反向验错：满星建筑格不再接受叠打", onMaxStar.Line());
+
+            TargetCheck noBuildTile = buildBoard.CheckTarget(stackProbe.Token, 0);
+            report.Expect(!noBuildTile.Ok && noBuildTile.Reason == TargetReasons.NoTarget,
+                "反向验错：建造牌松手时没落在格子上 → 拒绝（空挥不生效）", noBuildTile.Line());
+
             int stackAt = buildBoard.PlaceBuild(stackProbe.Token, buildBarracksTile);
             BoardBuilding stacked = buildBoard.BuildingAt(buildBarracksTile);
             report.Expect(stackAt == buildBarracksTile && stacked != null && stacked.Stack == 1 &&
@@ -212,18 +247,23 @@ namespace WarIsland.Model
                 "叠打真的落在那一格（Stack=1，棋盘不多一格）",
                 $"tile={stackAt} stack={(stacked != null ? stacked.Stack : -1)} n={buildBoard.Buildings.Count}");
 
-            int next = buildBoard.NextFillTile();
-            // 3 CP 经济：上一步叠打已经花掉 2 CP，这一轮只剩 1 —— 自动顺位换一块新棋盘验（保持真规则，不改钱）。
+            // 3 CP 经济：上一步叠打已经花掉 2 CP，这一轮只剩 1 —— 换一块新棋盘验"指哪建哪"（保持真规则，不改钱）。
             BoardSession placeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 37, new List<string>());
             placeBoard.BeginPlanning();
-            int placeNext = placeBoard.NextFillTile();
             CardInstance placeCard = placeBoard.Match.InstanceOf("build_barracks");
+            int placeFar = 0;
+            if (placeCard != null)
+            {
+                BuildTargets pt = placeBoard.GetValidBuildTargets(placeCard);
+                // 挑一个"不是第一格"的空位，证明落点由玩家决定而不是顺位决定
+                placeFar = pt.Empty.Count > 1 ? pt.Empty[pt.Empty.Count - 1] : (pt.Empty.Count > 0 ? pt.Empty[0] : 0);
+            }
             PlayResult placed = placeCard != null
-                ? placeBoard.PlayAt(placeCard.Token, 0)
+                ? placeBoard.PlayAt(placeCard.Token, placeFar)
                 : new PlayResult { Reason = TargetReasons.NotInHand };
-            report.Expect(placed.Ok && placed.Tile == placeNext,
-                "建造牌 none_global：不给格子也能按列顺位落子",
-                $"tile={placed.Tile} next={placeNext} cp={placeBoard.Match.Cp}");
+            report.Expect(placed.Ok && placed.Tile == placeFar && placeFar != placeBoard.NextFillTile(),
+                "建造牌指哪建哪：PlayAt 接受任一空格（测试点故意不选顺位格）",
+                $"tile={placed.Tile} want={placeFar} next={placeBoard.NextFillTile()} cp={placeBoard.Match.Cp}");
 
             // ---- 8. 三合一免费高星牌：目标模式切到 empty_build_tile（特许落子权）----
             BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 41, new List<string>());
@@ -255,9 +295,15 @@ namespace WarIsland.Model
                 report.Expect(far > 0 && farCheck.Ok,
                     "特许落子权：免费高星牌可以落到任意已解锁空格（不是顺位格也行）",
                     farCheck.Line());
-                TargetCheck occupied = freeBoard.CheckTarget(free.Token, freeFarm);
-                report.Expect(!occupied.Ok && occupied.Reason == TargetReasons.NotEmptyTile,
-                    "反向验错：免费高星牌指向已占用的格子 → 拒绝", occupied.Line());
+                // 2026-12-04 BATON_3：同星同名的建筑格不再是"已占用 → 拒绝"，而是**合法叠合点**。
+                TargetCheck stackable = freeBoard.CheckTarget(free.Token, freeFarm);
+                report.Expect(stackable.Ok,
+                    "同名同星建筑格 = 合法叠合点（免费高星牌同口径）", stackable.Line());
+
+                int otherBuilding = freeBoard.Arena.TileAt(0, 1);
+                TargetCheck occupied = freeBoard.CheckTarget(free.Token, otherBuilding);
+                report.Expect(!occupied.Ok && occupied.Reason == TargetReasons.NotBuildingTile,
+                    "反向验错：建造牌指向异名建筑格（兵营）→ 拒绝", occupied.Line());
             }
 
             // ---- 9. any_building_tile 的活证据（夹具卡：只在这里塞，不进正式牌堆）----

@@ -153,6 +153,7 @@ func _run() -> void:
 	_check_phase2_rules()
 	_check_phase3_rules()
 	_check_phase4_rules()
+	_check_tower_balance()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
@@ -190,6 +191,7 @@ func _run() -> void:
 	await _check_topbar_zones()
 	await _check_tile_tooltip()
 	await _check_card_identity()
+	await _check_card_text()
 	await _check_pile_viewer()
 	await _check_studio_tabs()
 	_finish()
@@ -659,14 +661,15 @@ func _check_planning_data() -> void:
 	_ok("星级档位表覆盖 7 个角色，且 == round(基础 × 倍率) 并严格递增",
 		tier_bad.is_empty(), ", ".join(tier_bad.slice(0, 6)))
 
-	# 2026-12-04 BATON_1：塔血必须落在"能吃一波但拆得掉"的低数值健康区间。
-	# 区间是**验收带**（不是精确值），允许制作人在带内微调。
+	# 2026-12-04 BATON_3：塔血回调到"实体化格挡"区间（1★ 10~12 / 2★ 16~20 / 3★ 24~30）。
+	# 区间是**验收带**（不是精确值），允许制作人在带内微调；1★ 上限 12 是硬闸门
+	# （6 名 1★ 步兵必须拆得掉 2 座 1★ 哨塔，见 C# BalanceChecks 的 6v2 微模拟）。
 	var tower_row: Dictionary = tier_by_unit.get(String(roles.get("tower", "")), {})
 	var tower_hp: Array = tower_row.get("hp", [])
-	_ok("防御塔血量在低数值区间（1★ 12..20 / 2★ 22..32 / 3★ 32..48，实测 %s）" % str(tower_hp),
-		tower_hp.size() == 3 and int(tower_hp[0]) >= 12 and int(tower_hp[0]) <= 20
-			and int(tower_hp[1]) >= 22 and int(tower_hp[1]) <= 32
-			and int(tower_hp[2]) >= 32 and int(tower_hp[2]) <= 48)
+	_ok("防御塔血量在低数值区间（1★ 10..12 / 2★ 16..20 / 3★ 24..30，实测 %s）" % str(tower_hp),
+		tower_hp.size() == 3 and int(tower_hp[0]) >= 10 and int(tower_hp[0]) <= 12
+			and int(tower_hp[1]) >= 16 and int(tower_hp[1]) <= 20
+			and int(tower_hp[2]) >= 24 and int(tower_hp[2]) <= 30)
 
 	var kinds := {}
 	var effect_bad: Array[String] = []
@@ -1554,6 +1557,19 @@ func _check_phase4_rules() -> void:
 			miss.append(String(c.get("id", "")) + ":" + mode)
 	_ok("planning.json 每张卡都写了合法 target_mode（%s）" % ", ".join(per_card),
 		miss.is_empty(), "非法/缺失：" + ", ".join(miss))
+	# 建造牌新契约（BATON_3）：C# Phase4 里的逐条断言必须全绿，这里再单独点名一次。
+	var build_ok := 0
+	var build_fail: Array[String] = []
+	for line in lines:
+		var s := String(line)
+		if s.contains("自由选格") or s.contains("叠打通道") or s.contains("GetValidBuildTargets") \
+				or s.contains("指哪建哪") or s.contains("空挥"):
+			if s.begins_with("OK"):
+				build_ok += 1
+			elif s.begins_with("FAIL"):
+				build_fail.append(s)
+	_ok("建造牌自由选格 + 同名同星叠合契约（%d 条断言）" % build_ok,
+		build_ok >= 5 and build_fail.is_empty(), "; ".join(build_fail))
 
 
 func _check_squad_sim() -> void:
@@ -3111,6 +3127,23 @@ func _check_studio_tabs() -> void:
 	var report := String(studio.call("RunTabTraversal"))
 	_ok("工作台：子页签全遍历零空引用（%d 页签 × 双工作区 × 空筛选/重载）" % int(studio.call("SubTabCount")),
 		report.begins_with("PASS"), report)
+	# 具名接线簿必须真的挂着线（wires=0 = 遍历全靠直调 SelectSubTab，等于没测信号链）。
+	_ok("工作台：全部按钮走具名 Callable 接线（wires>0，遍历真发 pressed）",
+		report.contains("wires=") and not report.contains("wires=0"), report)
+	# 源码级兜底：addons 里不许再出现 `Pressed += 委托` / `Callable.From(闭包)`。
+	var lambda_hits: Array[String] = []
+	for path in ["addons/war_island_editor/studio/StudioRoot.cs",
+			"addons/war_island_editor/studio/StudioTextView.cs",
+			"addons/war_island_editor/studio/StudioNumericView.cs"]:
+		var src := _read("res://" + path)
+		if src.is_empty():
+			lambda_hits.append(path + "（读不到）")
+			continue
+		if src.contains("Pressed +=") or src.contains("Callable.From(") \
+				or src.contains(".Toggled +=") or src.contains(".TextChanged +="):
+			lambda_hits.append(path)
+	_ok("工作台：三个 View 源码里没有 lambda 信号绑定（ManagedCallableMiddleman 根因）",
+		lambda_hits.is_empty(), ", ".join(lambda_hits))
 	# 真实按钮点击（不是 ForceSubTab）：证明 pressed → SelectSubTab 的 signal 链路没断。
 	studio.call("ForceSwitch", "numeric")
 	await process_frame
@@ -4080,6 +4113,151 @@ func _ok(name: String, cond: bool, detail: String = "") -> void:
 		_fail += 1
 		_names.append(name)
 		print("  FAIL " + name + (("  " + detail) if not detail.is_empty() else ""))
+
+
+# ===========================================================================
+# 6m. 防御塔专项标定（BATON_3）：0 甲 / 12 血 + 「6 步兵 vs 2 塔」微模拟
+# ===========================================================================
+## 规则全部在 C# BalanceChecks（唯一实现）；这里只喂数据、读结果、把 6v2 明细打出来。
+func _check_tower_balance() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("防御塔专项标定自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("BalanceSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	_ok("防御塔专项标定：塔甲归零 / 12 血档位 / 6 步兵 vs 2 塔微模拟 %d 项" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 8,
+		_err_text(res.get("errors", [])))
+	# 验收要能直接看到 6v2 的战果：明细单独打一行（C# 的 Describe() 已经在行尾）
+	for line in lines:
+		var s := String(line)
+		if s.contains("6 步兵 vs 2"):
+			print("  · " + s)
+	if not bool(res.get("ok", true)):
+		for line in lines:
+			if String(line).begins_with("FAIL"):
+				print("  · " + String(line))
+
+
+# ===========================================================================
+# 6n. 卡面 BBCode 与极简文案（BATON_3）
+# ===========================================================================
+## 每条走**真实渲染链**：I18n.tc 解析模板 → 卡牌.gd 的 _highlight → RichTextLabel.text。
+## 不在检查里重写一遍高亮规则，只验"最终卡面"的四件事：
+##   ① [color=] 与 [/color] 严格配对；② 无裸露 ] / 残缺色码 / 未替换占位符；
+##   ③ 剥离标签后的纯文本 ≤ 32 字；④ 不写"费用 / CP"（左上角 CP 圆徽已经表达）。
+const CARD_TEXT_MAX_CHARS := 32
+## 加费类通用牌允许在正文提 CP（当前没有这类牌；将来加入时把 id 填这里）。
+const CARD_TEXT_CP_WHITELIST := []
+
+
+func _check_card_text() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		_ok("卡面文案自检：I18n 就绪", false)
+		return
+	_tr_i18n = i18n
+	var packed := load(CARD_SCENE) as PackedScene
+	if packed == null:
+		_ok("卡面文案自检：卡牌场景可加载", false, CARD_SCENE)
+		return
+	var planning := JsonFile.read_dict(PLANNING_JSON, {})
+	var units := JsonFile.read_dict(UNITS_JSON, {})
+	var unit_by_id := {}
+	for u in units.get("units", []):
+		unit_by_id[String(u.get("id", ""))] = u
+
+	var missing: Array[String] = []
+	var bad_tags: Array[String] = []
+	var bad_raw: Array[String] = []
+	var bad_len: Array[String] = []
+	var bad_cp: Array[String] = []
+	var count := 0
+	var longest := 0
+	for row in planning.get("cards", []):
+		var c: Dictionary = row
+		var id := String(c.get("id", ""))
+		var key := "card." + id + ".desc"
+		if not bool(i18n.call("has", key)):
+			missing.append(id)
+			continue
+		var vars := {}
+		var entries: Array = c.get("spawn_entries", [])
+		var uid := ""
+		if not entries.is_empty():
+			var e0: Dictionary = entries[0]
+			uid = String(e0.get("unit_id", ""))
+			var n := int(e0.get("count", 0))
+			vars["units"] = n
+			vars["towers"] = n
+			vars["spawn_count"] = n
+		vars["cost"] = int(c.get("cost_cp", 0))
+		var u: Dictionary = unit_by_id.get(uid, {})
+		if not u.is_empty():
+			vars["hp"] = int(u.get("hp", 0))
+			vars["atk"] = int(u.get("attack_damage", 0))
+		var zh := String(i18n.call("tc", key, vars))
+		var inst := packed.instantiate()
+		root.add_child(inst)
+		inst.call("setup", {
+			"card_id": id,
+			"kind": String(c.get("card_type", "strategy")),
+			"cost_cp": int(c.get("cost_cp", 0)),
+			"star": 1,
+			"display_name": id,
+			"desc": zh,
+			"target_mode": String(c.get("target_mode", "none_global")),
+			"lifecycle": String(c.get("lifecycle", "normal")),
+			"units": 0,
+		})
+		var label := inst.get_node_or_null("%Desc") as RichTextLabel
+		var rendered := "" if label == null else label.text
+		var plain := "" if label == null else label.get_parsed_text()
+		inst.queue_free()
+		count += 1
+		var opens := rendered.count("[color=")
+		var closes := rendered.count("[/color]")
+		if opens != closes or opens <= 0:
+			bad_tags.append("%s open=%d close=%d" % [id, opens, closes])
+		var stripped := _strip_bbcode(rendered)
+		if stripped.contains("]") or stripped.contains("["):
+			bad_raw.append("%s 裸露标签残留：%s" % [id, stripped])
+		if rendered.contains("\\n"):
+			bad_raw.append(id + " 残留字面 \\n")
+		if rendered.contains("{"):
+			bad_raw.append(id + " 未替换占位符")
+		var chars := plain.replace("\n", "").strip_edges().length()
+		longest = maxi(longest, chars)
+		if chars > CARD_TEXT_MAX_CHARS:
+			bad_len.append("%s=%d" % [id, chars])
+		if not CARD_TEXT_CP_WHITELIST.has(id) and (plain.contains("费用") or plain.contains("CP")):
+			bad_cp.append(id)
+
+	_ok("卡面文案：每张卡都有 card.<id>.desc 且能解析（%d 张）" % count,
+		missing.is_empty() and count >= 10, ",".join(missing))
+	_ok("卡面 BBCode 零乱码：[color=] / [/color] 严格配对 + 无裸露 ] 与残缺色码",
+		bad_tags.is_empty() and bad_raw.is_empty(),
+		"; ".join(bad_tags + bad_raw))
+	_ok("卡面文案极简：剥离标签后单卡 ≤ %d 字（最长 %d）" % [CARD_TEXT_MAX_CHARS, longest],
+		bad_len.is_empty(), ", ".join(bad_len))
+	_ok("卡面正文不写费用 / CP（左上角 CP 圆徽已表达）", bad_cp.is_empty(), ", ".join(bad_cp))
+
+
+## 去掉合法 BBCode 标签（`[...]`），剩下的 `[` / `]` 就是残缺色码。
+func _strip_bbcode(text: String) -> String:
+	if _re_bbcode == null:
+		_re_bbcode = RegEx.new()
+		_re_bbcode.compile("\\[[^\\]]*\\]")
+	return _re_bbcode.sub(text, "", true)
+
+
+var _re_bbcode: RegEx = null
 
 
 # ===========================================================================

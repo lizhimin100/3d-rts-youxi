@@ -197,6 +197,8 @@ var draw_count := 0
 var discard_count := 0
 var hand_probe := ""
 var aim_probe := ""
+## 建造牌双色高亮探针（`aim=1 empty=18 stack=1 hover=8 neighbor=2 add=1+0`），截图/自检读它。
+var build_aim_probe := ""
 var tracer_probe := ""
 var tracer_min_y := 999.0
 var tracer_peak_y := -999.0
@@ -1902,6 +1904,34 @@ func set_aim_tile(tile: int, state: String) -> void:
 		_planning_scene.call("set_aim_tile", tile, state)
 
 
+## 建造牌双色高亮（2026-12-04 BATON_3）：拿 Model 的合法落点，交给棋盘层画。
+## token = 手牌实例标识；`hover_tile` 命中空格时顺带问一次邻格光环预览。
+func set_build_aim(token: String, hover_tile: int) -> void:
+	if _planning_scene == null or not is_instance_valid(_planning_scene) or _handle == 0:
+		return
+	var packed: Dictionary = _mdl.call("CampaignBuildTargets", _handle, token)
+	var empty: Array = packed.get("empty", [])
+	var stack: Array = packed.get("stack", [])
+	var preview: Dictionary = {}
+	if hover_tile > 0 and empty.has(hover_tile):
+		preview = _mdl.call("CampaignNeighborPreview", _handle, hover_tile)
+	_planning_scene.call("set_build_aim", empty, stack, hover_tile, preview)
+	build_aim_probe = build_aim_text()
+
+
+func clear_build_aim() -> void:
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("clear_build_aim")
+	build_aim_probe = build_aim_text()
+
+
+## 探针（截图 / --check）：建造牌高亮当前画了多少格。
+func build_aim_text() -> String:
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return "aim=0 empty=0 stack=0 hover=0 neighbor=0 add=0+0"
+	return String(_planning_scene.call("build_aim_text"))
+
+
 func preview_draw_flight(count: int = 0) -> void:
 	if _hud != null and is_instance_valid(_hud):
 		_hud.call("preview_draw_flight", count)
@@ -1974,17 +2004,16 @@ func arm_build(card_id: String) -> void:
 		cancel_arm()
 		return
 	armed_card = card_id
-	if _planning_scene != null:
-		_planning_scene.call("set_armed", true,
-			_mdl.call("CampaignPlaceableTiles", _handle, _armed_is_free()))
+	# 2026-12-04 BATON_3：武装建造牌也走**同一份** Model 落点（空格 / 同名同星叠合），
+	# 不再从 `CampaignPlaceableTiles` 另取一份"所有空格"来画单色高亮。
+	set_build_aim(card_id, 0)
 	status_text = ""
 
 
 func cancel_arm() -> void:
 	armed_card = ""
 	_hover_tile = 0
-	if _planning_scene != null and is_instance_valid(_planning_scene):
-		_planning_scene.call("set_armed", false, [])
+	clear_build_aim()
 	status_text = ""
 
 

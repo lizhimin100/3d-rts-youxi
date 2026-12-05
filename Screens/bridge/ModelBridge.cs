@@ -444,8 +444,8 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
-        /// 可落子格：`privileged=true` = 三合一产物的**特许落子权**（任意已解锁空格）。
-        /// 界面高亮与自检都用这一个入口，不在 GDScript 里重推规则。
+        /// 可落子格（规划期高亮用）：2026-12-04 BATON_3 起 = 全部已解锁空格。
+        /// `privileged` 仅为旧调用保留（特许落子权已并入"任意空格"）。
         /// </summary>
         public Godot.Collections.Array CampaignPlaceableTiles(int handle, bool privileged)
         {
@@ -454,6 +454,77 @@ namespace WarIsland.Bridge
             if (session == null) return arr;
             foreach (int t in session.Board.PlaceableTiles(privileged)) arr.Add(t);
             return arr;
+        }
+
+        /// <summary>
+        /// **建造牌的两类合法落点**（界面双色高亮的唯一数据源）：
+        /// `empty` = 可新建的空格；`stack` = 可叠打的同名同星未满建筑格。
+        /// 规则只在 Model 里算一次（<see cref="BoardSession.GetValidBuildTargets(CardInstance)"/>），
+        /// GDScript 不许自己判断"这格能不能建"。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignBuildTargets(int handle, string token)
+        {
+            var d = new Godot.Collections.Dictionary
+            {
+                { "ok", false },
+                { "empty", new Godot.Collections.Array() },
+                { "stack", new Godot.Collections.Array() },
+            };
+            var session = Session(handle);
+            if (session == null) return d;
+            CardInstance inst = session.Match.InstanceOf(token);
+            BuildTargets targets = inst != null
+                ? session.Board.GetValidBuildTargets(inst)
+                : session.Board.GetValidBuildTargetsForCard(token);
+            var empty = new Godot.Collections.Array();
+            foreach (int t in targets.Empty) empty.Add(t);
+            var stack = new Godot.Collections.Array();
+            foreach (int t in targets.Stack) stack.Add(t);
+            d["ok"] = true;
+            d["empty"] = empty;
+            d["stack"] = stack;
+            return d;
+        }
+
+        /// <summary>
+        /// 悬停某一格时的「邻格光环预览」：返回它的四邻里**有建筑**的那些格，
+        /// 以及这格当前能吃到多少加成（粮食 +人 / 视野 +射程）。纯 Model 求值，界面只画。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignNeighborPreview(int handle, int tile)
+        {
+            var d = new Godot.Collections.Dictionary
+            {
+                { "ok", false },
+                { "tiles", new Godot.Collections.Array() },
+                { "units_add", 0 },
+                { "range_add", 0.0 },
+            };
+            var session = Session(handle);
+            if (session == null || tile <= 0) return d;
+            BoardSession board = session.Board;
+            if (board.BuildingAt(tile) != null) return d;      // 只有空格需要"建在这里能吃到什么"
+
+            var tiles = new Godot.Collections.Array();
+            for (int dir = 0; dir < 4; dir++)
+            {
+                int n = board.Arena.Neighbor(tile, dir);
+                if (n <= 0) continue;
+                BoardBuilding nb = board.BuildingAt(n);
+                if (nb == null) continue;
+                tiles.Add(new Godot.Collections.Dictionary
+                {
+                    { "tile", n },
+                    { "col", board.Arena.ColumnOf(n) },
+                    { "row", board.Arena.RowOf(n) },
+                    { "id", nb.DefId },
+                });
+            }
+            CellBuff buff = board.BuffAt(tile);
+            d["ok"] = true;
+            d["tiles"] = tiles;
+            d["units_add"] = buff.UnitsAdd;
+            d["range_add"] = buff.RangeAdd;
+            return d;
         }
 
         /// <summary>当前棋盘（(col,row) + 星级 + 叠打进度）：HUD/自检读这一份。</summary>
@@ -2185,6 +2256,62 @@ namespace WarIsland.Bridge
             CheckReport report = Phase4Checks.Run(
                 ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
                 shell, layout, levelId);
+
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// 防御塔专项标定自检（纯 Model）：塔数据闸门 + 「6 步兵 vs 2 哨塔 / 2 壁垒塔」微模拟
+        /// + 2 项反向验错。参数与 <see cref="Phase4SelfCheck"/> 相同，另加状态表与战斗调参。
+        /// </summary>
+        public Godot.Collections.Dictionary BalanceSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusesDict,
+            string levelId)
+        {
+            var plainLevels = ToPlainDict(levelsDict);
+            var levelRow = FindRow(plainLevels, "levels", levelId);
+            if (levelRow == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "checks", 0 },
+                    { "errors", ToGodotArray(new List<string> { "找不到关卡：" + levelId }) },
+                    { "lines", new Godot.Collections.Array() },
+                };
+            }
+            var asm = JValDict(levelRow, "assembly");
+            var shell = asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null;
+            var layout = asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null;
+            if (shell == null || layout == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "checks", 0 },
+                    { "errors", ToGodotArray(new List<string> { "关卡 assembly 缺底壳或布局卡" }) },
+                    { "lines", new Godot.Collections.Array() },
+                };
+            }
+
+            CheckReport report = BalanceChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                plainLevels, shell, layout, ToPlainDict(tuningDict), ToPlainDict(statusesDict), levelId);
 
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);

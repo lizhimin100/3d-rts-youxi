@@ -31,7 +31,7 @@
 		"note": "同名同星 3 合 1（1→2 星、2→3 星）。产物是「本轮免费的高星建造牌」，落子无视按列填满（特许落子权）；本轮没打出就剥离免费标签，按 star_cost_mult 变成正常高费牌进弃牌堆。**恢复后的费用一律封顶在 cp.cap（3 CP）**。升星立即生效：该格之后每一次 strategy 激活都按新星级产出单位/塔。"
 	},
 	"star_tiers": {
-		"note": "建筑星级 → 产出单位/塔的星级与数值档位（唯一真源）。倍率是规则内核真正乘的那一份（hp_mult/attack_mult/pop_mult/armor_add），tiers 是给策划/UI/自检读的**字面档位表**（= round(base × mult)，--check 会逐行核对二者一致且严格递增）。曲线：1★ 基准 → 2★ +45% 血/攻 → 3★ +100% 血/攻 且 +1 护甲；塔（BATON_1 重调）单独走 18/26/36 血 + 1/2/3 攻 + 1/1/2 甲。",
+		"note": "建筑星级 → 产出单位/塔的星级与数值档位（唯一真源）。倍率是规则内核真正乘的那一份（hp_mult/attack_mult/pop_mult/armor_add），tiers 是给策划/UI/自检读的**字面档位表**（= round(base × mult)，--check 会逐行核对二者一致且严格递增）。曲线：1★ 基准 → 2★ +45% 血/攻 → 3★ +100% 血/攻 且 +1 护甲；塔（BATON_3 重调）单独走 12/17/24 血 + 1/2/3 攻 + 0/0/1 甲（实体化格挡：1★ 0 甲，前期 1 点甲对 3 攻单位等于 33% 减伤，严重失真）。",
 		"hp_mult": [
 			1.0,
 			1.45,
@@ -108,9 +108,9 @@
 				"role": "tower",
 				"unit_id": "watchtower_bolt",
 				"hp": [
-					18,
-					26,
-					36
+					12,
+					17,
+					24
 				],
 				"attack": [
 					1,
@@ -119,9 +119,9 @@
 				],
 				"attack_mult": [1.0, 2.0, 3.0],
 				"armor": [
-					1.0,
-					1.0,
-					2.0
+					0.0,
+					0.0,
+					1.0
 				]
 			}
 		]
@@ -335,7 +335,8 @@
 			],
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
 			"model_path": "res://Content/art/模型/哨塔.glb",
-			"model_scale": 1.0,
+			"model_scale": 0.2,
+			"model_scale_note": "BATON_3：哨塔.glb 原始高 17.34 m，1.0 会变成 17 m 巨塔；0.2 ≈ 3.47 m，与战场上的实体塔（0.18 × 1.08 ≈ 3.37 m）同高。",
 			"use_placeholder_mesh": false
 		},
 		{
@@ -399,7 +400,7 @@
 			"id": "build_barracks",
 			"display_name": "建造兵营",
 			"card_type": "build",
-			"target_mode": "none_global",
+			"target_mode": "empty_build_tile",
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "barracks",
@@ -411,7 +412,7 @@
 			"id": "build_farm",
 			"display_name": "建造农场",
 			"card_type": "build",
-			"target_mode": "none_global",
+			"target_mode": "empty_build_tile",
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "farm",
@@ -423,7 +424,7 @@
 			"id": "build_watchtower",
 			"display_name": "建造哨塔",
 			"card_type": "build",
-			"target_mode": "none_global",
+			"target_mode": "empty_build_tile",
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "watchtower",
@@ -435,7 +436,7 @@
 			"id": "build_archery_range",
 			"display_name": "建造射场",
 			"card_type": "build",
-			"target_mode": "none_global",
+			"target_mode": "empty_build_tile",
 			"target_mode_when_free": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "archery_range",

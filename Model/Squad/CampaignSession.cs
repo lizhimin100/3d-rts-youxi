@@ -396,7 +396,11 @@ namespace WarIsland.Model
             return Board.CheckTarget(token, tile);
         }
 
-        /// <summary>打一张建造牌。tile=0 = 按列顺序自动挑下一个填充位（或自动叠打）。</summary>
+        /// <summary>
+        /// 打一张建造牌到**指定格**（2026-12-04 BATON_3：建造牌必须指哪建哪）。
+        /// tile = 0 / 非空格 / 异名异星建筑格 → 直接失败，不扣 CP 不丢牌。
+        /// 合法落点清单走 <see cref="BoardSession.GetValidBuildTargets"/>（HUD 高亮读同一份）。
+        /// </summary>
         public bool PlayBuildCardAt(string token, int tileIndex)
         {
             if (_executing) return false;
@@ -406,8 +410,6 @@ namespace WarIsland.Model
             _log.Add($"build:{token}@{tile}");
             return true;
         }
-
-        public bool PlayBuildCard(string token) => PlayBuildCardAt(token, 0);
 
         /// <summary>拆除：空出的格子成为下一个顺次填充位。</summary>
         public bool DemolishBuilding(int tile)

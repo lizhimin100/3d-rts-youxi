@@ -13,8 +13,11 @@ const PATH := "res://Content/data/juice_config.json"
 const JsonFile := preload("res://Engine/util/json_file.gd")
 
 ## 0.62 = 在 units.json 的 model_scale 基础上再缩到 62%（塔底座明显小于一格，和士兵比例协调）
-const DEFAULT_TOWER_SCALE := 0.62
-const DEFAULT_TOWER_HPBAR_Y := 2.30
+## 2026-12-04 BATON_3：回调到 1.08 —— GLB 原始高 17.34 m × model_scale 0.18 × 1.08 ≈ **3.37 m**，
+## 底座宽 7.16 × 0.18 × 1.08 ≈ 1.39 m：明显高于 1.7 m 步兵、又不至于在 tower_file_pitch=156
+## （2.34 m）下与邻塔穿模。血条锚点 = 3.60 m（塔顶 3.37 + 0.23），稳定浮在塔顶正上方。
+const DEFAULT_TOWER_SCALE := 1.08
+const DEFAULT_TOWER_HPBAR_Y := 3.60
 const DEFAULT_TOWER_HPBAR_W := 48.0
 const DEFAULT_TOWER_HPBAR_H := 7.0
 
@@ -218,3 +221,54 @@ static func card_font_boost(window_height: float) -> float:
 static func card_highlight_color() -> String:
 	var v := String(_section("card").get("highlight_color", "#F0C86A"))
 	return v if v.begins_with("#") else "#F0C86A"
+
+
+# ===========================================================================
+# 棋盘高亮（建造牌双色：空格新建 / 同名同星叠合 / 悬停邻格光环）
+# ===========================================================================
+static func board_empty_fill() -> Color:
+	return _color("board_highlight", "empty_fill", "#8FD98A")
+
+
+static func board_empty_fill_alpha() -> float:
+	return _num("board_highlight", "empty_fill_alpha", 0.20, 0.0, 1.0)
+
+
+static func board_empty_ring_alpha() -> float:
+	return _num("board_highlight", "empty_ring_alpha", 0.55, 0.0, 1.0)
+
+
+static func board_stack_ring() -> Color:
+	return _color("board_highlight", "stack_ring", "#FFD24A")
+
+
+static func board_stack_ring_alpha() -> float:
+	return _num("board_highlight", "stack_ring_alpha", 1.0, 0.0, 1.0)
+
+
+## 叠合格的底色填充（脉动跟着 ring 一起变；保证最暗那一拍也读得出来）。
+static func board_stack_fill_alpha() -> float:
+	return _num("board_highlight", "stack_fill_alpha", 0.20, 0.0, 1.0)
+
+
+## 叠合框脉动频率（Hz）；0 = 不闪。
+static func board_stack_pulse_hz() -> float:
+	return _num("board_highlight", "stack_pulse_hz", 1.6, 0.0, 8.0)
+
+
+## 脉动最暗时的透明度倍率（1 = 完全不变）。
+static func board_stack_pulse_min() -> float:
+	return _num("board_highlight", "stack_pulse_min", 0.45, 0.0, 1.0)
+
+
+static func board_neighbor_ring() -> Color:
+	return _color("board_highlight", "neighbor_ring", "#9BE7FF")
+
+
+static func board_neighbor_ring_alpha() -> float:
+	return _num("board_highlight", "neighbor_ring_alpha", 0.40, 0.0, 1.0)
+
+
+static func _color(section: String, field: String, fallback: String) -> Color:
+	var v := String(_section(section).get(field, fallback))
+	return Color(v) if v.begins_with("#") else Color(fallback)

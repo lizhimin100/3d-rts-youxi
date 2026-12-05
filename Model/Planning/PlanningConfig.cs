@@ -263,7 +263,7 @@ namespace WarIsland.Model
         public string TargetMode = "";
         /// <summary>
         /// 本轮免费牌（三合一产物）生效时的目标模式覆盖；空 = 沿用 <see cref="TargetMode"/>。
-        /// 例：普通建造牌是 `none_global`（自动顺位），免费高星牌是 `empty_build_tile`（任意空格）。
+        /// 2026-12-04 BATON_3 起建造牌两种情形都是 `empty_build_tile`（空格新建 / 同名同星叠打）。
         /// </summary>
         public string TargetModeFree = "";
         /// <summary>general 卡指向 strategies 表的条目 id（power 词条也走同一张表）。</summary>

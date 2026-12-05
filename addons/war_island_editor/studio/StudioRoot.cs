@@ -47,6 +47,11 @@ namespace WarIsland.EditorStudio
         private readonly List<Button> _subButtons = new List<Button>();
         /// <summary>与 <see cref="_subButtons"/> 一一对应的页签 id（cards/units/... 或 card/building/...）。</summary>
         private readonly List<string> _subKeys = new List<string>();
+        /// <summary>
+        /// 具名信号接线簿：本类所有手动 `Connect` 都登记在这里。
+        /// 重建页签 / 退出场景树时逐个断开 —— C# 委托比原生节点先死就是 `ManagedCallableMiddleman`。
+        /// </summary>
+        private readonly StudioWires _wires = new StudioWires();
         /// <summary>工作区切换的重入闸：`ButtonPressed` 赋值也会发 pressed，没有它会递归重建。</summary>
         private bool _switchingWorkspace;
         /// <summary>最近一次 LoadAll 是否成功：失败时必须让"加载失败"页一直可见。</summary>
@@ -96,6 +101,26 @@ namespace WarIsland.EditorStudio
             SwitchWorkspace(Workspace.Numeric);
             SetProcessUnhandledInput(true);
         }
+
+        /// <summary>
+        /// 退出场景树：把本类接过的信号全部断掉再放手。
+        /// 顺序很重要 —— 编辑器关闭主屏时 `_root` 是「原生节点先 free、C# 对象后被 GC」，
+        /// 不断线就会在下一次插件重载时点出 `delegate_handle.value is null`。
+        /// </summary>
+        public override void _ExitTree()
+        {
+            _wires.UnwireAll();
+            base._ExitTree();
+        }
+
+        /// <summary>唯一的接线口（禁止用 `+=` 直接绑委托 / 匿名闭包，见 <see cref="StudioWires"/>）。</summary>
+        private void Wire(GodotObject owner, StringName signal, Callable call) => _wires.Wire(owner, signal, call);
+
+        /// <summary>参数化接线（原生 Callable 指向 relay 的具名方法，参数在 relay 字段里）。</summary>
+        private void Wire(GodotObject owner, StringName signal, StudioRelay relay) => _wires.Wire(owner, signal, relay);
+
+        /// <summary>自检探针：当前还挂着的具名接线数（页面正常运行时应当是确定的非负值）。</summary>
+        public int WireCount() => _wires.Count;
 
         private void BuildShell()
         {
@@ -167,9 +192,11 @@ namespace WarIsland.EditorStudio
             _wsTexts = SegmentedButton("📝 说明文案 / Texts & Tooltips", "ws_texts", StudioSkin.Cyan);
             _wsNumeric.ButtonGroup = group;
             _wsTexts.ButtonGroup = group;
+            // 先置按下态再接线：`ButtonPressed = true` 本身会发 pressed，
+            // 先接线后赋值会在 _Ready 里白跑一次 SwitchWorkspace（递归闸能挡住，但没必要）。
             _wsNumeric.ButtonPressed = true;
-            _wsNumeric.Pressed += () => SwitchWorkspace(Workspace.Numeric);
-            _wsTexts.Pressed += () => SwitchWorkspace(Workspace.Texts);
+            Wire(_wsNumeric, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnWorkspaceNumericPressed));
+            Wire(_wsTexts, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnWorkspaceTextsPressed));
             switcher.AddChild(_wsNumeric);
             switcher.AddChild(_wsTexts);
             h.AddChild(switcher);
@@ -188,9 +215,8 @@ namespace WarIsland.EditorStudio
                 ClearButtonEnabled = true,
                 CustomMinimumSize = new Vector2(200, 32),
             };
-            _search.TextChanged += OnSearchChanged;
-            searchBox.AddChild(_search);
-            h.AddChild(searchBox);
+            Wire(_search, LineEdit.SignalName.TextChanged, new Callable(this, MethodName.OnSearchChanged));
+            searchBox.AddChild(_search);            h.AddChild(searchBox);
 
             h.AddChild(StudioSkin.Spacer());
 
@@ -206,19 +232,19 @@ namespace WarIsland.EditorStudio
             _reloadBtn = StudioSkin.Button("重新加载 Reload", StudioSkin.Sub, 34);
             _reloadBtn.Name = "btn_reload";
             _reloadBtn.TooltipText = "重新读取磁盘上的 JSON 与 CSV（有未保存改动会先问）";
-            _reloadBtn.Pressed += OnReloadPressed;
+            Wire(_reloadBtn, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnReloadPressed));
             actions.AddChild(_reloadBtn);
 
             _saveBtn = StudioSkin.PrimaryButton("保存全部 Save All", StudioSkin.Gold, 34);
             _saveBtn.Name = "btn_save";
             _saveBtn.TooltipText = "把内存里的改动写回磁盘（2 空格缩进 / UTF-8 / 只重写改过的行）";
-            _saveBtn.Pressed += OnSavePressed;
+            Wire(_saveBtn, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnSavePressed));
             actions.AddChild(_saveBtn);
 
             _checkBtn = StudioSkin.PrimaryButton("保存并校验 Save & Check", StudioSkin.Cyan, 34);
             _checkBtn.Name = "btn_save_check";
             _checkBtn.TooltipText = "保存 → 跑 run-game --check → 绿 PASS / 红 FAIL + 可展开日志";
-            _checkBtn.Pressed += OnSaveCheckPressed;
+            Wire(_checkBtn, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnSaveCheckPressed));
             actions.AddChild(_checkBtn);
 
             _checkBadge = StudioSkin.Label("", StudioSkin.FontSmall, StudioSkin.Dim);
@@ -289,6 +315,8 @@ namespace WarIsland.EditorStudio
                 Button old = _subButtons[i];
                 if (old == null || !GodotObject.IsInstanceValid(old)) continue;
                 old.SetPressedNoSignal(false);
+                // 先断线再摘节点：具名 Callable 也要走这一步，否则旧按钮的委托会活过它的原生节点。
+                _wires.UnwireOwner(old);
             }
             foreach (Node child in _subTabs.GetChildren())
             {
@@ -320,7 +348,6 @@ namespace WarIsland.EditorStudio
             int want = Mathf.Clamp(_subIndex, 0, defs.Length - 1);
             for (int i = 0; i < defs.Length; i++)
             {
-                int index = i;
                 var b = new Button
                 {
                     Name = "subtab_" + defs[i][0],
@@ -340,10 +367,12 @@ namespace WarIsland.EditorStudio
                 b.AddThemeStyleboxOverride("pressed", sel);
                 b.AddThemeStyleboxOverride("hover_pressed", sel);
                 b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
-                b.SetMeta("sub_index", i);
-                // 回调只捕获**按钮自己**，index 进 meta：这样即使按钮被替换，旧回调也认得出
-                // "我已经不在 _subTabs 里了"并安全退出。
-                b.Pressed += () => OnSubTabButtonPressed(b);
+                // **按 tabId 路由，不按数组下标**：页签条重建后下标会全变，
+                // 而卡片 id（cards/units/…）才是稳定契约。
+                // 参数进 StudioRelay（原生 Callable 指向它的具名 Fire()），不做闭包接线。
+                string tabId = defs[i][0];
+                Wire(b, BaseButton.SignalName.Pressed,
+                    new StudioRelay { Handler = () => OnSubTabPressedById(tabId) });
                 b.SetPressedNoSignal(i == want);
                 _subTabs.AddChild(b);
                 _subButtons.Add(b);
@@ -352,18 +381,25 @@ namespace WarIsland.EditorStudio
         }
 
         /// <summary>
-        /// 页签按钮的唯一回调入口：先证明"这个按钮还是当前这一代"，再按 meta 取 index。
-        /// 任何过期实例 / 已被重建摘掉的按钮都在这里被静默丢弃，绝不把死 index 传下去。
+        /// 页签按钮的唯一回调入口：入参是**页签 id**（cards / units / …），不是下标。
+        /// 上一代残留按钮的 id 在当前列表里找不到 → 静默丢弃，绝不把死下标传下去。
         /// </summary>
-        private void OnSubTabButtonPressed(Button b)
+        private void OnSubTabPressedById(string tabId)
         {
-            if (b == null || !GodotObject.IsInstanceValid(b)) return;
             if (_subTabs == null || !GodotObject.IsInstanceValid(_subTabs)) return;
-            if (b.GetParent() != _subTabs) return;              // 上一代残留
-            Variant meta = b.GetMeta("sub_index");
-            if (meta.VariantType != Variant.Type.Int) return;
-            SelectSubTab(meta.AsInt32());
+            int index = _subKeys.IndexOf(tabId ?? "");
+            if (index < 0)
+            {
+                GD.PushWarning("[Studio] 过期页签按钮被忽略：" + (tabId ?? "null"));
+                return;
+            }
+            SelectSubTab(index);
         }
+
+        /// <summary>工作区切换按钮（具名方法，见 <see cref="Wire"/>；禁止 lambda 绑定）。</summary>
+        private void OnWorkspaceNumericPressed() => SwitchWorkspace(Workspace.Numeric);
+
+        private void OnWorkspaceTextsPressed() => SwitchWorkspace(Workspace.Texts);
 
         // ===================================================================
         // ④ 日志抽屉 + 状态栏
@@ -378,7 +414,7 @@ namespace WarIsland.EditorStudio
             head.AddChild(StudioSkin.Caption("run-game --check 输出（尾部 8000 字）", StudioSkin.Dim));
             head.AddChild(StudioSkin.Spacer());
             var close = StudioSkin.Button("收起", StudioSkin.Sub, 24);
-            close.Pressed += () => { _logDrawer.Visible = false; };
+            Wire(close, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnLogCollapsePressed));
             head.AddChild(close);
             v.AddChild(head);
             _log = new TextEdit
@@ -407,7 +443,7 @@ namespace WarIsland.EditorStudio
             _logToggle = StudioSkin.Button("校验日志 ▴", StudioSkin.Dim, 22);
             _logToggle.Name = "btn_toggle_log";
             _logToggle.Visible = false;
-            _logToggle.Pressed += () => { _logDrawer.Visible = !_logDrawer.Visible; };
+            Wire(_logToggle, BaseButton.SignalName.Pressed, new Callable(this, MethodName.OnLogTogglePressed));
             h.AddChild(_logToggle);
             _statusRight = StudioSkin.Caption("", StudioSkin.Dim);
             _statusRight.Name = "status_right";
@@ -425,9 +461,9 @@ namespace WarIsland.EditorStudio
                 OkButtonText = "丢弃并重新加载",
                 CancelButtonText = "取消",
             };
-            _confirmReload.Confirmed += () => LoadAll(true);
+            Wire(_confirmReload, ConfirmationDialog.SignalName.Confirmed,
+                new Callable(this, MethodName.OnConfirmReloadConfirmed));
             AddChild(_confirmReload);
-
             _errorDialog = new AcceptDialog
             {
                 Name = "error_dialog",
@@ -445,6 +481,22 @@ namespace WarIsland.EditorStudio
             _toast.AddChild(_toastLabel);
             AddChild(_toast);
         }
+
+        // ===================================================================
+        // 具名回调（全部经 Wire 接线；这里**只有方法**，没有 lambda）
+        // ===================================================================
+        private void OnLogCollapsePressed()
+        {
+            if (_logDrawer != null && GodotObject.IsInstanceValid(_logDrawer)) _logDrawer.Visible = false;
+        }
+
+        private void OnLogTogglePressed()
+        {
+            if (_logDrawer == null || !GodotObject.IsInstanceValid(_logDrawer)) return;
+            _logDrawer.Visible = !_logDrawer.Visible;
+        }
+
+        private void OnConfirmReloadConfirmed() => LoadAll(true);
 
         // ===================================================================
         // 工作区 / 子页签
@@ -865,7 +917,22 @@ namespace WarIsland.EditorStudio
 
             foreach (Workspace ws in new[] { Workspace.Numeric, Workspace.Texts })
             {
-                step("switch " + ws, () => SwitchWorkspace(ws));
+                // 真发工作区按钮的 pressed（不是直接调 SwitchWorkspace）：
+                // 具名 Callable 一旦失效，这一步就切不过去，下面立刻 FAIL。
+                step("switch " + ws, () =>
+                {
+                    Button wsBtn = ws == Workspace.Numeric ? _wsNumeric : _wsTexts;
+                    if (wsBtn == null || !GodotObject.IsInstanceValid(wsBtn))
+                    {
+                        fails.Add(ws + " 工作区按钮不存在");
+                        return;
+                    }
+                    if (wsBtn.GetSignalConnectionList(BaseButton.SignalName.Pressed).Count != 1)
+                        fails.Add(ws + " 工作区按钮 pressed 连接数=" +
+                                  wsBtn.GetSignalConnectionList(BaseButton.SignalName.Pressed).Count + "（应为 1）");
+                    wsBtn.EmitSignal(BaseButton.SignalName.Pressed);
+                    if (_workspace != ws) fails.Add(ws + " 工作区按钮没把工作区切过去（" + _workspace + "）");
+                });
                 int count = _subButtons.Count;
                 if (count <= 0)
                 {
@@ -880,7 +947,13 @@ namespace WarIsland.EditorStudio
                     int index = i;
                     step(ws + " sub " + index, () =>
                     {
-                        SelectSubTab(index);
+                        Button btn = _subButtons[index];
+                        // ① 连接表必须恰好 1 条：重复连接 = 上一代 lambda 没断干净；
+                        //    0 条 = 委托已经死了（就是 `delegate_handle.value is null` 的前兆）。
+                        int links = btn.GetSignalConnectionList(BaseButton.SignalName.Pressed).Count;
+                        if (links != 1) fails.Add(ws + " sub " + index + " pressed 连接数=" + links + "（应为 1）");
+                        // ② 真点一次：pressed → OnSubTabPressedById(tabId) → SelectSubTab。
+                        btn.EmitSignal(BaseButton.SignalName.Pressed);
                         if (_subIndex != index) fails.Add(ws + " sub " + index + " 未生效（_subIndex=" + _subIndex + "）");
                         if (index < expect.Length && CurrentSubKey() != expect[index])
                             fails.Add(ws + " sub " + index + " id=" + CurrentSubKey() + "，期望 " + expect[index]);
@@ -908,7 +981,7 @@ namespace WarIsland.EditorStudio
                     int index = i;
                     step(ws + " empty sub " + index, () =>
                     {
-                        SelectSubTab(index);
+                        _subButtons[index].EmitSignal(BaseButton.SignalName.Pressed);
                         if (_subIndex != index) fails.Add(ws + " empty sub " + index + " 未生效");
                     });
                 }
@@ -924,7 +997,7 @@ namespace WarIsland.EditorStudio
                     int index = i;
                     step(ws + " filtered sub " + index, () =>
                     {
-                        SelectSubTab(index);
+                        _subButtons[index].EmitSignal(BaseButton.SignalName.Pressed);
                         if (_subIndex != index) fails.Add(ws + " filtered sub " + index + " 未生效");
                     });
                 }
@@ -938,7 +1011,7 @@ namespace WarIsland.EditorStudio
             step("final numeric", () => SwitchWorkspace(Workspace.Numeric));
             string head = fails.Count == 0 ? "PASS" : "FAIL";
             string detail = fails.Count == 0 ? "" : " " + string.Join(" | ", fails);
-            return head + " steps=" + steps + " tabs=" + _subButtons.Count + detail;
+            return head + " steps=" + steps + " tabs=" + _subButtons.Count + " wires=" + _wires.Count + detail;
         }
 
         /// <summary>

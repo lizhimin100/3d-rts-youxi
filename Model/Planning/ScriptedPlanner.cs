@@ -106,14 +106,20 @@ namespace WarIsland.Model
                         // 花光最后一格能量且场上还没兵 → 折价（先保证本轮回合有战斗力）。
                         if (menSoFar == 0 && m.Cp - cost <= 0) score *= 0.25;
 
-                        int stackTile = FindStackTarget(board, inst);
+                        // 2026-12-04 BATON_3：建造牌必须给具体格子 —— 目标从 Model 的
+                        // GetValidBuildTargets 里挑（叠合优先，其次贴建筑吃光环）。
+                        BuildTargets targets = board.GetValidBuildTargets(inst);
+                        if (!targets.Any) break;
+                        int st = ChooseBuildTarget(board, targets);
+                        if (st <= 0) break;
+                        bool completes = CompletesMerge(board, st);
                         string cid = token;
-                        int st = stackTile;
+                        int chosen = st;
                         list.Add(new Candidate
                         {
-                            Score = score + (stackTile > 0 ? 12 : 0),
+                            Score = score + (completes ? 40 : (board.BuildingAt(st) != null ? 12 : 0)),
                             Key = "card:" + token,
-                            Run = () => board.PlaceBuild(cid, st) > 0,
+                            Run = () => board.PlaceBuild(cid, chosen) > 0,
                         });
                         break;
                     }
@@ -178,22 +184,52 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 轨道 1：找一座能叠这张牌的建筑（同名、同星、没满、叠打位没到）。
-        ///
-        /// 3 CP 经济下**只在"这一张就能凑满三合一"时才去叠**：
-        /// 半途叠打会锁住 1~2 CP 却当轮毫无收益（3 能量只够三张牌），
-        /// 真实玩家也是"凑满才叠"。这是一条决策口径，不是规则。
+        /// 从合法落点里挑一格（纯决策口径，不是规则）：
+        ///   ① 能**立刻凑满三合一**的叠打格最优先（3 CP 经济下只有凑满才值得叠）；
+        ///   ② 否则挑"四邻已有建筑最多"的空格 —— 农场纵邻 +1 人、哨塔横邻 +100 射程，
+        ///      贴着开局兵营/农场建，下一张策略牌立刻吃到光环；
+        ///   ③ 全平手时取棋盘序最前的一格（可复现，不依赖字典顺序）。
         /// </summary>
-        private static int FindStackTarget(BoardSession board, CardInstance inst)
+        private static int ChooseBuildTarget(BoardSession board, BuildTargets targets)
         {
-            string building = board.BuildingIdOf(inst);
-            if (string.IsNullOrEmpty(building)) return 0;
-            foreach (BoardBuilding b in board.Buildings)
+            int bestStack = 0;
+            foreach (int t in targets.Stack)
             {
-                if (!MergePipeline.CanStack(board.Cfg, b, building, inst.Star)) continue;
-                if (b.Stack + 1 >= board.Cfg.MergeRequired - 1) return b.Tile;
+                if (!CompletesMerge(board, t)) continue;
+                bestStack = t;
+                break;
             }
-            return 0;
+            if (bestStack > 0) return bestStack;
+
+            if (targets.Empty.Count == 0) return targets.Stack.Count > 0 ? targets.Stack[0] : 0;
+
+            int best = targets.Empty[0];
+            int bestScore = -1;
+            foreach (int t in targets.Empty)
+            {
+                int score = 0;
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int n = board.Arena.Neighbor(t, dir);
+                    BoardBuilding nb = n > 0 ? board.BuildingAt(n) : null;
+                    if (nb == null) continue;
+                    score += nb.DefId == "farm" || nb.DefId == "watchtower" ? 3 : 1;
+                }
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = t;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>这一格再叠一张是否就升星（叠打轨道 1 的"凑满"判据）。</summary>
+        private static bool CompletesMerge(BoardSession board, int tile)
+        {
+            BoardBuilding b = board.BuildingAt(tile);
+            if (b == null) return false;
+            return b.Stack + 1 >= board.Cfg.MergeRequired - 1;
         }
     }
 }

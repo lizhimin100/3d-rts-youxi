@@ -211,6 +211,16 @@ func selected_card() -> Control:
 	return _selected
 
 
+## 当前"正被操作的牌"：拖拽中优先，其次单击选中（都没有 = null）。
+## HUD 用它问"这张建造牌要亮哪些格" —— 动画层不判断规则，只交出牌。
+func active_card() -> Control:
+	if _drag != null and is_instance_valid(_drag):
+		return _drag
+	if _selected != null and is_instance_valid(_selected):
+		return _selected
+	return null
+
+
 ## 拖拽中右键 = 取消。
 ## 走 `_input` 而不是只靠卡牌的 `_gui_input`：指向牌的卡身停靠在底部中央，
 ## 指针可能已经移出卡面（鼠标焦点还在这张牌上），右键必须照样能取消，不能卡死。

@@ -2,10 +2,23 @@
 	"version": 2,
 	"note": "表现调参（juice）。**只放观感参数，不放规则数值**：改这里不会影响 Model/ 的结算。防御塔体型与血条位置、牌堆检视弹窗、按钮微动效、卡牌手感都由制作人实时微调；文件缺失或字段缺失时，表现层回落到 表现调参.gd 里的默认值。",
 	"tower": {
-		"visual_scale": 0.62,
-		"hpbar_height_offset": 2.3,
+		"visual_scale": 1.08,
+		"hpbar_height_offset": 3.60,
 		"hpbar_width": 48.0,
 		"hpbar_height_px": 7.0
+	},
+	"board_highlight": {
+		"empty_fill": "#8FD98A",
+		"empty_fill_alpha": 0.26,
+		"empty_ring_alpha": 0.72,
+		"stack_ring": "#FFD24A",
+		"stack_fill_alpha": 0.20,
+		"stack_ring_alpha": 1.0,
+		"stack_pulse_hz": 1.6,
+		"stack_pulse_min": 0.62,
+		"neighbor_ring": "#9BE7FF",
+		"neighbor_ring_alpha": 0.40,
+		"note": "建造牌双色高亮（BATON_3）：空格 = 温润草绿填充+细框；同名同星叠合格 = 亮金脉动框；悬停空格的邻格光环 = 冷蓝细环。频率单位 Hz，0.0 表示不脉动。"
 	},
 	"pile_viewer": {
 		"fade_in": 0.14,

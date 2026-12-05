@@ -32,11 +32,30 @@ namespace WarIsland.Model
     }
 
     /// <summary>
+    /// 建造牌此刻的**两类合法落点**（2026-12-04 BATON_3：建造牌 = 实体落子，指哪建哪）。
+    ///
+    ///   · <see cref="Empty"/>      —— 已解锁的空战术格：在这一格新建对应建筑（当前牌星级）；
+    ///   · <see cref="Stack"/>      —— 同名同星、未满星的已有建筑：打上去触发叠打合星。
+    ///
+    /// 界面只读这一份（不许在 GDScript 里重推"哪格能建"），--simulate 的 AI 也从这里挑目标。
+    /// </summary>
+    public sealed class BuildTargets
+    {
+        public readonly List<int> Empty = new List<int>();
+        public readonly List<int> Stack = new List<int>();
+
+        public bool Any => Empty.Count > 0 || Stack.Count > 0;
+
+        public string Describe() => $"empty={Empty.Count} stack={Stack.Count}";
+    }
+
+    /// <summary>
     /// 棋盘会话（BoardSession）—— 规划期的唯一编排者。
     ///
     /// 负责：
     ///   · CP / 手牌 / 建筑（委托 <see cref="PlanningMatch"/>，不写第二份钱包）；
-    ///   · **按列填满**落子（每列 rows 格，填满才开下一列）+ 手牌叠打 + 特许落子权；
+    ///   · **自由选格落子**（2026-12-04 BATON_3：任意已解锁空格；或同名同星建筑格叠打）
+    ///     + 手牌叠打 + 特许落子权；
     ///   · 三合一交给 <see cref="MergePipeline"/>（两条轨道都收口在那里）；
     ///   · 建筑效果交给 <see cref="TriggerBus"/>（征召瞬间烙印，战斗里不再算距离）；
     ///   · 产出一份 <see cref="ArmyPlan"/>，不碰任何战斗实体/坐标。
@@ -181,30 +200,73 @@ namespace WarIsland.Model
         public List<int> EmptyTiles() => Arena.EmptyTiles(_byTile.Keys);
 
         /// <summary>
-        /// 这一格能不能落子。
-        /// <paramref name="privileged"/> = 三合一产物（特许落子权）：本轮无视按列填满，任意已解锁空格。
+        /// 这一格能不能落子（**棋盘级**：只问"是不是已解锁空格"）。
+        ///
+        /// 2026-12-04 BATON_3 起建造牌不再按列填满 —— <paramref name="privileged"/> 仅为兼容旧调用保留，
+        /// 语义已统一成"任意已解锁空格"。真正区分"这张牌能不能打"的是
+        /// <see cref="CheckTarget"/> / <see cref="GetValidBuildTargets"/>。
         /// </summary>
         public bool CanPlaceAt(int tile, bool privileged = false)
         {
+            _ = privileged;
             if (tile <= 0 || !Arena.IsActive(tile)) return false;
-            if (_byTile.ContainsKey(tile)) return false;
-            if (privileged) return true;
-            return tile == NextFillTile();
+            return !_byTile.ContainsKey(tile);
         }
 
-        /// <summary>UI 高亮：严格模式下只有"下一个填充位"可点；特许牌可点所有空格。</summary>
+        /// <summary>UI 高亮：规划期所有已解锁空格都可以建（老入口，语义 = 全部空格）。</summary>
         public List<int> PlaceableTiles(bool privileged = false)
         {
-            if (privileged)
+            _ = privileged;
+            var all = Arena.EmptyTiles(_byTile.Keys);
+            all.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            return all;
+        }
+
+        /// <summary>
+        /// **建造牌的两类合法落点**（界面高亮 / AI 选点 / 自检共用这一个入口）：
+        /// 空格清单 + 可叠打（同名同星未满）建筑清单，都按棋盘顺序排好。
+        /// </summary>
+        public BuildTargets GetValidBuildTargets(CardInstance inst)
+        {
+            var targets = new BuildTargets();
+            if (inst == null) return targets;
+            if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.Build) return targets;
+            return GetValidBuildTargets(card.Building, inst.Star, inst.FreeThisTurn);
+        }
+
+        /// <summary>按建筑 id + 星级取合法落点（HUD 只有卡 id 时也能问）。</summary>
+        public BuildTargets GetValidBuildTargets(string buildingDefId, int star, bool freeThisTurn = false)
+        {
+            var targets = new BuildTargets();
+            if (string.IsNullOrEmpty(buildingDefId)) return targets;
+
+            List<int> empties = Arena.EmptyTiles(_byTile.Keys);
+            empties.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            targets.Empty.AddRange(empties);
+
+            int useStar = Math.Clamp(star, 1, Cfg.MaxStar);
+            var stacks = new List<int>();
+            foreach (BoardBuilding b in _byTile.Values)
             {
-                var all = Arena.EmptyTiles(_byTile.Keys);
-                all.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
-                return all;
+                if (!MergePipeline.CanStack(Cfg, b, buildingDefId, useStar)) continue;
+                stacks.Add(b.Tile);
             }
-            var list = new List<int>();
-            int next = NextFillTile();
-            if (next > 0) list.Add(next);
-            return list;
+            stacks.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            targets.Stack.AddRange(stacks);
+            _ = freeThisTurn;   // 特许落子权已并入"任意空格"，保留参数只为调用点可读
+            return targets;
+        }
+
+        /// <summary>按卡牌 id 取合法落点（当前手牌里同 id 的第一张；找不到返回空清单）。</summary>
+        public BuildTargets GetValidBuildTargetsForCard(string cardId)
+        {
+            foreach (CardInstance inst in Match.Hand)
+            {
+                if (string.Equals(inst.DefId, cardId, StringComparison.Ordinal)) return GetValidBuildTargets(inst);
+            }
+            if (Cfg.Cards.TryGetValue(cardId ?? "", out CardDef card) && card.Kind == CardKind.Build)
+                return GetValidBuildTargets(card.Building, 1, false);
+            return new BuildTargets();
         }
 
         /// <summary>当前棋盘每格的建筑加成账本（征召 + HUD 读的都是这一份）。</summary>
@@ -236,11 +298,13 @@ namespace WarIsland.Model
         public IReadOnlyList<PlannedSquad> TowerSquads => _towerSquads;
 
         /// <summary>
-        /// 打建造牌（token = 手牌实例标识）。
+        /// 打建造牌（token = 手牌实例标识；tile = **玩家点中的那一格**）。
         ///
-        /// 两条落子路径（顺序固定，先叠打后放置）：
-        ///   ① tile 上已有**同名同星未满**的建筑 → 叠打（轨道 1），不占新格子；
-        ///   ② 否则落到 next-fill（严格），或免费高星牌的任意空格（特许落子权）。
+        /// 2026-12-04 BATON_3 新契约（废除"按列自动填满"）：
+        ///   ① tile 上是**同名同星、未满星**的建筑 → 叠打（轨道 1），不占新格子；
+        ///   ② tile 是**任意已解锁空格** → 在该格新建对应建筑（当前牌星级）；
+        ///   ③ tile=0 / 棋盘外 / 异名异星建筑 / 满星建筑 → 一律拒绝（不扣 CP、不丢牌）。
+        /// 合法落点清单见 <see cref="GetValidBuildTargets"/>，界面高亮与 AI 选点都读它。
         /// 返回实际落位/被叠打的格子（0 = 失败，原因写日志）。
         /// </summary>
         public int PlaceBuild(string token, int tile = 0)
@@ -252,41 +316,41 @@ namespace WarIsland.Model
                 _log.Add($"build:{token}=not_build");
                 return 0;
             }
+            if (tile <= 0) { _log.Add($"build:{token}=no_target"); return 0; }
 
             int cost = Match.CostOf(inst);
             if (Match.Cp < cost) { _log.Add($"build:{token}=no_cp"); return 0; }
 
             // ① 叠打：显式点到已有同星同名建筑上
-            if (tile > 0)
+            BoardBuilding existing = BuildingAt(tile);
+            if (existing != null)
             {
-                BoardBuilding existing = BuildingAt(tile);
-                if (existing != null && MergePipeline.CanStack(Cfg, existing, card.Building, inst.Star))
+                if (!MergePipeline.CanStack(Cfg, existing, card.Building, inst.Star))
                 {
-                    if (!Match.SpendCp(cost)) { _log.Add($"build:{token}=no_cp"); return 0; }
-                    Match.RemoveFromHand(inst);
-                    ConsumeAfterPlay(inst);
-                    existing.Stack += 1;
-                    _log.Add($"stack:{inst.DefId}@{tile}({existing.Stack}/{Cfg.MergeRequired - 1})");
-                    if (MergePipeline.StackCompletes(Cfg, existing))
-                    {
-                        existing.Stack = 0;
-                        existing.Star = Math.Min(existing.Star + 1, Cfg.MaxStar);
-                        SyncPlanBuilding(existing);
-                        Emit("upgraded", tile, existing.DefId, existing.Star);
-                        GrantMergeCard(existing.DefId, existing.Star);
-                        _log.Add($"merge(stack):{existing.DefId}@{tile}=★{existing.Star}");
-                    }
-                    RunMergePipeline();
-                    return tile;
+                    _log.Add($"build:{token}@{tile}=not_stackable({existing.DefId}★{existing.Star})");
+                    return 0;
                 }
+                if (!Match.SpendCp(cost)) { _log.Add($"build:{token}=no_cp"); return 0; }
+                Match.RemoveFromHand(inst);
+                ConsumeAfterPlay(inst);
+                existing.Stack += 1;
+                _log.Add($"stack:{inst.DefId}@{tile}({existing.Stack}/{Cfg.MergeRequired - 1})");
+                if (MergePipeline.StackCompletes(Cfg, existing))
+                {
+                    existing.Stack = 0;
+                    existing.Star = Math.Min(existing.Star + 1, Cfg.MaxStar);
+                    SyncPlanBuilding(existing);
+                    Emit("upgraded", tile, existing.DefId, existing.Star);
+                    GrantMergeCard(existing.DefId, existing.Star);
+                    _log.Add($"merge(stack):{existing.DefId}@{tile}=★{existing.Star}");
+                }
+                RunMergePipeline();
+                return tile;
             }
 
-            int target = tile > 0 ? tile : NextFillTile();
-            if (target <= 0) { _log.Add($"build:{token}=full"); return 0; }
-            bool privileged = inst.FreeThisTurn;
-            if (!CanPlaceAt(target, privileged))
+            if (!CanPlaceAt(tile))
             {
-                _log.Add($"build:{token}@{target}=blocked(need={NextFillTile()})");
+                _log.Add($"build:{token}@{tile}=blocked");
                 return 0;
             }
             if (!Match.SpendCp(cost)) { _log.Add($"build:{token}=no_cp"); return 0; }
@@ -296,18 +360,18 @@ namespace WarIsland.Model
 
             var bb = new BoardBuilding
             {
-                Tile = target,
+                Tile = tile,
                 DefId = card.Building,
                 Star = Math.Clamp(inst.Star, 1, Cfg.MaxStar),
                 Stack = 0,
                 Source = "build",
             };
-            _byTile[target] = bb;
-            Match.AddBuilding(target, card.Building, bb.Star);
-            _log.Add($"build:{card.Building}@{target}★{bb.Star}{(privileged ? "(privileged)" : "")}");
-            Emit("placed", target, card.Building, bb.Star);
+            _byTile[tile] = bb;
+            Match.AddBuilding(tile, card.Building, bb.Star);
+            _log.Add($"build:{card.Building}@{tile}★{bb.Star}{(inst.FreeThisTurn ? "(free)" : "")}");
+            Emit("placed", tile, card.Building, bb.Star);
             RunMergePipeline();
-            return target;
+            return tile;
         }
 
         private void ConsumeAfterPlay(CardInstance inst)
@@ -466,6 +530,35 @@ namespace WarIsland.Model
 
             if (!CardTargetModes.IsValid(check.Mode)) { check.Reason = TargetReasons.Blocked; return check; }
             if (Match.Cp < check.CostCp) { check.Reason = TargetReasons.NoCp; return check; }
+
+            // 建造牌 = 实体落子（2026-12-04 BATON_3）：**必须给出一格**。
+            //   空格（已解锁）       → 新建；
+            //   同名同星、未满星建筑 → 叠打；
+            //   其余（tile=0 / 异名 / 异星 / 满星 / 未解锁）→ 拒绝。
+            // 这一条优先于 data 里的 target_mode：即使老数据写成 none_global，也不许"空挥自动顺位"。
+            // 例外：`any_building_tile` 是"只许点建筑"的探针/单体效果口径，仍走下面的 switch。
+            if (card.Kind == CardKind.Build && check.Mode != CardTargetModes.AnyBuildingTile)
+            {
+                if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
+                BoardBuilding here = BuildingAt(tile);
+                if (here != null)
+                {
+                    if (MergePipeline.CanStack(Cfg, here, card.Building, inst.Star))
+                    {
+                        check.Ok = true;
+                        check.Reason = TargetReasons.Ok;
+                    }
+                    else
+                    {
+                        check.Reason = TargetReasons.NotBuildingTile;
+                    }
+                    return check;
+                }
+                if (!CanPlaceAt(tile)) { check.Reason = TargetReasons.NotEmptyTile; return check; }
+                check.Ok = true;
+                check.Reason = TargetReasons.Ok;
+                return check;
+            }
 
             switch (check.Mode)
             {
@@ -847,11 +940,8 @@ namespace WarIsland.Model
                 }
                 if (card.Kind == CardKind.Build)
                 {
-                    if (NextFillTile() > 0) continue;
-                    bool stack = false;
-                    foreach (BoardBuilding b in _byTile.Values)
-                        if (MergePipeline.CanStack(Cfg, b, card.Building, inst.Star)) stack = true;
-                    if (!stack) n += 1;
+                    // 新契约：有空格就能建、有同名同星未满建筑就能叠；两者都没有才是死牌。
+                    if (!GetValidBuildTargets(inst).Any) n += 1;
                 }
             }
             return n;

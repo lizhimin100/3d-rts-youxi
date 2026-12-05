@@ -82,9 +82,12 @@ building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
 building.barracks,兵营,Barracks,建筑显示名（开发者编辑器写回）
 building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回）
 building.keep.tip,你的主堡。它归零就输掉这一局。,Your keep. Lose it and you lose the run.,建筑悬停
-building.barracks.tip,策略格：只收步兵策略牌；星级决定产出；相邻农场提供粮食加成。,Infantry strategy tile. Tile star sets output. Adjacent farms add food.,建筑悬停
-building.farm.tip,光环格：上下各 +1 层粮食，每层让策略牌多产 {units_add} 人。,Aura tile: +1 Food layer above and below. Each layer adds {units_add} body to strategy cards.,建筑悬停
-building.watchtower.tip,策略格：只收哨塔策略牌；星级决定产出；左右各 +1 层视野（射程 +{range_add}）。,Watchtower strategy tile. Tile star sets output. Left/right: +1 Vision layer (+{range_add} range).,建筑悬停
+building.barracks.tip,"兵营可训练步兵、长枪兵与皇家骑士。它是联盟地面部队的起点。
+为本格提供”兵营策略“。",Infantry strategy tile. Tile star sets output. Adjacent farms add food.,建筑悬停
+building.farm.tip,"农场为人类军队提供人口支持。
+为上下格提供”粮食充足“策略。",Aura tile: +1 Food layer above and below. Each layer adds {units_add} body to strategy cards.,建筑悬停
+building.watchtower.tip,"联盟基础防御塔。
+为本格提供”哨塔策略“。",Watchtower strategy tile. Tile star sets output. Left/right: +1 Vision layer (+{range_add} range).,建筑悬停
 building.archery_range,射场,Archery Range,建筑显示名（BATON_1 补齐）
 building.archery_range.tip,策略格：只收弩兵策略牌；星级决定产出。,Crossbow strategy tile. Tile star sets output.,卡牌/建筑/单位文案（BATON_1 口径）
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
@@ -93,29 +96,29 @@ card.strategy_forced_march,急行军,Forced March,卡牌显示名（开发者编
 card.strategy_bulwark,坚壁,Bulwark,卡牌显示名（开发者编辑器写回）
 card.strategy_focus,致命瞄准,Deadly Aim,卡牌显示名（开发者编辑器写回）
 card.attack_infantry,步兵策略,Infantry Strategy,卡牌名（策略卡）
-card.attack_infantry.desc,激活【兵营】格：部署 {units} 名步兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,"Activate a [Barracks] tile: deploy {units} infantry (HP {hp} / ATK {atk}), costs {cost} CP.", costs {cost} CP.
+card.attack_infantry.desc,激活【兵营】\n部署 {units} 名步兵,Activate [Barracks]\nDeploy {units} infantry,卡牌说明（BATON_3 极简口径）
 card.attack_infantry.tip,基础策略：用农场夹住兵营格，每张牌多产 1 人。,Baseline strategy. Sandwich the barracks tile with farms for +1 body per card.,卡牌悬停
 card.defense_watchtower,哨塔策略,Watchtower Strategy,卡牌名（策略卡）
-card.defense_watchtower.desc,激活【哨塔】格：构筑 {towers} 座防御塔（血 {hp} / 攻 {atk}），本场有效，费用 {cost} CP。,"Activate a [Watchtower] tile: raise {towers} defense tower(s) (HP {hp} / ATK {atk}) for this battle, costs {cost} CP.", costs {cost} CP.
+card.defense_watchtower.desc,激活【哨塔】\n构筑 {towers} 座防御塔,Activate [Watchtower]\nRaise {towers} tower(s),卡牌说明（BATON_3 极简口径）
 card.defense_watchtower.tip,塔只挡不记分：活着不产生伤害光点，被拆也不扣敌人本体血。,"Towers block but never score: no damage orbs, and killing one never hurts an enemy body.",卡牌悬停
 card.attack_spearman,枪兵策略,Spearman Strategy,卡牌名（策略卡，奖励池）
-card.attack_spearman.desc,激活【兵营】格：部署 {units} 名枪兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,"Activate a [Barracks] tile: deploy {units} spearmen (HP {hp} / ATK {atk}), costs {cost} CP.", costs {cost} CP.
+card.attack_spearman.desc,激活【兵营】\n部署 {units} 名枪兵,Activate [Barracks]\nDeploy {units} spearmen,卡牌说明（BATON_3 极简口径）
 card.attack_cavalry,骑兵策略,Cavalry Strategy,卡牌名（策略卡，奖励池）
-card.attack_cavalry.desc,激活【兵营】格：部署 {units} 名骑兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,"Activate a [Barracks] tile: deploy {units} cavalry (HP {hp} / ATK {atk}), costs {cost} CP.", costs {cost} CP.
+card.attack_cavalry.desc,激活【兵营】\n部署 {units} 名骑兵,Activate [Barracks]\nDeploy {units} cavalry,卡牌说明（BATON_3 极简口径）
 card.attack_crossbowman,弩兵策略,Crossbow Strategy,卡牌名（策略卡，奖励池）
-card.attack_crossbowman.desc,激活【射场】格：部署 {units} 名弩兵（血 {hp} / 攻 {atk}），费用 {cost} CP。,"Activate an [Archery Range] tile: deploy {units} crossbowmen (HP {hp} / ATK {atk}), costs {cost} CP.", costs {cost} CP.
+card.attack_crossbowman.desc,激活【射场】\n部署 {units} 名弩兵,Activate [Archery Range]\nDeploy {units} crossbowmen,卡牌说明（BATON_3 极简口径）
 card.general_war_drum,战鼓·通用,War Drum (General),卡牌名（general / power 词条）
-card.general_war_drum.desc,常驻（power）：本场所有产兵策略牌 +50% 人数；不进弃牌堆 / 消耗堆。,Power: every troop strategy card this battle gets +50% units. Never enters discard or exhaust.,卡牌说明
+card.general_war_drum.desc,【永久】本场产兵 +50%,[Permanent] +50% units this battle,卡牌说明（BATON_3 极简口径）
 card.general_war_drum.tip,永久词条：越早打收益越大；同一场里打两张会叠乘。,Permanent keyword. Play it early; a second copy stacks multiplicatively.,卡牌悬停
 card.build_watchtower,建造哨塔,Build Watchtower,卡牌名
-card.build_barracks.desc,在空格建造【兵营】：接纳步兵策略牌。三张同名升一星，星级越高产出越强。,Build a [Barracks] on an empty tile. Takes infantry strategy cards. Merge three copies to raise its star.,卡牌说明
+card.build_barracks.desc,建造【兵营】\n同名同星可叠合,Build [Barracks]\nStacks with same-star copies,卡牌说明（BATON_3 极简口径）
 card.build_barracks.tip,长期产能：2 CP 换一格，越早铺回收越多。,Long-term investment. Two CP for a tile that keeps producing.,卡牌悬停
-card.build_farm.desc,在空格建造【农场】：上下相邻格各 +1 层粮食，每层让策略牌多产 {units_add} 人。,Build a [Farm] on an empty tile. Tiles above and below gain one Food layer (+{units_add} body each).,卡牌说明
+card.build_farm.desc,建造【农场】\n纵向邻格 +1 兵力,Build [Farm]\n+1 body to vertical neighbours,卡牌说明（BATON_3 极简口径）
 card.build_farm.tip,产兵放大器：夹住兵营格，每张策略牌多产 {units_add} 人。,Spawn multiplier. Sandwich a barracks tile to add {units_add} body to every strategy card.,卡牌悬停
-card.build_watchtower.desc,在空格建造【哨塔】：接纳哨塔策略牌，立起防御塔；左右相邻格各 +1 层视野。,Build a [Watchtower] on an empty tile. Takes watchtower strategy cards; left/right tiles gain one Vision layer.,卡牌说明
+card.build_watchtower.desc,建造【哨塔】\n横向邻格 +100 射程,Build [Watchtower]\n+100 range to horizontal neighbours,卡牌说明（BATON_3 极简口径）
 card.build_watchtower.tip,射程增幅：左右相邻远程单位射程 +{range_add}（每层）。,Ranged boost. Adjacent ranged units gain +{range_add} range per Vision layer.,卡牌悬停
 card.build_archery_range,射场,Archery Range,卡牌显示名（BATON_1 补齐）
-card.build_archery_range.desc,在空格建造【射场】：只接纳弩兵策略牌。,Build an [Archery Range] on an empty tile. Takes crossbow strategy cards only.,卡牌/建筑/单位文案（BATON_1 口径）
+card.build_archery_range.desc,建造【射场】\n弩兵策略的落点,Build [Archery Range]\nHome for crossbow strategies,卡牌说明（BATON_3 极简口径）
 card.build_archery_range.tip,弩兵专属格：没有射场，弩兵策略牌无处可落。,"Crossbow-only tile. Without it, crossbow strategy cards have nowhere to land.",卡牌/建筑/单位文案（BATON_1 口径）
 editor.app.title,战争原岛,War Island,开发者编辑器标题
 editor.app.subtitle,开发者编辑器 · 内容与数值,DEVELOPER EDITOR · CONTENT & NUMBERS,开发者编辑器副标题

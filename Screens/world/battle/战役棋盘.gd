@@ -14,11 +14,12 @@ extends Node3D
 ##   · **2026-11-22 参考图改造**：格子主要靠"细虚线框"读出来 —— 浅暖白、0.1m 宽、
 ##     0.85m 实线 + 0.55m 空隙、约 60% 不透明，四边内缩 0.18m；填充压到 12%，
 ##     于是地面纹理从线缝与色层里持续透出来（原来的软边压暗整圈太重，读成瓷砖）；
-##   · 只画几何，不做任何"这格能不能建"的判断 —— 那是 Model 的 FreePlayerTiles()。
+##   · 只画几何，不做任何"这格能不能建"的判断 —— 那是 Model 的 GetValidBuildTargets()。
 
-## 棋盘色层的默认值（数据里 look.board 缺失时兜底；真值在 map_shells.json 的 look.board）
-## fill_alpha 压得很低（0.20）：这一层是"草坪漆"，不是"色块"。低于 0.12 就数不清格子，
+## 棋盘色层默认值（数据里 look.board 缺失时兜底；真值在 map_shells.json 的 look.board）## fill_alpha 压得很低（0.20）：这一层是"草坪漆"，不是"色块"。低于 0.12 就数不清格子，
 ## 高于 0.30 就把地形纹理糊住了 —— 区间是观感规格，不是随手填的。
+## 建造牌双色高亮的颜色 / 脉动频率全部来自 Content/data/juice_config.json 的 board_highlight 段
+## （本文件只留"没有配置时"的兜底色；运行期以 Juice 为准）。
 const FILL_ALPHA_DEFAULT := 0.12
 const EDGE_ALPHA_DEFAULT := 0.30
 const EDGE_M_DEFAULT := 0.42
@@ -34,6 +35,8 @@ const LINE_ALPHA_DEFAULT := 0.62
 ## 相邻格明暗差的合法区间：低于 6% 数不清格子，高于 10% 就变成"瓷砖"。
 const TWO_TONE_MIN := 0.06
 const TWO_TONE_MAX := 0.10
+## 观感调参的唯一读取口（建造牌双色高亮的颜色 / 脉动频率都在 juice_config.json）
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 
 var _slab: MeshInstance3D = null
 var _dashes: MeshInstance3D = null
@@ -49,6 +52,19 @@ var _free_tiles: Array = []
 var _armed := false
 var _hover := 0
 var _dirty_marks := true
+## 建造牌双色高亮（2026-12-04 BATON_3）：空格 = 可新建；叠合格 = 同名同星可合；邻格 = 光环预览。
+## 三个清单都由 Model 的 CampaignBuildTargets / CampaignNeighborPreview 给，这里只画。
+var _build_aim := false
+var _empty_cells: Array = []
+var _stack_cells: Array = []
+var _neighbor_cells: Array = []
+var _neighbor_units_add := 0
+var _neighbor_range_add := 0.0
+## 脉动相位（秒）；叠合格 / 邻格环存在时才推进。
+var _pulse_t := 0.0
+var _highlight_dirty := true
+## 上一次重画高亮的相位时间戳（20Hz 节流用）。
+var _highlight_stamp := 0.0
 ## 拖拽指向牌的瞄准格（第 2 棒）：tile + 合法态，画"高亮边框 + 微光柱"
 var _aim_tile := 0
 var _aim_state := "none"
@@ -65,6 +81,8 @@ func _ready() -> void:
 	_highlight = _make_mesh_node("Highlight")
 	_aim = _make_mesh_node("Aim")
 	_selection = _make_mesh_node("Selection")
+	# 脉动只在"叠合格 / 邻格环"存在时开（见 set_build_aim）；平时零开销。
+	set_process(false)
 
 
 ## 拖拽指向牌时的高亮：`state` = legal / illegal / none。
@@ -170,18 +188,83 @@ func set_arena(arena: Dictionary, theme: Dictionary, spec: Dictionary = {},
 	_rebuild()
 
 
-## 玩家已打出建造牌、正在选格子：高亮所有空格子。
+## 玩家已打出建造牌、正在选格子（旧 arm 入口）：高亮所有空格子。
 func set_armed(armed: bool, free_tiles: Array) -> void:
 	_armed = armed
 	_free_tiles = free_tiles
+	if armed:
+		# 旧入口与新手牌高亮互斥：arm 一开就把手牌那套清掉，避免两套叠着画。
+		_build_aim = false
+		_stack_cells = []
+		_neighbor_cells = []
 	_rebuild_highlight()
+
+
+## 建造牌双色高亮（2026-12-04 BATON_3，手牌拖拽 / 单击选中都走这里）：
+##   empty  —— 可新建的已解锁空格（温润草绿填充 + 细框）；
+##   stack  —— 同名同星未满建筑格（亮金脉动框 = 打上去会合星）；
+##   hover  —— 指针当前格（最亮 + 邻格光环预览）；
+##   preview—— Model 给的邻格加成 { tiles, units_add, range_add }。
+func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}) -> void:
+	_build_aim = true
+	_armed = false
+	_empty_cells = empty.duplicate()
+	_stack_cells = stack.duplicate()
+	_hover = hover
+	_neighbor_cells = []
+	_neighbor_units_add = 0
+	_neighbor_range_add = 0.0
+	if not preview.is_empty():
+		_neighbor_cells = (preview.get("tiles", []) as Array).duplicate()
+		_neighbor_units_add = int(preview.get("units_add", 0))
+		_neighbor_range_add = float(preview.get("range_add", 0.0))
+	_pulse_t = 0.0
+	_rebuild_highlight()
+	set_process(_has_pulse())
+
+
+func clear_build_aim() -> void:
+	if not _build_aim and _stack_cells.is_empty() and _neighbor_cells.is_empty():
+		return
+	_build_aim = false
+	_empty_cells = []
+	_stack_cells = []
+	_neighbor_cells = []
+	_neighbor_units_add = 0
+	_neighbor_range_add = 0.0
+	_rebuild_highlight()
+	set_process(false)
+
+
+## 只有"会闪的东西"才吃 _process；静止的空格高亮不烧帧。
+func _has_pulse() -> bool:
+	if _stack_cells.size() > 0 and Juice.board_stack_pulse_hz() > 0.0:
+		return true
+	return _neighbor_cells.size() > 0
+
+
+func _process(delta: float) -> void:
+	_pulse_t += delta
+	# 20Hz 重画就够（人眼看不出一帧的差别），比每帧重建 SurfaceTool 省一个量级。
+	if _pulse_t - _highlight_stamp < 0.05:
+		return
+	_highlight_stamp = _pulse_t
+	_rebuild_highlight()
+
+
+## 探针（截图 / --check 读运行时真值）：`aim=1 empty=18 stack=1 hover=8 neighbor=2 +1人`
+func build_aim_report() -> String:
+	return "aim=%d empty=%d stack=%d hover=%d neighbor=%d add=%d+%s" % [
+		1 if _build_aim else 0, _empty_cells.size(), _stack_cells.size(), _hover,
+		_neighbor_cells.size(), _neighbor_units_add,
+		str(int(_neighbor_range_add))]
 
 
 func set_hover_tile(index: int) -> void:
 	if _hover == index:
 		return
 	_hover = index
-	if _armed:
+	if _armed or _build_aim:
 		_rebuild_highlight()
 
 
@@ -640,14 +723,19 @@ func _rebuild_marks() -> void:
 	_dirty_marks = false
 
 
-## 高亮：正在挑格子时，所有空格子亮一圈；鼠标悬停那一格最亮
+## 高亮：正在挑格子时，所有空格子亮一圈；鼠标悬停那一格最亮。
+## 2026-12-04 BATON_3：建造牌走**双色**语义（空格 = 可新建 / 亮金脉动 = 同名同星可合），
+## 颜色与频率全部来自 juice_config.json 的 board_highlight 段。
 func _rebuild_highlight() -> void:
+	_highlight_dirty = false
 	if _highlight == null:
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lift := _lift()
-	if _armed:
+	if _build_aim:
+		_draw_build_aim(st, lift)
+	elif _armed:
 		var base := Color(0.98, 0.86, 0.44, 0.20)
 		var hot := Color(1.0, 0.95, 0.72, 0.42)
 		for t in _arena.get("tiles", []):
@@ -662,6 +750,87 @@ func _rebuild_highlight() -> void:
 			_flat_rect(st, float(tile.get("x", 0.0)), float(tile.get("z", 0.0)), hw, hd, y, col)
 	_highlight.mesh = st.commit()
 	_highlight.material_override = _line_mat()
+
+
+# ===========================================================================
+# 建造牌双色高亮（BATON_3）
+# ===========================================================================
+func _draw_build_aim(st: SurfaceTool, lift: float) -> void:
+	var fill := Juice.board_empty_fill()
+	fill.a = Juice.board_empty_fill_alpha()
+	var hover_fill := fill
+	hover_fill.a = minf(fill.a * 1.9, 1.0)
+	var ring := Juice.board_empty_fill()
+	ring.a = Juice.board_empty_ring_alpha()
+	var stack_col := Juice.board_stack_ring()
+	var pulse := _stack_pulse()
+	for t in _arena.get("tiles", []):
+		var tile: Dictionary = t
+		var idx := int(tile.get("index", 0))
+		var is_empty: bool = _empty_cells.has(idx)
+		var is_stack: bool = _stack_cells.has(idx)
+		if not is_empty and not is_stack:
+			continue
+		var x := float(tile.get("x", 0.0))
+		var z := float(tile.get("z", 0.0))
+		var y := float(tile.get("terrain_y", 0.0)) + lift + 0.012
+		var hw := maxf(float(tile.get("w", 4.0)) * 0.5 - 0.10, 0.3)
+		var hd := maxf(float(tile.get("d", 4.0)) * 0.5 - 0.10, 0.3)
+		if is_empty:
+			# 空格：温润草绿填充（悬停格更亮）+ 一圈细框
+			_flat_rect(st, x, z, hw, hd, y, hover_fill if idx == _hover else fill)
+			var rc := ring
+			rc.a = ring.a * (1.0 if idx == _hover else 0.7)
+			_flat_ring_rect(st, x, z, hw, hd, 0.09, y + 0.004, rc)
+		if is_stack:
+			# 叠合格：亮金脉动粗框 + 金底色 + 中央向上箭头（升星提示）
+			var sc := stack_col
+			sc.a = Juice.board_stack_ring_alpha() * pulse
+			var fillc := stack_col
+			fillc.a = Juice.board_stack_fill_alpha() * pulse
+			_flat_rect(st, x, z, hw, hd, y + 0.002, fillc)
+			_flat_ring_rect(st, x, z, hw, hd, 0.17, y + 0.008, sc)
+			_merge_chevron(st, x, z, hw, hd, y + 0.012, sc)
+	if _neighbor_cells.size() > 0:
+		var ncol := Juice.board_neighbor_ring()
+		ncol.a = Juice.board_neighbor_ring_alpha()
+		for n in _neighbor_cells:
+			var nt := int((n as Dictionary).get("tile", 0)) if n is Dictionary else int(n)
+			var row := _tile_row(nt)
+			if row.is_empty():
+				continue
+			var ny := float(row.get("terrain_y", 0.0)) + lift + 0.014
+			var nhw := maxf(float(row.get("w", 4.0)) * 0.5 - 0.12, 0.3)
+			var nhd := maxf(float(row.get("d", 4.0)) * 0.5 - 0.12, 0.3)
+			_flat_ring_rect(st, float(row.get("x", 0.0)), float(row.get("z", 0.0)),
+				nhw, nhd, 0.09, ny, ncol)
+
+
+## 叠合框的脉动倍率（0.45~1.0 往返；hz=0 时恒为 1）。
+func _stack_pulse() -> float:
+	var hz := Juice.board_stack_pulse_hz()
+	if hz <= 0.0:
+		return 1.0
+	var s := 0.5 + 0.5 * sin(TAU * hz * _pulse_t)
+	return lerpf(Juice.board_stack_pulse_min(), 1.0, s)
+
+
+## 极简"升星箭头"：格子中上方一个向上的小三角，不写文字也不挡视线。
+func _merge_chevron(st: SurfaceTool, x: float, z: float, hw: float, hd: float,
+		y: float, col: Color) -> void:
+	var half := minf(hw, hd) * 0.22
+	var tip := Vector3(x, y, z - hd * 0.34)
+	var left := Vector3(x - half, y, z - hd * 0.34 + half * 1.25)
+	var right := Vector3(x + half, y, z - hd * 0.34 + half * 1.25)
+	_tri(st, tip, left, right, col)
+
+
+func _tile_row(index: int) -> Dictionary:
+	for t in _arena.get("tiles", []):
+		var tile: Dictionary = t
+		if int(tile.get("index", 0)) == index:
+			return tile
+	return {}
 
 
 func _flat_rect(st: SurfaceTool, x: float, z: float, hw: float, hd: float, y: float, col: Color) -> void:

@@ -280,9 +280,21 @@ func _wire_anim() -> void:
 	_anim.connect("aim_changed", _on_aim_changed)
 
 
-## 3D 棋盘上的合法格高亮跟着拖拽走（格子判定在 Model，画在棋盘层）
+## 3D 棋盘上的高亮跟着拖拽走（格子判定在 Model，画在棋盘层）。
+## 2026-12-04 BATON_3：建造牌走**双色** —— 由 Model 给出「可新建空格 + 可叠合建筑格」，
+## 战场层再转交棋盘层画（空格绿 / 叠合金 / 悬停邻格光环）；其余牌仍走单格瞄准环。
 func _on_aim_changed(tile: int, legal: bool) -> void:
-	if _root == null or not _root.has_method("set_aim_tile"):
+	if _root == null:
+		return
+	var card: Variant = _anim.call("active_card") if _anim != null else null
+	if card != null and is_instance_valid(card) \
+			and String(card.get("target_mode")) == "empty_build_tile":
+		if _root.has_method("set_build_aim"):
+			_root.call("set_build_aim", String(card.get("card_id")), tile)
+		return
+	if _root.has_method("clear_build_aim"):
+		_root.call("clear_build_aim")
+	if not _root.has_method("set_aim_tile"):
 		return
 	var state := "none"
 	if tile > 0:

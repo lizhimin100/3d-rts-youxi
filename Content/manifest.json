@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 136704
+			"size": 142516
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -151,7 +151,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌.gd",
-			"size": 13072
+			"size": 14592
 		},
 		{
 			"path": "Screens/hud/卡牌.gd.uid",
@@ -163,7 +163,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
-			"size": 38131
+			"size": 38518
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd.uid",
@@ -211,7 +211,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 50224
+			"size": 50846
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -347,7 +347,7 @@
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
-			"size": 7992
+			"size": 10177
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd.uid",
@@ -519,7 +519,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 77501
+			"size": 78878
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -527,7 +527,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd",
-			"size": 28617
+			"size": 35727
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd.uid",
@@ -567,7 +567,7 @@
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd",
-			"size": 14517
+			"size": 15179
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
@@ -602,6 +602,10 @@
 			"size": 19
 		},
 		{
+			"path": "Model/Battle/BalanceChecks.cs",
+			"size": 13757
+		},
+		{
 			"path": "Model/Battle/BattleSession.cs",
 			"size": 10366
 		},
@@ -627,7 +631,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs",
-			"size": 24441
+			"size": 24953
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs.uid",
@@ -635,7 +639,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs",
-			"size": 23014
+			"size": 23209
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs.uid",
@@ -643,7 +647,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase4Checks.cs",
-			"size": 22339
+			"size": 25540
 		},
 		{
 			"path": "Model/Battle/Phase4Checks.cs.uid",
@@ -675,7 +679,7 @@
 		},
 		{
 			"path": "Model/Board/BoardSession.cs",
-			"size": 39596
+			"size": 44435
 		},
 		{
 			"path": "Model/Board/BoardSession.cs.uid",
@@ -859,7 +863,7 @@
 		},
 		{
 			"path": "Model/Planning/CardTargets.cs",
-			"size": 5684
+			"size": 5750
 		},
 		{
 			"path": "Model/Planning/CardTargets.cs.uid",
@@ -867,7 +871,7 @@
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs",
-			"size": 64913
+			"size": 64906
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs.uid",
@@ -883,7 +887,7 @@
 		},
 		{
 			"path": "Model/Planning/ScriptedPlanner.cs",
-			"size": 9068
+			"size": 10700
 		},
 		{
 			"path": "Model/Planning/ScriptedPlanner.cs.uid",
@@ -935,7 +939,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 44042
+			"size": 44199
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1171,7 +1175,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 229302
+			"size": 237335
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1647,7 +1651,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 1534
+			"size": 2053
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -1659,7 +1663,7 @@
 		},
 		{
 			"path": "Content/data/planning.json",
-			"size": 16147
+			"size": 16441
 		},
 		{
 			"path": "Content/data/player_layouts.json",
@@ -1667,7 +1671,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 43220
+			"size": 46856
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -1691,7 +1695,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 18931
+			"size": 19210
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
@@ -1699,7 +1703,7 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 73099
+			"size": 72227
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
@@ -1791,7 +1795,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs",
-			"size": 30594
+			"size": 35722
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs.uid",
@@ -1799,7 +1803,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioRoot.cs",
-			"size": 53601
+			"size": 58767
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioRoot.cs.uid",
@@ -1815,11 +1819,15 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioTextView.cs",
-			"size": 24582
+			"size": 28212
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioTextView.cs.uid",
 			"size": 20
+		},
+		{
+			"path": "addons/war_island_editor/studio/StudioWiring.cs",
+			"size": 6405
 		}
 	]
 }

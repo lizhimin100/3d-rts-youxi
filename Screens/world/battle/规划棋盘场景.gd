@@ -180,6 +180,22 @@ func set_armed(on: bool, free_tiles: Array) -> void:
 		board.call("set_armed", on, free_tiles)
 
 
+## 建造牌双色高亮（2026-12-04 BATON_3）：空格新建 / 同名同星叠合 / 悬停邻格光环。
+func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}) -> void:
+	if board != null and is_instance_valid(board):
+		board.call("set_build_aim", empty, stack, hover, preview)
+
+
+func clear_build_aim() -> void:
+	if board != null and is_instance_valid(board):
+		board.call("clear_build_aim")
+
+
+## 探针：`aim=1 empty=18 stack=1 hover=8 neighbor=2 add=1+0`
+func build_aim_text() -> String:
+	return String(board.call("build_aim_report")) if board != null else "aim=0 empty=0 stack=0 hover=0 neighbor=0 add=0+0"
+
+
 func set_hover_tile(tile: int) -> void:
 	if board != null and is_instance_valid(board):
 		board.call("set_hover_tile", tile)
