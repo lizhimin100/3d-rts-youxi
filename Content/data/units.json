@@ -549,7 +549,7 @@
 			"armor_pen_pct": 0.0,
 			"move_speed": 0.0,
 			"body_radius": 0.55,
-			"footprint_radius": 66,
+			"footprint_radius": 98,
 			"projectile": true,
 			"projectile_speed": 34.0,
 			"pop_weight": [
@@ -564,7 +564,7 @@
 			"model_path": "res://Content/art/模型/哨塔.glb",
 			"model_scale": 0.18,
 			"use_placeholder_mesh": false,
-			"note": "哨塔弩炮（2026-12-05 BATON_4 再放大）：12 血 / 1 攻 / 0 甲 / 射程 900（13.5 米）。战场视觉高度 17.34m x model_scale 0.18 x juice visual_scale 1.50 ≈ 4.68 m，底座宽 ≈1.93 m；占地半径 66（0.99 米）跟着底座同步放大 —— 近战沿塔基外圈列阵、绝不钻进塔模型；塔与塔按 battle.json 的 tower_file_pitch=200（3.0 米）排布，两座底座外缘留 ≥1 m 呼吸缝。定位=实体化格挡：低攻 1 点只磨残血。"
+			"note": "哨塔弩炮（2026-12-05 BATON_8 再放大）：12 血 / 1 攻 / 0 甲 / 射程 900（13.5 米）。战场视觉高度 17.34m x model_scale 0.18 x juice visual_scale 2.20 ≈ 6.86 m，底座宽 ≈2.83 m；占地半径 98（1.47 米）跟着底座同步放大 —— 近战沿塔基外圈列阵、绝不钻进塔模型；塔与塔按 battle.json 的 tower_file_pitch=260（3.90 米）排布，两座底座外缘留 ≈1.07 m 呼吸缝。定位=实体化格挡：低攻 1 点只磨残血。"
 		},
 		{
 			"id": "arrow_tower_bolt",

@@ -283,7 +283,9 @@ namespace WarIsland.Model
             carryBoard.Match.AddToHand(f2);
             carryBoard.Match.EndPlanning();
             CardInstance normal = null;
-            foreach (CardInstance c in carryBoard.Match.DrawPile)
+            // 2026-12-05 BATON_8：EndPlanning **只**把未打出的手牌移进弃牌堆（不再并回抽牌堆），
+            // 所以转正后的免费牌应该在 Discard 里找 —— 这里读的仍是生产代码的真实产物。
+            foreach (CardInstance c in carryBoard.Match.Discard)
             {
                 if (c.DefId == "build_barracks" && c.Star == 2 && !c.FreeThisTurn) { normal = c; break; }
             }

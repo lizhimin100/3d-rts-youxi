@@ -1,39 +1,47 @@
 extends Control
-## 职责：**光点动效层**（战后分伤的唯一绘制层）——
-##       ① 我方幸存单兵 → 化作暖金色光点汇聚到「待分配伤害池」；
-##       ② 拖拽分伤时的贝塞尔瞄准线 + 悬停目标高亮；
-##       ③ 确认结算后，光点沿弧线高速撞向敌人头像 + 撞击爆环。
+## 职责：**结算光团层**（战后分伤的唯一绘制层，2026-12-05 BATON_8 重写）——
+##       ① 幸存非塔单兵**原地**化作 `pop_weight` 颗悬停呼吸的金色光团（不再汇聚到底部面板）；
+##       ② RTS 框选矩形 / 单选 / 双击全选 / 右键取消；
+##       ③ 高辨识度动态贝塞尔瞄准箭头（选中光团 → 指针）；
+##       ④ 已分配光团连一条微弱暗金指向光丝（预锁定态）；
+##       ⑤ 确认轰击：蓄力收束 → 连珠弧线飞撞（拖尾）→ 每颗命中回调（顿帧/白闪/跳字由敌人格演）。
 ## 属于：Screens/hud（全屏自绘，mouse_filter = IGNORE，绝不挡输入）
 ##
 ## 纪律：
-##   · 只画，不算：还剩几点、撞谁、扣多少血全部由 Model / 分伤面板给；
-##   · 自绘 Control 一律不画文字（字体要 _ready 缓存，这里干脆不用）；
-##   · 数量/半径/时长都是 @export，颜色跟着意图类型走（`color` 参数由调用方给）。
+##   · 只画与算屏幕位置：**还剩几点、能分给谁、扣多少血全部由 Model 的 DamageAllocation 决定**；
+##   · 光团与点数是 1:1（一颗 = 一点）；哪颗属于哪个敌人由 `sync_rows` 从 Model 反向推导，
+##     界面绝不自己维护第二份"已分配数"；
+##   · 自绘 Control 不画文字（字体要 _ready 缓存，这里干脆不用）；
+##   · 所有时长/半径/弧度/颜色读 `juice_config.json` 的 allocation 块。
 
-@export var orb_radius := 5.0
-@export var orb_gap := 13.0
-@export var gather_duration := 0.45
-@export var strike_duration := 0.32
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+
 @export var pool_color := Color(0.949, 0.831, 0.541, 1.0)
-@export var aim_color := Color(0.851, 0.710, 0.361, 0.85)
-@export var aim_bad_color := Color(0.78, 0.32, 0.26, 0.7)
+@export var aim_color := Color(0.902, 0.761, 0.396, 0.95)
+@export var aim_bad_color := Color(0.78, 0.32, 0.26, 0.72)
+@export var select_color := Color(1.0, 0.86, 0.52, 1.0)
 
-var _pool_rect := Rect2()
-var _idle := 0
+## 一颗光团的运行时数据（Dictionary 便于 GDScript 内快速遍历）
+##   idx / home / assigned / sel / phase(idle|vanish|charge|strike|gone) / t / delay / seed
 var _orbs: Array[Dictionary] = []
+## 原地"化光"特效（光柱 + 扩散环）
+var _vanish: Array[Dictionary] = []
+## 命中爆环
+var _rings: Array[Dictionary] = []
+## 敌人下标 → 头像中心（画指向光丝 / 飞撞终点）
+var _targets: Dictionary = {}
+var _box_active := false
+var _box_from := Vector2.ZERO
+var _box_to := Vector2.ZERO
+## 松开后仍保留一圈"选区余晖"：玩家一眼知道"现在选中的是这一片"
+var _box_keep := Rect2()
+var _box_keep_on := false
 var _aim_active := false
-var _aim_from := Vector2.ZERO
 var _aim_to := Vector2.ZERO
 var _aim_valid := false
-## Mode A 的"点选拾取"：手里捏着一颗光点跟着指针走（拖拽之外的第二种手感）
-var _carry := false
-var _carry_pos := Vector2.ZERO
-var _carry_valid := false
-var _rings: Array[Dictionary] = []
-## 单兵"化光"的那一下：每个幸存者在原位先闪一团暖金（0.22s 扩张 + 淡出），
-## 然后光点才起飞。没有这一层，光点就像凭空从池子里冒出来的。
-var _flashes: Array[Dictionary] = []
 var _t := 0.0
+var _striking := false
+var _probe := "orbs=0"
 
 
 func _ready() -> void:
@@ -41,263 +49,523 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	size = get_viewport_rect().size
 	get_viewport().size_changed.connect(func() -> void: size = get_viewport_rect().size)
-	set_process(true)
+	set_process(false)
 
 
-## 分伤面板每帧告诉这里：池子在哪、还剩几颗。
-func set_pool(rect: Rect2, remaining: int) -> void:
-	_pool_rect = rect
-	if remaining != _idle and not _flying():
-		_idle = maxi(remaining, 0)
-		queue_redraw()
-
-
-## 幸存单位化作光点：每名单位按它的 **pop_weight** 化出 1/2/4 颗，从各自站位汇聚到池心。
-## `points` 兼容两种形状：`Vector2`（老口径，1 颗）或 `{pos: Vector2, count: int}`（新口径）。
-func gather(points: Array, remaining: int) -> void:
+# ===========================================================================
+# 生成：幸存单位原地化作光团
+# ===========================================================================
+## `points` = [{pos: Vector2, count: int}]（每名幸存者一条，count = 它的 pop_weight）。
+func spawn(points: Array) -> void:
+	clear()
+	var r := Juice.alloc_orb_spread()
+	var gap := Juice.alloc_orb_ring_gap()
+	var vanish_sec := Juice.alloc_vanish_sec()
 	for p in points:
-		var from := Vector2.ZERO
-		var n := 1
-		if p is Vector2:
-			from = p
-		else:
-			var d: Dictionary = p
-			from = d.get("pos", Vector2.ZERO)
-			n = maxi(int(d.get("count", 1)), 1)
+		var d: Dictionary = p
+		var at: Vector2 = d.get("pos", Vector2.ZERO)
+		var n := maxi(int(d.get("count", 1)), 1)
+		# 先亮一团"人化成了能量"的光柱，再让光团从光柱里浮起来
+		_vanish.append({"at": at, "t": 0.0, "dur": vanish_sec,
+			"pillar": Juice.alloc_vanish_pillar()})
 		for k in n:
-			# 先闪一下"人化成了能量"，再起飞；错峰让一串单兵像被依次点亮。
-			if k == 0:
-				_flashes.append({"at": from, "t": 0.0, "dur": 0.22,
-					"color": pool_color, "scale": 1.0})
+			var ang := TAU * float(k) / float(maxi(n, 1)) + float(_orbs.size()) * 0.7
+			var rad := r * (0.55 + 0.45 * float(k % 2)) + gap * float(k / 6)
 			_orbs.append({
-				"from": from + _scatter(k),
-				"to": _pool_center() + _scatter(_orbs.size()),
-				"t": -0.02 - 0.012 * float(k),
-				"dur": gather_duration + 0.03 * float(k),
-				"color": pool_color,
-				"size": orb_radius,
-				"phase": "gather",
+				"idx": _orbs.size(),
+				"home": at + Vector2(cos(ang), sin(ang) * 0.62) * rad,
+				"assigned": -1,
+				"sel": false,
+				"phase": "idle",
+				"t": -0.02 * float(k),
+				"delay": 0.0,
+				"seed": float(_orbs.size()) * 1.37,
 			})
-	_idle = maxi(remaining, 0)
 	set_process(true)
 	queue_redraw()
 
 
-## 拖拽瞄准线（valid = 当前指针下是可分配的敌人）。
-func update_drag(active: bool, from: Vector2, to: Vector2, valid: bool) -> void:
+## 从 Model 的 rows 反推每颗光团的归属（界面不维护第二份"已分配数"）。
+## rows = [{index, amount}]。保留原有归属，缺的按顺序补、多的清掉。
+func sync_rows(rows: Array) -> void:
+	if _striking:
+		return
+	var want := {}
+	for r in rows:
+		var d: Dictionary = r
+		want[int(d.get("index", -1))] = maxi(int(d.get("amount", 0)), 0)
+	# ① 保留仍然成立的归属
+	for o in _orbs:
+		var d: Dictionary = o
+		var a := int(d.get("assigned", -1))
+		if a < 0:
+			continue
+		if int(want.get(a, 0)) > 0:
+			want[a] = int(want[a]) - 1
+		else:
+			d["assigned"] = -1
+			d["sel"] = false
+	# ② 补足差额：优先用"玩家框选的那几颗"，其余按顺序
+	for key in want.keys():
+		var left := int(want[key])
+		if left <= 0:
+			continue
+		for pass_selected in [true, false]:
+			if left <= 0:
+				break
+			for o in _orbs:
+				var d: Dictionary = o
+				if left <= 0:
+					break
+				if int(d.get("assigned", -1)) >= 0:
+					continue
+				if pass_selected and not bool(d.get("sel", false)):
+					continue
+				d["assigned"] = int(key)
+				d["sel"] = false
+				left -= 1
+	queue_redraw()
+
+
+## 设置敌人头像中心（画指向光丝 + 飞撞终点）。
+func set_targets(map: Dictionary) -> void:
+	_targets = map
+	queue_redraw()
+
+
+# ===========================================================================
+# 选择（框选 / 单选 / 全选 / 取消）
+# ===========================================================================
+## 指针下最近的一颗**未分配**光团下标（-1 = 没有）。
+func pick_at(pos: Vector2) -> int:
+	var best := -1
+	var best_d := Juice.alloc_orb_radius() * 3.4
+	for o in _orbs:
+		var d: Dictionary = o
+		if int(d.get("assigned", -1)) >= 0:
+			continue
+		var dist := (d.get("home", Vector2.ZERO) as Vector2).distance_to(pos)
+		if dist <= best_d:
+			best_d = dist
+			best = int(d.get("idx", -1))
+	return best
+
+
+func select_orb(idx: int, additive: bool = true) -> void:
+	if not additive: clear_selection()
+	for o in _orbs:
+		var d: Dictionary = o
+		if int(d.get("idx", -1)) != idx:
+			continue
+		if int(d.get("assigned", -1)) >= 0:
+			return
+		d["sel"] = true
+		break
+	queue_redraw()
+
+
+func select_rect(rect: Rect2, additive: bool = false) -> int:
+	if not additive: clear_selection()
+	var n := 0
+	for o in _orbs:
+		var d: Dictionary = o
+		if int(d.get("assigned", -1)) >= 0:
+			continue
+		if rect.has_point(d.get("home", Vector2.ZERO)):
+			d["sel"] = true
+			n += 1
+	queue_redraw()
+	return n
+
+
+func select_all() -> int:
+	var n := 0
+	for o in _orbs:
+		var d: Dictionary = o
+		if int(d.get("assigned", -1)) < 0:
+			d["sel"] = true
+			n += 1
+	queue_redraw()
+	return n
+
+
+func clear_selection() -> void:
+	for o in _orbs:
+		(o as Dictionary)["sel"] = false
+	_box_keep_on = false
+	queue_redraw()
+
+
+## 选中且未分配的光团数（= 这次"落点"会打出去几点）。
+func selected_count() -> int:
+	var n := 0
+	for o in _orbs:
+		var d: Dictionary = o
+		if bool(d.get("sel", false)) and int(d.get("assigned", -1)) < 0:
+			n += 1
+	return n
+
+
+func has_selection() -> bool:
+	return selected_count() > 0
+
+
+## 选中光团的质心（瞄准箭头的起点）。
+func centroid() -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for o in _orbs:
+		var d: Dictionary = o
+		if bool(d.get("sel", false)) and int(d.get("assigned", -1)) < 0:
+			sum += d.get("home", Vector2.ZERO)
+			n += 1
+	if n == 0:
+		return get_viewport_rect().size * 0.5
+	return sum / float(n)
+
+
+# ===========================================================================
+# 框选矩形 / 瞄准箭头
+# ===========================================================================
+func begin_box(pos: Vector2) -> void:
+	_box_active = true
+	_box_from = pos
+	_box_to = pos
+	queue_redraw()
+
+
+func update_box(pos: Vector2) -> void:
+	if not _box_active:
+		return
+	_box_to = pos
+	queue_redraw()
+
+
+func end_box() -> Rect2:
+	_box_active = false
+	var r := Rect2(_box_from, _box_to - _box_from).abs()
+	queue_redraw()
+	return r
+
+
+## 记下"选区余晖"（由调用方在框选命中后调；清空选择时自动消失）。
+func keep_box(rect: Rect2) -> void:
+	_box_keep = rect
+	_box_keep_on = rect.size.x > 0.0 and rect.size.y > 0.0
+	queue_redraw()
+
+
+func is_boxing() -> bool:
+	return _box_active
+
+
+func aim(active: bool, to: Vector2, valid: bool) -> void:
 	_aim_active = active
-	_aim_from = from
 	_aim_to = to
 	_aim_valid = valid
 	queue_redraw()
 
 
-## **Mode A 第二种手感**：单击拾起一颗光点 → 跟着指针 → 再单击敌人头像投出去。
-## `active=false` 时手里的光点消失（投出 / 取消）。
-func set_carry(active: bool, pos: Vector2, valid: bool) -> void:
-	_carry = active
-	_carry_pos = pos
-	_carry_valid = valid
-	set_process(true)
-	queue_redraw()
-
-
-## 确认结算：每一份已分配的伤害 = 一串光点飞向该敌人的头像。
-## `targets` = [{to: Vector2, count: int, color: Color}]
-func strike(targets: Array, done: Callable = Callable()) -> void:
-	var max_dur := 0.0
-	for row in targets:
-		var d: Dictionary = row
-		var to: Vector2 = d.get("to", Vector2.ZERO)
-		var n := int(d.get("count", 0))
-		if n <= 0 or to.x < 0.0:
+# ===========================================================================
+# 确认轰击：蓄力 → 连珠飞撞
+# ===========================================================================
+## `on_hit(index)` 每颗光团命中时回调（顿帧/白闪/跳字由敌人格演）；
+## `on_done()` 全部落定后回调（切下一轮/结算）。
+func strike(on_hit: Callable, on_done: Callable) -> void:
+	if _striking:
+		return
+	_striking = true
+	_aim_active = false
+	_box_active = false
+	var order := 0
+	var last := -1.0
+	var stagger := Juice.alloc_strike_stagger()
+	var dur := Juice.alloc_strike_duration()
+	for o in _orbs:
+		var d: Dictionary = o
+		if int(d.get("assigned", -1)) < 0:
+			d["phase"] = "gone"
+			d["t"] = 0.0
 			continue
-		var color: Color = d.get("color", Color(1.0, 0.42, 0.34, 1.0))
-		for i in n:
-			# 错峰：一颗接一颗（0.035s 间隔），读起来是"连射"而不是"一坨"
-			var dur := strike_duration + 0.035 * float(i)
-			max_dur = maxf(max_dur, dur + 0.035 * float(i))
-			_orbs.append({
-				"from": _pool_center() + _scatter(i * 3),
-				"to": to + _scatter(i),
-				"t": 0.0 - 0.035 * float(i),
-				"dur": dur,
-				"color": color,
-				"size": orb_radius * 1.4,
-				"phase": "strike",
-			})
-	_idle = 0
+		d["phase"] = "charge"
+		d["t"] = 0.0
+		d["delay"] = float(order) * stagger
+		d["dur"] = dur
+		d["landed"] = false
+		d["sel"] = false
+		last = maxf(last, float(order) * stagger + dur)
+		order += 1
 	set_process(true)
 	queue_redraw()
-	if max_dur > 0.0 and done.is_valid():
-		await get_tree().create_timer(max_dur + 0.02).timeout
-		done.call()
+	if last < 0.0:
+		_striking = false
+		if on_done.is_valid():
+			on_done.call()
+		return
+	# 蓄力一拍之后再切飞行（每颗的 delay 从"飞行开始"算）
+	await get_tree().create_timer(Juice.alloc_charge_sec()).timeout
+	for o in _orbs:
+		var d: Dictionary = o
+		if String(d.get("phase", "")) == "charge":
+			d["phase"] = "strike"
+			d["t"] = 0.0
+			d["from"] = d.get("home", Vector2.ZERO)
+	queue_redraw()
+	# 逐颗命中回调（用真实时间等，不受顿帧影响）
+	var hits := order
+	var fired := 0
+	var wait := maxf(last, 0.001)
+	var elapsed := 0.0
+	var step := 0.016
+	while elapsed < wait + 0.02:
+		await get_tree().create_timer(step, true, false, true).timeout
+		elapsed += step
+		while fired < hits:
+			# 第 fired 颗的预计命中时刻
+			var t_hit := _nth_hit_time(fired)
+			if elapsed + 1e-4 < t_hit:
+				break
+			fired += 1
+			if on_hit.is_valid():
+				on_hit.call(_nth_target(fired - 1))
+	_striking = false
+	if on_done.is_valid():
+		on_done.call()
 
 
-## 撞击爆环。
+## 第 n 颗（按 delay 排序）的命中时刻 = delay + dur（从飞行开始算）。
+func _nth_hit_time(n: int) -> float:
+	var stagger := Juice.alloc_strike_stagger()
+	var dur := Juice.alloc_strike_duration()
+	return float(n) * stagger + dur
+
+
+func _nth_target(n: int) -> int:
+	var k := 0
+	for o in _orbs:
+		var d: Dictionary = o
+		if int(d.get("assigned", -1)) < 0:
+			continue
+		if k == n:
+			return int(d.get("assigned", -1))
+		k += 1
+	return -1
+
+
 func burst(at: Vector2, color: Color) -> void:
 	_rings.append({"at": at, "t": 0.0, "dur": 0.34, "color": color})
 	set_process(true)
 	queue_redraw()
 
 
+## 所有光团的包围盒（框选钩子用来算一个"刚好罩住全部"的矩形）。
+func bounds() -> Rect2:
+	if _orbs.is_empty():
+		return Rect2()
+	var r := Rect2(_orbs[0].get("home", Vector2.ZERO), Vector2.ZERO)
+	for o in _orbs:
+		r = r.expand(o.get("home", Vector2.ZERO))
+	return r
+
+
 func clear() -> void:
+	_box_keep_on = false
 	_orbs.clear()
+	_vanish.clear()
 	_rings.clear()
-	_flashes.clear()
+	_targets.clear()
 	_aim_active = false
-	_carry = false
-	_idle = 0
+	_box_active = false
+	_striking = false
+	set_process(false)
 	queue_redraw()
 
 
 func probe_text() -> String:
-	return "orbs=%d idle=%d aim=%d carry=%d flashes=%d" % [
-		_orbs.size(), _idle, 1 if _aim_active else 0, 1 if _carry else 0, _flashes.size()]
-
-
-func _flying() -> bool:
+	var assigned := 0
+	var sel := 0
 	for o in _orbs:
 		var d: Dictionary = o
-		if String(d.get("phase", "")) == "gather":
-			return true
-	return false
+		if int(d.get("assigned", -1)) >= 0: assigned += 1
+		if bool(d.get("sel", false)): sel += 1
+	return "orbs=%d assigned=%d sel=%d box=%d aim=%d striking=%d" % [
+		_orbs.size(), assigned, sel, 1 if (_box_active or _box_keep_on) else 0,
+		1 if _aim_active else 0, 1 if _striking else 0]
 
 
+# ===========================================================================
+# 每帧：呼吸 / 蓄力 / 飞行 / 化光 / 爆环
+# ===========================================================================
 func _process(delta: float) -> void:
-	if _orbs.is_empty() and _rings.is_empty() and _flashes.is_empty() \
-			and not _aim_active and not _carry:
+	if _orbs.is_empty() and _vanish.is_empty() and _rings.is_empty() \
+			and not _aim_active and not _box_active:
 		set_process(false)
 		return
-	var alive: Array[Dictionary] = []
+	_t += delta
+	var bob := Juice.alloc_orb_bob_px()
+	var hz := Juice.alloc_orb_bob_hz()
+	var charge_sec := Juice.alloc_charge_sec()
+	var pull := Juice.alloc_charge_pull()
+	var arc := Juice.alloc_strike_arc()
+	var to_map := _targets
 	for o in _orbs:
 		var d: Dictionary = o
 		d["t"] = float(d.get("t", 0.0)) + delta
-		var dur := maxf(float(d.get("dur", 0.3)), 0.001)
-		if float(d["t"]) < dur:
-			alive.append(d)
-		elif String(d.get("phase", "")) == "strike":
-			burst(d.get("to", Vector2.ZERO), d.get("color", Color.WHITE))
-	_orbs = alive
-	var rings: Array[Dictionary] = []
+		var phase := String(d.get("phase", "idle"))
+		if phase == "charge":
+			var k := clampf(float(d["t"]) / maxf(charge_sec, 0.001), 0.0, 1.0)
+			var tgt: Vector2 = to_map.get(int(d.get("assigned", -1)), Vector2.ZERO)
+			var home: Vector2 = d.get("home", Vector2.ZERO)
+			var dir := (home - tgt).normalized()
+			d["draw_pos"] = home + dir * (pull * (1.0 - pow(1.0 - k, 2.0)))
+			d["glow"] = 1.0 + k * 0.7
+		elif phase == "strike":
+			var t := float(d["t"]) - float(d.get("delay", 0.0))
+			if t < 0.0:
+				d["draw_pos"] = d.get("from", d.get("home", Vector2.ZERO))
+				continue
+			var dur := maxf(float(d.get("dur", 0.3)), 0.001)
+			var k := clampf(t / dur, 0.0, 1.0)
+			var e := k * k
+			var from: Vector2 = d.get("from", d.get("home", Vector2.ZERO))
+			var tgt2: Vector2 = to_map.get(int(d.get("assigned", -1)), Vector2.ZERO)
+			var mid := (from + tgt2) * 0.5 + Vector2(0.0, -arc * (1.0 - 0.3 * e))
+			d["draw_pos"] = _quad(from, mid, tgt2, e)
+			d["glow"] = 1.0
+			d["trail"] = _quad(from, mid, tgt2, maxf(e - 0.10, 0.0))
+			if k >= 1.0:
+				d["phase"] = "gone"
+				burst(tgt2, pool_color)
+		elif phase == "gone":
+			continue
+		else:
+			# 待分配：轻浮呼吸 + 待分配脉冲
+			var home2: Vector2 = d.get("home", Vector2.ZERO)
+			var seed := float(d.get("seed", 0.0))
+			d["draw_pos"] = home2 + Vector2(0.0, sin(_t * hz * TAU + seed) * bob)
+			d["glow"] = 1.0 + 0.06 * sin(_t * Juice.alloc_orb_pulse_hz() * TAU + seed)
+	# 化光 / 爆环的老化
+	var alive_v: Array[Dictionary] = []
+	for v in _vanish:
+		var d: Dictionary = v
+		d["t"] = float(d["t"]) + delta
+		if float(d["t"]) < float(d.get("dur", 0.42)):
+			alive_v.append(d)
+	_vanish = alive_v
+	var alive_r: Array[Dictionary] = []
 	for r in _rings:
 		var d: Dictionary = r
-		d["t"] = float(d.get("t", 0.0)) + delta
-		if float(d["t"]) < float(d.get("dur", 0.3)):
-			rings.append(d)
-	_rings = rings
-	var flashes: Array[Dictionary] = []
-	for f in _flashes:
-		var d: Dictionary = f
-		d["t"] = float(d.get("t", 0.0)) + delta
-		if float(d["t"]) < float(d.get("dur", 0.22)):
-			flashes.append(d)
-	_flashes = flashes
+		d["t"] = float(d["t"]) + delta
+		if float(d["t"]) < float(d.get("dur", 0.34)):
+			alive_r.append(d)
+	_rings = alive_r
 	queue_redraw()
 
 
-func _pool_center() -> Vector2:
-	if _pool_rect.size.x <= 0.0:
-		return get_viewport_rect().size * Vector2(0.5, 0.82)
-	return _pool_rect.get_center()
-
-
-## 池子周围的小散射（避免所有光点叠成一个点）。
-func _scatter(i: int) -> Vector2:
-	var n := 7
-	var ang := float(i % n) / float(n) * TAU
-	var r := 4.0 + float(i % 3) * 3.0
-	return Vector2(cos(ang) * r, sin(ang) * r)
-
-
+# ===========================================================================
+# 绘制
+# ===========================================================================
 func _draw() -> void:
-	# ⓪ 单兵化光的爆闪（在光点之下：先亮一团，再被光点带走）
-	for f in _flashes:
-		var d: Dictionary = f
-		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.22)), 0.001), 0.0, 1.0)
+	# ⓪ 原地化光：光柱（自下而上淡出）+ 扩散环
+	for v in _vanish:
+		var d: Dictionary = v
+		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.42)), 0.001), 0.0, 1.0)
 		var at: Vector2 = d.get("at", Vector2.ZERO)
-		var col: Color = d.get("color", pool_color)
-		draw_circle(at, 7.0 + 16.0 * k, Color(col.r, col.g, col.b, (1.0 - k) * 0.30))
-		draw_circle(at, 3.4 + 8.0 * k, Color(1, 0.96, 0.82, (1.0 - k) * 0.85))
-		draw_arc(at, 10.0 + 26.0 * k, 0.0, TAU, 22,
-			Color(col.r, col.g, col.b, (1.0 - k) * 0.55), 1.6, true)
+		var h := float(d.get("pillar", 96.0)) * k
+		var a := 1.0 - k
+		draw_line(at, at - Vector2(0, h), Color(1.0, 0.93, 0.72, a * 0.55), 2.0, true)
+		draw_circle(at - Vector2(0, h), 3.0 + 6.0 * (1.0 - k), Color(1.0, 0.95, 0.8, a * 0.9))
+		draw_arc(at, 10.0 + Juice.alloc_select_ring_radius() * k, 0.0, TAU, 26,
+			Color(pool_color.r, pool_color.g, pool_color.b, a * 0.55), 2.0, true)
 
-	# ① 池子里的待分配光点（一到两排，暖金）
-	if _idle > 0:
-		var per_row := 7
-		for i in _idle:
-			var row := i / per_row
-			var col := i % per_row
-			var count_in_row := mini(per_row, _idle - row * per_row)
-			var x := (float(col) - float(count_in_row - 1) * 0.5) * orb_gap
-			var y := float(row) * orb_gap * 0.86
-			var p := _pool_center() + Vector2(x, y)
-			_draw_orb(p, pool_color, orb_radius, 1.0)
-
-	# ② 飞行中的光点（gather 走缓出，strike 走加速弧线）
+	# ① 已分配光团的"指向光丝"（画在光团下面）
 	for o in _orbs:
 		var d: Dictionary = o
-		if float(d.get("t", 0.0)) < 0.0:
-			continue      # 还没起飞的（错峰延迟）不画，避免在池子里叠成一坨
-		var dur := maxf(float(d.get("dur", 0.3)), 0.001)
-		var k := clampf(float(d.get("t", 0.0)) / dur, 0.0, 1.0)
-		var from: Vector2 = d.get("from", Vector2.ZERO)
-		var to: Vector2 = d.get("to", Vector2.ZERO)
-		var p := _arc(from, to, k, String(d.get("phase", "")) == "strike")
-		var color: Color = d.get("color", pool_color)
-		var a := 1.0 if k < 0.85 else (1.0 - (k - 0.85) / 0.15)
-		_draw_orb(p, color, float(d.get("size", orb_radius)), a)
-		# 拖尾
-		var trail := _arc(from, to, maxf(k - 0.12, 0.0), String(d.get("phase", "")) == "strike")
-		var fast := String(d.get("phase", "")) == "strike"
-		draw_line(trail, p, Color(color.r, color.g, color.b, a * (0.55 if fast else 0.35)),
-			maxf(orb_radius * (1.1 if fast else 0.8), 1.0), true)
+		var a := int(d.get("assigned", -1))
+		if a < 0 or String(d.get("phase", "idle")) != "idle":
+			continue
+		var to: Vector2 = _targets.get(a, Vector2.ZERO)
+		if to == Vector2.ZERO:
+			continue
+		var pos: Vector2 = d.get("draw_pos", d.get("home", Vector2.ZERO))
+		draw_line(pos, to, Color(pool_color.r, pool_color.g, pool_color.b,
+			Juice.alloc_tether_alpha()), Juice.alloc_tether_width(), true)
 
-	# ③ 拖拽瞄准线（贝塞尔 + 箭头）
+	# ② 光团本体（未分配的呼吸金团；蓄力时更亮；飞行时带拖尾）
+	for o in _orbs:
+		var d: Dictionary = o
+		if String(d.get("phase", "")) == "gone":
+			continue
+		var p: Vector2 = d.get("draw_pos", d.get("home", Vector2.ZERO))
+		var glow := float(d.get("glow", 1.0))
+		var r := Juice.alloc_orb_radius()
+		if String(d.get("phase", "")) == "strike":
+			r *= Juice.alloc_strike_orb_scale()
+			var trail: Vector2 = d.get("trail", p)
+			draw_line(trail, p, Color(1.0, 0.88, 0.6, 0.5), r * 0.9, true)
+		# 选中的光团只"提亮"，不再逐个套大环 —— 32 颗同时套环会糊成一团金环，
+		# 选区的边界交给"选区余晖"那条矩形来表达。
+		if bool(d.get("sel", false)):
+			glow = maxf(glow, 1.0) * 1.35
+			draw_circle(p, r * 1.9, Color(select_color.r, select_color.g, select_color.b, 0.16))
+		_draw_orb(p, pool_color, r, clampf(glow, 0.8, 2.4))
+
+	# ③ 框选矩形（半透明暗金 + 亮边）；松开后保留一圈更淡的"选区余晖"
+	if _box_keep_on and not _box_active and _box_keep.size.x > 0.0:
+		draw_rect(_box_keep, Color(0.85, 0.68, 0.30, Juice.alloc_select_fill_alpha() * 0.5), true)
+		draw_rect(_box_keep, Color(1.0, 0.86, 0.52, Juice.alloc_select_border_alpha() * 0.5), false, 1.5)
+	if _box_active:
+		var rect := Rect2(_box_from, _box_to - _box_from).abs()
+		draw_rect(rect, Color(0.85, 0.68, 0.30, Juice.alloc_select_fill_alpha()), true)
+		draw_rect(rect, Color(1.0, 0.86, 0.52, Juice.alloc_select_border_alpha()), false, 2.0)
+
+	# ④ 瞄准箭头（动态虚线贝塞尔 + 箭头；命中敌人时变亮金）
 	if _aim_active:
-		var c := aim_color if _aim_valid else aim_bad_color
-		var mid := (_aim_from + _aim_to) * 0.5 + Vector2(0, -70.0)
-		var pts := PackedVector2Array()
-		for i in 21:
-			var k := float(i) / 20.0
-			pts.append(_quad(_aim_from, mid, _aim_to, k))
-		draw_polyline(pts, c, 2.4, true)
-		if _aim_valid:
-			var tip := _aim_to
-			var dir := (tip - _quad(_aim_from, mid, _aim_to, 0.92)).normalized()
-			var n := Vector2(-dir.y, dir.x)
-			draw_colored_polygon(PackedVector2Array([
-				tip, tip - dir * 14.0 + n * 6.5, tip - dir * 14.0 - n * 6.5]), c)
-			_draw_orb(tip, pool_color, orb_radius * 1.15, 1.0)
+		_draw_aim()
 
-	# ④ 撞击爆环
-	for r in _rings:
-		var d: Dictionary = r
-		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.3)), 0.001), 0.0, 1.0)
+	# ⑤ 命中爆环
+	for rr in _rings:
+		var d: Dictionary = rr
+		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.34)), 0.001), 0.0, 1.0)
 		var col: Color = d.get("color", Color.WHITE)
 		var at: Vector2 = d.get("at", Vector2.ZERO)
-		draw_arc(at, 6.0 + 22.0 * k, 0.0, TAU, 24, Color(col.r, col.g, col.b, (1.0 - k) * 0.8), 2.2, true)
-
-	# ⑤ 点选拾取中的那一颗（跟着指针，目标合法时外圈亮金）
-	if _carry:
-		var ring := pool_color if _carry_valid else aim_bad_color
-		draw_arc(_carry_pos, orb_radius * 3.4, 0.0, TAU, 28,
-			Color(ring.r, ring.g, ring.b, 0.75), 2.0, true)
-		_draw_orb(_carry_pos, pool_color, orb_radius * 1.15, 1.0)
+		draw_arc(at, 6.0 + 26.0 * k, 0.0, TAU, 26, Color(col.r, col.g, col.b, (1.0 - k) * 0.85), 2.4, true)
 
 
-func _draw_orb(p: Vector2, color: Color, r: float, a: float) -> void:
-	draw_circle(p, r * 2.4, Color(color.r, color.g, color.b, 0.10 * a))
-	draw_circle(p, r * 1.55, Color(color.r, color.g, color.b, 0.22 * a))
-	draw_circle(p, r, Color(color.r, color.g, color.b, 0.95 * a))
-	draw_circle(p, r * 0.45, Color(1, 1, 1, 0.85 * a))
+func _draw_aim() -> void:
+	var a := centroid()
+	var b := _aim_to
+	var c := aim_color if _aim_valid else aim_bad_color
+	var arc := Juice.alloc_arc_px()
+	var mid := (a + b) * 0.5 + Vector2(0.0, -arc)
+	var pts := PackedVector2Array()
+	for i in 29:
+		pts.append(_quad(a, mid, b, float(i) / 28.0))
+	# 流动虚线：按时间偏移，让箭头"活"起来
+	var dash := Juice.aim_dash()
+	var flow := fmod(_t * Juice.aim_flow_hz() * dash, dash * 2.0)
+	var drawn := 0.0
+	for i in range(1, pts.size()):
+		drawn += pts[i].distance_to(pts[i - 1])
+		var on := fmod(drawn + flow, dash * 2.0) < dash
+		if on:
+			draw_line(pts[i - 1], pts[i], c, Juice.aim_width(), true)
+	# 箭头
+	var dir := (b - _quad(a, mid, b, 0.92)).normalized()
+	var nrm := Vector2(-dir.y, dir.x)
+	var tip := Juice.aim_tip()
+	draw_colored_polygon(PackedVector2Array([
+		b, b - dir * tip + nrm * tip * 0.42, b - dir * tip - nrm * tip * 0.42]), c)
+	# 起点：选中的光团圈一层
+	draw_arc(a, Juice.alloc_select_ring_radius(), 0.0, TAU, 26,
+		Color(select_color.r, select_color.g, select_color.b, 0.5), 1.6, true)
 
 
-func _arc(from: Vector2, to: Vector2, k: float, fast: bool) -> Vector2:
-	var e := k * k if fast else 1.0 - pow(1.0 - k, 2.0)
-	var lift := -110.0 if fast else -46.0
-	var mid := (from + to) * 0.5 + Vector2(0, lift * (1.0 - 0.35 * e))
-	return _quad(from, mid, to, e)
+func _draw_orb(p: Vector2, color: Color, r: float, glow: float) -> void:
+	draw_circle(p, r * 2.7 * glow, Color(color.r, color.g, color.b, 0.09))
+	draw_circle(p, r * 1.7 * glow, Color(color.r, color.g, color.b, 0.20))
+	draw_circle(p, r * glow, Color(color.r, color.g, color.b, 0.95))
+	draw_circle(p, r * 0.46 * glow, Color(1, 1, 1, 0.9))
 
 
 func _quad(a: Vector2, b: Vector2, c: Vector2, k: float) -> Vector2:

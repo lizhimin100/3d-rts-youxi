@@ -587,7 +587,9 @@
 			"player": 180.0,
 			"enemy": 0.0
 		},
-		"tower_preview_max_slots": 3
+		"tower_preview_max_slots": 3,
+		"max_height_ratio": 0.42,
+		"max_height_note": "2026-12-05 BATON_8：建筑高度上限（占格子短边）。哨塔模型 17.34m 按占地归一化时会被撑到 6.95m（兵营 2.26 / 农场 1.89），与右下角 2m 的迷你防御塔形成倒挂；封顶后按 0.42×7=2.94m 整体缩放，占地随之变窄（≈17%），这是**预期例外**（measure_text 的 capped 计数会放行）。"
 	},
 	"mechanics": [
 		{

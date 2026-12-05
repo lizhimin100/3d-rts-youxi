@@ -25,6 +25,8 @@ signal play_rejected(card: Control, reason: String, code: String)
 signal aim_changed(tile: int, legal: bool)
 ## 单击吸附态变化（HUD 用它隐藏信息面板 / 探针）
 signal selection_changed(active: bool, mode: String)
+## 每张牌真的落进弃牌堆（牌堆图标已弹跳、火花已迸）—— HUD 用它逐张 +1 计数。
+signal discard_landed
 
 const CARD_BACK := preload("res://Screens/hud/卡背.tscn")
 ## 观感调参的唯一读取口（抽/弃/洗牌时长、悬停幅度等手感参数）
@@ -62,6 +64,14 @@ static var _flash_packed: PackedScene = null
 @export_range(1, 8, 1) var shuffle_count: int = 4
 @export var shuffle_duration: float = 0.3
 @export var shuffle_stagger: float = 0.045
+## 真·重洗演出：弃牌堆一整叠卡背灌回抽牌堆的张数 / 单张时长 / 错峰 / 缩放 / 抽牌堆弹跳
+@export_range(1, 12, 1) var reshuffle_back_count: int = 7
+@export var reshuffle_back_duration: float = 0.28
+@export var reshuffle_back_stagger: float = 0.018
+@export_range(0.2, 1.2, 0.01) var reshuffle_back_scale: float = 0.74
+@export_range(1.0, 1.5, 0.01) var reshuffle_bounce: float = 1.14
+@export var reshuffle_lead_in: float = 0.05
+@export var reshuffle_tail: float = 0.08
 
 @export_group("手牌手感")
 @export_range(1.0, 1.4, 0.01) var hover_scale: float = 1.12
@@ -131,6 +141,13 @@ func _apply_juice() -> void:
 	shuffle_count = Juice.card_shuffle_count()
 	shuffle_duration = Juice.card_shuffle_duration()
 	shuffle_stagger = Juice.card_shuffle_stagger()
+	reshuffle_back_count = Juice.card_reshuffle_count()
+	reshuffle_back_duration = Juice.card_reshuffle_duration()
+	reshuffle_back_stagger = Juice.card_reshuffle_stagger()
+	reshuffle_back_scale = Juice.card_reshuffle_scale()
+	reshuffle_bounce = Juice.card_reshuffle_bounce()
+	reshuffle_lead_in = Juice.card_reshuffle_lead_in()
+	reshuffle_tail = Juice.card_reshuffle_tail()
 	hover_scale = Juice.card_hover_scale()
 	hover_lift = Juice.card_hover_lift()
 	neighbor_push = Juice.card_neighbor_push()
@@ -311,9 +328,11 @@ func fly_from_draw(card: Control, delay: float = 0.0) -> void:
 	var t := create_tween()
 	if delay > 0.0:
 		t.tween_interval(delay)
-	t.set_parallel(true)
 	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# **先加一个串行 tweener，再 set_parallel**：否则 set_parallel(true) 会把上面的
+	# tween_interval 一并并行掉 —— 5 张牌会在同一帧同时起飞（历史 bug，错峰形同虚设）。
 	t.tween_property(card, "modulate:a", 1.0, minf(0.12, draw_duration))
+	t.set_parallel(true)
 	_arc_px(t, card, from, to, draw_duration, draw_arc_px)
 	# 0.28 → 1.05（起飞过冲）→ 1.0（落定），两段都走同一条时间轴
 	t.tween_property(card, "scale", Vector2.ONE * (base * draw_overshoot), draw_duration * 0.62)
@@ -364,9 +383,9 @@ func fly_from_screen(card: Control, from: Vector2, delay: float = 0.0) -> void:
 	var t := create_tween()
 	if delay > 0.0:
 		t.tween_interval(delay)
-	t.set_parallel(true)
 	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_property(card, "modulate", Color(1, 1, 1, 1), 0.30)
+	t.set_parallel(true)
 	_arc(t, card, from, to, 0.42, 0.16)
 	t.tween_property(card, "scale", Vector2.ONE * _slot_scale(), 0.42)
 	t.tween_property(card, "rotation", 0.0, 0.42)
@@ -399,10 +418,10 @@ func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Calla
 	var t := create_tween()
 	if delay > 0.0:
 		t.tween_interval(delay)
-	t.set_parallel(true)
 	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	_arc(t, card, from, to if to != Vector2.ZERO else from + Vector2(60, 120),
 		discard_duration, 0.12)
+	t.set_parallel(true)
 	t.tween_property(card, "scale", Vector2.ONE * discard_end_scale, discard_duration)
 	t.tween_property(card, "rotation", deg_to_rad(discard_spin_deg), discard_duration)
 	# 拖尾式淡出：前 55% 保持满不透明（牌要看得见），最后 45% 才化掉
@@ -415,14 +434,16 @@ func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Calla
 		punch(_discard_icon)
 		if to != Vector2.ZERO:
 			_flash_at(to, 6.0, Color(1.0, 0.74, 0.36, 1.0), 0.24)
+		discard_landed.emit()
 		if on_done.is_valid():
 			on_done.call())
 	_tweens.erase(card)
 	relayout(true)
 
 
-## 规划结束：整排手牌依次飞向弃牌堆，然后播放"洗回抽牌堆"的残影。
-## **返回总等待秒数**（HUD 用它精确等待"最后一张落定"，不再靠猜 0.42s）。
+## 规划结束：整排手牌依次扫进弃牌堆。**只是弃牌，不洗回**（2026-12-05 BATON_8）。
+## 旧实现收完牌立刻播"洗回抽牌堆"，正是"每轮手牌雷同"Bug 的表现层同谋 —— 必须一起去掉。
+## **返回总等待秒数**（HUD 用它精确等待"最后一张落定"，不再靠猜）。
 func farewell_to_discard() -> float:
 	var list: Array[Control] = _cards.duplicate()
 	var i := 0
@@ -430,23 +451,34 @@ func farewell_to_discard() -> float:
 		fly_to_discard(c, float(i) * discard_stagger)
 		i += 1
 	var wait := float(maxi(list.size() - 1, 0)) * discard_stagger + discard_duration + 0.06
-	if list.is_empty():
-		shuffle_back(0.0)
-		return 0.0
-	var t := create_tween()
-	t.tween_interval(wait)
-	t.tween_callback(func() -> void: shuffle_back(0.0))
-	return wait
+	return wait if not list.is_empty() else 0.0
 
 
-## 空堆洗牌：几张卡背残影从弃牌堆沿弧线飞回抽牌堆。
-func shuffle_back(delay: float = 0.0) -> void:
+## 真·重洗演出：弃牌堆一整叠卡背沿**低弧线**灌回抽牌堆，末端抽牌堆弹跳一下。
+## 返回整段时长（HUD 用它把"剩余手牌"推迟到演出结束再飞）。
+func shuffle_back(delay: float = 0.0) -> float:
 	var from := _node_center(_discard_icon)
 	var to := _node_center(_draw_icon)
 	if from == Vector2.ZERO or to == Vector2.ZERO:
-		return
-	for i in shuffle_count:
-		_spawn_back(from, 0.13, 0.78, delay + float(i) * shuffle_stagger, to)
+		return 0.0
+	var n := reshuffle_back_count
+	for i in n:
+		_spawn_back(from, 0.32, reshuffle_back_scale,
+			delay + reshuffle_lead_in + float(i) * reshuffle_back_stagger, to,
+			Color(1.0, 0.88, 0.62),
+			reshuffle_back_duration)
+	var span := reshuffle_lead_in + float(maxi(n - 1, 0)) * reshuffle_back_stagger \
+		+ reshuffle_back_duration + reshuffle_tail
+	# 抽牌堆"接住一整叠"的那一下：先压扁再弹回（不是每张都弹，只弹一次）。
+	var t := create_tween()
+	t.tween_interval(delay + maxf(span - reshuffle_tail, 0.0))
+	t.tween_callback(func() -> void: punch(_draw_icon, reshuffle_bounce))
+	return span
+
+
+## 截图钩子：重播一次重洗演出（纯表现，不碰任何牌堆状态）。
+func preview_reshuffle() -> float:
+	return shuffle_back(0.0)
 
 
 ## 飞行收尾：恢复可点 + 延迟按当前手牌重排（飞行途中手牌可能又变了）。
@@ -973,23 +1005,26 @@ func _flash_at(at_global: Vector2, sparks: float, tint: Color, dur: float) -> vo
 ## 一张卡背残影：从 from 沿弧线飞向 to（默认 = 抽牌堆），末端淡出销毁。
 ## `bend` 是**比例**（0.1 = 弧高约等于弦长的 10%），不是像素 —— 传距离会把残影甩出屏幕。
 func _spawn_back(from: Vector2, bend: float, scale: float, delay: float = 0.0,
-		to: Vector2 = Vector2.ZERO, tint: Color = Color.WHITE) -> void:
+		to: Vector2 = Vector2.ZERO, tint: Color = Color.WHITE, dur: float = -1.0) -> void:
 	var back := CARD_BACK.instantiate() as Control
 	if back == null:
 		return
+
 	_trail.add_child(back)
 	back.modulate = Color(tint.r, tint.g, tint.b, 0.0)
 	back.scale = Vector2.ONE * (scale if scale > 0.0 else 0.75)
 	var dest := to if to != Vector2.ZERO else _node_center(_draw_icon)
 	back.position = _trail_to_local(from) - back.size * 0.5
+	var flight := dur if dur > 0.0 else shuffle_duration
 	var t := create_tween()
 	if delay > 0.0:
 		t.tween_interval(delay)
-	t.set_parallel(true)
 	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	t.tween_property(back, "modulate:a", 0.85, minf(0.1, shuffle_duration))
-	_arc_trail(t, back, from, dest, shuffle_duration, bend)
-	t.tween_property(back, "scale", Vector2.ONE * 0.34, shuffle_duration)
+	# 同上：第一个 tweener 必须串行，否则 delay（错峰）会被 set_parallel 抹掉。
+	t.tween_property(back, "modulate:a", 0.85, minf(0.1, flight))
+	t.set_parallel(true)
+	_arc_trail(t, back, from, dest, flight, bend)
+	t.tween_property(back, "scale", Vector2.ONE * 0.34, flight)
 	t.chain().tween_property(back, "modulate:a", 0.0, 0.1)
 	t.chain().tween_callback(back.queue_free)
 
@@ -1022,3 +1057,4 @@ func preview_draw_flight(count: int = 0) -> void:
 	for c in list:
 		fly_from_draw(c, float(i) * draw_stagger)
 		i += 1
+

@@ -155,6 +155,7 @@ func _run() -> void:
 	_check_phase4_rules()
 	_check_tower_balance()
 	_check_baton4()
+	_check_baton8()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
@@ -4720,9 +4721,9 @@ func _check_tower_visual_size() -> void:
 	print("  · 哨塔原点偏移：本地 AABB 中心 (%.2f, %.2f, %.2f) m（×%.3f 后 XZ 偏移 %.2f / %.2f m）" % [
 		box.get_center().x, box.get_center().y, box.get_center().z, k,
 		box.get_center().x * k, box.get_center().z * k])
-	_ok("哨塔放大后视觉高度 4.6~5.0 m（实测 %.2f m）" % h, h >= 4.6 and h <= 5.0,
+	_ok("哨塔放大后视觉高度 6.6~7.1 m（实测 %.2f m）" % h, h >= 6.6 and h <= 7.1,
 		"model_scale=%.3f visual_scale=%.3f" % [model_scale, visual])
-	_ok("哨塔放大后底座宽 1.85~2.05 m（实测 %.2f m）" % w, w >= 1.85 and w <= 2.05)
+	_ok("哨塔放大后底座宽 2.7~2.95 m（实测 %.2f m）" % w, w >= 2.7 and w <= 2.95)
 	_ok("塔血条锚点稳浮在塔顶上方（%.2f m ≥ 塔高 %.2f + 0.15，且不高于塔顶 +0.8）" % [hpbar, h],
 		hpbar >= h + 0.15 and hpbar <= h + 0.8)
 
@@ -4839,6 +4840,81 @@ func _check_baton4() -> void:
 		for line in lines:
 			if String(line).begins_with("FAIL"):
 				print("  · " + String(line))
+
+
+# ===========================================================================
+# 6o. BATON_8 专项（2026-12-05）：真实牌堆循环 / 废除牌不回流 / 双模分伤草稿
+# ===========================================================================
+## 规则全部在 C# `Baton8Checks`（唯一实现，含反向验错）；这里只喂数据、按前缀汇总断言。
+func _check_baton8() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_8 专项自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("Baton8SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}))
+	var lines := _arr(res.get("lines", []))
+	var deck_lines := 0
+	var deck_fail := 0
+	var exhaust_lines := 0
+	var exhaust_fail := 0
+	var alloc_lines := 0
+	var alloc_fail := 0
+	var repro_lines := 0
+	var repro_fail := 0
+	for line in lines:
+		var s := String(line)
+		var bad := s.begins_with("FAIL")
+		if s.contains("DeckCycleNoPrematureShuffleCheck") or s.contains("牌堆循环"):
+			deck_lines += 1
+			if bad: deck_fail += 1
+		if s.contains("废除牌"):
+			exhaust_lines += 1
+			if bad: exhaust_fail += 1
+		if s.contains("光团双模"):
+			alloc_lines += 1
+			if bad: alloc_fail += 1
+		if s.contains("反向验错：旧实现"):
+			repro_lines += 1
+			if bad: repro_fail += 1
+		if bad:
+			print("  · " + s)
+		# 验收要能直接看到真实读数（第 2 轮 0 重复 / 第 3 轮 1 次重洗 / 复现次数），不只一行汇总。
+		if s.begins_with("OK") and (s.contains("DeckCycleNoPrematureShuffleCheck")
+				or s.contains("反向验错") or s.contains("单敌**不再预填**")):
+			print("  · " + s)
+	_ok("DeckCycleNoPrematureShuffleCheck：牌堆循环断言 %d 项（第 1 轮不回流 / 第 2 轮 0 重复 / 抽空才洗）" % deck_lines,
+		deck_lines >= 10 and deck_fail == 0, _err_text(res.get("errors", [])))
+	_ok("废除牌整场不回流断言 %d 项" % exhaust_lines,
+		exhaust_lines >= 3 and exhaust_fail == 0, _err_text(res.get("errors", [])))
+	_ok("结算光团双模分配逻辑断言 %d 项（单敌不预填 / 框选与 [+] 同源 / 超池拒绝）" % alloc_lines,
+		alloc_lines >= 8 and alloc_fail == 0, _err_text(res.get("errors", [])))
+	_ok("反向验错：旧「提前洗回」实现能被本检查抓红 %d 项" % repro_lines,
+		repro_lines >= 1 and repro_fail == 0, _err_text(res.get("errors", [])))
+	_ok("BATON_8 专项自检总体 %d 项" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20,
+		_err_text(res.get("errors", [])))
+	# 废牌堆 / 废除：玩家可见文案必须整条闭环（标题 / 词条 / 悬停提示 / 说明），且旧词清零。
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null:
+		var title := String(i18n.call("t", "pile.viewer.title.exhaust"))
+		var keyword := String(i18n.call("t", "card.badge.exhaust"))
+		var tip := String(i18n.call("tc", "battle.hud.exhaust_tip", {"n": 3}))
+		var desc := String(i18n.call("t", "card.badge.exhaust.desc"))
+		var legacy := 0
+		for key in ["pile.viewer.title.exhaust", "battle.hud.exhaust_tip", "editor.cards.exhaust",
+				"card.badge.exhaust", "card.badge.exhaust.desc"]:
+			if String(i18n.call("t", key)).contains("消耗"):
+				legacy += 1
+		_ok("废牌堆 / 废除文案闭环（标题=%s / 词条=%s / 提示=%s / 旧词=%d）" % [title, keyword, tip, legacy],
+			title == "废牌堆" and keyword == "废除" and tip.contains("废牌堆") and legacy == 0)
+		_ok("废除词条说明写明「打出后移入废牌堆，本场战斗不再参与抽牌循环」",
+			desc.contains("废牌堆") and desc.contains("抽牌循环"), desc)
+		_ok("牌堆检视弹窗的三个标题都在（抽牌堆 / 弃牌堆 / 废牌堆）",
+			String(i18n.call("t", "pile.viewer.title.draw")).contains("抽牌堆")
+				and String(i18n.call("t", "pile.viewer.title.discard")).contains("弃牌堆")
+				and title.contains("废牌堆"))
 
 
 # ===========================================================================
@@ -4984,10 +5060,10 @@ func _check_alloc_ui() -> void:
 	await process_frame
 	await process_frame
 
-	# ① 数字分配器必须是**四个横排控件**（不是叠在一起的一坨）
+	# ① 分配条：单/多敌**都常驻**（BATON_8 统一双模），四件横排 [- / n / + / 全部]
 	var slot0 := bar.find_child("Cell0", true, false) as Control
 	var row := slot0.get_node_or_null("DropRoot/Alloc/Row") as Control if slot0 != null else null
-	_ok("分伤：每个头像下真的展开了 Alloc 行", row != null and row.is_visible_in_tree())
+	_ok("分伤：多敌时每个头像下都展开 Alloc 行", row != null and row.is_visible_in_tree())
 	var widths: Array[float] = []
 	var xs: Array[float] = []
 	if row != null:
@@ -5001,11 +5077,17 @@ func _check_alloc_ui() -> void:
 			xs.append(c.position.x)
 	var ordered := row != null and xs[0] >= 0.0 and xs[0] < xs[1] and xs[1] < xs[2] and xs[2] < xs[3]
 	var wide := row != null and widths[0] >= 12.0 and widths[2] >= 12.0 and widths[3] >= 18.0
-	_ok("分伤：[-] 数字 [+] [满] 四件**横排不重叠**（widths=%s x=%s）" % [str(widths), str(xs)],
+	_ok("分伤：[-] 数字 [+] [全部分配] 四件**横排不重叠**（widths=%s x=%s）" % [str(widths), str(xs)],
 		ordered and wide)
 	var amt := row.get_node_or_null("Amount") as Label if row != null else null
 	_ok("分伤：数字分配器读的是 Model 草稿（显示 2）", amt != null and amt.text == "2",
 		amt.text if amt != null else "no-label")
+	var i18n := root.get_node_or_null("I18n")
+	var want_whole := String(i18n.call("t", "alloc.whole")) if i18n != null else "<no i18n>"
+	var fill_btn := row.get_node_or_null("Fill") as Button if row != null else null
+	_ok("分伤：「全部分配」按钮文案 = alloc.whole（不再叫「满」）",
+		fill_btn != null and fill_btn.text == want_whole,
+		fill_btn.text if fill_btn != null else "null")
 	var alloc_rect := (slot0.get_node("DropRoot/Alloc") as Control).get_global_rect()
 	var row_rect := row.get_global_rect()
 	var slot_rect := slot0.get_global_rect()
@@ -5033,90 +5115,91 @@ func _check_alloc_ui() -> void:
 	var plus := row.get_node("Plus") as Button
 	plus.emit_signal("pressed")
 	await process_frame
-	_ok("分伤：点 [+] 走 allocate_requested(+1)（与拖光点同一入口）",
+	_ok("分伤：点 [+] 走 allocate_requested(+1)（与框选光团同一入口）",
 		hits == ["bar:0:+1"], str(hits))
 
-	# ④ 光点层：幸存者先"化光爆闪"，再起飞
+	# ④ 光团层：**原地**生成（不再汇聚到底部池子）+ 框选 / 全选 / 清空 / 反向同步
 	var orb_scene := load("res://Screens/hud/光点动效层.tscn") as PackedScene
 	var orbs: Control = orb_scene.instantiate() as Control if orb_scene != null else null
 	_ok("光点动效层可实例化", orbs != null)
 	if orbs != null:
 		root.add_child(orbs)
 		await process_frame
-		orbs.call("gather", [
+		orbs.call("spawn", [
 			{"pos": Vector2(120, 200), "count": 2},
 			{"pos": Vector2(240, 220), "count": 3},
-		], 5)
+		])
+		await process_frame
 		var op := String(orbs.call("probe_text"))
-		_ok("光点：每名幸存者先闪一团金光（flashes=2 / orbs=5）",
-			op.contains("flashes=2") and op.contains("orbs=5"), op)
-		await create_timer(0.30).timeout
-		_ok("光点：爆闪 0.22s 后自动收掉（不残留白团）",
-			String(orbs.call("probe_text")).contains("flashes=0"), String(orbs.call("probe_text")))
+		_ok("光团：幸存者原地化作 5 颗悬停光团（orbs=5 / 不再是 flashes）",
+			op.contains("orbs=5") and op.contains("assigned=0"), op)
+		var all := int(orbs.call("select_all"))
+		_ok("光团：双击全选选中全部 5 颗（sel=5）", all == 5 and String(orbs.call("probe_text")).contains("sel=5"),
+			String(orbs.call("probe_text")))
+		var boxed := int(orbs.call("select_rect", Rect2(60, 140, 120, 120)))
+		_ok("光团：RTS 框选只命中框内光团（重新框选会先清空旧选择）", boxed >= 1 and boxed < 5,
+			"boxed=%d %s" % [boxed, String(orbs.call("probe_text"))])
+		orbs.call("clear_selection")
+		_ok("光团：右键取消把选择清零", String(orbs.call("probe_text")).contains("sel=0"),
+			String(orbs.call("probe_text")))
+		orbs.call("sync_rows", [{"index": 0, "amount": 2}, {"index": 1, "amount": 0}])
+		var op2 := String(orbs.call("probe_text"))
+		_ok("光团：Model 草稿反向同步成 2 颗已锁定（assigned=2）", op2.contains("assigned=2"), op2)
+		orbs.call("select_all")
+		_ok("光团：已分配的光团不再被框选（最多 3 颗可选）",
+			int(orbs.call("selected_count")) == 3, String(orbs.call("probe_text")))
 		orbs.call("clear")
+		_ok("光团：clear 之后 0 颗残留", String(orbs.call("probe_text")).contains("orbs=0"),
+			String(orbs.call("probe_text")))
 
-	# ⑤ Shift = 整团（面板 release 带上 shift 时发 fill_requested）
+	# ⑤ 分伤状态条：只剩「剩余 N 点」读数，不再有底部光点池 / 整团 / 确认按钮
 	var panel_scene := load("res://Screens/hud/结算分伤面板.tscn") as PackedScene
 	var panel: Control = panel_scene.instantiate() as Control if panel_scene != null else null
-	_ok("分伤面板可实例化", panel != null)
+	_ok("分伤状态条可实例化", panel != null)
 	if panel != null:
 		root.add_child(panel)
 		await process_frame
 		panel.call("apply", alloc, "allocation")
 		await process_frame
-		panel.set("_slot_at", func(_p: Vector2) -> int: return 0)
-		var pe: Array[String] = []
-		panel.connect("allocate_requested", func(i: int, d: int) -> void: pe.append("panel:%d:%+d" % [i, d]))
-		panel.connect("fill_requested", func(i: int) -> void: pe.append("panel:%d:fill" % i))
-		var at: Vector2 = (panel.call("pool_center") as Vector2)
-		var down := InputEventMouseButton.new()
-		down.button_index = MOUSE_BUTTON_LEFT
-		down.pressed = true
-		down.global_position = at
-		panel.call("_on_orbs_input", down)
-		var up := InputEventMouseButton.new()
-		up.button_index = MOUSE_BUTTON_LEFT
-		up.pressed = false
-		up.shift_pressed = true
-		up.global_position = at + Vector2(90, -60)
-		panel.call("_on_orbs_input", up)
-		await process_frame
-		_ok("分伤：Shift + 松手 = 整团（fill_requested，不是 +1）",
-			pe == ["panel:0:fill"], str(pe))
+		var head_lbl := panel.get_node_or_null("Plate/VBox/Head") as Label
+		var pool_lbl := panel.get_node_or_null("Plate/VBox/PoolRow/PoolValue") as Label
+		var want_title := String(i18n.call("t", "alloc.title")) if i18n != null else "<no i18n>"
+		_ok("分伤状态条：标题 = alloc.title、读数 = 剩余 5 点",
+			head_lbl != null and pool_lbl != null and head_lbl.text == want_title and pool_lbl.text == "5",
+			"head=%s pool=%s" % [
+				head_lbl.text if head_lbl != null else "null",
+				pool_lbl.text if pool_lbl != null else "null"])
+		_ok("分伤状态条：旧底部光点池 / 整团 / 确认按钮已物理移除",
+			panel.get_node_or_null("Plate/VBox/Orbs") == null
+				and panel.get_node_or_null("Plate/VBox/Buttons") == null)
 
-	# ⑤ 单敌结算（BATON_5）：Model 已把池子预填满 → 分配器整块隐藏，
-	#    面板收掉「整团」，只留一个「轰击」。这里用真实实例 + 真实 apply 验，不读源码猜。
-	var single_alloc := {"pending": true, "pool": 13, "remaining": 0, "allocated": 13,
-		"rows": [{"index": 0, "amount": 13, "alive": true}]}
+	# ⑥ 单敌也不再是特例：分配条常驻 + 同一个「确认轰击」；未分完置灰、分完可用
+	var single_alloc := {"pending": true, "pool": 13, "remaining": 13, "allocated": 0,
+		"rows": [{"index": 0, "amount": 0, "alive": true}]}
 	bar.call("apply", [enemies[0]], single_alloc, "allocation")
 	await process_frame
 	var single_slot := bar.find_child("Cell0", true, false) as Control
 	var single_drop := single_slot.get_node_or_null("DropRoot/Alloc") as Control if single_slot != null else null
-	_ok("分伤：单敌时分配器整块隐藏（点数已预填满）",
-		single_drop != null and not single_drop.is_visible_in_tree(),
+	_ok("分伤：单敌时分配器**同样常驻**（不再预填、不再隐藏）",
+		single_drop != null and single_drop.is_visible_in_tree(),
 		"alloc_visible=%s" % (str(single_drop.is_visible_in_tree()) if single_drop != null else "null"))
-	panel.call("apply", single_alloc, "allocation")
+	var confirm_btn := bar.find_child("AllocConfirm", true, false) as Button
+	var confirm_bar := bar.find_child("ConfirmBar", true, false) as Control
+	_ok("分伤：确认轰击按钮在敌人下方（单/多敌同一个）",
+		confirm_btn != null and confirm_bar != null and confirm_bar.is_visible_in_tree())
+	if confirm_btn != null:
+		_ok("分伤：未分完 → 确认轰击置灰", confirm_btn.disabled)
+		var confirms: Array[int] = []
+		bar.connect("confirm_requested", func() -> void: confirms.append(1))
+		confirm_btn.emit_signal("pressed")
+		await process_frame
+		_ok("分伤：点确认轰击走 confirm_requested（唯一入口）", confirms.size() == 1, str(confirms))
+	single_alloc["remaining"] = 0
+	single_alloc["allocated"] = 13
+	single_alloc["rows"] = [{"index": 0, "amount": 13, "alive": true}]
+	bar.call("apply", [enemies[0]], single_alloc, "allocation")
 	await process_frame
-	var whole_btn := panel.get_node_or_null("Plate/VBox/Buttons/AllocWhole") as Button
-	var confirm_btn := panel.get_node_or_null("Plate/VBox/Buttons/AllocConfirm") as Button
-	var head_lbl := panel.get_node_or_null("Plate/VBox/Head") as Label
-	var pool_lbl := panel.get_node_or_null("Plate/VBox/PoolRow/PoolValue") as Label
-	var i18n := root.get_node_or_null("I18n")
-	var want_single := String(i18n.call("t", "alloc.confirm_single")) if i18n != null else "<no i18n>"
-	var want_title := String(i18n.call("t", "alloc.title.single")) if i18n != null else "<no i18n>"
-	_ok("分伤：单敌面板只留「轰击」（整团隐藏 / 文案 = alloc.confirm_single）",
-		whole_btn != null and confirm_btn != null and not whole_btn.visible
-			and confirm_btn.text == want_single,
-		"whole=%s confirm=%s want=%s" % [
-			str(whole_btn.visible) if whole_btn != null else "null",
-			confirm_btn.text if confirm_btn != null else "null", want_single])
-	# 「剩余伤害 0 点」在单敌下等于谎报：点数其实全锁定了，必须显示锁定值 13。
-	_ok("分伤：单敌面板显示「锁定伤害 13 点」而不是「剩余 0 点」",
-		head_lbl != null and pool_lbl != null and head_lbl.text == want_title
-			and pool_lbl.text == "13",
-		"head=%s pool=%s want_title=%s" % [
-			head_lbl.text if head_lbl != null else "null",
-			pool_lbl.text if pool_lbl != null else "null", want_title])
+	_ok("分伤：分完之后确认轰击可用", confirm_btn != null and not confirm_btn.disabled)
 
 	bar.queue_free()
 	if orbs != null:

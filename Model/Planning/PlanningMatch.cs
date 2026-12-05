@@ -46,6 +46,25 @@ namespace WarIsland.Model
         }
     }
 
+    /// <summary>
+    /// 牌堆流水事件（只给表现层播动画用，不参与规则）。
+    ///
+    /// 为什么要事件而不是让界面自己猜：抽牌是**原子**的（一次抽 5 张，中途可能洗一次），
+    /// 界面要按"这张牌是从抽牌堆来的，还是重洗之后才抽到的"决定飞牌时机 ——
+    /// 只有 Model 知道真实的抽牌顺序。
+    /// </summary>
+    public sealed class DeckEvent
+    {
+        /// <summary>draw / reshuffle / discard / exhaust。</summary>
+        public string Kind = "";
+        /// <summary>reshuffle = 洗回来的张数；discard = 弃掉的张数；其余 1。</summary>
+        public int Count;
+        /// <summary>draw 事件 = 这张牌落在手牌的第几位；reshuffle = 洗牌时手牌已有几张。</summary>
+        public int HandIndex = -1;
+        /// <summary>事件发生后抽牌堆的张数。</summary>
+        public int DrawPileAfter;
+    }
+
     /// <summary>棋盘上的一座建筑（不是场上单位）。</summary>
     public sealed class PlanBuilding
     {
@@ -171,6 +190,20 @@ namespace WarIsland.Model
         /// <summary>常驻生效（power 词条；**跨轮不清**，只随整场战役结束消失）。</summary>
         public readonly RoundModifiers PowerMods = new RoundModifiers();
         public readonly List<string> Actions = new List<string>();
+        /// <summary>
+        /// 本轮的牌堆流水（draw / reshuffle / discard / exhaust），**每轮 BeginPlanning 清空**。
+        /// 表现层只读它决定「这张牌从抽牌堆飞入」还是「先播重洗再飞入」。
+        /// </summary>
+        public readonly List<DeckEvent> DeckEvents = new List<DeckEvent>();
+        /// <summary>
+        /// 每张手牌的来源：`opening`（首轮固定起手）/ `draw`（从抽牌堆抽到）/
+        /// `reshuffle`（这一张是重洗弃牌堆之后才抽到的）。长度 = Hand.Count。
+        /// </summary>
+        public readonly List<string> HandSources = new List<string>();
+        /// <summary>本轮抽牌过程中触发过几次「弃牌堆洗回抽牌堆」。</summary>
+        public int ReshuffleThisRound { get; private set; }
+        /// <summary>整场累计重洗次数（推演/自检读它）。</summary>
+        public int ReshuffleTotal { get; private set; }
 
         public int PlanningIndex { get; private set; }
         public int Cp { get; private set; }
@@ -219,15 +252,24 @@ namespace WarIsland.Model
             Army.Clear();
             Mods.Reset();
             Actions.Clear();
+            DeckEvents.Clear();
+            HandSources.Clear();
+            ReshuffleThisRound = 0;
             ExtraPop = 0;
-            Hand.Clear();
+            // 兜底：正常流程 Hand 一定在上一次 EndPlanning 清空了；万一有人连调两次
+            // BeginPlanning（自检/调试），未打出的牌必须进弃牌堆，绝不凭空蒸发。
+            if (Hand.Count > 0) DiscardHand();
 
             if (PlanningIndex == 1 && Cfg.OpeningHand.Count > 0)
             {
                 foreach (var id in Cfg.OpeningHand)
                 {
                     CardInstance inst = TakeFromDrawPile(id);
-                    if (inst != null) Hand.Add(inst);
+                    if (inst != null)
+                    {
+                        Hand.Add(inst);
+                        HandSources.Add("opening");
+                    }
                     else Actions.Add("missing_opening:" + id);
                 }
             }
@@ -238,11 +280,23 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 收牌：未打出的手牌进弃牌堆并洗回牌堆；建造牌已 Exhaust，不回。
+        /// 收牌：**只**把未打出的手牌移进弃牌堆。
+        ///
+        /// 2026-12-05 BATON_8 关键修正：这里**严禁**把弃牌堆并回抽牌堆、**严禁**洗牌。
+        /// 旧实现每轮结束都把弃牌洗回，导致"每轮手牌雷同"（《杀戮尖塔》式循环被破坏）。
+        /// 真正的重洗只发生在下一轮开场的 <see cref="DrawCards"/> 里（抽空才洗）。
         /// 三合一产物如果本轮没打出去 → **剥离免费标签**，作为正常高费高星牌进弃牌堆。
         /// </summary>
         public void EndPlanning()
         {
+            DiscardHand();
+        }
+
+        /// <summary>把当前手牌全部移入弃牌堆（未打出的三合一产物会剥离免费标签）。</summary>
+        private void DiscardHand()
+        {
+            if (Hand.Count == 0) return;
+            int n = 0;
             for (int i = 0; i < Hand.Count; i++)
             {
                 CardInstance inst = Hand[i];
@@ -253,38 +307,74 @@ namespace WarIsland.Model
                     normal.Serial = ++_serial;
                     Actions.Add($"merge_card_discarded:{normal.DefId}@{normal.Star}");
                     Discard.Add(normal);
-                    continue;
                 }
-                Discard.Add(inst);
+                else
+                {
+                    Discard.Add(inst);
+                }
+                n += 1;
             }
             Hand.Clear();
-
-            if (Discard.Count > 0)
+            HandSources.Clear();
+            DeckEvents.Add(new DeckEvent
             {
-                DrawPile.AddRange(Discard);
-                Discard.Clear();
-            }
-            Shuffle(DrawPile);
+                Kind = "discard",
+                Count = n,
+                HandIndex = 0,
+                DrawPileAfter = DrawPile.Count,
+            });
         }
 
         // =================================================================
         // 手牌 / 牌堆
         // =================================================================
+        /// <summary>
+        /// 回合开始抽牌（唯一实现）：
+        ///   · 逐张从 `DrawPile` 顶部抽进 `Hand`；
+        ///   · **只有抽牌堆空了、且还要继续抽**时，才把 `Discard` 全部洗回 `DrawPile`，
+        ///     记一次 `reshuffle` 事件（表现层据此播重洗演出），然后继续抽；
+        ///   · 两边都空 → 停止（手牌不足 5 张是合法的）。
+        /// </summary>
         public int DrawCards(int n)
         {
             int drawn = 0;
+            // 本批抽牌里"重洗发生在第几张之前"：>= 它的手牌都标记成 reshuffle
+            // （表现层据此先播重洗演出，再把剩下的牌一张张飞出来）。
+            int reshuffleAt = -1;
             for (int i = 0; i < n && Hand.Count < Cfg.MaxHand; i++)
             {
                 if (DrawPile.Count == 0)
                 {
                     if (Discard.Count == 0) break;
+                    int back = Discard.Count;
                     DrawPile.AddRange(Discard);
                     Discard.Clear();
                     Shuffle(DrawPile);
+                    ReshuffleThisRound += 1;
+                    ReshuffleTotal += 1;
+                    reshuffleAt = Hand.Count;
+                    DeckEvents.Add(new DeckEvent
+                    {
+                        Kind = "reshuffle",
+                        Count = back,
+                        HandIndex = Hand.Count,
+                        DrawPileAfter = DrawPile.Count,
+                    });
+                    Actions.Add($"reshuffle:{back}->draw");
                 }
                 if (DrawPile.Count == 0) break;
-                Hand.Add(DrawPile[0]);
+                CardInstance inst = DrawPile[0];
                 DrawPile.RemoveAt(0);
+                Hand.Add(inst);
+                string source = reshuffleAt >= 0 && Hand.Count - 1 >= reshuffleAt ? "reshuffle" : "draw";
+                HandSources.Add(source);
+                DeckEvents.Add(new DeckEvent
+                {
+                    Kind = "draw",
+                    Count = 1,
+                    HandIndex = Hand.Count - 1,
+                    DrawPileAfter = DrawPile.Count,
+                });
                 drawn++;
             }
             return drawn;
@@ -447,12 +537,22 @@ namespace WarIsland.Model
 
         public void ToDiscard(CardInstance inst)
         {
-            if (inst != null) Discard.Add(inst);
+            if (inst == null) return;
+            Discard.Add(inst);
+            DeckEvents.Add(new DeckEvent
+            {
+                Kind = "discard", Count = 1, HandIndex = -1, DrawPileAfter = DrawPile.Count,
+            });
         }
 
         public void ToExhaust(CardInstance inst)
         {
-            if (inst != null) Exhaust.Add(inst);
+            if (inst == null) return;
+            Exhaust.Add(inst);
+            DeckEvents.Add(new DeckEvent
+            {
+                Kind = "exhaust", Count = 1, HandIndex = -1, DrawPileAfter = DrawPile.Count,
+            });
         }
 
         /// <summary>

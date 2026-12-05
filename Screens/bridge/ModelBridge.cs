@@ -1053,6 +1053,9 @@ namespace WarIsland.Bridge
                 { "hand_count", st.HandCount },
                 { "hand", ToGodotArray(st.Hand) },
                 { "hand_cards", HandCardsArray(st.HandCards) },
+                // 2026-12-05 BATON_8：真实抽/弃/洗循环的流水（hand_sources 与 hand 一一对应）
+                { "hand_sources", ToGodotArray(st.HandSources) },
+                { "reshuffle_count", st.ReshuffleThisRound },
                 { "enemy_comp", ToGodotArray(st.EnemyComp) },
                 { "train_cards", cards },
                 { "log", ToGodotArray(st.Log) },
@@ -2447,6 +2450,28 @@ namespace WarIsland.Bridge
                 ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
                 plainLevels, shell, layout, ToPlainDict(tuningDict), ToPlainDict(statusesDict), levelId);
 
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// BATON_8 专项自检（纯 Model）：真实牌堆循环（抽/弃/洗，绝不提前并回）/
+        /// 废除牌永不回流 / 单多敌统一的双模分伤草稿。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton8SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict)
+        {
+            CheckReport report = Baton8Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict));
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);
             return new Godot.Collections.Dictionary

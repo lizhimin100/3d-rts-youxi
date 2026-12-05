@@ -1,65 +1,8 @@
-[gd_scene load_steps=30 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/结算分伤面板.gd" id="1_alloc"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="3_plate"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_normal.tres" id="4_n"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_hover.tres" id="5_h"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_pressed.tres" id="6_p"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/btn_dark_disabled.tres" id="7_d"]
-
-[sub_resource type="StyleBoxFlat" id="sb_btn_n"]
-bg_color = Color(0.165, 0.125, 0.086, 0.980)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.431, 0.353, 0.204, 1.000)
-anti_aliasing = true
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-corner_detail = 12
-[sub_resource type="StyleBoxFlat" id="sb_btn_h"]
-bg_color = Color(0.243, 0.184, 0.118, 1.000)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.851, 0.710, 0.361, 1.000)
-anti_aliasing = true
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-corner_detail = 12
-[sub_resource type="StyleBoxFlat" id="sb_btn_p"]
-bg_color = Color(0.106, 0.082, 0.055, 1.000)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.541, 0.416, 0.165, 1.000)
-anti_aliasing = true
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-corner_detail = 12
-[sub_resource type="StyleBoxFlat" id="sb_btn_d"]
-bg_color = Color(0.118, 0.094, 0.067, 0.900)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.243, 0.196, 0.133, 1.000)
-anti_aliasing = true
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-corner_radius_bottom_left = 6
-corner_detail = 12
 
 [node name="AllocPanel" type="Control"]
 layout_mode = 3
@@ -75,31 +18,28 @@ script = ExtResource("1_alloc")
 
 [node name="Plate" type="PanelContainer" parent="."]
 layout_mode = 1
-anchors_preset = 7
+anchors_preset = 5
 anchor_left = 0.5
-anchor_top = 1.0
 anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -172.0
-offset_top = -318.0
-offset_right = 172.0
-offset_bottom = -128.0
+offset_left = -238.0
+offset_top = 96.0
+offset_right = 238.0
+offset_bottom = 186.0
 grow_horizontal = 2
-grow_vertical = 0
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("3_plate")
 
 [node name="VBox" type="VBoxContainer" parent="Plate"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 2
 
 [node name="Head" type="Label" parent="Plate/VBox"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.788, 0.725, 0.561, 1.000)
 theme_override_font_sizes/font_size = 13
-text = "剩余可分配伤害"
+text = "战利结算"
 horizontal_alignment = 1
 
 [node name="PoolRow" type="HBoxContainer" parent="Plate/VBox"]
@@ -114,7 +54,7 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.851, 0.710, 0.361, 1.000)
 theme_override_colors/font_shadow_color = Color(0.039, 0.031, 0.024, 0.900)
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 42
+theme_override_font_sizes/font_size = 34
 text = "0"
 vertical_alignment = 1
 
@@ -123,13 +63,8 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.663, 0.612, 0.518, 1.000)
 theme_override_font_sizes/font_size = 13
-text = "点"
+text = "点待分配"
 vertical_alignment = 1
-
-[node name="Orbs" type="Control" parent="Plate/VBox"]
-custom_minimum_size = Vector2(0, 54)
-layout_mode = 2
-mouse_filter = 0
 
 [node name="Hint" type="Label" parent="Plate/VBox"]
 layout_mode = 2
@@ -139,37 +74,3 @@ theme_override_font_sizes/font_size = 12
 text = ""
 horizontal_alignment = 1
 autowrap_mode = 3
-
-[node name="Buttons" type="HBoxContainer" parent="Plate/VBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="AllocWhole" type="Button" parent="Plate/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_styles/normal = ExtResource("4_n")
-theme_override_styles/hover = ExtResource("5_h")
-theme_override_styles/pressed = ExtResource("6_p")
-theme_override_styles/disabled = ExtResource("7_d")
-theme_override_colors/font_color = Color(0.914, 0.863, 0.745, 1.000)
-theme_override_colors/font_hover_color = Color(1.000, 0.929, 0.706, 1.000)
-theme_override_colors/font_disabled_color = Color(0.420, 0.376, 0.333, 1.000)
-theme_override_font_sizes/font_size = 15
-text = "整团"
-
-[node name="AllocConfirm" type="Button" parent="Plate/VBox/Buttons"]
-custom_minimum_size = Vector2(0, 34)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_styles/normal = ExtResource("4_n")
-theme_override_styles/hover = ExtResource("5_h")
-theme_override_styles/pressed = ExtResource("6_p")
-theme_override_styles/disabled = ExtResource("7_d")
-theme_override_colors/font_color = Color(0.914, 0.863, 0.745, 1.000)
-theme_override_colors/font_hover_color = Color(1.000, 0.929, 0.706, 1.000)
-theme_override_colors/font_disabled_color = Color(0.420, 0.376, 0.333, 1.000)
-theme_override_font_sizes/font_size = 15
-text = "确认结算"

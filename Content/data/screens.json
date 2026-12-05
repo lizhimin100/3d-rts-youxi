@@ -330,6 +330,10 @@
 				[
 					"planning_probe",
 					"all_18=1"
+				],
+				[
+					"space_probe",
+					"hs=barracks:"
 				]
 			],
 			"wait_after": 0.8,
@@ -825,7 +829,7 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"draw_fly": true,
-			"draw_fly_wait": 0.1,
+			"draw_fly_wait": 0.06,
 			"expect_scene_state": [
 				"hand_probe",
 				"cards=5"
@@ -943,7 +947,7 @@
 						"hand_probe",
 						"flow=discarding"
 					],
-					"wait": 0.115
+					"wait": 0.19
 				}
 			],
 			"expect_scene_state": [
@@ -977,28 +981,32 @@
 			"$note": "重播（纯表现）：起点就是兵营格 (0,1) 投影到屏幕的那个点，落点是手牌槽 —— 和真正三合一时的路径完全一致。"
 		},
 		"card_shuffle": {
-			"description": "结束规划·收牌尾声：手牌全部落定后卡背残影从弃牌堆洗回抽牌堆（4 张 / 0.045s 错峰 / 0.3s 弧线）",
+			"description": "真·重洗演出：弃牌堆一整叠卡背沿低弧线灌回抽牌堆 + 抽牌堆弹跳（BATON_8 起只在抽牌堆抽空时播）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"clicks": [
+			"calls": [
 				{
-					"click": "StartButton",
-					"settle": 0.02,
+					"call": "debug_reshuffle_show",
+					"args": [],
+					"wait": 0.30,
 					"expect_state": [
 						"hand_probe",
-						"flow=discarding"
-					],
-					"wait": 0.5
+						"reshuffle=1"
+					]
 				}
 			],
 			"expect_scene_state": [
 				[
 					"hand_probe",
-					"cards=0"
+					"reshuffle=1"
+				],
+				[
+					"hand_probe",
+					"cards=5"
 				]
 			],
 			"wait_after": 0.0,
-			"$note": "收牌 5 张 = 4×0.045 + 0.22 + 0.06 ≈ 0.46s 之后才开始洗回；0.50s 截停正好是卡背往回飞的中间帧，幕布还没压到最黑。"
+			"$note": "0.14s 处截停 = 7 张卡背从右下弃牌堆沿低弧线飞向中下抽牌堆的中段；抽牌堆末尾会弹跳一下。**收牌阶段不再洗回**（那正是每轮手牌雷同的根因），这里只重播真正的重洗演出。"
 		},
 		"battle_status": {
 			"description": "战斗中的头顶接口：天赋栏默认整栏隐藏、旧状态圆标已下线；红剑/蓝盾只由敌人 debuff 意图点亮（每单位最多 2 个）",
@@ -1392,7 +1400,7 @@
 			"wait_after": 0.2
 		},
 		"battle_damage_alloc": {
-			"description": "战后分伤态（单敌）：幸存单兵化光点汇聚到池子 → Model 已把 32 点全部锁定给唯一敌人，面板只剩「轰击」，头像下不再展开数字分配器",
+			"description": "战后分伤态（单敌）：幸存单兵**原地**化作悬停金色光团（不再汇聚到底部池子）+ 顶部「剩余点数」读数条 + 敌人下方常驻 [-][n][+][全部] 与「确认轰击」",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [
@@ -1425,8 +1433,57 @@
 			],
 			"wait_after": 0.2
 		},
+		"battle_alloc_box": {
+			"description": "分伤双模 · 模式 A：战场空白处拉出暗金 RTS 框选矩形 → 选中光团 → 贝塞尔瞄准箭头指向敌人；右侧敌人下方常驻快捷分配器同屏",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_alloc_box_select",
+					"args": [],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"alloc_orb_probe",
+							"aim=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_probe",
+					"on"
+				],
+				[
+					"alloc_orb_probe",
+					"sel="
+				],
+				[
+					"alloc_orb_probe",
+					"aim=1"
+				],
+				[
+					"enemy_probe",
+					"alloc=on"
+				]
+			],
+			"wait_after": 0.12,
+			"$note": "框选矩形与瞄准箭头都走玩家真实输入的同一条公开函数（begin_box / select_rect / aim）；Model 草稿一点没动，所以分配器仍显示 0。选区余晖保留到落点，让玩家看清「现在选中的是这一片」。"
+		},
 		"battle_alloc_confirm": {
-			"description": "确认结算后：光点从池子高速撞向敌人头像（真实点击 AllocConfirm，Model 校验通过才演）",
+			"description": "确认轰击：光团蓄力 → 连珠弧线飞撞敌人头像 → 白闪 + 大号描边跳字 + 金色爆裂（真实点击 AllocConfirm，Model 校验通过才演）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [
@@ -1450,7 +1507,7 @@
 			"clicks_after": [
 				{
 					"click": "AllocConfirm",
-					"wait": 0.3,
+					"wait": 0.42,
 					"expect_state": [
 						[
 							"alloc_confirms",
@@ -1726,8 +1783,8 @@
 					"call": "debug_focus_towers",
 					"args": [
 						1,
-						20.0,
-						42.0
+						28.0,
+						40.0
 					],
 					"wait": 0.5
 				}
@@ -1754,7 +1811,7 @@
 					"scale="
 				]
 			],
-			"$note": "塔是真实战斗实体（SpawnEnemyTowers 生产）：tower_file_pitch=200（3.0 m）保证两座塔底座外缘 ≥1 m 呼吸缝；血条高度走 juice_config 的 tower.hpbar_height_offset=5.00。相机 dist=20 / pitch=42：既能数清底座缝，又不会让塔顶血条钻进顶部 HUD（更近的机位会把血条顶出画）。"
+			"$note": "塔是真实战斗实体（SpawnEnemyTowers 生产）：tower_file_pitch=260（3.90 m）保证两座塔底座外缘 ≈1.07 m 呼吸缝；塔高 6.86 m、血条锚点 7.20 m（juice_config 的 tower.hpbar_height_offset）。相机 dist=28 / pitch=40：放大后的塔群能整座进画，又能数清底座缝。"
 		},
 		"battle_tower_siege": {
 			"description": "我方防御塔近景：底座明显小于一格、血条高度可调（塔体型与血条验收）",
@@ -1802,8 +1859,8 @@
 					"call": "debug_focus_towers",
 					"args": [
 						0,
-						9.0,
-						26.0
+						21.0,
+						30.0
 					],
 					"wait": 0.45
 				}
@@ -1906,16 +1963,13 @@
 			"$note": "弃牌堆不防剧透：按最近进入倒序展示，标题副标换成「最近进入的在前」。"
 		},
 		"pile_exhaust_open": {
-			"description": "先真打一张建造牌（进消耗堆）→ 消耗堆图标出现 → 点开弹窗",
+			"description": "先真打一张建造牌（进废牌堆）→ 废牌堆图标出现 → 点开弹窗（标题/词条已全面改为「废牌堆 / 废除」）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"drag": [
 				{
 					"card": "BuildCard_build_barracks",
-					"to": [
-						0.5,
-						0.4
-					],
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1940,7 +1994,7 @@
 				]
 			],
 			"wait_after": 0.4,
-			"$note": "消耗堆按钮只在数量 > 0 时出现（建造牌 lifecycle=exhaust）。"
+			"$note": "废牌堆按钮只在数量 > 0 时出现（建造牌 lifecycle=exhaust，词条显示「废除」）。"
 		},
 		"pile_close_esc": {
 			"description": "弹窗开 → Esc 立刻关闭 → 底层手牌恢复可交互（关闭后不锁死）",

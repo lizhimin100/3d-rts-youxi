@@ -498,7 +498,9 @@ namespace WarIsland.Model
                 Draft = null;
                 return null;
             }
-            if (AliveCount == 1) Draft.FillAll();
+            // 2026-12-05 BATON_8：**单敌也不再预填**。
+            // 单/多敌必须共用同一套双模操作（框选光团 → 指敌人 / 敌人下方 [+] 分配），
+            // 预填会让"光团"在单敌时全部变成已分配态，框选直接失去意义。
             return Draft;
         }
 

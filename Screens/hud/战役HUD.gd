@@ -72,6 +72,11 @@ var _last_status := ""
 var _announced_phase := ""
 ## 结束规划的当前环节（见 FLOW_* 常量）
 var _flow := FLOW_IDLE
+## 牌堆计数"逐张扣减/累加"的进行中标记（>0 时 10Hz 刷新不覆盖标签，避免数字瞬间跳满）
+var _draw_tick_guard := 0
+var _discard_tick_guard := 0
+## 重洗演出播过几次（探针给截图/自检读：证明"抽空才洗"的演出真的播了）
+var _reshuffle_shows := 0
 
 @onready var _hp_value: Label = %HpValue
 @onready var _hp_fill: Control = %Fill
@@ -297,6 +302,8 @@ func _wire_anim() -> void:
 	_anim.connect("drag_changed", _on_drag_changed)
 	_anim.connect("selection_changed", _on_selection_changed)
 	_anim.connect("aim_changed", _on_aim_changed)
+	# 2026-12-05 BATON_8：每张牌真的落进弃牌堆 → 计数 +1（配合牌堆弹跳，读数不"瞬间跳满"）
+	_anim.connect("discard_landed", _on_card_discarded)
 
 
 ## 3D 棋盘上的高亮跟着拖拽走（格子判定在 Model，画在棋盘层）。
@@ -468,6 +475,17 @@ func _btn_scale(target: float, dur: float) -> void:
 	_btn_tween = create_tween()
 	_btn_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_btn_tween.tween_property(_start_btn, "scale", Vector2.ONE * target, dur)
+
+
+## 截图钩子：重播一次重洗演出（纯表现，不碰牌堆状态）。
+func replay_reshuffle() -> bool:
+	if _anim == null or not is_instance_valid(_anim):
+		return false
+	var span := float(_anim.call("preview_reshuffle"))
+	if span <= 0.0:
+		return false
+	_reshuffle_shows += 1
+	return true
 
 
 func _call_root(method: String) -> void:
@@ -682,8 +700,10 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 		_boost_badge.text = "+%d%%" % int(round((mult - 1.0) * 100.0))
 	# 兵力 = pop_weight 合计（没有上限）；读数直接来自 Model。
 	_pop_value.text = str(int(extra.get("army_pop", 0)))
-	_draw_value.text = str(int(state.get("draw_pile", 0)))
-	_discard_value.text = str(int(state.get("discard_pile", 0)))
+	if _draw_tick_guard <= 0:
+		_draw_value.text = str(int(state.get("draw_pile", 0)))
+	if _discard_tick_guard <= 0:
+		_discard_value.text = str(int(state.get("discard_pile", 0)))
 	_draw_icon.tooltip_text = I18n.t("battle.hud.deck_tip", {"n": int(state.get("draw_pile", 0))})
 	_discard_icon.tooltip_text = I18n.t("battle.hud.discard_tip", {"n": int(state.get("discard_pile", 0))})
 	# 消耗堆：数量 > 0 才出现（建造牌打出后进这里）
@@ -864,9 +884,16 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 	for c in _anim.call("cards"):
 		var id := str(c.get("card_id"))
 		have[id] = int(have.get(id, 0)) + 1
+	# 2026-12-05 BATON_8：每张手牌的来源（opening / draw / reshuffle）由 Model 给。
+	# 只要某一张是 reshuffle，就说明"抽牌堆中途抽空了"—— 先播重洗演出，再飞剩下的牌。
+	var sources: Array = state.get("hand_sources", [])
+	var source_ok := sources.size() == hand.size()
+	var stagger := Juice.card_draw_stagger()
+	var delay := 0.0
+	var reshuffle_played := false
 	var merged := false
-	for id in hand:
-		var cid := String(id)
+	for i in range(hand.size()):
+		var cid := String(hand[i])
 		if int(have.get(cid, 0)) > 0:
 			have[cid] = int(have.get(cid, 0)) - 1
 			continue
@@ -886,13 +913,43 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 			merged = true
 			_anim.call("fly_from_screen", card, _merge_screen, 0.02)
 		else:
-			_anim.call("fly_from_draw", card, _draw_delay())
+			if source_ok and not reshuffle_played and String(sources[i]) == "reshuffle":
+				reshuffle_played = true
+				_reshuffle_shows += 1
+				# 重洗演出从"上一张落定"那一刻开始，然后把剩余牌的飞入整体推后。
+				var at := maxf(delay - stagger, 0.0) + Juice.card_draw_duration()
+				delay = at + float(_anim.call("shuffle_back", at))
+			_anim.call("fly_from_draw", card, delay)
+			_tick_draw_count(1, delay)
+			delay += stagger
+
+
+## 抽牌堆计数：从当前显示值开始，每张 -1（`delay` = 这张牌离堆的时刻）。
+func _tick_draw_count(n: int, delay: float) -> void:
+	var steps := maxi(n, 1)
+	_draw_tick_guard += 1
+	var tw := create_tween()
+	tw.tween_interval(maxf(delay, 0.0))
+	for i in steps:
+		tw.tween_callback(func() -> void:
+			_draw_value.text = str(maxi(int(_draw_value.text) - 1, 0)))
+		tw.tween_interval(Juice.card_draw_stagger())
+	tw.tween_callback(func() -> void: _draw_tick_guard = maxi(_draw_tick_guard - 1, 0))
+
+
+## 弃牌堆计数：每有一张牌真的落进牌堆就 +1（动画层的 discard_landed 驱动）。
+func _on_card_discarded() -> void:
+	_discard_tick_guard += 1
+	_discard_value.text = str(int(_discard_value.text) + 1)
+	var tw := create_tween()
+	tw.tween_interval(0.26)
+	tw.tween_callback(func() -> void: _discard_tick_guard = maxi(_discard_tick_guard - 1, 0))
 
 
 func _draw_delay() -> float:
-	# 错峰：新抽到的牌依次 0.07s 间隔飞出（间隔本身是动画层的 @export，这里只排顺序）
+	# 错峰：新抽到的牌依次飞出（间隔读 juice_config，界面只排顺序）
 	var n := maxi(_anim.count() - 1, 0)
-	return float(n) * 0.07
+	return float(n) * Juice.card_draw_stagger()
 
 
 func _wire_card(card: Control) -> void:
@@ -1154,14 +1211,15 @@ func probe_text() -> String:
 	var banned := count_banned_labels()
 	var top_frames := count_top_frames()
 	var pile := String(_pile_viewer.call("probe_text")) if _pile_viewer != null else "open=0"
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s]" % [
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
 		float(_anim.call("slot_scale_now")) if _anim != null else 0.0, p, status,
 		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
 		_flow,
-		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile]
+		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile,
+		_reshuffle_shows]
 
 
 ## 底部 HUD 里出现的**禁用文字标签**数量（必须是 0：只许图标 + 数字）。

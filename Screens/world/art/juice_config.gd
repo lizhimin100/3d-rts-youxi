@@ -12,16 +12,16 @@ extends RefCounted
 const PATH := "res://Content/data/juice_config.json"
 const JsonFile := preload("res://Engine/util/json_file.gd")
 
-## 2026-12-05 BATON_4：再放大到 1.50 —— GLB 原始高 17.34 m × model_scale 0.18 × 1.50 ≈ **4.68 m**，
-## 底座宽 7.16 × 0.18 × 1.50 ≈ 1.93 m。战场视角 dist≈43 下是"厚重堡垒"而不是"路边小塔"；
-## 与 battle.json 的 tower_file_pitch=200（3.00 m）配套：两塔底座外缘留 ≈1.07 m 呼吸缝，绝不穿模。
-## 血条锚点 = 5.00 m（塔顶 4.68 + 0.32），稳定浮在塔顶正上方。
-const DEFAULT_TOWER_SCALE := 1.50
-const DEFAULT_TOWER_HPBAR_Y := 5.00
-const DEFAULT_TOWER_HPBAR_W := 58.0
-const DEFAULT_TOWER_HPBAR_H := 8.0
-## 规划期格子里的迷你塔：在 units.json model_scale × tower_visual_scale 之上再乘这个比例（≈2.2 m 高）。
-const DEFAULT_TOWER_PLANNING_SCALE := 0.42
+## 2026-12-05 BATON_8：2.20 —— GLB 原始高 17.34 m × model_scale 0.18 × 2.20 ≈ **6.86 m**，
+## 底座宽 7.16 × 0.18 × 2.20 ≈ 2.83 m。战场视角下是"厚重堡垒"，比 1.8 m 的单兵高出一大截；
+## 与 battle.json 的 tower_file_pitch=260（3.90 m）配套：两塔底座外缘留 ≈1.07 m 呼吸缝，绝不穿模。
+## 血条锚点 = 7.20 m（塔顶 6.86 + 0.34），稳定浮在塔顶正上方。
+const DEFAULT_TOWER_SCALE := 2.20
+const DEFAULT_TOWER_HPBAR_Y := 7.20
+const DEFAULT_TOWER_HPBAR_W := 76.0
+const DEFAULT_TOWER_HPBAR_H := 9.0
+## 规划期格子里的迷你塔：在 units.json model_scale × tower_visual_scale 之上再乘这个比例（≈2.0 m 高）。
+const DEFAULT_TOWER_PLANNING_SCALE := 0.29
 
 static var _cache: Dictionary = {}
 
@@ -44,9 +44,9 @@ static func _tower() -> Dictionary:
 
 
 ## 防御塔 3D 体型的额外缩放倍率（乘在 units.json 的 model_scale 上）。
-## 上限放到 1.8：制作人可以在 `juice_config.json` 里把塔调到 5 m 以上而不用改代码。
+## 上限放到 3.0：制作人可以在 `juice_config.json` 里把塔调到 8 m 以上而不用改代码。
 static func tower_visual_scale() -> float:
-	return clampf(float(_tower().get("visual_scale", DEFAULT_TOWER_SCALE)), 0.2, 1.8)
+	return clampf(float(_tower().get("visual_scale", DEFAULT_TOWER_SCALE)), 0.2, 3.0)
 
 
 ## 规划期「格子里的迷你防御塔」缩放（再乘在 tower_visual_scale 之上）。
@@ -62,7 +62,7 @@ static func tower_badge_color() -> Color:
 
 ## 塔血条的世界高度（米，血条锚点的 Y）。
 static func tower_hpbar_height() -> float:
-	return clampf(float(_tower().get("hpbar_height_offset", DEFAULT_TOWER_HPBAR_Y)), 0.5, 12.0)
+	return clampf(float(_tower().get("hpbar_height_offset", DEFAULT_TOWER_HPBAR_Y)), 0.5, 16.0)
 
 
 ## 塔血条的像素宽度 / 高度（屏幕层）。
@@ -261,6 +261,40 @@ static func card_shuffle_duration() -> float:
 
 static func card_shuffle_stagger() -> float:
 	return _num("card", "shuffle_stagger", 0.045, 0.0, 0.5)
+
+
+# ===========================================================================
+# 真·重洗演出（2026-12-05 BATON_8）
+#   抽牌堆抽空 → 弃牌堆一整叠卡背沿低弧线灌回抽牌堆 → 抽牌堆弹跳 → 再抽剩下的牌。
+#   这里只放观感；"什么时候触发"由 Model 的 reshuffle 事件决定。
+# ===========================================================================
+static func card_reshuffle_count() -> int:
+	return clampi(int(_num("card", "reshuffle_back_count", 7.0, 1.0, 12.0)), 1, 12)
+
+
+static func card_reshuffle_duration() -> float:
+	return _num("card", "reshuffle_back_duration", 0.28, 0.08, 0.8)
+
+
+static func card_reshuffle_stagger() -> float:
+	return _num("card", "reshuffle_back_stagger", 0.018, 0.0, 0.12)
+
+
+static func card_reshuffle_scale() -> float:
+	return _num("card", "reshuffle_back_scale", 0.74, 0.2, 1.2)
+
+
+static func card_reshuffle_bounce() -> float:
+	return _num("card", "reshuffle_bounce_scale", 1.14, 1.0, 1.5)
+
+
+## 重洗起手前的静一拍（让玩家看清"抽牌堆空了"）与收尾余量。
+static func card_reshuffle_lead_in() -> float:
+	return _num("card", "reshuffle_lead_in", 0.05, 0.0, 0.4)
+
+
+static func card_reshuffle_tail() -> float:
+	return _num("card", "reshuffle_tail", 0.08, 0.0, 0.4)
 
 
 ## 矮屏字号补偿：窗口物理高度 < small_screen_height 时放大（1600×720 下卡面不糊）。
@@ -593,3 +627,240 @@ static func tt_font(role: String, narrow: bool) -> int:
 	var base := _num("nested_tooltip", role + "_size", fallback, 10.0, 40.0)
 	var boost := tt_narrow_boost() if narrow else 1.0
 	return int(round(base * boost))
+
+
+# ===========================================================================
+# 战后结算光团（2026-12-05 BATON_8）
+#   原地悬停光团 / RTS 框选 / 贝塞尔瞄准 / 蓄力连珠 / 顿帧 / 白闪 / 跳字 / 碎裂
+#   全部读 juice_config.json 的 allocation 块；缺字段一律回落本文件默认值。
+#   这里**只放观感**，不碰任何规则数值（点数/上限/拒绝理由在 Model 的 DamageAllocation）。
+# ===========================================================================
+const DEFAULT_ALLOC := {
+	"orb_radius": 9.0,
+	"orb_halo_scale": 2.7,
+	"orb_bob_px": 8.0,
+	"orb_bob_hz": 0.55,
+	"orb_pulse_hz": 1.15,
+	"orb_spread_radius": 52.0,
+	"orb_ring_gap": 8.0,
+	"orb_vanish_sec": 0.42,
+	"orb_vanish_pillar": 96.0,
+	"orb_vanish_ring": 46.0,
+	"select_rect_fill_alpha": 0.16,
+	"select_rect_border_alpha": 0.9,
+	"select_ring_radius": 18.0,
+	"select_ring_width": 2.0,
+	"tether_alpha": 0.30,
+	"tether_width": 1.6,
+	"aim_arc_px": 96.0,
+	"aim_width": 3.2,
+	"aim_dash_px": 16.0,
+	"aim_flow_hz": 1.5,
+	"aim_tip_px": 18.0,
+	"charge_sec": 0.12,
+	"charge_pull_px": 34.0,
+	"charge_brighten": 1.7,
+	"strike_stagger": 0.05,
+	"strike_duration": 0.30,
+	"strike_arc_px": 150.0,
+	"strike_orb_scale": 1.3,
+	"strike_trail_ratio": 0.22,
+	"hitstop_sec": 0.045,
+	"hitstop_scale": 0.05,
+	"hitstop_big_sec": 0.10,
+	"hit_shake_amp": 3.0,
+	"hit_shake_big_amp": 13.0,
+	"hit_flash_alpha": 0.55,
+	"hit_flash_big_alpha": 0.95,
+	"hit_flash_sec": 0.24,
+	"hit_burst_particles": 8,
+	"hit_burst_big_particles": 24,
+	"hit_burst_speed": 78.0,
+	"hit_burst_sec": 0.5,
+	"hit_float_size": 48,
+	"hit_float_outline": 9,
+	"hit_float_rise": 56.0,
+	"hit_float_sec": 1.05,
+	"kill_sec": 0.6,
+	"auto_confirm_sec": 0.55,
+}
+
+
+static func alloc_num(key: String) -> float:
+	var fallback := float(DEFAULT_ALLOC.get(key, 0.0))
+	return float(_section("allocation").get(key, fallback))
+
+
+static func alloc_int(key: String) -> int:
+	return int(round(alloc_num(key)))
+
+
+## 光团半径（像素）。
+static func alloc_orb_radius() -> float:
+	return clampf(alloc_num("orb_radius"), 2.0, 32.0)
+
+
+## 待分配光团的呼吸幅度（像素）与频率（Hz）；脉冲高亮频率。
+static func alloc_orb_bob_px() -> float:
+	return clampf(alloc_num("orb_bob_px"), 0.0, 40.0)
+
+
+static func alloc_orb_bob_hz() -> float:
+	return clampf(alloc_num("orb_bob_hz"), 0.05, 3.0)
+
+
+static func alloc_orb_pulse_hz() -> float:
+	return clampf(alloc_num("orb_pulse_hz"), 0.0, 5.0)
+
+
+static func alloc_orb_spread() -> float:
+	return clampf(alloc_num("orb_spread_radius"), 0.0, 220.0)
+
+
+static func alloc_orb_ring_gap() -> float:
+	return clampf(alloc_num("orb_ring_gap"), 0.0, 30.0)
+
+
+static func alloc_vanish_sec() -> float:
+	return clampf(alloc_num("orb_vanish_sec"), 0.05, 1.5)
+
+
+static func alloc_vanish_pillar() -> float:
+	return clampf(alloc_num("orb_vanish_pillar"), 0.0, 400.0)
+
+
+static func alloc_select_ring_radius() -> float:
+	return clampf(alloc_num("select_ring_radius"), 4.0, 60.0)
+
+
+static func alloc_charge_sec() -> float:
+	return clampf(alloc_num("charge_sec"), 0.0, 0.8)
+
+
+static func alloc_charge_pull() -> float:
+	return clampf(alloc_num("charge_pull_px"), 0.0, 140.0)
+
+
+static func alloc_strike_stagger() -> float:
+	return clampf(alloc_num("strike_stagger"), 0.005, 0.3)
+
+
+static func alloc_strike_duration() -> float:
+	return clampf(alloc_num("strike_duration"), 0.05, 1.5)
+
+
+static func alloc_strike_arc() -> float:
+	return clampf(alloc_num("strike_arc_px"), 0.0, 500.0)
+
+
+static func alloc_strike_orb_scale() -> float:
+	return clampf(alloc_num("strike_orb_scale"), 0.5, 3.0)
+
+
+static func alloc_hitstop_sec() -> float:
+	return clampf(alloc_num("hitstop_sec"), 0.0, 0.3)
+
+
+static func alloc_hitstop_scale() -> float:
+	return clampf(alloc_num("hitstop_scale"), 0.0, 1.0)
+
+
+static func alloc_hitstop_big_sec() -> float:
+	return clampf(alloc_num("hitstop_big_sec"), 0.0, 0.4)
+
+
+static func alloc_hit_shake_amp() -> float:
+	return clampf(alloc_num("hit_shake_amp"), 0.0, 40.0)
+
+
+static func alloc_hit_shake_big_amp() -> float:
+	return clampf(alloc_num("hit_shake_big_amp"), 0.0, 60.0)
+
+
+static func alloc_hit_flash_alpha() -> float:
+	return clampf(alloc_num("hit_flash_alpha"), 0.0, 1.0)
+
+
+static func alloc_hit_flash_big_alpha() -> float:
+	return clampf(alloc_num("hit_flash_big_alpha"), 0.0, 1.0)
+
+
+static func alloc_hit_flash_sec() -> float:
+	return clampf(alloc_num("hit_flash_sec"), 0.03, 1.0)
+
+
+static func alloc_hit_burst_particles() -> int:
+	return clampi(alloc_int("hit_burst_particles"), 1, 60)
+
+
+static func alloc_hit_burst_big_particles() -> int:
+	return clampi(alloc_int("hit_burst_big_particles"), 1, 80)
+
+
+static func alloc_hit_burst_speed() -> float:
+	return clampf(alloc_num("hit_burst_speed"), 0.0, 400.0)
+
+
+static func alloc_hit_burst_sec() -> float:
+	return clampf(alloc_num("hit_burst_sec"), 0.1, 2.0)
+
+
+static func alloc_hit_float_size() -> int:
+	return clampi(alloc_int("hit_float_size"), 12, 120)
+
+
+static func alloc_hit_float_outline() -> int:
+	return clampi(alloc_int("hit_float_outline"), 0, 24)
+
+
+static func alloc_hit_float_rise() -> float:
+	return clampf(alloc_num("hit_float_rise"), 0.0, 200.0)
+
+
+static func alloc_hit_float_sec() -> float:
+	return clampf(alloc_num("hit_float_sec"), 0.1, 3.0)
+
+
+static func alloc_kill_sec() -> float:
+	return clampf(alloc_num("kill_sec"), 0.1, 2.0)
+
+
+## 所有光团分配完毕后，自动轰击前的最后一拍（0 = 不自动）。
+static func alloc_auto_confirm_sec() -> float:
+	return clampf(alloc_num("auto_confirm_sec"), 0.0, 3.0)
+
+
+static func alloc_arc_px() -> float:
+	return clampf(alloc_num("aim_arc_px"), 0.0, 300.0)
+
+
+static func aim_width() -> float:
+	return clampf(alloc_num("aim_width"), 1.0, 10.0)
+
+
+static func aim_dash() -> float:
+	return clampf(alloc_num("aim_dash_px"), 3.0, 60.0)
+
+
+static func aim_flow_hz() -> float:
+	return clampf(alloc_num("aim_flow_hz"), 0.0, 6.0)
+
+
+static func aim_tip() -> float:
+	return clampf(alloc_num("aim_tip_px"), 6.0, 60.0)
+
+
+static func alloc_tether_alpha() -> float:
+	return clampf(alloc_num("tether_alpha"), 0.0, 1.0)
+
+
+static func alloc_tether_width() -> float:
+	return clampf(alloc_num("tether_width"), 0.5, 6.0)
+
+
+static func alloc_select_fill_alpha() -> float:
+	return clampf(alloc_num("select_rect_fill_alpha"), 0.0, 0.6)
+
+
+static func alloc_select_border_alpha() -> float:
+	return clampf(alloc_num("select_rect_border_alpha"), 0.0, 1.0)

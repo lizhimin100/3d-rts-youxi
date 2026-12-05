@@ -179,10 +179,11 @@ func _apply_kind() -> void:
 	if ResourceLoader.exists(icon_path):
 		_type_icon.texture = load(icon_path) as Texture2D
 	_type_text.text = I18n.t(String(KIND_KEYS.get(kind, KIND_KEYS[KIND_GENERAL])))
-	# 永久词条（power）：额外点亮暗金顶饰 —— 一眼区别于会进弃牌堆的常规牌
-	_crest.visible = lifecycle == "power"
+	# 词条顶饰：power = 永恒（整场常驻）/ exhaust = 废除（打出即进废牌堆）。
+	# 2026-12-05 BATON_8：建造牌与一次性牌必须有可读的「废除」词条，不能只靠说明文字。
+	_crest.visible = lifecycle == "power" or lifecycle == "exhaust"
 	if _crest.visible:
-		_crest_label.text = I18n.t("card.badge.power")
+		_crest_label.text = I18n.t("card.badge.exhaust" if lifecycle == "exhaust" else "card.badge.power")
 
 
 func _style(file: String) -> StyleBox:

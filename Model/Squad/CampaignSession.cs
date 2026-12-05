@@ -72,6 +72,10 @@ namespace WarIsland.Model
         public int DrawPile;
         public int DiscardPile;
         public int HandCount;
+        /// <summary>本轮抽牌途中触发过几次「弃牌堆洗回抽牌堆」（表现层据此播重洗演出）。</summary>
+        public int ReshuffleThisRound;
+        /// <summary>每张手牌的来源（opening / draw / reshuffle），与 <see cref="Hand"/> 一一对应。</summary>
+        public readonly List<string> HandSources = new List<string>();
         public int RoundsPlayed;
         public string Outcome = "";
         public double PlayerBaseHp;
@@ -466,7 +470,7 @@ namespace WarIsland.Model
                 {
                     RoundKind = "allocation";
                     _log.Add($"allocation:begin:pool={draft.Pool}:alive={Enemies.AliveCount}" +
-                             $":prefilled={(Enemies.AliveCount == 1 ? "all" : "none")}");
+                             $":prefilled=none");
                 }
             }
         }
@@ -788,6 +792,7 @@ namespace WarIsland.Model
                 DrawPile = Match.DrawPile.Count,
                 DiscardPile = Match.Discard.Count,
                 HandCount = Match.Hand.Count,
+                ReshuffleThisRound = Match.ReshuffleThisRound,
                 RoundsPlayed = _roundResults.Count,
                 Outcome = _outcome,
                 PlayerBaseHp = _playerHp,
@@ -852,6 +857,9 @@ namespace WarIsland.Model
                     : RejectCodes.Of(entry.Reason, card.Kind == CardKind.Build, card.Kind == CardKind.Strategy);
                 state.HandCards.Add(entry);
             }
+            // 手牌来源（opening / draw / reshuffle）：表现层据此决定抽牌飞入的节奏与重洗演出。
+            if (Match.HandSources.Count == Match.Hand.Count) state.HandSources.AddRange(Match.HandSources);
+            else for (int i = 0; i < Match.Hand.Count; i++) state.HandSources.Add("draw");
 
             CollectEnemyComp(state);
             CollectEnemies(state);

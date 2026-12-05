@@ -12,6 +12,8 @@ extends Control
 
 signal allocate_requested(index: int, delta: int)
 signal fill_requested(index: int)
+## 模式 A：点敌人头像 = 把当前框选的光团全部打给它（列表为空时只做悬停说明）。
+signal avatar_clicked(index: int)
 signal bubble_hovered(rect: Rect2, action_text: String)
 signal bubble_unhovered
 ## BATON_7：头像热区 → 连环说明（Level 1 行动+状态 / Level 2 兵种·塔·状态卡）。
@@ -75,7 +77,9 @@ func _ready() -> void:
 		plus.pressed.connect(func() -> void: allocate_requested.emit(_index, 1))
 	if fill != null:
 		fill.pressed.connect(func() -> void: fill_requested.emit(_index))
+		fill.text = I18n.t("alloc.whole")
 	_alloc_amount.text = "0"
+	_avatar_hover.gui_input.connect(_on_avatar_input)
 
 
 func setup_bubble(visuals: Dictionary) -> void:
@@ -224,8 +228,8 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		_name.tooltip_text = desc
 		_portrait.tooltip_text = desc
 
-	# --- 分配器（单敌整块隐藏：Model 已把点数预填满，直接轰击）---
-	var show_alloc := pending and alive and not single
+	# --- 分配器（2026-12-05 BATON_8：单/多敌**都常驻**，不再有"预填满所以隐藏"的特殊态）---
+	var show_alloc := pending and alive
 	_alloc.visible = show_alloc
 	if show_alloc:
 		var amount := 0
@@ -237,7 +241,7 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		_alloc_amount.text = str(amount)
 		_alloc_amount.add_theme_color_override("font_color",
 			Color(1.0, 0.86, 0.55, 1.0) if amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
-	_name.visible = not show_alloc
+	_name.visible = alive
 
 	# --- 意图气泡 ---
 	var bkey := String(intent.get("bubble_text_key", ""))
@@ -414,74 +418,161 @@ func shuffle_avatar(amp: float, duration: float) -> void:
 	tw.tween_property(_portrait, "position", base, 0.06)
 
 
-## 一次撞击 = 震位 + 白闪 + 红跳字；HP 归零则碎成碎片淡出。
-func hit(hp_lost: int, killed: bool) -> void:
-	shuffle_avatar(9.0, 0.26)
-	_flash_white()
+## 单颗光团命中：极短的一声"叮"——小幅震位 + 一点白 + 几粒金星。
+## 真正的"重击"（大跳字 / 强白闪 / 大爆裂）留给一整轮齐射结束的 hit(big=true)，
+## 否则 32 颗光团会连着闪 1.6 秒，读起来是癫痫而不是打击感。
+func orb_hit() -> void:
+	shuffle_avatar(Juice.alloc_hit_shake_amp(), 0.12)
+	_flash_white(Juice.alloc_hit_flash_alpha(), Juice.alloc_hit_flash_sec() * 0.6)
+	_burst(Juice.alloc_hit_burst_particles())
+	_spawn_ring(Color(1.0, 0.86, 0.52, 1.0), 0.24, 1.0)
+
+
+## 一轮齐射命中这名敌人：震位 + 白闪 + 大号粗描边跳字 + 金色爆裂；HP 归零则碎裂消散。
+func hit(hp_lost: int, killed: bool, big: bool = true) -> void:
+	if big:
+		shuffle_avatar(Juice.alloc_hit_shake_big_amp(), 0.28)
+		_flash_white(Juice.alloc_hit_flash_big_alpha(), Juice.alloc_hit_flash_sec())
+		_burst(Juice.alloc_hit_burst_big_particles())
+		_spawn_ring(Color(1.0, 0.9, 0.66, 1.0), 0.36, 1.8)
+	else:
+		orb_hit()
 	if hp_lost > 0:
-		_spawn_float("-%d" % hp_lost, Color(1.0, 0.42, 0.34, 1.0), 26.0, 22)
+		_spawn_float("-%d" % hp_lost, Color(1.0, 0.44, 0.35, 1.0), 26.0,
+			Juice.alloc_hit_float_size(), Juice.alloc_hit_float_outline())
 	if killed:
 		_shatter()
 
 
-func _flash_white() -> void:
+## 白闪（柔边径向光；旧实现是方块，已在 BATON_5 修掉）。alpha / 时长走 juice。
+func _flash_white(alpha: float = -1.0, dur: float = -1.0) -> void:
+	var a := Juice.alloc_hit_flash_big_alpha() if alpha < 0.0 else alpha
+	var d := Juice.alloc_hit_flash_sec() if dur < 0.0 else dur
 	var flash := TextureRect.new()
 	flash.texture = HIT_FLASH
 	flash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	flash.stretch_mode = TextureRect.STRETCH_SCALE
 	flash.size = _ring.size * 1.18
 	flash.position = _ring.position - _ring.size * 0.09
-	flash.modulate = Color(1, 1, 1, 0.92)
+	flash.modulate = Color(1, 1, 1, clampf(a, 0.0, 1.0))
 	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drop_root.add_child(flash)
 	var tw := create_tween()
-	tw.tween_property(flash, "modulate:a", 0.0, 0.18)
+	tw.tween_property(flash, "modulate:a", 0.0, d)
 	tw.tween_callback(flash.queue_free)
 
 
+## 金色爆裂粒子：从圆心向外溅射（数量/速度/时长全部读 juice）。
+func _burst(count: int) -> void:
+	if count <= 0:
+		return
+	var speed := Juice.alloc_hit_burst_speed()
+	var life := Juice.alloc_hit_burst_sec()
+	var center := _ring.position + _ring.size * 0.5
+	for i in count:
+		var dot := ColorRect.new()
+		dot.color = Color(1.0, 0.86, 0.50, 0.95) if i % 3 else Color(1.0, 0.97, 0.86, 1.0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var s := 3.0 + float(i % 4) * 1.6
+		dot.size = Vector2(s, s)
+		dot.position = center
+		_drop_root.add_child(dot)
+		var ang := TAU * float(i) / float(maxi(count, 1)) + 0.37
+		var dist := speed * (0.45 + float(i % 5) * 0.14)
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(dot, "position", center + Vector2(cos(ang), sin(ang)) * dist, life) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(dot, "modulate:a", 0.0, life)
+		tw.chain().tween_callback(dot.queue_free)
+
+
+## 命中处的暖金冲击环（画在最上层，短促扩散）。
+func _spawn_ring(color: Color, life: float, scale: float) -> void:
+	var ring := Panel.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ring.size = _ring.size * scale
+	ring.position = _ring.position + (_ring.size - ring.size) * 0.5
+	ring.pivot_offset = ring.size * 0.5
+	ring.modulate = Color(color.r, color.g, color.b, 0.0)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = color
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(int(minf(ring.size.x, ring.size.y) * 0.5))
+	ring.add_theme_stylebox_override("panel", sb)
+	_drop_root.add_child(ring)
+	ring.scale = Vector2(0.72, 0.72)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(ring, "modulate:a", 1.0, life * 0.18)
+	tw.tween_property(ring, "scale", Vector2.ONE * 1.18, life) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_property(ring, "modulate:a", 0.0, life * 0.4)
+	tw.chain().tween_callback(ring.queue_free)
+
+
 func _shatter() -> void:
+	var sec := Juice.alloc_kill_sec()
 	_portrait.pivot_offset = _portrait.size * 0.5
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_portrait, "modulate", Color(0.35, 0.32, 0.30, 0.30), 0.5)
-	tw.tween_property(_portrait, "scale", Vector2(0.86, 0.86), 0.5)
-	for i in 8:
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_portrait, "modulate", Color(0.35, 0.32, 0.30, 0.30), sec)
+	tw.tween_property(_portrait, "scale", Vector2(0.86, 0.86), sec)
+	for i in 10:
 		var shard := ColorRect.new()
 		shard.color = Color(0.85, 0.62, 0.32, 0.95) if i % 2 == 0 else Color(0.72, 0.26, 0.20, 0.95)
 		shard.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var s := 6.0 + float(i % 3) * 2.0
-		shard.size = Vector2(s, s)
+		var sz := 6.0 + float(i % 3) * 2.0
+		shard.size = Vector2(sz, sz)
 		shard.position = _ring.position + _ring.size * 0.5
 		_drop_root.add_child(shard)
-		var ang := TAU * float(i) / 8.0 + 0.3
-		var dist := 42.0 + float(i % 4) * 14.0
-		var st := create_tween()
-		st.set_parallel(true)
+		var ang := TAU * float(i) / 10.0 + 0.3
+		var dist := 54.0 + float(i % 4) * 18.0
+		var st := create_tween().set_parallel(true)
 		st.tween_property(shard, "position",
-			shard.position + Vector2(cos(ang), sin(ang)) * dist, 0.46) \
+			shard.position + Vector2(cos(ang), sin(ang)) * dist, sec) \
 			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		st.tween_property(shard, "modulate:a", 0.0, 0.46)
+		st.tween_property(shard, "modulate:a", 0.0, sec)
 		st.chain().tween_callback(shard.queue_free)
-	_spawn_float(I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0, 16)
+	_spawn_float(I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0, 30, 4)
 
 
-func _spawn_float(text: String, color: Color, y_off: float = 30.0, font_size: int = 18) -> void:
+func _spawn_float(text: String, color: Color, y_off: float = 30.0,
+		font_size: int = -1, outline: int = -1) -> void:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
+	var fs := Juice.alloc_hit_float_size() if font_size < 0 else font_size
+	var ol := Juice.alloc_hit_float_outline() if outline < 0 else outline
+	label.add_theme_font_size_override("font_size", fs)
 	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0.07, 0.05, 0.03, 0.95))
+	label.add_theme_constant_override("outline_size", ol)
 	label.add_theme_color_override("font_shadow_color", Color(0.06, 0.05, 0.04, 0.9))
 	label.add_theme_constant_override("shadow_offset_y", 2)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.position = Vector2(size.x * 0.5 - 34.0, y_off)
-	label.size = Vector2(68, 24)
+	var bw := maxf(float(fs) * 4.0, 90.0)
+	label.position = Vector2(size.x * 0.5 - bw * 0.5, y_off)
+	label.size = Vector2(bw, float(fs) * 1.6)
 	_drop_root.add_child(label)
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(label, "position:y", label.position.y - 30.0, 0.8)
-	tw.tween_property(label, "modulate:a", 0.0, 0.8).set_delay(0.28)
+	var sec := Juice.alloc_hit_float_sec()
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(label, "position:y", label.position.y - Juice.alloc_hit_float_rise(), sec) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(label, "modulate:a", 0.0, sec * 0.55).set_delay(sec * 0.45)
 	tw.chain().tween_callback(label.queue_free)
+
+
+## 头像点击（不消费事件 → 悬停说明照常工作；点到即把框选光团打给它）。
+func _on_avatar_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			avatar_clicked.emit(_index)
+
+
+## 分配条 / 头像的屏幕矩形（舞台排"确认轰击"用）。
+func alloc_rect() -> Rect2:
+	return _alloc.get_global_rect()
 
 
 ## 开场意图反馈：气泡弹一下 + 一行小字（"盾 +6" 这类，只在战斗开场用）。

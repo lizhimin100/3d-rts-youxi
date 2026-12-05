@@ -305,14 +305,17 @@ namespace WarIsland.Model
             }
             report.Expect(wiped, $"所有敌人本体血量归零 → AllDead（{d4.Bodies.Count} 名全灭）");
 
-            // ---- 只剩 1 名敌人：自动预填全部点数 ----
+            // ---- 只剩 1 名敌人：**不再预填**（BATON_8 统一单/多敌双模操作）----
             var d5 = new EnemyRun(catalog, roster, 11);
             d5.RollIntents();
             for (int i = 0; i < d5.Bodies.Count; i++)
                 if (i > 0) d5.Bodies[i].Hp = 0;
             DamageAllocation a5 = d5.BeginAllocation(5);
-            report.Expect(a5 != null && a5.Allocated == a5.Pool && a5.Remaining == 0 && a5.Pool == 5,
-                "只剩 1 名敌人时自动预填全部点数（一键确认即可收尾）",
+            report.Expect(a5 != null && a5.Allocated == 0 && a5.Remaining == 5 && a5.Pool == 5,
+                "只剩 1 名敌人时不再预填（光团先悬停待分配，[全部分配] 后可一键收尾）",
+                a5 != null ? $"{a5.Allocated}/{a5.Pool}" : "null");
+            bool oneFill = a5 != null && a5.TryFill(a5.Count > 0 ? 0 : 0) && a5.Remaining == 0;
+            report.Expect(oneFill, "单敌 [全部分配] 一次灌满 → 确认可收尾",
                 a5 != null ? $"{a5.Allocated}/{a5.Pool}" : "null");
 
             // ---- 确定性 AI 集火残血 ----

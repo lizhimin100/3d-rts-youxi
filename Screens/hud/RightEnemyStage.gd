@@ -14,6 +14,10 @@ extends Control
 
 signal allocate_requested(index: int, delta: int)
 signal fill_requested(index: int)
+## 模式 A：点头像 → 把框选的光团全打给它
+signal avatar_clicked(index: int)
+## 模式 B 的「确认轰击」（舞台底部，单/多敌共用同一个按钮）
+signal confirm_requested
 ## BATON_7：某一格头像被悬停 → 连环说明请求（rect = 头像屏幕矩形）。
 signal enemy_chain_requested(rect: Rect2, payload: Dictionary)
 signal enemy_chain_left
@@ -26,6 +30,9 @@ const STACK_GAP := 18.0
 
 @onready var _shake: Control = $Shake
 @onready var _tip: Control = $Shake/IntentTip
+@onready var _confirm_bar: Control = $Shake/ConfirmBar
+@onready var _confirm: Button = $Shake/ConfirmBar/AllocConfirm
+@onready var _remain: Label = $Shake/ConfirmBar/Remain
 
 var _cells: Array[Control] = []
 var _enemies: Array = []
@@ -37,6 +44,8 @@ var _dropped := false
 var _bubble_ready := true
 var _drop_tween: Tween = null
 var _aim_index := -1
+## 当前每格的缩放（确认条按同一比例贴在最后一格下方）
+var _cell_scale := 1.0
 ## 右下角按钮群的真实顶边（由战役战场按 HUD 实测传入；0 = 用兜底 256px）
 var _safe_bottom := 0.0
 
@@ -54,7 +63,12 @@ func _ready() -> void:
 		cell.connect("bubble_unhovered", _on_bubble_unhovered)
 		cell.connect("chain_hovered", _on_cell_chain)
 		cell.connect("chain_left", _on_cell_chain_left)
+		cell.connect("avatar_clicked", _on_avatar_clicked)
 	_tip.call("hide_tip")
+	_confirm.pressed.connect(func() -> void: confirm_requested.emit())
+	_confirm.text = I18n.t("alloc.confirm")
+	_confirm.tooltip_text = I18n.t("alloc.confirm_tip")
+	_confirm_bar.visible = false
 	visible = false
 
 
@@ -64,6 +78,10 @@ func _on_alloc_step(index: int, delta: int) -> void:
 
 func _on_alloc_fill(index: int) -> void:
 	fill_requested.emit(index)
+
+
+func _on_avatar_clicked(index: int) -> void:
+	avatar_clicked.emit(index)
 
 
 # ===========================================================================
@@ -143,6 +161,7 @@ func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
 		return
 	visible = true
 	_single = enemies.size() == 1
+	var pending := bool(allocation.get("pending", false)) and phase == "allocation"
 	_layout(enemies.size())
 	for i in _cells.size():
 		var cell := _cells[i]
@@ -150,8 +169,28 @@ func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
 			cell.visible = false
 			continue
 		cell.visible = true
-		cell.call("apply", i, enemies[i], allocation, bool(allocation.get("pending", false)), _single)
+		cell.call("apply", i, enemies[i], allocation, pending, _single)
+	_update_confirm(enemies, allocation, pending)
 	_probe = _build_probe(enemies, allocation, phase)
+
+
+## 确认条：贴在**最后一名存活敌人**的分配条下方；单/多敌同一个按钮（不再有单敌特例）。
+func _update_confirm(enemies: Array, allocation: Dictionary, pending: bool) -> void:
+	var last := -1
+	for i in enemies.size():
+		if bool((enemies[i] as Dictionary).get("alive", true)):
+			last = i
+	_confirm_bar.visible = pending and last >= 0
+	if not _confirm_bar.visible:
+		return
+	var remaining := int(allocation.get("remaining", 0))
+	_confirm.disabled = remaining > 0
+	_remain.text = I18n.t("alloc.remaining", {"n": remaining})
+	_remain.add_theme_color_override("font_color",
+		Color(1.0, 0.86, 0.52, 1.0) if remaining > 0 else Color(0.62, 0.58, 0.52, 1.0))
+	var cell := _cells[last]
+	_confirm_bar.scale = Vector2(_cell_scale, _cell_scale)
+	_confirm_bar.position = Vector2(cell.position.x, cell.position.y + CELL_H * _cell_scale + 8.0)
 
 
 func _layout(count: int) -> void:
@@ -163,6 +202,8 @@ func _layout(count: int) -> void:
 	var safe_bottom := _safe_bottom if _safe_bottom > 0.0 else (vp_size.y - 256.0 - 12.0)
 	if safe_bottom > 0.0:
 		avail = minf(avail, maxf(safe_bottom - global_position.y, 80.0))
+	# 给"确认轰击 + 剩余读数"留一条底带（单/多敌共用），避免最后一名敌人的确认键压到右下角按钮
+	avail = maxf(avail - 78.0, 80.0)
 	# 矮屏补偿：1600x720 在 canvas_items+expand 下逻辑视口是 2400x1080（整块 UI 缩到 0.667），
 	# 舞台文字会掉到 9px。按逻辑视口宽度识别矮屏，整体放大 18%（不改变锚点与安全区）。
 	var boost := 1.18 if vp_size.x >= 2200.0 else 1.0
@@ -174,6 +215,7 @@ func _layout(count: int) -> void:
 	else:
 		s = clampf(max_s, 0.42, 1.0)
 	s = minf(s * boost, max_s)
+	_cell_scale = s
 	var step := CELL_H * s + STACK_GAP
 	for i in _cells.size():
 		var cell := _cells[i]
@@ -193,11 +235,11 @@ func _build_probe(enemies: Array, allocation: Dictionary, phase: String) -> Stri
 		var cats: Array = it.get("categories", [])
 		types.append("+".join(cats) if not cats.is_empty() else String(it.get("type", "-")))
 	var pending := bool(allocation.get("pending", false)) and phase == "allocation"
-	return "n=%d hp=%d towers=%d intents=%s alloc=%s(%d/%d) single=%d" % [
+	return "n=%d hp=%d towers=%d intents=%s alloc=%s(%d/%d) single=%d remain=%d" % [
 		enemies.size(), hp_sum, tower_sum, ",".join(types),
 		"on" if pending else "off",
 		int(allocation.get("allocated", 0)), int(allocation.get("pool", 0)),
-		1 if _single else 0]
+		1 if _single else 0, int(allocation.get("remaining", 0))]
 
 
 func probe_text() -> String:
@@ -320,6 +362,17 @@ func slot_at_screen(pos: Vector2) -> int:
 	return -1
 
 
+## 整格命中（含头像 / 血条 / 名字 / 分配条）：分伤时"点敌人区域"也算指向它。
+func slot_under_cell(pos: Vector2) -> int:
+	for i in _cells.size():
+		var cell := _cells[i]
+		if not cell.visible or not cell.is_visible_in_tree():
+			continue
+		if cell.get_global_rect().grow(4.0).has_point(pos):
+			return i
+	return -1
+
+
 func slot_center(index: int) -> Vector2:
 	if index < 0 or index >= _cells.size() or not _cells[index].visible:
 		return Vector2(-1, -1)
@@ -341,7 +394,14 @@ func aim_target() -> int:
 func hit(index: int, hp_lost: int, block_absorbed: int, killed: bool) -> void:
 	if index < 0 or index >= _cells.size():
 		return
-	_cells[index].call("hit", hp_lost, killed)
+	_cells[index].call("hit", hp_lost, killed, true)
+
+
+## 单颗光团命中的轻反馈（连珠期间每颗一次；重击由 hit 在齐射结束时演）。
+func orb_hit(index: int) -> void:
+	if index < 0 or index >= _cells.size():
+		return
+	_cells[index].call("orb_hit")
 
 
 func flash_intent(index: int, ev: Dictionary) -> void:
@@ -373,9 +433,9 @@ func bubble_probe() -> String:
 
 func layout_report() -> String:
 	var r := get_global_rect()
-	return "stage=%d,%d,%d,%d cells=%d single=%d safe=%.0f" % [
+	return "stage=%d,%d,%d,%d cells=%d single=%d safe=%.0f confirm=%d" % [
 		int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y),
-		_enemies.size(), 1 if _single else 0, _safe_bottom]
+		_enemies.size(), 1 if _single else 0, _safe_bottom, 1 if _confirm_bar.visible else 0]
 
 
 # ===========================================================================

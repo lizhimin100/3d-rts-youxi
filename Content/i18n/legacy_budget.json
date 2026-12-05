@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"total": 1070,
+	"total": 1259,
 	"by_dir": {
 		"Screens": {
 			"Screens/hud/卡牌动画层.gd": 6,
@@ -21,8 +21,8 @@
 			"Screens/world/units/单兵层.gd": 1
 		},
 		"Tests": {
-			"Tests/checks/check_all.gd": 779,
-			"Tests/checks/shot_runner.gd": 70,
+			"Tests/checks/check_all.gd": 958,
+			"Tests/checks/shot_runner.gd": 80,
 			"Tests/checks/synth_probe.gd": 54,
 			"Tests/sim/run_simulate.gd": 45
 		}

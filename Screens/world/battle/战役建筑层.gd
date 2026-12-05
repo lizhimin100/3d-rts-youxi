@@ -86,6 +86,11 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	var box := _bounds_of(holder)
 	var ratio := float(def.get("footprint_ratio", _spec.get("footprint_ratio", RtsTileSpec.FOOTPRINT_DEFAULT)))
 	var k := RtsTileSpec.fit_scale(box.size, float(tile.get("w", 7.0)), float(tile.get("d", 7.0)), ratio)
+	# 2026-12-05 BATON_8：高度封顶（哨塔这类细高模型不再被占地归一化撑成巨塔）。
+	var cap := RtsTileSpec.cap_height(box.size, k, float(tile.get("w", 7.0)),
+		float(tile.get("d", 7.0)), _spec)
+	var capped := bool(cap[1])
+	k = float(cap[0])
 	holder.scale = Vector3(k, k, k)
 	# 底座中心 → 格子左上象限；锚点仍以 Model 的左上角角点为准
 	var ax := float(tile.get("building_x", tile.get("x", 0.0)))
@@ -96,7 +101,7 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	ArtKit.apply_team_color(holder, team_color)
 	_built["%s:%d" % [side, tile_index]] = holder
 	_built_box["%s:%d" % [side, tile_index]] = box
-	_record(side, def_id, tile, holder, box, k)
+	_record(side, def_id, tile, holder, box, k, capped)
 
 
 func _tile(index: int) -> Dictionary:
@@ -116,7 +121,7 @@ func _tile(index: int) -> Dictionary:
 # LOD 组把三档包围盒合并了），配置依然是 0.38，画面却是另一个尺寸 ——
 # 所以断言必须量**摆上去之后的世界尺寸**。
 func _record(side: String, def_id: String, tile: Dictionary, holder: Node3D,
-		box: AABB, k: float) -> void:
+		box: AABB, k: float, capped: bool = false) -> void:
 	var tw := maxf(float(tile.get("w", 7.0)), 0.01)
 	var td := maxf(float(tile.get("d", 7.0)), 0.01)
 	var span_x := box.size.x * k
@@ -144,6 +149,8 @@ func _record(side: String, def_id: String, tile: Dictionary, holder: Node3D,
 		"yaw": rad_to_deg(yaw),
 		"inside": inside,
 		"height": box.size.y * k,
+		# 高度封顶生效的建筑：占地会小于 38%，这是**预期**的例外（细高塔不再被撑成巨塔）
+		"capped": capped,
 	})
 
 
@@ -154,12 +161,16 @@ func measure_text() -> String:
 	var lo := 9.0
 	var hi := -9.0
 	var inside := 0
+	var capped_n := 0
 	var yaw_p := 0.0
 	var yaw_e := 0.0
 	var uv := Vector2.ZERO
 	for m in _measured:
 		var row: Dictionary = m
-		lo = minf(lo, float(row.get("ratio", 0.0)))
+		if bool(row.get("capped", false)):
+			capped_n += 1
+		else:
+			lo = minf(lo, float(row.get("ratio", 0.0)))
 		hi = maxf(hi, float(row.get("ratio", 0.0)))
 		if bool(row.get("inside", false)):
 			inside += 1
@@ -174,9 +185,19 @@ func measure_text() -> String:
 		and absf(uv.x - want_u) <= 0.02 and absf(uv.y - want_v) <= 0.02 \
 		and inside == _measured.size() \
 		and absf(rad_to_deg(deg_to_rad(yaw_p)) - 180.0) <= 2.0
-	return "n=%d ratio=%.3f..%.3f uv=%.2f,%.2f yaw_p=%.0f yaw_e=%.0f inside=%d/%d space_ok=%d" % [
+	# 每类建筑的实测高度（米）：哨塔比例倒挂的验收读数（与兵营/农场同屏对比）
+	var hs := {}
+	for m in _measured:
+		var row2: Dictionary = m
+		hs[String(row2.get("def", ""))] = float(row2.get("height", 0.0))
+	var hkeys := hs.keys()
+	hkeys.sort()
+	var htxt := ""
+	for k in hkeys:
+		htxt += "%s:%.2f " % [String(k), float(hs[k])]
+	return "n=%d ratio=%.3f..%.3f uv=%.2f,%.2f yaw_p=%.0f yaw_e=%.0f inside=%d/%d capped=%d space_ok=%d hs=%s" % [
 		_measured.size(), lo, hi, uv.x, uv.y, yaw_p, yaw_e, inside, _measured.size(),
-		1 if ok else 0]
+		capped_n, 1 if ok else 0, htxt.strip_edges()]
 
 
 ## 指针是否压在某座建筑的**屏幕投影**上 → 返回它所在的格子（0 = 没压着）。

@@ -255,7 +255,7 @@ editor.cards.kind_train,训练,Train,卡牌类型
 editor.cards.kind_strategy,策略,Strategy,卡牌类型
 editor.cards.cost,CP 费用,CP cost,卡牌字段
 editor.cards.count,张数,Copies,卡牌字段
-editor.cards.exhaust,打出即消耗,Exhaust,卡牌字段
+editor.cards.exhaust,打出即废除,Abolish,卡牌字段（BATON_8 定名：打出后移入废牌堆）
 editor.cards.target,绑定,Target,卡牌字段
 editor.cards.id,卡牌 id,Card id,卡牌字段
 editor.cards.name,显示名,Display name,卡牌字段
@@ -787,15 +787,20 @@ battle.reason.over_cap,超过该敌人能吸收的上限,Over that enemy's absor
 battle.reason.bad_target,目标不合法,Invalid target,分伤拒绝原因
 battle.reason.already_confirmed,已经确认过了,Already confirmed,分伤拒绝原因
 battle.reason.no_draft,没有待结算的分伤,No allocation draft,分伤拒绝原因
-alloc.title,剩余伤害,Damage left,分伤面板标题（底部光点池）
-alloc.title.single,锁定伤害,Locked damage,分伤面板标题（单敌：点数已全部预分配给唯一敌人）
-alloc.unit,点,pts,分伤面板单位
-alloc.whole,整团,All,分伤面板：把剩余点数全部灌给存活敌人
-alloc.confirm,确认结算,Confirm,分伤面板主按钮
-alloc.confirm_single,轰击,Strike,分伤面板主按钮（单敌一键收尾）
-alloc.hint.single,点数已自动锁定这名敌人 点「轰击」收尾,All points are locked on the sole enemy — strike to finish,分伤面板提示（单敌）
-alloc.hint.drag,拖光点到敌人头像 │ [−] [+] 微调 │ Shift 整团,"Drag an orb onto an enemy — [−] [+] fine-tune, Shift assigns all",分伤面板操作提示
-alloc.hint.spent,点数已分完 可以确认结算,All points allocated — ready to confirm,分伤面板提示
+alloc.title,战利结算,Spoils of war,分伤状态条标题（BATON_8）
+alloc.title.single,战利结算,Spoils of war,分伤状态条标题（单敌同一条，不再预填）
+alloc.unit,点待分配,pts left,分伤状态条单位
+alloc.whole,全部分配,All,敌人下方分配条：把剩余点数全灌给这名敌人
+alloc.confirm,确认轰击,Strike,敌人下方主按钮（单/多敌同一个）
+alloc.confirm_single,确认轰击,Strike,敌人下方主按钮（单敌）
+alloc.hint.single,框选光团 → 点敌人头像；或点头像下方 + 分配,Box-select orbs then click the enemy — or use the + bar below,分伤操作提示（单敌）
+alloc.hint.drag,框选金色光团 → 指向敌人 │ 右键取消 │ 或点头像下方 + 分配,"Box-select gold orbs, then aim at an enemy — right-click to cancel, or use the + bar below",分伤操作提示
+alloc.hint.spent,点数已分完 点「确认轰击」,All points allocated — press Strike,分伤提示
+alloc.minus,减一颗光团,Remove one orb,分配条按钮说明
+alloc.plus,加一颗光团,Add one orb,分配条按钮说明
+alloc.fill,全部分配给这名敌人,Assign all remaining to this enemy,分配条按钮说明
+alloc.confirm_tip,所有光团已分配 → 连珠轰击,All orbs assigned — unleash the volley,确认轰击按钮悬停说明
+alloc.remaining,剩余 {n} 点,{n} pts left,敌人舞台剩余读数
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
 enemy.gnoll_warlord.desc,豺狼人的战团头目 靠正面压上和战吼把对手堆死,The warband's leader — wins by frontal charges and war cries,敌人本体说明
@@ -839,14 +844,14 @@ intent.hunter_guard.desc,放弃进攻 只在前线立两座壁垒塔硬顶,Skips
 intent.fx.block_absorb,盾 -{n},Blocked -{n},分伤撞击时的格挡跳字
 pile.viewer.title.draw,抽牌堆,Draw Pile,牌堆检视弹窗标题
 pile.viewer.title.discard,弃牌堆,Discard Pile,牌堆检视弹窗标题
-pile.viewer.title.exhaust,消耗堆,Exhaust Pile,牌堆检视弹窗标题
+pile.viewer.title.exhaust,废牌堆,Scrap Pile,牌堆检视弹窗标题（BATON_8 定名）
 pile.viewer.shuffled,顺序已打乱,Order hidden,抽牌堆防剧透副标
-pile.viewer.recent,最近进入的在前,Most recent first,弃牌堆与消耗堆副标
+pile.viewer.recent,最近进入的在前,Most recent first,弃牌堆与废牌堆副标
 pile.viewer.count,{n} 张,{n} card(s),牌堆检视弹窗张数
 pile.viewer.empty,这一堆是空的,This pile is empty,牌堆检视弹窗空态
 pile.viewer.close,关闭,Close,牌堆检视弹窗关闭按钮
 pile.viewer.hint,点遮罩 / Esc / 右键 关闭,Click outside, Esc or right-click to close,牌堆检视弹窗底部提示
-battle.hud.exhaust_tip,消耗堆 {n} 张,Exhaust pile: {n},消耗堆提示
+battle.hud.exhaust_tip,废牌堆 {n} 张,Scrap pile: {n},废牌堆提示（BATON_8 定名）
 card.badge.power,永恒,Power,永久词条（power）卡面顶饰
 card.badge.free,免费,Free,免费牌卡面角标
 card.type.strategy,策略,Strategy,卡面类型短标
@@ -886,7 +891,9 @@ status.attack_up.desc,攻击 +1，血条旁亮起一面完整的红剑，持续�
 status.attack_down.desc,攻击 -1（结算保底仍有 1 点伤害），血条旁是一面破碎的暗红剑。,"Attack -1 (still at least 1 damage), shown as a broken dark-red sword beside the health bar.",状态详细说明（BATON_6 补齐）
 status.armor_up.desc,护甲 +1，血条旁亮起一面完整的蓝盾。,"Armor +1, shown as a bright blue shield beside the health bar.",状态详细说明（BATON_6 补齐）
 status.armor_down.desc,护甲 -1（可把 1 甲打成 0），血条旁是一面裂纹蓝盾。,"Armor -1 (can bring 1 armor down to 0), shown as a cracked blue shield beside the health bar.",状态详细说明（BATON_6 补齐）
-card.badge.power.desc,永久词条：打出后整场战役常驻，不进退牌堆 / 消耗堆 / 抽牌堆。,"Permanent keyword: stays for the whole battle and never enters the discard, exhaust or draw pile.",卡牌词条说明（BATON_6 补齐）
+card.badge.power.desc,永久词条：打出后整场战役常驻，不进退牌堆 / 废牌堆 / 抽牌堆。,"Permanent keyword: stays for the whole battle and never enters the discard, scrap or draw pile.",卡牌词条说明（BATON_6 补齐）
+card.badge.exhaust,废除,Abolish,废除词条（BATON_8）卡面顶饰
+card.badge.exhaust.desc,废除：打出后移入废牌堆，本场战斗不再参与抽牌循环。,Abolish: goes to the scrap pile and never returns to the draw cycle this battle.,废除词条说明（BATON_8）
 card.badge.free.desc,免费牌：本张不消耗指挥点，卡面右上角亮起「免费」角标。,Free card: costs no command points; a free badge lights up on the card.,卡牌词条说明（BATON_6 补齐）
 card.attack_spearman.tip,长枪兵：攻击更高、血量更薄；顶在阵线前两排，专治重甲。,Pikemen hit harder but die faster. Keep them on the front two ranks against heavy armor.,卡牌悬停（BATON_6 补齐）
 card.attack_cavalry.tip,骑兵：血最厚、冲锋最快；适合撕开敌阵侧翼。,Cavalry has the thickest health and the fastest charge; use it to tear open a flank.,卡牌悬停（BATON_6 补齐）

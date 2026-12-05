@@ -14,6 +14,8 @@ extends Node3D
 ##   · 相机三阶段规则在各自的场景脚本里（规划 `战役镜头.gd` / 战斗 `战斗镜头.gd`）。
 
 const JsonFile := preload("res://Engine/util/json_file.gd")
+## 表现调参（顿帧 / 连珠 / 光团手感）：只读观感，不碰规则
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 const TooltipData := preload("res://Screens/hud/TooltipData.gd")
 
 const PLANNING_SCENE := "res://Screens/world/battle/" + "\u89c4\u5212\u68cb\u76d8\u573a\u666f.tscn"
@@ -176,6 +178,18 @@ var _alloc_entered := false
 var _pending_orb_points: Array = []
 ## 确认分伤后的新快照：等光点撞完再换上去（否则血条比光点先掉）
 var _pending_state: Dictionary = {}
+## 框选矩形正在拉（松开时要区分"框选"与"单击空白取消"）
+var _alloc_boxing := false
+## 每名敌人还差几颗光团落地 + 这一轮的真实战果（重击演出的数据源）
+var _hit_rows: Dictionary = {}
+## 第一颗光团命中时换快照（只换一次）
+var _hit_state_applied := false
+## 顿帧令牌：多次顿帧重叠时只有最后一次负责恢复
+var _hitstop_token := 0
+## 「所有光团都分完 → 自动轰击」是否已由玩家操作触发（调试钩子/自动 AI 不触发）
+var _alloc_auto_armed := false
+## 光团层运行时读数（截图/自检读它：orbs / assigned / sel / box / striking）
+var alloc_orb_probe := ""
 
 ## 战前布阵倒计时的读数（截图/自检直接断言这两个）
 var battle_phase := ""
@@ -412,6 +426,8 @@ func _build_hud() -> void:
 	if _enemy_bar != null:
 		_enemy_bar.connect("allocate_requested", _on_alloc_step)
 		_enemy_bar.connect("fill_requested", _on_alloc_fill)
+		_enemy_bar.connect("confirm_requested", _confirm_allocation)
+		_enemy_bar.connect("avatar_clicked", _on_enemy_avatar_clicked)
 		_enemy_bar.connect("enemy_chain_requested", _on_enemy_chain_requested)
 		_enemy_bar.connect("enemy_chain_left", _on_enemy_chain_left)
 		if _enemy_bar.has_method("set_chain_context"):
@@ -426,12 +442,6 @@ func _build_hud() -> void:
 		_alloc_panel = alloc_packed.instantiate() as Control
 		_alloc_panel.name = "AllocPanel"
 		canvas.add_child(_alloc_panel)
-		_alloc_panel.call("setup", Callable(self, "_slot_at_screen"))
-		_alloc_panel.connect("allocate_requested", _on_alloc_step)
-		_alloc_panel.connect("fill_requested", _on_alloc_fill)
-		_alloc_panel.connect("confirm_requested", _confirm_allocation)
-		_alloc_panel.connect("drag_changed", _on_alloc_drag)
-		_alloc_panel.connect("carry_changed", _on_alloc_carry)
 	# 光点动效层（最上层，不挡输入）
 	var orb_packed := load(ORB_LAYER_SCENE) as PackedScene
 	if orb_packed != null:
@@ -1225,15 +1235,15 @@ func _enter_allocation() -> void:
 	_close_tooltips(true)
 	phase_name = "allocation"
 	_alloc_striking = false
+	_alloc_auto_armed = false
 	status_text = ""
 	_refresh(true)
 	var alloc: Dictionary = _state.get("allocation", {})
-	var remaining := int(alloc.get("remaining", 0))
-	if _orb_layer != null and is_instance_valid(_orb_layer) and _alloc_panel != null:
-		var rect: Rect2 = _alloc_panel.call("orbs_rect")
-		_orb_layer.call("set_pool", rect, remaining)
-		_orb_layer.call("gather", _pending_orb_points, remaining)
+	# 2026-12-05 BATON_8：幸存单兵**原地**化作悬停金色光团（不再汇总到底部池子）。
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("spawn", _pending_orb_points)
 		_pending_orb_points = []
+		_sync_allocation_orbs()
 	status_text = I18n.t("battle.alloc.begin", {"pool": int(alloc.get("pool", 0))})
 	_refresh(true)
 
@@ -1288,6 +1298,7 @@ func _on_alloc_step(index: int, delta: int) -> void:
 	if not bool(res.get("ok", false)):
 		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
 	_state = _mdl.call("CampaignInfo", _handle)
+	_arm_allocation_auto()
 	_refresh(true)
 
 
@@ -1301,28 +1312,193 @@ func _on_alloc_fill(index: int) -> void:
 	if not bool(res.get("ok", false)):
 		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
 	_state = _mdl.call("CampaignInfo", _handle)
+	_arm_allocation_auto()
 	_refresh(true)
 
 
-func _on_alloc_drag(active: bool, from: Vector2, to: Vector2, valid: bool) -> void:
-	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("update_drag", active, from, to, valid)
-	# 瞄准时把命中的那个头像环点亮（这是"松手会落到谁身上"的唯一视觉确认）。
-	if _enemy_bar != null and is_instance_valid(_enemy_bar):
-		_enemy_bar.call("set_aim_target", _slot_at_screen(to) if active else -1)
+## 2026-12-05 BATON_8：分伤输入全部收口在这里（只有 allocation 态会进）。
+##   · 左键拖拽空白 = RTS 框选（半透明暗金矩形）
+##   · 左键单击光团 = 单选；双击 = 全选；Shift = 追加
+##   · 选中后移动 = 动态贝塞尔瞄准箭头；左键点敌人头像/区域 = 把这批光团打给它
+##   · 右键 = 取消选择；没有选择时右键 = 清空整份草稿（所有光团退回待分配）
+func _allocation_input(event: InputEvent) -> void:
+	if _alloc_striking:
+		return
+	if _orb_layer == null or not is_instance_valid(_orb_layer):
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			if int(_orb_layer.call("selected_count")) > 0:
+				_orb_layer.call("clear_selection")
+				_clear_aim()
+			else:
+				_mdl.call("CampaignAllocateClear", _handle)
+				_state = _mdl.call("CampaignInfo", _handle)
+				_refresh(true)
+			return
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed:
+			if mb.double_click:
+				var all := int(_orb_layer.call("select_all"))
+				if all > 0:
+					_begin_aim(mb.position)
+				return
+			var picked := int(_orb_layer.call("pick_at", mb.position))
+			if picked >= 0:
+				_orb_layer.call("select_orb", picked, not mb.shift_pressed)
+				_begin_aim(mb.position)
+				return
+			_alloc_boxing = true
+			_orb_layer.call("begin_box", mb.position)
+			return
+		if _alloc_boxing:
+			_alloc_boxing = false
+			var rect: Rect2 = _orb_layer.call("end_box")
+			if rect.size.length() < 10.0:
+				_orb_layer.call("clear_selection")
+				_clear_aim()
+			else:
+				_orb_layer.call("select_rect", rect, mb.shift_pressed)
+				_orb_layer.call("keep_box", rect)
+				_begin_aim(mb.position)
+			return
+		var slot := _slot_at_screen(mb.position)
+		if slot >= 0 and int(_orb_layer.call("selected_count")) > 0:
+			_assign_selected(slot)
+		return
+	if event is InputEventMouseMotion:
+		var mm := event as InputEventMouseMotion
+		if _alloc_boxing:
+			_orb_layer.call("update_box", mm.position)
+			return
+		if int(_orb_layer.call("selected_count")) > 0:
+			var slot2 := _slot_at_screen(mm.position)
+			_orb_layer.call("aim", true, mm.position, slot2 >= 0)
+			_set_aim_target(slot2)
 
 
-## Mode A 第二种手感：点选拾起一颗光点 → 它跟着指针走（战役战场只转发，规则还在 Model）。
-func _on_alloc_carry(active: bool, pos: Vector2, valid: bool) -> void:
-	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("set_carry", active, pos, valid)
+## 截图钩子：摆出"RTS 框选 + 瞄准箭头"的姿态（走的是输入同一条公开函数，不改 Model）。
+## 框选矩形会留下淡金色"选区余晖"，与箭头、敌人分配器可以同屏。
+func debug_alloc_box_select() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	if _orb_layer == null or not is_instance_valid(_orb_layer):
+		return false
+	var b: Rect2 = _orb_layer.call("bounds")
+	if b.size.x <= 1.0 and b.size.y <= 1.0:
+		return false
+	var from := b.position - Vector2(110.0, 90.0)
+	var to := b.end + Vector2(110.0, 90.0)
+	var rect := Rect2(from, to - from).abs()
+	_orb_layer.call("begin_box", from)
+	_orb_layer.call("update_box", to)
+	_orb_layer.call("end_box")
+	var n := int(_orb_layer.call("select_rect", rect, false))
+	if n <= 0:
+		return false
+	_orb_layer.call("keep_box", rect)
+	var aim_to := Vector2(to.x, to.y)
 	if _enemy_bar != null and is_instance_valid(_enemy_bar):
-		_enemy_bar.call("set_aim_target", _slot_at_screen(pos) if active else -1)
+		var c: Vector2 = _enemy_bar.call("slot_center", 0)
+		if c.x >= 0.0:
+			aim_to = c
+	_orb_layer.call("aim", true, aim_to, true)
+	_set_aim_target(0)
+	alloc_orb_probe = String(_orb_layer.call("probe_text"))
+	return true
+
+
+## Mode A 的落点：把框选的光团全部打给这名敌人（一次 +N，和点 N 次 [+] 同一份草稿）。
+func _assign_selected(index: int) -> void:
+	var n := int(_orb_layer.call("selected_count"))
+	if n <= 0:
+		return
+	var res: Dictionary = _mdl.call("CampaignAllocateAdd", _handle, index, n)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+	_state = _mdl.call("CampaignInfo", _handle)
+	_clear_aim()
+	_arm_allocation_auto()
+	_refresh(true)
+
+
+## Mode A：点头像 = 把框选的光团打给它（列表为空时什么都不做，悬停说明照旧）。
+func _on_enemy_avatar_clicked(index: int) -> void:
+	if phase_name != "allocation" or _alloc_striking:
+		return
+	_assign_selected(index)
+
+
+func _begin_aim(pos: Vector2) -> void:
+	if _orb_layer == null:
+		return
+	var slot := _slot_at_screen(pos)
+	_orb_layer.call("aim", true, pos, slot >= 0)
+	_set_aim_target(slot)
+
+
+func _clear_aim() -> void:
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("aim", false, Vector2.ZERO, false)
+	_set_aim_target(-1)
+
+
+func _set_aim_target(index: int) -> void:
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("set_aim_target", index)
+
+
+## 每 0.1s 刷新时，把 Model 的分配数反向同步成"哪几颗光团已锁定"（界面不维护第二份数）。
+func _sync_allocation_orbs() -> void:
+	if _orb_layer == null or not is_instance_valid(_orb_layer) or _alloc_striking:
+		return
+	var rows: Array = _state.get("allocation", {}).get("rows", [])
+	_orb_layer.call("sync_rows", rows)
+	var map := {}
+	for r in rows:
+		var d: Dictionary = r
+		var idx := int(d.get("index", -1))
+		if idx < 0 or not bool(d.get("alive", true)):
+			continue
+		var c := Vector2(-1, -1)
+		if _enemy_bar != null and is_instance_valid(_enemy_bar):
+			c = _enemy_bar.call("slot_center", idx)
+		if c.x >= 0.0:
+			map[idx] = c
+	_orb_layer.call("set_targets", map)
+	alloc_orb_probe = String(_orb_layer.call("probe_text"))
+
+
+## 所有光团都分配完 → 自动轰击（"一键速通"）。只由玩家操作触发，调试钩子不触发。
+func _arm_allocation_auto() -> void:
+	_alloc_auto_armed = true
+	_try_auto_confirm()
+
+
+func _try_auto_confirm() -> void:
+	if not _alloc_auto_armed or _alloc_striking or phase_name != "allocation":
+		return
+	var alloc: Dictionary = _state.get("allocation", {})
+	if int(alloc.get("remaining", 0)) > 0:
+		return
+	_alloc_auto_armed = false
+	var wait: float = Juice.alloc_auto_confirm_sec()
+	if wait <= 0.0:
+		_confirm_allocation()
+		return
+	await get_tree().create_timer(wait, true, false, true).timeout
+	if phase_name == "allocation" and not _alloc_striking:
+		_confirm_allocation()
 
 
 func _slot_at_screen(pos: Vector2) -> int:
 	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
 		return -1
+	# 分伤时用"整格"命中（头像 / 血条 / 名字 / 分配条都算指向这名敌人）
+	if phase_name == "allocation" and _enemy_bar.has_method("slot_under_cell"):
+		return int(_enemy_bar.call("slot_under_cell", pos))
 	return int(_enemy_bar.call("slot_at_screen", pos))
 
 
@@ -1335,7 +1511,8 @@ func _alloc_amount(index: int) -> int:
 	return 0
 
 
-## 确认结算：Model 先校验（超分配 / 已阵亡 / 没分完一律拒绝），通过才演撞击。
+## 确认轰击：Model 先校验（超分配 / 已阵亡 / 没分完一律拒绝），通过才演连珠。
+## 血条在**第一颗**光团命中那一帧才换快照 —— 因果顺序必须是"撞到 → 掉血"。
 func _confirm_allocation() -> void:
 	if phase_name != "allocation" or _alloc_striking:
 		return
@@ -1345,47 +1522,76 @@ func _confirm_allocation() -> void:
 		_refresh(true)
 		return
 	alloc_confirms += 1
-	# 注意：**先不换 _state** —— 光点还在飞，血条要等到撞击那一刻才掉（否则血先掉、光后到）。
+	_alloc_auto_armed = false
 	_pending_state = res.get("info", {})
 	_alloc_striking = true
-	if _enemy_bar != null and is_instance_valid(_enemy_bar):
-		_enemy_bar.call("set_aim_target", -1)
-	_refresh(true)                       # 面板此刻收起，光点从池子起飞
-	var applied: Array = res.get("applied", [])
-	var targets: Array = []
-	var k := 0
-	for row in applied:
+	_hit_state_applied = false
+	_hit_rows.clear()
+	for row in res.get("applied", []):
 		var h: Dictionary = row
-		var to := Vector2(-1, -1)
-		if _enemy_bar != null and is_instance_valid(_enemy_bar):
-			to = _enemy_bar.call("slot_center", int(h.get("index", -1)))
-		# 光点始终保持"暖金色"（它们是幸存单兵化成的能量，不是伤害贴图）
-		targets.append({"to": to, "count": int(h.get("requested", 0)),
-			"color": Color(1.0, 0.86, 0.52, 1.0)})
-		get_tree().create_timer(0.32 + 0.02 * k).timeout.connect(
-			_on_hit_timer.bind(int(h.get("index", -1)), int(h.get("hp_lost", 0)),
-				int(h.get("block_absorbed", 0)), bool(h.get("killed", false))))
-		k += 1
+		_hit_rows[int(h.get("index", -1))] = {
+			"requested": int(h.get("requested", 0)),
+			"left": int(h.get("requested", 0)),
+			"hp_lost": int(h.get("hp_lost", 0)),
+			"block_absorbed": int(h.get("block_absorbed", 0)),
+			"killed": bool(h.get("killed", false)),
+		}
+	_clear_aim()
+	_refresh(true)                       # 状态条/分配条此刻收起，光团开始蓄力
 	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("strike", targets, Callable(self, "_after_allocation"))
+		_orb_layer.call("strike", Callable(self, "_on_orb_hit"), Callable(self, "_after_allocation"))
 	else:
 		_after_allocation()
 
 
-func _on_hit_timer(index: int, hp_lost: int, block_absorbed: int, killed: bool) -> void:
-	# 第一颗光点撞上的同一帧把新快照换上去：血条在光点还在飞的时候就掉，
-	# 玩家看到的因果顺序才是"撞到 → 掉血"。
-	if not _pending_state.is_empty():
-		_state = _pending_state
-		_pending_state = {}
-		_view = _mdl.call("BattleSnapshot", _handle)
-		_refresh(true)
-	if _enemy_bar != null and is_instance_valid(_enemy_bar):
-		_enemy_bar.call("hit", index, hp_lost, block_absorbed, killed)
+## 每颗光团命中：极短顿帧 + 敌人格的轻反馈；一名敌人的齐射打完才演"重击"。
+func _on_orb_hit(index: int) -> void:
+	if index < 0:
+		return
+	if not _hit_state_applied:
+		_hit_state_applied = true
+		if not _pending_state.is_empty():
+			_state = _pending_state
+			_pending_state = {}
+			_view = _mdl.call("BattleSnapshot", _handle)
+			_refresh(true)
+	var row: Dictionary = _hit_rows.get(index, {})
+	if row.is_empty():
+		return
+	# 第一颗光团撞上 = 这一轮的真实战果落下（血条/大跳字/白闪都在这一刻），
+	# 后面的光团是"连珠余势"：只做轻反馈。这样玩家在**第一次接触**就得到强反馈，
+	# 而不是等 1.9 秒最后一颗落地才闪。
+	var first := int(row.get("left", 1)) >= int(row.get("requested", 1))
+	row["left"] = int(row.get("left", 1)) - 1
+	_hit_rows[index] = row
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return
+	if first:
+		_hitstop(Juice.alloc_hitstop_big_sec())
+		_enemy_bar.call("hit", index, int(row.get("hp_lost", 0)),
+			int(row.get("block_absorbed", 0)), bool(row.get("killed", false)))
+	else:
+		# 连珠余势**不再顿帧**：31 颗 × 45ms 的冻结会把 1.9 秒的齐射拖成 4 秒的卡顿。
+		# 打击感靠震位/白闪/粒子/拖尾，时间冻结只留给"第一击"与击杀。
+		_enemy_bar.call("orb_hit", index)
+
+
+## 真·顿帧：整帧冻结一小段（用忽略 time_scale 的计时器计时，保证时长精确）。
+func _hitstop(sec: float) -> void:
+	if sec <= 0.0:
+		return
+	_hitstop_token += 1
+	var my := _hitstop_token
+	Engine.time_scale = Juice.alloc_hitstop_scale()
+	await get_tree().create_timer(sec, true, false, true).timeout
+	if my == _hitstop_token:
+		Engine.time_scale = 1.0
 
 
 func _after_allocation() -> void:
 	_alloc_striking = false
+	_alloc_auto_armed = false
+	Engine.time_scale = 1.0
 	if not _pending_state.is_empty():
 		_state = _pending_state
 		_pending_state = {}
@@ -1582,7 +1788,8 @@ func _refresh_enemies() -> void:
 		if _enemy_bar.has_method("set_safe_bottom"):
 			_enemy_bar.call("set_safe_bottom", _enemy_safe_bottom())
 		_enemy_bar.call("set_unit_names", _unit_names)
-		_enemy_bar.call("apply", enemies, alloc, phase_name)
+		# 光团已经在飞：分配条/确认键立刻收起（它们只属于"还在分配"的那一态）
+		_enemy_bar.call("apply", enemies, alloc, "allocation_strike" if _alloc_striking else phase_name)
 		enemy_probe = String(_enemy_bar.call("probe_text"))
 		if _enemy_bar.has_method("drop_probe"):
 			enemy_drop_probe = String(_enemy_bar.call("drop_probe"))
@@ -1594,8 +1801,8 @@ func _refresh_enemies() -> void:
 			panel_phase = "battle"
 		_alloc_panel.call("apply", alloc, panel_phase)
 		alloc_probe = String(_alloc_panel.call("probe_text"))
-		if _orb_layer != null and is_instance_valid(_orb_layer) and panel_phase == "allocation":
-			_orb_layer.call("set_pool", _alloc_panel.call("orbs_rect"), int(alloc.get("remaining", 0)))
+		if panel_phase == "allocation":
+			_sync_allocation_orbs()
 
 
 func _visual_ok() -> bool:
@@ -1887,6 +2094,10 @@ func _merge_fx_dict() -> Dictionary:
 func _unhandled_input(event: InputEvent) -> void:
 	if _handle == 0:
 		return
+	# 分伤态：战场输入全部走双模分配（框选 / 箭头 / 右键取消），不再选格子/拖牌
+	if phase_name == "allocation":
+		_allocation_input(event)
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		_mouse_pos = mb.position
@@ -1938,6 +2149,11 @@ func _unhandled_input(event: InputEvent) -> void:
 					_close_tooltips(true)
 			KEY_ENTER:
 				begin_execution()
+
+
+## 顿帧改的是全局 Engine.time_scale：节点被释放时必须复位，否则整局都会变慢。
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 
 
 func _zoom(factor: float) -> void:
@@ -2285,6 +2501,16 @@ func debug_focus_towers(side: int, dist: float = 24.0, pitch: float = 34.0) -> S
 
 func debug_focus_enemy_towers(dist: float = 24.0, pitch: float = 34.0) -> String:
 	return debug_focus_towers(1, dist, pitch)
+
+
+## 截图钩子：重播一次「真·重洗」演出（弃牌堆一整叠卡背灌回抽牌堆 + 抽牌堆弹跳）。
+## 纯表现，不改任何牌堆状态 —— 真正的触发由 Model 的 reshuffle 事件决定（见 hand_sources）。
+func debug_reshuffle_show() -> bool:
+	if _hud == null or not is_instance_valid(_hud) or not _hud.has_method("replay_reshuffle"):
+		return false
+	var ok := bool(_hud.call("replay_reshuffle"))
+	_refresh(true)
+	return ok
 
 
 ## 截图钩子：重播一次阶段横幅（纯表现，不改任何状态）。

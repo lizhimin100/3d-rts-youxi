@@ -21,6 +21,12 @@ const FOOTPRINT_MIN := 0.38
 const FOOTPRINT_MAX := 0.44
 const FOOTPRINT_DEFAULT := 0.41
 
+## 建筑高度上限（占格子短边的比例）。2026-12-05 BATON_8：
+## **细高模型（哨塔 17.34m）按占地归一化会变成 3 倍于兵营的巨塔**（实测 6.95m vs 2.26m），
+## 与右下角的迷你防御塔形成"倒挂"。这里给所有建筑一个统一的高度封顶：
+## 超了就整体缩到封顶高度（占地随之变窄，这是允许的例外，`measure_text` 会单独放行）。
+const MAX_HEIGHT_RATIO_DEFAULT := 0.42
+
 ## 建筑底座中心相对格中心的本地偏移（单位 = 格边长）。负 X / 负 Z = 左上象限。
 const ANCHOR_U_DEFAULT := -0.26
 const ANCHOR_V_DEFAULT := -0.26
@@ -38,6 +44,8 @@ static func spec_from(planning: Dictionary) -> Dictionary:
 	return {
 		"footprint_ratio": clampf(float(d.get("footprint_ratio", FOOTPRINT_DEFAULT)),
 			FOOTPRINT_MIN, FOOTPRINT_MAX),
+		"max_height_ratio": clampf(float(d.get("max_height_ratio", MAX_HEIGHT_RATIO_DEFAULT)),
+			0.20, 1.20),
 		"anchor_u": float(d.get("anchor_u", ANCHOR_U_DEFAULT)),
 		"anchor_v": float(d.get("anchor_v", ANCHOR_V_DEFAULT)),
 		"facing_player_deg": float(fd.get("player", FACING_PLAYER_DEFAULT)),
@@ -51,6 +59,19 @@ static func fit_scale(box_size: Vector3, tile_w: float, tile_d: float, ratio: fl
 	var span := clampf(ratio, FOOTPRINT_MIN, FOOTPRINT_MAX) * minf(maxf(tile_w, 0.01), maxf(tile_d, 0.01))
 	var widest := maxf(maxf(box_size.x, box_size.z), 0.001)
 	return span / widest
+
+
+## 高度封顶：占地把模型放大后，若总高超过 `max_height_ratio × 格子短边`，
+## 就按"封顶高度"再缩一次。返回 (缩放系数, 是否真的封顶)。
+## `box_size` / `k` 都是**已经乘过 model_scale 与占地归一化**的中间量。
+static func cap_height(box_size: Vector3, k: float, tile_w: float, tile_d: float,
+		spec: Dictionary) -> Array:
+	var limit := float(spec.get("max_height_ratio", MAX_HEIGHT_RATIO_DEFAULT)) \
+		* minf(maxf(tile_w, 0.01), maxf(tile_d, 0.01))
+	var h := maxf(box_size.y, 0.001) * k
+	if limit <= 0.0 or h <= limit:
+		return [k, false]
+	return [k * (limit / h), true]
 
 
 ## 建筑底座中心的世界 XZ。`anchor_world` = Model 给的左上角角点（building_x / building_z）。
