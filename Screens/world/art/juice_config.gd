@@ -376,6 +376,85 @@ static func enemy_flash_scale() -> float:
 	return _num("enemy_stage", "enemy_flash_scale", DEFAULT_ENEMY_FLASH_SCALE, 0.6, 2.6)
 
 
+## 爆闪起始缩放 / 亮起时长 / 衰减段占整段的比例（0.55 = 后 55% 用于淡出）。
+static func enemy_flash_from_scale() -> float:
+	return _num("enemy_stage", "enemy_flash_from_scale", 0.68, 0.2, 2.0)
+
+
+static func enemy_flash_in_sec() -> float:
+	return _num("enemy_stage", "enemy_flash_in_sec", 0.04, 0.005, 0.3)
+
+
+static func enemy_flash_fade_ratio() -> float:
+	return _num("enemy_stage", "enemy_flash_fade_ratio", 0.55, 0.1, 0.95)
+
+
+## 裂痕刚砸开时的不透明度（越高越"新裂口"，随后才淡成暗痕）。
+static func enemy_crack_alpha() -> float:
+	return _num("enemy_stage", "enemy_crack_alpha", 0.95, 0.05, 1.0)
+
+
+## 裂痕三档缩放：起始（压在地面）→ 砸开瞬间的峰值 → 稳住后的静态倍率。
+static func enemy_crack_scale_from() -> float:
+	return _num("enemy_stage", "enemy_crack_scale_from", 0.72, 0.2, 1.6)
+
+
+static func enemy_crack_scale_peak() -> float:
+	return _num("enemy_stage", "enemy_crack_scale_peak", 1.28, 0.8, 2.4)
+
+
+static func enemy_crack_scale_settle() -> float:
+	return _num("enemy_stage", "enemy_crack_scale_settle", 1.06, 0.8, 2.0)
+
+
+static func enemy_crack_pop_sec() -> float:
+	return _num("enemy_stage", "enemy_crack_pop_sec", 0.12, 0.01, 0.8)
+
+
+static func enemy_crack_settle_sec() -> float:
+	return _num("enemy_stage", "enemy_crack_settle_sec", 0.16, 0.01, 0.8)
+
+
+## "沉重棋子落纸"：落地瞬间底座的横向拉伸 / 纵向压扁倍率与回弹时长。
+static func enemy_land_squash_x() -> float:
+	return _num("enemy_stage", "enemy_land_squash_x", 1.05, 0.8, 1.4)
+
+
+static func enemy_land_squash_y() -> float:
+	return _num("enemy_stage", "enemy_land_squash_y", 0.94, 0.6, 1.2)
+
+
+static func enemy_land_bounce_sec() -> float:
+	return _num("enemy_stage", "enemy_land_bounce_sec", 0.22, 0.05, 0.8)
+
+
+## 落点轻震：每一摆的时长与回正时长（幅度见 enemy_drop_shake_amp）。
+static func enemy_shake_step_sec() -> float:
+	return _num("enemy_stage", "enemy_shake_step_sec", 0.05, 0.01, 0.3)
+
+
+static func enemy_shake_recover_sec() -> float:
+	return _num("enemy_stage", "enemy_shake_recover_sec", 0.08, 0.01, 0.4)
+
+
+## 气泡弹出：起始缩放 / 放大时长 / 淡入时长。
+static func enemy_bubble_pop_scale() -> float:
+	return _num("enemy_stage", "enemy_bubble_pop_scale", 0.92, 0.5, 1.0)
+
+
+static func enemy_bubble_pop_sec() -> float:
+	return _num("enemy_stage", "enemy_bubble_pop_sec", 0.22, 0.05, 0.8)
+
+
+static func enemy_bubble_fade_sec() -> float:
+	return _num("enemy_stage", "enemy_bubble_fade_sec", 0.16, 0.02, 0.6)
+
+
+## 同场后续回合换意图时，气泡"呼吸"一下的时长（不重复砸落）。
+static func enemy_bubble_refresh_sec() -> float:
+	return _num("enemy_stage", "enemy_bubble_refresh_sec", 0.24, 0.05, 1.2)
+
+
 static func _color(section: String, field: String, fallback: String) -> Color:
 	var v := String(_section(section).get(field, fallback))
 	return Color(v) if v.begins_with("#") else Color(fallback)

@@ -126,8 +126,8 @@ namespace WarIsland.Model.Text
                 case "intent":
                     return new[]
                     {
-                        "intent_type", "intent_value", "count", "tower_count", "block",
-                        "buff_stacks", "debuff_stacks", "weight", "enemy.max_hp",
+                        "intent_type", "count", "n", "tower_count", "stacks",
+                        "buff_stacks", "debuff_stacks", "weight", "enemy.max_hp", "enemy.name",
                     };
                 default:
                     return new[] { "id", "name" };
@@ -244,60 +244,162 @@ namespace WarIsland.Model.Text
 
         private static void EnemyAliases(Dictionary<string, string> ctx, IReadOnlyDictionary<string, object> row)
         {
-            var intents = Arr(row, "intents");
+            // BATON_5 起意图在每名敌人自己的 intent_pool 里；旧扁平 intents 只作兜底。
+            var intents = Arr(row, "intent_pool");
+            if (intents == null) intents = Arr(row, "intents");
             ctx["intent_count"] = intents != null ? intents.Count.ToString(CultureInfo.InvariantCulture) : "0";
         }
 
+        /// <summary>
+        /// 意图变量表（2026-12-05 BATON_6 切到结构化载荷）。
+        ///
+        /// 口径必须与运行时 Screens/hud/EnemyStageCell.gd 的 _action_text 一致：
+        ///   · {count} = **第一条**出兵载荷的人数（不是总和）；
+        ///   · {n} = 全部出兵载荷的人数总和；
+        ///   · {tower_count} / {towers} = 全部立塔载荷座数之和；
+        ///   · {stacks} = 第一条状态载荷的层数。
+        /// 兵种 / 塔 / 状态的中文名由调用方（HUD / 工作台）另外查表补 —— 本类没有目录。
+        /// 旧字段 squads / towers / buff / debuff 保留只读兜底，老数据不至于全空。
+        /// </summary>
         private static void IntentAliases(
             Dictionary<string, string> ctx,
             IReadOnlyDictionary<string, object> row,
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related)
         {
-            string type = Str(row, "type");
-            Put(ctx, "intent_type", type);
-            Put(ctx, "type", type);
-
-            int count = 0;
+            var units = Arr(row, "spawn_units");
+            var towers = Arr(row, "spawn_towers");
+            var statuses = Arr(row, "apply_statuses");
             var squads = Arr(row, "squads");
-            if (squads != null && squads.Count > 0)
+
+            int firstCount = 0;
+            int agentTotal = 0;
+            string firstUnit = null;
+            if (units != null && units.Count > 0)
+            {
+                var first = units[0] as IReadOnlyDictionary<string, object>;
+                if (first != null)
+                {
+                    firstCount = (int)Math.Round(Num(first, "count", 0));
+                    firstUnit = Str(first, "unit_id");
+                }
+                foreach (var u in units)
+                {
+                    var rowUnit = u as IReadOnlyDictionary<string, object>;
+                    if (rowUnit != null) agentTotal += (int)Math.Round(Num(rowUnit, "count", 0));
+                }
+            }
+            else if (squads != null && squads.Count > 0)
             {
                 var first = squads[0] as IReadOnlyDictionary<string, object>;
-                if (first != null) count = (int)Math.Round(Num(first, "count", 0));
-                int total = 0;
+                if (first != null)
+                {
+                    firstCount = (int)Math.Round(Num(first, "count", 0));
+                    firstUnit = Str(first, "unit");
+                }
                 foreach (var s in squads)
                 {
                     var sq = s as IReadOnlyDictionary<string, object>;
-                    if (sq != null) total += (int)Math.Round(Num(sq, "count", 0));
+                    if (sq != null) agentTotal += (int)Math.Round(Num(sq, "count", 0));
                 }
-                ctx["count"] = count.ToString(CultureInfo.InvariantCulture);
-                ctx["squad_total"] = total.ToString(CultureInfo.InvariantCulture);
-                if (first != null) Put(ctx, "squad_unit", Str(first, "unit"));
+            }
+            ctx["count"] = firstCount.ToString(CultureInfo.InvariantCulture);
+            ctx["n"] = agentTotal.ToString(CultureInfo.InvariantCulture);
+            ctx["squad_total"] = agentTotal.ToString(CultureInfo.InvariantCulture);
+            if (!string.IsNullOrEmpty(firstUnit))
+            {
+                ctx["squad_unit"] = firstUnit;
+                ctx["unit_id"] = firstUnit;
+            }
+
+            int towerTotal = 0;
+            if (towers != null)
+            {
+                foreach (var t in towers)
+                {
+                    var rowTower = t as IReadOnlyDictionary<string, object>;
+                    if (rowTower != null) towerTotal += (int)Math.Round(Num(rowTower, "count", 0));
+                }
+            }
+            if (towerTotal == 0 && NumText(row, "towers") != null)
+                towerTotal = (int)Math.Round(Num(row, "towers", 0));
+            ctx["tower_count"] = towerTotal.ToString(CultureInfo.InvariantCulture);
+            ctx["towers"] = towerTotal.ToString(CultureInfo.InvariantCulture);
+
+            int stacks = 0;
+            if (statuses != null && statuses.Count > 0)
+            {
+                var first = statuses[0] as IReadOnlyDictionary<string, object>;
+                if (first != null)
+                {
+                    stacks = (int)Math.Round(Num(first, "stacks", 1));
+                    ctx["stacks"] = stacks.ToString(CultureInfo.InvariantCulture);
+                    Put(ctx, "status_id", Str(first, "status_id"));
+                }
+                foreach (var s in statuses)
+                {
+                    var rowStatus = s as IReadOnlyDictionary<string, object>;
+                    if (rowStatus == null) continue;
+                    bool debuffSide = string.Equals(Str(rowStatus, "target"), "player_army", StringComparison.Ordinal);
+                    string id = Str(rowStatus, "status_id");
+                    if (debuffSide)
+                    {
+                        Put(ctx, "debuff_status", id);
+                        Put(ctx, "debuff_stacks", NumText(rowStatus, "stacks"));
+                    }
+                    else
+                    {
+                        Put(ctx, "buff_status", id);
+                        Put(ctx, "buff_stacks", NumText(rowStatus, "stacks"));
+                    }
+                }
             }
             else
             {
-                ctx["count"] = "0";
-            }
-            Put(ctx, "tower_count", NumText(row, "towers"));
-            if (!ctx.ContainsKey("tower_count")) ctx["tower_count"] = "0";
-
-            var buff = Obj(row, "buff");
-            if (buff != null)
-            {
-                Put(ctx, "buff_status", Str(buff, "status"));
-                Put(ctx, "buff_stacks", NumText(buff, "stacks"));
-            }
-            var debuff = Obj(row, "debuff");
-            if (debuff != null)
-            {
-                Put(ctx, "debuff_status", Str(debuff, "status"));
-                Put(ctx, "debuff_stacks", NumText(debuff, "stacks"));
+                var buff = Obj(row, "buff");
+                if (buff != null)
+                {
+                    Put(ctx, "buff_status", Str(buff, "status"));
+                    Put(ctx, "buff_stacks", NumText(buff, "stacks"));
+                }
+                var debuff = Obj(row, "debuff");
+                if (debuff != null)
+                {
+                    Put(ctx, "debuff_status", Str(debuff, "status"));
+                    Put(ctx, "debuff_stacks", NumText(debuff, "stacks"));
+                }
             }
 
-            // 「这条意图最想被引用的那个数」：出兵人数 > 立塔数 > 格挡 > 强化层数
+            // 六型由载荷推导（与 Model/Enemies/EnemyCatalog.ResolveType 同一口径），
+            // 不再读 JSON 的 type —— 新数据根本没有这个字段。
+            bool atk = (units != null && units.Count > 0) || (squads != null && squads.Count > 0);
+            bool def = towers != null && towers.Count > 0;
+            bool buf = false;
+            bool deb = false;
+            if (statuses != null)
+            {
+                foreach (var s in statuses)
+                {
+                    var rowStatus = s as IReadOnlyDictionary<string, object>;
+                    if (rowStatus == null) continue;
+                    if (string.Equals(Str(rowStatus, "target"), "player_army", StringComparison.Ordinal)) deb = true;
+                    else buf = true;
+                }
+            }
+            string type = atk && def ? "attack_defend"
+                : atk && buf ? "attack_buff"
+                : atk ? "attack"
+                : def ? "defend"
+                : buf ? "buff"
+                : deb ? "debuff"
+                : Str(row, "type");
+            Put(ctx, "intent_type", type);
+            Put(ctx, "type", type);
+
             string primary = null;
-            if (count > 0) primary = count.ToString(CultureInfo.InvariantCulture);
-            else if (ctx.ContainsKey("tower_count") && ctx["tower_count"] != "0") primary = ctx["tower_count"];
+            if (firstCount > 0) primary = firstCount.ToString(CultureInfo.InvariantCulture);
+            else if (towerTotal > 0) primary = towerTotal.ToString(CultureInfo.InvariantCulture);
             else if (ctx.ContainsKey("block")) primary = ctx["block"];
+            else if (stacks > 0) primary = stacks.ToString(CultureInfo.InvariantCulture);
             else if (ctx.ContainsKey("buff_stacks")) primary = ctx["buff_stacks"];
             else if (ctx.ContainsKey("debuff_stacks")) primary = ctx["debuff_stacks"];
             ctx["intent_value"] = primary ?? "0";
@@ -431,6 +533,7 @@ namespace WarIsland.Model.Text
             { "start_block", "初始格挡" }, { "intent_count", "意图数" }, { "faction", "阵营" },
             // 意图
             { "intent_type", "意图类型" }, { "type", "意图类型" }, { "intent_value", "意图主数值" },
+            { "n", "出兵总数" }, { "stacks", "状态层数" }, { "status_id", "状态 id" }, { "unit_id", "兵种 id" },
             { "tower_count", "立塔数" }, { "block", "格挡点数" }, { "weight", "抽中权重" },
             { "buff_status", "强化状态" }, { "buff_stacks", "强化层数" },
             { "debuff_status", "负面状态" }, { "debuff_stacks", "负面层数" },

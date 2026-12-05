@@ -873,3 +873,28 @@ enemy.gnoll_warlord.action.bulwark,派出 {count} 名{unit_name} 并在敌线立
 enemy.gnoll_warlord.action.warcry,派出 {count} 名{unit_name} 本轮敌方全军攻击 +{stacks},Sends {count} {unit_name} with enemy attack +{stacks} this round,敌人悬停详细行动
 enemy.gnoll_warlord.action.howl,下一轮敌方全军攻击 +{stacks}（本轮不出兵）,Next round enemy attack +{stacks} (no units this round),敌人悬停详细行动
 enemy.gnoll_warlord.action.curse,对玩家全军施加 {stacks} 层{status_name},Applies {stacks} {status_name} to your army,敌人悬停详细行动
+strategy.barracks_recruit,兵营策略,Barracks Strategy,格子策略名（BATON_6 补齐）
+strategy.barracks_recruit.desc,本格只接受产兵策略卡（步兵 / 长枪兵 / 骑兵）；产出人数与兵种强度由建筑星级决定，不产塔。,"Accepts only troop strategy cards (footman, pikeman, cavalry). Tile star sets the body count and stats; never spawns towers.",策略纯机制说明
+strategy.watchtower_defense,哨塔策略,Watchtower Strategy,格子策略名（BATON_6 补齐）
+strategy.watchtower_defense.desc,本格只接受立塔策略卡：打出后按卡面座数在敌线构筑防御塔；塔只挡路与承伤，不产生伤害光点、被拆也不扣敌人本体血。,"Accepts only tower strategy cards: raises defense towers on the enemy line. Towers block and soak damage but never score, and losing one never hurts an enemy body.",策略纯机制说明
+strategy.archery_recruit,射场策略,Archery Range Strategy,格子策略名（BATON_6 补齐）
+strategy.archery_recruit.desc,本格只接受弩兵 / 弓手类策略卡；产出人数与强度由建筑星级决定。没有射场，这类牌无处可落。,Accepts only crossbow and archer strategy cards. Tile star sets the body count and stats. Without an archery range these cards have nowhere to land.,策略纯机制说明
+tile.layer.food.desc,农场向正上 / 正下相邻格各叠 1 层；每层让该格的策略卡多产 1 名单位（防御塔不吃这一层）。,Farm aura: one food layer on the tile directly above and below. Each layer adds one body to that tile's strategy cards; towers ignore it.,格子光环说明（BATON_6 补齐）
+status.berserk.desc,第 21 秒起全场进入狂暴：双方攻速翻倍、护甲按 0 结算，用来逼出胜负。,"From second 21 both sides go berserk: double attack speed and armor counts as 0, forcing a decision.",状态详细说明（BATON_6 补齐）
+status.well_fed.desc,出生烙印：这一格被农场纵向夹住时，征召出来的单兵带「粮食充足」层数，每层多产 1 人（塔不吃这一层）。,Spawn brand: a tile sandwiched vertically by farms grants food layers; each layer adds one body (towers ignore it).,状态详细说明（BATON_6 补齐）
+status.attack_up.desc,攻击 +1，血条旁亮起一面完整的红剑，持续到本轮结束。,"Attack +1, shown as a bright red sword beside the health bar until the round ends.",状态详细说明（BATON_6 补齐）
+status.attack_down.desc,攻击 -1（结算保底仍有 1 点伤害），血条旁是一面破碎的暗红剑。,"Attack -1 (still at least 1 damage), shown as a broken dark-red sword beside the health bar.",状态详细说明（BATON_6 补齐）
+status.armor_up.desc,护甲 +1，血条旁亮起一面完整的蓝盾。,"Armor +1, shown as a bright blue shield beside the health bar.",状态详细说明（BATON_6 补齐）
+status.armor_down.desc,护甲 -1（可把 1 甲打成 0），血条旁是一面裂纹蓝盾。,"Armor -1 (can bring 1 armor down to 0), shown as a cracked blue shield beside the health bar.",状态详细说明（BATON_6 补齐）
+card.badge.power.desc,永久词条：打出后整场战役常驻，不进退牌堆 / 消耗堆 / 抽牌堆。,"Permanent keyword: stays for the whole battle and never enters the discard, exhaust or draw pile.",卡牌词条说明（BATON_6 补齐）
+card.badge.free.desc,免费牌：本张不消耗指挥点，卡面右上角亮起「免费」角标。,Free card: costs no command points; a free badge lights up on the card.,卡牌词条说明（BATON_6 补齐）
+card.attack_spearman.tip,长枪兵：攻击更高、血量更薄；顶在阵线前两排，专治重甲。,Pikemen hit harder but die faster. Keep them on the front two ranks against heavy armor.,卡牌悬停（BATON_6 补齐）
+card.attack_cavalry.tip,骑兵：血最厚、冲锋最快；适合撕开敌阵侧翼。,Cavalry has the thickest health and the fastest charge; use it to tear open a flank.,卡牌悬停（BATON_6 补齐）
+card.attack_crossbowman.tip,弩兵：破甲 35% + 3，专克重甲；没有射场就别打这张牌。,Crossbows ignore 35% plus 3 armor. Without an archery range this card has nowhere to land.,卡牌悬停（BATON_6 补齐）
+editor.fallback.title,数据工作台未就绪：C# 程序集不可用,Studio unavailable: C# assembly is missing,工作台失败态标题（程序集缺失）
+editor.fallback.hint,请在项目根目录运行 dotnet build，然后重新打开这个页签。,"Run dotnet build in the project root, then reopen this tab.",工作台失败态提示
+editor.fallback.no_cs,这个 Godot 版本没有 C# 支持，数据工作台无法启动。,This Godot build has no C# support; the studio cannot start.,工作台失败态（无 C#）
+editor.fallback.no_build,数据工作台的 C# 程序集还没构建：请先在项目根目录运行 dotnet build。,The studio C# assembly is not built yet; run dotnet build first.,工作台失败态（未构建）
+editor.fallback.load_failed,数据工作台脚本加载失败（C# 程序集损坏？）。,Failed to load the studio script (corrupt assembly?).,工作台失败态（加载失败）
+editor.fallback.create_failed,数据工作台实例化失败。,Failed to instantiate the studio.,工作台失败态（实例化失败）
+editor.fallback.stale,数据工作台的 C# 程序集是旧版本（当前 %s，需要 %s）：请重新运行 dotnet build。,"The studio assembly is stale (found %s, expected %s); run dotnet build again.",工作台失败态（DLL 过期）

@@ -1376,9 +1376,15 @@ func _build_text_vars() -> void:
 		if eid.is_empty():
 			continue
 		_text_vars["enemy"][eid] = _mdl.call("TextContext", "enemy", e, {})
-		for it in e.get("intents", []):
+		# 2026-12-05 BATON_6：意图在每名敌人自己的 intent_pool 里（BATON_5 结构），
+		# id 字段是 intent_id。旧键 intents / id 只作老存档兜底 —— 读错键的后果是
+		# 意图变量表整块为空，{weight}/{count} 全部原样留在气泡悬停里。
+		var pool: Array = e.get("intent_pool", [])
+		if pool.is_empty():
+			pool = e.get("intents", [])
+		for it in pool:
 			var intent: Dictionary = it
-			var iid := String(intent.get("id", ""))
+			var iid := String(intent.get("intent_id", intent.get("id", "")))
 			if iid.is_empty():
 				continue
 			_text_vars["intent"][iid] = _mdl.call("TextContext", "intent", intent, {"enemy": e})

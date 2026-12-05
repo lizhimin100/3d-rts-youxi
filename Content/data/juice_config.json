@@ -76,7 +76,7 @@
 		"cp_flash_color": "#FF5242"
 	},
 	"enemy_stage": {
-		"note": "2026-12-05 BATON_5：右侧敌人舞台开战砸落演出。敌人圆形图标从上方砸到落点（加速），触底出现放射状地面裂痕 + 暖金爆闪 + Shake 层轻震，落地稳住后延迟弹出意图气泡；同场后续回合不再重播。全部是表现参数，不影响任何规则数值。",
+		"note": "2026-12-05 BATON_5：右侧敌人舞台开战砸落演出。敌人圆形图标从上方砸到落点（加速），触底出现放射状地面裂痕 + 暖金爆闪 + Shake 层轻震，落地稳住后延迟弹出意图气泡；同场后续回合不再重播，只做一次 0.24s 的气泡呼吸刷新。**这里每一个数都是观感旋钮，代码里不写死**：砸落高度/时长、落纸压扁回弹、裂痕三档缩放与淡出、爆闪、气泡弹出与刷新；改完存盘下一场即生效，不影响任何规则数值。",
 		"enemy_drop_height": 420.0,
 		"enemy_drop_duration": 0.42,
 		"enemy_drop_shake_amp": 9.0,
@@ -84,7 +84,25 @@
 		"enemy_crack_fade_sec": 1.4,
 		"enemy_bubble_delay_sec": 0.35,
 		"enemy_crack_min_alpha": 0.03,
+		"enemy_crack_alpha": 0.95,
+		"enemy_crack_scale_from": 0.72,
+		"enemy_crack_scale_peak": 1.28,
+		"enemy_crack_scale_settle": 1.06,
+		"enemy_crack_pop_sec": 0.12,
+		"enemy_crack_settle_sec": 0.16,
+		"enemy_land_squash_x": 1.05,
+		"enemy_land_squash_y": 0.94,
+		"enemy_land_bounce_sec": 0.22,
+		"enemy_shake_step_sec": 0.05,
+		"enemy_shake_recover_sec": 0.08,
+		"enemy_bubble_pop_scale": 0.92,
+		"enemy_bubble_pop_sec": 0.22,
+		"enemy_bubble_fade_sec": 0.16,
+		"enemy_bubble_refresh_sec": 0.24,
 		"enemy_flash_sec": 0.22,
-		"enemy_flash_scale": 1.28
+		"enemy_flash_scale": 1.28,
+		"enemy_flash_from_scale": 0.68,
+		"enemy_flash_in_sec": 0.04,
+		"enemy_flash_fade_ratio": 0.55
 	}
 }

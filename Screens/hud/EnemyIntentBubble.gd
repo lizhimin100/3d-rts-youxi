@@ -17,11 +17,18 @@ signal unhovered
 const MAX_LINES := 2
 ## 定性图标的"低调"处理：暖灰压暗（不做 shader，避免多一层材质）
 const CHIP_TINT := Color(0.78, 0.73, 0.64, 0.92)
+## 同场后续回合换意图时的"呼吸"时长（不重复砸落）；其余动效参数在 juice_config。
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 
 @onready var _panel: PanelContainer = $Panel
 @onready var _text: Label = $Panel/Margin/Col/BubbleText
 @onready var _chip_slot: PanelContainer = $Panel/Margin/Col/ChipSlot
 @onready var _chip_row: HBoxContainer = $Panel/Margin/Col/ChipSlot/ChipRow
+## 两个图标位在 .tscn 里（制作人可直接改大小/位置/材质），脚本只换贴图与显隐。
+@onready var _chips: Array[TextureRect] = [
+	$Panel/Margin/Col/ChipSlot/ChipRow/Chip0,
+	$Panel/Margin/Col/ChipSlot/ChipRow/Chip1,
+]
 
 var _icons: Dictionary = {}
 var _colors: Dictionary = {}
@@ -29,6 +36,7 @@ var _action_text := ""
 var _probe := "bubble=0 cats=none digits=0"
 
 var _hovering := false
+var _refresh_tw: Tween = null
 
 
 func _ready() -> void:
@@ -57,10 +65,14 @@ func setup(visuals: Dictionary) -> void:
 ## 显示一条意图：`text` = 气泡短句（已本地化）；`categories` = 1~2 个定性枚举；
 ## `action_text` = 悬停详细行动（已本地化、含真实数值）。
 func show_intent(text: String, categories: Array, action_text: String) -> void:
+	# 同场后续回合：内容变了就"呼吸"一下（淡到 45% 再回来），不重播砸落。
+	var changed := visible and text != _text.text
 	_text.text = text
 	_action_text = action_text
 	_build_chips(categories)
 	visible = true
+	if changed:
+		_pulse_refresh()
 	var digits := _count_digits(text)
 	_probe = "bubble=1 cats=%s digits=%d" % [
 		"+".join(_category_names(categories)), digits]
@@ -70,6 +82,10 @@ func hide_bubble() -> void:
 	visible = false
 	_action_text = ""
 	_hovering = false
+	if _refresh_tw != null and _refresh_tw.is_valid():
+		_refresh_tw.kill()
+	_refresh_tw = null
+	modulate.a = 1.0
 	_probe = "bubble=0 cats=none digits=0"
 
 
@@ -85,27 +101,36 @@ func action_text() -> String:
 	return _action_text
 
 
+## 只往两个**场景内**图标位填贴图：1~2 个定性图标，低饱和、无声、无数字。
 func _build_chips(categories: Array) -> void:
-	for c in _chip_row.get_children():
-		c.queue_free()
 	var shown := 0
+	for chip in _chips:
+		chip.visible = false
+		chip.texture = null
 	for c in categories:
-		var key := String(c)
-		if shown >= 2:
+		if shown >= _chips.size():
 			break
+		var key := String(c)
 		if not _icons.has(key):
 			continue
-		var icon := TextureRect.new()
-		icon.name = "Chip_" + key
-		icon.texture = load(String(_icons[key])) as Texture2D
-		icon.custom_minimum_size = Vector2(20, 20)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.self_modulate = CHIP_TINT
-		_chip_row.add_child(icon)
+		var chip := _chips[shown]
+		chip.texture = load(String(_icons[key])) as Texture2D
+		chip.self_modulate = CHIP_TINT
+		chip.visible = true
 		shown += 1
 	_chip_slot.visible = shown > 0
+
+
+## 换意图时的轻呼吸（不改变布局、不触发砸落）。
+func _pulse_refresh() -> void:
+	if _refresh_tw != null and _refresh_tw.is_valid():
+		_refresh_tw.kill()
+	var half := Juice.enemy_bubble_refresh_sec() * 0.5
+	modulate.a = 1.0
+	_refresh_tw = create_tween()
+	_refresh_tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_refresh_tw.tween_property(self, "modulate:a", 0.45, half)
+	_refresh_tw.tween_property(self, "modulate:a", 1.0, half)
 
 
 func _category_names(categories: Array) -> Array[String]:

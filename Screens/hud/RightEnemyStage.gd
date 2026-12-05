@@ -174,11 +174,6 @@ func play_drop() -> bool:
 	var cell := _cells[0]
 	var h := Juice.enemy_drop_height()
 	var dur := Juice.enemy_drop_duration()
-	var amp := Juice.enemy_drop_shake_amp()
-	var hold := Juice.enemy_crack_hold_sec()
-	var fade := Juice.enemy_crack_fade_sec()
-	var delay := Juice.enemy_bubble_delay_sec()
-	var min_a := Juice.enemy_crack_min_alpha()
 
 	cell.call("set_bubble_ready", false)
 	cell.call("crack_visible", false)
@@ -188,33 +183,38 @@ func play_drop() -> bool:
 	_drop_tween = create_tween()
 	_drop_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_drop_tween.tween_method(func(v: float) -> void: cell.call("set_drop_offset", v), -h, 0.0, dur)
-	_drop_tween.tween_callback(_on_drop_land.bind(cell, amp, hold, fade, delay, min_a))
+	_drop_tween.tween_callback(_on_drop_land.bind(cell))
 	return true
 
 
-func _on_drop_land(cell: Control, amp: float, hold: float, fade: float, delay: float, min_a: float) -> void:
+## 触底：爆闪 + 落纸回弹 + 裂痕砸开 + 轻震 + 裂痕淡成暗痕 + 延迟气泡。
+## 每个时长/倍率都从 juice_config.json 读，本函数不写死任何动效数。
+func _on_drop_land(cell: Control) -> void:
 	cell.call("set_drop_offset", 0.0)
 	cell.call("crack_visible", true)
 	cell.call("impact_flash", Juice.enemy_flash_sec(), Juice.enemy_flash_scale())
 	cell.call("land_bounce")
-	# 裂痕：0.72 → 1.14（砸开）→ 1.0（稳住）
+	# 裂痕：压在地面 → 砸开峰值 → 稳住（三档都在 juice_config 里）
 	var crack: Control = cell.call("crack_node")
 	crack.pivot_offset = crack.size * 0.5
-	crack.scale = Vector2(0.72, 0.72)
-	crack.modulate.a = 0.62
+	var from := Juice.enemy_crack_scale_from()
+	var peak := Juice.enemy_crack_scale_peak()
+	var settle := Juice.enemy_crack_scale_settle()
+	crack.scale = Vector2(from, from)
+	crack.modulate.a = Juice.enemy_crack_alpha()
 	var ct := create_tween()
 	ct.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	ct.tween_property(crack, "scale", Vector2(1.14, 1.14), 0.12)
-	ct.tween_property(crack, "scale", Vector2(1.0, 1.0), 0.14)
+	ct.tween_property(crack, "scale", Vector2(peak, peak), Juice.enemy_crack_pop_sec())
+	ct.tween_property(crack, "scale", Vector2(settle, settle), Juice.enemy_crack_settle_sec())
 	# 轻震：衰减左右摆两下（只动 Shake 层，不碰布局锚点）
-	_shake_impulse(amp)
+	_shake_impulse(Juice.enemy_drop_shake_amp())
 	# 裂痕缓慢淡成微弱暗痕
 	var ft := create_tween()
-	ft.tween_interval(hold)
-	ft.tween_property(crack, "modulate:a", min_a, fade)
+	ft.tween_interval(Juice.enemy_crack_hold_sec())
+	ft.tween_property(crack, "modulate:a", Juice.enemy_crack_min_alpha(), Juice.enemy_crack_fade_sec())
 	# 落地稳住 → 延迟弹出气泡
 	var bt := create_tween()
-	bt.tween_interval(delay)
+	bt.tween_interval(Juice.enemy_bubble_delay_sec())
 	bt.tween_callback(func() -> void:
 		_bubble_ready = true
 		cell.call("set_bubble_ready", true)
@@ -225,12 +225,13 @@ func _on_drop_land(cell: Control, amp: float, hold: float, fade: float, delay: f
 func _shake_impulse(amp: float) -> void:
 	if amp <= 0.01:
 		return
+	var step := Juice.enemy_shake_step_sec()
 	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_SINE)
-	tw.tween_property(_shake, "position", Vector2(-amp, amp * 0.3), 0.05)
-	tw.tween_property(_shake, "position", Vector2(amp * 0.8, -amp * 0.2), 0.05)
-	tw.tween_property(_shake, "position", Vector2(-amp * 0.5, 0.0), 0.05)
-	tw.tween_property(_shake, "position", Vector2.ZERO, 0.08)
+	tw.tween_property(_shake, "position", Vector2(-amp, amp * 0.3), step)
+	tw.tween_property(_shake, "position", Vector2(amp * 0.8, -amp * 0.2), step)
+	tw.tween_property(_shake, "position", Vector2(-amp * 0.5, 0.0), step)
+	tw.tween_property(_shake, "position", Vector2.ZERO, Juice.enemy_shake_recover_sec())
 
 
 func dropped() -> bool:
@@ -314,7 +315,15 @@ func rects() -> Dictionary:
 			out["cell%d" % i] = _cells[i].get_global_rect()
 			out["bubble%d" % i] = _cells[i].call("bubble_rect")
 			out["avatar%d" % i] = _cells[i].call("avatar_rect")
+			out["hp%d" % i] = _cells[i].call("hp_rect")
 	return out
+
+
+## 第一个敌人气泡的运行时读数（自检读它验"渲染后 0 数字"）。
+func bubble_probe() -> String:
+	if _cells.is_empty() or not _cells[0].visible:
+		return "bubble=0 cats=none digits=0"
+	return String(_cells[0].call("bubble_probe"))
 
 
 func layout_report() -> String:

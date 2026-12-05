@@ -19,6 +19,8 @@ const SLOT_INDEX := 0
 ## 受击白闪用**柔边径向光**（不是方块）：旧实现 188px 的 ColorRect 会在头像上
 ## 拍出一块白色方卡，0.18 秒虽短但每一击都看得见。纹理由 enemy_hit_flash.svg 提供。
 const HIT_FLASH := preload("res://Content/ui/fx/enemy_hit_flash.svg")
+## 砸落/回弹/气泡弹出的所有时长与倍率都在这里取，脚本里不写死动效数。
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 
 @onready var _drop_root: Control = $DropRoot
 @onready var _crack: TextureRect = $DropRoot/Crack
@@ -225,13 +227,14 @@ func set_bubble_ready(on: bool) -> void:
 ## 落地稳住后，气泡"弹"出来一下（不是硬切）。
 func pop_bubble() -> void:
 	_bubble.pivot_offset = Vector2(_bubble.size.x * 0.5, 0.0)
-	_bubble.scale = Vector2(0.92, 0.92)
+	var from := Juice.enemy_bubble_pop_scale()
+	_bubble.scale = Vector2(from, from)
 	_bubble.modulate.a = 0.0
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_bubble, "scale", Vector2.ONE, 0.22)
-	tw.tween_property(_bubble, "modulate:a", 1.0, 0.16)
+	tw.tween_property(_bubble, "scale", Vector2.ONE, Juice.enemy_bubble_pop_sec())
+	tw.tween_property(_bubble, "modulate:a", 1.0, Juice.enemy_bubble_fade_sec())
 
 
 func crack_node() -> Control:
@@ -262,14 +265,15 @@ func crack_visible(on: bool) -> void:
 func impact_flash(duration: float, scale_to: float) -> void:
 	_impact.visible = true
 	_impact.pivot_offset = _impact.size * 0.5
-	_impact.scale = Vector2(0.68, 0.68)
+	var from := Juice.enemy_flash_from_scale()
+	_impact.scale = Vector2(from, from)
 	_impact.modulate.a = 0.0
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(_impact, "modulate:a", 1.0, 0.04)
+	tw.tween_property(_impact, "modulate:a", 1.0, Juice.enemy_flash_in_sec())
 	tw.tween_property(_impact, "scale", Vector2(scale_to, scale_to), duration) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_property(_impact, "modulate:a", 0.0, duration * 0.55)
+	tw.chain().tween_property(_impact, "modulate:a", 0.0, duration * Juice.enemy_flash_fade_ratio())
 	tw.chain().tween_callback(func() -> void:
 		_impact.visible = false
 		_impact.modulate.a = 0.0)
@@ -278,10 +282,10 @@ func impact_flash(duration: float, scale_to: float) -> void:
 ## 触底那一下的"沉重棋子落纸"：底座整体压扁 5% 再弹回（只动 DropRoot 的 scale）。
 func land_bounce() -> void:
 	_drop_root.pivot_offset = Vector2(size.x * 0.5, 300.0)
-	_drop_root.scale = Vector2(1.05, 0.94)
+	_drop_root.scale = Vector2(Juice.enemy_land_squash_x(), Juice.enemy_land_squash_y())
 	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_drop_root, "scale", Vector2.ONE, 0.22)
+	tw.tween_property(_drop_root, "scale", Vector2.ONE, Juice.enemy_land_bounce_sec())
 
 
 func crack_rect() -> Rect2:
@@ -397,3 +401,13 @@ func flash_intent(ev: Dictionary) -> void:
 
 func bubble_rect() -> Rect2:
 	return _bubble.get_global_rect()
+
+
+## 血条的实际屏幕矩形（--check 逐条验"头像 / 血条 / 气泡"三件都不越界）。
+func hp_rect() -> Rect2:
+	return (_hp_fill.get_parent() as Control).get_global_rect()
+
+
+## 气泡运行时读数（bubble=1 cats=attack+buff digits=0）：自检用它反查数字红线。
+func bubble_probe() -> String:
+	return String(_bubble.call("probe_text"))

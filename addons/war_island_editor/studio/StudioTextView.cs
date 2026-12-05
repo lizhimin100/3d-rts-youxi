@@ -35,6 +35,8 @@ namespace WarIsland.EditorStudio
         private Control _content;
         private Label _stat;
         private CheckBox _showEn;
+        private CheckBox _showKeys;
+        private CheckBox _includeDev;
         private readonly List<TextRowWidget> _pool = new List<TextRowWidget>();
         private readonly List<TextRowInfo> _rows = new List<TextRowInfo>();
         private string _group = "card";
@@ -67,19 +69,45 @@ namespace WarIsland.EditorStudio
             var h = StudioSkin.HBox(12);
             hv.AddChild(h);
             var hint = StudioSkin.Caption(
-                "多行模板 · {变量} 点芯片插入（Ctrl+点击复制）· 预览用内存当前值",
+                "多行模板 · 变量用花括号插入 · 预览用的是内存里的当前值",
                 StudioSkin.Dim);
-            hint.TooltipText = "中文 / 英文模板可直接写多行；{变量} 点右侧芯片插入（Ctrl+点击 = 复制到剪贴板）。"
-                + "预览用的是数值工作台内存里的当前值 —— 在单位表改一个 hp，这里不用保存就立刻变。";
+            hint.TooltipText = "中文 / 英文模板都可以写多行；变量芯片点一下插到光标处。"
+                + "预览用的是数据页内存里的当前值 —— 在单位页改一个血量，这里不用保存就立刻变。";
             hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
             hint.AutowrapMode = TextServer.AutowrapMode.Off;
             hint.ClipText = true;
             hint.CustomMinimumSize = new Vector2(240, 0);
             h.AddChild(hint);
+            _showKeys = new CheckBox
+            {
+                Text = "显示文案标识",
+                ButtonPressed = false,
+                FocusMode = FocusModeEnum.None,
+                CustomMinimumSize = new Vector2(120, 0),
+                TooltipText = "给程序排查用：显示每行文案的内部 key（默认隐藏）",
+            };
+            _showKeys.Name = "show_keys";
+            _showKeys.AddThemeFontSizeOverride("font_size", StudioSkin.FontSmall);
+            _wires.Wire(_showKeys, BaseButton.SignalName.Toggled,
+                new StudioRelay { BoolHandler = OnShowKeysToggled }, "FireBool");
+            h.AddChild(_showKeys);
+            _includeDev = new CheckBox
+            {
+                Text = "含编辑器内部文案",
+                ButtonPressed = false,
+                FocusMode = FocusModeEnum.None,
+                CustomMinimumSize = new Vector2(150, 0),
+                TooltipText = "地图底壳编辑器 / 旧开发面板自己的提示文字，玩家看不到（默认不列）",
+            };
+            _includeDev.Name = "include_dev";
+            _includeDev.AddThemeFontSizeOverride("font_size", StudioSkin.FontSmall);
+            _wires.Wire(_includeDev, BaseButton.SignalName.Toggled,
+                new StudioRelay { BoolHandler = OnIncludeDevToggled }, "FireBool");
+            h.AddChild(_includeDev);
             _showEn = new CheckBox
             {
                 Text = "英文预览",
-                ButtonPressed = true,
+                ButtonPressed = false,
                 FocusMode = FocusModeEnum.None,
                 CustomMinimumSize = new Vector2(96, 0),
             };
@@ -134,7 +162,7 @@ namespace WarIsland.EditorStudio
         {
             var h = StudioSkin.HBox(8);
             h.CustomMinimumSize = new Vector2(ContentW - 20f, 0);
-            h.AddChild(HeaderCell("text_key（只读）", ColKey, StudioSkin.Gold));
+            h.AddChild(HeaderCell("备注 / 文案标识（排查用）", ColKey, StudioSkin.Gold));
             h.AddChild(HeaderCell("关联对象", ColEntity, StudioSkin.Gold));
             h.AddChild(HeaderCell("中文模板", ColZh, StudioSkin.Gold));
             h.AddChild(HeaderCell("英文模板", ColEn, StudioSkin.Gold));
@@ -157,6 +185,17 @@ namespace WarIsland.EditorStudio
             {
                 w.EnPreview.Visible = on && w.RowIndex >= 0;
             }
+        }
+
+        private void OnShowKeysToggled(bool on)
+        {
+            foreach (TextRowWidget w in _pool) w.KeyLabel.Visible = on && w.RowIndex >= 0;
+        }
+
+        private void OnIncludeDevToggled(bool on)
+        {
+            _ = on;
+            Rebuild();
         }
 
         // ===================================================================
@@ -198,12 +237,17 @@ namespace WarIsland.EditorStudio
             StudioModel model = _root.Doc.Model;
             _rows.Clear();
             string filter = _filter.Trim().ToLowerInvariant();
-            foreach (TextRowInfo info in model.TextRowsOf(_group))
+            var source = new List<TextRowInfo>();
+            source.AddRange(model.TextRowsOf(_group));
+            // 「界面文案」页默认只列玩家真会读到的运行时文案；编辑器内部提示是折叠项。
+            if (_group == "general" && _includeDev != null && _includeDev.ButtonPressed)
+                source.AddRange(model.TextRowsOf("dev"));
+            foreach (TextRowInfo info in source)
             {
                 if (filter.Length > 0 && !Matches(info, filter)) continue;
                 _rows.Add(info);
             }
-            _stat.Text = _rows.Count + " / " + model.TextRowsOf(_group).Count + " 条";
+            _stat.Text = _rows.Count + " / " + source.Count + " 条";
             foreach (TextRowWidget w in _pool)
             {
                 // 先断线，再摘节点，最后排队释放：控件池是复用的，漏一条就是"死委托 + 活按钮"。
@@ -302,8 +346,10 @@ namespace WarIsland.EditorStudio
             var keyBox = StudioSkin.VBox(1);
             keyBox.CustomMinimumSize = new Vector2(ColKey, 0);
             w.KeyLabel = StudioSkin.Label("", StudioSkin.FontSmall, StudioSkin.Gold);
+            w.KeyLabel.Name = "prog_key";
             w.KeyLabel.ClipText = true;
             w.KeyLabel.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            w.KeyLabel.Visible = false;
             keyBox.AddChild(w.KeyLabel);
             w.NoteLabel = StudioSkin.Label("", 10, StudioSkin.Dim);
             w.NoteLabel.ClipText = true;
@@ -355,11 +401,13 @@ namespace WarIsland.EditorStudio
             var previewBox = StudioSkin.VBox(1);
             previewBox.CustomMinimumSize = new Vector2(ColPreview, 0);
             w.ZhPreview = StudioSkin.Label("", StudioSkin.FontSmall, StudioSkin.Text);
+            w.ZhPreview.Name = "prog_preview_zh";
             w.ZhPreview.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             w.ZhPreview.MaxLinesVisible = 3;
             w.ZhPreview.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
             previewBox.AddChild(w.ZhPreview);
             w.EnPreview = StudioSkin.Label("", 10, StudioSkin.Dim);
+            w.EnPreview.Name = "prog_preview_en";
             w.EnPreview.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             w.EnPreview.MaxLinesVisible = 2;
             w.EnPreview.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -380,7 +428,7 @@ namespace WarIsland.EditorStudio
                 WrapMode = TextEdit.LineWrappingMode.Boundary,
                 ScrollFitContentHeight = false,
                 MouseDefaultCursorShape = Control.CursorShape.Ibeam,
-                PlaceholderText = lang == "zh" ? "中文模板（可空行分段）" : "English template",
+                PlaceholderText = lang == "zh" ? "中文模板（可空行分段）" : "英文模板（可空行分段）",
             };
             t.AddThemeFontSizeOverride("font_size", StudioSkin.FontBody);
             t.AddThemeStyleboxOverride("normal", StudioSkin.Box(StudioSkin.CardDeep, StudioSkin.StrokeSoft, 5, 1, 6f, 4f));
@@ -419,6 +467,7 @@ namespace WarIsland.EditorStudio
             w.RowIndex = index;
             w.Key = info.Key;
             w.KeyLabel.Text = info.Key;
+            w.KeyLabel.Visible = _showKeys != null && _showKeys.ButtonPressed;
             w.KeyLabel.TooltipText = info.Key + (info.Note.Length > 0 ? "\n" + info.Note : "");
             w.NoteLabel.Text = info.Note;
             w.EntityLabel.Text = info.EntityId.Length > 0 ? info.EntityKind + " · " + info.EntityId : "—";
@@ -447,7 +496,7 @@ namespace WarIsland.EditorStudio
                 else info.En = edit.Text;
             }
             _root.OnModelEdited();
-            _root.SetStatus("已改文案 " + w.Key + "（未保存）", StudioSkin.Gold);
+            _root.SetStatus("已改一条文案（未保存）", StudioSkin.Gold);
             if (info != null) UpdatePreview(w, info);
         }
 
@@ -512,6 +561,7 @@ namespace WarIsland.EditorStudio
         }
 
         private void OnChipPressed(TextRowWidget w, string name) => InsertVariable(w, name);
+
 
         /// <summary>芯片上的 Ctrl+点击 = 复制 `{变量}`（普通点击仍走 pressed 插入）。</summary>
         private void OnChipGuiInput(InputEvent ev, TextRowWidget w, string name)

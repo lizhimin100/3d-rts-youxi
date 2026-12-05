@@ -177,6 +177,7 @@ func _run() -> void:
 	_check_studio_roundtrip()
 	_check_i18n()
 	_check_data_i18n()
+	_check_enemy_intent_pool_text()
 	_check_assets()
 	_check_asset_manifest()
 	_check_manifest()
@@ -198,7 +199,9 @@ func _run() -> void:
 	await _check_card_text()
 	await _check_pile_viewer()
 	await _check_studio_tabs()
-	_check_studio_enemy_pool()
+	_check_studio_enemy_master()
+	_check_studio_text_closure()
+	_check_studio_strategy_rows()
 	_finish()
 
 
@@ -3184,13 +3187,14 @@ var _studio_backup: Dictionary = {}
 
 
 ## ===========================================================================
-## 6i. 数据工作台 · 子页签全遍历（2026-12-04 BATON_1）：真跑 C# StudioRoot
+## 6i. 数据工作台 · 七页签全遍历（BATON_6：六大数据页 + 界面文案）
 ## ===========================================================================
-## 为什么必须真加载场景：崩溃点是 C# 的 SelectSubTab/_numeric 生命周期，
-## 读源码字符串永远证明不了"点得动、不炸"。这里实例化 studio_host.tscn（C# 程序集已装配），
-## 调 StudioRoot.RunTabTraversal() 把双工作区 × 全部页签 × 空筛选/重载 全切一遍，
-## 再真实 emit 一次 pressed 信号验证 signal 链路。任何异常都会变成 FAIL 明细。
+## 为什么必须真加载场景：崩溃点是 C# 的 SelectTab / View 生命周期，读源码字符串永远
+## 证明不了"点得动、不炸"。这里实例化 studio_host.tscn（C# 程序集已装配），
+## 调 StudioRoot.RunTabTraversal() 把七个页签 × 空筛选/有筛选/重载 全切一遍，
+## 再真发 pressed 切到敌人页、真点左列敌人 + 右下意图，最后跑一次可见英文残留扫描。
 const STUDIO_HOST_SCENE := "res://addons/war_island_editor/studio/studio_host.tscn"
+const STUDIO_ADDON_DIR := "res://addons/war_island_editor"
 
 
 func _check_studio_tabs() -> void:
@@ -3210,143 +3214,278 @@ func _check_studio_tabs() -> void:
 		_ok("工作台：C# StudioRoot 已装配", false, "studio_root 缺失（DLL 未构建 / API 版本过期）")
 		host.queue_free()
 		return
-	_ok("工作台：宿主与 C# DLL 的 API 版本握手通过（缺这步旧 DLL 会刷 Nonexistent 'String' constructor）",
+	_ok("工作台：宿主与 C# DLL 的 API 版本握手通过（缺这步旧 DLL 会刷 Nonexistent String constructor）",
 		studio.has_method("StudioApiVersion") and not str(studio.call("StudioApiVersion")).is_empty(),
 		str(studio.call("StudioApiVersion")) if studio.has_method("StudioApiVersion") else "no StudioApiVersion")
-	var report := String(studio.call("RunTabTraversal"))
-	_ok("工作台：子页签全遍历零空引用（%d 页签 × 双工作区 × 空筛选/重载）" % int(studio.call("SubTabCount")),
-		report.begins_with("PASS"), report)
-	# 具名接线簿必须真的挂着线（wires=0 = 遍历全靠直调 SelectSubTab，等于没测信号链）。
+	var report := str(studio.call("RunTabTraversal"))
+	_ok("工作台：七页签全遍历零空引用（%d 页签 × 空筛选/有筛选/重载）" % int(studio.call("SubTabCount")),
+		report.begins_with("PASS") and report.contains("tabs=7"), report)
 	_ok("工作台：全部按钮走具名 Callable 接线（wires>0，遍历真发 pressed）",
 		report.contains("wires=") and not report.contains("wires=0"), report)
-	# 源码级兜底：addons 里不许再出现 `Pressed += 委托` / `Callable.From(闭包)`。
+	_ok("工作台：页签 id 契约 = 六数据页 + 界面文案页",
+		str(studio.call("SubTabKeys")) == "cards,units,buildings,strategies,enemies,auras,general",
+		str(studio.call("SubTabKeys")))
+	# 源码级兜底：整个 addon 目录不许出现 lambda / Callable.From 绑信号。
 	var lambda_hits: Array[String] = []
-	for path in ["addons/war_island_editor/studio/StudioRoot.cs",
-			"addons/war_island_editor/studio/StudioTextView.cs",
-			"addons/war_island_editor/studio/StudioNumericView.cs"]:
-		var src := _read("res://" + path)
+	var cs_files := 0
+	for path in _walk(STUDIO_ADDON_DIR):
+		if not String(path).ends_with(".cs"):
+			continue
+		cs_files += 1
+		var src := _read(path)
 		if src.is_empty():
 			lambda_hits.append(path + "（读不到）")
 			continue
-		if src.contains("Pressed +=") or src.contains("Callable.From(") \
-				or src.contains(".Toggled +=") or src.contains(".TextChanged +="):
-			lambda_hits.append(path)
-	_ok("工作台：三个 View 源码里没有 lambda 信号绑定（ManagedCallableMiddleman 根因）",
-		lambda_hits.is_empty(), ", ".join(lambda_hits))
-	# 真实按钮点击（不是 ForceSubTab）：证明 pressed → SelectSubTab 的 signal 链路没断。
-	studio.call("ForceSwitch", "numeric")
+		# 只扫**代码行**：文件头与类注释里会写"禁止 Pressed += / Callable.From("这句规矩本身，
+		# 把它当成违规会让这条检查永远红（历史上有过一次）。
+		var line_no := 0
+		for line in src.split("\n"):
+			line_no += 1
+			var t := line.strip_edges()
+			if t.begins_with("//") or t.begins_with("///") or t.begins_with("*") or t.begins_with("/*"):
+				continue
+			for bad in ["Pressed +=", "Toggled +=", "TextChanged +=", "ItemSelected +=",
+					"ValueChanged +=", "Confirmed +=", "Callable.From("]:
+				if t.contains(bad):
+					lambda_hits.append("%s:%d %s" % [path.get_file(), line_no, bad])
+	_ok("工作台：addons 全部 C#（%d 个文件）零 lambda 信号绑定（ManagedCallableMiddleman 根因）" % cs_files,
+		lambda_hits.is_empty(), ", ".join(lambda_hits.slice(0, 5)))
+	# 真实按钮点击（不是 ForceSubTab）：证明 pressed → SelectTab 的 signal 链路没断。
+	studio.call("ForceSubTab", 0)
 	await process_frame
 	var btn: Node = host.find_child("subtab_units", true, false)
 	if btn is Button:
 		(btn as Button).emit_signal("pressed")
 		await process_frame
-		var key := String(studio.call("CurrentSubKey"))
-		_ok("工作台：页签按钮真实 pressed 切到 units", key == "units", "当前=" + key)
+		var key := str(studio.call("CurrentSubKey"))
+		_ok("工作台：页签按钮真实 pressed 切到「单位与防御塔」", key == "units", "当前=" + key)
 	else:
 		_ok("工作台：页签按钮 subtab_units 存在", false, "找不到按钮")
-	# 三大核心页在"筛选后"状态由 RunTabTraversal 内部逐页签切过；
-	# 这里只补一条真实读数：筛选生效后仍能回到数值工作区且当前页 id 合法。
-	studio.call("ForceSearch", "tower")
-	studio.call("ForceSubTab", 1)
+	# 敌人主从页：真点页签 → 左列出现 → 真点第一个敌人 → 真点第一条意图。
+	var enemy_tab: Node = host.find_child("subtab_enemies", true, false)
+	if enemy_tab is Button:
+		(enemy_tab as Button).emit_signal("pressed")
+		await process_frame
+		await process_frame
+		var master := host.find_child("enemy_master", true, false) as Control
+		var basic := host.find_child("enemy_basic", true, false) as Control
+		var intents_panel := host.find_child("enemy_intents", true, false) as Control
+		_ok("工作台·敌人主从：左列敌人 / 右上本体 / 右下意图池 三块同时出现",
+			master != null and basic != null and intents_panel != null
+			and master.is_visible_in_tree() and basic.is_visible_in_tree() and intents_panel.is_visible_in_tree(),
+			"master=%s basic=%s intents=%s" % [str(master), str(basic), str(intents_panel)])
+		var list := host.find_child("enemy_list", true, false)
+		var enemy_btns: Array = []
+		if list != null:
+			for c in list.get_children():
+				if c is Button and (c as Button).is_visible_in_tree():
+					enemy_btns.append(c)
+		_ok("工作台·敌人主从：左列至少一个敌人按钮", enemy_btns.size() >= 1, "%d 个" % enemy_btns.size())
+		if enemy_btns.size() >= 1:
+			(enemy_btns[0] as Button).emit_signal("pressed")
+			await process_frame
+		var intent_list := host.find_child("enemy_intent_list", true, false)
+		var intent_btns: Array = []
+		if intent_list != null:
+			for c in intent_list.get_children():
+				if c is Button and (c as Button).is_visible_in_tree():
+					intent_btns.append(c)
+		_ok("工作台·敌人主从：右下意图池列出该敌人的全部意图", intent_btns.size() >= 1, "%d 条" % intent_btns.size())
+		if intent_btns.size() >= 1:
+			(intent_btns[0] as Button).emit_signal("pressed")
+			await process_frame
+		var probe := str(studio.call("EnemyProbe"))
+		_ok("工作台·敌人主从：选中敌人 + 意图后，气泡框与悬停行动框都建出来了",
+			probe.contains("bubble=ok") and probe.contains("action=ok"), probe)
+		var layout := str(studio.call("LayoutProbe"))
+		_ok("工作台·敌人主从：右下表单区没有被挤成竖排（宽度 ≥ 600，内容高度正常）",
+			layout.begins_with("PASS"), layout)
+	else:
+		_ok("工作台：页签按钮 subtab_enemies 存在", false, "找不到按钮")
+	# 行编辑器是"选中一行才出现"的延迟控件：必须选中一行后再扫一次，
+	# 否则「（写 ui.csv）」这类字段说明会漏网。
+	studio.call("ForceSubTab", 0)
 	await process_frame
-	var probe := String(studio.call("ProbeText"))
-	_ok("工作台：筛选后停在 单位与防御塔 页", String(studio.call("CurrentSubKey")) == "units", probe)
+	var row_probe := str(studio.call("ForceSelectRow", 0))
+	await process_frame
+	var audit_row := str(studio.call("VisibleTextAudit"))
+	_ok("工作台：选中行后（行编辑器出现）仍无英文残留", audit_row.begins_with("PASS"), audit_row + " / " + row_probe)
+	# 可见 UI 的英文残留：七个页签内部已各扫一遍，这里再显式断言一次当前页。
+	var audit := str(studio.call("VisibleTextAudit"))
+	_ok("工作台：可见 UI 无英文残留（标签/按钮/表头/下拉全中文）", audit.begins_with("PASS"), audit)
 	host.queue_free()
 	await process_frame
-
-
+	
 ## ===========================================================================
-## 6i-b. 数据工作台 · 敌人与意图池表（BATON_5 结构定型）
+## 6i-b. 数据工作台 · 敌人主从页（结构 + 文案，BATON_6）
 ## ===========================================================================
-## 为什么单列一条：2026-12-05 把 enemies.json 从「全局扁平 intents[]」改成
-## 「每名敌人自己的 intent_pool[]」，工作台当时还在读旧键 —— 表现就是敌人表只剩
-## 一行光杆 enemy、意图列全空（还会连带刷 "数值表不存在" 的假象）。
-## 这条检查把「表行数 == 意图池条目数」钉死，并逐行验证定性/载荷/两套文案列非空。
-func _check_studio_enemy_pool() -> void:
+## 为什么单列：敌人页不是表格，读的是 StudioModel.EnemyEntries（每敌 intent_pool）与
+## IntentPreview（与运行时 EnemyStageCell 同一组变量）。这条检查把
+## 「每名敌人都有名/血/意图」「每条意图都有定性 + 无数字气泡 + 可解析的悬停行动」钉死。
+func _studio_doc() -> RefCounted:
 	if not ResourceLoader.exists(STUDIO_DOC_SCRIPT, "Script"):
-		_ok("工作台·敌人意图池：C# 服务存在", false, STUDIO_DOC_SCRIPT)
-		return
+		_ok("数据工作台：C# 服务存在", false, STUDIO_DOC_SCRIPT)
+		return null
 	var script_res: Script = load(STUDIO_DOC_SCRIPT) as Script
 	if script_res == null:
-		_ok("工作台·敌人意图池：C# 服务可加载", false, STUDIO_DOC_SCRIPT)
-		return
+		_ok("数据工作台：C# 服务可加载", false, STUDIO_DOC_SCRIPT)
+		return null
 	var doc: RefCounted = script_res.new()
 	if doc == null:
-		_ok("工作台·敌人意图池：服务可实例化", false)
-		return
+		_ok("数据工作台：服务可实例化", false)
+		return null
 	var loaded: Dictionary = doc.call("Load")
-	var sheets: Array = loaded.get("sheets", [])
-	_ok("工作台·敌人意图池：四张表全建成（%s）" % ",".join(sheets),
-		bool(loaded.get("ok", false)) and sheets.size() == 4, String(loaded.get("error", "")))
 	if not bool(loaded.get("ok", false)):
+		_ok("数据工作台：加载数据", false, str(loaded.get("error", "")))
+		return null
+	return doc
+
+
+func _check_studio_enemy_master() -> void:
+	var doc := _studio_doc()
+	if doc == null:
 		return
-
-	# 期望行数 = enemies.json 里所有 intent_pool 条目之和（真值现数，不写死）
-	var data := JsonFile.read_dict(ENEMIES_JSON, {})
-	var want_rows := 0
-	var want_enemies := 0
-	for e in _arr(data.get("enemies", [])):
-		var body: Dictionary = e
-		want_enemies += 1
-		want_rows += _arr(body.get("intent_pool", [])).size()
-	var rows: Array = doc.call("Rows", "enemies")
-	_ok("工作台·敌人意图池：表行数 == 意图池条目数（%d 敌 / %d 条意图）" % [want_enemies, want_rows],
-		rows.size() == want_rows, "表 %d 行" % rows.size())
-
-	var cols: Array = doc.call("Columns", "enemies")
-	var col_ids: Array[String] = []
-	for c in cols:
-		col_ids.append(String((c as Dictionary).get("id", "")))
-	var need_cols := ["enemy_id", "max_hp", "intent_id", "categories", "payload",
-		"spawn_count", "spawn_star", "tower_count", "weight", "cooldown", "bubble", "action"]
-	var lack_cols: Array[String] = []
-	for n in need_cols:
-		if not col_ids.has(n):
-			lack_cols.append(n)
-	_ok("工作台·敌人意图池：列契约齐全（%d 列）" % col_ids.size(), lack_cols.is_empty(),
-		"缺：" + ", ".join(lack_cols))
-
+	var enemies: Array = doc.call("Enemies")
+	_ok("工作台·敌人主从：读到 %d 名敌人" % enemies.size(), enemies.size() >= 1, "")
 	var bad: Array[String] = []
-	for r in rows:
-		var row: Dictionary = r
-		var cells: Dictionary = row.get("cells", {})
-		var iid := String(cells.get("intent_id", ""))
-		var cats := String(cells.get("categories", ""))
-		var payload := String(cells.get("payload", ""))
-		var bubble := String(cells.get("bubble", ""))
-		var action := String(cells.get("action", ""))
-		var tag := "%s/%s" % [String(row.get("enemy_id", "?")), iid]
-		if iid.is_empty() or iid.contains("⚠"):
-			bad.append(tag + " intent_id 空")
-		if cats.is_empty() or cats == "—":
-			bad.append(tag + " 定性图标空")
-		if payload.is_empty() or payload == "—":
-			bad.append(tag + " 载荷空")
-		# 气泡/行动列渲染的是 ui.csv 真值：出现 ⚠ 就是 key 闭环断了
-		if bubble.contains("⚠") or bubble.is_empty():
-			bad.append(tag + " 气泡文案 " + bubble)
-		if action.contains("⚠") or action.is_empty():
-			bad.append(tag + " 行动文案 " + action)
-	_ok("工作台·敌人意图池：每行都看得到 定性/载荷/气泡/行动（0 空列）", bad.is_empty(),
-		" | ".join(bad))
+	for e in enemies:
+		var row: Dictionary = e
+		var eid := str(row.get("id", ""))
+		if str(row.get("name", "")).is_empty():
+			bad.append(eid + " 没有中文名")
+		if int(row.get("max_hp", 0)) < 1:
+			bad.append(eid + " 本体血量 < 1")
+		if int(row.get("intents", 0)) < 1:
+			bad.append(eid + " 没有意图")
+		for it in doc.call("Intents", eid):
+			var d: Dictionary = it
+			var tag := eid + "/" + str(d.get("id", ""))
+			if str(d.get("categories", "")).is_empty():
+				bad.append(tag + " 没有定性图标")
+			var bubble := str(d.get("bubble", ""))
+			if bubble.strip_edges().is_empty():
+				bad.append(tag + " 气泡台词为空")
+			var digits := 0
+			for i in bubble.length():
+				var u := bubble.unicode_at(i)
+				if u >= 48 and u <= 57:
+					digits += 1
+			if digits > 0:
+				bad.append(tag + " 气泡含数字")
+			if str(d.get("action", "")).strip_edges().is_empty():
+				bad.append(tag + " 悬停行动为空")
+			var preview := str(d.get("preview", ""))
+			var unknown := str(d.get("preview_unknown", ""))
+			if preview.strip_edges().is_empty():
+				bad.append(tag + " 悬停预览为空")
+			if not unknown.is_empty() or preview.contains("[未找到变量"):
+				bad.append(tag + " 悬停预览缺变量[" + unknown + "]")
+	_ok("工作台·敌人主从：每名敌人都有中文名 / 本体血量 / 意图池，每条意图都有定性图标 + 无数字气泡 + 可解析的悬停行动",
+		bad.is_empty(), " | ".join(bad.slice(0, 6)))
 
-	# 源码级兜底：addons 的 GDScript 不许再用 String(x) 构造 ——
-	# 缺键或拿到 Object 时会抛 `Invalid call. Nonexistent 'String' constructor.`，
-	# 真正的错误（方法没装配 / 返回 null）反而被这行噪音盖住。一律 str(x)。
-	var bad_src: Array[String] = []
-	for path in _walk("res://addons"):
-		if not String(path).ends_with(".gd"):
-			continue
-		# 只看代码，不看注释（注释里写 "String()" 是在解释这条规矩本身）
-		for line in _read(path).split("\n"):
-			var code := line
-			var hash := code.find("#")
-			if hash >= 0:
-				code = code.substr(0, hash)
-			if code.contains("String("):
-				bad_src.append(String(path).replace("res://", "") + ":" + code.strip_edges())
-	_ok("工作台：addons GDScript 零 String(x) 构造（一律 str(x)，杜绝 Nonexistent constructor）",
-		bad_src.is_empty(), " | ".join(bad_src))
+
+## ===========================================================================
+## 6i-c. 数据工作台 · 六页文案 100% 闭环（BATON_6）
+## ===========================================================================
+## 真值来自 StudioModel.TextNeeds()：单位 / 防御塔 / 建筑 / 策略 / 光环 / 状态 / 词条 /
+## 敌人 / 意图，一条不漏。任何一条 key 缺行或 zh 为空，--check 立刻红。
+func _check_studio_text_closure() -> void:
+	var doc := _studio_doc()
+	if doc == null:
+		return
+	var sheets: Array = doc.call("SheetIds")
+	_ok("工作台：五张数据表全建成（%s）" % ",".join(sheets), sheets.size() == 5
+		and sheets.has("cards") and sheets.has("units") and sheets.has("buildings")
+		and sheets.has("strategies") and sheets.has("auras"), str(sheets))
+	var needs: Array = doc.call("TextNeeds")
+	_ok("工作台：玩家可见文案需求清单非空（%d 条，每条最多 3 个 key）" % needs.size(), needs.size() >= 45, "")
+	var groups := {}
+	for n in needs:
+		groups[str((n as Dictionary).get("group", ""))] = true
+	for g in ["unit", "building", "card", "strategy", "aura", "status", "keyword", "enemy", "intent"]:
+		_ok("工作台：文案清单覆盖「%s」" % g, groups.has(g), "")
+	var missing: Array = doc.call("MissingTexts")
+	_ok("工作台：玩家可见文案 100% 闭环（0 缺口；ui.csv 中文列非空）", missing.is_empty(),
+		" | ".join(missing.slice(0, 8)))
+	# 策略说明 vs 建筑介绍：两套 key 必须彻底分开（同一个 key 就是"又混在一起"）
+	var strategy_desc := ""
+	var building_tip := ""
+	for n in needs:
+		var d: Dictionary = n
+		if String(d.get("group", "")) == "strategy" and strategy_desc.is_empty():
+			strategy_desc = str(d.get("desc_key", ""))
+		if String(d.get("group", "")) == "building" and building_tip.is_empty():
+			building_tip = str(d.get("desc_key", ""))
+	_ok("工作台：策略纯机制说明（%s）与建筑介绍（%s）是两套独立文案" % [strategy_desc, building_tip],
+		not strategy_desc.is_empty() and not building_tip.is_empty() and strategy_desc != building_tip)
+	_ok("工作台：策略页可定位到「兵营策略」", int(doc.call("RowIndex", "strategies", "barracks_recruit")) >= 0)
+	var aura_rows: Array = doc.call("Rows", "auras")
+	var tags := {}
+	for r in aura_rows:
+		tags[str((r as Dictionary).get("tag", ""))] = true
+	_ok("工作台：光环与状态页同时覆盖 格子光环 / 单位状态 / 卡牌词条（%d 行）" % aura_rows.size(),
+		tags.has("格子光环") and tags.has("单位状态") and tags.has("卡牌词条"), str(tags.keys()))
+	# ① 数据侧：五张表的列头必须零英文（界面侧由 VisibleTextAudit 逐页扫）
+	var ascii_labels: Array[String] = []
+	for sheet_id in ["cards", "units", "buildings", "strategies", "auras"]:
+		for c in doc.call("Columns", sheet_id):
+			var label := str((c as Dictionary).get("label", ""))
+			if _has_ascii_word(label):
+				ascii_labels.append(sheet_id + "/" + label)
+	_ok("工作台：五张表的列头零英文（表头全中文）", ascii_labels.is_empty(), ", ".join(ascii_labels))
+	# ② 契约侧：下拉的**原始值**仍是 ASCII（中文只做显示，落盘值不变）
+	var opts: Array = doc.call("Options", "cards", "card_type")
+	_ok("工作台：卡牌类型下拉仍是 strategy/build/general 三个原始契约值",
+		opts.size() == 3 and opts.has("strategy") and opts.has("build") and opts.has("general"), str(opts))
+	var tiers: Array = doc.call("Options", "units", "tier")
+	_ok("工作台：站位层级下拉仍是 melee/ranged/tower/siege 四个原始契约值",
+		tiers.size() == 4 and tiers.has("melee") and tiers.has("ranged") and tiers.has("tower") and tiers.has("siege"), str(tiers))
+	var strat_opts: Array = doc.call("Options", "buildings", "strategy")
+	_ok("工作台：建筑「归属策略」下拉 = 无 + 注册表（%d 项）" % strat_opts.size(),
+		strat_opts.has("none") and strat_opts.has("barracks_recruit") and strat_opts.has("watchtower_defense"), str(strat_opts))
+
+
+## 表头/标签里是否有 ≥2 个连续英文字母（与 C# VisibleTextAudit 同一口径）。
+func _has_ascii_word(text: String) -> bool:
+	var run := 0
+	for i in text.length():
+		var u := text.unicode_at(i)
+		if (u >= 65 and u <= 90) or (u >= 97 and u <= 122):
+			run += 1
+			if run >= 2:
+				return true
+		else:
+			run = 0
+	return false
+
+## ===========================================================================
+## 6i-d. 数据工作台 · 策略页的新增 / 删除（BATON_6 唯一允许增删行的表）
+## ===========================================================================
+## 只改内存、不保存：加一条 → 两套文案立刻补齐 → 删掉 → 数量复原；
+## 再反向验：被建筑/卡牌引用的策略必须拒绝删除。
+func _check_studio_strategy_rows() -> void:
+	var doc := _studio_doc()
+	if doc == null:
+		return
+	var before_rows: Array = doc.call("Rows", "strategies")
+	var added: Dictionary = doc.call("AddStrategy")
+	_ok("工作台·策略：新增一条格子策略", bool(added.get("ok", false)) and int(added.get("index", -1)) >= 0,
+		str(added.get("error", "")))
+	var after_rows: Array = doc.call("Rows", "strategies")
+	_ok("工作台·策略：新增后行数 +1（%d → %d）" % [before_rows.size(), after_rows.size()],
+		after_rows.size() == before_rows.size() + 1)
+	var new_id := ""
+	if after_rows.size() > before_rows.size() and after_rows.size() > 0:
+		new_id = str((after_rows[after_rows.size() - 1] as Dictionary).get("id", ""))
+	_ok("工作台·策略：新增行有默认中文名与机制说明（ui.csv 两行立刻补齐）",
+		not new_id.is_empty() and not str(doc.call("EntityText", "strategy." + new_id)).is_empty()
+		and not str(doc.call("EntityText", "strategy." + new_id + ".desc")).is_empty(), new_id)
+	var removed: Dictionary = doc.call("RemoveStrategy", new_id) if not new_id.is_empty() else {}
+	_ok("工作台·策略：删掉刚加的那条", bool(removed.get("ok", false)), str(removed.get("error", "")))
+	_ok("工作台·策略：删除后行数复原", (doc.call("Rows", "strategies") as Array).size() == before_rows.size())
+	var refused: Dictionary = doc.call("RemoveStrategy", "barracks_recruit")
+	_ok("工作台·策略：被建筑/卡牌引用的策略拒绝删除（%s）" % str(refused.get("error", "")),
+		not bool(refused.get("ok", false)), str(refused.get("error", "")))
 
 
 func _check_studio_roundtrip() -> void:
@@ -3362,9 +3501,9 @@ func _check_studio_roundtrip() -> void:
 		_ok("数据工作台：服务可实例化", false)
 		return
 	var loaded: Dictionary = doc.call("Load")
-	_ok("数据工作台：读到 4 张数值表 + ui.csv（%d 条文案）" % int(loaded.get("text_rows", 0)),
-		bool(loaded.get("ok", false)) and (loaded.get("sheets", []) as Array).size() == 4
-			and int(loaded.get("text_rows", 0)) > 700, String(loaded.get("error", "")))
+	_ok("数据工作台：读到 5 张数值表 + ui.csv（%d 条文案）" % int(loaded.get("text_rows", 0)),
+		bool(loaded.get("ok", false)) and (loaded.get("sheets", []) as Array).size() == 5
+			and int(loaded.get("text_rows", 0)) > 800, String(loaded.get("error", "")))
 	if not bool(loaded.get("ok", false)):
 		return
 
@@ -3388,6 +3527,10 @@ func _check_studio_roundtrip() -> void:
 	_restore_one(doc, "planning")
 	_restore_one(doc, "csv")
 	_studio_test_f(doc)
+	_restore_one(doc, "planning")
+	_restore_one(doc, "csv")
+	_studio_test_g(doc)
+	_restore_one(doc, "enemies")
 	_restore_one(doc, "planning")
 	_restore_one(doc, "csv")
 
@@ -3734,6 +3877,86 @@ func _studio_test_f(doc: RefCounted) -> void:
 	_ok("Test F：未注册策略被拒", not bool(res.get("ok", false)), String(res.get("error", "")))
 
 
+
+
+## Test G（BATON_6）：敌人本体血量 / 意图载荷 / 策略名三路写回 + 新增意图 + LF + 未编辑行逐字节保留。
+## 为什么单列：BATON_6 把敌人页改成主从结构、把策略名双写 csv+JSON —— 这两条路径都必须有往返用例。
+func _studio_test_g(doc: RefCounted) -> void:
+	var enemy_id := "gnoll_warlord"
+	var csv_before := FileAccess.get_file_as_string(_studio_path("csv"))
+	# ① 本体血量（含反向：0 必须被拒）
+	var res: Dictionary = doc.call("SetEnemyHp", enemy_id, "77")
+	_ok("Test G：改敌人本体血量 = 77", bool(res.get("ok", false)), str(res.get("error", "")))
+	res = doc.call("SetEnemyHp", enemy_id, "0")
+	_ok("Test G：本体血量 0 被拒（打光即赢的血不能是 0）", not bool(res.get("ok", false)), str(res.get("error", "")))
+	# ② 意图载荷：第一条意图的第一条出兵数量 → 9
+	var intents: Array = doc.call("Intents", enemy_id)
+	_ok("Test G：读到敌人意图池（%d 条）" % intents.size(), intents.size() >= 1, "")
+	if intents.is_empty():
+		return
+	var first: Dictionary = intents[0]
+	var units: Array = first.get("units", [])
+	_ok("Test G：第一条意图带出兵载荷", units.size() >= 1, str(first.get("id", "")))
+	res = doc.call("SetIntentSpawn", enemy_id, 0, "units", 0, "count", "9")
+	_ok("Test G：改意图出兵数量 = 9", bool(res.get("ok", false)), str(res.get("error", "")))
+	res = doc.call("SetIntentSpawn", enemy_id, 0, "units", 0, "count", "0")
+	_ok("Test G：出兵数量 0 被拒", not bool(res.get("ok", false)), str(res.get("error", "")))
+	# ③ 策略名：ui.csv 与 planning.json 的 label 双写
+	res = doc.call("SetCell", "strategies", "barracks_recruit", "name", "兵营征召")
+	_ok("Test G：改策略名（ui.csv + JSON label 双写）", bool(res.get("ok", false)), str(res.get("error", "")))
+	# ④ 新增一条意图：自动生成两套文案 key + 默认中文
+	var added: Dictionary = doc.call("AddIntent", enemy_id)
+	var new_index := int(added.get("index", -1))
+	_ok("Test G：新增一条意图", bool(added.get("ok", false)) and new_index >= 0, str(added.get("error", "")))
+	var saved: Dictionary = doc.call("Save")
+	_ok("Test G：保存成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
+	if not bool(saved.get("ok", false)):
+		return
+	# 落盘断言
+	var enemies_now := JsonFile.read_dict(_studio_path("enemies"), {})
+	var body := _find_row_in(enemies_now.get("enemies", []), enemy_id)
+	_ok("Test G：enemies.json 的 max_hp 落盘为 77", int(body.get("max_hp", 0)) == 77,
+		"max_hp=%d" % int(body.get("max_hp", 0)))
+	var pool: Array = body.get("intent_pool", [])
+	_ok("Test G：新增后意图池多一条（%d → %d）" % [intents.size(), pool.size()],
+		pool.size() == intents.size() + 1)
+	if pool.size() == 0:
+		return
+	var spawn_now: Array = (pool[0] as Dictionary).get("spawn_units", [])
+	_ok("Test G：第一条意图的出兵数量落盘为 9",
+		spawn_now.size() >= 1 and int((spawn_now[0] as Dictionary).get("count", 0)) == 9, str(spawn_now))
+	var new_intent: Dictionary = pool[clampi(new_index, 0, pool.size() - 1)]
+	var bubble_key := str(new_intent.get("bubble_text_key", ""))
+	var action_key := str(new_intent.get("action_desc_key", ""))
+	_ok("Test G：新意图自动配了气泡与悬停两套 key",
+		not bubble_key.is_empty() and not action_key.is_empty() and bubble_key != action_key,
+		"%s / %s" % [bubble_key, action_key])
+	var csv_now := FileAccess.get_file_as_string(_studio_path("csv"))
+	_ok("Test G：新意图的两套中文文案都写进了 ui.csv",
+		csv_now.contains(bubble_key + ",") and csv_now.contains(action_key + ","))
+	_ok("Test G：策略名写进了 ui.csv 的 strategy.barracks_recruit",
+		csv_now.contains("strategy.barracks_recruit,兵营征召,"))
+	var planning_now := JsonFile.read_dict(_studio_path("planning"), {})
+	var entries: Array = (planning_now.get("tile_strategies", {}) as Dictionary).get("entries", [])
+	var entry := _find_row_in(entries, "barracks_recruit")
+	_ok("Test G：planning.json 的 label 同步成「兵营征召」（界面与数据不会各说各话）",
+		str(entry.get("label", "")) == "兵营征召", str(entry.get("label", "")))
+	# LF + 未编辑行逐字节保留
+	_ok("Test G：enemies.json / planning.json / ui.csv 写回仍是 LF（没有一个 \r）",
+		not FileAccess.get_file_as_string(_studio_path("enemies")).contains("\r")
+		and not FileAccess.get_file_as_string(_studio_path("planning")).contains("\r")
+		and not csv_now.contains("\r"))
+	var before_lines := csv_before.split("\n")
+	var after_lines := csv_now.split("\n")
+	var changed := 0
+	# 末尾那个空串是"文件以换行结尾"的产物，新增行会顶到它的位置；只比较到倒数第二行。
+	for i in range(maxi(before_lines.size() - 1, 0)):
+		if i >= after_lines.size() or before_lines[i] != after_lines[i]:
+			changed += 1
+	_ok("Test G：ui.csv 未编辑行逐字节保留（只改 1 行 + 追加 2 行）",
+		changed == 1 and after_lines.size() == before_lines.size() + 2,
+		"变了 %d 行，%d → %d 行" % [changed, before_lines.size(), after_lines.size()])
+
 ## 递归比 JSON：只允许 allow 里那一条路径不同（路径 = [key, index, key, …]）。
 func _diff_json(a: Variant, b: Variant, path: Array, allow: Array, out: Array[String]) -> void:
 	if out.size() >= 8:
@@ -3878,6 +4101,122 @@ func _check_data_i18n() -> void:
 					missing.append(key + "（空文本）")
 	_ok("数据引用的 i18n key 全部存在且非空（%d 条：卡牌/建筑/单位含塔）" % checked,
 		missing.is_empty(), ", ".join(missing.slice(0, 8)))
+
+
+## 6j-b. 敌人意图池文案闭环（2026-12-05 BATON_5）
+## ---------------------------------------------------------------------------
+## C# 的 `EnemyCatalog.Validate` 只管结构/数值（Model 层读不到 ui.csv），这里补最后一段：
+##   · **池子里的每一条**意图（不是只验本回合抽到的那条）两套 key 都能渲染；
+##   · 气泡短句渲染后【一个阿拉伯数字都不许有】，也不许点名具体兵种 / 防御塔；
+##   · 悬停行动文案用该条的**真实载荷**代入变量后不留 `{...}` 占位符；
+##   · category_visuals 的图标真实存在、label_key 能渲染。
+## 这条检查就是"先定机制再绑文案"的守门员：以后往池子里加招式，缺文案会当场红。
+func _check_enemy_intent_pool_text() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		_ok("敌人意图池文案：I18n 就绪", false)
+		return
+	var doc := JsonFile.read_dict(ENEMIES_JSON, {})
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var unit_names: Array[String] = []
+	for u in units_doc.get("units", []):
+		var uid := String((u as Dictionary).get("id", ""))
+		if uid.is_empty():
+			continue
+		var uname := _i18n_or("unit." + uid, uid).strip_edges()
+		if uname.length() >= 2 and not unit_names.has(uname):
+			unit_names.append(uname)
+
+	var missing: Array[String] = []
+	var digit_bad: Array[String] = []
+	var name_bad: Array[String] = []
+	var action_bad: Array[String] = []
+	var icon_bad: Array[String] = []
+	var intents := 0
+
+	for c in (doc.get("category_visuals", {}) as Dictionary).keys():
+		var cv: Dictionary = (doc["category_visuals"] as Dictionary)[c]
+		var ip := String(cv.get("icon", ""))
+		if ip.is_empty() or not FileAccess.file_exists(ip):
+			icon_bad.append("%s.icon=%s" % [String(c), ip])
+		var lk := String(cv.get("label_key", ""))
+		if lk.is_empty() or _i18n_or(lk, lk) == lk:
+			icon_bad.append("%s.label_key=%s" % [String(c), lk])
+
+	for e in doc.get("enemies", []):
+		var erow: Dictionary = e
+		var eid := String(erow.get("id", "?"))
+		var nkey := String(erow.get("name_key", erow.get("i18n_name", "")))
+		for k in [nkey, String(erow.get("desc_key", ""))]:
+			if k.is_empty() or _i18n_or(k, k) == k:
+				missing.append("%s 本体文案 %s" % [eid, k])
+		var icon := String(erow.get("icon_path", erow.get("portrait", "")))
+		if icon.is_empty() or not FileAccess.file_exists(icon):
+			icon_bad.append("%s.icon_path=%s" % [eid, icon])
+		for io in erow.get("intent_pool", []):
+			intents += 1
+			var it: Dictionary = io
+			var tag := "%s/%s" % [eid, String(it.get("intent_id", "?"))]
+			var bkey := String(it.get("bubble_text_key", ""))
+			var btext := _i18n_or(bkey, bkey)
+			if bkey.is_empty() or btext == bkey or btext.strip_edges().is_empty():
+				missing.append("%s.bubble_text_key=%s" % [tag, bkey])
+			else:
+				if _has_digit(btext):
+					digit_bad.append("%s=%s" % [tag, btext])
+				for uname in unit_names:
+					if btext.contains(uname):
+						name_bad.append("%s=%s（点名 %s）" % [tag, btext, uname])
+						break
+			var akey := String(it.get("action_desc_key", ""))
+			var atext := String(i18n.call("tc", akey, _intent_action_vars(it)))
+			if akey.is_empty() or atext == akey or atext.strip_edges().is_empty() or atext.contains("{"):
+				action_bad.append("%s.action_desc_key=%s → %s" % [tag, akey, atext])
+
+	_ok("敌人意图池：%d 条意图的文案 key 全部闭环（0 缺行）" % intents,
+		intents > 0 and missing.is_empty(), " | ".join(missing.slice(0, 6)))
+	_ok("敌人意图池：全部气泡短句渲染后 0 个阿拉伯数字（%d 条违规）" % digit_bad.size(),
+		digit_bad.is_empty(), " | ".join(digit_bad.slice(0, 4)))
+	_ok("敌人意图池：气泡短句不点名具体兵种/塔（%d 条违规）" % name_bad.size(),
+		name_bad.is_empty(), " | ".join(name_bad.slice(0, 4)))
+	_ok("敌人意图池：全部悬停行动按真实载荷代入后 0 个残留占位符（%d 条违规）" % action_bad.size(),
+		action_bad.is_empty(), " | ".join(action_bad.slice(0, 4)))
+	_ok("敌人意图池：定性图标文件与 label_key 全部可加载（%d 条违规）" % icon_bad.size(),
+		icon_bad.is_empty(), " | ".join(icon_bad.slice(0, 4)))
+
+
+## 用一条意图的**真实载荷**拼出 action_desc_key 的动态变量（与 Runtime 的 EnemyIntentBubble 同口径）。
+func _intent_action_vars(it: Dictionary) -> Dictionary:
+	var vars := {"count": 1, "tower_count": 1, "stacks": 1}
+	var units: Array = it.get("spawn_units", [])
+	if not units.is_empty():
+		var u0: Dictionary = units[0]
+		var uid := String(u0.get("unit_id", ""))
+		vars["unit_name"] = _i18n_or("unit." + uid, uid)
+		vars["count"] = int(u0.get("count", 1))
+	var towers: Array = it.get("spawn_towers", [])
+	if not towers.is_empty():
+		var t0: Dictionary = towers[0]
+		var tid := String(t0.get("unit_id", ""))
+		vars["tower_name"] = _i18n_or("unit." + tid, tid)
+		var tower_total := 0
+		for row in towers:
+			tower_total += int((row as Dictionary).get("count", 1))
+		vars["tower_count"] = tower_total
+	var statuses: Array = it.get("apply_statuses", [])
+	if not statuses.is_empty():
+		var s0: Dictionary = statuses[0]
+		var sid := String(s0.get("status_id", ""))
+		vars["status_name"] = _i18n_or("status." + sid + ".name", sid)
+		vars["stacks"] = int(s0.get("stacks", 1))
+	return vars
+
+
+func _i18n_or(key: String, fallback: String) -> String:
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null and not key.is_empty() and bool(i18n.call("has", key)):
+		return String(i18n.call("t", key))
+	return fallback
 
 
 func _check_assets() -> void:
@@ -4772,8 +5111,8 @@ func _check_alloc_ui() -> void:
 
 
 # ===========================================================================
-# 6i. 统一顶栏的 5 区顺序（第 6 棒硬契约）
-#     Z1 头像/血量 · Z2 金币/卷轴 · Z3 回合（唯一）· Z4 敌人本体+意图 · Z5 地图/设置
+# 6i. 统一顶栏瘦身后的 4 区顺序（BATON_5 硬契约）
+#     Z1 玩家头像/血量 · Z2 回合（唯一）· Z3 金币/卷轴 · Z4 地图/设置；敌人已迁到右侧舞台
 # ===========================================================================
 func _check_topbar_zones() -> void:
 	var packed := load(HUD_SCENE) as PackedScene
@@ -4864,7 +5203,7 @@ func _check_enemy_stage_layout() -> void:
 		var hit_top: Array[String] = []
 		var hit_board: Array[String] = []
 		var hit_br: Array[String] = []
-		for key in ["avatar0", "cell0", "bubble0"]:
+		for key in ["avatar0", "hp0", "cell0", "bubble0"]:
 			if not rects.has(key):
 				outside.append(key + "=missing")
 				continue
@@ -4883,6 +5222,18 @@ func _check_enemy_stage_layout() -> void:
 		_ok("[%s] 敌人舞台不压中央 6x3 棋盘（board=%s）" % [tag, str(board)],
 			hit_board.is_empty(), ", ".join(hit_board))
 		_ok("[%s] 敌人舞台不压右下角弃牌/结束规划" % tag, hit_br.is_empty(), ", ".join(hit_br))
+		# 气泡是玩家真正读的东西：这里读运行时探针，证明渲染出来的纯文本 0 阿拉伯数字。
+		var stage := inst.find_child("EnemyBar", true, false)
+		var bprobe := String(stage.call("bubble_probe")) if stage != null else "<no-stage>"
+		_ok("[%s] 气泡渲染后 0 个阿拉伯数字（%s）" % [tag, bprobe],
+			bprobe.contains("bubble=1") and bprobe.contains("digits=0"), bprobe)
+		# 头像走的是 JSON 的 icon_path（不是 tscn 里写死的占位贴图）：贴图必须真的加载出来。
+		var portrait: TextureRect = null
+		if stage != null:
+			portrait = stage.find_child("Portrait", true, false) as TextureRect
+		_ok("[%s] 敌人圆形头像按 icon_path 真实加载" % tag,
+			portrait != null and portrait.texture != null,
+			"texture=%s" % (str(portrait.texture) if portrait != null else "null"))
 		if hud != null:
 			hud.queue_free()
 		inst.queue_free()

@@ -263,10 +263,12 @@ namespace WarIsland.Model
                 var def = new EnemyBodyDef
                 {
                     Id = JVal.Str(d, "id", ""),
-                    I18nName = JVal.Str(d, "i18n_name", ""),
+                    // 2026-12-05 BATON_5 口径：name_key / icon_path；旧键 i18n_name / portrait 仍可读，
+                    // 方便旧存档与别的分支平滑迁移（数据里只保留新键一份，不做双写）。
+                    I18nName = JVal.Str(d, "name_key", JVal.Str(d, "i18n_name", "")),
                     DescKey = JVal.Str(d, "desc_key", ""),
                     Faction = JVal.Str(d, "faction", ""),
-                    Portrait = JVal.Str(d, "portrait", ""),
+                    Portrait = JVal.Str(d, "icon_path", JVal.Str(d, "portrait", "")),
                     MaxHp = Math.Max(JVal.Int(d, "max_hp", 20), 1),
                     StartBlock = Math.Max(JVal.Int(d, "start_block", 0), 0),
                     BlockCap = Math.Max(JVal.Int(d, "block_cap", 99), 0),
@@ -390,13 +392,13 @@ namespace WarIsland.Model
             {
                 if (string.IsNullOrWhiteSpace(def.Id)) errors.Add("敌人本体缺 id");
                 if (string.IsNullOrWhiteSpace(def.I18nName))
-                    errors.Add($"敌人 {def.Id} 缺 i18n_name（界面文案只走 ui.csv）");
+                    errors.Add($"敌人 {def.Id} 缺 name_key（界面文案只走 ui.csv）");
                 if (string.IsNullOrWhiteSpace(def.DescKey))
                     errors.Add($"敌人 {def.Id} 缺 desc_key");
                 if (string.IsNullOrWhiteSpace(def.Portrait))
-                    errors.Add($"敌人 {def.Id} 缺 portrait（圆形头像 SVG）");
+                    errors.Add($"敌人 {def.Id} 缺 icon_path（圆形头像 SVG）");
                 else if (!def.Portrait.StartsWith("res://", StringComparison.Ordinal))
-                    errors.Add($"敌人 {def.Id} 的 portrait 必须是 res:// 路径");
+                    errors.Add($"敌人 {def.Id} 的 icon_path 必须是 res:// 路径");
                 if (def.MaxHp <= 0) errors.Add($"敌人 {def.Id} 的 max_hp 必须 > 0");
                 if (def.StartBlock > def.BlockCap)
                     errors.Add($"敌人 {def.Id} 的 start_block={def.StartBlock} 超过 block_cap={def.BlockCap}");

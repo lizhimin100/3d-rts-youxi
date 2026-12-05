@@ -56,11 +56,11 @@ addons/     Godot 编辑器插件：war_island_editor=数据工作台；map_shel
 ## 验证命令
 
 ```powershell
-./Tools/run-game.ps1 --check                  # 无窗口体检（会先 dotnet build 内核）
+./Tools/run-game.ps1 --check                  # 无窗口体检（先编译内核）
 ./Tools/run-game.ps1 --simulate --games=100   # 单兵 100 局：胜率 / DPS / 运动学 / 狂暴，末行 SIM {json}
 ./Tools/run-game.ps1 --squad                  # 试玩：打牌 → 空降 → 开战（选中只读信息，无指令）
 ./Tools/run-game.ps1 --round-test             # 半回合自检：规划/执行/CP/单兵/部署
-./Tools/run-game.ps1 --shot battle_plan  # 真点/真拖一次并验状态（画面表见 screens.json）
+./Tools/run-game.ps1 --shot battle_plan  # 真点/真拖一次并验状态
 ./Tools/run-game.ps1 --import                 # 新增 class_name / 场景 / 资源后跑一次
 dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 ```
@@ -69,24 +69,20 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 
 ## 拍板记录
 
-> 只记"已经定了的"和"还没定的"。被推翻的用删除线保留 + 作废日期；提案先放"建议"，试玩过再升"已确认"。
+> 只记已定 / 未定；被推翻的保留删除线 + 作废日期，提案先放「建议」，试玩后再升「已确认」。
 
 ### 已确认
 
-- **2026-12-04 工作台字段扩展 + 全图索敌（BATON_03B/04）**：① 卡牌名称/`card_type` 下拉/CP；单位与塔补 range/speed/cd/`formation_tier`/说明，改 hp·atk·armor 自动重算 `star_tiers`；建筑删 hp/armor，改名称/`tile_strategy` 下拉/悬停说明；② 待机单位全图索敌（含塔），拆塔读数走 `TowersKilled`；③ 悬停浮窗改大字三层。细则 `Documents/开发者编辑器.md`。
+- **2026-12-05 工作台六页分家 + 敌人主从 + 全中文（BATON_6）**：细则 `Documents/开发者编辑器.md`。
+- **2026-12-04 工作台字段扩展 + 全图索敌（BATON_03B/04）**：① 卡牌名称/`card_type` 下拉/CP；单位与塔补 range/speed/cd/`formation_tier`/说明，改 hp·atk·armor 自动重算 `star_tiers`；建筑删 hp/armor，改名称/`tile_strategy` 下拉/悬停说明；② 待机单位全图索敌（含塔），拆塔读数走 `TowersKilled`；③ 悬停浮窗改大字三层。
 - **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：① 敌人从「基地血」换成 1~3 名本体（`enemies.json`），关卡 `levels.json` 的 `enemies[]` 编组，**有编组就忽略 `rounds[].enemy_waves`**；② 意图六型（attack/defend/buff/debuff/attack_buff/attack_defend）规划期明牌、开战汇总一道波次（defend 已改立塔）；③ 打赢进 `DamageAllocation`，光点与数字共用 Model 一份草稿；④ 本体全灭 = 唯一胜利判据。细则见 `Documents/多敌人与意图与分伤.md`。
 - **2026-11-29 防御塔物理化 + 统一顶栏 + 分伤双模式（第 6 棒）**：① defend 改为在敌线立起 `enemy_defense_tower`（static / pop_weight=0），结算无条件跳过塔；玩家塔经 `ArmyPlan.Towers`；② 顶栏一条全宽 5 区（Z3 回合位 = 阶段横幅落点）；③ 分伤光点双模式（拖拽/点选与 `[−] n [+] [满]` 共用一份草稿，Shift=整团）。配平与细则见 `Documents/多敌人与意图与分伤.md` §7。
 - **2026-11-29 HUD 放大去胶囊 + 横幅落点守卫 + 结束规划两段式（第 7 棒）**：① 阶段横幅绝对定位 + Tween，落点逐帧采样且 `x < 屏宽25%` 兜底顶栏正中；② 顶栏图标 36~44px / 数字 24~28px，底部 CP/人口/抽弃纯图标零底板，结束规划改暗金铭牌；③ 结束规划两段式：锁手牌 → 飞进弃牌堆 → 回执才压幕布（`flow=` 三态 + `_closing` 幂等 + 1.6s 兜底）。细则 `Documents/卡牌交互与动画.md` §2/§7。
 - **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划取景只算 18 个 `role=build` 格（主堡只作视觉伴随物）、注视点 X = 棋盘几何中心，二分 dist + dz 贴满安全区；② `Content/ui/icons/` 的 64×64 SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
-
 - **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。
-
 - **2026-11-27 冻结版核心**：① 只花 CP、**删人口上限**，唯一权重 `units.json.pop_weight`（兼人口计数与扣血权重，塔 0）；② 棋盘 `(col,row)` 6×3 按列填满，`BoardArena.GetNeighbors` 唯一邻接；③ 建筑只填数据（`grants`/`effects`），`TriggerBus` 征召瞬间烙印；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区；⑦ 三段状态机 `FormationCountdown(3s) → CombatActive(60s) → Settlement`。**细则见 `Documents/单兵制.md` §7。**
-
 - **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒、34s 狂暴，按幸存 `base_damage` 差值扣血；护甲/攻击各 4 类 + 跳字；每列 3 格填满开下一列。详见 `Documents/单兵制.md`。
-
 - **2026-11-22 单兵制（推翻「真小队」）**：一张征召牌产 N 名**独立单兵**，`SquadFormation.cs` 物理删除；玩家指令白名单**清空**。详见 `Documents/单兵制.md`。
-
 - ~~**2026-11-20 正式转型《战争原岛》**~~（2026-11-24 作废"攻防双场/局部微操"）：单通道 3D；规划打牌/建造/升星三合一。
 - **2026-11-20 距离铁律 `R1 = 0.015`**：`Model/` 只认游戏数值，`Screens/` 才乘 R1 换米；真值只在 `Model/Core/RtsUnits.cs`。
 - **2026-11-20 `Model/` 改为纯 C# 内核**（`net8.0` 类库、零 Godot）；GDScript 侧经 `Game/adapters/` 转发；宿主 `战争原岛.csproj` 只留 `Screens/` 的桥与编辑器脚本。
@@ -154,7 +150,7 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 1. `git add -A`
 2. `git commit -m "<中文前缀>: <一句话>"`（前缀：feat / fix / art / chore / docs / test / refactor）
 3. `git log --oneline -1` 确认真的落库
-4. `git status --short` 只应剩 `.gitignore` 里的运行时产物
+4. `git status --short` 只应剩 `.gitignore` 里的产物
 
 - 大改之前先提交一次，留一个"可以退回来的点"。
 - 不提交：`.godot/`、`_qa/`、`.test_profile/`、`dist`、日志、`NVIDIA Corporation/`、`**/bin/`、`**/obj/`。

@@ -58,6 +58,15 @@ namespace WarIsland.EditorStudio
         /// <summary>写单元格；返回 null 表示成功，返回字符串表示拒绝的原因。</summary>
         public Func<SheetRow, string, string> Write;
 
+        /// <summary>
+        /// 枚举值的**显示翻译**（strategy → 策略）。null = 原样显示。
+        /// 写入永远走原始值，本字段只影响"人看到什么"。
+        /// </summary>
+        public Func<string, string> Display;
+
+        /// <summary>把原始枚举值翻成中文（未登记的原样返回）。</summary>
+        public string DisplayOf(string value) => Display == null ? value : Display(value);
+
         /// <summary>枚举列当前可选项（动态优先）。</summary>
         public List<string> OptionList()
         {
@@ -81,6 +90,9 @@ namespace WarIsland.EditorStudio
         public string RefName = "";
         public string Tag = "";
         public string EnemyId = "";
+        /// <summary>文案列引用的一组 key（光环 / 状态 / 词条这类"一行两套 key"的行必须有）。</summary>
+        public string NameKey = "";
+        public string DescKey = "";
 
         public string Cell(TableColumn col)
         {
@@ -95,6 +107,8 @@ namespace WarIsland.EditorStudio
         public string Id = "";
         public string Title = "";
         public string Subtitle = "";
+        /// <summary>只读灰字的"数据来源"（程序排查用；界面用 prog_ 前缀节点显示，不参与英文残留扫描）。</summary>
+        public string Source = "";
         public string DocId = "";
         public List<TableColumn> Columns = new List<TableColumn>();
         public List<SheetRow> Rows = new List<SheetRow>();
@@ -134,9 +148,10 @@ namespace WarIsland.EditorStudio
     ///   · CSV 只重写被编辑过的行，表头/列序/行序/行尾风格一律不动；
     ///   · 任何非法数值（hp&lt;1 / atk&lt;0 / armor&lt;0 / cost&lt;0）都不许落盘。
     /// </summary>
-    public sealed class StudioModel
+    public sealed partial class StudioModel
     {
-        public static readonly string[] JsonDocs = { "units", "planning", "enemies" };
+        /// <summary>工作台读写的数据文件（status_effects 只读：光环/状态下拉要从它取注册表）。</summary>
+        public static readonly string[] JsonDocs = { "units", "planning", "enemies", "status_effects" };
 
         private readonly Dictionary<string, string> _docPath = new Dictionary<string, string>();
         private readonly Dictionary<string, string> _docText = new Dictionary<string, string>();
@@ -147,6 +162,7 @@ namespace WarIsland.EditorStudio
         public JNode Units;
         public JNode Planning;
         public JNode Enemies;
+        public JNode Statuses;
         public CsvDoc Csv;
 
         /// <summary>任何一次被接受的编辑都会 +1（UI 用它判断"要不要重算预览"）。</summary>
@@ -158,13 +174,17 @@ namespace WarIsland.EditorStudio
         public readonly List<Sheet> Sheets = new List<Sheet>();
         public readonly List<TextRowInfo> TextRows = new List<TextRowInfo>();
 
+        /// <summary>文案分组：[id, 中文名]。前 6 组是六大页签，最后一组是"其余界面文案"。</summary>
         public static readonly string[][] TextGroups =
         {
-            new[] { "card", "卡牌说明", "Card Descriptions" },
-            new[] { "building", "建筑悬停提示", "Building Tooltips" },
-            new[] { "unit", "单位信息", "Unit Texts" },
-            new[] { "enemy", "敌人与意图提示", "Enemy & Intent Tooltips" },
-            new[] { "general", "通用界面文案", "General UI Texts" },
+            new[] { "card", "卡牌文案" },
+            new[] { "unit", "单位与防御塔文案" },
+            new[] { "building", "建筑文案" },
+            new[] { "strategy", "策略文案" },
+            new[] { "enemy", "敌人与意图文案" },
+            new[] { "aura", "光环与状态文案" },
+            new[] { "general", "运行时界面文案" },
+            new[] { "dev", "编辑器内部文案（玩家看不到）" },
         };
 
         public StudioModel()
@@ -193,6 +213,7 @@ namespace WarIsland.EditorStudio
                 case "units": return Path.Combine(RootDir, "Content", "data", "units.json");
                 case "planning": return Path.Combine(RootDir, "Content", "data", "planning.json");
                 case "enemies": return Path.Combine(RootDir, "Content", "data", "enemies.json");
+                case "status_effects": return Path.Combine(RootDir, "Content", "data", "status_effects.json");
                 case "csv": return Path.Combine(RootDir, "Content", "i18n", "ui.csv");
                 default: return Path.Combine(RootDir, "Content", "data", docId + ".json");
             }
@@ -210,8 +231,9 @@ namespace WarIsland.EditorStudio
             Units = LoadJson("units");
             Planning = LoadJson("planning");
             Enemies = LoadJson("enemies");
+            Statuses = LoadJson("status_effects");
             Csv = LoadCsv();
-            if (Units == null || Planning == null || Enemies == null || Csv == null)
+            if (Units == null || Planning == null || Enemies == null || Statuses == null || Csv == null)
             {
                 if (LoadError.Length == 0) LoadError = "加载失败";
                 Sheets.Clear();
@@ -222,6 +244,7 @@ namespace WarIsland.EditorStudio
             if (!RebuildSheetsAtomic()) return false;
             try
             {
+                RebuildEnemies();
                 RebuildTextRows();
             }
             catch (Exception ex)
@@ -295,13 +318,13 @@ namespace WarIsland.EditorStudio
         }
 
         /// <summary>
-        /// 四张表全部建成功才替换 <see cref="Sheets"/>；任何一张失败 → 保留旧表（或空表）并把
-        /// 具体表名写进 <see cref="LoadError"/>。这样"某张表挂了"永远不会伪装成"四张表都不存在"。
+        /// 五张表全部建成功才替换 <see cref="Sheets"/>；任何一张失败 → 保留旧表（或空表）并把
+        /// 具体表名写进 <see cref="LoadError"/>。这样"某张表挂了"永远不会伪装成"六张表都不存在"。
         /// </summary>
         private bool RebuildSheetsAtomic()
         {
             var built = new List<Sheet>();
-            foreach (string id in new[] { "cards", "units", "buildings", "enemies" })
+            foreach (string id in SheetPageIds)
             {
                 Sheet sheet;
                 try
@@ -311,7 +334,8 @@ namespace WarIsland.EditorStudio
                         "cards" => BuildCards(),
                         "units" => BuildUnits(),
                         "buildings" => BuildBuildings(),
-                        _ => BuildEnemies(),
+                        "strategies" => BuildStrategies(),
+                        _ => BuildAuras(),
                     };
                 }
                 catch (Exception ex)
@@ -370,192 +394,11 @@ namespace WarIsland.EditorStudio
         /// <summary>地块策略下拉里的"无"（只提供空间光环的建筑，例如农场）。</summary>
         public const string TileStrategyNone = "none";
 
-        private Sheet BuildCards()
-        {
-            var sheet = new Sheet
-            {
-                Id = "cards",
-                Title = "卡牌数值",
-                Subtitle = "planning.json / cards + ui.csv（名称）",
-                DocId = "planning",
-            };
-            sheet.Columns.Add(ReadonlyCol("id", "id", 168f, r => r.Id));
-            sheet.Columns.Add(NameCol("name", "名称 (ui.csv)", 132f, "card"));
-            sheet.Columns.Add(EnumCol("card_type", "card_type", 108f,
-                () => new List<string>(CardTypes),
-                r => r.Node.Get("card_type") != null ? r.Node.Get("card_type").AsString() : "",
-                (r, v) => WriteEnum(r.Node, "card_type", v, CardTypes)));
-            sheet.Columns.Add(IntCol("cost", "cost_cp", 88f, 0, CpCap,
-                r => Num(r.Node, "cost_cp"),
-                (r, v) => WriteNum(r.Node, "cost_cp", v)));
-            sheet.Columns.Add(new TableColumn
-            {
-                Id = "spawn",
-                Label = "spawn_count",
-                Hint = "每格产出人数（读 spawn_entries[0].count）；建造/通用卡没有这个字段",
-                Type = CellType.Integer,
-                Min = 0,
-                Width = 118f,
-                Read = r => SpawnCountText(r.Node),
-                Write = (r, v) => WriteSpawnCount(r.Node, v),
-            });
-            sheet.Columns.Add(IntCol("count", "count (牌堆份数)", 118f, 0, double.MaxValue,
-                r => Num(r.Node, "count"),
-                (r, v) => WriteNum(r.Node, "count", v)));
-            sheet.Columns.Add(ReadonlyCol("lifecycle", "lifecycle", 96f,
-                r => r.Node.Get("lifecycle") != null ? r.Node.Get("lifecycle").AsString() : "—"));
 
-            JNode cards = ArrayOf(Planning, "cards");
-            if (cards != null)
-            {
-                for (int i = 0; i < cards.Items.Count; i++)
-                {
-                    JNode node = cards.Items[i];
-                    if (node == null || !node.IsObject) continue;
-                    string id = node.Get("id") != null ? node.Get("id").AsString() : "card_" + i;
-                    sheet.Rows.Add(new SheetRow
-                    {
-                        Node = node,
-                        Owner = node,
-                        Index = i,
-                        Id = id,
-                        RefName = ReferenceName(node, "card." + id),
-                        Tag = node.Get("card_type") != null ? node.Get("card_type").AsString() : "",
-                    });
-                }
-            }
-            return sheet;
-        }
 
-        private Sheet BuildUnits()
-        {
-            var sheet = new Sheet
-            {
-                Id = "units",
-                Title = "单位与防御塔",
-                Subtitle = "units.json / units（含 is_tower 的塔）+ ui.csv（名称 / 说明）",
-                DocId = "units",
-            };
-            sheet.Columns.Add(ReadonlyCol("id", "id", 168f, r => r.Id));
-            sheet.Columns.Add(NameCol("name", "名称 (ui.csv)", 124f, "unit"));
-            sheet.Columns.Add(UnitStatCol("hp", "hp", 72f, 1, r => "hp"));
-            sheet.Columns.Add(UnitStatCol("atk", "atk", 72f, 0, r => "attack_damage"));
-            sheet.Columns.Add(UnitStatCol("armor", "armor", 76f, 0, r => "armor"));
-            sheet.Columns.Add(FloatCol("range", "range", 82f, 0, double.MaxValue,
-                r => Num(r.Node, "attack_range"),
-                (r, v) => WriteNum(r.Node, "attack_range", v)));
-            sheet.Columns.Add(FloatCol("speed", "move_speed", 92f, 0, double.MaxValue,
-                r => Num(r.Node, "move_speed"),
-                (r, v) => WriteNum(r.Node, "move_speed", v)));
-            sheet.Columns.Add(FloatCol("interval", "attack_cd", 86f, 0.05, double.MaxValue,
-                r => Num(r.Node, "attack_cooldown"),
-                (r, v) => WriteNum(r.Node, "attack_cooldown", v)));
-            sheet.Columns.Add(new TableColumn
-            {
-                Id = "pop",
-                Label = "pop_weight",
-                Hint = "三个星级的入口权重，斜杠分隔：1/2/4（塔全 0）",
-                Type = CellType.NumArray,
-                Min = 0,
-                Width = 108f,
-                Read = r => NumArrayText(r.Node, "pop_weight"),
-                Write = (r, text) => WriteNumArray(r.Node, "pop_weight", text, 3),
-            });
-            sheet.Columns.Add(EnumCol("tier", "formation_tier", 106f,
-                () => new List<string>(FormationTiers),
-                r => r.Node.Get("formation_tier") != null ? r.Node.Get("formation_tier").AsString() : "",
-                (r, v) => WriteEnum(r.Node, "formation_tier", v, FormationTiers)));
-            sheet.Columns.Add(new TableColumn
-            {
-                Id = "tower",
-                Label = "is_tower",
-                Hint = "勾上 = 塔：自动同步 static=true / move_speed=0 / pop_weight 全 0",
-                Type = CellType.Bool,
-                Width = 84f,
-                Read = r => (BoolOf(r.Node, "is_tower") || BoolOf(r.Node, "static")) ? "1" : "0",
-                Write = (r, text) => WriteTower(r.Node, text == "1"),
-            });
-            sheet.Columns.Add(new TableColumn
-            {
-                Id = "footprint",
-                Label = "占地半径",
-                Hint = "游戏数值（42 = 0.63 米）：防御塔的近战停火线按它外扩、塔与塔的间距也按它留缝；兵种留空或 0",
-                Type = CellType.Float,
-                Min = 0,
-                Max = 200,
-                Width = 104f,
-                Read = r => Num(r.Node, "footprint_radius"),
-                Write = (r, v) => WriteNum(r.Node, "footprint_radius", v),
-            });
-            sheet.Columns.Add(DescCol("desc", "说明 (ui.csv)", 260f, "unit", ".desc"));
-            // 名称列已经读 ui.csv（= 以前"参考名"的位置），不再重复一列。
 
-            JNode units = ArrayOf(Units, "units");
-            if (units != null)
-            {
-                for (int i = 0; i < units.Items.Count; i++)
-                {
-                    JNode node = units.Items[i];
-                    if (node == null || !node.IsObject) continue;
-                    string id = node.Get("id") != null ? node.Get("id").AsString() : "unit_" + i;
-                    sheet.Rows.Add(new SheetRow
-                    {
-                        Node = node,
-                        Owner = node,
-                        Index = i,
-                        Id = id,
-                        RefName = ReferenceName(node, "unit." + id),
-                        Tag = node.Get("faction") != null ? node.Get("faction").AsString() : "",
-                    });
-                }
-            }
-            return sheet;
-        }
 
-        private Sheet BuildBuildings()
-        {
-            var sheet = new Sheet
-            {
-                Id = "buildings",
-                Title = "建筑（棋盘）",
-                Subtitle = "planning.json / buildings + ui.csv（名称 / 悬停说明）",
-                DocId = "planning",
-            };
-            // 2026-12-04 BATON_04：**棋盘建筑没有 hp**（只有战场上的 is_tower 塔有血），
-            // 所以这里彻底移除 hp / armor 两列 —— 生产者不再被一个改不动的数字误导。
-            sheet.Columns.Add(ReadonlyCol("id", "id", 168f, r => r.Id));
-            sheet.Columns.Add(NameCol("name", "名称 (ui.csv)", 124f, "building"));
-            sheet.Columns.Add(EnumCol("strategy", "tile_strategy", 150f,
-                TileStrategyOptions,
-                r => r.Node.Get("tile_strategy") != null ? r.Node.Get("tile_strategy").AsString() : TileStrategyNone,
-                (r, v) => WriteTileStrategy(r.Node, v)));
-            sheet.Columns.Add(AuraCol("units_add", "aura: units_add", 126f, "units_add"));
-            sheet.Columns.Add(AuraCol("range_add", "aura: range_add", 126f, "range_add"));
-            sheet.Columns.Add(DescCol("desc", "悬停说明 (ui.csv)", 300f, "building", ".tip"));
-            sheet.Columns.Add(ReadonlyCol("kind", "kind", 96f,
-                r => r.Node.Get("kind") != null ? r.Node.Get("kind").AsString() : ""));
 
-            JNode list = ArrayOf(Planning, "buildings");
-            if (list != null)
-            {
-                for (int i = 0; i < list.Items.Count; i++)
-                {
-                    JNode node = list.Items[i];
-                    if (node == null || !node.IsObject) continue;
-                    string id = node.Get("id") != null ? node.Get("id").AsString() : "building_" + i;
-                    sheet.Rows.Add(new SheetRow
-                    {
-                        Node = node,
-                        Owner = node,
-                        Index = i,
-                        Id = id,
-                        RefName = ReferenceName(node, "building." + id),
-                        Tag = node.Get("kind") != null ? node.Get("kind").AsString() : "",
-                    });
-                }
-            }
-            return sheet;
-        }
 
         /// <summary>planning.json 的 CP 上限（卡牌 cost 的硬上界）。</summary>
         public int CpCap
@@ -630,19 +473,32 @@ namespace WarIsland.EditorStudio
         /// <summary>枚举列：只允许白名单里的值（下拉的候选项与写入校验共用一份）。</summary>
         private TableColumn EnumCol(string id, string label, float width,
             Func<List<string>> options, Func<SheetRow, string> read,
-            Func<SheetRow, string, string> write)
+            Func<SheetRow, string, string> write, Func<string, string> display = null)
         {
+            var cols = OptionListOf(options);
+            var hint = new System.Text.StringBuilder("只能从下拉里选：");
+            for (int i = 0; i < cols.Count; i++)
+            {
+                if (i > 0) hint.Append(" / ");
+                hint.Append(display == null ? cols[i] : display(cols[i]));
+            }
             return new TableColumn
             {
                 Id = id,
                 Label = label,
-                Hint = "只允许下拉里的值：" + string.Join(" / ", options()),
+                Hint = hint.ToString(),
                 Type = CellType.Enum,
                 Width = width,
                 DynamicOptions = options,
+                Display = display,
                 Read = read,
                 Write = write,
             };
+        }
+
+        private static List<string> OptionListOf(Func<List<string>> options)
+        {
+            return options == null ? new List<string>() : (options() ?? new List<string>());
         }
 
         /// <summary>单位基础数值列：写盘时自动同步 planning.json 的 star_tiers 字面档位表。</summary>
@@ -992,98 +848,7 @@ namespace WarIsland.EditorStudio
             return eff != null && eff.IsObject ? eff : null;
         }
 
-        /// <summary>
-        /// 敌人与意图池（2026-12-05 BATON_5 结构）：**每名敌人拥有自己的 `intent_pool`**，
-        /// 一行 = 一条意图。旧扁平表 `intents[]` 已物理消失，这里再读它就是空表 —— 那是
-        /// "数值表不存在" 之后最容易被忽略的第二种数据错位。
-        ///
-        /// 载荷列（兵 / 塔 / 状态）**只读展示**：它由 spawn_units / spawn_towers / apply_statuses
-        /// 三份数组拼出，真正的数值真源在数组里；可编辑的是数量、星级、权重与冷却。
-        /// </summary>
-        private Sheet BuildEnemies()
-        {
-            var sheet = new Sheet
-            {
-                Id = "enemies",
-                Title = "敌人与意图池",
-                Subtitle = "enemies.json / enemies[].intent_pool[]（一敌一池）",
-                DocId = "enemies",
-            };
-            sheet.Columns.Add(ReadonlyCol("enemy_id", "enemy_id", 150f, r => r.EnemyId));
-            sheet.Columns.Add(ReadonlyCol("ref", "参考名", 104f, r => r.RefName));
-            sheet.Columns.Add(IntCol("max_hp", "max_hp", 74f, 1, double.MaxValue,
-                r => Num(r.Owner, "max_hp"),
-                (r, v) => WriteNum(r.Owner, "max_hp", v)));
-            sheet.Columns.Add(ReadonlyCol("intent_id", "intent_id", 148f, r => r.Id));
-            sheet.Columns.Add(ReadonlyCol("categories", "定性图标", 128f, r => CategoriesText(r.Node)));
-            sheet.Columns.Add(ReadonlyCol("payload", "载荷（兵/塔/状态）", 300f, r => PayloadText(r.Node)));
-            sheet.Columns.Add(IntCol("spawn_count", "出兵数①", 86f, 0, double.MaxValue,
-                r => FirstSpawnText(r.Node, "spawn_units", "count"),
-                (r, v) => WriteFirstSpawn(r.Node, "spawn_units", "count", v)));
-            sheet.Columns.Add(IntCol("spawn_star", "星级①", 76f, 1, 9,
-                r => FirstSpawnText(r.Node, "spawn_units", "star"),
-                (r, v) => WriteFirstSpawn(r.Node, "spawn_units", "star", v)));
-            sheet.Columns.Add(IntCol("tower_count", "塔数①", 76f, 0, double.MaxValue,
-                r => FirstSpawnText(r.Node, "spawn_towers", "count"),
-                (r, v) => WriteFirstSpawn(r.Node, "spawn_towers", "count", v)));
-            sheet.Columns.Add(FloatCol("weight", "weight", 76f, 0, double.MaxValue,
-                r => Num(r.Node, "weight"),
-                (r, v) => WriteNum(r.Node, "weight", v)));
-            sheet.Columns.Add(IntCol("cooldown", "冷却轮", 76f, 0, 99,
-                r => Num(r.Node, "cooldown_rounds"),
-                (r, v) => WriteNum(r.Node, "cooldown_rounds", v, true)));
-            sheet.Columns.Add(FloatCol("growth", "每轮成长", 84f, 0, double.MaxValue,
-                r => Num(r.Node, "count_bonus_per_round"),
-                (r, v) => WriteNum(r.Node, "count_bonus_per_round", v, true)));
-            sheet.Columns.Add(ReadonlyCol("bubble", "气泡短句（禁数字）", 220f, r => CsvText(r.Node, "bubble_text_key")));
-            sheet.Columns.Add(ReadonlyCol("action", "悬停行动（可含变量）", 260f, r => CsvText(r.Node, "action_desc_key")));
 
-            JNode enemies = ArrayOf(Enemies, "enemies");
-            if (enemies != null)
-            {
-                for (int i = 0; i < enemies.Items.Count; i++)
-                {
-                    JNode body = enemies.Items[i];
-                    if (body == null || !body.IsObject) continue;
-                    string id = body.Get("id") != null ? body.Get("id").AsString() : "enemy_" + i;
-                    string refName = ReferenceName(body, "enemy." + id + ".name");
-                    // 新结构：intent_pool；旧键 intents 只作为"数据没迁移"的显式告警，不静默吃下。
-                    JNode pool = body.Get("intent_pool");
-                    if (pool == null || !pool.IsArray || pool.Items.Count == 0)
-                    {
-                        sheet.Rows.Add(new SheetRow
-                        {
-                            Node = body,
-                            Owner = body,
-                            Index = i,
-                            IntentIndex = -1,
-                            Id = "⚠ 缺 intent_pool",
-                            EnemyId = id,
-                            RefName = refName,
-                            Tag = "—",
-                        });
-                        continue;
-                    }
-                    for (int k = 0; k < pool.Items.Count; k++)
-                    {
-                        JNode intent = pool.Items[k];
-                        if (intent == null || !intent.IsObject) continue;
-                        sheet.Rows.Add(new SheetRow
-                        {
-                            Node = intent,
-                            Owner = body,
-                            Index = i,
-                            IntentIndex = k,
-                            Id = intent.Get("intent_id") != null ? intent.Get("intent_id").AsString() : id + "#" + k,
-                            EnemyId = id,
-                            RefName = refName,
-                            Tag = CategoriesText(intent),
-                        });
-                    }
-                }
-            }
-            return sheet;
-        }
 
         /// <summary>`categories` 的展示文本（`attack+defense`）；空表返回 `—`。</summary>
         private static string CategoriesText(JNode intent)
@@ -1424,13 +1189,41 @@ namespace WarIsland.EditorStudio
             }
         }
 
-        private static readonly string[] EntitySuffixes = { ".desc", ".tip", ".name", ".text", ".hint" };
+        private static readonly string[] EntitySuffixes = { ".desc", ".tip", ".name", ".text", ".hint", ".info" };
 
-        /// <summary>把 key 归到五个分组，并解出关联实体 id。</summary>
+        /// <summary>
+        /// 把 key 归到七个分组（六大页 + 其余界面文案），并解出关联实体 id。
+        /// 顺序有意义：**先认特例**（card.badge.* 是词条、tile.layer.* 是光环），
+        /// 再认大类前缀 —— 否则 card.badge.power 会被当成 "卡牌 power" 混进卡牌文案。
+        /// </summary>
         private static void ClassifyKey(TextRowInfo info)
         {
             string k = info.Key;
-            if (k.StartsWith("card.", StringComparison.Ordinal))
+            if (k.StartsWith("card.badge.", StringComparison.Ordinal))
+            {
+                info.Group = "aura";
+                info.EntityKind = "keyword";
+                info.EntityId = StripEntity(k.Substring(11));
+            }
+            else if (k.StartsWith("tile.layer.", StringComparison.Ordinal))
+            {
+                info.Group = "aura";
+                info.EntityKind = "aura";
+                info.EntityId = StripEntity(k.Substring(11));
+            }
+            else if (k.StartsWith("status.", StringComparison.Ordinal))
+            {
+                info.Group = "aura";
+                info.EntityKind = "status";
+                info.EntityId = StripEntity(k.Substring(7));
+            }
+            else if (k.StartsWith("strategy.", StringComparison.Ordinal))
+            {
+                info.Group = "strategy";
+                info.EntityKind = "strategy";
+                info.EntityId = StripEntity(k.Substring(9));
+            }
+            else if (k.StartsWith("card.", StringComparison.Ordinal))
             {
                 info.Group = "card";
                 info.EntityKind = "card";
@@ -1459,6 +1252,14 @@ namespace WarIsland.EditorStudio
                 info.Group = "enemy";
                 info.EntityKind = "intent";
                 info.EntityId = StripEntity(k.Substring(7));
+            }
+            else if (k.StartsWith("shell.", StringComparison.Ordinal) || k.StartsWith("editor.", StringComparison.Ordinal))
+            {
+                // 地图底壳编辑器 / 旧开发面板自己的提示语：玩家永远看不到，
+                // 默认折叠在「含编辑器内部文案」开关后面（不然 470 行噪音会淹掉真正的运行时文案）。
+                info.Group = "dev";
+                info.EntityKind = "";
+                info.EntityId = "";
             }
             else
             {
@@ -1567,16 +1368,21 @@ namespace WarIsland.EditorStudio
                 }
                 case "intent":
                 {
+                    // BATON_5 起意图在每名敌人自己的 intent_pool 里（旧扁平 intents[] 只剩只读兼容）。
                     JNode arr = ArrayOf(Enemies, "enemies");
                     if (arr == null) return null;
                     foreach (JNode body in arr.Items)
                     {
                         if (body == null || !body.IsObject) continue;
-                        JNode intents = body.Get("intents");
-                        if (intents == null || !intents.IsArray) continue;
-                        foreach (JNode it in intents.Items)
+                        JNode pool = body.Get("intent_pool");
+                        if (pool == null || !pool.IsArray) pool = body.Get("intents");
+                        if (pool == null || !pool.IsArray) continue;
+                        foreach (JNode it in pool.Items)
                         {
-                            if (it != null && it.Get("id") != null && it.Get("id").AsString() == id)
+                            if (it == null || !it.IsObject) continue;
+                            string iid = it.Get("intent_id") != null ? it.Get("intent_id").AsString()
+                                : (it.Get("id") != null ? it.Get("id").AsString() : "");
+                            if (iid == id)
                             {
                                 owner = body;
                                 return it;
@@ -1693,7 +1499,10 @@ namespace WarIsland.EditorStudio
             string id = info == null ? "" : info.EntityId;
             bool hasPlaceholder = template.IndexOf('{') >= 0;
 
-            if (kind.Length == 0)
+            // 策略 / 光环 / 状态 / 词条不是 JSON 实体（它们只有文案行），没有变量上下文：
+            // 直接原样显示模板，别把"找不到实体"当成错误糊在制作人脸上。
+            bool isPlainText = kind.Length == 0 || kind == "strategy" || kind == "aura" || kind == "status" || kind == "keyword";
+            if (isPlainText)
             {
                 // 通用界面文案的 {n} 是**运行时注入**的（回合数/人数/价格…），编辑器不知道具体值，
                 // 所以这里不做红字守卫，只把模板原样显示，并在 UI 上标一句"运行时注入"。
@@ -1771,6 +1580,25 @@ namespace WarIsland.EditorStudio
                 }
             }
 
+            // 敌人主从页（不在 Sheets 里，单独校验）
+            foreach (EnemyEntry enemy in EnemyEntries)
+            {
+                if (enemy.MaxHp < 1) errors.Add("敌人 " + enemy.Id + " 的本体血量必须 ≥ 1");
+                if (enemy.Intents.Count == 0) errors.Add("敌人 " + enemy.Id + " 的意图池是空的（至少留一条）");
+                for (int i = 0; i < enemy.Intents.Count; i++)
+                {
+                    IntentEntry it = enemy.Intents[i];
+                    if (string.IsNullOrEmpty(it.Id)) errors.Add("敌人 " + enemy.Id + " 第 " + (i + 1) + " 条意图没有 intent_id");
+                    if (string.IsNullOrEmpty(it.BubbleKey)) errors.Add("意图 " + it.Id + " 没有气泡文案 key");
+                    if (string.IsNullOrEmpty(it.ActionKey)) errors.Add("意图 " + it.Id + " 没有悬停行动文案 key");
+                    JNode cats = it.Node.Get("categories");
+                    if (cats == null || !cats.IsArray || cats.Items.Count == 0)
+                        errors.Add("意图 " + it.Id + " 没有任何定性图标（攻击/防御/强化/负面至少选一个）");
+                }
+            }
+            // 文案闭环：玩家会读到的每一段都必须有中文（与 --check 用同一张清单）
+            foreach (string miss in MissingTexts()) errors.Add("文案缺口：" + miss);
+
             // CSV 硬规则（与 --check 的"文案两列齐全、无重复 key"保持一致）
             if (Csv != null)
             {
@@ -1836,15 +1664,17 @@ namespace WarIsland.EditorStudio
                     foreach (JNode body in enemies.Items)
                     {
                         if (body == null || !body.IsObject) continue;
-                        CheckKeyRef(list, csv, body, "i18n_name");
+                        CheckKeyRef(list, csv, body, "name_key");
+                        CheckKeyRef(list, csv, body, "i18n_name");   // 旧键兼容
                         CheckKeyRef(list, csv, body, "desc_key");
-                        JNode intents = body.Get("intents");
+                        JNode intents = body.Get("intent_pool");
+                        if (intents == null || !intents.IsArray) intents = body.Get("intents");
                         if (intents == null || !intents.IsArray) continue;
                         foreach (JNode it in intents.Items)
                         {
                             if (it == null || !it.IsObject) continue;
-                            CheckKeyRef(list, csv, it, "text_key");
-                            CheckKeyRef(list, csv, it, "desc_key");
+                            CheckKeyRef(list, csv, it, "bubble_text_key");
+                            CheckKeyRef(list, csv, it, "action_desc_key");
                         }
                     }
                 }
@@ -1872,7 +1702,7 @@ namespace WarIsland.EditorStudio
             foreach (string docId in JsonDocs)
             {
                 if (!_dirty.Contains(docId)) continue;
-                JNode root = docId == "units" ? Units : docId == "planning" ? Planning : Enemies;
+                JNode root = RootOf(docId);
                 if (root == null) continue;
                 string path = FilePath(docId);
                 string text = JsonDom.Write(root) + "\n";
@@ -1891,9 +1721,22 @@ namespace WarIsland.EditorStudio
         }
 
         /// <summary>当前内存里的 JSON 文本（测试用：不落盘也能比对"没暴露的字段还在不在"）。</summary>
+        /// <summary>文档 id → 内存里的根节点（SaveAll / SerializeDoc 共用）。</summary>
+        private JNode RootOf(string docId)
+        {
+            switch (docId)
+            {
+                case "units": return Units;
+                case "planning": return Planning;
+                case "enemies": return Enemies;
+                case "status_effects": return Statuses;
+                default: return null;
+            }
+        }
+
         public string SerializeDoc(string docId)
         {
-            JNode root = docId == "units" ? Units : docId == "planning" ? Planning : docId == "enemies" ? Enemies : null;
+            JNode root = RootOf(docId);
             return root == null ? "" : JsonDom.Write(root);
         }
 

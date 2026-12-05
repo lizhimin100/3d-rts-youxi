@@ -63,10 +63,10 @@
 	"enemies": [
 		{
 			"id": "gnoll_warlord",
-			"i18n_name": "enemy.gnoll_warlord.name",
+			"name_key": "enemy.gnoll_warlord.name",
 			"desc_key": "enemy.gnoll_warlord.desc",
 			"faction": "bandit",
-			"portrait": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
+			"icon_path": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
 			"max_hp": 62,
 			"start_block": 0,
 			"block_cap": 0,

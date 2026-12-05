@@ -9,58 +9,38 @@
 			"expect": "shell_add_tile",
 			"wait_after": 0.3
 		},
-		"editor": {
-			"description": "数据工作台：数值 ⇄ 文案 双向切换（点工作区按钮，验证两块内容区互斥显示）",
-			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
-			"delay": 1.0,
-			"clicks": [
-				{
-					"click": "ws_texts",
-					"expect": "text_scroll",
-					"wait": 0.25
-				},
-				{
-					"click": "ws_numeric",
-					"expect": "numeric_tree",
-					"wait": 0.25
-				}
-			]
-		},
-		"editor_texts": {
-			"description": "数据工作台 · 说明文案（点工作区 + 通用界面文案页，验证多行编辑与实时预览）",
-			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
-			"delay": 1.0,
-			"clicks": [
-				{
-					"click": "ws_texts",
-					"expect": "text_scroll",
-					"wait": 0.25
-				},
-				{
-					"click": "subtab_general",
-					"expect": "text_scroll",
-					"wait": 0.2
-				}
-			]
-		},
-		"editor_units": {
-			"description": "数据工作台 · 单位与防御塔（点单位页签：hp/atk/armor/range/move_speed/attack_cd/pop_weight/formation_tier/is_tower/说明）",
-			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
-			"delay": 1.0,
-			"click": "subtab_units",
-			"expect": "numeric_tree",
-			"wait_after": 0.2
-		},
 		"editor_enemies": {
-			"description": "数据工作台 · 敌人与意图池表（点页签：每敌自己的 intent_pool；max_hp / 类别 / 载荷 / 出兵数·星级·塔数 / weight / 冷却轮 / 气泡·行动文案）",
+			"description": "数据工作台 · 敌人与意图主从页：左列选敌人 → 右上改本体 → 右下改专属意图池（定性图标 / 气泡 / 悬停行动 / 兵种数量 / 立塔 / 状态）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_enemies",
-			"expect": "numeric_tree",
-			"wait_after": 0.2
+			"expect": "enemy_master",
+			"calls_after_clicks": [
+				{
+					"call": "debug_enemy",
+					"args": [
+						0
+					],
+					"wait": 0.35,
+					"expect_state": [
+						"enemy_probe",
+						"enemy=gnoll_warlord"
+					]
+				},
+				{
+					"call": "debug_layout",
+					"args": [],
+					"wait": 0.35,
+					"expect_state": [
+						"layout_probe",
+						"PASS"
+					]
+				}
+			],
+			"wait_after": 0.3
 		},
-		"editor_buildings_row": {
-			"description": "数据工作台 · 建筑行编辑器（选中一行：名称 LineEdit / tile_strategy 下拉 / 悬停说明多行框；**无 hp**）",
+		"editor_buildings": {
+			"description": "数据工作台 · 建筑页（全中文表头：建筑名 / 归属策略 / 光环 / 建筑介绍；**没有血量**）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_buildings",
@@ -74,7 +54,7 @@
 					"wait": 0.35,
 					"expect_state": [
 						"row_editor_probe",
-						"fields=3"
+						"sheet=buildings"
 					]
 				},
 				{
@@ -91,8 +71,71 @@
 			],
 			"wait_after": 0.3
 		},
-		"editor_cards_row": {
-			"description": "数据工作台 · 卡牌行编辑器（名称 / card_type 下拉 / CP SpinBox）",
+		"editor_strategies": {
+			"description": "数据工作台 · 策略页（与建筑页对比：这里只有「策略名 + 纯机制说明」，不写世界观风味）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_strategies",
+			"expect": "numeric_tree",
+			"calls_after_clicks": [
+				{
+					"call": "debug_select_row",
+					"args": [
+						0
+					],
+					"wait": 0.35,
+					"expect_state": [
+						"row_editor_probe",
+						"sheet=strategies"
+					]
+				}
+			],
+			"wait_after": 0.3
+		},
+		"editor_auras": {
+			"description": "数据工作台 · 光环与状态页（格子光环 / 单位状态 / 卡牌词条：中文名 + 详细说明）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_auras",
+			"expect": "numeric_tree",
+			"calls_after_clicks": [
+				{
+					"call": "debug_select_row",
+					"args": [
+						0
+					],
+					"wait": 0.35,
+					"expect_state": [
+						"row_editor_probe",
+						"sheet=auras"
+					]
+				}
+			],
+			"wait_after": 0.3
+		},
+		"editor_units": {
+			"description": "数据工作台 · 单位与防御塔页（血量 / 攻击 / 护甲 / 射程 / 站位 / 占地 / 迷你情报卡说明；改数值自动重算星级）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_units",
+			"expect": "numeric_tree",
+			"calls_after_clicks": [
+				{
+					"call": "debug_select_row",
+					"args": [
+						0
+					],
+					"wait": 0.35,
+					"expect_state": [
+						"row_editor_probe",
+						"kinds=line,option,text"
+					]
+				}
+			],
+			"wait_after": 0.3
+		},
+		"editor_cards": {
+			"description": "数据工作台 · 卡牌页（卡名 / 类型 / 指挥点 / 每格产出 / 卡面正文 / 悬停提示）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_cards",
@@ -112,33 +155,31 @@
 			],
 			"wait_after": 0.3
 		},
-		"editor_units_row": {
-			"description": "数据工作台 · 单位/塔行编辑器（名称 / formation_tier 下拉 / 说明多行框）",
+		"editor_general": {
+			"description": "数据工作台 · 界面文案页（运行时 HUD 文案：中文模板 / 英文模板 / 变量芯片 / 实时预览）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
-			"click": "subtab_units",
-			"expect": "numeric_tree",
+			"click": "subtab_general",
+			"expect": "text_scroll",
+			"wait_after": 0.3
+		},
+		"editor_audit": {
+			"description": "数据工作台 · 可见文案英文残留自检（切到敌人页后跑一次 VisibleTextAudit，必须 PASS）",
+			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
+			"delay": 1.0,
+			"click": "subtab_enemies",
+			"expect": "enemy_master",
 			"calls_after_clicks": [
 				{
-					"call": "debug_select_row",
-					"args": [
-						14
-					],
-					"wait": 0.35,
+					"call": "debug_label_audit",
+					"args": [],
+					"wait": 0.2,
 					"expect_state": [
-						"row_editor_probe",
-						"kinds=line,option,text"
+						"label_audit",
+						"PASS"
 					]
 				}
 			],
-			"wait_after": 0.3
-		},
-		"editor_buildings": {
-			"description": "数据工作台 · 建筑（点页签：名称 / 地块策略下拉 / 悬停说明 / aura 两列；**没有 hp** —— 棋盘建筑没有血）",
-			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
-			"delay": 1.0,
-			"click": "subtab_buildings",
-			"expect": "numeric_tree",
 			"wait_after": 0.2
 		},
 		"shell_edge": {
@@ -1301,20 +1342,24 @@
 			"wait_after": 0.2
 		},
 		"battle_right_enemy_drop": {
-			"description": "第 1 回合开战砸落瞬间：圆形图标砸到落点 + 放射状地面裂痕 + 轻震（气泡尚未弹出）",
+			"description": "第 1 回合开战砸落瞬间：圆形图标砸到落点 + 放射状地面裂痕 + 暖金爆闪 + 轻震（气泡尚未弹出）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [
 				{
 					"call": "debug_enemy_drop",
 					"args": [],
-					"wait": 0.62
+					"wait": 0.5
 				}
 			],
 			"expect_scene_state": [
 				[
 					"enemy_drop_probe",
 					"crack=1"
+				],
+				[
+					"enemy_drop_probe",
+					"bubble=0"
 				],
 				[
 					"enemy_probe",

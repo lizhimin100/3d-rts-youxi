@@ -16,7 +16,7 @@ extends EditorPlugin
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 const CFG := "res://addons/war_island_editor/plugin.cfg"
 ## 必须与 StudioRoot.StudioApiVersion() 一致；改宿主依赖的方法名/签名时三处一起改。
-const STUDIO_API_VERSION := "baton5-2026-12-05"
+const STUDIO_API_VERSION := "baton6-2026-12-05"
 
 ## 主屏根（C# StudioRoot）。为 null 时 _fallback 会顶上来，页签不至于变成空白。
 var _root: Control = null
@@ -24,7 +24,7 @@ var _fallback: Control = null
 var _ms: Control = null
 var _plugin_name := ""
 ## 没挂上 C# 工作室时给策划看的具体原因（未构建 / DLL 过期）。
-var _fallback_reason := "C# assembly not built"
+var _fallback_reason := ""
 
 
 func _enter_tree() -> void:
@@ -41,7 +41,7 @@ func _enter_tree() -> void:
 		_fallback.visible = false
 		_ms.resized.connect(_sync_size)
 		_sync_size.call_deferred()
-		push_warning("[WarIslandStudio] C# studio not available; run dotnet build " + "first.")
+		push_warning("[WarIslandStudio] the studio C# assembly is unavailable; run dotnet build first.")
 		return
 	get_editor_interface().get_editor_main_screen().add_child(_root)
 	# 主屏按 Control 的 name 索引 —— 必须在入树之后再钉名字（C# _Ready 里会改 name）
@@ -153,7 +153,7 @@ func _instantiate_studio() -> Control:
 		return null
 	var node := script.new() as Control
 	if node == null:
-		_fallback_reason = "C# studio failed to instantiate"
+		_fallback_reason = _diag("editor.fallback.create_failed", "C# studio failed to instantiate")
 		return null
 	# 旧 DLL 的幽灵页面：方法能挂上但行为/签名对不上，表现成
 	# `Invalid call. Nonexistent 'String' constructor.` + 四张表全空。
@@ -162,8 +162,8 @@ func _instantiate_studio() -> Control:
 	if node.has_method("StudioApiVersion"):
 		version = str(node.call("StudioApiVersion"))
 	if version != STUDIO_API_VERSION:
-		_fallback_reason = "C# studio DLL is stale (api '%s' != '%s')" % [version, STUDIO_API_VERSION]
-		push_error("[WarIslandStudio] " + _fallback_reason + ". Run: dotnet build <project>.csproj")
+		_fallback_reason = _diag("editor.fallback.stale", "C# studio DLL is stale (api '%s' != '%s')") % [version, STUDIO_API_VERSION]
+		push_error("[WarIslandStudio] " + _fallback_reason + " Run dotnet build in the project root.")
 		node.free()
 		return null
 	return node
@@ -174,11 +174,13 @@ func _build_fallback() -> Control:
 	box.name = "studio_fallback"
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var title := Label.new()
-	title.text = "War Island Studio: C# assembly unavailable"
+	title.text = _diag("editor.fallback.title", "Studio unavailable: C# assembly is missing")
 	title.add_theme_font_size_override("font_size", 18)
 	box.add_child(title)
 	var hint := Label.new()
-	hint.text = _fallback_reason + "\nRun  dotnet build <project>.csproj  in the project root, then reopen this tab."
+	if _fallback_reason.is_empty():
+		_fallback_reason = _diag("editor.fallback.no_build", "The studio C# assembly is not built yet.")
+	hint.text = _fallback_reason + "\n" + _diag("editor.fallback.hint", "Run dotnet build, then reopen this tab.")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
 	return box
@@ -210,14 +212,14 @@ func _find(n: Node, target: String) -> Node:
 	return null
 
 
+## 六个数据页 + 界面文案页的节点契约（2026-12-05 BATON_6 起单层页签）。
 const REQUIRED_NUMERIC := [
-	"ws_numeric", "ws_texts", "search",
-	"btn_reload", "btn_save", "btn_save_check",
-	"numeric_tree", "subtab_cards", "subtab_units", "subtab_buildings", "subtab_enemies",
+	"search", "btn_reload", "btn_save", "btn_save_check",
+	"numeric_tree", "subtab_cards", "subtab_units", "subtab_buildings",
+	"subtab_strategies", "subtab_enemies", "subtab_auras", "subtab_general",
 ]
-const REQUIRED_TEXTS := [
-	"text_scroll", "subtab_card", "subtab_building", "subtab_unit", "subtab_enemy", "subtab_general",
-]
+const REQUIRED_TEXTS := ["text_scroll"]
+const REQUIRED_ENEMY := ["enemy_master", "enemy_basic", "enemy_intents", "enemy_form_scroll"]
 
 
 func _selftest() -> void:
@@ -230,13 +232,18 @@ func _selftest() -> void:
 		for n in REQUIRED_NUMERIC:
 			if _find(_root, n) == null:
 				problems.append(n)
-		_root.call("ForceSwitch", "texts")
+		_root.call("ForceSubTab", 4)
+		for _i in range(4):
+			await get_tree().process_frame
+		for n in REQUIRED_ENEMY:
+			if _find(_root, n) == null:
+				problems.append(n)
+		_root.call("ForceSubTab", 6)
 		for _i in range(4):
 			await get_tree().process_frame
 		for n in REQUIRED_TEXTS:
 			if _find(_root, n) == null:
 				problems.append(n)
-		_root.call("ForceSwitch", "numeric")
 		_root.call("ForceSubTab", 1)
 		for _i in range(3):
 			await get_tree().process_frame
@@ -310,3 +317,24 @@ func _shot_to(path: String) -> void:
 		print("[Studio] shot failed: no viewport image")
 	await get_tree().process_frame
 	get_tree().quit()
+
+
+## 读取一条开发者诊断文案：走 Content/i18n/ui.csv，避免在 .gd 里写死中文。
+## 只在失败态调用；CSV 打不开就退回英文兜底 —— 绝不因为"缺少提示文案"再崩一次。
+func _diag(key: String, fallback: String) -> String:
+	var f := FileAccess.open("res://Content/i18n/ui.csv", FileAccess.READ)
+	if f == null:
+		return fallback
+	var header := f.get_csv_line()
+	var zh := header.find("zh")
+	if zh < 0:
+		f.close()
+		return fallback
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() > zh and row[0] == key:
+			var text := row[zh]
+			f.close()
+			return text if not text.is_empty() else fallback
+	f.close()
+	return fallback

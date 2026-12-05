@@ -328,6 +328,228 @@ namespace WarIsland.EditorStudio
             return Model.OriginalText(docId);
         }
 
+
+        // ===================================================================
+        // 敌人主从页（BATON_6）：GDScript 自检读这里
+        // ===================================================================
+        /// <summary>全部敌人：id / 中文名 / 本体血量 / 名字 key / 意图条数。</summary>
+        public Godot.Collections.Array Enemies()
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (EnemyEntry e in Model.EnemyEntries)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", e.Id },
+                    { "name", Model.EntityText(e.NameKey) },
+                    { "name_key", e.NameKey },
+                    { "desc_key", e.DescKey },
+                    { "max_hp", e.MaxHp },
+                    { "faction", e.Faction },
+                    { "intents", e.Intents.Count },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>某名敌人的意图池：结构化载荷 + 两套文案 + 悬停行动的真实预览。</summary>
+        public Godot.Collections.Array Intents(string enemyId)
+        {
+            var arr = new Godot.Collections.Array();
+            EnemyEntry enemy = Model.EnemyById(enemyId);
+            if (enemy == null) return arr;
+            for (int i = 0; i < enemy.Intents.Count; i++)
+            {
+                IntentEntry it = enemy.Intents[i];
+                var units = new Godot.Collections.Array();
+                foreach (JNode u in ArrayItems(it.Node, "spawn_units"))
+                {
+                    units.Add(new Godot.Collections.Dictionary
+                    {
+                        { "unit_id", StrOf(u, "unit_id") },
+                        { "count", IntOf(u, "count", 0) },
+                        { "star", IntOf(u, "star", 1) },
+                    });
+                }
+                var towers = new Godot.Collections.Array();
+                foreach (JNode t in ArrayItems(it.Node, "spawn_towers"))
+                {
+                    towers.Add(new Godot.Collections.Dictionary
+                    {
+                        { "unit_id", StrOf(t, "unit_id") },
+                        { "count", IntOf(t, "count", 0) },
+                        { "star", IntOf(t, "star", 1) },
+                    });
+                }
+                var statuses = new Godot.Collections.Array();
+                foreach (JNode s in ArrayItems(it.Node, "apply_statuses"))
+                {
+                    statuses.Add(new Godot.Collections.Dictionary
+                    {
+                        { "status_id", StrOf(s, "status_id") },
+                        { "stacks", IntOf(s, "stacks", 1) },
+                        { "target", StrOf(s, "target") },
+                        { "scope", StrOf(s, "scope") },
+                    });
+                }
+                PreviewResult preview = Model.IntentPreview(enemyId, i);
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "index", i },
+                    { "id", it.Id },
+                    { "categories", CategoriesText(it.Node) },
+                    { "bubble_key", it.BubbleKey },
+                    { "bubble", Model.EntityText(it.BubbleKey) },
+                    { "action_key", it.ActionKey },
+                    { "action", Model.EntityText(it.ActionKey) },
+                    { "preview", preview.Text },
+                    { "preview_unknown", Join(preview.Unknown) },
+                    { "units", units },
+                    { "towers", towers },
+                    { "statuses", statuses },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>六页 + 敌人意图的文案需求清单（闭环自检的唯一真源）。</summary>
+        public Godot.Collections.Array TextNeeds()
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (TextNeed n in Model.TextNeeds())
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "group", n.Group },
+                    { "entity_id", n.EntityId },
+                    { "name_key", n.NameKey },
+                    { "desc_key", n.DescKey },
+                    { "tip_key", n.TipKey },
+                    { "usage", n.Usage },
+                    { "page", n.Page },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>文案缺口清单（空数组 = 100% 闭环）。</summary>
+        public Godot.Collections.Array MissingTexts()
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (string miss in Model.MissingTexts()) arr.Add(miss);
+            return arr;
+        }
+
+        /// <summary>新增一条格子策略（策略页的「＋ 新增」走这里）。返回新行下标。</summary>
+        public Godot.Collections.Dictionary AddStrategy()
+        {
+            int index;
+            string err = Model.AddStrategy(out index);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "index", index } }
+                : Fail(err);
+        }
+
+        /// <summary>删除一条格子策略（被引用时会拒绝）。</summary>
+        public Godot.Collections.Dictionary RemoveStrategy(string id)
+        {
+            string err = Model.RemoveStrategy(id);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
+        /// <summary>改敌人本体血量（自检用：改完立刻读回）。</summary>
+        public Godot.Collections.Dictionary SetEnemyHp(string enemyId, string text)
+        {
+            string err = Model.SetEnemyHp(enemyId, text);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
+                : Fail(err);
+        }
+
+        /// <summary>改敌人中文名（写 ui.csv）。</summary>
+        public Godot.Collections.Dictionary SetEnemyName(string enemyId, string text)
+        {
+            string err = Model.SetEnemyText(enemyId, "name", text);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
+                : Fail(err);
+        }
+
+        /// <summary>新增一条意图（返回新下标；用于"新增 → 保存 → 还原"的往返用例）。</summary>
+        public Godot.Collections.Dictionary AddIntent(string enemyId)
+        {
+            int index;
+            string err = Model.AddIntent(enemyId, out index);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "index", index } }
+                : Fail(err);
+        }
+
+        public Godot.Collections.Dictionary RemoveIntent(string enemyId, int index)
+        {
+            string err = Model.RemoveIntent(enemyId, index);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
+        /// <summary>改一条出兵/立塔载荷的数值（往返用例：改数量 → 保存 → 检查 JSON）。</summary>
+        public Godot.Collections.Dictionary SetIntentSpawn(string enemyId, int index, string kind, int row,
+            string field, string value)
+        {
+            string err = Model.SetIntentSpawn(enemyId, index, kind, row, field, value);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
+        /// <summary>勾/取消一个定性图标。</summary>
+        public Godot.Collections.Dictionary SetIntentCategory(string enemyId, int index, string category, bool on)
+        {
+            string err = Model.SetIntentCategory(enemyId, index, category, on);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
+        private static IEnumerable<JNode> ArrayItems(JNode node, string key)
+        {
+            var list = new List<JNode>();
+            JNode arr = node == null ? null : node.Get(key);
+            if (arr == null || !arr.IsArray) return list;
+            foreach (JNode item in arr.Items) if (item != null && item.IsObject) list.Add(item);
+            return list;
+        }
+
+        private static string StrOf(JNode node, string key)
+        {
+            JNode v = node == null ? null : node.Get(key);
+            return v == null ? "" : v.AsString();
+        }
+
+        private static int IntOf(JNode node, string key, int fallback)
+        {
+            JNode v = node == null ? null : node.Get(key);
+            return v == null ? fallback : v.AsInt(fallback);
+        }
+
+        private static string CategoriesText(JNode intent)
+        {
+            JNode cats = intent == null ? null : intent.Get("categories");
+            if (cats == null || !cats.IsArray) return "";
+            var parts = new List<string>();
+            foreach (JNode c in cats.Items)
+                if (c != null) parts.Add(c.AsString());
+            return string.Join("+", parts);
+        }
+
+        private static string Join(List<string> values)
+        {
+            return values == null || values.Count == 0 ? "" : string.Join(",", values);
+        }
+
         public bool Dirty() => Model.Dirty;
 
         public int Revision() => Model.Revision;
