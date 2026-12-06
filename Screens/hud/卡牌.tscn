@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/卡牌.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -17,6 +17,10 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/card_glow_ok.tres" id="15_ok"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/card_glow_bad.tres" id="16_bad"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/card_badge_strategy.svg" id="17_icon"]
+[ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_title.tres" id="18_ctitle"]
+[ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_value.tres" id="19_cvalue"]
+[ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_body.tres" id="20_cbody"]
+[ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_cost.tres" id="21_ccost"]
 
 [node name="CardRoot" type="Control"]
 custom_minimum_size = Vector2(150, 226)
@@ -64,10 +68,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
-theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 16
+label_settings = ExtResource("18_ctitle")
 text = ""
 horizontal_alignment = 0
 vertical_alignment = 1
@@ -78,10 +79,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_colors/font_color = Color(0.941, 0.784, 0.416, 1)
-theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 13
+label_settings = ExtResource("19_cvalue")
 text = ""
 
 [node name="TypeBar" type="PanelContainer" parent="Visual/Body"]
@@ -109,10 +107,7 @@ stretch_mode = 5
 [node name="TypeText" type="Label" parent="Visual/Body/TypeBar/TypeRow"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
-theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
-theme_override_constants/outline_size = 2
-theme_override_font_sizes/font_size = 12
+label_settings = ExtResource("20_cbody")
 text = ""
 
 [node name="PowerCrest" type="PanelContainer" parent="Visual/Body/TypeBar/TypeRow"]
@@ -127,7 +122,9 @@ theme_override_styles/panel = ExtResource("12_crest")
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941, 0.784, 0.416, 1)
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_colors/font_outline_color = Color(0.0705882, 0.054902, 0.0431373, 1)
+theme_override_constants/outline_size = 2
 theme_override_font_sizes/font_size = 11
 text = ""
 horizontal_alignment = 1
@@ -157,7 +154,13 @@ theme_override_styles/panel = ExtResource("10_desc")
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/default_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/default_color = Color(0.952941, 0.921569, 0.862745, 1)
+theme_override_colors/font_outline_color = Color(0.0705882, 0.054902, 0.0431373, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.501961)
+theme_override_constants/outline_size = 1
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_constants/shadow_outline_size = 1
 theme_override_font_sizes/normal_font_size = 13
 bbcode_enabled = true
 text = ""
@@ -183,8 +186,7 @@ clip_text = true
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
-theme_override_font_sizes/font_size = 12
+label_settings = ExtResource("20_cbody")
 text = ""
 horizontal_alignment = 2
 
@@ -231,10 +233,7 @@ theme_override_styles/panel = ExtResource("11_orb")
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.996, 0.925, 0.706, 1)
-theme_override_colors/font_outline_color = Color(0.055, 0.043, 0.035, 1)
-theme_override_constants/outline_size = 3
-theme_override_font_sizes/font_size = 22
+label_settings = ExtResource("21_ccost")
 text = "1"
 horizontal_alignment = 1
 vertical_alignment = 1

@@ -1,0 +1,59 @@
+{
+	"$note": "BATON_15 卷轴（对标《杀戮尖塔》药水）：第一层 5 种经典卷轴 + 顶栏 3 槽 + 商店 2~3 卷货架。效果数值只写这里；RunState.UseScroll 是唯一结算口。",
+	"version": 1,
+	"shop": {
+		"slots_min": 2,
+		"slots_max": 3,
+		"price_min": 50,
+		"price_max": 65,
+		"price_jitter": 0.10,
+		"note": "每次进店随机陈列 2~3 卷；每卷先取 50~65 的整数基价，再乘 0.9~1.1 后四舍五入。"
+	},
+	"scrolls": [
+		{
+			"id": "scroll_strength",
+			"name_key": "scroll.scroll_strength.name",
+			"desc_key": "scroll.scroll_strength.desc",
+			"icon": "res://Content/ui/textures/scrolls/scroll_strength.png",
+			"effect": "strength",
+			"amount": 2,
+			"note": "本场战斗玩家本体 +2 力量（开战拍给全军）。"
+		},
+		{
+			"id": "scroll_iron_wall",
+			"name_key": "scroll.scroll_iron_wall.name",
+			"desc_key": "scroll.scroll_iron_wall.desc",
+			"icon": "res://Content/ui/textures/scrolls/scroll_iron_wall.png",
+			"effect": "iron_wall",
+			"amount": 3,
+			"note": "本回合全军 +3 护甲（iron_wall 状态，回合结束消失）。"
+		},
+		{
+			"id": "scroll_haste",
+			"name_key": "scroll.scroll_haste.name",
+			"desc_key": "scroll.scroll_haste.desc",
+			"icon": "res://Content/ui/textures/scrolls/scroll_haste.png",
+			"effect": "cp",
+			"amount": 2,
+			"note": "规划期立即 +2 CP，允许当回合临时超上限。"
+		},
+		{
+			"id": "scroll_draw",
+			"name_key": "scroll.scroll_draw.name",
+			"desc_key": "scroll.scroll_draw.desc",
+			"icon": "res://Content/ui/textures/scrolls/scroll_draw.png",
+			"effect": "draw",
+			"amount": 3,
+			"note": "立即抽 3 张牌（手牌上限 10，抽不满就抽到牌堆见底）。"
+		},
+		{
+			"id": "scroll_vulnerable",
+			"name_key": "scroll.scroll_vulnerable.name",
+			"desc_key": "scroll.scroll_vulnerable.desc",
+			"icon": "res://Content/ui/textures/scrolls/scroll_vulnerable.png",
+			"effect": "vulnerable",
+			"amount": 3,
+			"note": "所有存活敌人本体挂 3 回合易伤（回合结束 -1）。"
+		}
+	]
+}

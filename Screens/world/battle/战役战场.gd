@@ -52,7 +52,7 @@ var _run_hp := 80
 var _run_hp_max := 80
 var _run_gold := 0
 var _run_layer := 1
-var _run_layers := 7
+var _run_layers := 9
 var _run_deck_rows: Array = []
 var _run_host: Node = null
 var _run_reported := false
@@ -64,6 +64,14 @@ const HOVER_DEBOUNCE := 0.12
 
 ## 单场时长（秒）。--phase-seconds=N 可以缩短（截图/自检用，正式局必须 60）。
 const ROUND_SECONDS := 60.0
+
+## BATON_1 §2.3：战斗倍速**只许是这三个离散档位**，切换只能是"下一档"，
+## 绝不做 `speed *= 2` 这种叠乘（连点几下会叠到 32 倍，一帧就把整场跑完）。
+const TIME_SCALES: Array[float] = [1.0, 2.0, 3.0]
+
+## 单帧喂给 C# 内核的最大真实 delta（秒）：与 Model 的 MaxStepDelta 同一口径。
+## 卡顿帧（掉帧到 2fps）也只会推进 0.05 秒模型时间，绝不会"一跳一大段"。
+const MAX_STEP_DELTA := 0.05
 
 # --- 对外可断言的状态（screens.json / 自检直接读这些属性）---
 var phase_name := "planning"
@@ -450,6 +458,19 @@ func is_run_battle() -> bool:
 	return _run_active
 
 
+## BATON_15：长局顶栏卷轴要用同一个战斗会话 handle 结算规划期效果。
+func campaign_handle() -> int:
+	return _handle
+
+
+## BATON_15B：战斗规划期顶栏金币旁的 3 个卷轴槽宿主 —— RunRoot 把**唯一**那组卷轴栏
+## 临时挂到这里（同一份节点，不复制第二组），退出战斗再挂回长局顶栏。
+func scroll_host() -> Control:
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("scroll_slot_host"):
+		return _hud.call("scroll_slot_host") as Control
+	return null
+
+
 ## HUD 的「查看完整牌组」按钮读这一份（RunState 快照里的持久牌组行）。
 func run_deck_cards() -> Array:
 	return _run_deck_rows
@@ -691,14 +712,20 @@ func _process(delta: float) -> void:
 		return
 	_tick_closing(delta)
 	if phase_name == "battle" and not _switching:
-		var step: Dictionary = _mdl.call("BattleStep", _handle, minf(delta, 0.1))
+		# §2.3：真实 delta 必须先截断再喂内核 —— 与 Model 的 MaxStepDelta 同一口径。
+		# 卡顿帧（delta 0.4s）只推进 0.05s 模型时间，不会再"跳帧式前进"。
+		var step: Dictionary = _mdl.call("BattleStep", _handle, minf(delta, MAX_STEP_DELTA))
 		if _battle_scene != null and is_instance_valid(_battle_scene):
 			_battle_scene.call("push_hits", step.get("events", []))
 		_view = _mdl.call("BattleSnapshot", _handle)
 		battle_phase = String(_view.get("phase", ""))
 		countdown_step = int(_view.get("countdown_step", 0))
+		# §2.3：倒计时**只认 Model 时间**（单一真源）。
+		# 旧实现自己跑一只 `phase_left -= delta * time_scale` 的表，与内核那只表在
+		# 卡顿帧 / 切倍速 / 掉帧时会越差越远；差到 60 秒时这里 `phase_left <= 0`
+		# 就把还在打的战斗直接推进结算 —— 玩家看到的就是"战斗被跳过"。
 		if battle_phase == "combat_active":
-			phase_left -= delta * time_scale
+			phase_left = maxf(_round_seconds - float(step.get("time", 0.0)), 0.0)
 		# 只有正式交战才自动跟随；倒计时/结算保持固定机位（否则截图机位会被拉走）
 		if battle_phase == "combat_active" and _battle_scene != null and is_instance_valid(_battle_scene):
 			_battle_scene.call("follow_friend_centroid", _view)
@@ -2617,6 +2644,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_time_scale(1.0)
 			KEY_2:
 				set_time_scale(2.0)
+			KEY_3:
+				set_time_scale(3.0)
 			KEY_SPACE:
 				select_all_squads()
 			KEY_ESCAPE:
@@ -3766,11 +3795,36 @@ func play_strategy(card_id: String) -> void:
 	_refresh(true)
 
 
+## 倍速唯一入口：任意输入先**吸附到最近的合法档位**（TIME_SCALES），再问 Model 生效值。
+## 这样无论界面传 1.0/2.0/3.0、还是有人手贱传 32.0，落到的都只可能是三档之一。
 func set_time_scale(scale: float) -> void:
 	if _handle == 0:
 		return
-	time_scale = float(_mdl.call("BattleSetTimeScale", _handle, scale))
+	time_scale = float(_mdl.call("BattleSetTimeScale", _handle, _snap_time_scale(scale)))
 	status_text = I18n.t("battle.speed", {"x": "%.0f" % time_scale})
+
+
+## 点一下倍速 = 往后走一档（1→2→3→1）。HUD 按钮与快捷键都只走这里。
+func cycle_time_scale() -> void:
+	var idx := 0
+	var best := 1e20
+	for i in TIME_SCALES.size():
+		var d: float = absf(TIME_SCALES[i] - time_scale)
+		if d < best:
+			best = d
+			idx = i
+	set_time_scale(TIME_SCALES[(idx + 1) % TIME_SCALES.size()])
+
+
+func _snap_time_scale(scale: float) -> float:
+	var snapped := TIME_SCALES[0]
+	var best := 1e20
+	for v in TIME_SCALES:
+		var d: float = absf(v - scale)
+		if d < best:
+			best = d
+			snapped = v
+	return snapped
 
 
 func restart() -> void:

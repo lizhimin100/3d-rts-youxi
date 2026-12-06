@@ -1,6 +1,6 @@
 {
-	"$note": "BATON_13 第一层 7 步微缩肉鸽爬塔：长局经济 / 奖励 / 商店 / 营火 / 路线拓扑的唯一数值源。改这里不用改 C#；Model/Run 只负责解析与流转。",
-	"version": 1,
+	"$note": "BATON_15 第一层 9 层 × 4 列多岔路远征：长局经济 / 奖励 / 商店 / 营火 / 路线生成参数 / 卷轴掉落的唯一数值源。改这里不用改 C#；Model/Run 只负责解析与流转。",
+	"version": 2,
 	"player": {
 		"max_hp": 80,
 		"hp": 80,
@@ -25,8 +25,8 @@
 			"elite_chance": 0.80,
 			"miss_step": 0.10,
 			"slots": 3,
-			"pool": ["scroll_iron_will", "scroll_blood_frenzy", "scroll_swift_wind", "scroll_treasure", "scroll_revival"],
-			"note": "BATON_14 数据槽：普通战基础 40%，每漏一场 +10%；精英战 80%；本棒只做掉落/入袋，效果与顶栏 3 槽留第 15 棒。"
+			"pool": ["scroll_strength", "scroll_iron_wall", "scroll_haste", "scroll_draw", "scroll_vulnerable"],
+			"note": "普通战基础 40%，每漏一场 +10%；精英战 80%；3 槽背包。卷轴效果 / 商店标价见 scrolls.json。"
 		},
 		"note": "普通战侧重普通/罕见，精英战显著提高罕见/稀有；具体卡池 = planning.json 里 count=0 且非状态牌的奖励池。"
 	},
@@ -38,7 +38,7 @@
 		"remove_base": 50,
 		"remove_increment": 25,
 		"remove_per_visit": 1,
-		"note": "每张卡独立乘以 [0.85, 1.15] 后四舍五入取整；删牌价格 50 -> 75 -> 100 …，每次进商店限删 1 次。"
+		"note": "每张卡独立乘以 [0.85, 1.15] 后四舍五入取整；删牌价格 50 -> 75 -> 100 …，每次进商店限删 1 次。卷轴货架 2~3 卷、50~65 金 ±10% 见 scrolls.json。"
 	},
 	"campfire": {
 		"rest_ratio": 0.30,
@@ -46,54 +46,24 @@
 	},
 	"map": {
 		"normal_pool": [ "level_t1_02_slime_trio", "level_t1_03_gnoll_plunderer" ],
-		"layers": [
-			{
-				"layer": 1,
-				"nodes": [
-					{ "type": "battle", "level": "level_t1_01_gnoll_sentry" }
-				]
-			},
-			{
-				"layer": 2,
-				"nodes": [
-					{ "type": "battle", "level": "level_t1_02_slime_trio" },
-					{ "type": "battle", "level": "level_t1_03_gnoll_plunderer" }
-				]
-			},
-			{
-				"layer": 3,
-				"nodes": [
-					{ "type": "shop" },
-					{ "type": "campfire" }
-				]
-			},
-			{
-				"layer": 4,
-				"nodes": [
-					{ "type": "elite", "level": "level_t1_04_gnoll_chieftain" },
-					{ "type": "battle", "level": "auto_normal" }
-				]
-			},
-			{
-				"layer": 5,
-				"nodes": [
-					{ "type": "campfire" },
-					{ "type": "shop" }
-				]
-			},
-			{
-				"layer": 6,
-				"nodes": [
-					{ "type": "campfire" }
-				]
-			},
-			{
-				"layer": 7,
-				"nodes": [
-					{ "type": "boss", "level": "level_t1_05_black_iron_lord" }
-				]
-			}
-		],
-		"note": "7 层微缩路线：L1 固定豺狼人哨兵热身；L4 的 auto_normal 会从 normal_pool 里挑一场本局还没打过的普通战。"
+		"generator": {
+			"layers": 9,
+			"columns": 4,
+			"start_nodes": [2, 3],
+			"mid_nodes": [3, 4],
+			"preboss_nodes": [1, 2],
+			"elite_layers": [4, 7],
+			"start_levels": [
+				"level_t1_01_gnoll_sentry",
+				"level_t1_02_slime_trio",
+				"level_t1_03_gnoll_plunderer"
+			],
+			"normal_level": "auto_normal",
+			"elite_level": "level_t1_04_gnoll_chieftain",
+			"boss_level": "level_t1_05_black_iron_lord",
+			"weights": { "battle": 46, "elite": 16, "shop": 12, "campfire": 12, "event": 22 },
+			"note": "L1 2~3 个普通战；L2~L7 3~4 个节点自由交错；L8 1~2 个战前营火；L9 唯一黑铁领主。elite 只在 4~7 层且相邻层不连续；shop / campfire 相邻层不连续；连线由切分法生成，天然不交叉。"
+		},
+		"note": "map.generator 是拓扑唯一参数源；旧版固定 layers[] 已退役。"
 	}
 }

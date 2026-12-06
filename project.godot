@@ -54,8 +54,9 @@ enabled=PackedStringArray("res://addons/war_island_editor/plugin.cfg", "res://ad
 
 [rendering]
 
-renderer/rendering_method="mobile"
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 textures/default_filters/anisotropic_filtering_level=4
-anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.42, 0.52, 0.6, 1)

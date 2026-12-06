@@ -137,6 +137,37 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 
+[node name="ScrollTitle" type="Label" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 22
+text = ""
+
+[node name="ScrollShelf" type="VBoxContainer" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ScrollEmpty" type="Label" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="ScrollDivider" type="Panel" parent="Body/ServicePanel/ServiceVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_soft")
+
 [node name="ServiceTitle" type="Label" parent="Body/ServicePanel/ServiceVBox"]
 unique_name_in_owner = true
 layout_mode = 2

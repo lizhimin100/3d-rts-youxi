@@ -3,10 +3,11 @@ extends RefCounted
 ## 属于：Screens/world/battle（表现层，纯静态工具）
 ##
 ## 纪律：
-##   · 观感参数全部来自数据（`look.sky / ambient / tonemap / fog / sun / fill`），
+##   · 观感参数全部来自数据（`look.sky / ambient / tonemap / fog / sun / fill / post`），
 ##     这里不写死任何颜色；两个场景各传自己那份 look；
-##   · 只用最便宜的一档：一张程序天空 + 一盏主方向光（软阴影）+ 一盏冷色补光 + 距离雾；
-##   · 明确关闭 SSAO / SSIL / SSR / SDFGI / 体积雾 / Glow（目标平台 Steam + 低中端手机）。
+##   · 布光：一张程序天空 + 一盏主方向光（软阴影）+ 一盏冷色补光 + 距离雾；
+##   · 后期（PC 高品质手绘微缩档）：SSAO 接触阴影 + 只吃自发光的阈值 Glow；
+##     SSIL / SSR / SDFGI / 体积雾保持关闭（干净的手绘可读性，不糊）。
 
 
 ## 建环境 + 两盏方向光，挂到 parent 下；返回 WorldEnvironment（自检可读）。
@@ -55,12 +56,33 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 		env.fog_density = float(fog.get("density", 0.0026))
 	env.fog_sky_affect = 0.15
 
-	env.ssao_enabled = false
+	# 后期（PC 高品质微缩档）：开关与强度都在 look.post，缺省值就是 2026-12-06 定稿的 PC 档。
+	# SSAO 给建筑/单位脚下接触阴影；Glow 走 SOFTLIGHT + 高阈值，只让自发光溢出，
+	# 白墙/赤陶/灰泥这类高亮度漫反射面不会被洗白。
+	var post: Dictionary = look.get("post", {})
+	var ssao: Dictionary = post.get("ssao", {})
+	env.ssao_enabled = bool(ssao.get("enabled", true))
+	env.ssao_radius = float(ssao.get("radius", 0.75))
+	env.ssao_intensity = float(ssao.get("intensity", 1.35))
+	env.ssao_power = float(ssao.get("power", 1.5))
+	env.ssao_detail = float(ssao.get("detail", 0.5))
+	env.ssao_horizon = float(ssao.get("horizon", 0.06))
+	env.ssao_sharpness = float(ssao.get("sharpness", 0.92))
+
+	var glow_k: Dictionary = post.get("glow", {})
+	env.glow_enabled = bool(glow_k.get("enabled", true))
+	env.glow_normalized = bool(glow_k.get("normalized", true))
+	env.glow_intensity = float(glow_k.get("intensity", 0.30))
+	env.glow_strength = float(glow_k.get("strength", 0.85))
+	env.glow_bloom = float(glow_k.get("bloom", 0.12))
+	# 阈值下限 1.20：低于这个数会把赤陶/灰泥的亮面一起点亮，整片建筑发白发糊。
+	env.glow_hdr_threshold = maxf(float(glow_k.get("hdr_threshold", 1.25)), 1.20)
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+
 	env.ssil_enabled = false
 	env.ssr_enabled = false
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = false
-	env.glow_enabled = false
 
 	var we := WorldEnvironment.new()
 	we.name = "Env"
@@ -75,7 +97,8 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	sun.light_color = hex(sun_k, "color", "#FFE9C9")
 	sun.light_energy = float(sun_k.get("energy", 1.28))
 	sun.shadow_enabled = bool(sun_k.get("shadow", true))
-	sun.shadow_blur = float(sun_k.get("shadow_blur", 1.25))
+	# PC 档软阴影上限 1.35：再糊就把微缩模型的地形起伏抹平了。
+	sun.shadow_blur = clampf(float(sun_k.get("shadow_blur", 1.25)), 1.0, 1.35)
 	sun.light_angular_distance = float(sun_k.get("angular_distance", 0.7))
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 260.0

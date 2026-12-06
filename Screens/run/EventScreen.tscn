@@ -1,0 +1,190 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/EventScreen.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://Content/ui/textures/map/map_parchment_bg.png" id="3_parchment"]
+[ext_resource type="Texture2D" path="res://Content/ui/textures/map/map_vignette.png" id="4_vignette"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/event_panel.tres" id="5_panel"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/event_art_frame.tres" id="6_art"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="7_gold_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="8_gold_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="9_gold_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_disabled.tres" id="10_gold_d"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel_soft.tres" id="11_soft"]
+
+[node name="EventScreen" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Parchment" type="TextureRect" parent="."]
+modulate = Color(0.34, 0.29, 0.24, 1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_parchment")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Vignette" type="TextureRect" parent="."]
+modulate = Color(1, 1, 1, 0.92)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("4_vignette")
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Window" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1420, 730)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -710.0
+offset_top = -365.0
+offset_right = 710.0
+offset_bottom = 365.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("5_panel")
+
+[node name="Margin" type="MarginContainer" parent="Window"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 20
+
+[node name="HBox" type="HBoxContainer" parent="Window/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 22
+
+[node name="ArtPanel" type="PanelContainer" parent="Window/Margin/HBox"]
+custom_minimum_size = Vector2(600, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.05
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("6_art")
+
+[node name="Art" type="TextureRect" parent="Window/Margin/HBox/ArtPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Content" type="VBoxContainer" parent="Window/Margin/HBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.0
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Window/Margin/HBox/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 34
+text = ""
+
+[node name="Desc" type="Label" parent="Window/Margin/HBox/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.82, 0.71, 1)
+theme_override_font_sizes/font_size = 18
+text = ""
+autowrap_mode = 3
+
+[node name="Divider" type="Panel" parent="Window/Margin/HBox/Content"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("11_soft")
+
+[node name="OptionList" type="VBoxContainer" parent="Window/Margin/HBox/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="ResultPanel" type="PanelContainer" parent="Window/Margin/HBox/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("11_soft")
+
+[node name="ResultVBox" type="VBoxContainer" parent="Window/Margin/HBox/Content/ResultPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="ResultTitle" type="Label" parent="Window/Margin/HBox/Content/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 20
+text = ""
+
+[node name="ResultText" type="Label" parent="Window/Margin/HBox/Content/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 19
+text = ""
+autowrap_mode = 3
+
+[node name="ContinueButton" type="Button" parent="Window/Margin/HBox/Content/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = ExtResource("7_gold_n")
+theme_override_styles/hover = ExtResource("8_gold_h")
+theme_override_styles/pressed = ExtResource("9_gold_p")
+theme_override_styles/disabled = ExtResource("10_gold_d")
+text = ""
+
+[node name="Notice" type="Label" parent="Window/Margin/HBox/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.965, 0.365, 0.302, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+autowrap_mode = 3

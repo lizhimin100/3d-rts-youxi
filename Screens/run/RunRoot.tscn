@@ -1,6 +1,7 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/RunRoot.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://Screens/run/EventScreen.tscn" id="10_event"]
 [ext_resource type="PackedScene" path="res://Screens/run/RunTopBar.tscn" id="2_top"]
 [ext_resource type="PackedScene" path="res://Screens/run/MapScreen.tscn" id="3_map"]
 [ext_resource type="PackedScene" path="res://Screens/run/ShopScreen.tscn" id="4_shop"]
@@ -58,6 +59,16 @@ grow_vertical = 2
 [node name="CampfireScreen" parent="RunLayer/RunUI" instance=ExtResource("5_campfire")]
 unique_name_in_owner = true
 visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 96.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="EventScreen" parent="RunLayer/RunUI" instance=ExtResource("10_event")]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0

@@ -28,7 +28,13 @@ func _ready() -> void:
 	_deck_btn.pressed.connect(func() -> void: deck_requested.emit())
 	_deck_btn.mouse_entered.connect(func() -> void: _scale_btn(1.035, 0.10))
 	_deck_btn.mouse_exited.connect(func() -> void: _scale_btn(1.0, 0.12))
-	set_state(0, 0, 0, 1, 7, false)
+	set_state(0, 0, 0, 1, 9, false)
+
+
+## 金币旁唯一的那组 3 槽卷轴栏（单实例：战斗规划期由 RunRoot 临时挂到战斗 HUD 上，
+## 退出战斗再挂回来 —— 全树永远只有这一份，绝不复制第二组）。
+func scroll_bar() -> Control:
+	return %ScrollSlots
 
 
 func setup_texts() -> void:
@@ -54,6 +60,28 @@ func set_state(hp: int, hp_max: int, gold: int, layer: int, layers: int, animate
 	else:
 		_gold_display = float(_gold)
 		_gold_value.text = str(_gold)
+
+
+## 3 个卷轴槽：scrolls = RunInfo.scrolls；meta = scrolls.json 的展示元数据。
+## 顶栏不再自己转发卷轴信号 —— RunRoot 直接连那一份唯一实例（见 scroll_bar()）。
+func set_scrolls(scrolls: Array, slots: int, meta: Dictionary, can_use: bool,
+		use_hint: String) -> void:
+	var bar := scroll_bar()
+	if bar != null and bar.has_method("set_state"):
+		bar.call("set_state", scrolls, slots, meta, can_use, use_hint)
+
+
+func scroll_probe() -> String:
+	var bar := scroll_bar()
+	if bar != null and bar.has_method("probe_text"):
+		return String(bar.call("probe_text"))
+	return "slots=0 filled=0 menu=0 can_use=0"
+
+
+func close_scroll_menu() -> void:
+	var bar := scroll_bar()
+	if bar != null and bar.has_method("close_menu"):
+		bar.call("close_menu")
 
 
 func _resize_hp() -> void:

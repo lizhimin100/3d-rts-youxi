@@ -267,7 +267,7 @@ static func blood_splat(pos: Vector3, radius: float = 0.35) -> void:
 	if old is Tween and (old as Tween).is_valid():
 		(old as Tween).kill()
 	var r: float = maxf(0.08, radius)
-	var y: float = RtsWorld.height_at(pos.x, pos.z) + 0.03
+	var y: float = _地面高度(pos.x, pos.z) + 0.03
 	mi.visible = true
 	mi.transparency = 0.0
 	# 和 _生成 同一个坑：--script 模式下 Window 根此刻可能还没进树，写 global_ 会刷错误日志
@@ -389,6 +389,53 @@ static func _容器() -> Node:
 	if t.current_scene != null:
 		return t.current_scene
 	return t.root
+
+
+## 地形高度（血渍贴地唯一入口）。
+##
+## 历史包袱：这里原本直接调 GDScript 旧世界单例 `RtsWorld.height_at()`。
+## C# 迁移把 `Game/units/关卡桥.gd`（`class_name RtsWorld`）整块物理删除，
+## 静态调用却留在原地 —— 于是整个脚本编译失败、`Vfx` 全局哑掉（血花/血渍/死亡碎裂全不出）。
+##
+## 现在不再依赖任何全局单例：从当前场景往下找第一个暴露 `height_at` 的节点
+## （规划棋盘的 `规划棋盘场景.terrain`、战斗的 `中立战斗场景.terrain` 都叫这个名字）。
+## 找不到就返回 0 —— 战斗台面恒 Y=0，贴地即原位，绝不会报错中断逻辑。
+static func _地面高度(x: float, z: float) -> float:
+	var 场景 := _容器()
+	if 场景 == null:
+		return 0.0
+	var 地形 := _找地形(场景)
+	if 地形 == null:
+		return 0.0
+	return float(地形.call("height_at", x, z))
+
+
+## 缓存「哪个容器 → 哪个地形节点」：血渍 0.5s 最多 2 片，但整树深搜不该每片都跑一遍。
+## 容器换了（切场/重开）就按实例 id 自动失效。
+static var _地形来源: int = 0
+static var _地形节点: Node = null
+
+
+static func _找地形(从: Node) -> Node:
+	var id := 从.get_instance_id()
+	if _地形来源 == id and _地形节点 != null and is_instance_valid(_地形节点):
+		return _地形节点
+	_地形来源 = id
+	_地形节点 = _深搜地形(从, 0)
+	return _地形节点
+
+
+static func _深搜地形(n: Node, 深度: int) -> Node:
+	# 战役根 → 规划/战斗场景 → 地形节点最多三层，6 层留足余量，避免退化成全树遍历
+	if 深度 > 6:
+		return null
+	if n.has_method("height_at"):
+		return n
+	for c in n.get_children():
+		var r := _深搜地形(c, 深度 + 1)
+		if r != null:
+			return r
+	return null
 
 
 static func _取场景(path: String) -> PackedScene:

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 随机事件：巨大问号（亮金粗弧 + 暖白高光 + 猩红圆点）。透明底。 -->
+  <path d="M20 22 C20 9 44 8 44 22 C44 32 32 33 32 42" fill="none"
+        stroke="#1B120B" stroke-width="12" stroke-linecap="round"/>
+  <path d="M20 22 C20 9 44 8 44 22 C44 32 32 33 32 42" fill="none"
+        stroke="#E8C468" stroke-width="7.4" stroke-linecap="round"/>
+  <path d="M22 21 C22 12 42 11 42 21 C42 29 31 30 31 40" fill="none"
+        stroke="#FFF4CE" stroke-width="2.4" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="32" cy="53" r="6" fill="#D95B43" stroke="#1B120B" stroke-width="3"/>
+  <path d="M14 57 C21 62 43 62 50 57" stroke="#1B120B" stroke-width="1.8" fill="none" opacity="0.5"/>
+</svg>

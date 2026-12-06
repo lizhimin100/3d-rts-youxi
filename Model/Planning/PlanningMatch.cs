@@ -636,10 +636,14 @@ namespace WarIsland.Model
             return true;
         }
 
-        public void AddCp(int amount)
+        /// <summary>
+        /// 加 CP。默认受本轮上限约束；卷轴「急行」允许当回合临时超上限（StS 药水口径），
+        /// 由 <paramref name="allowOverflow"/> 显式开启。
+        /// </summary>
+        public void AddCp(int amount, bool allowOverflow = false)
         {
             if (amount <= 0) return;
-            Cp = Math.Min(Cp + amount, EffectiveCpCap);
+            Cp = allowOverflow ? Cp + amount : Math.Min(Cp + amount, EffectiveCpCap);
         }
 
         /// <summary>

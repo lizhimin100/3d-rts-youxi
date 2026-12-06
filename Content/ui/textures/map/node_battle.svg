@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 普通战：交叉双剑（暖白刃 + 亮金刃 + 猩红宝石）。透明底，全靠深墨粗描边托住。 -->
+  <g stroke="#1B120B" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M12 53 L45 13 L52 8 L53 17 L20 56 Z" fill="#F5E8CE"/>
+    <path d="M52 53 L19 13 L12 8 L11 17 L44 56 Z" fill="#E8C468"/>
+    <path d="M8 55 L15 61" stroke-width="5"/>
+    <path d="M56 55 L49 61" stroke-width="5"/>
+  </g>
+  <path d="M20 49 L40 20" stroke="#9C7C48" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M44 49 L24 20" stroke="#8A6220" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="4" fill="#D95B43" stroke="#1B120B" stroke-width="2.4"/>
+</svg>

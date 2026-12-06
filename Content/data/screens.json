@@ -3174,17 +3174,103 @@
 			"$note": "tower_units_enemy≥1 = 黑铁被动真的立起了塔；开战按钮是真点。"
 		},
 		"run_map": {
-			"description": "BATON_13 长局路线图：7 层微缩节点（普通战/精英/商店/营火/Boss）+ 暗金连线 + 常驻顶栏 80 血 / 99 金 / 第 1 层",
+			"description": "BATON_15B 魔兽羊皮纸大地图：9 层 × 4 列多岔路（普通战/精英/商店/营火/? 事件/黑铁领主）+ 深色徽章底托 + 双环 + 高对比剪影 + 4 档深墨虚线 + 顶栏金币旁唯一 1 组 3 槽卷轴栏",
 			"scene": "res://Screens/run/RunRoot.tscn",
-			"delay": 1.2,
+			"delay": 1.6,
 			"expect_scene_state": [
+				["run_probe", "layers=9"],
 				["run_probe", "hp=80"],
 				["run_probe", "gold=99"],
 				["run_probe", "deck=12"],
-				["run_probe", "finished=0"]
+				["run_probe", "finished=0"],
+				["map_probe", "nodes="],
+				["map_probe", "edges="]
 			],
-			"wait_after": 0.4,
-			"$note": "真实 RunState 新局（同种子 13013）：初始 12 张牌、80/80 血、99 金；节点状态由 Model 快照驱动。"
+			"wait_after": 0.5,
+			"$note": "真实 RunState 新局（同种子 13013）：9 层 DAG、12 张初始牌、80/80 血、99 金；节点位置/可达/蜡封全部由 Model 快照驱动。"
+		},
+		"run_map_progress": {
+			"description": "BATON_15B 地图 4 态层级：已通关（暗红蜡封+压暗）→ 当前可选（金双环+呼吸光）→ 后续可达（古铜边 a0.92）→ 已错过分支（a0.48 退二线）；走过的虚线最粗最亮",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.6,
+			"calls": [
+				{
+					"call": "debug_map_progress",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						["map_probe", "completed=1"],
+						["run_probe", "layer=2"],
+						["run_probe", "gold="]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["map_probe", "completed=1"],
+				["map_probe", "available="]
+			],
+			"wait_after": 0.35,
+			"$note": "真实 RunEnterNode + RunBattleFinished + 领奖；地图从 RunState 快照读 completed/available，蜡封与路径样式由 MapScreen/MapLines 渲染。"
+		},
+		"run_scrolls_map": {
+			"description": "BATON_15 长局顶栏 3 卷轴槽满载（大地图页）：力量 / 铁壁 / 急行三卷 + 点开顶栏卷轴菜单（非规划期，使用按钮置灰）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.4,
+			"calls": [
+				{
+					"call": "debug_fill_scrolls",
+					"args": [],
+					"wait": 0.8,
+					"expect_state": [
+						["run_probe", "scrolls=3"],
+						["run_probe", "battle=0"]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ScrollSlot_0",
+					"expect": "ScrollUseMenu",
+					"wait": 0.4,
+					"expect_state": [["run_probe", "scroll_menu=1"]]
+				}
+			],
+			"expect_scene_state": [["run_probe", "scrolls=3"]],
+			"wait_after": 0.3,
+			"$note": "BATON_15B：全树只有这一组卷轴栏（金币旁 3 槽）；地图页没有战斗会话，使用按钮按规则置灰，丢弃仍可用。"
+		},
+		"run_scrolls": {
+			"description": "BATON_15B 战斗规划期：顶栏金币旁唯一 1 组 3 槽卷轴栏（整组搬进战斗 HUD，无第二条浮条）满载 + 点开使用菜单",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_scroll_battle",
+					"args": [],
+					"wait": 2.2,
+					"expect_state": [
+						["run_probe", "scrolls=3"],
+						["run_probe", "mount=battle"],
+						["run_probe", "phase=planning"]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ScrollSlot_0",
+					"expect": "ScrollUseMenu",
+					"wait": 0.4,
+					"expect_state": [
+						["run_probe", "scroll_menu=1"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "scrolls=3"],
+				["run_probe", "scroll_menu=1"]
+			],
+			"wait_after": 0.3,
+			"$note": "BATON_15B：卷轴栏是同一个节点 reparent 进战斗 HUD 的 ScrollSlotHost；点的是真实鼠标事件，菜单只在 planning 可用。"
 		},
 		"run_reward": {
 			"description": "BATON_13 战后战利品：金币领取 + 三选一卡牌（真点「查看卡牌奖励」展开）",
@@ -3282,24 +3368,132 @@
 			"wait_after": 0.3,
 			"$note": "RunDeckButton 只在长局战斗里可见；弹窗复用 DeckPileViewer.tscn（只读，12 张初始牌）。"
 		},
+		"run_scroll_use": {
+			"description": "BATON_15B 规划期真实使用卷轴：点开顶栏金币旁第 1 槽 → 点「使用卷轴」→ 力量卷轴销毁、槽位 −1",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_scroll_battle",
+					"args": [],
+					"wait": 2.2,
+					"expect_state": [["run_probe", "scrolls=3"], ["run_probe", "mount=battle"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ScrollSlot_0",
+					"expect": "ScrollUseMenu",
+					"wait": 0.25,
+					"expect_state": [["run_probe", "scroll_menu=1"]]
+				},
+				{
+					"click": "ScrollUseButton",
+					"wait": 0.5,
+					"expect_state": [
+						["run_probe", "scrolls=2"],
+						["run_probe", "phase=planning"]
+					]
+				}
+			],
+			"expect_scene_state": [["run_probe", "scrolls=2"]],
+			"wait_after": 0.35,
+			"$note": "RunUseScroll 走 CampaignSession 的 PlanningMatch / Player / EnemyRun；力量卷轴已挂到玩家本体，槽位立即腾出。"
+		},
 		"run_shop": {
-			"description": "BATON_13 营地商店：6 张按稀有度±15%标价的卡 + 右侧 50 金删牌服务",
+			"description": "BATON_15 营地商店：6 张按稀有度±15%标价的卡 + 卷轴货架（2~3 卷，50~65 金 ±10%）+ 右侧 50 金删牌服务",
 			"scene": "res://Screens/run/RunRoot.tscn",
 			"delay": 1.0,
 			"calls": [
 				{
 					"call": "debug_show_shop",
 					"args": [],
-					"wait": 0.7,
+					"wait": 0.9,
 					"expect_state": [
 						["run_probe", "shop=1"],
-						["run_probe", "layer=3"]
+						["run_probe", "scrolls="]
 					]
 				}
 			],
 			"expect_scene_state": [["run_probe", "shop=1"]],
 			"wait_after": 0.4,
-			"$note": "真实推进到第 3 层并进入商店节点：货架 6 张（RunState 生成）、删牌价 50。"
+			"$note": "沿真实出边导航到本 seed 的商店节点：卡牌货架 6 张、卷轴货架 2~3 卷、删牌价 50。"
+		},
+		"run_shop_scrolls": {
+			"description": "BATON_15 商店卷轴货架交互：真点第一行卷轴买入 → 顶栏卷轴槽 +1、金币扣除、该行售罄",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_shop",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [["run_probe", "shop=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ShopScroll_0",
+					"wait": 0.5,
+					"expect_state": [
+						["run_probe", "scrolls=1"],
+						["run_probe", "shop=1"]
+					]
+				}
+			],
+			"expect_scene_state": [["run_probe", "scrolls=1"]],
+			"wait_after": 0.35,
+			"$note": "真实点击卷轴行 → RunShopBuyScroll；满槽时一个铜板都不扣（ScrollChecks 另验）。"
+		},
+		"run_event": {
+			"description": "BATON_15 「?」随机事件：废弃铁匠铺（左插图槽位 + 右 3 行情景短述 + 3 个收益/代价选项）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_event",
+					"args": ["event_blacksmith"],
+					"wait": 1.1,
+					"expect_state": [
+						["run_probe", "event=1"],
+						["run_probe", "event_id=event_blacksmith"],
+						["run_probe", "resolved=0"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "event=1"],
+				["run_probe", "resolved=0"]
+			],
+			"wait_after": 0.35,
+			"$note": "debug_show_event 沿真实出边走到带该事件 id 的 ? 节点；插图与文案全部来自 events.json + ui.csv。"
+		},
+		"run_event_choose": {
+			"description": "BATON_15 随机事件结算：真点「搜刮废料」→ 立即显示结果反馈 + 继续前进按钮",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_event",
+					"args": ["event_blacksmith"],
+					"wait": 1.1,
+					"expect_state": [["run_probe", "event=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "EventOption_1",
+					"expect": "ResultPanel",
+					"wait": 0.5,
+					"expect_state": [
+						["run_probe", "resolved=1"],
+						["run_probe", "gold="]
+					]
+				}
+			],
+			"expect_scene_state": [["run_probe", "resolved=1"]],
+			"wait_after": 0.35,
+			"$note": "真点第二个选项（搜刮废料 +35 金）→ RunEventChoose 结算 → ResultPanel 显示结果文案与继续前进。"
 		},
 		"run_shop_buy": {
 			"description": "BATON_13 商店真实交互：真点一张卡买入（扣金币 + 售罄）→ 点删牌服务 → 选牌 → 确认移除",

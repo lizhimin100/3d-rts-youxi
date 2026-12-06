@@ -65,6 +65,26 @@
 				"contrast": 1.06,
 				"saturation": 0.94
 			},
+			"post": {
+				"note": "PC 高品质手绘微缩档：SSAO 接触阴影 + 阈值 Glow（只吃自发光，hdr_threshold 不许低于 1.20）；SSIL/SSR/SDFGI/体积雾保持关闭。",
+				"ssao": {
+					"enabled": true,
+					"radius": 0.75,
+					"intensity": 1.35,
+					"power": 1.5,
+					"detail": 0.5,
+					"horizon": 0.06,
+					"sharpness": 0.92
+				},
+				"glow": {
+					"enabled": true,
+					"normalized": true,
+					"intensity": 0.3,
+					"strength": 0.85,
+					"bloom": 0.12,
+					"hdr_threshold": 1.25
+				}
+			},
 			"fog": {
 				"mode": "depth",
 				"color": "#C7BCA9",

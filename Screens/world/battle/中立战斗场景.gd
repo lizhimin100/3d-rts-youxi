@@ -116,6 +116,20 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 	return int(units.call("begin_settle_morph", side, gold, duration))
 
 
+## 结算收尾统一清场：把 `hold_on_settle` 保留下来的模型/光团一起淡出。
+##
+## 2026-12-06 BATON_1：`战役战场.gd` 三处 `_battle_scene.call("end_settle_hold", fade)`
+## 一直没有对应实现 —— 收尾时必报 `Invalid call. Nonexistent function 'end_settle_hold'`，
+## 冻结状态也释放不掉（下一轮开战前残留光团）。这里补上转发层。
+## 幂等：单兵层内部用 `settle_cleared` 去重，重复调用不崩、不叠 Tween。
+func end_settle_hold(fade_sec: float = -1.0) -> void:
+	if units == null or not is_instance_valid(units):
+		return
+	if not units.has_method("end_settle_hold"):
+		return
+	units.call("end_settle_hold", fade_sec)
+
+
 func settle_morph_text() -> String:
 	return String(units.call("settle_report")) if units != null else "morphing=0 held=0 towers=0 deaths_since=0"
 

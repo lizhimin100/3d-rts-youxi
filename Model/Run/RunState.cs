@@ -10,7 +10,7 @@ namespace WarIsland.Model
         public bool Upgraded;
     }
 
-    /// <summary>路线图节点（运行期）。`Next` 只连向下一层，所有相邻层两两可达。</summary>
+    /// <summary>路线图节点（运行期）。`Next` 只连向下一层，多岔路由 <see cref="MapGenerator"/> 生成。</summary>
     public sealed class RunNode
     {
         public int Id;
@@ -21,11 +21,13 @@ namespace WarIsland.Model
         public string LevelId = "";
         /// <summary>真正打过的关卡（auto_normal 进节点时写死，地图读数也读它）。</summary>
         public string PlayedLevelId = "";
+        /// <summary>event 节点在生成时绑定的 events.json id。</summary>
+        public string EventId = "";
         public bool Completed;
         public readonly List<int> Next = new List<int>();
     }
 
-    /// <summary>战后未领取的战利品（金币 + 三选一卡牌）。</summary>
+    /// <summary>战后未领取的战利品（金币 + 三选一卡牌 + 卷轴）。</summary>
     public sealed class RunRewardPending
     {
         public int NodeId = -1;
@@ -35,7 +37,7 @@ namespace WarIsland.Model
         public bool Resolved;
         public bool Skipped;
         public string ChosenCardId = "";
-        /// <summary>本场掉落的卷轴 id（空 = 没掉；BATON_14 数据槽，效果留第 15 棒）。</summary>
+        /// <summary>本场掉落的卷轴 id（空 = 没掉）。</summary>
         public string ScrollId = "";
         public bool ScrollClaimed;
         public readonly List<string> CardChoices = new List<string>();
@@ -49,10 +51,18 @@ namespace WarIsland.Model
         public bool Sold;
     }
 
+    public sealed class RunShopScroll
+    {
+        public string ScrollId = "";
+        public int Price;
+        public bool Sold;
+    }
+
     public sealed class RunShopState
     {
         public int NodeId = -1;
         public readonly List<RunShopCard> Cards = new List<RunShopCard>();
+        public readonly List<RunShopScroll> Scrolls = new List<RunShopScroll>();
         public int RemovalsUsed;
     }
 
@@ -64,6 +74,21 @@ namespace WarIsland.Model
         /// <summary>最近一次休整真正恢复的血量（封顶后可能小于 heal_amount，0 = 满血时休整）。</summary>
         public int Healed;
         public string ForgedCardId = "";
+    }
+
+    /// <summary>当前随机事件节点的运行态（快照由桥暴露给 EventScreen）。</summary>
+    public sealed class RunEventState
+    {
+        public int NodeId = -1;
+        public string EventId = "";
+        public bool Resolved;
+        public int ChosenOption = -1;
+        public string ResultKey = "";
+        public int ResultAmount;
+        public string ResultCardId = "";
+        public string ResultScrollId = "";
+        public readonly Dictionary<string, int> Numbers =
+            new Dictionary<string, int>(StringComparer.Ordinal);
     }
 
     /// <summary>给 UI 的只读牌组行（含升级态与全部卡面元数据；文案 key 由 ui.csv 解析）。</summary>
@@ -118,9 +143,11 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// BATON_13 长局状态机（纯 C#，零 Godot）：
+    /// 长局状态机（纯 C#，零 Godot）：
     ///   · 玩家 80/80、99 金、持久化牌组（含 `+` 升级态）、已走节点、删牌计数、可复现种子；
-    ///   · 7 层微缩路线图 + 战斗 / 精英 / 商店 / 营火 / 关底 Boss；
+    ///   · 9 层 × 4 列多岔路 DAG + 战斗 / 精英 / 商店 / 营火 / 随机事件 / 关底 Boss；
+    ///   · 3 槽卷轴背包（商店可买、战利品可捡、规划期可用、任意界面可丢）；
+    ///   · 事件收益 / 代价全部在 <see cref="ChooseEventOption"/> 唯一结算；
     ///   · 战斗内塞入的临时牌与废除效果**只属于单场** —— 持久牌组只在战前被复制进战斗，战后从不回写。
     ///
     /// 铁律：这里不出现任何 UI / 引擎概念；界面只读属性、转发玩家选择。
@@ -130,6 +157,8 @@ namespace WarIsland.Model
         public readonly RunConfig Config;
         public readonly PlanningConfig Planning;
         public readonly LevelSet Levels;
+        public readonly ScrollCatalog ScrollDefs;
+        public readonly EventCatalog EventDefs;
         public readonly int Seed;
 
         public int MaxHp { get; private set; }
@@ -140,6 +169,8 @@ namespace WarIsland.Model
         public int LayerReached { get; private set; }
         public int LayerCount { get; private set; }
         public int ActiveNodeId { get; private set; } = -1;
+        /// <summary>最近一个完成的节点；下一层可选节点 = 它的 Next（多岔路必须按边走）。</summary>
+        public int LastNodeId { get; private set; } = -1;
 
         public bool Finished { get; private set; }
         public bool Victory { get; private set; }
@@ -151,23 +182,28 @@ namespace WarIsland.Model
         public RunRewardPending PendingReward { get; private set; }
         public RunShopState Shop { get; private set; }
         public RunCampfireState Campfire { get; private set; }
+        public RunEventState Event { get; private set; }
 
-        /// <summary>连胜未掉卷轴的场数（BATON_14：普通战每场 +10% 递增掉率）。</summary>
+        /// <summary>连胜未掉卷轴的场数（普通战每场 +10% 递增掉率）。</summary>
         public int ScrollMissStreak { get; private set; }
-        /// <summary>已入袋的卷轴（上限 Config.ScrollSlots；效果留第 15 棒）。</summary>
+        /// <summary>已入袋的卷轴（上限 Config.ScrollSlots）。</summary>
         public readonly List<string> Scrolls = new List<string>();
         public int ScrollSlots => Config.ScrollSlots;
+        public bool ScrollSlotsFull => Scrolls.Count >= Math.Max(Config.ScrollSlots, 0);
 
         public readonly List<RunCard> Deck = new List<RunCard>();
         public readonly List<RunNode> Nodes = new List<RunNode>();
 
         private readonly Rng _rng;
 
-        private RunState(RunConfig config, PlanningConfig planning, LevelSet levels, int seed)
+        private RunState(RunConfig config, PlanningConfig planning, LevelSet levels,
+            ScrollCatalog scrolls, EventCatalog events, int seed)
         {
             Config = config ?? throw new ArgumentNullException(nameof(config));
             Planning = planning ?? throw new ArgumentNullException(nameof(planning));
             Levels = levels ?? throw new ArgumentNullException(nameof(levels));
+            ScrollDefs = scrolls ?? ScrollCatalog.FromDict(null, new List<string>());
+            EventDefs = events ?? EventCatalog.FromDict(null, new List<string>());
             Seed = seed;
             _rng = new Rng(seed);
             MaxHp = Math.Max(config.MaxHp, 1);
@@ -175,9 +211,10 @@ namespace WarIsland.Model
             Gold = Math.Max(config.StartGold, 0);
         }
 
-        public static RunState Create(RunConfig config, PlanningConfig planning, LevelSet levels, int seed)
+        public static RunState Create(RunConfig config, PlanningConfig planning, LevelSet levels,
+            ScrollCatalog scrolls, EventCatalog events, int seed)
         {
-            var state = new RunState(config, planning, levels, seed);
+            var state = new RunState(config, planning, levels, scrolls, events, seed);
             state.BuildMap();
             state.BuildStartingDeck();
             return state;
@@ -197,32 +234,10 @@ namespace WarIsland.Model
         private void BuildMap()
         {
             Nodes.Clear();
-            var previous = new List<RunNode>();
-            foreach (RunLayerDef layerDef in Config.Map.Layers)
-            {
-                var current = new List<RunNode>();
-                for (int i = 0; i < layerDef.Nodes.Count; i++)
-                {
-                    RunNodeDef def = layerDef.Nodes[i];
-                    var node = new RunNode
-                    {
-                        Id = Nodes.Count,
-                        Layer = layerDef.Layer,
-                        Index = i,
-                        Type = def.Type,
-                        LevelId = def.LevelId,
-                    };
-                    Nodes.Add(node);
-                    current.Add(node);
-                    LayerCount = Math.Max(LayerCount, node.Layer);
-                }
-                foreach (RunNode from in previous)
-                {
-                    foreach (RunNode to in current)
-                        from.Next.Add(to.Id);
-                }
-                previous = current;
-            }
+            MapGenerator.Build(Config, Seed, EventDefs.Ids(), Nodes);
+            LayerCount = 0;
+            foreach (RunNode node in Nodes)
+                LayerCount = Math.Max(LayerCount, node.Layer);
         }
 
         // =================================================================
@@ -236,19 +251,29 @@ namespace WarIsland.Model
         }
 
         public RunNode ActiveNode => NodeById(ActiveNodeId);
+        public RunNode LastNode => NodeById(LastNodeId);
+        public EventDef ActiveEventDef => Event != null ? EventDefs.Get(Event.EventId) : null;
 
         public bool IsBattleActive => ActiveNode != null && RunConfig.IsBattleType(ActiveNode.Type);
 
-        /// <summary>当前可走的下一层节点（Finished / 已进节点时为 0 条）。</summary>
+        /// <summary>当前可走的下一层节点（严格沿上一节点的 Next；起始层全部可选）。</summary>
         public List<RunNode> AvailableNodes()
         {
             var result = new List<RunNode>();
             if (Finished || ActiveNodeId >= 0) return result;
-            int nextLayer = CurrentLayer + 1;
-            if (nextLayer < 1) nextLayer = 1;
-            foreach (RunNode node in Nodes)
-                if (node.Layer == nextLayer && !node.Completed)
-                    result.Add(node);
+            if (LastNodeId < 0)
+            {
+                foreach (RunNode node in Nodes)
+                    if (node.Layer == 1 && !node.Completed) result.Add(node);
+                return result;
+            }
+            RunNode last = NodeById(LastNodeId);
+            if (last == null) return result;
+            foreach (int id in last.Next)
+            {
+                RunNode node = NodeById(id);
+                if (node != null && !node.Completed) result.Add(node);
+            }
             return result;
         }
 
@@ -323,6 +348,11 @@ namespace WarIsland.Model
                 Campfire = new RunCampfireState { NodeId = node.Id };
                 return new RunEnterResult { Ok = true, Reason = "ok", Kind = "campfire", NodeId = node.Id, NodeType = node.Type };
             }
+            if (node.Type == RunConfig.TypeEvent)
+            {
+                Event = BuildEvent(node);
+                return new RunEnterResult { Ok = true, Reason = "ok", Kind = "event", NodeId = node.Id, NodeType = node.Type };
+            }
             ActiveNodeId = -1;
             return new RunEnterResult { Ok = false, Reason = "node_unknown", NodeId = nodeId };
         }
@@ -346,6 +376,7 @@ namespace WarIsland.Model
             PendingReward = null;
             Shop = null;
             Campfire = null;
+            Event = null;
 
             if (outcome != "win")
             {
@@ -356,6 +387,7 @@ namespace WarIsland.Model
             }
 
             node.Completed = true;
+            LastNodeId = node.Id;
             CurrentLayer = Math.Max(CurrentLayer, node.Layer);
             EnemiesDefeated += 1;
 
@@ -380,14 +412,14 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// BATON_14 卷轴掉率：普通战基础 40%，每漏掉一场 +10%（封顶 100%）；
-        /// 精英战固定 80%。数值全部来自 run_config，规则只写这一份。
+        /// 卷轴掉率：普通战基础 40%，每漏掉一场 +10%（封顶 100%）；精英战固定 80%。
+        /// 数值全部来自 run_config，规则只写这一份。
         /// </summary>
         private string RollRewardScroll(string nodeType)
         {
             if (Config.ScrollPool.Count == 0) return "";
             // 袋子已满就不再掉（避免战利品面板出现一个永远领不了、又卡住「继续前进」的卷轴）。
-            if (Scrolls.Count >= Math.Max(Config.ScrollSlots, 0)) return "";
+            if (ScrollSlotsFull) return "";
             double chance = nodeType == RunConfig.TypeElite
                 ? Config.ScrollEliteChance
                 : Config.ScrollBattleChance + Config.ScrollMissStep * Math.Max(ScrollMissStreak, 0);
@@ -402,13 +434,13 @@ namespace WarIsland.Model
             return Config.ScrollPool[_rng.RangeInt(0, Config.ScrollPool.Count - 1)];
         }
 
-        /// <summary>领取本场卷轴并入袋（槽位写死来自 run_config；满槽则留在待领取）。</summary>
+        /// <summary>领取本场卷轴并入袋（槽位来自 run_config；满槽则留在待领取）。</summary>
         public string ClaimRewardScroll()
         {
             if (PendingReward == null || PendingReward.ScrollClaimed) return "";
             string id = PendingReward.ScrollId ?? "";
             if (string.IsNullOrEmpty(id)) return "";
-            if (Scrolls.Count >= Math.Max(Config.ScrollSlots, 0)) return "";
+            if (ScrollSlotsFull) return "";
             PendingReward.ScrollClaimed = true;
             Scrolls.Add(id);
             return id;
@@ -457,6 +489,85 @@ namespace WarIsland.Model
         }
 
         // =================================================================
+        // 卷轴（StS 药水）
+        // =================================================================
+        public ScrollDef ScrollDefFor(string id) => ScrollDefs.Get(id);
+
+        /// <summary>把一张卷轴塞进背包；满槽 / 未知 id / 重复槽位上限都会失败。</summary>
+        public bool GrantScroll(string scrollId)
+        {
+            if (ScrollDefs.Get(scrollId) == null) return false;
+            if (ScrollSlotsFull) return false;
+            Scrolls.Add(scrollId);
+            return true;
+        }
+
+        /// <summary>
+        /// 规划期使用一张卷轴（唯一结算口）。效果只写在这里，界面只转发 slot。
+        /// `match / player / enemies` 是本场战斗的真实模型对象；`planning=false` 时拒绝。
+        /// </summary>
+        public RunActionResult UseScroll(int slot, PlanningMatch match, PlayerBodyState player,
+            EnemyRun enemies, bool planning)
+        {
+            if (slot < 0 || slot >= Scrolls.Count) return RunActionResult.Fail("scroll_slot");
+            string scrollId = Scrolls[slot];
+            ScrollDef def = ScrollDefs.Get(scrollId);
+            if (def == null) return RunActionResult.Fail("scroll_unknown");
+            if (!planning) return RunActionResult.Fail("not_planning");
+
+            int applied = def.Amount;
+            switch (def.Effect)
+            {
+                case ScrollEffects.Strength:
+                    if (player == null) return RunActionResult.Fail("no_player");
+                    if (!player.Statuses.Apply("strength", def.Amount))
+                        return RunActionResult.Fail("status_rejected");
+                    break;
+                case ScrollEffects.IronWall:
+                    if (player == null) return RunActionResult.Fail("no_player");
+                    if (!player.Statuses.Apply("iron_wall", def.Amount))
+                        return RunActionResult.Fail("status_rejected");
+                    break;
+                case ScrollEffects.Cp:
+                    if (match == null) return RunActionResult.Fail("no_match");
+                    match.AddCp(def.Amount, true);
+                    break;
+                case ScrollEffects.Draw:
+                    if (match == null) return RunActionResult.Fail("no_match");
+                    if (match.Hand.Count >= match.Cfg.MaxHand) return RunActionResult.Fail("hand_full");
+                    if (match.DrawPile.Count == 0 && match.Discard.Count == 0)
+                        return RunActionResult.Fail("no_cards");
+                    applied = match.DrawCards(def.Amount);
+                    if (applied <= 0) return RunActionResult.Fail("no_cards");
+                    break;
+                case ScrollEffects.Vulnerable:
+                    if (enemies == null) return RunActionResult.Fail("no_enemies");
+                    int hit = 0;
+                    foreach (EnemyBodyState body in enemies.Bodies)
+                    {
+                        if (body == null || !body.Alive || body.Statuses == null) continue;
+                        if (body.Statuses.Apply("vulnerable", def.Amount)) hit += 1;
+                    }
+                    if (hit == 0) return RunActionResult.Fail("no_enemies");
+                    break;
+                default:
+                    return RunActionResult.Fail("scroll_unknown");
+            }
+
+            Scrolls.RemoveAt(slot);
+            return RunActionResult.Success(scrollId, applied);
+        }
+
+        /// <summary>丢弃一张卷轴（任意界面可用）。返回卷轴 id；空槽返回 ""。</summary>
+        public string DiscardScroll(int slot)
+        {
+            if (slot < 0 || slot >= Scrolls.Count) return "";
+            string id = Scrolls[slot];
+            Scrolls.RemoveAt(slot);
+            return id;
+        }
+
+        // =================================================================
         // 商店
         // =================================================================
         public int ShopRemovePrice => Config.RemoveBase + Config.RemoveIncrement * Math.Max(RemovedCards, 0);
@@ -484,7 +595,32 @@ namespace WarIsland.Model
                     Price = RoundPrice(basePrice, factor),
                 });
             }
+            BuildShopScrolls(state);
             return state;
+        }
+
+        private void BuildShopScrolls(RunShopState state)
+        {
+            if (ScrollDefs.All.Count == 0) return;
+            int want = Math.Min(
+                _rng.RangeInt(ScrollDefs.ShopSlotsMin, ScrollDefs.ShopSlotsMax),
+                ScrollDefs.All.Count);
+            var pool = new List<ScrollDef>(ScrollDefs.All);
+            for (int i = pool.Count - 1; i > 0; i--)
+            {
+                int j = _rng.RangeInt(0, i);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+            }
+            for (int i = 0; i < want; i++)
+            {
+                int basePrice = _rng.RangeInt(ScrollDefs.ShopPriceMin, ScrollDefs.ShopPriceMax);
+                double factor = 1.0 + (_rng.NextFloat() * 2.0 - 1.0) * ScrollDefs.ShopPriceJitter;
+                state.Scrolls.Add(new RunShopScroll
+                {
+                    ScrollId = pool[i].Id,
+                    Price = RoundPrice(basePrice, factor),
+                });
+            }
         }
 
         private CardDef PickShopCard(List<CardDef> pool, List<CardDef> chosen, Dictionary<string, int> typeCounts)
@@ -533,6 +669,21 @@ namespace WarIsland.Model
             return RunActionResult.Success(card.CardId, 0, card.Price);
         }
 
+        /// <summary>买一卷卷轴：先查槽位，再扣金 —— 满槽时一个铜板都不扣。</summary>
+        public RunActionResult BuyShopScroll(int slot)
+        {
+            if (Shop == null) return RunActionResult.Fail("no_shop");
+            if (slot < 0 || slot >= Shop.Scrolls.Count) return RunActionResult.Fail("slot");
+            RunShopScroll scroll = Shop.Scrolls[slot];
+            if (scroll.Sold) return RunActionResult.Fail("sold");
+            if (ScrollSlotsFull) return RunActionResult.Fail("scroll_slots_full");
+            if (Gold < scroll.Price) return RunActionResult.Fail("no_gold");
+            Gold -= scroll.Price;
+            scroll.Sold = true;
+            Scrolls.Add(scroll.ScrollId);
+            return RunActionResult.Success(scroll.ScrollId, 0, scroll.Price);
+        }
+
         public RunActionResult RemoveShopCard(int deckIndex)
         {
             if (Shop == null) return RunActionResult.Fail("no_shop");
@@ -554,6 +705,186 @@ namespace WarIsland.Model
             if (Shop == null) return;
             CompleteActiveNode();
             Shop = null;
+        }
+
+        // =================================================================
+        // 随机事件
+        // =================================================================
+        private RunEventState BuildEvent(RunNode node)
+        {
+            EventDef def = EventDefs.Get(node.EventId);
+            if (def == null && EventDefs.All.Count > 0) def = EventDefs.All[0];
+            return new RunEventState
+            {
+                NodeId = node.Id,
+                EventId = def != null ? def.Id : "",
+            };
+        }
+
+        /// <summary>
+        /// 结算一个事件选项（唯一入口）。所有校验都在任何扣血 / 扣金之前完成；
+        /// 需要挑牌的选项要求传 deckIndex（-1 = 先让界面弹选牌器）。
+        /// </summary>
+        public RunActionResult ChooseEventOption(int optionIndex, int deckIndex = -1)
+        {
+            if (Event == null) return RunActionResult.Fail("no_event");
+            if (Event.Resolved) return RunActionResult.Fail("event_resolved");
+            EventDef def = EventDefs.Get(Event.EventId);
+            if (def == null || optionIndex < 0 || optionIndex >= def.Options.Count)
+                return RunActionResult.Fail("event_option");
+            EventOptionDef opt = def.Options[optionIndex];
+
+            if (opt.CostHp > 0 && Hp <= opt.CostHp) return RunActionResult.Fail("not_enough_hp");
+            if (opt.CostGold > 0 && Gold < opt.CostGold) return RunActionResult.Fail("no_gold");
+            if (opt.RemoveCard && Deck.Count <= 1) return RunActionResult.Fail("last_card");
+            if (opt.NeedsCardPick)
+            {
+                if (deckIndex < 0 || deckIndex >= Deck.Count) return RunActionResult.Fail("need_card");
+                RunCard card = Deck[deckIndex];
+                if (opt.UpgradeCard)
+                {
+                    if (card.Upgraded) return RunActionResult.Fail("already_upgraded");
+                    CardDef cdef = CardDefFor(card.CardId);
+                    if (cdef == null || !cdef.HasUpgrade) return RunActionResult.Fail("no_upgrade");
+                }
+            }
+            string grantedScroll = "";
+            if (!string.IsNullOrEmpty(opt.ScrollMode) && ScrollSlotsFull)
+                return RunActionResult.Fail("scroll_slots_full");
+
+            // ---- 以上全部校验通过，下面才真正改状态 ----
+            int hpChanged = 0;
+            if (opt.CostHp > 0)
+            {
+                Hp -= opt.CostHp;
+                hpChanged -= opt.CostHp;
+            }
+            if (opt.CostGold > 0) Gold -= opt.CostGold;
+            if (opt.GainGold > 0)
+            {
+                Gold += opt.GainGold;
+                GoldEarned += opt.GainGold;
+            }
+            if (opt.MaxHpGain > 0) MaxHp += opt.MaxHpGain;
+            if (opt.HealHp > 0)
+            {
+                int healed = Math.Min(opt.HealHp, Math.Max(MaxHp - Hp, 0));
+                Hp += healed;
+                hpChanged += healed;
+            }
+
+            string resultCardId = "";
+            if (!string.IsNullOrEmpty(opt.ScrollMode))
+            {
+                grantedScroll = PickEventScroll(opt);
+                if (!string.IsNullOrEmpty(grantedScroll)) Scrolls.Add(grantedScroll);
+            }
+            if (!string.IsNullOrEmpty(opt.CardMode))
+            {
+                CardDef card = PickEventCard(opt.CardMode);
+                if (card != null)
+                {
+                    Deck.Add(new RunCard { CardId = card.Id, Upgraded = false });
+                    resultCardId = card.Id;
+                }
+            }
+            if (opt.UpgradeCard)
+            {
+                Deck[deckIndex].Upgraded = true;
+                resultCardId = Deck[deckIndex].CardId;
+            }
+            else if (opt.RandomUpgradeCard)
+            {
+                int index = PickRandomUpgradableIndex();
+                if (index >= 0)
+                {
+                    Deck[index].Upgraded = true;
+                    resultCardId = Deck[index].CardId;
+                }
+            }
+            else if (opt.RemoveCard)
+            {
+                resultCardId = Deck[deckIndex].CardId;
+                Deck.RemoveAt(deckIndex);
+                RemovedCards += 1;
+            }
+
+            Event.Resolved = true;
+            Event.ChosenOption = optionIndex;
+            Event.ResultKey = opt.ResultKey;
+            Event.ResultCardId = resultCardId;
+            Event.ResultScrollId = grantedScroll;
+            Event.ResultAmount = opt.GainGold > 0 ? opt.GainGold : Math.Abs(hpChanged);
+            Event.Numbers["hp"] = hpChanged;
+            Event.Numbers["gold"] = opt.GainGold - opt.CostGold;
+            Event.Numbers["max_hp"] = opt.MaxHpGain;
+            Event.Numbers["heal"] = opt.HealHp;
+            Event.Numbers["cost_hp"] = opt.CostHp;
+            Event.Numbers["cost_gold"] = opt.CostGold;
+            return RunActionResult.Success(resultCardId, Event.ResultAmount, opt.CostGold);
+        }
+
+        private string PickEventScroll(EventOptionDef opt)
+        {
+            var pool = new List<string>();
+            if (opt.ScrollMode == "fixed")
+            {
+                if (ScrollDefs.Get(opt.ScrollId) != null) pool.Add(opt.ScrollId);
+            }
+            else if (opt.ScrollMode == "pool")
+            {
+                foreach (string id in opt.ScrollPool)
+                    if (ScrollDefs.Get(id) != null) pool.Add(id);
+            }
+            else
+            {
+                pool.AddRange(ScrollDefs.Ids());
+            }
+            if (pool.Count == 0) return "";
+            return pool[_rng.RangeInt(0, pool.Count - 1)];
+        }
+
+        private CardDef PickEventCard(string mode)
+        {
+            var pool = RewardPool();
+            var candidates = new List<CardDef>();
+            foreach (CardDef card in pool)
+            {
+                if (mode == "uncommon_or_rare")
+                {
+                    string rarity = card.RarityOf(false);
+                    if (rarity == CardRarities.Uncommon || rarity == CardRarities.Rare)
+                        candidates.Add(card);
+                }
+                else if (mode == "strategy")
+                {
+                    if (card.CardType == "strategy") candidates.Add(card);
+                }
+            }
+            if (candidates.Count == 0) candidates = pool;
+            if (candidates.Count == 0) return null;
+            return candidates[_rng.RangeInt(0, candidates.Count - 1)];
+        }
+
+        private int PickRandomUpgradableIndex()
+        {
+            var indexes = new List<int>();
+            for (int i = 0; i < Deck.Count; i++)
+            {
+                if (Deck[i].Upgraded) continue;
+                CardDef def = CardDefFor(Deck[i].CardId);
+                if (def != null && def.HasUpgrade) indexes.Add(i);
+            }
+            if (indexes.Count == 0) return -1;
+            return indexes[_rng.RangeInt(0, indexes.Count - 1)];
+        }
+
+        public void LeaveEvent()
+        {
+            if (Event == null) return;
+            if (!Event.Resolved) return;
+            CompleteActiveNode();
+            Event = null;
         }
 
         // =================================================================
@@ -600,6 +931,7 @@ namespace WarIsland.Model
             RunNode node = ActiveNode;
             if (node == null) return;
             node.Completed = true;
+            LastNodeId = node.Id;
             CurrentLayer = Math.Max(CurrentLayer, node.Layer);
             LayerReached = Math.Max(LayerReached, node.Layer);
             ActiveNodeId = -1;

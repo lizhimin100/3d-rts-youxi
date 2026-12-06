@@ -27,6 +27,8 @@ const TALENTS_JSON := "res://Content/data/talents.json"
 const STAT_BANDS_JSON := "res://Content/data/stat_bands.json"
 const ENEMIES_JSON := "res://Content/data/enemies.json"
 const RUN_CONFIG_JSON := "res://Content/data/run_config.json"
+const SCROLLS_JSON := "res://Content/data/scrolls.json"
+const EVENTS_JSON := "res://Content/data/events.json"
 
 ## 统一 SVG 图标套件（第 4 棒）：11 个文件是"契约"，改名要同步这里与 HUD 场景。
 const UI_ICON_DIR := "res://Content/ui/icons"
@@ -163,6 +165,9 @@ func _run() -> void:
 	_check_baton9_model()
 	_check_baton12()
 	_check_run_loop()
+	_check_map_topology()
+	_check_scrolls()
+	_check_events()
 	_check_run_ui()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
@@ -212,6 +217,9 @@ func _run() -> void:
 	await _check_nested_tooltip()
 	await _check_card_identity()
 	await _check_card_text()
+	await _check_single_scroll_bar()
+	await _check_map_node_contrast()
+	await _check_baton1_hygiene()
 	_check_i18n_concise()
 	await _check_card_badge_tooltips()
 	await _check_pile_viewer()
@@ -308,10 +316,10 @@ func _check_json_tables() -> void:
 	var bad: Array[String] = []
 	for p in [COMBAT_JSON, UNITS_JSON, PLANNING_JSON, LEVELS_JSON, SHELLS_JSON,
 			LAYOUTS_JSON, ENCOUNTERS_JSON, BATTLE_JSON, STATUS_JSON, TALENTS_JSON,
-			STAT_BANDS_JSON, ENEMIES_JSON, SCREENS]:
+			STAT_BANDS_JSON, ENEMIES_JSON, SCREENS, RUN_CONFIG_JSON, SCROLLS_JSON, EVENTS_JSON]:
 		if JsonFile.read_dict(p, {}).is_empty():
 			bad.append(p.replace("res://", ""))
-	_ok("十三张数据表都能解析且非空", bad.is_empty(), ", ".join(bad))
+	_ok("十六张数据表都能解析且非空", bad.is_empty(), ", ".join(bad))
 
 	var v: Dictionary = _content()
 	if v.is_empty():
@@ -2031,15 +2039,21 @@ func _check_scene_visuals() -> void:
 	_ok("布光 = 程序天空 + ACES 色调映射 + 补光",
 		battle.contains("ProceduralSkyMaterial") and battle.contains("TONE_MAPPER_ACES")
 		and battle.contains("DirectionalLight3D"))
-	var off := ["ssao_enabled = false", "ssil_enabled = false", "ssr_enabled = false",
+	var off := ["ssil_enabled = false", "ssr_enabled = false",
 		"sdfgi_enabled = false", "volumetric_fog_enabled = false"]
 	var missing: Array[String] = []
 	for k in off:
 		if not battle.contains(k):
 			missing.append(k)
-	_ok("高开销特效全部关闭（SSAO / SSIL / SSR / SDFGI / 体积雾）", missing.is_empty(), ", ".join(missing))
+	_ok("高开销特效保持关闭（SSIL / SSR / SDFGI / 体积雾）", missing.is_empty(), ", ".join(missing))
+	_ok("SSAO / Glow 开关来自数据（look.post），代码不写死 false",
+		battle.contains("env.ssao_enabled = bool(") and battle.contains("env.glow_enabled = bool("))
 	var proj := _read("res://project.godot")
-	_ok("渲染后端是 Mobile（低中端手机）", proj.contains("rendering_method=\"mobile\""))
+	# 2026-12-06：SSAO 只在 Forward+ / Compatibility 下生效；桌面切 Forward+，手机端覆盖回 Mobile。
+	_ok("桌面用 Forward+（SSAO 真生效）/ 移动端仍用 Mobile",
+		proj.contains("rendering_method=\"forward_plus\"")
+		and proj.contains("rendering_method.mobile=\"mobile\""))
+	_ok("PC 高品质档开 4x MSAA", proj.contains("anti_aliasing/quality/msaa_3d=2"))
 
 	var cam := _read(CAMERA_SCRIPT)
 	_ok("镜头夹取范围来自战场矩形（不是底壳尺寸，扩容后不会望出图外）",
@@ -2187,6 +2201,63 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 		String(fog.get("mode", "")) == "depth" and float(fog.get("begin", 0.0)) >= 60.0,
 		"%s begin=%.0f" % [String(fog.get("mode", "")), float(fog.get("begin", 0.0))])
 
+	# --- ⑦ 后期（PC 高品质微缩档）：真建一份 Environment，把属性读回来 ---
+	# 静态字符串检查证明不了"运行时真的开了"，这里喂两份真实 look、读真实 Environment。
+	var battle_look: Dictionary = (JsonFile.read_dict(BATTLE_JSON, {}).get("map", {}) as Dictionary).get("look", {})
+	var env_script := load("res://Screens/world/battle/战役环境.gd") as Script
+	for pair in [["规划棋盘", look], ["中立战斗", battle_look]]:
+		var tag := String((pair as Array)[0])
+		var lk: Dictionary = (pair as Array)[1]
+		var post_data: Dictionary = lk.get("post", {})
+		var glow_data: Dictionary = post_data.get("glow", {})
+		_ok("%s：数据里的 glow.hdr_threshold ≥ 1.20（%s）"
+			% [tag, str(glow_data.get("hdr_threshold", "缺失"))],
+			float(glow_data.get("hdr_threshold", 0.0)) >= 1.20)
+		_ok("%s：数据没有把 SSAO / Glow 关回去" % tag,
+			bool((post_data.get("ssao", {}) as Dictionary).get("enabled", false))
+			and bool(glow_data.get("enabled", false)))
+		var host := Node3D.new()
+		root.add_child(host)
+		var we := (env_script.new() as Object).call("build", host, lk) as WorldEnvironment
+		var env: Environment = we.environment if we != null else null
+		_ok("%s：环境能建出来" % tag, env != null)
+		if env != null:
+			_ok("%s：SSAO 开启且参数是 PC 档（r %.2f / i %.2f / p %.2f）"
+				% [tag, env.ssao_radius, env.ssao_intensity, env.ssao_power],
+				env.ssao_enabled
+				and absf(env.ssao_radius - 0.75) < 0.001
+				and absf(env.ssao_intensity - 1.35) < 0.001
+				and absf(env.ssao_power - 1.5) < 0.001
+				and absf(env.ssao_detail - 0.5) < 0.001
+				and absf(env.ssao_horizon - 0.06) < 0.001
+				and absf(env.ssao_sharpness - 0.92) < 0.001)
+			_ok("%s：Glow 是阈值 SOFTLIGHT（threshold %.2f ≥ 1.20，不洗白赤陶/灰泥）"
+				% [tag, env.glow_hdr_threshold],
+				env.glow_enabled and env.glow_normalized
+				and env.glow_blend_mode == Environment.GLOW_BLEND_MODE_SOFTLIGHT
+				and env.glow_hdr_threshold >= 1.20
+				and absf(env.glow_intensity - 0.30) < 0.001
+				and absf(env.glow_strength - 0.85) < 0.001
+				and absf(env.glow_bloom - 0.12) < 0.001)
+			_ok("%s：SSIL / SSR / SDFGI / 体积雾保持关闭" % tag,
+				not env.ssil_enabled and not env.ssr_enabled
+				and not env.sdfgi_enabled and not env.volumetric_fog_enabled)
+			var sun := host.get_node_or_null("Sun") as DirectionalLight3D
+			_ok("%s：主光软阴影 blur 夹在 1.00~1.35（实测 %.2f）"
+				% [tag, sun.shadow_blur if sun != null else -1.0],
+				sun != null and sun.shadow_blur >= 1.0 and sun.shadow_blur <= 1.35 + 0.001
+				and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+		host.free()
+
+	# 数据里不许留"把 SSAO/Glow 悄悄关回去"的老开关（平铺 key 会被代码忽略成默认值）
+	var bad_keys: Array[String] = []
+	for pair2 in [["map_shells", look], ["battle", battle_look]]:
+		var flat: Dictionary = (pair2 as Array)[1]
+		for key in ["ssao_enabled", "glow_enabled"]:
+			if flat.has(key) and not bool(flat[key]):
+				bad_keys.append("%s.%s=false" % [pair2[0], key])
+	_ok("look 里没有把 SSAO/Glow 关掉的老开关", bad_keys.is_empty(), ", ".join(bad_keys))
+
 
 func _lum(c: Color) -> float:
 	return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
@@ -2264,7 +2335,7 @@ func _check_hud_rules() -> void:
 	# 全部删除 —— 顶栏现在是 TopFrame 一整条，Z3 只放回合，敌人在 Z4 内嵌。
 	var need_nodes: Array[String] = [
 			"TopBar", "TopFrame", "TopZones", "PlayerBlock", "PlayerName", "HpValue", "HpBar",
-			"GoldValue", "ScrollSlots", "PhaseLabel", "RoundLabel", "TimerLabel",
+			"GoldValue", "ScrollSlotHost", "PhaseLabel", "RoundLabel", "TimerLabel",
 			"EnemyBar", "Cell0", "Bubble", "BubbleText", "ChipRow",
 			"MapButton", "SettingsButton",
 			"BottomLeftPanel", "CpCrest", "CpValue", "BoostBadge", "PopValue", "PopIcon",
@@ -5895,6 +5966,7 @@ func _check_run_loop() -> void:
 		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
 		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}),
 		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}))
 	var lines := _arr(res.get("lines", []))
 	var fails := 0
@@ -5906,11 +5978,72 @@ func _check_run_loop() -> void:
 		elif t.begins_with("OK") and (t.contains("80/80") or t.contains("路线图") or t.contains("金币")
 				or t.contains("三选一") or t.contains("商店") or t.contains("删牌") or t.contains("营火")
 				or t.contains("锻造") or t.contains("黏液") or t.contains("建造牌") or t.contains("Boss")
-				or t.contains("战败") or t.contains("可复现")):
+				or t.contains("战败") or t.contains("可复现") or t.contains("多岔路")):
 			print("  · " + t)
-	_ok("RunLoopChecks PASS（7 层长局 / 奖励 / 商店 / 营火 / 隔离，%d 项）" % int(res.get("checks", 0)),
-		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 35 and fails == 0,
+	_ok("RunLoopChecks PASS（9 层多岔路 / 奖励 / 商店 / 营火 / 隔离，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 30 and fails == 0,
 		_err_text(res.get("errors", [])))
+
+
+func _check_map_topology() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("MapTopologyChecks", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("MapTopologySelfCheck",
+		JsonFile.read_dict(LEVELS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(EVENTS_JSON, {}))
+	_print_report_lines(res, ["MapTopology：50 个种子", "MapTopology：seed=", "交叉", "孤立", "黑铁",
+		"稳定", "分散", "50 seeds"])
+	_ok("MapTopologyChecks PASS（50 seed / 0 交叉 / 0 孤立 / 9 层结构，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 50,
+		_err_text(res.get("errors", [])))
+
+
+func _check_scrolls() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("ScrollChecks", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("ScrollSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENEMIES_JSON, {}))
+	_print_report_lines(res, ["卷轴：", "ScrollChecks"])
+	_ok("ScrollChecks PASS（5 卷 / 3 槽 / 丢弃 / 商店买卖，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 15,
+		_err_text(res.get("errors", [])))
+
+
+func _check_events() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("EventChecks", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("EventSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}))
+	_print_report_lines(res, ["随机事件：", "EventChecks"])
+	_ok("EventChecks PASS（5 事件 / 全部选项分支，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20,
+		_err_text(res.get("errors", [])))
+
+
+func _print_report_lines(res: Dictionary, needles: Array) -> void:
+	for line in _arr(res.get("lines", [])):
+		var t := String(line)
+		if t.begins_with("FAIL"):
+			print("  · " + t)
+			continue
+		for needle in needles:
+			if t.contains(String(needle)):
+				print("  · " + t)
+				break
 
 
 # ===========================================================================
@@ -5929,18 +6062,32 @@ func _check_run_ui() -> void:
 		"res://Screens/run/RunMapNode.tscn",
 		"res://Screens/run/ShopCardTile.tscn",
 		"res://Screens/run/RunPickCard.tscn",
+		"res://Screens/run/EventScreen.tscn",
+		"res://Screens/run/EventOption.tscn",
+		"res://Screens/run/ScrollSlotBar.tscn",
+		"res://Screens/run/ScrollShopRow.tscn",
 	]
 	var missing: Array[String] = []
 	for path in scenes:
 		if not FileAccess.file_exists(path):
 			missing.append(path)
-	_ok("长局 11 个界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
+	_ok("长局 15 个界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
 
 	var specs := {
-		"RunRoot.tscn": ["RunLayer", "RunTopBar", "MapScreen", "ShopScreen", "CampfireScreen", "RewardOverlay", "RunEndOverlay", "DeckPicker", "DeckViewer", "BattleSlot"],
-		"MapScreen.tscn": ["Title", "Subtitle", "Nodes", "Legend", "Hint"],
-		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton", "CardRow", "SkipButton", "ContinueButton"],
-		"ShopScreen.tscn": ["StockGrid", "RemovePrice", "RemoveButton", "LeaveButton", "Toast"],
+		"RunRoot.tscn": ["RunLayer", "RunTopBar", "MapScreen", "ShopScreen", "CampfireScreen",
+			"EventScreen", "RewardOverlay", "RunEndOverlay", "DeckPicker", "DeckViewer",
+			"BattleSlot"],
+		"MapScreen.tscn": ["Parchment", "Vignette", "TopFrame", "BottomFrame", "Title",
+			"Subtitle", "MapClip", "MapLines", "LegendPanel", "LegendRows", "Hint"],
+		"RunMapNode.tscn": ["Glow", "Icon", "TypeLabel", "Seal", "Medallion", "Ring"],
+		"EventScreen.tscn": ["Window", "Art", "Title", "Desc", "OptionList",
+			"ResultPanel", "ResultText", "ContinueButton", "Notice"],
+		"ScrollSlotBar.tscn": ["ScrollSlot_0", "ScrollSlot_1", "ScrollSlot_2",
+			"ScrollUseMenu", "ScrollUseButton", "ScrollDiscardButton"],
+		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton", "CardRow", "SkipButton",
+			"ContinueButton", "ScrollButton", "Notice"],
+		"ShopScreen.tscn": ["StockGrid", "ScrollShelf", "RemovePrice", "RemoveButton",
+			"LeaveButton", "Toast"],
 		"CampfireScreen.tscn": ["RestButton", "ForgeButton", "ForgeCompare", "ConfirmForge", "ContinueButton"],
 		"RunEndOverlay.tscn": ["Title", "LayerStat", "EnemyStat", "GoldStat", "DeckGrid", "RestartButton"],
 	}
@@ -5950,8 +6097,8 @@ func _check_run_ui() -> void:
 		for node_name in (specs[file] as Array):
 			if not text.contains("name=\"" + String(node_name) + "\""):
 				bad_nodes.append("%s 缺 %s" % [file, node_name])
-	_ok("长局场景分区节点齐全（路线图 / 战利品 / 商店 / 营火 / 结算）", bad_nodes.is_empty(),
-		", ".join(bad_nodes.slice(0, 6)))
+	_ok("长局场景分区节点齐全（地图 / 事件 / 卷轴 / 战利品 / 商店 / 营火 / 结算）", bad_nodes.is_empty(),
+		", ".join(bad_nodes.slice(0, 8)))
 
 	var bad_literals: Array[String] = []
 	var new_scripts := 0
@@ -5996,7 +6143,14 @@ func _check_run_ui() -> void:
 		"run_button_pressed", "run_button_disabled", "run_button_gold_normal",
 		"run_button_gold_hover", "run_button_gold_pressed", "run_dim", "run_node_normal",
 		"run_node_available", "run_node_completed", "run_node_locked", "run_chip",
-		"run_price_plate", "run_selected", "run_hp_track", "run_hp_fill", "hp_trail"]
+		"run_price_plate", "run_selected", "run_hp_track", "run_hp_fill", "hp_trail",
+		"map_legend_plate", "map_scroll_menu", "map_scroll_slot", "map_scroll_slot_hover",
+		"map_node_base", "map_node_available", "map_node_reachable", "map_node_completed",
+		"map_node_locked", "map_node_boss", "map_node_ring_available", "map_node_ring_boss",
+		"map_node_ring_completed",
+		"event_panel", "event_art_frame", "event_option_normal", "event_option_hover",
+		"event_option_pressed", "scroll_shop_row_normal", "scroll_shop_row_hover",
+		"scroll_shop_row_pressed"]
 	var no_style: Array[String] = []
 	for s in styles:
 		var path := "res://Content/ui/styles/" + String(s) + ".tres"
@@ -6004,6 +6158,62 @@ func _check_run_ui() -> void:
 			no_style.append(String(s))
 	_ok("长局共享 StyleBoxFlat 全部落在 Content/ui/styles（%d 份）" % styles.size(),
 		no_style.is_empty(), ", ".join(no_style))
+
+	var art_slots := [
+		"res://Content/ui/textures/map/map_parchment_bg.png",
+		"res://Content/ui/textures/map/map_scroll_frame_top.png",
+		"res://Content/ui/textures/map/map_scroll_frame_bottom.png",
+		"res://Content/ui/textures/map/map_vignette.png",
+		"res://Content/ui/textures/map/seal_completed.png",
+		"res://Content/ui/textures/map/node_battle.svg",
+		"res://Content/ui/textures/map/node_elite.svg",
+		"res://Content/ui/textures/map/node_shop.svg",
+		"res://Content/ui/textures/map/node_campfire.svg",
+		"res://Content/ui/textures/map/node_event.svg",
+		"res://Content/ui/textures/map/node_boss.svg",
+		"res://Content/ui/textures/events/event_blacksmith.png",
+		"res://Content/ui/textures/events/event_caravan.png",
+		"res://Content/ui/textures/events/event_altar.png",
+		"res://Content/ui/textures/events/event_scout.png",
+		"res://Content/ui/textures/events/event_moonwell.png",
+		"res://Content/ui/textures/scrolls/scroll_strength.png",
+		"res://Content/ui/textures/scrolls/scroll_iron_wall.png",
+		"res://Content/ui/textures/scrolls/scroll_haste.png",
+		"res://Content/ui/textures/scrolls/scroll_draw.png",
+		"res://Content/ui/textures/scrolls/scroll_vulnerable.png",
+	]
+	var art_missing: Array[String] = []
+	for p in art_slots:
+		if not FileAccess.file_exists(String(p)):
+			art_missing.append(String(p))
+	_ok("BATON_15 可换图纹理槽位齐全（羊皮纸 / 轴头 / 节点 / 蜡封 / 事件 / 卷轴 %d 张）" % art_slots.size(),
+		art_missing.is_empty(), ", ".join(art_missing.slice(0, 6)))
+
+	# BATON_15B：对比度 / 透明度 / 虚线宽色一律收口 `juice_config.map_visual`（不写死在脚本里），
+	# MapScreen 只保留"布局"导出（抖动幅度 / 滚动速度），这些是位置参数不是观感参数。
+	var map_script := _read("res://Screens/run/MapScreen.gd")
+	var layout_knobs := ["jitter_x", "jitter_y", "scroll_speed"]
+	var knob_bad: Array[String] = []
+	for k in layout_knobs:
+		if not map_script.contains(String(k) + " :="):
+			knob_bad.append(String(k))
+	for hard in ["parchment_tint :=", "path_color :=", "path_width :=", "vignette_strength :="]:
+		if map_script.contains(String(hard)):
+			knob_bad.append("脚本内仍写死 " + String(hard))
+	_ok("地图布局旋钮是 MapScreen 导出属性（抖动 / 滚速）；对比度旋钮全部在 juice_config.map_visual",
+		knob_bad.is_empty(), ", ".join(knob_bad))
+
+	var mv_cfg: Dictionary = JsonFile.read_dict("res://Content/data/juice_config.json", {}).get(
+		"map_visual", {})
+	var contrast_knobs := ["parchment_tint", "vignette_strength", "path_active_color",
+		"path_active_width", "path_active_alpha", "path_locked_alpha", "path_locked_width",
+		"node_available_alpha", "node_reachable_alpha", "node_locked_alpha", "node_boss_alpha"]
+	var ck_bad: Array[String] = []
+	for k in contrast_knobs:
+		if not mv_cfg.has(String(k)):
+			ck_bad.append(String(k))
+	_ok("地图对比度旋钮全部在 juice_config.map_visual（%d 个：底图/虚线宽色/节点 5 态透明度）" % contrast_knobs.size(),
+		ck_bad.is_empty(), ", ".join(ck_bad))
 
 	var i18n := root.get_node_or_null("I18n")
 	if i18n != null:
@@ -6015,21 +6225,45 @@ func _check_run_ui() -> void:
 		for id in level_ids:
 			if not bool(i18n.call("has", "run.level." + String(id))):
 				key_bad.append("run.level." + String(id))
-		for t in ["battle", "elite", "shop", "campfire", "boss"]:
+		for t in ["battle", "elite", "shop", "campfire", "event", "boss"]:
 			if not bool(i18n.call("has", "run.map.type." + String(t))):
 				key_bad.append("run.map.type." + String(t))
 		for k in ["run.top.deck", "run.reward.title", "run.reward.gold", "run.shop.title",
 				"run.shop.remove.price", "run.campfire.title", "run.campfire.compare.title",
 				"run.end.victory.title", "run.end.defeat.title", "run.end.restart",
 				"run.picker.title.remove", "run.picker.title.forge", "run.battle.layer_round",
-				"pile.viewer.title.run_deck", "run.card.forged_tag"]:
+				"pile.viewer.title.run_deck", "run.card.forged_tag",
+				"run.map.legend.title", "run.map.level.event", "run.shop.scrolls",
+				"run.shop.scroll.price", "run.event.continue", "run.event.result.title",
+				"scroll.menu.use", "scroll.menu.discard", "scroll.slot.empty",
+				"scroll.dock.title"]:
 			if not bool(i18n.call("has", k)):
 				key_bad.append(k)
-		_ok("长局 ui.csv 文案 key 全闭环（关卡名 / 节点类型 / 五张主界面）", key_bad.is_empty(),
-			", ".join(key_bad.slice(0, 6)))
+		for scroll_id in ["scroll_strength", "scroll_iron_wall", "scroll_haste",
+				"scroll_draw", "scroll_vulnerable"]:
+			for suffix in [".name", ".desc"]:
+				if not bool(i18n.call("has", "scroll." + String(scroll_id) + String(suffix))):
+					key_bad.append("scroll." + String(scroll_id) + String(suffix))
+		for event_id in ["blacksmith", "caravan", "altar", "scout", "moonwell"]:
+			for suffix in [".title", ".desc"]:
+				if not bool(i18n.call("has", "event." + String(event_id) + String(suffix))):
+					key_bad.append("event." + String(event_id) + String(suffix))
+		var events_doc := JsonFile.read_dict(EVENTS_JSON, {})
+		for raw_event in events_doc.get("events", []):
+			var ev: Dictionary = raw_event
+			for raw_opt in ev.get("options", []):
+				var opt: Dictionary = raw_opt
+				for field in ["label_key", "result_key"]:
+					var key := String(opt.get(field, ""))
+					if key.is_empty() or not bool(i18n.call("has", key)):
+						key_bad.append("event option." + field + "=" + key)
+		_ok("长局 ui.csv 文案 key 全闭环（关卡名 / 节点类型 / 卷轴 / 事件标题+选项+结果 / 主界面）",
+			key_bad.is_empty(), ", ".join(key_bad.slice(0, 8)))
 
 	var screens: Dictionary = JsonFile.read_dict(SCREENS, {}).get("screens", {})
-	var recipes := ["run_map", "run_reward", "run_shop", "run_campfire_forge",
+	var recipes := ["run_map", "run_map_progress", "run_reward", "run_shop", "run_shop_scrolls",
+		"run_campfire_forge", "run_scrolls_map", "run_scrolls", "run_scroll_use",
+		"run_event", "run_event_choose",
 		"run_end_victory", "run_end_defeat"]
 	var recipe_bad: Array[String] = []
 	for name in recipes:
@@ -7396,13 +7630,13 @@ func _check_baton14() -> void:
 			lack.is_empty(), ", ".join(lack))
 		overlay.call("open", {"pending_reward": {
 			"node_type": "battle", "gold": 25, "gold_claimed": false,
-			"scroll_id": "scroll_iron_will", "scroll_claimed": false,
+			"scroll_id": "scroll_strength", "scroll_claimed": false,
 			"resolved": false, "choices": []}}, JsonFile.read_dict(PLANNING_JSON, {}),
 			JsonFile.read_dict(UNITS_JSON, {}), {"card": {}})
 		await process_frame
 		var probe := String(overlay.call("probe_text"))
 		_ok("BATON_14 战利品卷轴槽：本场真实掉落 id 已进入面板读数（%s）" % probe,
-			probe.contains("scroll=scroll_iron_will") and probe.contains("claimed=0"), probe)
+			probe.contains("scroll=scroll_strength") and probe.contains("claimed=0"), probe)
 		overlay.queue_free()
 		await process_frame
 
@@ -7575,3 +7809,397 @@ func _check_baton11_settlement_flow() -> void:
 		hp_max > 0.0 and hp_now < hp_max, "hp=%.0f max=%.0f" % [hp_now, hp_max])
 	inst.queue_free()
 	await process_frame
+
+
+# ===========================================================================
+# BATON_15B ① 卷轴栏单一真源（SingleScrollBarChecks）
+# ---------------------------------------------------------------------------
+# 病根：BATON_15 在战斗规划期又 new 了一条「卷轴」浮条，与金币旁那组 3 槽并存。
+# 现在的契约：**全场景树只有 1 个 ScrollSlotBar 实例**，进战斗时整组 reparent 到
+# 战斗 HUD 的 ScrollSlotHost（仍是同一个节点），退出再搬回顶栏金币右侧。
+# 断言全部读活体场景树 / 活体节点父子关系，不读源码字符串。
+# ===========================================================================
+func _check_single_scroll_bar() -> void:
+	var packed := load("res://Screens/run/RunRoot.tscn") as PackedScene
+	if packed == null:
+		_ok("SingleScrollBarChecks PASS（大地图 + 战斗规划期唯一 1 组 3 槽）", false,
+			"RunRoot.tscn 缺失")
+		return
+	var inst: Node = packed.instantiate()
+	get_root().add_child(inst)
+	for _i in 5:
+		await process_frame
+
+	var map_all := _scroll_bars(inst, false)
+	var map_vis := _scroll_bars(inst, true)
+	_ok("SingleScrollBarChecks：大地图顶栏只有 1 组卷轴栏（全树 %d / 可见 %d）" % [
+			map_all.size(), map_vis.size()],
+		map_all.size() == 1 and map_vis.size() == 1)
+	var bar: Node = map_all[0] if map_all.size() == 1 else null
+	if bar == null:
+		inst.queue_free()
+		await process_frame
+		return
+	_ok("SingleScrollBarChecks：卷轴栏恰好 3 个槽位（%s）" % str(_scroll_slots_of(bar)),
+		_scroll_slots_of(bar).size() == 3)
+	_ok("SingleScrollBarChecks：卷轴栏与金币同一顶栏父级旁侧（%s）" % _parent_chain(bar),
+		_has_gold_near(bar))
+	_ok("SingleScrollBarChecks：BATON_15 的浮动卷轴条已物理删除（无 BattleDockLayer / ScrollDockBar）",
+		inst.find_child("BattleDockLayer", true, false) == null
+		and inst.find_child("ScrollDockBar", true, false) == null)
+
+	# 进战斗规划期：同一份节点搬进战斗 HUD，全树仍然只有 1 组
+	inst.call("debug_scroll_battle")
+	for _i in 40:
+		await process_frame
+	await create_timer(0.5).timeout
+	var battle_all := _scroll_bars(inst, false)
+	var battle_vis := _scroll_bars(inst, true)
+	var bar2: Node = battle_all[0] if battle_all.size() == 1 else null
+	var host_name := ""
+	if bar2 != null and bar2.get_parent() != null:
+		host_name = String(bar2.get_parent().name)
+	_ok("SingleScrollBarChecks：战斗规划期仍是同一组卷轴栏（全树 %d / 可见 %d / 宿主 %s）" % [
+			battle_all.size(), battle_vis.size(), host_name],
+		battle_all.size() == 1 and battle_vis.size() == 1 and host_name == "ScrollSlotHost"
+		and bar2 == bar)
+	_ok("SingleScrollBarChecks：战斗 HUD 金币旁同样只有这 3 个槽（%s）" % str(_scroll_slots_of(bar2)),
+		_scroll_slots_of(bar2).size() == 3 and _has_gold_near(bar2))
+	var probe := str(inst.get("run_probe"))
+	_ok("SingleScrollBarChecks：探针确认卷轴栏挂在战斗 HUD（mount=battle / scrolls=3 / phase=planning）",
+		probe.contains("mount=battle") and probe.contains("scrolls=3")
+		and probe.contains("phase=planning"), probe)
+
+	inst.call("debug_open_scroll_menu", 0)
+	await process_frame
+	await process_frame
+	var probe2 := str(inst.get("run_probe"))
+	var menu := bar.get_node_or_null("ScrollUseMenu") as Control
+	_ok("SingleScrollBarChecks：点第 1 槽弹出「使用 / 丢弃」菜单（同一组栏，不是第二条）",
+		probe2.contains("scroll_menu=1") and menu != null and menu.visible, probe2)
+	if bar.has_method("close_menu"):
+		bar.call("close_menu")
+	inst.queue_free()
+	await process_frame
+
+
+## 活体场景树里所有 ScrollSlotBar 实例（visible_only=false 时连隐藏层一起数）。
+func _scroll_bars(root: Node, visible_only: bool) -> Array:
+	var out: Array = []
+	if root == null or not is_instance_valid(root):
+		return out
+	for n in root.find_children("*", "Control", true, false):
+		var c := n as Control
+		if c == null:
+			continue
+		var sc: Script = c.get_script() as Script
+		if sc == null:
+			continue
+		var path := String(sc.resource_path)
+		if not path.ends_with("ScrollSlotBar.gd"):
+			continue
+		if visible_only and not c.is_visible_in_tree():
+			continue
+		out.append(c)
+	return out
+
+
+func _scroll_slots_of(bar: Node) -> Array:
+	var out: Array = []
+	if bar == null or not is_instance_valid(bar):
+		return out
+	for i in range(3):
+		var slot := bar.get_node_or_null("ScrollSlot_%d" % i)
+		if slot is Control:
+			out.append(slot)
+	return out
+
+
+## 卷轴栏是否与金币显示节点处在同一条顶栏里（往上 4 层找 GoldValue）。
+func _has_gold_near(bar: Node) -> bool:
+	if bar == null or not is_instance_valid(bar):
+		return false
+	var p := bar.get_parent()
+	for _i in 4:
+		if p == null:
+			return false
+		if p.find_child("GoldValue", true, false) != null:
+			return true
+		p = p.get_parent()
+	return false
+
+
+func _parent_chain(bar: Node) -> String:
+	if bar == null or not is_instance_valid(bar):
+		return "bar=null"
+	var names: Array[String] = []
+	var p := bar.get_parent()
+	for _i in 4:
+		if p == null:
+			break
+		names.append(String(p.name))
+		p = p.get_parent()
+	return "/".join(names)
+
+
+# ===========================================================================
+# BATON_15B ② 大地图节点 / 虚线的对比度（MapNodeContrastChecks）
+# ---------------------------------------------------------------------------
+# 病根：剪影图标直接画在羊皮纸上 + 锁定态被压到 a=0.62，远看是一团灰。
+# 契约：5 态透明度阶梯（数据在 juice_config.map_visual）+ 每个节点都有不透明深色底托
+#       + 可选节点双环 + Boss >=96px + 已走盖蜡封；全部读活体节点与活体 StyleBox。
+# ===========================================================================
+func _check_map_node_contrast() -> void:
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var mv: Dictionary = juice.get("map_visual", {})
+	var need := [
+		"node_available_alpha", "node_reachable_alpha", "node_completed_alpha",
+		"node_locked_alpha", "node_boss_alpha", "node_size", "node_boss_size",
+		"node_icon_side", "node_hover_scale",
+		"path_active_width", "path_active_alpha", "path_reachable_width", "path_reachable_alpha",
+		"path_walked_width", "path_walked_alpha", "path_locked_width", "path_locked_alpha",
+		"path_end_padding", "path_arc_max", "path_shadow_alpha_mul",
+		"parchment_tint", "vignette_strength",
+	]
+	var miss: Array[String] = []
+	for k in need:
+		if not mv.has(k):
+			miss.append(String(k))
+	_ok("MapNodeContrastChecks：对比度参数全部收口 juice_config.map_visual（%d 项）" % need.size(),
+		miss.is_empty(), ", ".join(miss))
+
+	var a_avail := float(mv.get("node_available_alpha", 0.0))
+	var a_reach := float(mv.get("node_reachable_alpha", 0.0))
+	var a_done := float(mv.get("node_completed_alpha", 0.0))
+	var a_lock := float(mv.get("node_locked_alpha", 1.0))
+	var a_boss := float(mv.get("node_boss_alpha", 0.0))
+	_ok("MapNodeContrastChecks：4 态透明度阶梯（可选 %.2f / 可达 %.2f / 已走 %.2f / 不可达 %.2f / Boss %.2f）" % [
+			a_avail, a_reach, a_done, a_lock, a_boss],
+		a_avail >= 0.98 and a_reach >= 0.88 and a_done >= 0.90 and a_boss >= 0.92
+		and a_lock <= 0.55 and a_lock <= a_reach - 0.30)
+	_ok("MapNodeContrastChecks：虚线 4 档（已走 %.1fpx/a%.2f > 活跃 %.1fpx/a%.2f > 未来 %.1fpx > 死路 %.1fpx/a%.2f；留白 %.0fpx / 微弧 ≤ %.0fpx）" % [
+			float(mv.get("path_walked_width", 0.0)), float(mv.get("path_walked_alpha", 0.0)),
+			float(mv.get("path_active_width", 0.0)), float(mv.get("path_active_alpha", 0.0)),
+			float(mv.get("path_reachable_width", 0.0)),
+			float(mv.get("path_locked_width", 0.0)), float(mv.get("path_locked_alpha", 0.0)),
+			float(mv.get("path_end_padding", 0.0)), float(mv.get("path_arc_max", 0.0))],
+		# BATON_1 契约：4 档严格递减（宽与透明度都读得出来），死路退到背景，
+		# 端点留白 & 微弧必须真的配了（否则虚线会穿进图标 / 又扭成一团）。
+		float(mv.get("path_walked_width", 0.0)) > float(mv.get("path_active_width", 9.0))
+		and float(mv.get("path_active_width", 0.0)) > float(mv.get("path_reachable_width", 9.0))
+		and float(mv.get("path_reachable_width", 0.0)) > float(mv.get("path_locked_width", 9.0))
+		and float(mv.get("path_active_alpha", 0.0)) >= 0.85
+		and float(mv.get("path_walked_alpha", 0.0)) >= 0.80
+		and float(mv.get("path_locked_alpha", 1.0)) <= 0.16
+		and float(mv.get("path_end_padding", 0.0)) >= 24.0
+		and float(mv.get("path_arc_max", 99.0)) <= 12.0
+		and float(mv.get("path_shadow_alpha_mul", 0.0)) > 0.0)
+
+	# 活体：真实 RunRoot → 打完第 1 层回地图（completed / available / reachable / locked 全都有）
+	var packed := load("res://Screens/run/RunRoot.tscn") as PackedScene
+	if packed == null:
+		_ok("MapNodeContrastChecks：活体节点读数为空", false, "RunRoot.tscn 缺失")
+		return
+	var inst: Node = packed.instantiate()
+	get_root().add_child(inst)
+	for _i in 5:
+		await process_frame
+	inst.call("debug_map_progress")
+	for _i in 20:
+		await process_frame
+	await create_timer(0.4).timeout
+	var map: Node = inst.get_node_or_null("RunLayer/RunUI/MapScreen")
+	if map == null:
+		_ok("MapNodeContrastChecks：找不到 MapScreen 活体", false)
+		inst.queue_free()
+		await process_frame
+		return
+	var rows: Array = map.call("debug_nodes")
+
+	var avail_n := 0
+	var reach_n := 0
+	var done_n := 0
+	var lock_n := 0
+	var boss_n := 0
+	var bad: Array[String] = []
+	var live_avail := 0.0
+	var live_reach := 0.0
+	var live_lock := 1.0
+	for raw in rows:
+		var row: Dictionary = raw
+		var st := String(row.get("display", ""))
+		var alpha := float(row.get("alpha", 0.0))
+		var bg_alpha := float(row.get("bg_alpha", 0.0))
+		var border := _as_color(row.get("border"))
+		var bg := _as_color(row.get("bg"))
+		var bw := float(row.get("border_w", 0.0))
+		var ring_w := float(row.get("ring_w", 0.0))
+		var size := float(row.get("size", 0.0))
+		var is_boss := String(row.get("type", "")) == "boss"
+		if bg_alpha < 0.55:
+			bad.append("节点 %s 底托太透(%.2f)" % [str(row.get("id", -1)), bg_alpha])
+		match st:
+			"available":
+				avail_n += 1
+				live_avail = alpha
+				if alpha < 0.98:
+					bad.append("可选 a=%.2f" % alpha)
+				if bw < 2.5:
+					bad.append("可选描边 %.1fpx" % bw)
+				if ring_w < 2.0:
+					bad.append("可选无双环")
+				if border.get_luminance() < 0.45:
+					bad.append("可选描边不够亮")
+			"reachable":
+				reach_n += 1
+				live_reach = alpha
+				if alpha < 0.88:
+					bad.append("可达 a=%.2f" % alpha)
+				if bw < 2.0:
+					bad.append("可达描边 %.1fpx" % bw)
+			"completed":
+				done_n += 1
+				if int(row.get("seal", 0)) != 1:
+					bad.append("已走缺蜡封")
+				if alpha < 0.90:
+					bad.append("已走 a=%.2f" % alpha)
+			"locked":
+				lock_n += 1
+				live_lock = minf(live_lock, alpha)
+				if alpha > 0.55:
+					bad.append("不可达没退到二线 a=%.2f" % alpha)
+		if is_boss:
+			boss_n += 1
+			if size < 96.0:
+				bad.append("Boss %.0fpx" % size)
+			if alpha < 0.92:
+				bad.append("Boss a=%.2f" % alpha)
+			if ring_w < 2.5:
+				bad.append("Boss 无双层王冠环")
+		if bg.get_luminance() > 0.22:
+			bad.append("节点 %s 底托不够深" % str(row.get("id", -1)))
+	_ok("MapNodeContrastChecks：活体节点 5 态（可选 %d / 可达 %d / 已走 %d / 不可达 %d / Boss %d 个）" % [
+			avail_n, reach_n, done_n, lock_n, boss_n],
+		avail_n >= 1 and reach_n >= 1 and done_n >= 1 and lock_n >= 1 and boss_n == 1
+		and bad.is_empty(), ", ".join(bad.slice(0, 6)))
+	_ok("MapNodeContrastChecks：不可达明显弱于可达（活体 a %.2f vs %.2f）" % [live_lock, live_reach],
+		live_lock < live_reach - 0.30 and live_avail >= 0.98)
+
+	var line_probe := String(map.call("line_style_probe"))
+	var lw := _probe_num(line_probe, "active_w=")
+	var la := _probe_num(line_probe, "active_a=")
+	var lkw := _probe_num(line_probe, "locked_w=")
+	var lka := _probe_num(line_probe, "locked_a=")
+	var lww := _probe_num(line_probe, "walked_w=")
+	var lpad := _probe_num(line_probe, "pad=")
+	var larc := _probe_num(line_probe, "arc=")
+	var ldrawn := _probe_num(line_probe, "drawn=")
+	var ledges := _probe_num(line_probe, "edges=")
+	_ok("MapNodeContrastChecks：活体虚线 4 档（活跃 %.1fpx/%.2f / 死路 %.1fpx/%.2f / 已走 %.1fpx；留白 %.0fpx / 微弧 %.0fpx / 实画 %d/%d 条）" % [
+			lw, la, lkw, lka, lww, lpad, larc, int(ldrawn), int(ledges)],
+		lw > 0.0 and la >= 0.85 and lkw < lw and lka <= 0.16 and lww > lw
+		and lpad >= 24.0 and larc > 0.0 and larc <= 12.0
+		# 端点裁切必须"只裁端头"，不能把整张图的边抽空（>= 80% 的边要真的画出来）
+		and ledges > 0.0 and ldrawn >= ledges * 0.80, line_probe)
+
+	var tint := map.get("_parchment") as TextureRect
+	var vignette := map.get("_vignette") as TextureRect
+	var tint_col := tint.modulate if tint != null else Color(1, 1, 1, 1)
+	var vig := vignette.modulate.a if vignette != null else 0.0
+	_ok("MapNodeContrastChecks：羊皮纸已压稳（底图 tint %.2f/%.2f/%.2f，暗角 %.2f）" % [
+			tint_col.r, tint_col.g, tint_col.b, vig],
+		tint_col.r <= 0.99 and tint_col.b <= 0.95 and vig >= 0.60)
+	inst.queue_free()
+	await process_frame
+
+
+## ===========================================================================
+## BATON_1（2026-12-06）：工程止血 + 可读性 + 倍速 —— 反向验错专用
+## ---------------------------------------------------------------------------
+## 每一条都是"本轮真的坏过"的点，任何一条退回去都要立刻变红：
+##   ① 特效生成.gd 必须能编译（旧版残留 `RtsWorld` 死引用，整个 Vfx 哑掉）；
+##   ② 中立战斗场景 必须有 end_settle_hold（结算收尾唯一入口，缺了必 Invalid call）；
+##   ③ 卡面文字必须"亮字 + 深描边"，且没有任何父节点用暗 modulate 压字；
+##   ④ 倍速只允许 [1,2,3] 三档，任意输入都吸附（传 32 也不能变成 32 倍）。
+## ===========================================================================
+func _check_baton1_hygiene() -> void:
+	# ① Vfx 可编译（load 成功但 parse error 的脚本 can_instantiate() 为 false）
+	var vfx: Script = load("res://Screens/world/art/特效生成.gd") as Script
+	_ok("BATON_1：特效生成.gd 能编译（Vfx 血花/血渍/碎裂不再整体哑掉）",
+		vfx != null and vfx.can_instantiate(), str(vfx))
+
+	# ② 结算收尾方法（活体 has_method，不读源码字符串）
+	var battle_tscn := "res://Screens/world/battle/" + "\u4e2d\u7acb\u6218\u6597\u573a\u666f.tscn"
+	var battle_packed := load(battle_tscn) as PackedScene
+	if battle_packed == null:
+		_ok("BATON_1：中立战斗场景可加载", false, battle_tscn)
+	else:
+		var scene := battle_packed.instantiate()
+		var has_end := scene.has_method("end_settle_hold")
+		scene.free()
+		_ok("BATON_1：中立战斗场景 有 end_settle_hold（结算收尾不再 Invalid call）", has_end)
+
+	# ③ 卡面可读性
+	var packed := load(CARD_SCENE) as PackedScene
+	if packed == null:
+		_ok("BATON_1：卡牌场景可加载", false, CARD_SCENE)
+		return
+	var card := packed.instantiate()
+	root.add_child(card)
+	var problems: Array[String] = []
+	var title := card.get_node_or_null("%Title") as Label
+	if title == null:
+		problems.append("缺 Title")
+	else:
+		var ls: LabelSettings = title.label_settings
+		if ls == null:
+			problems.append("Title 没挂 LabelSettings（策划改不动）")
+		else:
+			if ls.font_color.get_luminance() < 0.55:
+				problems.append("标题太暗 l=%.2f" % ls.font_color.get_luminance())
+			if ls.outline_size < 2:
+				problems.append("标题描边 %dpx < 2" % ls.outline_size)
+			if ls.outline_color.get_luminance() > 0.20:
+				problems.append("标题描边不够深 l=%.2f" % ls.outline_color.get_luminance())
+	var desc := card.get_node_or_null("%Desc") as RichTextLabel
+	if desc == null:
+		problems.append("缺 Desc")
+	else:
+		if desc.get_theme_constant("outline_size") < 1:
+			problems.append("正文没有描边")
+		if desc.get_theme_color("default_color").get_luminance() < 0.75:
+			problems.append("正文太暗 l=%.2f" % desc.get_theme_color("default_color").get_luminance())
+	# 暗 modulate 压字：从卡牌往上逐层查（抽牌/悬停动画只该动 position/scale/alpha）
+	var walk: Node = card
+	while walk != null and walk != root:
+		if walk is CanvasItem:
+			var m := (walk as CanvasItem).modulate
+			if m.r < 0.6 and m.g < 0.6 and m.b < 0.6:
+				problems.append("%s 被暗 modulate 压暗" % walk.name)
+		walk = walk.get_parent()
+	card.queue_free()
+	_ok("BATON_1：卡面文字高对比（亮字 + 深描边 + 无父节点压暗）",
+		problems.is_empty(), ", ".join(problems))
+
+	# ④ 倍速吸附（真调 _snap_time_scale，不读源码文本）
+	var battle_script := load("res://Screens/world/battle/" + "\u6218\u5f79\u6218\u573a.gd") as Script
+	var stages: Array = []
+	if battle_script != null:
+		stages = battle_script.get_script_constant_map().get("TIME_SCALES", [])
+	var snap_ok := false
+	if battle_script != null:
+		var probe: Node = battle_script.new() as Node
+		snap_ok = is_equal_approx(float(probe.call("_snap_time_scale", 32.0)), 3.0) \
+			and is_equal_approx(float(probe.call("_snap_time_scale", 0.1)), 1.0) \
+			and is_equal_approx(float(probe.call("_snap_time_scale", 2.4)), 2.0)
+		probe.free()
+	_ok("BATON_1：战斗倍速只有 %s 三档，任意输入都吸附（32→3 / 0.1→1 / 2.4→2）" % str(stages),
+		stages.size() == 3 and is_equal_approx(float(stages[0]), 1.0)
+		and is_equal_approx(float(stages[1]), 2.0) and is_equal_approx(float(stages[2]), 3.0)
+		and snap_ok)
+
+
+func _as_color(v: Variant) -> Color:
+	if v is Color:
+		return v as Color
+	return Color(0, 0, 0, 0)

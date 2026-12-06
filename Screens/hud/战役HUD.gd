@@ -95,7 +95,7 @@ var _avatar_shattered := false
 @onready var _hp_fill: Control = %Fill
 @onready var _hp_trail: Control = %Trail
 @onready var _gold_value: Label = %GoldValue
-@onready var _scroll_slots: HBoxContainer = %ScrollSlots
+@onready var _scroll_slots: HBoxContainer = %ScrollSlotHost
 @onready var _round_label: Label = %RoundLabel
 @onready var _phase_label: Label = %PhaseLabel
 @onready var _timer_label: Label = %TimerLabel
@@ -766,13 +766,21 @@ func _localize_static() -> void:
 	_start_btn.text = I18n.t("battle.start")
 	_restart_btn.text = I18n.t("battle.restart")
 	_speed_btn.text = I18n.t("battle.speed_button", {"x": "1"})
+	# §2.3 防误触：倍速按钮绝不接受键盘焦点 —— 否则空格/回车会"按"它，
+	# 一局里连按几下就是连切几档。tscn 里已经写了 focus_mode=0，这里再钉一次，
+	# 防止以后有人在编辑器里手滑改成 ALL。
+	_speed_btn.focus_mode = Control.FOCUS_NONE
 	# CP 徽记：**单行横排**（`3/3`），永不换行、永不竖排
 	_cp_value.text = "0/0"
 	_cp_value.autowrap_mode = TextServer.AUTOWRAP_OFF
-	# 卷轴栏：3 个空槽（暂不接功能），只给悬停提示
-	for child in _scroll_slots.get_children():
-		if child is Control:
-			(child as Control).tooltip_text = I18n.t("battle.hud.scroll_tip")
+	# 卷轴槽：**不再自己造第二组**。长局里 RunRoot 会把「金币旁唯一那组 3 槽」
+	# 临时挂进 ScrollSlotHost（见 RunRoot._mount_scroll_bar）；单场调试时宿主为空。
+	_scroll_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## 卷轴栏宿主（RunRoot 把唯一的 ScrollSlotBar 实例挂到这里；单场调试时为空容器）。
+func scroll_slot_host() -> Control:
+	return _scroll_slots
 
 
 func _wire_buttons() -> void:
@@ -870,6 +878,11 @@ func _call_root(method: String) -> void:
 
 func _toggle_speed() -> void:
 	if _root == null:
+		return
+	# §2.3：倍速只走「下一档」这一个入口（战役战场.cycle_time_scale）。
+	# 这里绝不自己算 2 倍 / 叠乘 —— 那是"连点几下把整场跑完"的来源。
+	if _root.has_method("cycle_time_scale"):
+		_root.call("cycle_time_scale")
 		return
 	var cur := float(_root.get("time_scale"))
 	_root.call("set_time_scale", 2.0 if cur < 1.5 else 1.0)

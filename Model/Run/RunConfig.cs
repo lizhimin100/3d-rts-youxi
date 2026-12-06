@@ -3,28 +3,47 @@ using System.Collections.Generic;
 
 namespace WarIsland.Model
 {
-    /// <summary>路线图上的一个节点定义（`run_config.json › map.layers[].nodes[]`）。</summary>
-    public sealed class RunNodeDef
+    /// <summary>
+    /// 9 层 × 4 列多岔路地图的**生成参数**（`run_config.json › map.generator`）。
+    /// 结构红线（层数、列数、精英层范围、关底层）写在这里，具体走向由 seed 决定。
+    /// </summary>
+    public sealed class RunMapGeneratorDef
     {
-        public string Type = "";
-        /// <summary>battle / elite / boss 的关卡 id；`auto_normal` = 从 normal_pool 里挑本局还没打过的普通战。</summary>
-        public string LevelId = "";
+        public int Layers = 9;
+        public int Columns = 4;
+        public int[] StartNodes = { 2, 3 };
+        public int[] MidNodes = { 3, 4 };
+        public int[] PrebossNodes = { 1, 2 };
+        public int[] EliteLayers = { 4, 7 };
+
+        public string NormalLevel = "auto_normal";
+        public string EliteLevel = "";
+        public string BossLevel = "";
+        public readonly List<string> StartLevels = new List<string>();
+        public readonly Dictionary<string, double> TypeWeights = DefaultWeights();
+
+        public static Dictionary<string, double> DefaultWeights()
+        {
+            return new Dictionary<string, double>(StringComparer.Ordinal)
+            {
+                { RunConfig.TypeBattle, 46.0 },
+                { RunConfig.TypeElite, 16.0 },
+                { RunConfig.TypeShop, 12.0 },
+                { RunConfig.TypeCampfire, 12.0 },
+                { RunConfig.TypeEvent, 22.0 },
+            };
+        }
     }
 
-    public sealed class RunLayerDef
-    {
-        public int Layer;
-        public readonly List<RunNodeDef> Nodes = new List<RunNodeDef>();
-    }
-
+    /// <summary>路线图定义：普通战池 + 生成器参数（旧的固定 layers[] 已退役）。</summary>
     public sealed class RunMapDef
     {
-        public readonly List<RunLayerDef> Layers = new List<RunLayerDef>();
+        public readonly RunMapGeneratorDef Generator = new RunMapGeneratorDef();
         public readonly List<string> NormalPool = new List<string>();
     }
 
     /// <summary>
-    /// BATON_13 长局经济 / 奖励 / 商店 / 营火 / 路线拓扑的**唯一数值源**。
+    /// 长局经济 / 奖励 / 商店 / 营火 / 路线拓扑的**唯一数值源**。
     ///
     /// 纪律：
     ///   · 全部来自 `Content/data/run_config.json`，C# 只解析、不写第二份数值；
@@ -37,6 +56,7 @@ namespace WarIsland.Model
         public const string TypeElite = "elite";
         public const string TypeShop = "shop";
         public const string TypeCampfire = "campfire";
+        public const string TypeEvent = "event";
         public const string TypeBoss = "boss";
 
         public int MaxHp = 80;
@@ -47,7 +67,7 @@ namespace WarIsland.Model
         public int[] EliteGold = { 42, 52 };
         public int RewardChoices = 3;
 
-        // BATON_14：卷轴掉落（本棒只做数据槽 + 入袋接口；效果与顶栏 3 槽留到第 15 棒）。
+        // BATON_14：卷轴掉落（BATON_15 起真正可用 / 可买 / 可丢）。
         public double ScrollBattleChance = 0.40;
         public double ScrollEliteChance = 0.80;
         public double ScrollMissStep = 0.10;
@@ -78,7 +98,7 @@ namespace WarIsland.Model
 
         public static bool IsKnownType(string type)
         {
-            return IsBattleType(type) || type == TypeShop || type == TypeCampfire;
+            return IsBattleType(type) || type == TypeShop || type == TypeCampfire || type == TypeEvent;
         }
 
         private static Dictionary<string, double> DefaultWeights(double common, double uncommon, double rare)
@@ -187,36 +207,33 @@ namespace WarIsland.Model
             {
                 var pool = JVal.StringArray(map, "normal_pool");
                 if (pool != null) cfg.Map.NormalPool.AddRange(pool);
-                var layers = JVal.List(map, "layers");
-                if (layers != null)
+                var gen = JVal.Dict(map, "generator");
+                if (gen != null)
                 {
-                    foreach (object raw in layers)
+                    RunMapGeneratorDef g = cfg.Map.Generator;
+                    g.Layers = JVal.Int(gen, "layers", g.Layers);
+                    g.Columns = JVal.Int(gen, "columns", g.Columns);
+                    g.StartNodes = JVal.IntArray(gen, "start_nodes", 2) ?? g.StartNodes;
+                    g.MidNodes = JVal.IntArray(gen, "mid_nodes", 2) ?? g.MidNodes;
+                    g.PrebossNodes = JVal.IntArray(gen, "preboss_nodes", 2) ?? g.PrebossNodes;
+                    g.EliteLayers = JVal.IntArray(gen, "elite_layers", 2) ?? g.EliteLayers;
+                    g.NormalLevel = JVal.Str(gen, "normal_level", g.NormalLevel);
+                    g.EliteLevel = JVal.Str(gen, "elite_level", g.EliteLevel);
+                    g.BossLevel = JVal.Str(gen, "boss_level", g.BossLevel);
+                    var starts = JVal.StringArray(gen, "start_levels");
+                    if (starts != null) g.StartLevels.AddRange(starts);
+                    var tw = JVal.Dict(gen, "weights");
+                    if (tw != null)
                     {
-                        var row = JVal.AsDict(raw);
-                        if (row == null) continue;
-                        var layer = new RunLayerDef { Layer = JVal.Int(row, "layer", 0) };
-                        var nodes = JVal.List(row, "nodes");
-                        if (nodes != null)
-                        {
-                            foreach (object nodeRaw in nodes)
-                            {
-                                var nodeRow = JVal.AsDict(nodeRaw);
-                                if (nodeRow == null) continue;
-                                layer.Nodes.Add(new RunNodeDef
-                                {
-                                    Type = JVal.Str(nodeRow, "type"),
-                                    LevelId = JVal.Str(nodeRow, "level"),
-                                });
-                            }
-                        }
-                        cfg.Map.Layers.Add(layer);
+                        foreach (string type in new[] { TypeBattle, TypeElite, TypeShop, TypeCampfire, TypeEvent })
+                            g.TypeWeights[type] = JVal.Double(tw, type, g.TypeWeights[type]);
                     }
+                    else notes.Add("run_config 缺 map.generator.weights");
                 }
-                if (cfg.Map.Layers.Count == 0) notes.Add("run_config 缺 map.layers");
+                else notes.Add("run_config 缺 map.generator");
             }
             else notes.Add("run_config 缺 map");
 
-            cfg.Map.Layers.Sort((a, b) => a.Layer.CompareTo(b.Layer));
             return cfg;
         }
 
@@ -263,39 +280,40 @@ namespace WarIsland.Model
             if (RemovePerVisit < 1) errors.Add("run_config：remove_per_visit 必须 ≥ 1");
             if (RestRatio <= 0.0 || RestRatio > 1.0) errors.Add("run_config：rest_ratio 必须在 (0,1]");
 
-            if (Map.Layers.Count == 0)
+            RunMapGeneratorDef g = Map.Generator;
+            if (g.Layers < 3) errors.Add("run_config：map.generator.layers 必须 ≥ 3");
+            if (g.Columns < 2) errors.Add("run_config：map.generator.columns 必须 ≥ 2");
+            ValidateRange(errors, "start_nodes", g.StartNodes, 1, g.Columns);
+            ValidateRange(errors, "mid_nodes", g.MidNodes, 1, g.Columns);
+            ValidateRange(errors, "preboss_nodes", g.PrebossNodes, 1, g.Columns);
+            if (g.EliteLayers == null || g.EliteLayers.Length != 2 ||
+                g.EliteLayers[0] < 1 || g.EliteLayers[1] > g.Layers ||
+                g.EliteLayers[0] > g.EliteLayers[1])
+                errors.Add("run_config：map.generator.elite_layers 必须是 [min,max] 且落在层数内");
+            if (string.IsNullOrEmpty(g.EliteLevel))
+                errors.Add("run_config：map.generator.elite_level 不能为空");
+            if (string.IsNullOrEmpty(g.BossLevel))
+                errors.Add("run_config：map.generator.boss_level 不能为空");
+            if (g.StartLevels.Count == 0)
+                errors.Add("run_config：map.generator.start_levels 不能为空");
+            double total = 0.0;
+            foreach (string type in new[] { TypeBattle, TypeElite, TypeShop, TypeCampfire, TypeEvent })
             {
-                errors.Add("run_config：map.layers 为空");
-                return errors;
-            }
-            int lastLayer = 0;
-            var seenLayers = new HashSet<int>();
-            foreach (RunLayerDef layer in Map.Layers)
-            {
-                if (layer.Layer <= lastLayer) errors.Add($"run_config：layer={layer.Layer} 不是严格递增");
-                lastLayer = layer.Layer;
-                if (!seenLayers.Add(layer.Layer)) errors.Add($"run_config：layer={layer.Layer} 重复");
-                if (layer.Nodes.Count == 0) errors.Add($"run_config：layer={layer.Layer} 没有节点");
-                foreach (RunNodeDef node in layer.Nodes)
+                if (!g.TypeWeights.TryGetValue(type, out double w) || w < 0.0)
                 {
-                    if (!IsKnownType(node.Type))
-                    {
-                        errors.Add($"run_config：layer={layer.Layer} 节点 type={node.Type} 非法");
-                        continue;
-                    }
-                    if (IsBattleType(node.Type) && string.IsNullOrEmpty(node.LevelId))
-                        errors.Add($"run_config：layer={layer.Layer} 的 {node.Type} 节点缺 level");
-                    if ((node.Type == TypeShop || node.Type == TypeCampfire) && !string.IsNullOrEmpty(node.LevelId))
-                        errors.Add($"run_config：layer={layer.Layer} 的 {node.Type} 节点不该带 level");
+                    errors.Add($"run_config：map.generator.weights.{type} 缺失或为负");
+                    continue;
                 }
+                total += w;
             }
-            bool hasAuto = false;
-            foreach (RunLayerDef layer in Map.Layers)
-                foreach (RunNodeDef node in layer.Nodes)
-                    if (node.LevelId == "auto_normal") hasAuto = true;
-            if (hasAuto && Map.NormalPool.Count == 0)
-                errors.Add("run_config：auto_normal 需要 map.normal_pool");
+            if (total <= 0.0) errors.Add("run_config：map.generator.weights 合计必须 > 0");
             return errors;
+        }
+
+        private static void ValidateRange(List<string> errors, string label, int[] range, int min, int max)
+        {
+            if (range == null || range.Length != 2 || range[0] < min || range[1] > max || range[0] > range[1])
+                errors.Add($"run_config：map.generator.{label} 必须是 [{min},{max}] 内的 [min,max]");
         }
 
         private static void ValidateWeights(List<string> errors, string label, Dictionary<string, double> weights)
@@ -313,26 +331,30 @@ namespace WarIsland.Model
             if (total <= 0.0) errors.Add($"run_config：{label} 权重合计必须 > 0");
         }
 
-        /// <summary>关卡存在性校验（路线引用的 level_id 必须能在 levels.json 找到）。</summary>
+        /// <summary>关卡存在性校验（生成器引用的 level_id 必须能在 levels.json 找到）。</summary>
         public List<string> ValidateLevels(LevelSet levels)
         {
             var errors = new List<string>();
             if (levels == null) return errors;
-            foreach (RunLayerDef layer in Map.Layers)
+            RunMapGeneratorDef g = Map.Generator;
+            foreach (string levelId in g.StartLevels)
             {
-                foreach (RunNodeDef node in layer.Nodes)
-                {
-                    if (!IsBattleType(node.Type)) continue;
-                    if (node.LevelId == "auto_normal") continue;
-                    if (levels.Get(node.LevelId) == null)
-                        errors.Add($"run_config：layer={layer.Layer} 引用了不存在的关卡 {node.LevelId}");
-                }
+                if (levels.Get(levelId) == null)
+                    errors.Add($"run_config：start_levels 引用了不存在的关卡 {levelId}");
             }
+            if (g.NormalLevel != "auto_normal" && levels.Get(g.NormalLevel) == null)
+                errors.Add($"run_config：normal_level 引用了不存在的关卡 {g.NormalLevel}");
+            if (levels.Get(g.EliteLevel) == null)
+                errors.Add($"run_config：elite_level 引用了不存在的关卡 {g.EliteLevel}");
+            if (levels.Get(g.BossLevel) == null)
+                errors.Add($"run_config：boss_level 引用了不存在的关卡 {g.BossLevel}");
             foreach (string levelId in Map.NormalPool)
             {
                 if (levels.Get(levelId) == null)
                     errors.Add($"run_config：normal_pool 引用了不存在的关卡 {levelId}");
             }
+            if (g.NormalLevel == "auto_normal" && Map.NormalPool.Count == 0)
+                errors.Add("run_config：auto_normal 需要 map.normal_pool");
             return errors;
         }
     }

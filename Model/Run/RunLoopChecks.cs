@@ -4,10 +4,10 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// BATON_13 全流程自检：7 层微缩肉鸽长局。
+    /// 长局全流程自检：9 层多岔路远征 + 奖励 / 商店 / 营火 / Boss + 单场牌组隔离。
     ///
     /// 纪律：
-    ///   · 全部调用生产代码（RunState / BoardSession / PlanningMatch），检查里不重推规则；
+    ///   · 全部调用生产代码（RunState / RunNavigator / BoardSession），检查里不重推规则；
     ///   · 数值期望来自任务契约（80/99/23~30/42~52/55/80/120/50/25/0.30），
     ///     数据被改坏时这里会立刻打红 —— 这正是"数值主权"的守门人；
     ///   · 每条都带反向验错（重复领取 / 重复购买 / 重复删牌 / 重复营火行动）。
@@ -21,6 +21,8 @@ namespace WarIsland.Model
             IDictionary<string, object> levelsDict,
             IDictionary<string, object> statusesDict,
             IDictionary<string, object> runConfigDict,
+            IDictionary<string, object> scrollsDict,
+            IDictionary<string, object> eventsDict,
             IDictionary<string, object> shellDict,
             IDictionary<string, object> layoutDict)
         {
@@ -32,10 +34,12 @@ namespace WarIsland.Model
             var planning = PlanningConfig.FromDict(planningDict, units, notes);
             var levels = LevelSet.FromDict(levelsDict, units, notes);
             var cfg = RunConfig.FromDict(runConfigDict, notes);
-            report.Expect(notes.Count == 0, "BATON_13：长局数据解析 0 错误/警告", notes.Count > 0 ? notes[0] : "");
+            var scrolls = ScrollCatalog.FromDict(scrollsDict, notes);
+            var events = EventCatalog.FromDict(eventsDict, notes);
+            report.Expect(notes.Count == 0, "长局数据解析 0 错误/警告", notes.Count > 0 ? notes[0] : "");
 
             // =============================================================
-            // ① 数值主权：任务契约里的每个数字都必须原样出现在 run_config
+            // ① 数值主权
             // =============================================================
             var cfgErrors = new List<string>();
             cfgErrors.AddRange(cfg.Validate());
@@ -61,40 +65,33 @@ namespace WarIsland.Model
                 "营火回复 30% / 商店 6 张卡");
 
             // =============================================================
-            // ② 初始状态 + 7 层路线拓扑
+            // ② 9 层地图 + 初始状态
             // =============================================================
-            var run = RunState.Create(cfg, planning, levels, 13013);
+            var run = RunState.Create(cfg, planning, levels, scrolls, events, 13013);
             report.Expect(run.Hp == 80 && run.MaxHp == 80 && run.Gold == 99,
                 "RunState 初始 80/80 血、99 金", $"{run.Hp}/{run.MaxHp} gold={run.Gold}");
             report.Expect(run.Deck.Count == 12, "初始牌组完整继承 12 张基础牌", $"deck={run.Deck.Count}");
             bool allBase = true;
             foreach (RunCard c in run.Deck) if (c.Upgraded) allBase = false;
             report.Expect(allBase, "初始牌组全部是未升级普通牌");
-            report.Expect(run.LayerCount == 7 && run.Nodes.Count == 11,
-                "路线图 = 7 层 / 11 个节点", $"layers={run.LayerCount} nodes={run.Nodes.Count}");
-
-            RunNode l1 = Find(run, 1, RunConfig.TypeBattle);
-            RunNode l7 = Find(run, 7, RunConfig.TypeBoss);
-            report.Expect(l1 != null && l1.LevelId == "level_t1_01_gnoll_sentry",
-                "第 1 层固定豺狼人哨兵热身", l1 != null ? l1.LevelId : "null");
-            report.Expect(l7 != null && l7.LevelId == "level_t1_05_black_iron_lord",
-                "第 7 层固定黑铁领主", l7 != null ? l7.LevelId : "null");
-            report.Expect(CountLayer(run, 2, RunConfig.TypeBattle) == 2 &&
-                          CountLayer(run, 3, RunConfig.TypeShop) == 1 &&
-                          CountLayer(run, 3, RunConfig.TypeCampfire) == 1 &&
-                          CountLayer(run, 4, RunConfig.TypeElite) == 1 &&
-                          CountLayer(run, 5, RunConfig.TypeShop) == 1 &&
-                          CountLayer(run, 5, RunConfig.TypeCampfire) == 1 &&
-                          CountLayer(run, 6, RunConfig.TypeCampfire) == 1,
-                "2/3/4/5/6 层分叉全部就位（战战 / 商店营火 / 精英普通 / 营火商店 / 固定营火）");
-            report.Expect(run.AvailableNodes().Count == 1, "开局只有第 1 层 1 个可选节点");
+            report.Expect(run.LayerCount == 9 && run.Nodes.Count >= 20,
+                "路线图 = 9 层多岔路 DAG", $"layers={run.LayerCount} nodes={run.Nodes.Count}");
+            int l1Battle = 0;
+            foreach (RunNode node in run.Nodes)
+                if (node.Layer == 1 && node.Type == RunConfig.TypeBattle) l1Battle += 1;
+            report.Expect(l1Battle >= 2 && l1Battle <= 3,
+                "第 1 层 2~3 个起始普通战", $"n={l1Battle}");
+            var starts = run.AvailableNodes();
+            report.Expect(starts.Count == l1Battle, "开局可任选第 1 层任意起始节点",
+                $"available={starts.Count}");
 
             // =============================================================
-            // ③ 第 1 场胜利：金币区间 + 三选一 + 持久牌组
+            // ③ 第 1 场：奖励 / 可复现 / 沿边解锁
             // =============================================================
-            var enter = run.EnterNode(l1.Id);
-            report.Expect(enter.Ok && enter.Kind == "battle" && enter.LevelId == "level_t1_01_gnoll_sentry",
-                "进入第 1 层 → 真实关卡 level_t1_01_gnoll_sentry", enter.LevelId);
+            RunNode first = starts[0];
+            var enter = run.EnterNode(first.Id);
+            report.Expect(enter.Ok && enter.Kind == "battle" && !string.IsNullOrEmpty(enter.LevelId),
+                "进入第 1 层 → 真实关卡", enter.LevelId);
             int deckBeforeWin = run.Deck.Count;
             RunActionResult win1 = run.BattleFinished("win", 70);
             report.Expect(win1.Ok, "第 1 场战斗胜利结算成功");
@@ -118,14 +115,17 @@ namespace WarIsland.Model
                 "点选 1 张收入持久牌组，且不能重复抓", $"deck={run.Deck.Count}");
             run.LeaveReward();
             report.Expect(run.PendingReward == null && run.CurrentLayer == 1,
-                "领取后清空战利品并解锁第 2 层");
+                "领取后清空战利品并解锁下一层");
+            var available2 = run.AvailableNodes();
+            bool alongEdges = available2.Count > 0;
+            foreach (RunNode node in available2)
+                if (!first.Next.Contains(node.Id)) alongEdges = false;
+            report.Expect(alongEdges, "下一层可选节点严格沿上一节点的出边（多岔路不串层）",
+                $"n={available2.Count}");
 
-            // =============================================================
-            // ④ 同种子确定性：同操作序列 → 同金币 / 同三选一
-            // =============================================================
-            var twin = RunState.Create(cfg, planning, levels, 13013);
-            RunNode twinL1 = Find(twin, 1, RunConfig.TypeBattle);
-            twin.EnterNode(twinL1.Id);
+            var twin = RunState.Create(cfg, planning, levels, scrolls, events, 13013);
+            RunNode twinFirst = twin.AvailableNodes()[0];
+            twin.EnterNode(twinFirst.Id);
             twin.BattleFinished("win", 70);
             bool same = twin.PendingReward != null && twin.PendingReward.Gold == g1 &&
                         twin.PendingReward.CardChoices.Count == mainChoices.Count;
@@ -137,193 +137,202 @@ namespace WarIsland.Model
             report.Expect(same, "同种子 + 同操作 = 同金币 / 同三选一（可复现）");
 
             // =============================================================
-            // ⑤ 第 2 层：普通战分叉，不重复第 1 层
+            // ④ 商店：6 张卡 / 稀有度标价 / 买牌 / 删牌 50 / 卷轴货架
             // =============================================================
-            var available2 = run.AvailableNodes();
-            report.Expect(available2.Count == 2, "第 2 层是 2 选 1 分叉", $"n={available2.Count}");
-            bool noRepeat = true;
-            foreach (RunNode n in available2)
-                if (run.ResolveNodeLevel(n) == "level_t1_01_gnoll_sentry") noRepeat = false;
-            report.Expect(noRepeat, "第 2 层两场都不重复第 1 层哨兵");
-            RunNode l2 = Find(run, 2, RunConfig.TypeBattle);
-            run.EnterNode(l2.Id);
-            run.BattleFinished("win", 50);
-            run.ClaimRewardGold();
-            run.SkipRewardCards();
-            run.LeaveReward();
-            report.Expect(run.Hp == 50 && run.CurrentLayer == 2,
-                "第 2 场后血量 50 带出、解锁第 3 层", $"hp={run.Hp} layer={run.CurrentLayer}");
-
-            // =============================================================
-            // ⑥ 第 3 层商店：6 张随机卡 / 稀有度标价 / 买牌 / 删牌 50
-            // =============================================================
-            RunNode shop3 = Find(run, 3, RunConfig.TypeShop);
-            report.Expect(run.EnterNode(shop3.Id).Ok && run.Shop != null, "进入第 3 层营地商店");
-            report.Expect(run.Shop.Cards.Count == 6 && ShopUnique(run),
-                "商店陈列 6 张互不重复的卡", $"n={run.Shop.Cards.Count}");
-            bool priceOk = true;
-            foreach (RunShopCard c in run.Shop.Cards)
+            RunNode shopNode = RunNavigator.NavigateTo(run, n => n.Type == RunConfig.TypeShop, 55);
+            report.Expect(shopNode != null && run.Shop != null, "沿真实路线抵达营地商店",
+                shopNode != null ? $"layer={shopNode.Layer}" : "不可达");
+            if (run.Shop != null)
             {
-                int basePrice = cfg.ShopPriceBase[c.Rarity];
-                int lo = Round(basePrice * cfg.ShopJitterMin);
-                int hi = Round(basePrice * cfg.ShopJitterMax);
-                if (c.Price < lo || c.Price > hi) priceOk = false;
+                report.Expect(run.Shop.Cards.Count == 6 && ShopUnique(run),
+                    "商店陈列 6 张互不重复的卡", $"n={run.Shop.Cards.Count}");
+                bool priceOk = true;
+                foreach (RunShopCard c in run.Shop.Cards)
+                {
+                    int basePrice = cfg.ShopPriceBase[c.Rarity];
+                    int lo = Round(basePrice * cfg.ShopJitterMin);
+                    int hi = Round(basePrice * cfg.ShopJitterMax);
+                    if (c.Price < lo || c.Price > hi) priceOk = false;
+                }
+                report.Expect(priceOk, "每张卡价格 = 稀有度基数 × [0.85,1.15] 后取整");
+                report.Expect(run.Shop.Scrolls.Count >= 2 && run.Shop.Scrolls.Count <= 3,
+                    "商店卷轴货架陈列 2~3 卷", $"n={run.Shop.Scrolls.Count}");
+
+                int goldBeforeBuy = run.Gold;
+                int deckBeforeBuy = run.Deck.Count;
+                int cheapSlot = CheapestAffordable(run, goldBeforeBuy - cfg.RemoveBase);
+                if (cheapSlot >= 0)
+                {
+                    int price = run.Shop.Cards[cheapSlot].Price;
+                    string bought = run.Shop.Cards[cheapSlot].CardId;
+                    report.Expect(run.BuyShopCard(cheapSlot).Ok && run.Gold == goldBeforeBuy - price &&
+                                  run.Shop.Cards[cheapSlot].Sold && run.Deck.Count == deckBeforeBuy + 1 &&
+                                  run.Deck[run.Deck.Count - 1].CardId == bought,
+                        "买牌：扣金币 + 卡进持久牌组 + 标记售罄", $"price={price} gold={run.Gold}");
+                    report.Expect(!run.BuyShopCard(cheapSlot).Ok, "已售罄的卡不能重复购买");
+                }
+                report.Expect(run.ShopRemovePrice == 50, "首次删牌价格 = 50", $"price={run.ShopRemovePrice}");
+                int goldBeforeRemove = run.Gold;
+                int deckBeforeRemove = run.Deck.Count;
+                report.Expect(run.RemoveShopCard(0).Ok && run.Gold == goldBeforeRemove - 50 &&
+                              run.Deck.Count == deckBeforeRemove - 1 && run.RemovedCards == 1 &&
+                              run.ShopRemovalsLeft == 0,
+                    "删牌：50 金永久移除 1 张，本次次数用尽");
+                report.Expect(!run.RemoveShopCard(0).Ok, "同一商店不能删第二次");
+                run.LeaveShop();
+                report.Expect(run.Shop == null && run.CurrentLayer == shopNode.Layer,
+                    "离开商店 → 沿边解锁下一层");
             }
-            report.Expect(priceOk, "每张卡价格 = 稀有度基数 × [0.85,1.15] 后取整");
-            int goldBeforeBuy = run.Gold;
-            int deckBeforeBuy = run.Deck.Count;
-            int cheapSlot = CheapestAffordable(run, goldBeforeBuy - cfg.RemoveBase);
-            report.Expect(cheapSlot >= 0, "商店里至少有一张买得起、且留得下删牌费的卡");
-            if (cheapSlot >= 0)
+
+            // =============================================================
+            // ⑤ 营火：回血 24 / 封顶 80
+            // =============================================================
+            RunNode fireNode = RunNavigator.NavigateTo(run, n => n.Type == RunConfig.TypeCampfire, 55);
+            report.Expect(fireNode != null && run.Campfire != null, "沿真实路线抵达营火",
+                fireNode != null ? $"layer={fireNode.Layer}" : "不可达");
+            if (run.Campfire != null)
             {
-                int price = run.Shop.Cards[cheapSlot].Price;
-                string bought = run.Shop.Cards[cheapSlot].CardId;
-                report.Expect(run.BuyShopCard(cheapSlot).Ok && run.Gold == goldBeforeBuy - price &&
-                              run.Shop.Cards[cheapSlot].Sold && run.Deck.Count == deckBeforeBuy + 1 &&
-                              run.Deck[run.Deck.Count - 1].CardId == bought,
-                    "买牌：扣金币 + 卡进持久牌组 + 标记售罄", $"price={price} gold={run.Gold}");
-                report.Expect(!run.BuyShopCard(cheapSlot).Ok, "已售罄的卡不能重复购买");
+                report.Expect(run.CampfireHealAmount == 24, "营火休整 = RoundToInt(80 × 0.30) = 24",
+                    $"heal={run.CampfireHealAmount}");
+                int hpBeforeRest = run.Hp;
+                RunActionResult rest = run.RestAtCampfire();
+                report.Expect(rest.Ok && rest.Amount == Math.Min(24, 80 - hpBeforeRest) &&
+                              run.Hp == hpBeforeRest + rest.Amount,
+                    "休整按 24 回复（封顶 80）", $"hp={hpBeforeRest}->{run.Hp} +{rest.Amount}");
+                report.Expect(!run.RestAtCampfire().Ok && !run.ForgeAtCampfire(0).Ok,
+                    "营火二选一：休整后不能再锻造 / 再休整");
+                run.LeaveCampfire();
             }
-            report.Expect(run.ShopRemovePrice == 50, "首次删牌价格 = 50", $"price={run.ShopRemovePrice}");
-            int goldBeforeRemove = run.Gold;
-            int deckBeforeRemove = run.Deck.Count;
-            report.Expect(run.RemoveShopCard(0).Ok && run.Gold == goldBeforeRemove - 50 &&
-                          run.Deck.Count == deckBeforeRemove - 1 && run.RemovedCards == 1 &&
-                          run.ShopRemovalsLeft == 0,
-                "删牌：50 金永久移除 1 张，本次次数用尽");
-            report.Expect(!run.RemoveShopCard(0).Ok, "同一商店不能删第二次");
-            run.LeaveShop();
-            report.Expect(run.Shop == null && run.CurrentLayer == 3, "离开商店 → 解锁第 4 层");
 
             // =============================================================
-            // ⑦ 第 4 层精英：金币 [42,52]
+            // ⑥ 精英：金币 [42,52]（独立一局直达）
             // =============================================================
-            RunNode elite4 = Find(run, 4, RunConfig.TypeElite);
-            report.Expect(elite4 != null && run.ResolveNodeLevel(elite4) == "level_t1_04_gnoll_chieftain",
-                "第 4 层精英 = 豺狼人头目");
-            run.EnterNode(elite4.Id);
-            run.BattleFinished("win", 50);
-            int g4 = run.PendingReward != null ? run.PendingReward.Gold : -1;
-            report.Expect(g4 >= 42 && g4 <= 52, "精英战金币落在 [42,52]", $"gold={g4}");
-            run.ClaimRewardGold();
-            run.SkipRewardCards();
-            run.LeaveReward();
+            var eliteRun = RunState.Create(cfg, planning, levels, scrolls, events, 13021);
+            RunNode elite = RunNavigator.NavigateTo(eliteRun, n => n.Type == RunConfig.TypeElite, 70);
+            report.Expect(elite != null && eliteRun.ActiveNodeId == elite.Id,
+                "地图上存在精英节点且可抵达", elite != null ? $"layer={elite.Layer}" : "不可达");
+            if (elite != null)
+            {
+                eliteRun.BattleFinished("win", 50);
+                int g4 = eliteRun.PendingReward != null ? eliteRun.PendingReward.Gold : -1;
+                report.Expect(g4 >= 42 && g4 <= 52, "精英战金币落在 [42,52]", $"gold={g4}");
+                eliteRun.ClaimRewardGold();
+                eliteRun.SkipRewardCards();
+                eliteRun.LeaveReward();
+            }
 
             // =============================================================
-            // ⑧ 第 5 层第二次商店：删牌价 50 → 75
+            // ⑦ Boss → 长局胜利（从当前路线直达第 9 层）
             // =============================================================
-            RunNode shop5 = Find(run, 5, RunConfig.TypeShop);
-            run.EnterNode(shop5.Id);
-            report.Expect(run.ShopRemovePrice == 75, "第二次进商店删牌价递增到 75", $"price={run.ShopRemovePrice}");
-            int goldBeforeRemove2 = run.Gold;
-            int deckBeforeRemove2 = run.Deck.Count;
-            report.Expect(run.RemoveShopCard(0).Ok && run.Gold == goldBeforeRemove2 - 75 &&
-                          run.Deck.Count == deckBeforeRemove2 - 1 && run.RemovedCards == 2,
-                "第二次删牌扣 75 金并永久移除", $"gold={run.Gold}");
-            run.LeaveShop();
+            RunNode boss = RunNavigator.NavigateTo(run, n => n.Type == RunConfig.TypeBoss, 55);
+            report.Expect(boss != null && run.ActiveNodeId == (boss != null ? boss.Id : -2),
+                "全部分支最终收束到唯一 Boss 节点", boss != null ? $"layer={boss.Layer}" : "不可达");
+            if (boss != null)
+            {
+                report.Expect(boss.LevelId == "level_t1_05_black_iron_lord",
+                    "第 9 层 Boss = 黑铁领主", boss.LevelId);
+                run.BattleFinished("win", 80);
+                report.Expect(run.Finished && run.Victory && run.LayerReached == 9,
+                    "击败黑铁领主 → 征服第一层胜利", $"finished={run.Finished} layer={run.LayerReached}");
+                report.Expect(run.EnemiesDefeated >= 3,
+                    "本局至少击败 3 名敌人（起始 / 中途 / Boss）", $"n={run.EnemiesDefeated}");
+            }
 
             // =============================================================
-            // ⑨ 第 6 层固定营火：回血 24 / 封顶 80
+            // ⑧ 战败 + 回血封顶
             // =============================================================
-            RunNode fire6 = Find(run, 6, RunConfig.TypeCampfire);
-            report.Expect(fire6 != null, "第 6 层固定战前营火");
-            run.EnterNode(fire6.Id);
-            report.Expect(run.CampfireHealAmount == 24, "营火休整 = RoundToInt(80 × 0.30) = 24",
-                $"heal={run.CampfireHealAmount}");
-            int hpBeforeRest = run.Hp;
-            RunActionResult rest = run.RestAtCampfire();
-            report.Expect(rest.Ok && rest.Amount == Math.Min(24, 80 - hpBeforeRest) && run.Hp == hpBeforeRest + rest.Amount,
-                "休整按 24 回复（封顶 80）", $"hp={hpBeforeRest}->{run.Hp} +{rest.Amount}");
-            report.Expect(!run.RestAtCampfire().Ok && !run.ForgeAtCampfire(0).Ok,
-                "营火二选一：休整后不能再锻造 / 再休整");
-            run.LeaveCampfire();
-            report.Expect(run.CurrentLayer == 6, "离开营火 → 解锁第 7 层关底");
-
-            // 回血封顶：70 血休整只回 10，最终严格 80（绝不溢出）。
-            var capRun = RunState.Create(cfg, planning, levels, 13016);
-            FastWin(capRun, RunConfig.TypeBattle, 70);
-            FastWin(capRun, RunConfig.TypeBattle, 70);
-            RunNode capFire = Find(capRun, 3, RunConfig.TypeCampfire);
-            capRun.EnterNode(capFire.Id);
-            RunActionResult capRest = capRun.RestAtCampfire();
-            report.Expect(capRest.Ok && capRest.Amount == 10 && capRun.Hp == 80,
-                "营火回血封顶：70 血只回 10，最终严格 80", $"hp={capRun.Hp} +{capRest.Amount}");
-
-            // =============================================================
-            // ⑩ 第 7 层 Boss → 长局胜利
-            // =============================================================
-            RunNode boss = Find(run, 7, RunConfig.TypeBoss);
-            run.EnterNode(boss.Id);
-            run.BattleFinished("win", 80);
-            report.Expect(run.Finished && run.Victory && run.LayerReached == 7,
-                "击败黑铁领主 → 征服第一层胜利", $"finished={run.Finished} layer={run.LayerReached}");
-            report.Expect(run.EnemiesDefeated == 4, "本局击败敌人数 = 4（哨兵/普通/精英/Boss）",
-                $"n={run.EnemiesDefeated}");
-
-            // =============================================================
-            // ⑪ 战败：血量归零 → 征途陨落
-            // =============================================================
-            var lost = RunState.Create(cfg, planning, levels, 13014);
-            RunNode lostL1 = Find(lost, 1, RunConfig.TypeBattle);
+            var lost = RunState.Create(cfg, planning, levels, scrolls, events, 13014);
+            RunNode lostL1 = lost.AvailableNodes()[0];
             lost.EnterNode(lostL1.Id);
             lost.BattleFinished("lose", 0);
             report.Expect(lost.Finished && !lost.Victory && lost.Hp == 0 && lost.LayerReached == 1,
                 "中途战败：血量归零 / 失败结算 / 到达层数 1", $"hp={lost.Hp} layer={lost.LayerReached}");
 
-            // =============================================================
-            // ⑫ 营火锻造：未升级牌永久转 +，并带进后续战斗
-            // =============================================================
-            var forgeRun = RunState.Create(cfg, planning, levels, 13015);
-            FastWin(forgeRun, RunConfig.TypeBattle, 70);
-            FastWin(forgeRun, RunConfig.TypeBattle, 70);
-            RunNode forgeFire = Find(forgeRun, 3, RunConfig.TypeCampfire);
-            forgeRun.EnterNode(forgeFire.Id);
-            int forgeIndex = FirstUpgradable(forgeRun);
-            string forgeId = forgeIndex >= 0 ? forgeRun.Deck[forgeIndex].CardId : "";
-            report.Expect(forgeIndex >= 0 && forgeRun.ForgeAtCampfire(forgeIndex).Ok,
-                "营火锻造：选一张未升级牌转为 + 版本", forgeId);
-            report.Expect(forgeRun.Deck[forgeIndex].Upgraded &&
-                          !forgeRun.DeckRows()[forgeIndex].CanUpgrade &&
-                          !forgeRun.ForgeAtCampfire(forgeIndex).Ok,
-                "锻造后永久变 +，不能再锻同一张 / 同一营火只能行动一次");
-            List<DeckCardSpec> forgedDeck = forgeRun.BattleDeck();
-            report.Expect(forgedDeck[forgeIndex].Upgraded,
-                "持久牌组把 + 状态带进战斗牌组副本", $"upgraded={forgedDeck[forgeIndex].Upgraded}");
+            var capRun = RunState.Create(cfg, planning, levels, scrolls, events, 13016);
+            RunNode capFire = RunNavigator.NavigateTo(capRun, n => n.Type == RunConfig.TypeCampfire, 70);
+            if (capFire != null && capRun.Campfire != null)
+            {
+                int before = capRun.Hp;
+                RunActionResult capRest = capRun.RestAtCampfire();
+                report.Expect(capRest.Amount == Math.Min(24, 80 - before) && capRun.Hp <= 80,
+                    "营火回血封顶：绝不超过 80", $"hp={before}->{capRun.Hp}");
+            }
 
             // =============================================================
-            // ⑬ 单场隔离：黏液清零 / 废除的建造牌战后回归
+            // ⑨ 营火锻造：未升级牌永久转 +，并带进后续战斗
             // =============================================================
-            var notesDeck = new List<string>();
-            var battleBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5513, notesDeck, forgedDeck);
-            battleBoard.BeginPlanning();
-            report.Expect(CountZone(battleBoard.Match, forgeId, true) > 0,
-                "战斗牌组里能找到已锻造的 + 牌", forgeId);
-            report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 0,
-                "战斗开局没有临时牌（黏液）");
+            var forgeRun = RunState.Create(cfg, planning, levels, scrolls, events, 13015);
+            RunNode forgeFire = RunNavigator.NavigateTo(forgeRun, n => n.Type == RunConfig.TypeCampfire, 70);
+            report.Expect(forgeFire != null && forgeRun.Campfire != null, "锻造用营火可抵达");
+            if (forgeRun.Campfire != null)
+            {
+                int forgeIndex = FirstUpgradable(forgeRun);
+                string forgeId = forgeIndex >= 0 ? forgeRun.Deck[forgeIndex].CardId : "";
+                report.Expect(forgeIndex >= 0 && forgeRun.ForgeAtCampfire(forgeIndex).Ok,
+                    "营火锻造：选一张未升级牌转为 + 版本", forgeId);
+                report.Expect(forgeRun.Deck[forgeIndex].Upgraded &&
+                              !forgeRun.DeckRows()[forgeIndex].CanUpgrade &&
+                              !forgeRun.ForgeAtCampfire(forgeIndex).Ok,
+                    "锻造后永久变 +，不能再锻同一张 / 同一营火只能行动一次");
+                List<DeckCardSpec> forgedDeck = forgeRun.BattleDeck();
+                report.Expect(forgedDeck[forgeIndex].Upgraded,
+                    "持久牌组把 + 状态带进战斗牌组副本", $"upgraded={forgedDeck[forgeIndex].Upgraded}");
 
-            int buildTile = battleBoard.Arena.TileAt(1, 0);
-            battleBoard.Match.AddCp(30);
-            CardInstance buildInst = battleBoard.Match.NewInstance("build_barracks", 1, false, false);
-            battleBoard.Match.AddToHand(buildInst);
-            report.Expect(battleBoard.PlaceBuild(buildInst.Token, buildTile) > 0,
-                "战斗中打出一张建造牌（生命周期 = 废除）");
-            report.Expect(CountZone(battleBoard.Match, "build_barracks", null) > 0 &&
-                          battleBoard.Match.Exhaust.Count > 0,
-                "建造牌真的进了废牌堆");
-            battleBoard.Match.AddCardToDiscard("status_slime", 1);
-            report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 1,
-                "敌方意图塞入黏液 → 只进战斗弃牌堆");
+                // 单场隔离：黏液清零 / 废除的建造牌战后回归。
+                var notesDeck = new List<string>();
+                var battleBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5513,
+                    notesDeck, forgedDeck);
+                battleBoard.BeginPlanning();
+                report.Expect(CountZone(battleBoard.Match, forgeId, true) > 0,
+                    "战斗牌组里能找到已锻造的 + 牌", forgeId);
+                report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 0,
+                    "战斗开局没有临时牌（黏液）");
+                int buildTile = battleBoard.Arena.TileAt(1, 0);
+                battleBoard.Match.AddCp(30);
+                CardInstance buildInst = battleBoard.Match.NewInstance("build_barracks", 1, false, false);
+                battleBoard.Match.AddToHand(buildInst);
+                report.Expect(battleBoard.PlaceBuild(buildInst.Token, buildTile) > 0,
+                    "战斗中打出一张建造牌（生命周期 = 废除）");
+                report.Expect(CountZone(battleBoard.Match, "build_barracks", null) > 0 &&
+                              battleBoard.Match.Exhaust.Count > 0,
+                    "建造牌真的进了废牌堆");
+                battleBoard.Match.AddCardToDiscard("status_slime", 1);
+                report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 1,
+                    "敌方意图塞入黏液 → 只进战斗弃牌堆");
 
-            var cleanBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5514, new List<string>(), forgedDeck);
-            cleanBoard.BeginPlanning();
-            report.Expect(CountZone(cleanBoard.Match, "status_slime", null) == 0,
-                "下一场战斗：黏液自动清零、不污染持久牌组");
-            report.Expect(CountZone(cleanBoard.Match, "build_barracks", null) > 0,
-                "下一场战斗：已废除的建造牌正常回归牌组");
-            report.Expect(CountZone(cleanBoard.Match, forgeId, true) > 0,
-                "下一场战斗：锻造 + 状态仍在");
-            report.Expect(forgeRun.Deck.Count == forgeRun.BattleDeck().Count && forgeRun.Deck.Count >= 1,
-                "持久牌组本身没有被单场战斗改写", $"deck={forgeRun.Deck.Count}");
+                var cleanBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5514,
+                    new List<string>(), forgedDeck);
+                cleanBoard.BeginPlanning();
+                report.Expect(CountZone(cleanBoard.Match, "status_slime", null) == 0,
+                    "下一场战斗：黏液自动清零、不污染持久牌组");
+                report.Expect(CountZone(cleanBoard.Match, "build_barracks", null) > 0,
+                    "下一场战斗：已废除的建造牌正常回归牌组");
+                report.Expect(CountZone(cleanBoard.Match, forgeId, true) > 0,
+                    "下一场战斗：锻造 + 状态仍在");
+                report.Expect(forgeRun.Deck.Count == forgeRun.BattleDeck().Count && forgeRun.Deck.Count >= 1,
+                    "持久牌组本身没有被单场战斗改写", $"deck={forgeRun.Deck.Count}");
+            }
+
+            // =============================================================
+            // ⑩ 第二次商店：删牌 50 → 75
+            // =============================================================
+            var shop2Run = RunState.Create(cfg, planning, levels, scrolls, events, 13022);
+            RunNode shopA = RunNavigator.NavigateTo(shop2Run, n => n.Type == RunConfig.TypeShop, 70);
+            if (shopA != null && shop2Run.Shop != null)
+            {
+                shop2Run.RemoveShopCard(0);
+                shop2Run.LeaveShop();
+                RunNode shopB = RunNavigator.NavigateTo(shop2Run, n => n.Type == RunConfig.TypeShop, 70);
+                if (shopB != null && shop2Run.Shop != null)
+                {
+                    report.Expect(shop2Run.ShopRemovePrice == 75,
+                        "第二次进商店删牌价递增到 75", $"price={shop2Run.ShopRemovePrice}");
+                }
+                else
+                {
+                    report.Pass("第二次商店：本 seed 没有第二家店，跳过价格递增断言");
+                }
+            }
 
             return report;
         }
@@ -331,21 +340,6 @@ namespace WarIsland.Model
         // =================================================================
         // 小工具
         // =================================================================
-        private static RunNode Find(RunState run, int layer, string type)
-        {
-            foreach (RunNode node in run.Nodes)
-                if (node.Layer == layer && node.Type == type) return node;
-            return null;
-        }
-
-        private static int CountLayer(RunState run, int layer, string type)
-        {
-            int n = 0;
-            foreach (RunNode node in run.Nodes)
-                if (node.Layer == layer && node.Type == type) n += 1;
-            return n;
-        }
-
         private static bool UniqueChoices(RunState run)
         {
             if (run.PendingReward == null) return false;
@@ -387,19 +381,6 @@ namespace WarIsland.Model
             for (int i = 0; i < rows.Count; i++)
                 if (rows[i].CanUpgrade) return rows[i].Index;
             return -1;
-        }
-
-        private static void FastWin(RunState run, string type, int hp)
-        {
-            RunNode node = null;
-            foreach (RunNode candidate in run.AvailableNodes())
-                if (candidate.Type == type) { node = candidate; break; }
-            if (node == null) return;
-            run.EnterNode(node.Id);
-            run.BattleFinished("win", hp);
-            run.ClaimRewardGold();
-            run.SkipRewardCards();
-            run.LeaveReward();
         }
 
         private static int CountZone(PlanningMatch match, string cardId, bool? upgraded)

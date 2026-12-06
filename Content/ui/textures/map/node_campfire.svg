@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 营火：金橙火焰 + 暖白焰心 + 深木柴。透明底。 -->
+  <path d="M32 6 C40 19 48 24 44 36 C42 46 37 49 32 50 C27 49 22 46 20 36 C16 24 24 19 32 6 Z"
+        fill="#E8A13C" stroke="#1B120B" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M32 22 C36 29 39 31 36 39 C35 43 33 45 32 46 C31 45 29 43 28 39 C25 31 28 29 32 22 Z"
+        fill="#FFE08A"/>
+  <path d="M32 10 C34 20 37 26 35 32" stroke="#FFF4CE" stroke-width="2" fill="none" opacity="0.85"/>
+  <path d="M13 48 L51 59 M51 48 L13 59" stroke="#1B120B" stroke-width="9" stroke-linecap="round"/>
+  <path d="M15 49 L49 58 M49 49 L15 58" stroke="#7A4A22" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M15 49 L49 58" stroke="#C99A3B" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>
+</svg>

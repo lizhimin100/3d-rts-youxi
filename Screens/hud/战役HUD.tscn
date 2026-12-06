@@ -1,4 +1,4 @@
-[gd_scene load_steps=52 format=3]
+[gd_scene load_steps=50 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -19,8 +19,6 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/action_btn_hover.tres" id="20_btn_h"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/action_btn_pressed.tres" id="21_btn_p"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/ghost_btn_hover.tres" id="22_ghost"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/hud_slot_narrow.tres" id="23_slot"]
-[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_scroll_slot.svg" id="24_scroll"]
 [ext_resource type="PackedScene" path="res://Screens/hud/格子详情.tscn" id="25_tile"]
 [ext_resource type="PackedScene" path="res://Screens/hud/阶段横幅.tscn" id="26_banner"]
 [ext_resource type="PackedScene" path="res://Screens/hud/RightEnemyStage.tscn" id="27_enemy"]
@@ -375,54 +373,12 @@ theme_type_variation = &"BattleNumberGold"
 theme_override_font_sizes/font_size = 26
 text = "0"
 
-[node name="ScrollSlots" type="HBoxContainer" parent="TopBar/TopFrame/TopZones/EconomyBlock"]
+[node name="ScrollSlotHost" type="HBoxContainer" parent="TopBar/TopFrame/TopZones/EconomyBlock"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="ScrollSlot1" type="PanelContainer" parent="TopBar/TopFrame/TopZones/EconomyBlock/ScrollSlots"]
-custom_minimum_size = Vector2(24, 34)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("23_slot")
-
-[node name="ScrollGlyph" type="TextureRect" parent="TopBar/TopFrame/TopZones/EconomyBlock/ScrollSlots/ScrollSlot1"]
-layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("24_scroll")
-expand_mode = 1
-stretch_mode = 0
-
-[node name="ScrollSlot2" type="PanelContainer" parent="TopBar/TopFrame/TopZones/EconomyBlock/ScrollSlots"]
-custom_minimum_size = Vector2(24, 34)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("23_slot")
-
-[node name="ScrollGlyph" type="TextureRect" parent="TopBar/TopFrame/TopZones/EconomyBlock/ScrollSlots/ScrollSlot2"]
-layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("24_scroll")
-expand_mode = 1
-stretch_mode = 0
-
-[node name="ScrollSlot3" type="PanelContainer" parent="TopBar/TopFrame/TopZones/EconomyBlock/ScrollSlots"]
-custom_minimum_size = Vector2(24, 34)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("23_slot")
-
-[node name="ScrollGlyph" type="TextureRect" parent="TopBar/TopFrame/TopZones/EconomyBlock/ScrollSlots/ScrollSlot3"]
-layout_mode = 2
-mouse_filter = 2
-texture = ExtResource("24_scroll")
-expand_mode = 1
-stretch_mode = 0
+theme_override_constants/separation = 8
 
 [node name="ZoneSep4" type="Panel" parent="TopBar/TopFrame/TopZones"]
 custom_minimum_size = Vector2(1, 0)

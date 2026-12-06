@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- 关底 Boss（黑铁领主）：暖白金盔 + 猩红眼缝 + 暗金/猩红王冠。透明底。 -->
+  <g stroke="#1B120B" stroke-width="4" stroke-linejoin="round">
+    <path d="M48 22 L30 12 L33 31 L18 26 L24 44 L22 62 C22 76 34 86 48 86 C62 86 74 76 74 62 L72 44 L78 26 L63 31 L66 12 Z"
+          fill="#F5E8CE"/>
+    <path d="M33 45 L63 45 L61 57 L35 57 Z" fill="#1B120B"/>
+    <path d="M37 50 L45 50" stroke="#D95B43" stroke-width="4.6"/>
+    <path d="M51 50 L59 50" stroke="#D95B43" stroke-width="4.6"/>
+    <path d="M48 58 L43 68 L48 72 L53 68 Z" fill="#E8C468" stroke-width="2.6"/>
+    <path d="M36 78 L44 70 M48 78 L48 69 M60 78 L52 70" stroke="#E8C468" stroke-width="3"/>
+  </g>
+  <path d="M28 22 L33 8 L42 22 L48 12 L54 22 L63 8 L68 22 L60 32 L48 28 L36 32 Z"
+        fill="#C99A3B" stroke="#1B120B" stroke-width="3.4" stroke-linejoin="round"/>
+  <circle cx="48" cy="22" r="4.6" fill="#D95B43" stroke="#1B120B" stroke-width="2"/>
+  <path d="M26 33 C34 37 62 37 70 33" stroke="#9E2F24" stroke-width="2.6" fill="none" opacity="0.85"/>
+</svg>

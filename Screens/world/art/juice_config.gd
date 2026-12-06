@@ -1218,3 +1218,148 @@ static func run_forge_flow_time() -> float:
 
 static func run_dim_alpha() -> float:
 	return _num("run", "dim_alpha", 0.78, 0.0, 1.0)
+
+
+# ===========================================================================
+# BATON_15B：大地图节点 / 行军虚线对比度（唯一真值 = juice_config.json 的 map_visual 段）
+# 下面这些常量只是"文件缺字段时的兜底"，制作人改 JSON 即可，不需要动代码。
+# ===========================================================================
+const DEFAULT_MAP_ALPHA := {
+	"available": 1.0, "reachable": 0.92, "completed": 0.92, "locked": 0.48, "boss": 0.97,
+}
+const DEFAULT_MAP_NODE_SIZE := 68.0
+const DEFAULT_MAP_BOSS_SIZE := 100.0
+const DEFAULT_MAP_ICON_SIDE := 54.0
+const DEFAULT_MAP_BOSS_ICON_SIDE := 78.0
+const DEFAULT_MAP_HOVER_SCALE := 1.18
+const DEFAULT_MAP_PULSE_HZ := 1.15
+const DEFAULT_MAP_PULSE_MIN := 0.52
+## 大地图虚线（BATON_1：三层视觉权重 + 死路退到背景；单位一律 px）
+const DEFAULT_MAP_ACTIVE_WIDTH := 2.6
+const DEFAULT_MAP_ACTIVE_ALPHA := 0.9
+const DEFAULT_MAP_REACHABLE_WIDTH := 1.8
+const DEFAULT_MAP_REACHABLE_ALPHA := 0.28
+const DEFAULT_MAP_WALKED_WIDTH := 3.0
+const DEFAULT_MAP_WALKED_ALPHA := 0.85
+const DEFAULT_MAP_LOCKED_WIDTH := 1.5
+const DEFAULT_MAP_LOCKED_ALPHA := 0.14
+const DEFAULT_MAP_DASH := 10.0
+const DEFAULT_MAP_GAP := 8.0
+## 微弧最大偏移（px）与端点留白：虚线绝不穿进节点图标，弧也不能"发飘"。
+const DEFAULT_MAP_ARC_MAX := 10.0
+const DEFAULT_MAP_END_PAD := 32.0
+## 节点"圆盘半径"占方框边长的比例：`node_size=68` 时真正画出来的圆盘半径只有 ~22。
+## 端点裁切必须按圆盘算，按方框算会多裁 12px/端，短线直接被整条吃掉。
+const DEFAULT_MAP_NODE_INSET := 0.32
+## 贴地墨影：偏移 (1.5,1.5)、透明度 = 主色 alpha × 0.45。
+const DEFAULT_MAP_SHADOW_MUL := 0.45
+
+
+static func map_visual() -> Dictionary:
+	var mv: Variant = config().get("map_visual", {})
+	return mv if mv is Dictionary else {}
+
+
+static func map_num(key: String, fallback: float) -> float:
+	var v: Variant = map_visual().get(key, null)
+	if v == null:
+		return fallback
+	return float(v)
+
+
+static func map_color(key: String, fallback: Color) -> Color:
+	var v: Variant = map_visual().get(key, null)
+	if v is String and not (v as String).is_empty():
+		return Color.html(v as String)
+	if v is Color:
+		return v as Color
+	return fallback
+
+
+## `path_shadow_offset` 是二元数组 [dx, dy]；缺项就退回 fallback。
+static func _map_offset(i: int, fallback: float) -> float:
+	var v: Variant = map_visual().get("path_shadow_offset", null)
+	if v is Array and (v as Array).size() > i:
+		return float((v as Array)[i])
+	return fallback
+
+
+## 节点 5 态透明度（boss 恒 >= 0.95，不会被"锁定"压暗）。
+static func map_alpha(state: String, boss: bool) -> float:
+	if boss:
+		return map_num("node_boss_alpha", float(DEFAULT_MAP_ALPHA["boss"]))
+	return map_num("node_" + state + "_alpha", float(DEFAULT_MAP_ALPHA.get(state, 0.9)))
+
+
+static func map_node_size(boss: bool) -> float:
+	return map_num("node_boss_size" if boss else "node_size",
+		DEFAULT_MAP_BOSS_SIZE if boss else DEFAULT_MAP_NODE_SIZE)
+
+
+static func map_icon_side(boss: bool) -> float:
+	return map_num("node_boss_icon_side" if boss else "node_icon_side",
+		DEFAULT_MAP_BOSS_ICON_SIDE if boss else DEFAULT_MAP_ICON_SIDE)
+
+
+static func map_hover_scale() -> float:
+	return map_num("node_hover_scale", DEFAULT_MAP_HOVER_SCALE)
+
+
+static func map_pulse_hz() -> float:
+	return map_num("node_pulse_hz", DEFAULT_MAP_PULSE_HZ)
+
+
+static func map_pulse_min() -> float:
+	return map_num("node_pulse_min", DEFAULT_MAP_PULSE_MIN)
+
+
+static func map_glow_color() -> Color:
+	return map_color("node_glow_color", Color(0.941, 0.769, 0.416, 1.0))
+
+
+## 图标色：available / boss 全彩；completed 微褪色；locked 去饱和压灰。
+static func map_icon_tint(state: String, boss: bool) -> Color:
+	var key := "node_tint_boss" if boss else "node_tint_" + state
+	return map_color(key, Color(1, 1, 1, 1))
+
+
+## 行军虚线的 4 类样式（活跃 / 未来可达 / 已走过 / 废线）。
+static func map_path_style() -> Dictionary:
+	return {
+		"active_color": map_color("path_active_color", Color(0.165, 0.106, 0.063, 1.0)),
+		"active_alpha": map_num("path_active_alpha", DEFAULT_MAP_ACTIVE_ALPHA),
+		"active_width": map_num("path_active_width", DEFAULT_MAP_ACTIVE_WIDTH),
+		"reachable_color": map_color("path_reachable_color", Color(0.42, 0.27, 0.125, 1.0)),
+		"reachable_alpha": map_num("path_reachable_alpha", DEFAULT_MAP_REACHABLE_ALPHA),
+		"reachable_width": map_num("path_reachable_width", DEFAULT_MAP_REACHABLE_WIDTH),
+		"walked_color": map_color("path_walked_color", Color(0.788, 0.604, 0.231, 1.0)),
+		"walked_alpha": map_num("path_walked_alpha", DEFAULT_MAP_WALKED_ALPHA),
+		"walked_width": map_num("path_walked_width", DEFAULT_MAP_WALKED_WIDTH),
+		"locked_color": map_color("path_locked_color", Color(0.165, 0.106, 0.063, 1.0)),
+		"locked_alpha": map_num("path_locked_alpha", DEFAULT_MAP_LOCKED_ALPHA),
+		"locked_width": map_num("path_locked_width", DEFAULT_MAP_LOCKED_WIDTH),
+		"dash_length": map_num("path_dash_length", DEFAULT_MAP_DASH),
+		"dash_gap": map_num("path_dash_gap", DEFAULT_MAP_GAP),
+		# BATON_1：微弧 / 端点留白 / 已走实线 / 贴地墨影
+		"arc_max": map_num("path_arc_max", DEFAULT_MAP_ARC_MAX),
+		"end_padding": map_num("path_end_padding", DEFAULT_MAP_END_PAD),
+		"node_inset": map_num("path_node_inset", DEFAULT_MAP_NODE_INSET),
+		"walked_solid": bool(map_visual().get("path_walked_solid", true)),
+		"shadow_color": map_color("path_shadow_color", Color(0.086, 0.071, 0.059, 1.0)),
+		"shadow_alpha_mul": map_num("path_shadow_alpha_mul", DEFAULT_MAP_SHADOW_MUL),
+		"shadow_dx": _map_offset(0, 1.5),
+		"shadow_dy": _map_offset(1, 1.5),
+		# 端点裁切要知道节点半径（与节点本身同一份口径，绝不另写一个数）
+		"node_size": map_num("node_size", DEFAULT_MAP_NODE_SIZE),
+		"node_boss_size": map_num("node_boss_size", DEFAULT_MAP_BOSS_SIZE),
+		"layer_color": map_color("layer_number_color", Color(0.54, 0.42, 0.27, 1.0)),
+		"layer_alpha": map_num("layer_number_alpha", 0.72),
+	}
+
+
+static func map_parchment_tint() -> Color:
+	return map_color("parchment_tint", Color(1, 1, 1, 1))
+
+
+static func map_vignette_strength() -> float:
+	return map_num("vignette_strength", 0.62)

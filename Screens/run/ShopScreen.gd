@@ -4,10 +4,12 @@ extends Control
 ## 纪律：买 / 删只发意图信号；扣钱、加牌、永久删除全部由 RunRoot 调 Model。
 
 signal buy_requested(slot: int)
+signal scroll_buy_requested(slot: int)
 signal remove_requested
 signal leave_requested
 
 const TILE_SCENE := preload("res://Screens/run/ShopCardTile.tscn")
+const SCROLL_ROW_SCENE := preload("res://Screens/run/ScrollShopRow.tscn")
 const RunCards := preload("res://Screens/run/RunCards.gd")
 const CARD_SIZE := Vector2(190, 312)
 
@@ -15,6 +17,9 @@ const CARD_SIZE := Vector2(190, 312)
 @onready var _subtitle: Label = %Subtitle
 @onready var _stock_title: Label = %StockTitle
 @onready var _grid: GridContainer = %StockGrid
+@onready var _scroll_title: Label = %ScrollTitle
+@onready var _scroll_shelf: VBoxContainer = %ScrollShelf
+@onready var _scroll_empty: Label = %ScrollEmpty
 @onready var _service_title: Label = %ServiceTitle
 @onready var _service_desc: Label = %ServiceDesc
 @onready var _remove_price: Label = %RemovePrice
@@ -24,6 +29,7 @@ const CARD_SIZE := Vector2(190, 312)
 @onready var _toast: Control = %Toast
 
 var _tiles: Array[Control] = []
+var _scroll_rows: Array[Control] = []
 var _shop: Dictionary = {}
 var _deck_count := 0
 var _gold := 0
@@ -33,6 +39,8 @@ func _ready() -> void:
 	_title.text = I18n.t("run.shop.title")
 	_subtitle.text = I18n.t("run.shop.subtitle")
 	_stock_title.text = I18n.t("run.shop.stock")
+	_scroll_title.text = I18n.t("run.shop.scrolls")
+	_scroll_empty.text = I18n.t("run.shop.scroll.empty")
 	_service_title.text = I18n.t("run.shop.remove.title")
 	_service_desc.text = I18n.t("run.shop.remove.desc")
 	_remove_btn.text = I18n.t("run.shop.remove.button")
@@ -43,7 +51,8 @@ func _ready() -> void:
 	_toast.call("clear")
 
 
-func set_shop(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
+func set_shop(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary,
+		scroll_meta: Dictionary = {}) -> void:
 	_shop = info.get("shop", {})
 	_deck_count = int(info.get("deck_count", 0))
 	_gold = int(info.get("gold", 0))
@@ -52,10 +61,11 @@ func set_shop(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all
 	_remove_price.text = I18n.t("run.shop.remove.price", {"gold": remove_price})
 	_remove_btn.disabled = left <= 0 or _deck_count <= 1
 	_used_label.visible = left <= 0
-	_rebuild(planning, units_doc, all_vars)
+	_rebuild(planning, units_doc, all_vars, scroll_meta)
 
 
-func _rebuild(planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
+func _rebuild(planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary,
+		scroll_meta: Dictionary = {}) -> void:
 	for tile in _tiles:
 		if is_instance_valid(tile):
 			tile.queue_free()
@@ -76,10 +86,34 @@ func _rebuild(planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary)
 			bool(row.get("sold", false)), _gold >= int(row.get("price", 0)), CARD_SIZE)
 		tile.connect("buy_requested", _on_buy)
 		_tiles.append(tile)
+	_rebuild_scrolls(scroll_meta)
+
+
+func _rebuild_scrolls(scroll_meta: Dictionary) -> void:
+	for row in _scroll_rows:
+		if is_instance_valid(row):
+			_scroll_shelf.remove_child(row)
+			row.queue_free()
+	_scroll_rows.clear()
+	var scrolls: Array = _shop.get("scrolls", [])
+	_scroll_empty.visible = scrolls.is_empty()
+	for i in range(scrolls.size()):
+		var row_data: Dictionary = scrolls[i]
+		var row: Control = SCROLL_ROW_SCENE.instantiate()
+		row.name = "ShopScroll_%d" % i
+		_scroll_shelf.add_child(row)
+		row.call("setup", i, String(row_data.get("scroll_id", "")), int(row_data.get("price", 0)),
+			bool(row_data.get("sold", false)), _gold >= int(row_data.get("price", 0)), scroll_meta)
+		row.connect("buy_requested", _on_scroll_buy)
+		_scroll_rows.append(row)
 
 
 func _on_buy(slot: int) -> void:
 	buy_requested.emit(slot)
+
+
+func _on_scroll_buy(slot: int) -> void:
+	scroll_buy_requested.emit(slot)
 
 
 func show_toast(text: String, hold: float = 0.0) -> void:
@@ -92,6 +126,10 @@ func probe_text() -> String:
 	for raw in _shop.get("cards", []):
 		if bool((raw as Dictionary).get("sold", false)):
 			sold += 1
-	return "cards=%d sold=%d gold=%d remove=%d left=%d" % [
-		_tiles.size(), sold, _gold, int(_shop.get("remove_price", 0)),
-		int(_shop.get("removals_left", 0))]
+	var scroll_sold := 0
+	for raw in _shop.get("scrolls", []):
+		if bool((raw as Dictionary).get("sold", false)):
+			scroll_sold += 1
+	return "cards=%d sold=%d scrolls=%d scroll_sold=%d gold=%d remove=%d left=%d" % [
+		_tiles.size(), sold, _scroll_rows.size(), scroll_sold, _gold,
+		int(_shop.get("remove_price", 0)), int(_shop.get("removals_left", 0))]

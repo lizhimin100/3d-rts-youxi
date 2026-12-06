@@ -1,0 +1,203 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/ScrollSlotBar.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_scroll_slot.svg" id="3_empty"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/map_scroll_slot.tres" id="4_slot"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/map_scroll_slot_hover.tres" id="5_slot_hover"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/map_scroll_menu.tres" id="6_menu"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_normal.tres" id="7_btn"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_hover.tres" id="8_btn_hover"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_pressed.tres" id="9_btn_pressed"]
+
+[node name="ScrollSlotBar" type="HBoxContainer"]
+custom_minimum_size = Vector2(152, 44)
+layout_mode = 3
+anchors_preset = 0
+offset_right = 152.0
+offset_bottom = 44.0
+mouse_filter = 2
+theme = ExtResource("2_theme")
+theme_override_constants/separation = 8
+script = ExtResource("1_script")
+
+[node name="ScrollSlot_0" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = ExtResource("4_slot")
+theme_override_styles/hover = ExtResource("5_slot_hover")
+theme_override_styles/pressed = ExtResource("5_slot_hover")
+theme_override_styles/disabled = ExtResource("4_slot")
+
+[node name="Icon0" type="TextureRect" parent="ScrollSlot_0"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.42)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ScrollSlot_1" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = ExtResource("4_slot")
+theme_override_styles/hover = ExtResource("5_slot_hover")
+theme_override_styles/pressed = ExtResource("5_slot_hover")
+theme_override_styles/disabled = ExtResource("4_slot")
+
+[node name="Icon1" type="TextureRect" parent="ScrollSlot_1"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.42)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ScrollSlot_2" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+layout_mode = 2
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = ExtResource("4_slot")
+theme_override_styles/hover = ExtResource("5_slot_hover")
+theme_override_styles/pressed = ExtResource("5_slot_hover")
+theme_override_styles/disabled = ExtResource("4_slot")
+
+[node name="Icon2" type="TextureRect" parent="ScrollSlot_2"]
+unique_name_in_owner = true
+modulate = Color(1, 1, 1, 0.42)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 4.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_empty")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ScrollUseMenu" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+top_level = true
+z_index = 100
+custom_minimum_size = Vector2(300, 0)
+layout_mode = 0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 300.0
+offset_bottom = 190.0
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("6_menu")
+
+[node name="Margin" type="MarginContainer" parent="ScrollUseMenu"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="VBox" type="VBoxContainer" parent="ScrollUseMenu/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="ScrollMenuTitle" type="Label" parent="ScrollUseMenu/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 20
+text = ""
+
+[node name="ScrollMenuDesc" type="Label" parent="ScrollUseMenu/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.82, 0.71, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+autowrap_mode = 3
+
+[node name="ScrollUseButton" type="Button" parent="ScrollUseMenu/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = ExtResource("7_btn")
+theme_override_styles/hover = ExtResource("8_btn_hover")
+theme_override_styles/pressed = ExtResource("9_btn_pressed")
+text = ""
+
+[node name="ScrollDiscardButton" type="Button" parent="ScrollUseMenu/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = ExtResource("7_btn")
+theme_override_styles/hover = ExtResource("8_btn_hover")
+theme_override_styles/pressed = ExtResource("9_btn_pressed")
+text = ""
+
+[node name="ScrollMenuHint" type="Label" parent="ScrollUseMenu/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.69, 0.55, 0.34, 1)
+theme_override_font_sizes/font_size = 12
+text = ""
+autowrap_mode = 3
+
+[node name="ScrollNotice" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+top_level = true
+z_index = 101
+layout_mode = 0
+offset_right = 320.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_outline_color = Color(0.043, 0.035, 0.027, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 16
+text = ""
+autowrap_mode = 3

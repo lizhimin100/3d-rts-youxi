@@ -1219,9 +1219,9 @@ run.top.deck,查看完整牌组,View Full Deck,BATON_13 长局顶栏
 run.top.deck_tip,随时查看持久牌组（含锻造 +）,Inspect your persistent deck including forged cards.,BATON_13 长局顶栏
 run.top.layer,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 长局顶栏
 run.top.layer_tip,当前爬塔进度,Current climb progress.,BATON_13 长局顶栏
-run.map.title,第一层 · 微缩路线图,Layer One · Mini Route Map,BATON_13 路线图
+run.map.title,第一层 · 远征路线,Layer One · Campaign Route,BATON_15 地图
 run.map.progress,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 路线图
-run.map.hint,暗金勾选 = 已通过 · 呼吸发光 = 可前往 · 压暗 = 未解锁,Dark-gold check = cleared · glowing = available · dimmed = locked,BATON_13 路线图
+run.map.hint,滚轮查看整张卷轴 · 暗金呼吸 = 可前往 · 蜡封 = 已通过,Scroll to explore · glowing = available · wax seal = cleared,BATON_15 地图
 run.map.type.battle,普通战,Normal Battle,BATON_13 路线图
 run.map.type.elite,精英战,Elite Battle,BATON_13 路线图
 run.map.type.shop,营地商店,Camp Shop,BATON_13 路线图
@@ -1261,11 +1261,6 @@ run.reward.continue,继续前进,Continue,BATON_13 战利品
 run.reward.scroll,卷轴 · {name},Scroll · {name},BATON_14 战利品卷轴槽
 run.reward.scroll.none,卷轴 · 本场未掉落,Scroll · Not dropped,BATON_14 战利品卷轴槽
 run.reward.scroll.claimed,已收下 {name},Claimed {name},BATON_14 战利品卷轴槽
-scroll.scroll_iron_will.name,铁壁卷轴,Scroll of Iron Will,BATON_15 预埋卷轴数据槽
-scroll.scroll_blood_frenzy.name,血怒卷轴,Scroll of Blood Frenzy,BATON_15 预埋卷轴数据槽
-scroll.scroll_swift_wind.name,疾风卷轴,Scroll of Swift Wind,BATON_15 预埋卷轴数据槽
-scroll.scroll_treasure.name,藏宝卷轴,Scroll of Treasure,BATON_15 预埋卷轴数据槽
-scroll.scroll_revival.name,复苏卷轴,Scroll of Revival,BATON_15 预埋卷轴数据槽
 run.shop.title,营地商店,Camp Shop,BATON_13 商店
 run.shop.subtitle,灯火下的交易 · 只此一次,Trades by lantern light · one visit only,BATON_13 商店
 run.shop.stock,货架,Lantern Stock,BATON_13 商店
@@ -1338,3 +1333,84 @@ run.toast.node_locked,这个节点还没解锁,This node is still locked,BATON_1
 run.toast.node_missing,找不到这个节点,Node not found,BATON_13 飘字
 run.toast.node_unknown,未知节点,Unknown node,BATON_13 飘字
 run.toast.rejected,现在不能这么做,You cannot do that right now,BATON_13 飘字
+run.map.legend.title,图例,Legend,BATON_15 地图
+run.map.type.event,随机事件,Random Event,BATON_15 地图
+run.map.level.event,未知奇遇,Unknown Encounter,BATON_15 地图
+scroll.scroll_strength.name,力量卷轴,Scroll of Strength,BATON_15 卷轴
+scroll.scroll_strength.desc,本场战斗获得 2 点力量。,Gain 2 Strength this battle.,BATON_15 卷轴
+scroll.scroll_iron_wall.name,铁壁卷轴,Scroll of Iron Wall,BATON_15 卷轴
+scroll.scroll_iron_wall.desc,本回合全军获得 3 点护甲。,All your units gain 3 Armor this round.,BATON_15 卷轴
+scroll.scroll_haste.name,急行卷轴,Scroll of Haste,BATON_15 卷轴
+scroll.scroll_haste.desc,本回合立刻获得 2 点 CP。,Gain 2 CP immediately.,BATON_15 卷轴
+scroll.scroll_draw.name,灵感卷轴,Scroll of Insight,BATON_15 卷轴
+scroll.scroll_draw.desc,立刻抽 3 张牌。,Draw 3 cards immediately.,BATON_15 卷轴
+scroll.scroll_vulnerable.name,破甲卷轴,Scroll of Vulnerability,BATON_15 卷轴
+scroll.scroll_vulnerable.desc,给予所有敌方 3 回合易伤。,Apply 3 turns of Vulnerable to all enemies.,BATON_15 卷轴
+scroll.slot.empty,空卷轴槽,Empty Scroll Slot,BATON_15 卷轴槽
+scroll.slot.tip,{name} · {desc},{name} · {desc},BATON_15 卷轴槽
+scroll.slot.full_toast,卷轴槽已满，可先丢弃一卷,Scroll slots are full — discard one first,BATON_15 卷轴槽
+scroll.menu.use,使用卷轴,Use Scroll,BATON_15 卷轴槽
+scroll.menu.discard,丢弃卷轴,Discard Scroll,BATON_15 卷轴槽
+scroll.menu.planning_only,仅能在战斗规划期使用,Only usable during battle planning,BATON_15 卷轴槽
+scroll.use.done,已使用 {name},Used {name},BATON_15 卷轴槽
+scroll.use.no_battle,当前没有可结算的战斗,No active battle to resolve,BATON_15 卷轴槽
+scroll.discard.done,已丢弃 {name},Discarded {name},BATON_15 卷轴槽
+scroll.dock.title,卷轴,Scrolls,BATON_15 战斗卷轴浮条
+run.shop.scrolls,卷轴货架,Scroll Shelf,BATON_15 商店
+run.shop.scroll.price,{gold} 金,{gold} Gold,BATON_15 商店
+run.shop.scroll.sold,已售出,Sold,BATON_15 商店
+run.shop.scroll.empty,本次没有卷轴,No scrolls this visit,BATON_15 商店
+run.shop.scroll.tip,{name} · {desc},{name} · {desc},BATON_15 商店
+run.shop.scroll.bought,已购入 {name},Bought {name},BATON_15 商店
+run.event.continue,继续前进,Continue,BATON_15 事件
+run.event.result.title,结果,Outcome,BATON_15 事件
+event.blacksmith.title,废弃铁匠铺,The Abandoned Smithy,BATON_15 事件
+event.blacksmith.desc,炉火早已熄灭，铁砧上还留着一件未完工的铠甲。风从破窗灌进来，吹得火星忽明忽暗。,"The forge is cold, and an unfinished cuirass still rests on the anvil. Wind moans through the broken shutters.",BATON_15 事件
+event.blacksmith.opt.forge,亲手锻造 · 失去 7 点生命，锻造 1 张卡牌升为 + 版,Forge it yourself · Lose 7 HP; upgrade 1 card,BATON_15 事件
+event.blacksmith.opt.scrap,搜刮废料 · 获得 35 金币,Scrap the ruins · Gain 35 Gold,BATON_15 事件
+event.blacksmith.opt.leave,谨慎离开 · 无事发生,Leave carefully · Nothing happens,BATON_15 事件
+event.blacksmith.result.forge,铁锤落下，{name} 泛出暗金光。,The hammer falls; {name} gleams dark gold.,BATON_15 事件
+event.blacksmith.result.scrap,你在灰烬里翻出 {gold} 枚金币。,You rake {gold} gold from the ashes.,BATON_15 事件
+event.blacksmith.result.leave,你退入林间，铁匠铺的炉火渐渐远去。,"You slip back into the trees, leaving the cold forge behind.",BATON_15 事件
+event.caravan.title,迷路的商队,The Lost Caravan,BATON_15 事件
+event.caravan.desc,一支商队困在泥沼边，车轴断了。领队警惕地按住刀柄，孩子们躲在篷布后面。,A caravan is stuck at the marsh edge with a broken axle. The master grips his blade; children hide behind the canvas.,BATON_15 事件
+event.caravan.opt.buy,购买补给 · 花费 40 金币，随机获得 1 卷卷轴,Buy supplies · Spend 40 Gold; gain 1 random scroll,BATON_15 事件
+event.caravan.opt.escort,护送一程 · 失去 5 点生命，随机获得 1 张罕见或稀有卡牌,Escort them · Lose 5 HP; gain 1 uncommon or rare card,BATON_15 事件
+event.caravan.opt.farewell,挥手告别 · 回复 8 点生命,Wave farewell · Heal 8 HP,BATON_15 事件
+event.caravan.result.buy,商队收下 {gold} 金币，塞给你一卷{scroll}。,The caravan takes {gold} gold and presses a {scroll} into your hand.,BATON_15 事件
+event.caravan.result.escort,你护送了商队一程，临别时得到 {name}。,You escort them a while; they gift you {name}.,BATON_15 事件
+event.caravan.result.farewell,你与商队挥手告别，伤口似乎愈合了 {hp} 点。,You wave them on; your wounds close by {hp}.,BATON_15 事件
+event.altar.title,古老战神祭坛,The Old War Altar,BATON_15 事件
+event.altar.desc,林间矗立着一座古老的战神祭坛，石面上刻满刀痕。你听见低沉的鼓声，不知来自何处。,"An ancient war altar stands among the trees, its stone scarred by blades. A low drumming echoes from nowhere.",BATON_15 事件
+event.altar.opt.blood,献血祈祷 · 失去 10 点生命，最大生命 +8 并回复 8 血,Offer blood · Lose 10 HP; gain 8 Max HP and heal 8,BATON_15 事件
+event.altar.opt.cleanse,净化牌组 · 花费 35 金币，移除 1 张卡牌,Cleanse the deck · Spend 35 Gold; remove 1 card,BATON_15 事件
+event.altar.opt.leave,默默离开 · 无事发生,Leave silently · Nothing happens,BATON_15 事件
+event.altar.result.blood,石坛饮下你的血，你的生命上限提高了 {max_hp} 点。,The altar drinks; your Max HP rises by {max_hp}.,BATON_15 事件
+event.altar.result.cleanse,你把 {name} 投入圣火，牌组轻了几分。,You feed {name} to the flame; your deck feels lighter.,BATON_15 事件
+event.altar.result.leave,你默默离开，鼓声在身后渐渐远去。,You leave in silence; the drumming fades behind you.,BATON_15 事件
+event.scout.title,被困的联盟斥候,The Trapped Scout,BATON_15 事件
+event.scout.desc,一名联盟斥候被兽夹咬住脚踝，正用短刀撬着铁齿。他抬头看见你，先松了一口气。,"An Alliance scout is caught in a beast trap, prying at the iron teeth. He sees you and exhales in relief.",BATON_15 事件
+event.scout.opt.rescue,拔刀相助 · 失去 6 点生命，获得 55 金币与 1 卷随机卷轴,Cut him free · Lose 6 HP; gain 55 Gold and 1 random scroll,BATON_15 事件
+event.scout.opt.food,赠予干粮 · 花费 25 金币，随机获得 1 张策略牌,Share rations · Spend 25 Gold; gain 1 random strategy card,BATON_15 事件
+event.scout.opt.detour,绕道而行 · 无事发生,Take the long way · Nothing happens,BATON_15 事件
+event.scout.result.rescue,斥候挣开兽夹，把 {gold} 金币和一封卷轴塞进你手里。,The scout breaks free and presses {gold} gold and a scroll into your hands.,BATON_15 事件
+event.scout.result.food,斥候收下干粮，回赠你一张 {name}。,The scout takes the rations and gives you {name}.,BATON_15 事件
+event.scout.result.detour,你绕开那片树影，没有惊动任何人。,You skirt the shadows and disturb no one.,BATON_15 事件
+event.moonwell.title,林间月井泉水,The Moonwell,BATON_15 事件
+event.moonwell.desc,月光穿过枝叶，落在一泓幽蓝泉水上。水面平静得像另一片夜空。,"Moonlight slips through the leaves onto a well of blue water, calm as another night sky.",BATON_15 事件
+event.moonwell.opt.drink,畅饮泉水 · 回复 20 点生命,Drink deep · Heal 20 HP,BATON_15 事件
+event.moonwell.opt.bottle,装瓶带走 · 获得 1 卷「铁壁卷轴」或「力量卷轴」,Bottle it · Gain a Scroll of Iron Wall or Strength,BATON_15 事件
+event.moonwell.opt.gaze,凝视水面 · 随机升级牌组中 1 张未升级卡牌,Gaze into the water · Upgrade 1 random card,BATON_15 事件
+event.moonwell.result.drink,泉水清冽，你回复了 {hp} 点生命。,The water is cold and clear; you recover {hp} HP.,BATON_15 事件
+event.moonwell.result.bottle,你装走一瓶泉水，凝成一卷{scroll}。,You bottle the water; it condenses into a {scroll}.,BATON_15 事件
+event.moonwell.result.gaze,水面映出 {name} 的倒影，它变得更锋利了。,The water reflects {name}; it grows sharper.,BATON_15 事件
+run.toast.scroll_slots_full,卷轴槽已满，可先丢弃一卷,Scroll slots are full — discard one first,BATON_15 飘字
+run.toast.not_planning,只能在本场战斗规划期使用卷轴,Scrolls can only be used during battle planning,BATON_15 飘字
+run.toast.no_cards,牌堆已空，抽不出牌,The deck is empty,BATON_15 飘字
+run.toast.hand_full,手牌已满，抽不出牌,Your hand is full,BATON_15 飘字
+run.toast.no_enemies,场上没有可施加易伤的敌人,No enemies to afflict,BATON_15 飘字
+run.toast.need_card,需要先选择一张牌,Choose a card first,BATON_15 飘字
+run.toast.not_enough_hp,生命不足，无法支付代价,Not enough HP to pay the cost,BATON_15 飘字
+run.toast.event_resolved,这个事件已经结算,This event is already resolved,BATON_15 飘字
+run.toast.scroll_slot,这个卷轴槽是空的,That scroll slot is empty,BATON_15 飘字
+run.toast.scroll_unknown,未知卷轴,Unknown scroll,BATON_15 飘字

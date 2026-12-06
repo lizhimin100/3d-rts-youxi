@@ -42518,7 +42518,7 @@
 					"color": "#FFE6C4",
 					"energy": 1.45,
 					"shadow": true,
-					"shadow_blur": 1.45,
+					"shadow_blur": 1.35,
 					"angular_distance": 1.0
 				},
 				"fill": {
@@ -42550,6 +42550,26 @@
 					"white": 1.0,
 					"contrast": 1.06,
 					"saturation": 1.05
+				},
+				"post": {
+					"note": "PC 高品质手绘微缩档：SSAO 接触阴影 + 阈值 Glow（只吃自发光，hdr_threshold 不许低于 1.20，否则赤陶/灰泥亮面会被洗白）；SSIL/SSR/SDFGI/体积雾保持关闭。",
+					"ssao": {
+						"enabled": true,
+						"radius": 0.75,
+						"intensity": 1.35,
+						"power": 1.5,
+						"detail": 0.5,
+						"horizon": 0.06,
+						"sharpness": 0.92
+					},
+					"glow": {
+						"enabled": true,
+						"normalized": true,
+						"intensity": 0.3,
+						"strength": 0.85,
+						"bloom": 0.12,
+						"hdr_threshold": 1.25
+					}
 				},
 				"terrain": {
 					"variation": 1.0,

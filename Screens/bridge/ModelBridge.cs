@@ -2739,6 +2739,8 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary planningDict,
             Godot.Collections.Dictionary levelsDict,
             Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
             int seed)
         {
             var notes = new List<string>();
@@ -2747,11 +2749,17 @@ namespace WarIsland.Bridge
             var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
             var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
             var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+            var scrolls = ScrollCatalog.FromDict(ToPlainDict(scrollsDict), notes);
+            var events = EventCatalog.FromDict(ToPlainDict(eventsDict), notes);
 
             var errors = new List<string>();
             errors.AddRange(notes);
             errors.AddRange(cfg.Validate());
             errors.AddRange(cfg.ValidateLevels(levels));
+            errors.AddRange(scrolls.Validate());
+            errors.AddRange(events.Validate(scrolls));
+            foreach (string id in cfg.ScrollPool)
+                if (scrolls.Get(id) == null) errors.Add($"run_config：卷轴池引用不存在的卷轴 {id}");
             if (errors.Count > 0)
             {
                 return new Godot.Collections.Dictionary
@@ -2762,7 +2770,7 @@ namespace WarIsland.Bridge
                 };
             }
 
-            RunState run = RunState.Create(cfg, planning, levels, seed);
+            RunState run = RunState.Create(cfg, planning, levels, scrolls, events, seed);
             int handle = _nextRunHandle++;
             _runs[handle] = run;
             var d = RunInfoDict(run);
@@ -2980,6 +2988,198 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        // =================================================================
+        // BATON_15：卷轴使用 / 丢弃 / 商店货架 / 随机事件
+        // =================================================================
+        /// <summary>规划期使用一张卷轴（runHandle + 当前战斗 campaignHandle）。</summary>
+        public Godot.Collections.Dictionary RunUseScroll(int runHandle, int campaignHandle, int slot)
+        {
+            RunState run = Run(runHandle);
+            CampaignSession session = Session(campaignHandle);
+            if (run == null) return Err("长局会话已失效");
+            if (session == null) return Err("战斗会话已失效");
+            bool planning = session.PhaseName == "planning";
+            RunActionResult res = run.UseScroll(slot, session.Match, session.Player,
+                session.Enemies, planning);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "scroll_id", res.CardId },
+                { "amount", res.Amount },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunDiscardScroll(int handle, int slot)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            string id = run.DiscardScroll(slot);
+            var d = RunInfoDict(run);
+            d["ok"] = !string.IsNullOrEmpty(id);
+            d["reason"] = string.IsNullOrEmpty(id) ? "scroll_slot" : "ok";
+            d["scroll_id"] = id;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunShopBuyScroll(int handle, int slot)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.BuyShopScroll(slot);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "scroll_id", res.CardId },
+                { "price", res.Price },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunEventChoose(int handle, int option, int deckIndex)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.ChooseEventOption(option, deckIndex);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "card_id", res.CardId },
+                { "amount", res.Amount },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunEventLeave(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            run.LeaveEvent();
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            return d;
+        }
+
+        /// <summary>截图 / 自检专用：把一张卷轴直接塞进背包（仍走生产 GrantScroll）。</summary>
+        public Godot.Collections.Dictionary RunDebugGrantScroll(int handle, string scrollId)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            bool ok = run.GrantScroll(scrollId);
+            var d = RunInfoDict(run);
+            d["ok"] = ok;
+            d["reason"] = ok ? "ok" : "scroll_slots_full";
+            return d;
+        }
+
+        /// <summary>
+        /// 截图专用导航：沿真实出边走到指定类型（可选事件 id）的节点并进入它。
+        /// 中间节点按生产规则自动结算（战斗胜 / 商店离场 / 营火离场 / 事件选安全项）。
+        /// </summary>
+        public Godot.Collections.Dictionary RunDebugNavigateTo(int handle, string nodeType, string eventId)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunNode node = RunNavigator.NavigateTo(run,
+                n => n.Type == nodeType &&
+                     (string.IsNullOrEmpty(eventId) || n.EventId == eventId));
+            var d = RunInfoDict(run);
+            d["ok"] = node != null;
+            d["reason"] = node != null ? "ok" : "unreachable";
+            d["enter"] = new Godot.Collections.Dictionary
+            {
+                { "ok", node != null },
+                { "node_id", node != null ? node.Id : -1 },
+                { "node_type", node != null ? node.Type : "" },
+                { "level_id", node != null ? run.ResolveNodeLevel(node) : "" },
+                { "event_id", node != null ? node.EventId : "" },
+            };
+            return d;
+        }
+
+        /// <summary>BATON_15：地图拓扑 50 seed 自检（纯 Model）。</summary>
+        public Godot.Collections.Dictionary MapTopologySelfCheck(
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary eventsDict)
+        {
+            var notes = new List<string>();
+            var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+            var events = EventCatalog.FromDict(ToPlainDict(eventsDict), notes);
+            CheckReport report = MapTopologyChecks.Run(cfg, events.Ids());
+            return ReportToDict(report);
+        }
+
+        /// <summary>BATON_15：5 种卷轴 / 3 槽 / 商店买卖自检（纯 Model）。</summary>
+        public Godot.Collections.Dictionary ScrollSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary enemiesDict)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var statuses = StatusCatalog.FromDict(ToPlainDict(statusesDict), notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+            var scrolls = ScrollCatalog.FromDict(ToPlainDict(scrollsDict), notes);
+            var events = EventCatalog.FromDict(ToPlainDict(eventsDict), notes);
+            var enemies = EnemyCatalog.FromDict(ToPlainDict(enemiesDict), notes);
+            if (!TryResolveShellLayout(levelsDict, shellsDict, layoutsDict,
+                    "level_t1_01_gnoll_sentry", out IDictionary<string, object> shell,
+                    out IDictionary<string, object> layout, out string error))
+            {
+                return ErrorReport(error);
+            }
+            CheckReport report = ScrollChecks.Run(cfg, planning, units, statuses, levels,
+                scrolls, events, shell, layout, enemies);
+            return ReportToDict(report);
+        }
+
+        /// <summary>BATON_15：5 个随机事件 × 全部选项分支自检（纯 Model）。</summary>
+        public Godot.Collections.Dictionary EventSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+            var scrolls = ScrollCatalog.FromDict(ToPlainDict(scrollsDict), notes);
+            var events = EventCatalog.FromDict(ToPlainDict(eventsDict), notes);
+            CheckReport report = EventChecks.Run(cfg, planning, levels, scrolls, events);
+            return ReportToDict(report);
+        }
+
         /// <summary>BATON_13 长局全流程自检（纯 Model）。</summary>
         public Godot.Collections.Dictionary RunLoopSelfCheck(
             Godot.Collections.Dictionary unitsDict,
@@ -2988,6 +3188,8 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary levelsDict,
             Godot.Collections.Dictionary statusesDict,
             Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
             Godot.Collections.Dictionary shellsDict,
             Godot.Collections.Dictionary layoutsDict)
         {
@@ -3000,7 +3202,7 @@ namespace WarIsland.Bridge
             CheckReport report = RunLoopChecks.Run(
                 ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
                 ToPlainDict(levelsDict), ToPlainDict(statusesDict), ToPlainDict(runConfigDict),
-                shellDict, layoutDict);
+                ToPlainDict(scrollsDict), ToPlainDict(eventsDict), shellDict, layoutDict);
             return ReportToDict(report);
         }
 
@@ -3032,6 +3234,7 @@ namespace WarIsland.Bridge
                 { "pending_reward", RunRewardDict(run.PendingReward) },
                 { "shop", RunShopDict(run) },
                 { "campfire", RunCampfireDict(run) },
+                { "event", RunEventDict(run) },
             };
         }
 
@@ -3088,6 +3291,7 @@ namespace WarIsland.Bridge
                     { "index", node.Index },
                     { "type", node.Type },
                     { "level_id", run.ResolveNodeLevel(node) },
+                    { "event_id", node.EventId ?? "" },
                     { "state", run.NodeState(node) },
                     { "completed", node.Completed },
                     { "next", next },
@@ -3139,13 +3343,70 @@ namespace WarIsland.Bridge
                     { "sold", card.Sold },
                 });
             }
+            var scrolls = new Godot.Collections.Array();
+            for (int i = 0; i < run.Shop.Scrolls.Count; i++)
+            {
+                RunShopScroll scroll = run.Shop.Scrolls[i];
+                scrolls.Add(new Godot.Collections.Dictionary
+                {
+                    { "slot", i },
+                    { "scroll_id", scroll.ScrollId },
+                    { "price", scroll.Price },
+                    { "sold", scroll.Sold },
+                });
+            }
             return new Godot.Collections.Dictionary
             {
                 { "node_id", run.Shop.NodeId },
                 { "cards", cards },
+                { "scrolls", scrolls },
                 { "remove_price", run.ShopRemovePrice },
                 { "removals_left", run.ShopRemovalsLeft },
                 { "removals_used", run.Shop.RemovalsUsed },
+            };
+        }
+
+        /// <summary>当前随机事件节点的只读快照（EventScreen 的唯一数据源）。</summary>
+        private static Godot.Collections.Dictionary RunEventDict(RunState run)
+        {
+            if (run.Event == null) return null;
+            EventDef def = run.ActiveEventDef;
+            var options = new Godot.Collections.Array();
+            if (def != null)
+            {
+                for (int i = 0; i < def.Options.Count; i++)
+                {
+                    EventOptionDef opt = def.Options[i];
+                    options.Add(new Godot.Collections.Dictionary
+                    {
+                        { "index", i },
+                        { "id", opt.Id },
+                        { "label_key", opt.LabelKey },
+                        { "result_key", opt.ResultKey },
+                        { "need_card", opt.NeedsCardPick },
+                        { "pick_mode", opt.PickMode },
+                        { "cost_hp", opt.CostHp },
+                        { "cost_gold", opt.CostGold },
+                    });
+                }
+            }
+            var numbers = new Godot.Collections.Dictionary();
+            foreach (var pair in run.Event.Numbers) numbers[pair.Key] = pair.Value;
+            return new Godot.Collections.Dictionary
+            {
+                { "node_id", run.Event.NodeId },
+                { "event_id", run.Event.EventId },
+                { "title_key", def != null ? def.TitleKey : "" },
+                { "desc_key", def != null ? def.DescKey : "" },
+                { "art", def != null ? def.Art : "" },
+                { "resolved", run.Event.Resolved },
+                { "chosen_option", run.Event.ChosenOption },
+                { "result_key", run.Event.ResultKey },
+                { "result_card_id", run.Event.ResultCardId },
+                { "result_scroll_id", run.Event.ResultScrollId },
+                { "result_amount", run.Event.ResultAmount },
+                { "numbers", numbers },
+                { "options", options },
             };
         }
 

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 精英：骷髅头（暖白骨 + 猩红眼窝 + 金牙）。透明底，深墨粗描边。 -->
+  <path d="M32 8 C18 8 11 18 11 30 C11 39 15 44 18 50 L18 56 L46 56 L46 50 C49 44 53 39 53 30 C53 18 46 8 32 8 Z"
+        fill="#F5E8CE" stroke="#1B120B" stroke-width="3.6" stroke-linejoin="round"/>
+  <ellipse cx="23" cy="29" rx="7" ry="8" fill="#D95B43" stroke="#1B120B" stroke-width="2.4"/>
+  <ellipse cx="41" cy="29" rx="7" ry="8" fill="#D95B43" stroke="#1B120B" stroke-width="2.4"/>
+  <circle cx="23.5" cy="30" r="2.4" fill="#FFE08A"/>
+  <circle cx="41.5" cy="30" r="2.4" fill="#FFE08A"/>
+  <path d="M32 36 L26 45 L38 45 Z" fill="#1B120B"/>
+  <path d="M23 49 L23 56 M32 49 L32 57 M41 49 L41 56" stroke="#1B120B" stroke-width="3"/>
+  <path d="M18 60 L46 60" stroke="#E8C468" stroke-width="3.4" stroke-linecap="round"/>
+</svg>

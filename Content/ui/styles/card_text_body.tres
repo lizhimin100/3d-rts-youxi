@@ -1,0 +1,10 @@
+[gd_resource type="LabelSettings" format=3]
+
+[resource]
+font_size = 12
+font_color = Color(0.952941, 0.921569, 0.862745, 1)
+outline_size = 1
+outline_color = Color(0.0705882, 0.054902, 0.0431373, 1)
+shadow_size = 1
+shadow_color = Color(0, 0, 0, 0.501961)
+shadow_offset = Vector2(1, 1)

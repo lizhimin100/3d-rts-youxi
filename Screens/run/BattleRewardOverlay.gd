@@ -25,6 +25,7 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _choose_hint: Label = %ChooseHint
 @onready var _skip_button: Button = %SkipButton
 @onready var _continue_button: Button = %ContinueButton
+@onready var _notice: Label = %Notice
 
 var _pending: Dictionary = {}
 var _cards: Array[Control] = []
@@ -64,6 +65,8 @@ func open(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_var
 
 func refresh(info: Dictionary) -> void:
 	_pending = info.get("pending_reward", {})
+	if _notice != null:
+		_notice.text = ""
 	if _pending.is_empty():
 		return
 	var node_type := String(_pending.get("node_type", "battle"))
@@ -201,6 +204,11 @@ func _play_open() -> void:
 	_tween = create_tween().set_parallel(true)
 	_tween.tween_property(self, "modulate:a", 1.0, Juice.run_overlay_fade_in())
 	_tween.tween_property(_window, "scale", Vector2.ONE, Juice.run_overlay_fade_in())
+
+
+func show_notice(text: String) -> void:
+	if _notice != null:
+		_notice.text = text
 
 
 func close() -> void:

@@ -1,0 +1,143 @@
+{
+	"$note": "BATON_15 第一层 5 个魔兽风行军短事件：全部数据驱动（文案走 ui.csv，插图走可换图槽位）。RunState.ChooseEventOption 是唯一结算口。",
+	"version": 1,
+	"events": [
+		{
+			"id": "event_blacksmith",
+			"title_key": "event.blacksmith.title",
+			"desc_key": "event.blacksmith.desc",
+			"art": "res://Content/ui/textures/events/event_blacksmith.png",
+			"options": [
+				{
+					"id": "forge",
+					"label_key": "event.blacksmith.opt.forge",
+					"result_key": "event.blacksmith.result.forge",
+					"cost_hp": 7,
+					"upgrade_card": true
+				},
+				{
+					"id": "scrap",
+					"label_key": "event.blacksmith.opt.scrap",
+					"result_key": "event.blacksmith.result.scrap",
+					"gain_gold": 35
+				},
+				{
+					"id": "leave",
+					"label_key": "event.blacksmith.opt.leave",
+					"result_key": "event.blacksmith.result.leave"
+				}
+			]
+		},
+		{
+			"id": "event_caravan",
+			"title_key": "event.caravan.title",
+			"desc_key": "event.caravan.desc",
+			"art": "res://Content/ui/textures/events/event_caravan.png",
+			"options": [
+				{
+					"id": "buy",
+					"label_key": "event.caravan.opt.buy",
+					"result_key": "event.caravan.result.buy",
+					"cost_gold": 40,
+					"scroll_mode": "random"
+				},
+				{
+					"id": "escort",
+					"label_key": "event.caravan.opt.escort",
+					"result_key": "event.caravan.result.escort",
+					"cost_hp": 5,
+					"card_mode": "uncommon_or_rare"
+				},
+				{
+					"id": "farewell",
+					"label_key": "event.caravan.opt.farewell",
+					"result_key": "event.caravan.result.farewell",
+					"heal_hp": 8
+				}
+			]
+		},
+		{
+			"id": "event_altar",
+			"title_key": "event.altar.title",
+			"desc_key": "event.altar.desc",
+			"art": "res://Content/ui/textures/events/event_altar.png",
+			"options": [
+				{
+					"id": "blood",
+					"label_key": "event.altar.opt.blood",
+					"result_key": "event.altar.result.blood",
+					"cost_hp": 10,
+					"max_hp_gain": 8,
+					"heal_hp": 8
+				},
+				{
+					"id": "cleanse",
+					"label_key": "event.altar.opt.cleanse",
+					"result_key": "event.altar.result.cleanse",
+					"cost_gold": 35,
+					"remove_card": true
+				},
+				{
+					"id": "leave",
+					"label_key": "event.altar.opt.leave",
+					"result_key": "event.altar.result.leave"
+				}
+			]
+		},
+		{
+			"id": "event_scout",
+			"title_key": "event.scout.title",
+			"desc_key": "event.scout.desc",
+			"art": "res://Content/ui/textures/events/event_scout.png",
+			"options": [
+				{
+					"id": "rescue",
+					"label_key": "event.scout.opt.rescue",
+					"result_key": "event.scout.result.rescue",
+					"cost_hp": 6,
+					"gain_gold": 55,
+					"scroll_mode": "random"
+				},
+				{
+					"id": "food",
+					"label_key": "event.scout.opt.food",
+					"result_key": "event.scout.result.food",
+					"cost_gold": 25,
+					"card_mode": "strategy"
+				},
+				{
+					"id": "detour",
+					"label_key": "event.scout.opt.detour",
+					"result_key": "event.scout.result.detour"
+				}
+			]
+		},
+		{
+			"id": "event_moonwell",
+			"title_key": "event.moonwell.title",
+			"desc_key": "event.moonwell.desc",
+			"art": "res://Content/ui/textures/events/event_moonwell.png",
+			"options": [
+				{
+					"id": "drink",
+					"label_key": "event.moonwell.opt.drink",
+					"result_key": "event.moonwell.result.drink",
+					"heal_hp": 20
+				},
+				{
+					"id": "bottle",
+					"label_key": "event.moonwell.opt.bottle",
+					"result_key": "event.moonwell.result.bottle",
+					"scroll_mode": "pool",
+					"scroll_pool": ["scroll_iron_wall", "scroll_strength"]
+				},
+				{
+					"id": "gaze",
+					"label_key": "event.moonwell.opt.gaze",
+					"result_key": "event.moonwell.result.gaze",
+					"random_upgrade_card": true
+				}
+			]
+		}
+	]
+}

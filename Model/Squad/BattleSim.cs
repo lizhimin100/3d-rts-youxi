@@ -61,6 +61,12 @@ namespace WarIsland.Model
         public double StuckTimer;
         public double StuckX;
         public double StuckZ;
+        /// <summary>
+        /// BATON_1 §2.2.3：脱困引导的剩余时间（秒）。&gt;0 时移动会叠一条确定性侧移，
+        /// 由 <see cref="EscapeSide"/> 决定往左还是往右（按 id 奇偶分流，同 seed 必然同结果）。
+        /// </summary>
+        public double Escape;
+        public int EscapeSide = 1;
 
         /// <summary>
         /// 攻击态质量锁定（2026-11-24 修正）：
@@ -196,6 +202,27 @@ namespace WarIsland.Model
         /// </summary>
         private const double MetricHardCoreFactor = 0.90;
 
+        // =================================================================
+        // BATON_1（2026-12-06）：推进节流 / 软分离 / 卡位脱困 —— 全部只调"怎么走"，
+        // **不动任何单位数值**（血量/攻/甲/速/射程/占地一律仍只读 units.json）。
+        // =================================================================
+        /// <summary>
+        /// 单帧最多补算多少个固定 tick。旧的 `guard &lt; 16` 允许一帧推进 0.8 秒模型时间，
+        /// 配合倍速与卡顿会让战斗"跳帧式"往前窜；收到 6（=0.3 秒模型时间）后，
+        /// 60fps×3 倍速只需要 3 个 tick/帧，永远够用。
+        /// </summary>
+        private const int MaxTicksPerFrame = 6;
+        /// <summary>单次推进允许的最大真实 delta（秒）。UI 侧同样按 0.05 截断，两边口径一致。</summary>
+        private const double MaxStepDelta = 0.05;
+        /// <summary>友军软分离：每 tick 吃掉的重叠比例（硬分离之前的那一圈缓冲带）。</summary>
+        private const double SoftSeparationGain = 0.18;
+        /// <summary>判定"卡位"的观察窗口（秒）与窗口内允许的最小位移（游戏数值 = 1.5 厘米）。</summary>
+        private const double StuckWindow = 0.4;
+        private const double StuckMoveEps = 1.0;
+        /// <summary>脱困侧移持续多久（秒）与侧移量占步长的比例。</summary>
+        private const double StuckEscapeSeconds = 0.25;
+        private const double StuckEscapeRatio = 0.90;
+
         private readonly UnitCatalog _catalog;
         private readonly CombatRules _rules;
         private readonly BattleArena _arena;
@@ -302,7 +329,11 @@ namespace WarIsland.Model
         //     绝不把 Dt 乘大，否则碰撞/攻击节奏会变，等于换了一套物理。
         // =================================================================
         public const double TimeScaleMin = 1.0;
-        public const double TimeScaleMax = 2.0;
+        /// <summary>
+        /// 倍速上限 = 3（BATON_1：战斗 HUD 的离散档位是 [1,2,3]）。
+        /// 只改"每帧推进多少模型时间"，固定步长 <see cref="Dt"/> 与全部战斗数值不动。
+        /// </summary>
+        public const double TimeScaleMax = 3.0;
         private double _timeScale = TimeScaleMin;
 
         public double TimeScale
@@ -767,6 +798,7 @@ namespace WarIsland.Model
                 s.StuckX = s.X;
                 s.StuckZ = s.Z;
                 s.StuckTimer = 0.0;
+                s.Escape = 0.0;
                 s.State = UnitStates.Hold;
                 s.StateAge = 0.0;
                 s.Moving = false;
@@ -1089,13 +1121,22 @@ namespace WarIsland.Model
             // 规划期：整个内核不动 —— 关闭单位间物理推挤，位置只由安全阵列区决定。
             if (PlanningMode) return;
             // 倍速只乘在"这一帧推进了多少模型时间"上；固定步长 Dt 与所有数值不动。
-            _acc += Math.Min(dt * _timeScale, 0.25 * _timeScale);
+            //
+            // BATON_1 §2.3：两道硬保护，杜绝"连点倍速/卡顿一帧把整场跑完"：
+            //   ① 传入 delta 先截到 0.05s（与 UI 侧 minf(delta, 0.05) 同一口径）；
+            //   ② 单帧最多补算 MaxTicksPerFrame(=6) 个 tick，超出的部分**丢弃**，
+            //      绝不留下越滚越大的欠账（旧实现欠账会一直累积，表现为后半段突然飞快）。
+            dt = Math.Min(dt, MaxStepDelta);
+            _acc += dt * _timeScale;
             int guard = 0;
-            while (_acc >= Dt - 1e-9 && !_finished && guard++ < 16)
+            while (_acc >= Dt - 1e-9 && !_finished && guard++ < MaxTicksPerFrame)
             {
                 _acc -= Dt;
                 Tick(Dt);
             }
+            // 被上限截断后残留的欠账不许超过"一帧的补算量"，否则下一帧会连着补
+            double cap = Dt * MaxTicksPerFrame;
+            if (_acc > cap) _acc = cap;
         }
 
         /// <summary>无窗口推演：一次跑到 seconds（或基地被拆）。</summary>
@@ -1217,6 +1258,8 @@ namespace WarIsland.Model
             UpdateOrders(dt);
             ResolveSeparation();
             UpdateAttacks(dt);
+            // §2.1：这一帧刚被打死的目标，当帧就让追击者换人 —— 不留到下一 tick 才回头。
+            ReacquireDeadTargets();
             UpdateShots(dt);
             UpdateRegen(dt);
             Cleanup();
@@ -1341,15 +1384,8 @@ namespace WarIsland.Model
                 if (!s.Alive) continue;
                 s.Age += dt;
 
-                if (s.MoveTarget >= 0)
-                {
-                    BattleUnit t = Find(s.MoveTarget);
-                    if (t == null || !t.Alive)
-                    {
-                        s.MoveTarget = -1;
-                        if (s.Order == UnitOrder.Attack) s.Order = UnitOrder.Hold;
-                    }
-                }
+                // §2.1：移动/转向**之前**先校验目标还有效；死了就这一帧换人并清干净旧轨迹。
+                ReacquireFor(s);
 
                 // Phase 1：先算"够不够得着"，再决定动不动。
                 // hasFire = 实际开火线（R+4）；hasLock = 免推挤的滞回线（R+12）。
@@ -1460,6 +1496,32 @@ namespace WarIsland.Model
                     }
                 }
 
+                // §2.2.3 卡位脱困：想走但 0.4 秒内几乎没挪窝 → 给 0.25 秒确定性侧移。
+                // 方向按 id 奇偶分流：同一片人墙里的人各往两边错开，不会整排同步死锁。
+                // 只认"想走且没锁定"的单位 —— 原地对砍不算卡位。
+                if (s.Escape > 0.0) s.Escape = Math.Max(0.0, s.Escape - dt);
+                if (s.WantsMove && !s.Locked)
+                {
+                    s.StuckTimer += dt;
+                    if (s.StuckTimer >= StuckWindow)
+                    {
+                        if (Dist(s.X, s.Z, s.StuckX, s.StuckZ) < StuckMoveEps)
+                        {
+                            s.Escape = StuckEscapeSeconds;
+                            s.EscapeSide = (s.Id & 1) == 0 ? 1 : -1;
+                        }
+                        s.StuckTimer = 0.0;
+                        s.StuckX = s.X;
+                        s.StuckZ = s.Z;
+                    }
+                }
+                else
+                {
+                    s.StuckTimer = 0.0;
+                    s.StuckX = s.X;
+                    s.StuckZ = s.Z;
+                }
+
                 // 面向目标：射程内优先看敌人，6° 死区与转速在 TurnToward 里。
                 if (s.Engaged && s.MoveTarget >= 0)
                 {
@@ -1467,6 +1529,71 @@ namespace WarIsland.Model
                     if (t != null && t.Alive)
                         TurnToward(s, Math.Atan2(t.Z - s.Z, t.X - s.X), dt);
                 }
+            }
+        }
+
+        /// <summary>
+        /// §2.1 杀敌当帧重索敌（唯一实现）。
+        ///
+        /// 旧行为：目标死掉以后，单位还会按**上一帧画好的路径/目的地**继续冲一截 ——
+        /// 远程把近战正前方那个目标点掉时最明显：面前已经没人，兵还往前走一段才掉头。
+        ///
+        /// 新不变式：目标失效的那一刻（同一个 tick 内）就把这条追击关系彻底作废：
+        ///   · `MoveTarget` / `AttackTarget` 清空；
+        ///   · 旧路径点、旧 OrderX/OrderZ、卡位计时一起归零（本内核没有速度矢量，
+        ///     所谓"过冲惯性"就是这三样东西）；
+        ///   · 立刻做一次**全图**就近重索敌（存活的敌塔与非塔单位都是合法目标）。
+        /// AttackMove 例外：它的路径是行军路线而不是追击路线，只丢目标、不改道。
+        /// </summary>
+        private void ReacquireFor(BattleUnit s)
+        {
+            if (s.AttackTarget >= 0)
+            {
+                BattleUnit ta = Find(s.AttackTarget);
+                if (ta == null || !ta.Alive || ta.Purged) s.AttackTarget = -1;
+            }
+            if (s.MoveTarget < 0) return;
+            BattleUnit t = Find(s.MoveTarget);
+            if (t != null && t.Alive && !t.Purged) return;
+
+            s.MoveTarget = -1;
+            if (s.Order == UnitOrder.AttackMove)
+            {
+                // 行军路线保留；只在局部圈里重新挑一个目标（与 AttackMove 分支同一口径）
+                int nm = NearestEnemyUnit(s, Math.Max(DetectRadius, s.MaxRange * 1.6));
+                if (nm >= 0) s.MoveTarget = nm;
+                return;
+            }
+            if (s.Order == UnitOrder.Move)
+            {
+                // 纯走位指令：目标死亡与它无关，路径照走
+                return;
+            }
+
+            bool wasPursuit = s.Order == UnitOrder.Attack;
+            s.Path.Clear();
+            s.PathIndex = 0;
+            s.PathLength = 0.0;
+            s.OrderX = s.X;
+            s.OrderZ = s.Z;
+            s.StuckTimer = 0.0;
+            s.StuckX = s.X;
+            s.StuckZ = s.Z;
+            s.Escape = 0.0;
+
+            int near = NearestHostileGlobal(s);
+            if (near >= 0) s.MoveTarget = near;
+            else if (wasPursuit) s.Order = UnitOrder.Hold;
+        }
+
+        /// <summary>整表跑一遍 §2.1（每 tick 在出手结算之后调用一次）。</summary>
+        private void ReacquireDeadTargets()
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Static) continue;
+                ReacquireFor(s);
             }
         }
 
@@ -1534,6 +1661,10 @@ namespace WarIsland.Model
         /// <paramref name="stopDistance"/> = 停火线（打单位时传 0.92R；走路/追路径传 0）。
         /// 关键：步长裁到"剩余到停火线的距离"，**永不超过**，所以不会在射程边界上反复进出。
         /// 另外，任何一步都不许跨进别人（敌/友/塔）的硬核；被挡住时只保留切向分量。
+        ///
+        /// BATON_1 §2.2：这里补两层"绕过而不是死顶"的引导（都是位置级，不改任何单位数值）：
+        ///   ① 脱困：<see cref="BattleUnit.Escape"/> 生效时叠一条按 id 奇偶分流的侧移；
+        ///   ② 滑步：法向分量被完全吃掉（正对塔/人墙）时，补一条朝目标那一侧的切线。
         /// </summary>
         private void MoveToward(BattleUnit s, double tx, double tz, double dt, double stopDistance = 0.0)
         {
@@ -1546,8 +1677,22 @@ namespace WarIsland.Model
             double stepX = dx / d * step;
             double stepZ = dz / d * step;
 
+            // ① 脱困侧移：目标方向的左法线 × 确定性符号。
+            // 不加这一条时，一整排人同时被同一个障碍挡住会保持完全对称，谁都不让谁。
+            if (s.Escape > 0.0)
+            {
+                double ex = -dz / d;
+                double ez = dx / d;
+                stepX += ex * step * StuckEscapeRatio * (double)s.EscapeSide;
+                stepZ += ez * step * StuckEscapeRatio * (double)s.EscapeSide;
+            }
+
             // 硬核阻挡：不许一步跨进任何单位的硬核。
             // 注意：这里**不再只挡敌人、也不再只挡 1.65 倍身位** —— 那是"近战够不着"的根因。
+            // 顺带记下"挡得最狠"的那条法线，供下面的切线滑步选边。
+            double blocked = 0.0;
+            double bnX = 0.0;
+            double bnZ = 0.0;
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit o = _units[i];
@@ -1570,7 +1715,24 @@ namespace WarIsland.Model
                 {
                     stepX -= nx * dot;
                     stepZ -= nz * dot;
+                    blocked += -dot;
+                    bnX = nx;
+                    bnZ = nz;
                 }
+            }
+
+            // ② 切线滑步：正对障碍时法向被吃干净，投影后几乎不剩位移 —— 这正是
+            // "顶着塔原地站住"的形态。补一条沿障碍圆、朝目标那一侧的切向分量，
+            // 近战就会自然沿着塔基绕过去，而不是原地死顶。
+            double afterLen = Math.Sqrt(stepX * stepX + stepZ * stepZ);
+            if (blocked > 1e-6 && afterLen < step * 0.4)
+            {
+                double t1x = -bnZ;
+                double t1z = bnX;
+                double side = (t1x * dx + t1z * dz) >= 0.0 ? 1.0 : -1.0;
+                double push = step * 0.85;
+                stepX += t1x * side * push;
+                stepZ += t1z * side * push;
             }
 
             double moved = Math.Sqrt(stepX * stepX + stepZ * stepZ);
@@ -1697,9 +1859,57 @@ namespace WarIsland.Model
             }
         }
 
+        /// <summary>
+        /// §2.2.1 友军软分离：中心距小于**双导航半径之和**（比硬核大一圈）时先平缓地让开。
+        /// 硬分离（`ContactRadius × HardCoreFactor`）只在已经贴脸时救火；软分离负责
+        /// "还没顶死就先松"，后排不会把前排一路拱进塔身。
+        ///
+        /// 只推「想走且没锁定」的单位：正在对砍的人一旦被队友推着挪位置，
+        /// 对位会凭空换人（而且会让 Locked 的 invMass=0 形同虚设）。
+        /// </summary>
+        private void SoftSeparation()
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit a = _units[i];
+                if (!a.Alive || a.Static || a.Locked || !a.WantsMove) continue;
+                double capA = a.Speed * Dt * 0.35;
+                for (int j = i + 1; j < _units.Count; j++)
+                {
+                    BattleUnit b = _units[j];
+                    if (!b.Alive || b.Static || b.Locked || !b.WantsMove) continue;
+                    if (a.Side != b.Side) continue;
+                    double dx = a.X - b.X;
+                    double dz = a.Z - b.Z;
+                    double min = a.Radius + b.Radius;
+                    double d2 = dx * dx + dz * dz;
+                    if (d2 >= min * min) continue;
+                    double d = Math.Sqrt(d2);
+                    if (d < 1e-6) continue;
+                    double overlap = min - d;
+                    double nx = dx / d;
+                    double nz = dz / d;
+                    // 每 tick 只吃掉一部分重叠，并且整体不超过各自"一步"的 0.35 —— 平滑，不弹射。
+                    double pushA = Math.Min(overlap * SoftSeparationGain, capA);
+                    double pushB = Math.Min(overlap * SoftSeparationGain, b.Speed * Dt * 0.35);
+                    a.X += nx * pushA;
+                    a.Z += nz * pushA;
+                    b.X -= nx * pushB;
+                    b.Z -= nz * pushB;
+                }
+            }
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (s.Alive && !s.Static) ClampSquad(s);
+            }
+        }
+
         private void ResolveSeparation()
         {
             MeasureOverlap(false);
+            // §2.2.1：硬分离之前先走一圈"友军软分离"（缓冲带在前，硬核只负责救火）
+            SoftSeparation();
             var pushX = new double[_units.Count];
             var pushZ = new double[_units.Count];
             for (int pass = 0; pass < 8; pass++)

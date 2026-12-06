@@ -283,7 +283,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌.tscn",
-			"size": 9695
+			"size": 9783
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
@@ -335,7 +335,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 81122
+			"size": 81925
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -343,7 +343,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 31907
+			"size": 30294
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -491,7 +491,7 @@
 		},
 		{
 			"path": "Screens/run/MapLines.gd",
-			"size": 4623
+			"size": 10185
 		},
 		{
 			"path": "Screens/run/MapLines.gd.uid",
@@ -499,7 +499,7 @@
 		},
 		{
 			"path": "Screens/run/MapScreen.gd",
-			"size": 10016
+			"size": 11730
 		},
 		{
 			"path": "Screens/run/MapScreen.gd.uid",
@@ -507,7 +507,7 @@
 		},
 		{
 			"path": "Screens/run/MapScreen.tscn",
-			"size": 9195
+			"size": 9066
 		},
 		{
 			"path": "Screens/run/RunCards.gd",
@@ -543,7 +543,7 @@
 		},
 		{
 			"path": "Screens/run/RunMapNode.gd",
-			"size": 4236
+			"size": 6970
 		},
 		{
 			"path": "Screens/run/RunMapNode.gd.uid",
@@ -551,7 +551,7 @@
 		},
 		{
 			"path": "Screens/run/RunMapNode.tscn",
-			"size": 2161
+			"size": 3032
 		},
 		{
 			"path": "Screens/run/RunPickCard.gd",
@@ -567,7 +567,7 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.gd",
-			"size": 30947
+			"size": 31682
 		},
 		{
 			"path": "Screens/run/RunRoot.gd.uid",
@@ -575,11 +575,11 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.tscn",
-			"size": 4488
+			"size": 2996
 		},
 		{
 			"path": "Screens/run/RunTopBar.gd",
-			"size": 4636
+			"size": 4429
 		},
 		{
 			"path": "Screens/run/RunTopBar.gd.uid",
@@ -587,7 +587,7 @@
 		},
 		{
 			"path": "Screens/run/RunTopBar.tscn",
-			"size": 6407
+			"size": 6452
 		},
 		{
 			"path": "Screens/run/ScrollShopRow.gd",
@@ -603,7 +603,7 @@
 		},
 		{
 			"path": "Screens/run/ScrollSlotBar.gd",
-			"size": 5993
+			"size": 6426
 		},
 		{
 			"path": "Screens/run/ScrollSlotBar.gd.uid",
@@ -659,7 +659,7 @@
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
-			"size": 40382
+			"size": 46607
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd.uid",
@@ -715,7 +715,7 @@
 		},
 		{
 			"path": "Screens/world/art/特效生成.gd",
-			"size": 24973
+			"size": 26779
 		},
 		{
 			"path": "Screens/world/art/特效生成.gd.uid",
@@ -803,7 +803,7 @@
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd",
-			"size": 10777
+			"size": 11492
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd.uid",
@@ -831,7 +831,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 144294
+			"size": 146607
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -907,7 +907,7 @@
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd",
-			"size": 45088
+			"size": 45290
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd.uid",
@@ -1399,7 +1399,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 115746
+			"size": 126814
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1667,7 +1667,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 381740
+			"size": 400625
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -1850,14 +1850,6 @@
 			"size": 20
 		},
 		{
-			"path": "Tools/导出配置.gd",
-			"size": 1864
-		},
-		{
-			"path": "Tools/导出配置.gd.uid",
-			"size": 19
-		},
-		{
 			"path": "Tools/建模/build_v2_自然.py",
 			"size": 15083
 		},
@@ -2031,11 +2023,15 @@
 		},
 		{
 			"path": "Tools/建模/wi_studio.py",
-			"size": 49515
+			"size": 49361
 		},
 		{
 			"path": "Tools/建模/白模生成器.py",
 			"size": 3529
+		},
+		{
+			"path": "Tools/战争原岛_跨机工具包.zip",
+			"size": 31789
 		},
 		{
 			"path": "Tools/探针_mat.gd.uid",
@@ -2067,7 +2063,7 @@
 		},
 		{
 			"path": "Tools/检查建筑资产.gd",
-			"size": 3026
+			"size": 5147
 		},
 		{
 			"path": "Tools/检查建筑资产.gd.uid",
@@ -2088,14 +2084,6 @@
 		{
 			"path": "Tools/渲染单位图标.py",
 			"size": 6562
-		},
-		{
-			"path": "Tools/渲染单位头像.gd",
-			"size": 7462
-		},
-		{
-			"path": "Tools/渲染单位头像.gd.uid",
-			"size": 20
 		},
 		{
 			"path": "Tools/渲染建筑图标.py",
@@ -2159,7 +2147,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 12206
+			"size": 13442
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -2183,7 +2171,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 94951
+			"size": 95141
 		},
 		{
 			"path": "Content/data/scrolls.json",

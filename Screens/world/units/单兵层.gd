@@ -312,12 +312,16 @@ func _spawn_settle_glow(rec: Dictionary, at: Vector3, color: Color) -> void:
 
 
 ## 统一清场：所有被 `hold_on_settle` 保留下来的模型一起淡出（结算收尾/切场时调用）。
+## 幂等：`settle_cleared` 标记保证重复调用只跑一次（旧实现会叠出第二条缩放 Tween）。
 func end_settle_hold(fade_sec: float = -1.0) -> void:
 	var dur := fade_sec if fade_sec >= 0.0 else Juice.settle_unit_clear_fade_sec()
 	for sid in _units.keys():
 		var rec: Dictionary = _units[sid]
 		if not bool(rec.get("settle_hold", false)):
 			continue
+		if bool(rec.get("settle_cleared", false)):
+			continue
+		rec["settle_cleared"] = true
 		for node in rec.get("settle_nodes", []):
 			if node != null and is_instance_valid(node):
 				(node as Node3D).queue_free()
