@@ -1208,3 +1208,118 @@ card.general_mobilization.tip,打出后永久留在棋盘上，不进任何牌�
 card.status_slime.tip,敌方塞进来的垃圾牌。花 1 CP 抽一张再废除。,Junk from the enemy. Spend 1 CP to cycle it out.,卡牌悬停（状态牌）
 hand_picker.pick_tip,点击废除【{card}】,Click to abolish {card}.,BATON_12 指定废除浮层
 hand_picker.done,已移入废牌堆,Moved to the exhaust pile,BATON_12 指定废除浮层
+run.top.deck,查看完整牌组,View Full Deck,BATON_13 长局顶栏
+run.top.deck_tip,随时查看持久牌组（含锻造 +）,Inspect your persistent deck including forged cards.,BATON_13 长局顶栏
+run.top.layer,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 长局顶栏
+run.top.layer_tip,当前爬塔进度,Current climb progress.,BATON_13 长局顶栏
+run.map.title,第一层 · 微缩路线图,Layer One · Mini Route Map,BATON_13 路线图
+run.map.progress,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 路线图
+run.map.hint,暗金勾选 = 已通过 · 呼吸发光 = 可前往 · 压暗 = 未解锁,Dark-gold check = cleared · glowing = available · dimmed = locked,BATON_13 路线图
+run.map.type.battle,普通战,Normal Battle,BATON_13 路线图
+run.map.type.elite,精英战,Elite Battle,BATON_13 路线图
+run.map.type.shop,营地商店,Camp Shop,BATON_13 路线图
+run.map.type.campfire,营地营火,Campfire,BATON_13 路线图
+run.map.type.boss,关底 · 黑铁领主,Boss · Black Iron Lord,BATON_13 路线图
+run.map.state.completed,已通过,Cleared,BATON_13 路线图
+run.map.state.available,可前往,Available,BATON_13 路线图
+run.map.state.current,当前,Current,BATON_13 路线图
+run.map.state.locked,未解锁,Locked,BATON_13 路线图
+run.map.level.shop,补给与删牌,Supplies & Card Removal,BATON_13 路线图
+run.map.level.campfire,休整或锻造,Rest or Forge,BATON_13 路线图
+run.map.level.unknown,未知遭遇,Unknown Encounter,BATON_13 路线图
+run.map.node_tip,{type} · {name} · {state},{type} · {name} · {state},BATON_13 路线图悬停
+run.level.level_t1_01_gnoll_sentry,豺狼人哨兵,Gnoll Sentry,BATON_13 关卡名
+run.level.level_t1_02_slime_trio,史莱姆群,Slime Trio,BATON_13 关卡名
+run.level.level_t1_03_gnoll_plunderer,豺狼人掠夺者,Gnoll Plunderer,BATON_13 关卡名
+run.level.level_t1_04_gnoll_chieftain,豺狼人头目,Gnoll Chieftain,BATON_13 关卡名
+run.level.level_t1_05_black_iron_lord,黑铁领主,Black Iron Lord,BATON_13 关卡名
+run.card.forged_tag,锻造 +,Forged +,BATON_13 卡面
+run.card.star,★{n},★{n},BATON_13 卡面
+run.rarity.common,普通,Common,BATON_13 稀有度
+run.rarity.uncommon,罕见,Uncommon,BATON_13 稀有度
+run.rarity.rare,稀有,Rare,BATON_13 稀有度
+run.reward.title,战利品,Spoils of War,BATON_13 战利品
+run.reward.subtitle.battle,战斗胜利 · 从敌人身上搜出,VICTORY · Scavenged from the foe,BATON_13 战利品
+run.reward.subtitle.elite,精英战胜利 · 更厚的战利品,ELITE VICTORY · Richer spoils,BATON_13 战利品
+run.reward.subtitle.boss,关底胜利 · 第一层属于你,BOSS VICTORY · The first layer is yours,BATON_13 战利品
+run.reward.gold,领取 {gold} 金币,Claim {gold} Gold,BATON_13 战利品
+run.reward.gold_claimed,已领取 {gold} 金币,Claimed {gold} Gold,BATON_13 战利品
+run.reward.cards,卡牌奖励 · 三选一,Card Reward · Pick One of Three,BATON_13 战利品
+run.reward.reveal,查看卡牌奖励,Reveal Card Reward,BATON_13 战利品
+run.reward.choose,点选一张收入持久牌组,Click a card to add it to your deck,BATON_13 战利品
+run.reward.chosen,已收入牌组：{name},Added to deck: {name},BATON_13 战利品
+run.reward.skipped,已跳过卡牌奖励,Card reward skipped,BATON_13 战利品
+run.reward.skip,跳过,Skip,BATON_13 战利品
+run.reward.continue,继续前进,Continue,BATON_13 战利品
+run.shop.title,营地商店,Camp Shop,BATON_13 商店
+run.shop.subtitle,灯火下的交易 · 只此一次,Trades by lantern light · one visit only,BATON_13 商店
+run.shop.stock,货架,Lantern Stock,BATON_13 商店
+run.shop.price,{gold} 金币,{gold} Gold,BATON_13 商店
+run.shop.sold,已售罄,Sold Out,BATON_13 商店
+run.shop.buy_tip,点击购买,Click to buy,BATON_13 商店
+run.shop.sold_tip,这张牌已经售出,This card is already sold,BATON_13 商店
+run.shop.bought,已购入 {name},Bought {name},BATON_13 商店
+run.shop.removed,已移除 {name},Removed {name},BATON_13 商店
+run.shop.leave,离开商店,Leave Shop,BATON_13 商店
+run.shop.remove.title,移除卡牌,Remove a Card,BATON_13 商店
+run.shop.remove.desc,从持久牌组中永久移除一张牌。每次进店限一次。,Permanently remove one card from your deck. Once per shop.,BATON_13 商店
+run.shop.remove.price,本次价格 {gold} 金币,Price {gold} Gold,BATON_13 商店
+run.shop.remove.button,移除一张牌,Remove One Card,BATON_13 商店
+run.shop.remove.used,本次已移除,Already used this visit,BATON_13 商店
+run.campfire.title,营地营火,Campfire,BATON_13 营火
+run.campfire.subtitle,休整，或把铁烧红,Rest · or heat the iron,BATON_13 营火
+run.campfire.rest.title,休整,Rest,BATON_13 营火
+run.campfire.rest.desc,回复 {hp} 点生命（上限 {max}，当前 {now}）,Restore {hp} HP (cap {max} · now {now}),BATON_13 营火
+run.campfire.rest.button,休整,Rest,BATON_13 营火
+run.campfire.rest.done,已休整 · 回复 {hp} 点生命,Rested · restored {hp} HP,BATON_13 营火
+run.campfire.forge.title,锻造,Forge,BATON_13 营火
+run.campfire.forge.desc,选择一张未升级的牌，永久转为 + 版本。,Choose an unupgraded card and turn it into its + version.,BATON_13 营火
+run.campfire.forge.hint,升级会永久写入持久牌组,The upgrade is permanent in your deck,BATON_13 营火
+run.campfire.forge.none,牌组中没有可锻造的牌,No forgeable cards in your deck,BATON_13 营火
+run.campfire.forge.button,锻造一张牌,Forge a Card,BATON_13 营火
+run.campfire.forge.done,已锻造 {name},Forged {name},BATON_13 营火
+run.campfire.hint,二选一：休整或锻造,Choose one: Rest or Forge,BATON_13 营火
+run.campfire.continue,继续前进,Continue,BATON_13 营火
+run.campfire.compare.title,锻造预览,Forge Preview,BATON_13 营火
+run.campfire.compare.before,当前,Current,BATON_13 营火
+run.campfire.compare.after,锻造后,Forged,BATON_13 营火
+run.campfire.compare.confirm,确认锻造,Confirm Forge,BATON_13 营火
+run.picker.title.remove,选择要移除的牌,Choose a Card to Remove,BATON_13 牌组选择器
+run.picker.title.forge,选择要锻造的牌,Choose a Card to Forge,BATON_13 牌组选择器
+run.picker.count,{n} 张,{n} cards,BATON_13 牌组选择器
+run.picker.hint.remove,点选一张牌，确认后永久移除。,Click a card then confirm to remove it permanently.,BATON_13 牌组选择器
+run.picker.hint.forge,点选一张未升级的牌，预览升级前后。,Click an unupgraded card to preview the upgrade.,BATON_13 牌组选择器
+run.picker.confirm.remove,确认移除,Confirm Removal,BATON_13 牌组选择器
+run.picker.confirm.forge,预览锻造,Preview Forge,BATON_13 牌组选择器
+run.picker.empty,没有符合条件的牌,No eligible cards,BATON_13 牌组选择器
+run.common.cancel,取消,Cancel,BATON_13 通用
+run.common.close,关闭,Close,BATON_13 通用
+run.end.victory.title,征服第一层 · 胜利,Layer One Conquered · Victory,BATON_13 结算
+run.end.victory.subtitle,黑铁领主倒下了，火种仍在燃烧,The Black Iron Lord has fallen. The ember still burns.,BATON_13 结算
+run.end.defeat.title,征途陨落 · 战败,The Expedition Falls · Defeat,BATON_13 结算
+run.end.defeat.subtitle,火种熄灭在矿道深处,The ember dies deep in the mines.,BATON_13 结算
+run.end.stats.layer,到达层数：第 {n} / {max} 层,Layers Reached: {n} / {max},BATON_13 结算
+run.end.stats.enemies,击败敌人：{n},Enemies Defeated: {n},BATON_13 结算
+run.end.stats.gold,累计金币：{n},Gold Earned: {n},BATON_13 结算
+run.end.deck,最终牌组（{n} 张）,Final Deck ({n} cards),BATON_13 结算
+run.end.restart,再来一局,New Run,BATON_13 结算
+run.battle.deck_tip,查看完整牌组,View full deck,BATON_13 战斗 HUD
+run.battle.layer_round,第 {layer}/{layers} 层 · 第 {n} 回合,Layer {layer}/{layers} · Round {n},BATON_13 战斗 HUD
+pile.viewer.title.run_deck,完整牌组,Full Deck,BATON_13 牌堆检视
+run.toast.no_gold,金币不足,Not enough gold,BATON_13 飘字
+run.toast.sold,这张牌已经售出,That card is already sold,BATON_13 飘字
+run.toast.remove_used,本次已经移除过一张牌,You already removed a card this visit,BATON_13 飘字
+run.toast.last_card,不能移除最后一张牌,Cannot remove the last card,BATON_13 飘字
+run.toast.campfire_done,本次营火已经完成选择,You already chose at this campfire,BATON_13 飘字
+run.toast.already_upgraded,这张牌已经锻造过,This card is already forged,BATON_13 飘字
+run.toast.no_upgrade,这张牌没有可锻造的升级,This card has no forge upgrade,BATON_13 飘字
+run.toast.deck_index,牌组里找不到这张牌,Card not found in deck,BATON_13 飘字
+run.toast.no_shop,商店已经关闭,The shop is closed,BATON_13 飘字
+run.toast.no_campfire,营火已经熄灭,The campfire has gone out,BATON_13 飘字
+run.toast.reward_resolved,战利品已经处理过了,This reward was already resolved,BATON_13 飘字
+run.toast.reward_index,奖励选择越界,Reward choice out of range,BATON_13 飘字
+run.toast.no_reward,没有待领取的战利品,No pending reward,BATON_13 飘字
+run.toast.node_locked,这个节点还没解锁,This node is still locked,BATON_13 飘字
+run.toast.node_missing,找不到这个节点,Node not found,BATON_13 飘字
+run.toast.node_unknown,未知节点,Unknown node,BATON_13 飘字
+run.toast.rejected,现在不能这么做,You cannot do that right now,BATON_13 飘字

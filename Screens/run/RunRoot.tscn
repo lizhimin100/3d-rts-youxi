@@ -1,0 +1,82 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/RunRoot.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://Screens/run/RunTopBar.tscn" id="2_top"]
+[ext_resource type="PackedScene" path="res://Screens/run/MapScreen.tscn" id="3_map"]
+[ext_resource type="PackedScene" path="res://Screens/run/ShopScreen.tscn" id="4_shop"]
+[ext_resource type="PackedScene" path="res://Screens/run/CampfireScreen.tscn" id="5_campfire"]
+[ext_resource type="PackedScene" path="res://Screens/run/BattleRewardOverlay.tscn" id="6_reward"]
+[ext_resource type="PackedScene" path="res://Screens/run/RunEndOverlay.tscn" id="7_end"]
+[ext_resource type="PackedScene" path="res://Screens/run/RunDeckPicker.tscn" id="8_picker"]
+[ext_resource type="PackedScene" path="res://Screens/hud/DeckPileViewer.tscn" id="9_deck"]
+
+[node name="RunRoot" type="Node"]
+script = ExtResource("1_script")
+
+[node name="RunLayer" type="CanvasLayer" parent="."]
+unique_name_in_owner = true
+layer = 5
+
+[node name="RunUI" type="Control" parent="RunLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="RunTopBar" parent="RunLayer/RunUI" instance=ExtResource("2_top")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 96.0
+grow_horizontal = 2
+
+[node name="MapScreen" parent="RunLayer/RunUI" instance=ExtResource("3_map")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 96.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ShopScreen" parent="RunLayer/RunUI" instance=ExtResource("4_shop")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 96.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="CampfireScreen" parent="RunLayer/RunUI" instance=ExtResource("5_campfire")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 96.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RewardOverlay" parent="RunLayer/RunUI" instance=ExtResource("6_reward")]
+unique_name_in_owner = true
+
+[node name="RunEndOverlay" parent="RunLayer/RunUI" instance=ExtResource("7_end")]
+unique_name_in_owner = true
+
+[node name="DeckPicker" parent="RunLayer/RunUI" instance=ExtResource("8_picker")]
+unique_name_in_owner = true
+
+[node name="DeckViewer" parent="RunLayer/RunUI" instance=ExtResource("9_deck")]
+unique_name_in_owner = true
+
+[node name="BattleSlot" type="Node" parent="."]
+unique_name_in_owner = true

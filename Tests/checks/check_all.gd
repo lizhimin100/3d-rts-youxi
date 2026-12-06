@@ -26,6 +26,7 @@ const STATUS_JSON := "res://Content/data/status_effects.json"
 const TALENTS_JSON := "res://Content/data/talents.json"
 const STAT_BANDS_JSON := "res://Content/data/stat_bands.json"
 const ENEMIES_JSON := "res://Content/data/enemies.json"
+const RUN_CONFIG_JSON := "res://Content/data/run_config.json"
 
 ## 统一 SVG 图标套件（第 4 棒）：11 个文件是"契约"，改名要同步这里与 HUD 场景。
 const UI_ICON_DIR := "res://Content/ui/icons"
@@ -161,6 +162,8 @@ func _run() -> void:
 	_check_baton8()
 	_check_baton9_model()
 	_check_baton12()
+	_check_run_loop()
+	_check_run_ui()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
@@ -241,8 +244,11 @@ func _check_layout() -> void:
 			lack.append(a.trim_suffix("="))
 	_ok("自动加载已注册（%d 个）" % AUTOLOADS.size(), lack.is_empty(), "缺：" + ", ".join(lack))
 	_ok("旧的 Cfg / Game 单例已下线", not text.contains("\nCfg=") and not text.contains("\nGame="))
-	_ok("主场景指向战役垂直切片", text.contains("run/main_scene=\"res://Screens/scenes/战役.tscn\""),
+	_ok("主场景指向长局入口（RunRoot）", text.contains("run/main_scene=\"res://Screens/run/RunRoot.tscn\""),
 		"实际：" + _line_with(text, "run/main_scene"))
+	_ok("单场调试入口仍可直接进战役场景（--battle / --squad）",
+		FileAccess.file_exists("res://Screens/scenes/战役.tscn")
+		and _read("res://Tools/run-game.ps1").contains("res://Screens/scenes/战役.tscn"))
 
 
 func _line_with(text: String, needle: String) -> String:
@@ -4186,7 +4192,7 @@ func _check_i18n() -> void:
 	var used := 0
 	var re := RegEx.new()
 	re.compile("I18n\\.t\\(\\s*\"([^\"]+)\"")
-	for dir in ["res://Screens/world", "res://Screens/hud", "res://Screens/ui", "res://Engine"]:
+	for dir in ["res://Screens/world", "res://Screens/hud", "res://Screens/ui", "res://Screens/run", "res://Engine"]:
 		for f2 in _walk(dir):
 			if not f2.ends_with(".gd"):
 				continue
@@ -5869,6 +5875,172 @@ func _check_baton12() -> void:
 	_ok("Baton12Checks PASS（8 机制 / 18+ 卡牌 / 5 遭遇战，%d 项）" % int(res.get("checks", 0)),
 		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 30 and fails == 0,
 		_err_text(res.get("errors", [])))
+
+
+# ===========================================================================
+# 6n-b. BATON_13 长局：7 层微缩肉鸽全流程（RunState / 奖励 / 商店 / 营火 / 战败）
+# ===========================================================================
+func _check_run_loop() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_13 长局自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("RunLoopSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}))
+	var lines := _arr(res.get("lines", []))
+	var fails := 0
+	for line in lines:
+		var t := String(line)
+		if t.begins_with("FAIL"):
+			fails += 1
+			print("  · " + t)
+		elif t.begins_with("OK") and (t.contains("80/80") or t.contains("路线图") or t.contains("金币")
+				or t.contains("三选一") or t.contains("商店") or t.contains("删牌") or t.contains("营火")
+				or t.contains("锻造") or t.contains("黏液") or t.contains("建造牌") or t.contains("Boss")
+				or t.contains("战败") or t.contains("可复现")):
+			print("  · " + t)
+	_ok("RunLoopChecks PASS（7 层长局 / 奖励 / 商店 / 营火 / 隔离，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 35 and fails == 0,
+		_err_text(res.get("errors", [])))
+
+
+# ===========================================================================
+# 6n-c. BATON_13 长局界面：可编辑 .tscn / 零裸露 key / 零写死中文 / 数据驱动
+# ===========================================================================
+func _check_run_ui() -> void:
+	var scenes := [
+		"res://Screens/run/RunRoot.tscn",
+		"res://Screens/run/MapScreen.tscn",
+		"res://Screens/run/BattleRewardOverlay.tscn",
+		"res://Screens/run/ShopScreen.tscn",
+		"res://Screens/run/CampfireScreen.tscn",
+		"res://Screens/run/RunEndOverlay.tscn",
+		"res://Screens/run/RunTopBar.tscn",
+		"res://Screens/run/RunDeckPicker.tscn",
+		"res://Screens/run/RunMapNode.tscn",
+		"res://Screens/run/ShopCardTile.tscn",
+		"res://Screens/run/RunPickCard.tscn",
+	]
+	var missing: Array[String] = []
+	for path in scenes:
+		if not FileAccess.file_exists(path):
+			missing.append(path)
+	_ok("长局 11 个界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
+
+	var specs := {
+		"RunRoot.tscn": ["RunLayer", "RunTopBar", "MapScreen", "ShopScreen", "CampfireScreen", "RewardOverlay", "RunEndOverlay", "DeckPicker", "DeckViewer", "BattleSlot"],
+		"MapScreen.tscn": ["Title", "Subtitle", "Nodes", "Legend", "Hint"],
+		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton", "CardRow", "SkipButton", "ContinueButton"],
+		"ShopScreen.tscn": ["StockGrid", "RemovePrice", "RemoveButton", "LeaveButton", "Toast"],
+		"CampfireScreen.tscn": ["RestButton", "ForgeButton", "ForgeCompare", "ConfirmForge", "ContinueButton"],
+		"RunEndOverlay.tscn": ["Title", "LayerStat", "EnemyStat", "GoldStat", "DeckGrid", "RestartButton"],
+	}
+	var bad_nodes: Array[String] = []
+	for file in specs.keys():
+		var text := _read("res://Screens/run/" + String(file))
+		for node_name in (specs[file] as Array):
+			if not text.contains("name=\"" + String(node_name) + "\""):
+				bad_nodes.append("%s 缺 %s" % [file, node_name])
+	_ok("长局场景分区节点齐全（路线图 / 战利品 / 商店 / 营火 / 结算）", bad_nodes.is_empty(),
+		", ".join(bad_nodes.slice(0, 6)))
+
+	var bad_literals: Array[String] = []
+	var new_scripts := 0
+	for f in _walk("res://Screens/run"):
+		if not f.ends_with(".gd"):
+			continue
+		new_scripts += 1
+		var n := _count_cjk_literals(_read(f))
+		if n > 0:
+			bad_literals.append("%s %d" % [f.get_file(), n])
+	_ok("长局新脚本零写死中文（%d 个 .gd 全部走 ui.csv）" % new_scripts, bad_literals.is_empty(),
+		", ".join(bad_literals))
+
+	var cfg := JsonFile.read_dict(RUN_CONFIG_JSON, {})
+	var player: Dictionary = cfg.get("player", {})
+	var rewards: Dictionary = cfg.get("rewards", {})
+	var gold: Dictionary = rewards.get("gold", {})
+	var shop: Dictionary = cfg.get("shop", {})
+	var campfire: Dictionary = cfg.get("campfire", {})
+	var battle_gold: Array = gold.get("battle", [])
+	var elite_gold: Array = gold.get("elite", [])
+	_ok("run_config 数值主权：80/80 血、99 金、23~30 / 42~52、55/80/120、50/+25、30%",
+		int(player.get("max_hp", 0)) == 80 and int(player.get("hp", 0)) == 80
+		and int(player.get("gold", 0)) == 99
+		and battle_gold.size() == 2 and int(battle_gold[0]) == 23 and int(battle_gold[1]) == 30
+		and elite_gold.size() == 2 and int(elite_gold[0]) == 42 and int(elite_gold[1]) == 52
+		and int((shop.get("price_base", {}) as Dictionary).get("common", 0)) == 55
+		and int((shop.get("price_base", {}) as Dictionary).get("uncommon", 0)) == 80
+		and int((shop.get("price_base", {}) as Dictionary).get("rare", 0)) == 120
+		and int(shop.get("card_slots", 0)) == 6
+		and int(shop.get("remove_base", 0)) == 50
+		and int(shop.get("remove_increment", 0)) == 25
+		and is_equal_approx(float(campfire.get("rest_ratio", 0.0)), 0.30))
+
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var run_juice: Dictionary = juice.get("run", {})
+	_ok("长局动效参数全部收口 juice_config.json 的 run 段",
+		run_juice.has("gold_roll_time") and run_juice.has("node_pulse_hz")
+		and run_juice.has("overlay_fade_in") and run_juice.has("reward_stagger"))
+
+	var styles := ["run_panel", "run_panel_soft", "run_button_normal", "run_button_hover",
+		"run_button_pressed", "run_button_disabled", "run_button_gold_normal",
+		"run_button_gold_hover", "run_button_gold_pressed", "run_dim", "run_node_normal",
+		"run_node_available", "run_node_completed", "run_node_locked", "run_chip",
+		"run_price_plate", "run_selected", "run_hp_track", "run_hp_fill"]
+	var no_style: Array[String] = []
+	for s in styles:
+		var path := "res://Content/ui/styles/" + String(s) + ".tres"
+		if not FileAccess.file_exists(path):
+			no_style.append(String(s))
+	_ok("长局共享 StyleBoxFlat 全部落在 Content/ui/styles（%d 份）" % styles.size(),
+		no_style.is_empty(), ", ".join(no_style))
+
+	var i18n := root.get_node_or_null("I18n")
+	if i18n != null:
+		i18n.call("load_csv")
+		var level_ids := ["level_t1_01_gnoll_sentry", "level_t1_02_slime_trio",
+			"level_t1_03_gnoll_plunderer", "level_t1_04_gnoll_chieftain",
+			"level_t1_05_black_iron_lord"]
+		var key_bad: Array[String] = []
+		for id in level_ids:
+			if not bool(i18n.call("has", "run.level." + String(id))):
+				key_bad.append("run.level." + String(id))
+		for t in ["battle", "elite", "shop", "campfire", "boss"]:
+			if not bool(i18n.call("has", "run.map.type." + String(t))):
+				key_bad.append("run.map.type." + String(t))
+		for k in ["run.top.deck", "run.reward.title", "run.reward.gold", "run.shop.title",
+				"run.shop.remove.price", "run.campfire.title", "run.campfire.compare.title",
+				"run.end.victory.title", "run.end.defeat.title", "run.end.restart",
+				"run.picker.title.remove", "run.picker.title.forge", "run.battle.layer_round",
+				"pile.viewer.title.run_deck", "run.card.forged_tag"]:
+			if not bool(i18n.call("has", k)):
+				key_bad.append(k)
+		_ok("长局 ui.csv 文案 key 全闭环（关卡名 / 节点类型 / 五张主界面）", key_bad.is_empty(),
+			", ".join(key_bad.slice(0, 6)))
+
+	var screens: Dictionary = JsonFile.read_dict(SCREENS, {}).get("screens", {})
+	var recipes := ["run_map", "run_reward", "run_shop", "run_campfire_forge",
+		"run_end_victory", "run_end_defeat"]
+	var recipe_bad: Array[String] = []
+	for name in recipes:
+		if not screens.has(name):
+			recipe_bad.append(String(name) + "（缺）")
+			continue
+		var r: Dictionary = screens[name]
+		if not FileAccess.file_exists(String(r.get("scene", ""))):
+			recipe_bad.append(String(name) + "（场景不存在）")
+		if not r.has("expect_scene_state"):
+			recipe_bad.append(String(name) + "（缺 expect_scene_state）")
+	_ok("长局 6 张验收截图配方齐全（路线图/战利品/商店/营火锻造/胜利/战败）",
+		recipe_bad.is_empty(), ", ".join(recipe_bad))
+
+	_ok("单场调试入口 --battle + --level 仍保留",
+		_read("res://Tools/run-game.ps1").contains("--battle")
+		and _read("res://Tools/run-game.ps1").contains("--level=*"))
 
 
 func _check_baton9_bubble() -> void:

@@ -245,7 +245,7 @@ namespace WarIsland.Model
         private readonly CombatRules _rules;
         private readonly PlanningConfig _planning;
         private readonly int _seed;
-        private readonly double _playerHpMax;
+        private double _playerHpMax;
         private readonly double _enemyHpMax;
 
         public PlanningMatch Match => Board.Match;
@@ -276,7 +276,9 @@ namespace WarIsland.Model
             IDictionary<string, object> tuning = null,
             StatusCatalog statuses = null,
             TalentCatalog talents = null,
-            EnemyCatalog enemyCatalog = null)
+            EnemyCatalog enemyCatalog = null,
+            IReadOnlyList<DeckCardSpec> deck = null,
+            double playerBaseHpMax = -1.0)
         {
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             InstantTrain = instantTrain;
@@ -286,7 +288,7 @@ namespace WarIsland.Model
             Player = new PlayerBodyState(Statuses);
 
             var notes = new List<string>();
-            Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes);
+            Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes, deck);
             Board.Sink = this;
             _log.AddRange(notes);
 
@@ -296,7 +298,10 @@ namespace WarIsland.Model
             _seed = seed;
             _playerHp = playerBaseHp >= 0.0 ? playerBaseHp : arena.PlayerBaseHp;
             _enemyHp = enemyBaseHp >= 0.0 ? enemyBaseHp : arena.EnemyBaseHp;
-            _playerHpMax = Math.Max(_playerHp, arena.Level != null ? arena.Level.PlayerBaseHp : _playerHp);
+            // 长局（BATON_13）：本体上限由 RunState 的 max_hp 决定，绝不因为"带伤进战斗"把上限缩小。
+            _playerHpMax = playerBaseHpMax >= 0.0
+                ? Math.Max(playerBaseHpMax, _playerHp)
+                : Math.Max(_playerHp, arena.Level != null ? arena.Level.PlayerBaseHp : _playerHp);
             _enemyHpMax = Math.Max(_enemyHp, arena.Level != null ? arena.Level.EnemyBaseHp : _enemyHp);
 
             // 敌人本体：只有关卡带 enemies 编组 + 注册表可用时才启用。
@@ -313,6 +318,20 @@ namespace WarIsland.Model
 
             Battle = NewPlanningBattle();
             SyncArenaBuildings();
+        }
+
+        /// <summary>
+        /// BATON_13：长局开局装填（必须在第一次 <see cref="BeginPlanning"/> 之前调用）。
+        /// 把持久牌组复制进本场牌堆，并用 RunState 的本体血量/上限覆盖关卡默认值。
+        /// 战斗内的黏液 / 废除 / 升级都只活在这份副本里，绝不回写持久牌组。
+        /// </summary>
+        public void ApplyRunLoadout(IReadOnlyList<DeckCardSpec> deck, double playerHp, double playerHpMax)
+        {
+            if (deck != null) Board.Match.ReplaceDeck(deck);
+            if (playerHp >= 0.0) _playerHp = playerHp;
+            if (playerHpMax >= 0.0) _playerHpMax = Math.Max(playerHpMax, _playerHp);
+            if (Battle != null) Battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
+            _log.Add($"run-loadout:deck={Match.DrawPile.Count}:hp={_playerHp:0}/{_playerHpMax:0}");
         }
 
         /// <summary>本关是否走"多敌人本体"口径。</summary>

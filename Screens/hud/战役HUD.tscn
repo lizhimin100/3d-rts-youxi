@@ -404,12 +404,27 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("sb_zsep")
 
 [node name="SystemBlock" type="HBoxContainer" parent="TopBar/TopFrame/TopZones"]
-custom_minimum_size = Vector2(112, 0)
+custom_minimum_size = Vector2(170, 0)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 8
 alignment = 2
+
+[node name="RunDeckButton" type="Button" parent="TopBar/TopFrame/TopZones/SystemBlock"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(46, 46)
+layout_mode = 2
+size_flags_vertical = 4
+tooltip_text = ""
+focus_mode = 0
+theme_override_styles/normal = ExtResource("38_icon_n")
+theme_override_styles/hover = ExtResource("39_icon_h")
+theme_override_styles/pressed = ExtResource("40_icon_p")
+icon = ExtResource("6_card")
+icon_alignment = 1
+expand_icon = true
 
 [node name="MapButton" type="Button" parent="TopBar/TopFrame/TopZones/SystemBlock"]
 unique_name_in_owner = true

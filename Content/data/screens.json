@@ -3059,6 +3059,288 @@
 			"defer_camera": true,
 			"wait_after": 0.35,
 			"$note": "tower_units_enemy≥1 = 黑铁被动真的立起了塔；开战按钮是真点。"
+		},
+		"run_map": {
+			"description": "BATON_13 长局路线图：7 层微缩节点（普通战/精英/商店/营火/Boss）+ 暗金连线 + 常驻顶栏 80 血 / 99 金 / 第 1 层",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.2,
+			"expect_scene_state": [
+				["run_probe", "hp=80"],
+				["run_probe", "gold=99"],
+				["run_probe", "deck=12"],
+				["run_probe", "finished=0"]
+			],
+			"wait_after": 0.4,
+			"$note": "真实 RunState 新局（同种子 13013）：初始 12 张牌、80/80 血、99 金；节点状态由 Model 快照驱动。"
+		},
+		"run_reward": {
+			"description": "BATON_13 战后战利品：金币领取 + 三选一卡牌（真点「查看卡牌奖励」展开）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [["run_probe", "reward=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "reward=1"],
+				["run_probe", "hp=70"]
+			],
+			"wait_after": 0.3,
+			"$note": "debug_show_reward 走真实 RunState：进入第 1 层 → 胜利结算 hp=70 → 生成金币与三张奖励；随后真点展开。"
+		},
+		"run_map_click": {
+			"description": "BATON_13 路线图可点：真点第 1 层普通战节点 → 立刻进入战役场景（起手 5 张来自持久牌组）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.2,
+			"click": "RunNode_0",
+			"expect_scene_state": [
+				["run_probe", "battle=1"],
+				["run_probe", "phase=planning"],
+				["run_probe", "hand=5"]
+			],
+			"wait_after": 0.8,
+			"$note": "节点是真实 Button，点击事件经 MapScreen.node_selected → RunRoot._on_node_selected → RunEnterNode → 战役场景。"
+		},
+		"run_battle": {
+			"description": "BATON_13 长局战斗入口：从路线图第 1 层进真实战役场景，持久牌组副本抽 5 张起手，顶栏显示第 1/7 层",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_start_battle",
+					"args": [],
+					"wait": 1.6,
+					"expect_state": [
+						["run_probe", "battle=1"],
+						["run_probe", "phase=planning"],
+						["run_probe", "hand=5"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "battle=1"],
+				["run_probe", "hand=5"]
+			],
+			"wait_after": 0.6,
+			"$note": "真实 RunEnterNode → _start_battle → CampaignNew + CampaignApplyRunLoadout；起手 5 张来自持久牌组副本。"
+		},
+		"run_battle_deck": {
+			"description": "BATON_13 战斗内查看完整持久牌组：点顶栏牌组按钮 → 只读网格弹窗（含升级标识）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_start_battle",
+					"args": [],
+					"wait": 1.6,
+					"expect_state": [["run_probe", "battle=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RunDeckButton",
+					"expect": "DeckPileViewer",
+					"wait": 0.5
+				}
+			],
+			"expect_scene_state": [["run_probe", "battle=1"]],
+			"wait_after": 0.3,
+			"$note": "RunDeckButton 只在长局战斗里可见；弹窗复用 DeckPileViewer.tscn（只读，12 张初始牌）。"
+		},
+		"run_shop": {
+			"description": "BATON_13 营地商店：6 张按稀有度±15%标价的卡 + 右侧 50 金删牌服务",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_shop",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						["run_probe", "shop=1"],
+						["run_probe", "layer=3"]
+					]
+				}
+			],
+			"expect_scene_state": [["run_probe", "shop=1"]],
+			"wait_after": 0.4,
+			"$note": "真实推进到第 3 层并进入商店节点：货架 6 张（RunState 生成）、删牌价 50。"
+		},
+		"run_shop_buy": {
+			"description": "BATON_13 商店真实交互：真点一张卡买入（扣金币 + 售罄）→ 点删牌服务 → 选牌 → 确认移除",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_shop",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [["run_probe", "shop=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ShopCard_4",
+					"wait": 0.45,
+					"expect_state": [["run_probe", "sold=1"]]
+				},
+				{
+					"click": "RemoveButton",
+					"expect": "PickerCard_0",
+					"wait": 0.4
+				},
+				{
+					"click": "PickerCard_0",
+					"wait": 0.3,
+					"expect_state": [["run_probe", "picker_sel=0"]]
+				},
+				{
+					"click": "ConfirmButton",
+					"wait": 0.5,
+					"expect_state": [["run_probe", "removed=1"]]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "shop=1"],
+				["run_probe", "removed=1"]
+			],
+			"wait_after": 0.35,
+			"$note": "全部真实鼠标事件：买牌扣 47 金 → 删牌扣 50 金 → RunState.RemovedCards=1；不绕过任何规则。"
+		},
+		"run_campfire_forge": {
+			"description": "BATON_13 营地营火 + 锻造双卡对比：真点「锻造一张牌」→ 点第一张牌 → 原卡 → + 卡预览",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_campfire",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [["run_probe", "campfire=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ForgeButton",
+					"expect": "PickerCard_0",
+					"wait": 0.4
+				},
+				{
+					"click": "PickerCard_0",
+					"expect": "ForgeCompare",
+					"wait": 0.55
+				}
+			],
+			"expect_scene_state": [["run_probe", "campfire=1"]],
+			"wait_after": 0.4,
+			"$note": "两张卡都是 卡牌.tscn；点选后立刻弹出对比窗（确认按钮在窗内）。"
+		},
+		"run_campfire_forge_confirm": {
+			"description": "BATON_13 营火锻造确认：点锻造 → 选牌 → 对比窗点「确认锻造」→ 持久牌组该牌永久 +",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_campfire",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [["run_probe", "campfire=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "ForgeButton",
+					"expect": "PickerCard_0",
+					"wait": 0.35
+				},
+				{
+					"click": "PickerCard_0",
+					"expect": "ForgeCompare",
+					"wait": 0.35
+				},
+				{
+					"click": "ConfirmForge",
+					"wait": 0.6,
+					"expect_state": [["run_probe", "forged=1"]]
+				}
+			],
+			"expect_scene_state": [["run_probe", "forged=1"]],
+			"wait_after": 0.35,
+			"$note": "确认后 RunState.Campfire.Forged=true，牌组里的 Upgraded=true；下一场战斗会带上 +。"
+		},
+		"run_campfire_rest": {
+			"description": "BATON_13 营火休整：真点「休整」→ RunState 回血并标记行动完成，继续前进解锁",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_campfire",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [["run_probe", "campfire=1"]]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RestButton",
+					"wait": 0.5,
+					"expect_state": [["run_probe", "rested=1"]]
+				}
+			],
+			"expect_scene_state": [["run_probe", "rested=1"]],
+			"wait_after": 0.3,
+			"$note": "同一营火只能休整或锻造一次；按钮在行动后禁用，继续前进才可用。"
+		},
+		"run_end_victory": {
+			"description": "BATON_13 关底胜利结算：征服第一层 · 胜利 + 到达层数/击败敌人/累计金币/最终牌组缩略",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_end",
+					"args": [true],
+					"wait": 0.9,
+					"expect_state": [
+						["run_probe", "finished=1"],
+						["run_probe", "victory=1"],
+						["run_probe", "end=1"]
+					]
+				}
+			],
+			"expect_scene_state": [["run_probe", "victory=1"]],
+			"wait_after": 0.4,
+			"$note": "真实快进：每一层都走 RunEnterNode / RunBattleFinished / 商店营火离场，最后击败黑铁领主。"
+		},
+		"run_end_defeat": {
+			"description": "BATON_13 战败结算：征途陨落 · 战败 + 一键重开",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_end",
+					"args": [false],
+					"wait": 0.7,
+					"expect_state": [
+						["run_probe", "finished=1"],
+						["run_probe", "victory=0"],
+						["run_probe", "end=1"]
+					]
+				}
+			],
+			"expect_scene_state": [["run_probe", "victory=0"]],
+			"wait_after": 0.4,
+			"$note": "真实战败：进入第 1 层后以 hp=0 结算，RunState 标记 finished / victory=false。"
 		}
 	}
 }

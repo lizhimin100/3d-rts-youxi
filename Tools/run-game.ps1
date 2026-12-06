@@ -29,6 +29,7 @@ function Show-Usage {
   Tools/run-game.ps1 --check                 无窗口体检（数据/文案/资源/分层/存档隔离/文档）
   Tools/run-game.ps1 --simulate [--games=N]  100 局：胜率 / 回合数 / 卡手率 / 运动学（报告写 .artifacts/sim/）
   Tools/run-game.ps1 --squad                 试玩真小队（框选 / 移动 / 集火 / 驻守）
+  Tools/run-game.ps1 --battle --level=<id>   直接单场调试（不经过长局路线图）
   Tools/run-game.ps1 --shot <画面> <输出.png> 离屏截图（hud 画面会真点一次「建造」）
   Tools/run-game.ps1 --shot theme out.png --shot-res=1920x1080  指定分辨率截图（默认 1600x900）
   Tools/run-game.ps1 --import                重新扫描资源（加了新类名/新场景后跑一次）
@@ -171,6 +172,9 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
         "--import"   { $mode = "import"; continue }
         "--round-test" { $mode = "round"; continue }
         "--squad"    { $mode = "squad"; continue }
+        "--battle"   { $mode = "battle"; continue }
+        "--level=*"  { $gameArgs += $a; continue }
+        "--run-seed=*" { $gameArgs += $a; continue }
         "--short"    { $userMode = "--short"; continue }
         # 常见游戏参数：不能当引擎参数传，否则 Game 侧的 OS.get_cmdline_user_args() 收不到。
         "--map=*"     { $gameArgs += $a; continue }
@@ -241,6 +245,14 @@ switch ($mode) {
     "squad" {
         $squadArgs = @("--path", $Root, "res://Screens/scenes/战役.tscn") + $pass
         exit (Invoke-Godot -GodotArgs $squadArgs)
+    }
+    "battle" {
+        # 长局之外的直接单场调试入口：--battle --level=level_t1_04_gnoll_chieftain
+        $battleArgs = @("--path", $Root, "res://Screens/scenes/战役.tscn")
+        if ($gameArgs.Count -gt 0) {
+            $battleArgs += @("--") + $gameArgs
+        }
+        exit (Invoke-Godot -GodotArgs $battleArgs)
     }
     "simulate" {
         # 兼容 `--simulate 20` 这种裸数字写法（等价 --games=20）。

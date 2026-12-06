@@ -1,0 +1,127 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/RunMapNode.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_node_normal.tres" id="3_normal"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_node_available.tres" id="4_available"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_node_completed.tres" id="5_completed"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_node_locked.tres" id="6_locked"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_battle.svg" id="7_battle"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_elite.svg" id="8_elite"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_shop.svg" id="9_shop"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_campfire.svg" id="10_camp"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_boss.svg" id="11_boss"]
+[ext_resource type="Texture2D" path="res://Content/art/图标/check.svg" id="12_check"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/fx_glow.svg" id="13_glow"]
+
+[node name="MapNode" type="Button"]
+custom_minimum_size = Vector2(104, 104)
+offset_right = 104.0
+offset_bottom = 104.0
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme = ExtResource("2_theme")
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_styles/normal = ExtResource("3_normal")
+theme_override_styles/hover = ExtResource("4_available")
+theme_override_styles/pressed = ExtResource("4_available")
+theme_override_styles/disabled = ExtResource("6_locked")
+script = ExtResource("1_script")
+
+[node name="Glow" type="TextureRect" parent="."]
+unique_name_in_owner = true
+modulate = Color(0.851, 0.71, 0.361, 0.0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -18.0
+offset_top = -18.0
+offset_right = 18.0
+offset_bottom = 18.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("13_glow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Icon" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -22.0
+offset_top = 4.0
+offset_right = 22.0
+offset_bottom = 44.0
+grow_horizontal = 2
+mouse_filter = 2
+texture = ExtResource("7_battle")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TypeLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 44.0
+offset_bottom = 62.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+horizontal_alignment = 1
+
+[node name="LevelLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 3.0
+offset_top = 62.0
+offset_right = -3.0
+offset_bottom = 82.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 10
+text = ""
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="StateLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 82.0
+offset_bottom = 100.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_font_sizes/font_size = 10
+text = ""
+horizontal_alignment = 1
+
+[node name="Check" type="TextureRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -24.0
+offset_top = 2.0
+offset_right = -6.0
+offset_bottom = 20.0
+grow_horizontal = 0
+mouse_filter = 2
+texture = ExtResource("12_check")
+expand_mode = 1
+stretch_mode = 5

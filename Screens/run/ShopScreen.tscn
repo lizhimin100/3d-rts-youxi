@@ -1,0 +1,229 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/ShopScreen.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel_soft.tres" id="3_soft"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel.tres" id="4_panel"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_normal.tres" id="5_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_hover.tres" id="6_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_pressed.tres" id="7_btn_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="8_gold_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="9_gold_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="10_gold_p"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/fx_glow.svg" id="11_glow"]
+[ext_resource type="PackedScene" path="res://Screens/hud/ActionToast.tscn" id="12_toast"]
+
+[node name="ShopScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.043, 0.035, 0.027, 1)
+
+[node name="Glow" type="TextureRect" parent="."]
+modulate = Color(0.851, 0.71, 0.361, 0.12)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 240.0
+offset_top = 160.0
+offset_right = -240.0
+offset_bottom = -120.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("11_glow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 28.0
+offset_bottom = 72.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.043, 0.035, 0.027, 1)
+theme_override_font_sizes/font_size = 34
+text = ""
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 74.0
+offset_bottom = 102.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+horizontal_alignment = 1
+
+[node name="Body" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 72.0
+offset_top = 126.0
+offset_right = -72.0
+offset_bottom = -64.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+
+[node name="StockPanel" type="PanelContainer" parent="Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_soft")
+
+[node name="StockVBox" type="VBoxContainer" parent="Body/StockPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="StockTitle" type="Label" parent="Body/StockPanel/StockVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 24
+text = ""
+
+[node name="StockGrid" type="GridContainer" parent="Body/StockPanel/StockVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 16
+columns = 3
+
+[node name="ServicePanel" type="PanelContainer" parent="Body"]
+custom_minimum_size = Vector2(392, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="ServiceVBox" type="VBoxContainer" parent="Body/ServicePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="ServiceTitle" type="Label" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 25
+text = ""
+
+[node name="ServiceDesc" type="Label" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+autowrap_mode = 3
+
+[node name="Divider" type="Panel" parent="Body/ServicePanel/ServiceVBox"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_soft")
+
+[node name="RemovePrice" type="Label" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumberGold"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 26
+text = ""
+
+[node name="RemoveButton" type="Button" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = ExtResource("8_gold_n")
+theme_override_styles/hover = ExtResource("9_gold_h")
+theme_override_styles/pressed = ExtResource("10_gold_p")
+theme_override_styles/disabled = ExtResource("5_btn_n")
+text = ""
+
+[node name="UsedLabel" type="Label" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.69, 0.27, 0.20, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="Spacer" type="Control" parent="Body/ServicePanel/ServiceVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="LeaveButton" type="Button" parent="Body/ServicePanel/ServiceVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("5_btn_n")
+theme_override_styles/hover = ExtResource("6_btn_h")
+theme_override_styles/pressed = ExtResource("7_btn_p")
+text = ""
+
+[node name="Toast" parent="." instance=ExtResource("12_toast")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -128.0
+offset_right = 260.0
+offset_bottom = -76.0
+grow_horizontal = 2
+grow_vertical = 0

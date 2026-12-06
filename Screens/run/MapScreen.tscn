@@ -1,0 +1,229 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/MapScreen.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/fx_glow.svg" id="3_glow"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_battle.svg" id="4_battle"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_elite.svg" id="5_elite"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_shop.svg" id="6_shop"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_campfire.svg" id="7_camp"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/run_node_boss.svg" id="8_boss"]
+
+[node name="MapScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Glow" type="TextureRect" parent="."]
+modulate = Color(0.851, 0.71, 0.361, 0.1)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 180.0
+offset_top = 120.0
+offset_right = -180.0
+offset_bottom = -120.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("3_glow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 26.0
+offset_bottom = 72.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.043, 0.035, 0.027, 1)
+theme_override_font_sizes/font_size = 34
+text = ""
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 74.0
+offset_bottom = 102.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+horizontal_alignment = 1
+
+[node name="Nodes" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Legend" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -430.0
+offset_top = -74.0
+offset_right = 430.0
+offset_bottom = -40.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="Legend0" type="HBoxContainer" parent="Legend"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon" type="TextureRect" parent="Legend/Legend0"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("4_battle")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Label" type="Label" parent="Legend/Legend0"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="Legend1" type="HBoxContainer" parent="Legend"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon" type="TextureRect" parent="Legend/Legend1"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("5_elite")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Label" type="Label" parent="Legend/Legend1"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="Legend2" type="HBoxContainer" parent="Legend"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon" type="TextureRect" parent="Legend/Legend2"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("6_shop")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Label" type="Label" parent="Legend/Legend2"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="Legend3" type="HBoxContainer" parent="Legend"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon" type="TextureRect" parent="Legend/Legend3"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("7_camp")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Label" type="Label" parent="Legend/Legend3"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="Legend4" type="HBoxContainer" parent="Legend"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Icon" type="TextureRect" parent="Legend/Legend4"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("8_boss")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Label" type="Label" parent="Legend/Legend4"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="Hint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -420.0
+offset_top = -34.0
+offset_right = 420.0
+offset_bottom = -10.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.58, 0.51, 0.36, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+horizontal_alignment = 1

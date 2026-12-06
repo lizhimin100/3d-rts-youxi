@@ -90,6 +90,8 @@ var _avatar_shake_tween: Tween = null
 @onready var _phase_label: Label = %PhaseLabel
 @onready var _timer_label: Label = %TimerLabel
 @onready var _map_button: Button = %MapButton
+## BATON_13：长局战斗里的「查看完整牌组」（单场调试时隐藏）。
+@onready var _run_deck_btn: Button = %RunDeckButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _enemy_bar: Control = %EnemyBar
 @onready var _cp_value: Label = %CpValue
@@ -272,6 +274,23 @@ func _open_pile(kind: String) -> void:
 	_pile_viewer.call("open", kind, metas, bool(data.get("shuffled", false)))
 
 
+## BATON_13：长局战斗里查看完整持久牌组（含 + 锻造态）。
+func _open_run_deck() -> void:
+	if _pile_viewer == null or _root == null or not _root.has_method("run_deck_cards"):
+		return
+	if _flow != FLOW_IDLE or is_modal_open():
+		return
+	var rows: Array = _root.call("run_deck_cards")
+	var metas: Array = []
+	for r in rows:
+		metas.append(_pile_card_meta(r as Dictionary))
+	_lock_cards(true)
+	_close_tooltips()
+	if not _pile_viewer.closed.is_connected(_on_pile_closed):
+		_pile_viewer.closed.connect(_on_pile_closed)
+	_pile_viewer.call("open", "run_deck", metas, false)
+
+
 func _on_pile_closed() -> void:
 	if _flow == FLOW_IDLE:
 		_lock_cards(false)
@@ -298,13 +317,24 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 	var kind := _kind_of(card_type)
 	var star := int(row.get("star", 1))
 	var free := bool(row.get("free_this_turn", false))
+	var upgraded := bool(row.get("upgraded", false))
 	var card_vars := _vars("card", card_id)
-	var name_key := "card." + card_id
+	var name_key := String(row.get("name_key", ""))
+	if name_key.is_empty():
+		name_key = "card." + card_id
+	var desc_key := String(row.get("desc_key", ""))
 	var tag_line := ""
 	if star > 1:
 		tag_line += "★%d" % star
 	if free:
 		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("battle.hand.token_free")
+	if upgraded:
+		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("run.card.forged_tag")
+	var desc := ""
+	if not desc_key.is_empty() and I18n.has(desc_key):
+		desc = I18n.tc(desc_key, card_vars)
+	else:
+		desc = _card_desc(kind, 0, d, _last_extra, star, free, card_id, card_vars)
 	return {
 		"card_id": card_id,
 		"kind": kind,
@@ -314,12 +344,13 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 		"units": 0,
 		"star": star,
 		"free_this_turn": free,
+		"upgraded": upgraded,
 		"available": true,
 		"reason": "ok",
 		"target_mode": String(row.get("target_mode", "none_global")),
 		"display_name": _text_or(name_key, String(row.get("display_name", d.get("display_name", card_id))), card_vars),
 		"tag_line": tag_line,
-		"desc": _card_desc(kind, 0, d, _last_extra, star, free, card_id, card_vars),
+		"desc": desc,
 		"tip": "",
 		"art": _card_icon(kind, d, _last_extra),
 	}
@@ -569,6 +600,7 @@ func _localize_static() -> void:
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": 0, "max": 0})
 	_gold_value.text = "0"
 	_map_button.tooltip_text = I18n.t("battle.hud.map_tip")
+	_run_deck_btn.tooltip_text = I18n.t("run.battle.deck_tip")
 	_settings_button.tooltip_text = I18n.t("battle.hud.settings_tip")
 	_boost_badge.text = ""
 	if _toast != null:
@@ -593,6 +625,7 @@ func _wire_buttons() -> void:
 	_speed_btn.pressed.connect(_toggle_speed)
 	_restart_btn.pressed.connect(func() -> void: _call_root("restart"))
 	_map_button.pressed.connect(_on_map_pressed)
+	_run_deck_btn.pressed.connect(_open_run_deck)
 	_settings_button.pressed.connect(_on_settings_pressed)
 	# 暖金主按钮的悬停/按下微动效（只动 scale，不动 position —— 布局归容器；数值走 juice_config）
 	_start_btn.mouse_entered.connect(func() -> void: _btn_scale(Juice.button_hover_scale(), Juice.button_hover_time()))
@@ -768,10 +801,20 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 	if _player_status != null:
 		_player_status.call("apply", state.get("player_statuses", []), extra.get("status_meta", {}))
 		_player_status.tooltip_text = String(state.get("player_status_summary", ""))
-	_gold_value.text = str(int(extra.get("gold", 0)))
+	var run_active := bool(extra.get("run_active", false))
+	_gold_value.text = str(int(extra.get("run_gold", extra.get("gold", 0)))) if run_active \
+		else str(int(extra.get("gold", 0)))
+	if _run_deck_btn != null:
+		_run_deck_btn.visible = run_active
 	# 回合号 = Model 的 PlanningIndex（第 1 次规划就是 1，战斗期沿用同一个数）
 	var round_no := maxi(int(state.get("planning_index", 1)), 1)
-	_round_label.text = I18n.t("battle.hud.round_only", {"n": round_no})
+	if run_active:
+		_round_label.text = I18n.t("run.battle.layer_round", {
+			"layer": int(extra.get("run_layer", 1)),
+			"layers": int(extra.get("run_layers", 7)),
+			"n": round_no})
+	else:
+		_round_label.text = I18n.t("battle.hud.round_only", {"n": round_no})
 	match phase:
 		"battle":
 			_phase_label.text = I18n.t("battle.phase.combat")
@@ -1218,12 +1261,23 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 	if not row.is_empty() and phase != PHASE_PLANNING:
 		reason = "not_in_hand"
 	var card_vars := _vars("card", card_id)
-	var name_key := "card." + card_id
+	var upgraded := bool(row.get("upgraded", false))
+	var name_key := String(row.get("name_key", ""))
+	if name_key.is_empty():
+		name_key = "card." + card_id
+	var desc_key := String(row.get("desc_key", ""))
 	var tag_line := ""
 	if star > 1:
 		tag_line += "★%d" % star
 	if free:
 		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("battle.hand.token_free")
+	if upgraded:
+		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("run.card.forged_tag")
+	var desc := ""
+	if not desc_key.is_empty() and I18n.has(desc_key):
+		desc = I18n.tc(desc_key, card_vars)
+	else:
+		desc = _card_desc(kind, units, d, extra, star, free, card_id, card_vars)
 	return {
 		"card_id": token,
 		"kind": kind,
@@ -1237,9 +1291,10 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"reject_code": String(row.get("reject_code", "ok")),
 		"target_mode": String(row.get("target_mode", "none_global")),
 		"free_this_turn": free,
+		"upgraded": upgraded,
 		"display_name": _text_or(name_key, String(row.get("display_name", d.get("display_name", card_id))), card_vars),
 		"tag_line": tag_line,
-		"desc": _card_desc(kind, units, d, extra, star, free, card_id, card_vars),
+		"desc": desc,
 		"tip": I18n.tc(name_key + ".tip", card_vars) if I18n.has(name_key + ".tip") else "",
 		"art": _card_icon(kind, d, extra),
 	}

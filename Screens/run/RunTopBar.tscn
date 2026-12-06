@@ -1,0 +1,188 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/RunTopBar.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_topbar.tres" id="3_bar"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_hp_track.tres" id="4_hp_track"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_hp_fill.tres" id="5_hp_fill"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_normal.tres" id="6_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_hover.tres" id="7_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_pressed.tres" id="8_btn_p"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_hp.svg" id="9_hp"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_gold.svg" id="10_gold"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_map.svg" id="11_deck"]
+
+[sub_resource type="StyleBoxFlat" id="sep_gold"]
+bg_color = Color(0.851, 0.71, 0.361, 0.35)
+corner_radius_top_left = 1
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 1
+
+[node name="RunTopBar" type="Control"]
+layout_mode = 3
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 96.0
+grow_horizontal = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Frame" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("3_bar")
+
+[node name="Margin" type="MarginContainer" parent="Frame"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 10
+
+[node name="Row" type="HBoxContainer" parent="Frame/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 30
+
+[node name="HpBlock" type="HBoxContainer" parent="Frame/Margin/Row"]
+custom_minimum_size = Vector2(352, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="HpIcon" type="TextureRect" parent="Frame/Margin/Row/HpBlock"]
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("9_hp")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HpCol" type="VBoxContainer" parent="Frame/Margin/Row/HpBlock"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="HpValue" type="Label" parent="Frame/Margin/Row/HpBlock/HpCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 25
+text = "0 / 0"
+
+[node name="HpBar" type="Control" parent="Frame/Margin/Row/HpBlock/HpCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 10)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Back" type="Panel" parent="Frame/Margin/Row/HpBlock/HpCol/HpBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("4_hp_track")
+
+[node name="HpFill" type="Panel" parent="Frame/Margin/Row/HpBlock/HpCol/HpBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 220.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("5_hp_fill")
+
+[node name="Sep1" type="Panel" parent="Frame/Margin/Row"]
+custom_minimum_size = Vector2(1, 52)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sep_gold")
+
+[node name="GoldBlock" type="HBoxContainer" parent="Frame/Margin/Row"]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 9
+
+[node name="GoldIcon" type="TextureRect" parent="Frame/Margin/Row/GoldBlock"]
+custom_minimum_size = Vector2(38, 38)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("10_gold")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="GoldValue" type="Label" parent="Frame/Margin/Row/GoldBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"BattleNumberGold"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 27
+text = "0"
+
+[node name="Sep2" type="Panel" parent="Frame/Margin/Row"]
+custom_minimum_size = Vector2(1, 52)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("sep_gold")
+
+[node name="LayerBlock" type="VBoxContainer" parent="Frame/Margin/Row"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="LayerValue" type="Label" parent="Frame/Margin/Row/LayerBlock"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 22
+text = ""
+
+[node name="Spacer" type="Control" parent="Frame/Margin/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="DeckButton" type="Button" parent="Frame/Margin/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(232, 48)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.965, 0.855, 1)
+theme_override_colors/font_pressed_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+icon = ExtResource("11_deck")
+icon_alignment = 0
+expand_icon = false
+text = ""

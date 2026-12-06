@@ -1,0 +1,99 @@
+extends Control
+## 职责：长局常驻顶栏（血量 / 金币 / 层数 / 查看完整牌组）—— 地图 / 商店 / 营火共用。
+## 属于：Screens/run
+## 纪律：只读 RunState 快照；玩家点击只发信号，不直接改状态。
+
+signal deck_requested
+
+const Juice := preload("res://Screens/world/art/juice_config.gd")
+
+@onready var _hp_value: Label = %HpValue
+@onready var _hp_fill: Panel = %HpFill
+@onready var _hp_bar: Control = %HpBar
+@onready var _gold_value: Label = %GoldValue
+@onready var _layer_value: Label = %LayerValue
+@onready var _deck_btn: Button = %DeckButton
+
+var _gold_display := 0.0
+var _gold_tween: Tween = null
+var _punch_tween: Tween = null
+var _hp := 0
+var _hp_max := 0
+var _gold := 0
+var _layer := 1
+var _layers := 7
+
+
+func _ready() -> void:
+	_deck_btn.pressed.connect(func() -> void: deck_requested.emit())
+	_deck_btn.mouse_entered.connect(func() -> void: _scale_btn(1.035, 0.10))
+	_deck_btn.mouse_exited.connect(func() -> void: _scale_btn(1.0, 0.12))
+	set_state(0, 0, 0, 1, 7, false)
+
+
+func setup_texts() -> void:
+	_deck_btn.text = I18n.t("run.top.deck")
+	_deck_btn.tooltip_text = I18n.t("run.top.deck_tip")
+	_layer_value.tooltip_text = I18n.t("run.top.layer_tip")
+	set_state(_hp, _hp_max, _gold, _layer, _layers, false)
+
+
+func set_state(hp: int, hp_max: int, gold: int, layer: int, layers: int, animate_gold: bool = true) -> void:
+	_hp = maxi(hp, 0)
+	_hp_max = maxi(hp_max, 1)
+	_gold = maxi(gold, 0)
+	_layer = clampi(layer, 0, layers)
+	_layers = maxi(layers, 1)
+	_hp_value.text = I18n.t("battle.hud.hp", {"hp": _hp, "max": _hp_max})
+	_hp_value.add_theme_color_override("font_color",
+		Color(0.953, 0.906, 0.808) if _hp > _hp_max * 0.35 else Color(0.965, 0.365, 0.302))
+	_layer_value.text = I18n.t("run.top.layer", {"layer": maxi(_layer, 1), "layers": _layers})
+	_resize_hp()
+	if animate_gold and not is_equal_approx(_gold_display, float(_gold)):
+		_roll_gold()
+	else:
+		_gold_display = float(_gold)
+		_gold_value.text = str(_gold)
+
+
+func _resize_hp() -> void:
+	if _hp_bar == null or _hp_fill == null:
+		return
+	var ratio := clampf(float(_hp) / float(maxi(_hp_max, 1)), 0.0, 1.0)
+	_hp_fill.offset_right = maxf(_hp_bar.size.x * ratio, 0.0)
+
+
+func _roll_gold() -> void:
+	if _gold_tween != null and _gold_tween.is_valid():
+		_gold_tween.kill()
+	_gold_tween = create_tween()
+	_gold_tween.tween_method(_set_gold_text, _gold_display, float(_gold), Juice.run_gold_roll_time())
+	_gold_tween.finished.connect(func() -> void: _set_gold_text(float(_gold)))
+	_punch()
+
+
+func _set_gold_text(v: float) -> void:
+	_gold_display = v
+	_gold_value.text = str(int(round(v)))
+
+
+func _punch() -> void:
+	if _punch_tween != null and _punch_tween.is_valid():
+		_punch_tween.kill()
+	_gold_value.pivot_offset = _gold_value.size * 0.5
+	_punch_tween = create_tween()
+	_punch_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_punch_tween.tween_property(_gold_value, "scale",
+		Vector2.ONE * Juice.run_gold_punch_scale(), 0.09)
+	_punch_tween.tween_property(_gold_value, "scale", Vector2.ONE, 0.14)
+
+
+func _scale_btn(target: float, dur: float) -> void:
+	_deck_btn.pivot_offset = _deck_btn.size * 0.5
+	var t := create_tween()
+	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	t.tween_property(_deck_btn, "scale", Vector2.ONE * target, dur)
+
+
+func probe_text() -> String:
+	return "hp=%d max=%d gold=%d layer=%d layers=%d" % [_hp, _hp_max, _gold, _layer, _layers]

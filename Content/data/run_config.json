@@ -1,0 +1,91 @@
+{
+	"$note": "BATON_13 第一层 7 步微缩肉鸽爬塔：长局经济 / 奖励 / 商店 / 营火 / 路线拓扑的唯一数值源。改这里不用改 C#；Model/Run 只负责解析与流转。",
+	"version": 1,
+	"player": {
+		"max_hp": 80,
+		"hp": 80,
+		"gold": 99
+	},
+	"deck": {
+		"source": "planning.json › cards[].count",
+		"note": "初始牌组完整继承 planning.json 的 12 张基础牌（5 训练 + 4 防守 + 3 建造），全部未升级；本文件不再抄第二份卡表。"
+	},
+	"rewards": {
+		"gold": {
+			"battle": [23, 30],
+			"elite": [42, 52]
+		},
+		"choice_count": 3,
+		"rarity_weights": {
+			"battle": { "common": 70, "uncommon": 25, "rare": 5 },
+			"elite": { "common": 25, "uncommon": 50, "rare": 25 }
+		},
+		"note": "普通战侧重普通/罕见，精英战显著提高罕见/稀有；具体卡池 = planning.json 里 count=0 且非状态牌的奖励池。"
+	},
+	"shop": {
+		"card_slots": 6,
+		"price_base": { "common": 55, "uncommon": 80, "rare": 120 },
+		"price_jitter": [0.85, 1.15],
+		"rarity_weights": { "common": 60, "uncommon": 30, "rare": 10 },
+		"remove_base": 50,
+		"remove_increment": 25,
+		"remove_per_visit": 1,
+		"note": "每张卡独立乘以 [0.85, 1.15] 后四舍五入取整；删牌价格 50 -> 75 -> 100 …，每次进商店限删 1 次。"
+	},
+	"campfire": {
+		"rest_ratio": 0.30,
+		"note": "休整回复 RoundToInt(max_hp × 0.30)，封顶 max_hp；锻造把牌组里一张未升级牌永久转为 + 版本。"
+	},
+	"map": {
+		"normal_pool": [ "level_t1_02_slime_trio", "level_t1_03_gnoll_plunderer" ],
+		"layers": [
+			{
+				"layer": 1,
+				"nodes": [
+					{ "type": "battle", "level": "level_t1_01_gnoll_sentry" }
+				]
+			},
+			{
+				"layer": 2,
+				"nodes": [
+					{ "type": "battle", "level": "level_t1_02_slime_trio" },
+					{ "type": "battle", "level": "level_t1_03_gnoll_plunderer" }
+				]
+			},
+			{
+				"layer": 3,
+				"nodes": [
+					{ "type": "shop" },
+					{ "type": "campfire" }
+				]
+			},
+			{
+				"layer": 4,
+				"nodes": [
+					{ "type": "elite", "level": "level_t1_04_gnoll_chieftain" },
+					{ "type": "battle", "level": "auto_normal" }
+				]
+			},
+			{
+				"layer": 5,
+				"nodes": [
+					{ "type": "campfire" },
+					{ "type": "shop" }
+				]
+			},
+			{
+				"layer": 6,
+				"nodes": [
+					{ "type": "campfire" }
+				]
+			},
+			{
+				"layer": 7,
+				"nodes": [
+					{ "type": "boss", "level": "level_t1_05_black_iron_lord" }
+				]
+			}
+		],
+		"note": "7 层微缩路线：L1 固定豺狼人哨兵热身；L4 的 auto_normal 会从 normal_pool 里挑一场本局还没打过的普通战。"
+	}
+}

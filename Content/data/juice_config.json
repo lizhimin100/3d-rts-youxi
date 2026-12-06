@@ -255,5 +255,19 @@
 		"flash_alpha": 0.55,
 		"flash_sec": 0.28,
 		"note": "BATON_12 永久牌融入棋盘：流光从手牌飞向棋盘中央消融（只影响表现，不改规则）"
+	},
+	"run": {
+		"gold_roll_time": 0.42,
+		"gold_punch_scale": 1.16,
+		"node_pulse_hz": 1.25,
+		"node_pulse_min": 0.62,
+		"overlay_fade_in": 0.18,
+		"overlay_fade_out": 0.14,
+		"reward_stagger": 0.08,
+		"reward_card_scale": 0.82,
+		"rest_flash_time": 0.55,
+		"forge_flow_time": 0.65,
+		"dim_alpha": 0.78,
+		"note": "BATON_13 长局 UI 观感：金币滚动 / 可选节点脉动 / 弹窗淡入淡出 / 三选一错峰 / 营火回血与锻造流光。经济数值只认 run_config.json。"
 	}
 }

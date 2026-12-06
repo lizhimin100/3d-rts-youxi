@@ -1048,3 +1048,51 @@ static func permanent_flash_alpha() -> float:
 
 static func permanent_flash_sec() -> float:
 	return _num("permanent_dissolve", "flash_sec", 0.28, 0.05, 1.5)
+
+
+# ===========================================================================
+# BATON_13：长局 UI（路线图 / 战利品 / 商店 / 营火 / 结算）
+# 全部是观感参数；经济数值在 Content/data/run_config.json（Model 读）。
+# ===========================================================================
+static func run_gold_roll_time() -> float:
+	return _num("run", "gold_roll_time", 0.42, 0.05, 2.0)
+
+
+static func run_gold_punch_scale() -> float:
+	return _num("run", "gold_punch_scale", 1.16, 1.0, 1.6)
+
+
+static func run_node_pulse_hz() -> float:
+	return _num("run", "node_pulse_hz", 1.25, 0.0, 6.0)
+
+
+static func run_node_pulse_min() -> float:
+	return _num("run", "node_pulse_min", 0.62, 0.0, 1.0)
+
+
+static func run_overlay_fade_in() -> float:
+	return _num("run", "overlay_fade_in", 0.18, 0.0, 1.5)
+
+
+static func run_overlay_fade_out() -> float:
+	return _num("run", "overlay_fade_out", 0.14, 0.0, 1.5)
+
+
+static func run_reward_stagger() -> float:
+	return _num("run", "reward_stagger", 0.08, 0.0, 0.6)
+
+
+static func run_reward_card_scale() -> float:
+	return _num("run", "reward_card_scale", 0.82, 0.2, 1.0)
+
+
+static func run_rest_flash_time() -> float:
+	return _num("run", "rest_flash_time", 0.55, 0.05, 3.0)
+
+
+static func run_forge_flow_time() -> float:
+	return _num("run", "forge_flow_time", 0.65, 0.05, 3.0)
+
+
+static func run_dim_alpha() -> float:
+	return _num("run", "dim_alpha", 0.78, 0.0, 1.0)

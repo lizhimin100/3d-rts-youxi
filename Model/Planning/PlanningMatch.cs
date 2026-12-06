@@ -277,13 +277,71 @@ namespace WarIsland.Model
         private readonly Rng _rng;
         private int _serial;
 
-        public PlanningMatch(PlanningConfig cfg, UnitCatalog units, int seed)
+        /// <summary>
+        /// `deck == null` → 用 planning.json 的初始 12 张；
+        /// `deck != null` → 用宿主给的副本（长局持久牌组 / 已锻造 `+` 态），
+        /// 空列表就是空牌组（不偷偷回退到初始牌组）。
+        /// </summary>
+        public PlanningMatch(PlanningConfig cfg, UnitCatalog units, int seed,
+            IReadOnlyList<DeckCardSpec> deck = null)
         {
             Cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             Units = units ?? throw new ArgumentNullException(nameof(units));
             _rng = new Rng(seed);
 
-            foreach (CardInstance c in BuildStartingDeck()) DrawPile.Add(c);
+            if (deck == null)
+            {
+                foreach (CardInstance c in BuildStartingDeck()) DrawPile.Add(c);
+            }
+            else
+            {
+                for (int i = 0; i < deck.Count; i++)
+                {
+                    DeckCardSpec spec = deck[i];
+                    if (spec == null || string.IsNullOrEmpty(spec.CardId)) continue;
+                    if (!Cfg.Cards.ContainsKey(spec.CardId)) continue;
+                    DrawPile.Add(new CardInstance
+                    {
+                        DefId = spec.CardId,
+                        Star = 1,
+                        Upgraded = spec.Upgraded,
+                        Serial = ++_serial,
+                    });
+                }
+            }
+            Shuffle(DrawPile);
+        }
+
+        /// <summary>
+        /// 长局开局前用持久牌组替换整副牌（只在 <see cref="BeginPlanning"/> 之前调用）。
+        /// 抽牌堆 / 弃牌堆 / 手牌 / 废牌堆 / 常驻区全部清空，按 specs 重建后重洗；
+        /// **空列表 = 真空牌组**，绝不静默回退到初始 12 张。
+        /// </summary>
+        public void ReplaceDeck(IReadOnlyList<DeckCardSpec> deck)
+        {
+            DrawPile.Clear();
+            Discard.Clear();
+            Exhaust.Clear();
+            PowerZone.Clear();
+            Hand.Clear();
+            PermanentPlayed.Clear();
+            HandSources.Clear();
+            DeckEvents.Clear();
+            _serial = 0;
+            if (deck == null) return;
+            for (int i = 0; i < deck.Count; i++)
+            {
+                DeckCardSpec spec = deck[i];
+                if (spec == null || string.IsNullOrEmpty(spec.CardId)) continue;
+                if (!Cfg.Cards.ContainsKey(spec.CardId)) continue;
+                DrawPile.Add(new CardInstance
+                {
+                    DefId = spec.CardId,
+                    Star = 1,
+                    Upgraded = spec.Upgraded,
+                    Serial = ++_serial,
+                });
+            }
             Shuffle(DrawPile);
         }
 

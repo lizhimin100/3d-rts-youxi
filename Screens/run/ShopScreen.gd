@@ -1,0 +1,97 @@
+extends Control
+## 职责：营地商店（6 张标价随机卡 + 删牌服务台）。
+## 属于：Screens/run
+## 纪律：买 / 删只发意图信号；扣钱、加牌、永久删除全部由 RunRoot 调 Model。
+
+signal buy_requested(slot: int)
+signal remove_requested
+signal leave_requested
+
+const TILE_SCENE := preload("res://Screens/run/ShopCardTile.tscn")
+const RunCards := preload("res://Screens/run/RunCards.gd")
+const CARD_SIZE := Vector2(190, 312)
+
+@onready var _title: Label = %Title
+@onready var _subtitle: Label = %Subtitle
+@onready var _stock_title: Label = %StockTitle
+@onready var _grid: GridContainer = %StockGrid
+@onready var _service_title: Label = %ServiceTitle
+@onready var _service_desc: Label = %ServiceDesc
+@onready var _remove_price: Label = %RemovePrice
+@onready var _remove_btn: Button = %RemoveButton
+@onready var _used_label: Label = %UsedLabel
+@onready var _leave_btn: Button = %LeaveButton
+@onready var _toast: Control = %Toast
+
+var _tiles: Array[Control] = []
+var _shop: Dictionary = {}
+var _deck_count := 0
+var _gold := 0
+
+
+func _ready() -> void:
+	_title.text = I18n.t("run.shop.title")
+	_subtitle.text = I18n.t("run.shop.subtitle")
+	_stock_title.text = I18n.t("run.shop.stock")
+	_service_title.text = I18n.t("run.shop.remove.title")
+	_service_desc.text = I18n.t("run.shop.remove.desc")
+	_remove_btn.text = I18n.t("run.shop.remove.button")
+	_leave_btn.text = I18n.t("run.shop.leave")
+	_used_label.text = I18n.t("run.shop.remove.used")
+	_remove_btn.pressed.connect(func() -> void: remove_requested.emit())
+	_leave_btn.pressed.connect(func() -> void: leave_requested.emit())
+	_toast.call("clear")
+
+
+func set_shop(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
+	_shop = info.get("shop", {})
+	_deck_count = int(info.get("deck_count", 0))
+	_gold = int(info.get("gold", 0))
+	var remove_price := int(_shop.get("remove_price", 0))
+	var left := int(_shop.get("removals_left", 0))
+	_remove_price.text = I18n.t("run.shop.remove.price", {"gold": remove_price})
+	_remove_btn.disabled = left <= 0 or _deck_count <= 1
+	_used_label.visible = left <= 0
+	_rebuild(planning, units_doc, all_vars)
+
+
+func _rebuild(planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
+	for tile in _tiles:
+		if is_instance_valid(tile):
+			tile.queue_free()
+	_tiles.clear()
+	var cards: Array = _shop.get("cards", [])
+	for i in range(cards.size()):
+		var row: Dictionary = cards[i]
+		var card_id := String(row.get("card_id", ""))
+		var tile: Control = TILE_SCENE.instantiate()
+		tile.name = "ShopCard_%d" % i
+		_grid.add_child(tile)
+		var meta := RunCards.meta({
+			"card_id": card_id,
+			"upgraded": false,
+			"rarity": String(row.get("rarity", "common")),
+		}, planning, units_doc, all_vars)
+		tile.call("setup", meta, i, int(row.get("price", 0)),
+			bool(row.get("sold", false)), _gold >= int(row.get("price", 0)), CARD_SIZE)
+		tile.connect("buy_requested", _on_buy)
+		_tiles.append(tile)
+
+
+func _on_buy(slot: int) -> void:
+	buy_requested.emit(slot)
+
+
+func show_toast(text: String, hold: float = 0.0) -> void:
+	if _toast != null and is_instance_valid(_toast):
+		_toast.call("show_text", text, hold)
+
+
+func probe_text() -> String:
+	var sold := 0
+	for raw in _shop.get("cards", []):
+		if bool((raw as Dictionary).get("sold", false)):
+			sold += 1
+	return "cards=%d sold=%d gold=%d remove=%d left=%d" % [
+		_tiles.size(), sold, _gold, int(_shop.get("remove_price", 0)),
+		int(_shop.get("removals_left", 0))]

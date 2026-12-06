@@ -55,6 +55,8 @@ var target_mode := "none_global"
 ## 生命周期（Model 给：normal / exhaust / power / temp_free_this_turn）
 var lifecycle := "normal"
 var star := 1
+## 已锻造（BATON_13 营火）：卡名亮金 + `+` 尾缀；数值/费用仍以 Model 行为准。
+var upgraded := false
 ## 本轮免费（三合一产物）：0 CP + 金色流光边框
 var free := false
 ## 只读预览态（牌堆检视弹窗里用）：不响应拖拽/点击，只响应悬停放大
@@ -116,8 +118,14 @@ func setup(meta: Dictionary) -> void:
 	target_mode = String(meta.get("target_mode", "none_global"))
 	lifecycle = String(meta.get("lifecycle", "normal"))
 	star = int(meta.get("star", 1))
+	upgraded = bool(meta.get("upgraded", false))
 	free = bool(meta.get("free_this_turn", false))
 	_title.text = String(meta.get("display_name", card_id))
+	if upgraded:
+		# 已锻造：卡名亮金（颜色来自主题，脚本不写字面色值）。
+		_title.add_theme_color_override("font_color", get_theme_color("font_color", "BattleNumberGold"))
+	else:
+		_title.remove_theme_color_override("font_color")
 	_cost.text = str(cost)
 	_units.text = I18n.t("battle.card.units", {"n": int(meta.get("units", 0))}) \
 		if int(meta.get("units", 0)) > 0 else ""

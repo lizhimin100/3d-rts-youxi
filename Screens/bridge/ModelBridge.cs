@@ -277,6 +277,9 @@ namespace WarIsland.Bridge
         // =================================================================
         private readonly Dictionary<int, CampaignSession> _sessions = new Dictionary<int, CampaignSession>();
         private int _nextHandle = 1;
+        /// <summary>BATON_13 长局会话（与单场 handle 分开编号，绝不互相串门）。</summary>
+        private readonly Dictionary<int, RunState> _runs = new Dictionary<int, RunState>();
+        private int _nextRunHandle = 900000;
 
         /// <summary>建一局战役会话；返回 { ok, handle, errors, arena }。</summary>
         public Godot.Collections.Dictionary CampaignNew(
@@ -345,6 +348,31 @@ namespace WarIsland.Bridge
         public void CampaignFree(int handle)
         {
             _sessions.Remove(handle);
+        }
+
+        /// <summary>
+        /// BATON_13：长局开局装填（牌组副本 + 本体血量 / 上限）。
+        /// 必须在 <see cref="CampaignBeginPlanning"/> 之前调用；不复用 CampaignNew 的签名，
+        /// 避免 Godot C# 方法参数过多导致导出失败。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignApplyRunLoadout(
+            int handle,
+            Godot.Collections.Array deckRows,
+            int playerHp,
+            int playerHpMax)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            PlanningConfig planning = session.Board.Cfg;
+            List<DeckCardSpec> deck = ParseDeckRows(deckRows, planning);
+            session.ApplyRunLoadout(deck, playerHp, playerHpMax);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "deck", session.Match.DrawPile.Count },
+                { "hp", playerHp },
+                { "hp_max", playerHpMax },
+            };
         }
 
         private CampaignSession Session(int handle)
@@ -764,6 +792,10 @@ namespace WarIsland.Bridge
                     { "token", inst.Token },
                     { "card_id", card.Id },
                     { "display_name", card.DisplayName },
+                    { "name_key", card.NameKeyOf(inst.Upgraded) },
+                    { "desc_key", card.DescKeyOf(inst.Upgraded) },
+                    { "rarity", card.RarityOf(inst.Upgraded) },
+                    { "upgraded", inst.Upgraded },
                     { "card_type", card.CardType },
                     { "lifecycle", card.Lifecycle },
                     { "star", inst.Star },
@@ -2683,6 +2715,436 @@ namespace WarIsland.Bridge
                 ToPlainDict(statusesDict), ToPlainDict(enemiesDict), ToPlainDict(levelsDict),
                 shellDict, layoutDict);
             return ReportToDict(report);
+        }
+
+        // =================================================================
+        // BATON_13：长局（7 层微缩肉鸽）—— 会话生命周期 / 状态查询 / 玩家选择
+        // =================================================================
+        public Godot.Collections.Dictionary RunNew(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary runConfigDict,
+            int seed)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+
+            var errors = new List<string>();
+            errors.AddRange(notes);
+            errors.AddRange(cfg.Validate());
+            errors.AddRange(cfg.ValidateLevels(levels));
+            if (errors.Count > 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "handle", 0 },
+                    { "errors", ToGodotArray(errors) },
+                };
+            }
+
+            RunState run = RunState.Create(cfg, planning, levels, seed);
+            int handle = _nextRunHandle++;
+            _runs[handle] = run;
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            d["handle"] = handle;
+            d["errors"] = new Godot.Collections.Array();
+            return d;
+        }
+
+        public void RunFree(int handle)
+        {
+            _runs.Remove(handle);
+        }
+
+        private RunState Run(int handle)
+        {
+            _runs.TryGetValue(handle, out RunState run);
+            return run;
+        }
+
+        public Godot.Collections.Dictionary RunInfo(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunDeck(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "deck", RunDeckArray(run.DeckRows()) },
+                { "count", run.Deck.Count },
+            };
+        }
+
+        public Godot.Collections.Dictionary RunEnterNode(int handle, int nodeId)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunEnterResult res = run.EnterNode(nodeId);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["enter"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "kind", res.Kind },
+                { "node_id", res.NodeId },
+                { "node_type", res.NodeType },
+                { "level_id", res.LevelId },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunBattleFinished(int handle, string outcome, int playerHp)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.BattleFinished(outcome, playerHp);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["battle"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "victory", run.Victory },
+                { "run_over", run.Finished },
+                { "reward_pending", run.PendingReward != null },
+                { "hp", run.Hp },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunRewardClaimGold(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            int gained = run.ClaimRewardGold();
+            var d = RunInfoDict(run);
+            d["ok"] = gained > 0;
+            d["gained"] = gained;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunRewardChoose(int handle, int index)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.ChooseRewardCard(index);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["card_id"] = res.CardId;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunRewardSkip(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.SkipRewardCards();
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunRewardLeave(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            run.LeaveReward();
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunShopBuy(int handle, int slot)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.BuyShopCard(slot);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "card_id", res.CardId },
+                { "price", res.Price },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunShopRemove(int handle, int deckIndex)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.RemoveShopCard(deckIndex);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "card_id", res.CardId },
+                { "price", res.Price },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunShopLeave(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            run.LeaveShop();
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunCampfireRest(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.RestAtCampfire();
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["healed"] = res.Amount;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunCampfireForge(int handle, int deckIndex)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.ForgeAtCampfire(deckIndex);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["card_id"] = res.CardId;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunCampfireLeave(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            run.LeaveCampfire();
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            return d;
+        }
+
+        /// <summary>BATON_13 长局全流程自检（纯 Model）。</summary>
+        public Godot.Collections.Dictionary RunLoopSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict)
+        {
+            if (!TryResolveShellLayout(levelsDict, shellsDict, layoutsDict, "level_t1_01_gnoll_sentry",
+                    out IDictionary<string, object> shellDict, out IDictionary<string, object> layoutDict,
+                    out string error))
+            {
+                return ErrorReport(error);
+            }
+            CheckReport report = RunLoopChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict), ToPlainDict(statusesDict), ToPlainDict(runConfigDict),
+                shellDict, layoutDict);
+            return ReportToDict(report);
+        }
+
+        private static Godot.Collections.Dictionary RunInfoDict(RunState run)
+        {
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "seed", run.Seed },
+                { "hp", run.Hp },
+                { "max_hp", run.MaxHp },
+                { "gold", run.Gold },
+                { "layer", run.CurrentLayer },
+                { "layers", run.LayerCount },
+                { "layer_reached", run.LayerReached },
+                { "finished", run.Finished },
+                { "victory", run.Victory },
+                { "removed", run.RemovedCards },
+                { "enemies_defeated", run.EnemiesDefeated },
+                { "gold_earned", run.GoldEarned },
+                { "active_node", run.ActiveNodeId },
+                { "deck_count", run.Deck.Count },
+                { "deck", RunDeckArray(run.DeckRows()) },
+                { "nodes", RunNodesArray(run) },
+                { "available", RunIdArray(run.AvailableNodes()) },
+                { "pending_reward", RunRewardDict(run.PendingReward) },
+                { "shop", RunShopDict(run) },
+                { "campfire", RunCampfireDict(run) },
+            };
+        }
+
+        private static Godot.Collections.Array RunDeckArray(List<RunDeckRow> rows)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (RunDeckRow row in rows)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "index", row.Index },
+                    { "card_id", row.CardId },
+                    { "upgraded", row.Upgraded },
+                    { "can_upgrade", row.CanUpgrade },
+                    { "rarity", row.Rarity },
+                    { "card_type", row.CardType },
+                    { "lifecycle", row.Lifecycle },
+                    { "cost_cp", row.CostCp },
+                    { "building_star", row.BuildingStar },
+                    { "name_key", row.NameKey },
+                    { "desc_key", row.DescKey },
+                    { "display_name", row.DisplayName },
+                    { "unit_id", row.UnitId },
+                    { "building_id", row.BuildingId },
+                    { "effect", row.Effect },
+                    { "permanent", row.Permanent },
+                    { "target_mode", row.TargetMode },
+                    { "star", 1 },
+                    { "free_this_turn", false },
+                });
+            }
+            return arr;
+        }
+
+        private static Godot.Collections.Array RunNodesArray(RunState run)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (RunNode node in run.Nodes)
+            {
+                var next = new Godot.Collections.Array();
+                foreach (int id in node.Next) next.Add(id);
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", node.Id },
+                    { "layer", node.Layer },
+                    { "index", node.Index },
+                    { "type", node.Type },
+                    { "level_id", run.ResolveNodeLevel(node) },
+                    { "state", run.NodeState(node) },
+                    { "completed", node.Completed },
+                    { "next", next },
+                });
+            }
+            return arr;
+        }
+
+        private static Godot.Collections.Array RunIdArray(List<RunNode> nodes)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (RunNode node in nodes) arr.Add(node.Id);
+            return arr;
+        }
+
+        private static Godot.Collections.Dictionary RunRewardDict(RunRewardPending pending)
+        {
+            if (pending == null) return null;
+            var choices = new Godot.Collections.Array();
+            foreach (string id in pending.CardChoices) choices.Add(id);
+            return new Godot.Collections.Dictionary
+            {
+                { "node_id", pending.NodeId },
+                { "node_type", pending.NodeType },
+                { "gold", pending.Gold },
+                { "gold_claimed", pending.GoldClaimed },
+                { "resolved", pending.Resolved },
+                { "skipped", pending.Skipped },
+                { "chosen_card_id", pending.ChosenCardId },
+                { "choices", choices },
+            };
+        }
+
+        private static Godot.Collections.Dictionary RunShopDict(RunState run)
+        {
+            if (run.Shop == null) return null;
+            var cards = new Godot.Collections.Array();
+            for (int i = 0; i < run.Shop.Cards.Count; i++)
+            {
+                RunShopCard card = run.Shop.Cards[i];
+                cards.Add(new Godot.Collections.Dictionary
+                {
+                    { "slot", i },
+                    { "card_id", card.CardId },
+                    { "rarity", card.Rarity },
+                    { "price", card.Price },
+                    { "sold", card.Sold },
+                });
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "node_id", run.Shop.NodeId },
+                { "cards", cards },
+                { "remove_price", run.ShopRemovePrice },
+                { "removals_left", run.ShopRemovalsLeft },
+                { "removals_used", run.Shop.RemovalsUsed },
+            };
+        }
+
+        private static Godot.Collections.Dictionary RunCampfireDict(RunState run)
+        {
+            if (run.Campfire == null) return null;
+            bool canForge = false;
+            foreach (RunDeckRow row in run.DeckRows())
+                if (row.CanUpgrade) { canForge = true; break; }
+            return new Godot.Collections.Dictionary
+            {
+                { "node_id", run.Campfire.NodeId },
+                { "heal_amount", run.CampfireHealAmount },
+                { "rested", run.Campfire.Rested },
+                { "healed", run.Campfire.Healed },
+                { "forged", run.Campfire.Forged },
+                { "forged_card_id", run.Campfire.ForgedCardId },
+                { "can_forge", canForge },
+            };
+        }
+
+        private static List<DeckCardSpec> ParseDeckRows(
+            Godot.Collections.Array rows, PlanningConfig planning)
+        {
+            if (rows == null) return null;
+            var list = new List<DeckCardSpec>();
+            foreach (Variant v in rows)
+            {
+                if (v.VariantType != Variant.Type.Dictionary) continue;
+                Godot.Collections.Dictionary d = v.AsGodotDictionary();
+                string cardId = d.ContainsKey("card_id") ? d["card_id"].AsString() : "";
+                if (string.IsNullOrEmpty(cardId)) continue;
+                if (planning != null && !planning.Cards.ContainsKey(cardId)) continue;
+                bool upgraded = d.ContainsKey("upgraded") && d["upgraded"].AsBool();
+                list.Add(new DeckCardSpec { CardId = cardId, Upgraded = upgraded });
+            }
+            return list;
         }
 
         private bool TryResolveShellLayout(

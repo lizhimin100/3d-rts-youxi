@@ -46,6 +46,16 @@ const DEFAULT_LEVEL := "level_asm_even_four__gnoll_press"
 
 ## 截图/调试可指定关卡（BATON_12）：`set_requested_level()` 在 _ready 之前由 shot_runner 注入。
 var _requested_level := ""
+## BATON_13 长局上下文（由 RunRoot 在 add_child 之前注入；单场调试时全部保持关闭）。
+var _run_active := false
+var _run_hp := 80
+var _run_hp_max := 80
+var _run_gold := 0
+var _run_layer := 1
+var _run_layers := 7
+var _run_deck_rows: Array = []
+var _run_host: Node = null
+var _run_reported := false
 const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
 const ENEMY_COLOR := Color(1.00, 0.32, 0.26)
 const TILE_PICK_SLACK := 0.35
@@ -378,6 +388,12 @@ func _new_session() -> bool:
 		return false
 	_handle = int(res.get("handle", 0))
 	_arena = res.get("arena", {})
+	if _run_active and _handle > 0:
+		var loadout: Dictionary = _mdl.call("CampaignApplyRunLoadout", _handle,
+			_run_deck_rows, _run_hp, _run_hp_max)
+		if not bool(loadout.get("ok", false)):
+			_fatal("run loadout failed")
+			return false
 	_mdl.call("CampaignBeginPlanning", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
@@ -411,8 +427,38 @@ func set_requested_level(level_id: String) -> void:
 	_requested_level = level_id
 
 
+## BATON_13：长局开局上下文 —— 必须在 add_child（_ready）之前调用。
+## 只带「关卡 + 持久牌组副本 + 本体血量/上限 + 展示用金币/层数」；战后由 host 结算。
+func set_run_context(level_id: String, hp: int, hp_max: int, deck_rows: Array, gold: int,
+		layer: int, layers: int, host: Node) -> void:
+	_requested_level = level_id
+	_run_active = true
+	_run_hp = hp
+	_run_hp_max = maxi(hp_max, 1)
+	_run_deck_rows = deck_rows.duplicate(true)
+	_run_gold = gold
+	_run_layer = layer
+	_run_layers = maxi(layers, 1)
+	_run_host = host
+	_run_reported = false
+
+
+func is_run_battle() -> bool:
+	return _run_active
+
+
+## HUD 的「查看完整牌组」按钮读这一份（RunState 快照里的持久牌组行）。
+func run_deck_cards() -> Array:
+	return _run_deck_rows
+
+
 func _pick_level() -> Dictionary:
 	var want := DEFAULT_LEVEL if _requested_level.is_empty() else _requested_level
+	# 单场调试入口：`--level=<id>` 直接指定遭遇战（--battle / --squad 走这条）。
+	if _requested_level.is_empty() and App.has_arg_prefix("--level="):
+		var arg_level := App.arg("--level", "")
+		if not arg_level.is_empty():
+			want = arg_level
 	var found := _find_row(_levels, "levels", want)
 	if not found.is_empty() and not (found.get("assembly", {}) as Dictionary).is_empty():
 		return found
@@ -1477,6 +1523,11 @@ func _enter_result() -> void:
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
 		_hud.call("clear_hp_preview")
 	_refresh(true)
+	if _run_active and not _run_reported and _run_host != null and is_instance_valid(_run_host):
+		_run_reported = true
+		var outcome := String(_state.get("outcome", ""))
+		var hp := int(round(float(_view.get("player_hp", 0.0))))
+		_run_host.call_deferred("on_battle_finished", outcome, hp)
 
 
 # ===========================================================================
@@ -2211,7 +2262,12 @@ func _extra_hud() -> Dictionary:
 		"units": _unit_defs,
 		"buildings": _building_defs,
 		"strategies": _planning.get("strategies", {}),
-		"gold": 0,
+		"gold": _run_gold if _run_active else 0,
+		"run_active": _run_active,
+		"run_gold": _run_gold,
+		"run_layer": _run_layer,
+		"run_layers": _run_layers,
+		"run_deck_rows": _run_deck_rows,
 		"train_count_mult": float(_state.get("train_count_mult", 1.0)),
 		"intent": _intent_text(),
 		"intent_icons": _intent_icons(),
@@ -3477,6 +3533,10 @@ func set_time_scale(scale: float) -> void:
 
 
 func restart() -> void:
+	if _run_active:
+		if _run_host != null and is_instance_valid(_run_host):
+			_run_host.call("on_battle_restart_requested")
+		return
 	if _handle > 0:
 		_mdl.call("CampaignFree", _handle)
 	_handle = 0

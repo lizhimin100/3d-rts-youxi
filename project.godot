@@ -13,7 +13,7 @@ config_version=5
 config/name="战争原岛"
 config/description="类魔兽争霸3 的 3D 即时战略（GDScript 全手写，美术由 Blender 程序化生成）"
 config/version="2.0.0"
-run/main_scene="res://Screens/scenes/战役.tscn"
+run/main_scene="res://Screens/run/RunRoot.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 

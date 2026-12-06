@@ -1,0 +1,171 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/RunEndOverlay.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_dim.tres" id="3_dim"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel.tres" id="4_panel"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel_soft.tres" id="5_soft"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="6_gold_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="7_gold_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="8_gold_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_chip.tres" id="9_chip"]
+
+[node name="RunEndOverlay" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Dim" type="Panel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("3_dim")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Window" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(1120, 760)
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="Margin" type="MarginContainer" parent="Center/Window"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 22
+
+[node name="VBox" type="VBoxContainer" parent="Center/Window/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Window/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_constants/outline_size = 8
+theme_override_colors/font_outline_color = Color(0.043, 0.035, 0.027, 1)
+theme_override_font_sizes/font_size = 40
+text = ""
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Center/Window/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 18
+text = ""
+horizontal_alignment = 1
+
+[node name="StatsPanel" type="PanelContainer" parent="Center/Window/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("5_soft")
+
+[node name="StatsRow" type="HBoxContainer" parent="Center/Window/Margin/VBox/StatsPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 32
+alignment = 1
+
+[node name="LayerStat" type="Label" parent="Center/Window/Margin/VBox/StatsPanel/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 21
+text = ""
+
+[node name="EnemyStat" type="Label" parent="Center/Window/Margin/VBox/StatsPanel/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 21
+text = ""
+
+[node name="GoldStat" type="Label" parent="Center/Window/Margin/VBox/StatsPanel/StatsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleNumberGold"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 21
+text = ""
+
+[node name="DeckPanel" type="PanelContainer" parent="Center/Window/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("5_soft")
+
+[node name="DeckVBox" type="VBoxContainer" parent="Center/Window/Margin/VBox/DeckPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="DeckTitle" type="Label" parent="Center/Window/Margin/VBox/DeckPanel/DeckVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 21
+text = ""
+
+[node name="Scroll" type="ScrollContainer" parent="Center/Window/Margin/VBox/DeckPanel/DeckVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="DeckGrid" type="GridContainer" parent="Center/Window/Margin/VBox/DeckPanel/DeckVBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 8
+
+[node name="RestartButton" type="Button" parent="Center/Window/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 58)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_mode = 0
+theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_styles/normal = ExtResource("6_gold_n")
+theme_override_styles/hover = ExtResource("7_gold_h")
+theme_override_styles/pressed = ExtResource("8_gold_p")
+text = ""
