@@ -1,44 +1,41 @@
 # -*- coding: utf-8 -*-
-"""wi_studio.py —— 战争原岛「建模工坊」三模式出图管线（WI Studio）。
+"""wi_studio.py —— 战争原岛「建模工坊」透明图标管线（WI Studio · Stage 1B）。
 
-一套机位/灯光/合成，出三种图：
-  · icon           256×256  单位/建筑小图标（单位=半身英雄位；建筑=全景）
-  · building_card  512×384  建筑卡面（4:3 卡窗，天空+远山+地平雾，无卡框）
-  · diorama        512×384  战术小队合影（多 GLB 摆位，spec_json 驱动）
+一条管线只出一张图：**透明底 256×256 RGBA 图标**。
 
-设计约束（和 SPEC WI_STAGE1_TOOLKIT_REV2 对齐）
-------------------------------------------------------------
-1) 渲染只出「原图」：透明底 + 三点光，构图交给 PIL 合成。
-   为什么：图标要换帮派背景/描边/暗角，卡面要换天空/远山；渲在 3D 里等于锁死一种用法。
-2) 灯光是「统一手办三点光」：暖主光压左前上、冷补光提暗部、帮派色轮廓光把形体从背景剥开。
-3) 机位只负责「装得下」：按投影包围盒迭代求距离（`solve_frame`），不靠包围球半径猜。
-   —— 这套工程的 glTF 导入会塞一个 `Icosphere` 探针，包围盒会被撑成 2m³，
-      所以：先剔杂项，再按**真实顶点**算包围盒。
-4) 朝向约定：Blender 里模型正面 = **+Y**（Godot 里 = -Z，导出时 Y-up→Z-up 转过去正好对上）。
-   方位角 az 从 +Y 起算、向 +X 转：az=0 看正脸，az=+90 看左侧，az=-30 是英雄 3/4。
+  · 512×512 EEVEE 64 TAA 渲「原片」（film_transparent=True，主体之外 alpha=0）
+  · PIL 合成：4px 描边（512 基准，降到 256 正好 2px）→ 贴地软影（alpha≤0.28 / blur 10）
+  · LANCZOS 降到 256×256 RGBA —— 主体与投影之外 alpha 恒为 0，可直接叠在任何 UI 上
 
 用法
 ------------------------------------------------------------
-  # 单位小图标（自动挑 attack 动作的 30% 帧）
-  blender -b --factory-startup --python Tools/建模/wi_studio.py -- \
-      --mode icon --glb "Content/art/模型/方块人/方块人_联盟步兵.glb" --out _qa/图标/步兵.png
+  blender -b --factory-startup --python Tools/建模/wi_studio.py -- \\
+      --glb "Content/art/模型/方块人/方块人_联盟步兵.glb" \\
+      --kind unit --faction alliance --out _qa/wi_studio/icon_步兵.png
 
-  # 建筑卡面
-  blender -b --factory-startup --python Tools/建模/wi_studio.py -- \
-      --mode building_card --glb "Content/art/模型/箭塔.glb" --out _qa/卡面/箭塔.png
+  --bg spotlight   换成纯径向聚光背板（仍然没有山、没有地面、没有云、没有地平线）
+  --dry_run        只算机位、不出图
+  --keep_raw       保留 512 原片（调合成参数时用）
+  --size 256       输出边长（默认 256，内部按 2 倍超采样渲染）
 
-  # 战术小队合影（征召卡：2 步兵 + 2 弩兵）
-  blender -b --factory-startup --python Tools/建模/wi_studio.py -- \
-      --mode diorama --spec_json _qa/spec_zhengzhao.json --out _qa/test_diorama_zhengzhao.png
-
-  # 只看机位不动手（打印计划 + 参数，不出图）
-  blender -b --python Tools/建模/wi_studio.py -- --mode icon --glb <path> --dry_run
+设计约束（SPEC WI_STAGE1B_TRANSPARENT_ICON_AND_QC_CALIBRATION_V3）
+------------------------------------------------------------
+1) 渲染只出「原片」：透明底 + 三点光，构图/描边/投影全部交给 PIL。
+   渲在 3D 里等于锁死一种用法（换帮派背板、换描边粗细都得重渲）。
+2) 灯光是统一手办三点光：暖主光压左前上、冷补光提暗部、帮派色轮廓光把形体从背景剥开。
+3) 机位只负责「装得下」：按**真实顶点云**的投影迭代求距离（`solve_frame`），
+   不靠包围球半径猜 —— 这批 GLB 导入会塞一个 80 面 `Icosphere` 探针（无材质、无顶点组），
+   包围盒会被撑成 2m³，所以先剔杂项，再按真顶点量。
+4) 朝向约定：Blender 里模型正面 = **+Y**（Godot 里 = -Z，导出时 Y-up→Z-up 转过去正好对上）。
+   方位角 az 从 +Y 起算、向 +X 转：az=0 看正脸，az=+90 看左侧，az=-30 是英雄 3/4。
+5) 底部必须留 `BOTTOM_MARGIN` 给接地影 —— 影子被画框裁掉就等于没接地。
+6) 只认 `#1E1612` 深暖褐描边：这是把深色模型从深色 UI 上剥开的那圈轮廓，不做帮派化。
 
 依赖
 ------------------------------------------------------------
-· Blender 自带 numpy（合成兜底用）；PIL 不在 Blender 的 Python 里 →
+· Blender 自带 numpy（兜底用）；PIL 不在 Blender 的 Python 里 →
   合成默认交给**外部带 Pillow 的解释器**（自动找 python / py -3，可用 WI_PYTHON 指定）。
-  找不到 Pillow 时退化为 numpy 纯色背板，并在 stdout 打 WARN（不会静默降级）。
+  找不到 Pillow 时退化为「原片直缩」的 RGBA，并在 stdout 打 WARN（不会静默降级）。
 """
 
 from __future__ import annotations
@@ -47,6 +44,7 @@ import json
 import math
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -62,13 +60,13 @@ GAME_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 ART_ROOT = os.path.join(GAME_ROOT, "Content", "art", "模型")
 QA_ROOT = os.path.join(GAME_ROOT, "_qa")
 
-# ★ 朝向修正：SPEC 给的三个 Z 角是按「模型面朝 -Y」写的（Godot 里 -Z 是前，
+# ★ 朝向修正：SPEC 给的三点光 Z 角是按「模型面朝 -Y」写的（Godot 里 -Z 是前，
 #   但那是**导入后**的坐标；Blender 里 glTF 原始朝向是 +Y）。整组绕 Z 转 180°
 #   才能得到同一套「暖主光压左前上 / 冷补光在右后 / 轮廓光在背后」的相对关系。
 #   不转的后果：主光打在背上，正脸一片死灰 —— 第一版就是这么翻车的。
 FACING_OFFSET_DEG = 180.0
 
-#: 统一三点光（SPEC 硬参数 + FACING_OFFSET_DEG 修正）
+#: 统一三点光（暖主 / 冷补 / 帮派色轮廓）
 LIGHT_KEY = {"name": "主光", "color": (1.00, 0.88, 0.74), "energy": 4.20,
              "rot": (52.0, 0.0, 35.0 + FACING_OFFSET_DEG), "angle": 4.0}
 LIGHT_FILL = {"name": "补光", "color": (0.55, 0.72, 1.00), "energy": 0.85,
@@ -76,58 +74,31 @@ LIGHT_FILL = {"name": "补光", "color": (0.55, 0.72, 1.00), "energy": 0.85,
 LIGHT_RIM = {"name": "轮廓光", "energy": 6.50,
              "rot": (22.0, 0.0, 195.0 + FACING_OFFSET_DEG), "angle": 3.0}
 
-#: 帮派色板：背景径向渐变（内/外）+ 轮廓光色 + 描边色
+#: 帮派色板：只有「轮廓光色 / 强调色 / 聚光背板内-外色」三件事
 FACTIONS = {
-    "alliance": {
-        "bg_top": "#1D3354", "bg_bottom": "#0F1A2B",
-        "rim": (0.62, 0.80, 1.00), "accent": "#7FB0FF",
-        "contour": "#221812", "glow": "#2F4E7A",
-        "sky_top": "#080F1C", "sky_mid": "#1E3457", "sky_horizon": "#A8794B",
-        "ground": "#14100D", "ground_haze": "#6B5038", "far": "#4C6180",
-        "near": "#0B111A", "mist": "#E8AE72", "shadow": "#0A0705",
-    },
-    "gnoll": {
-        "bg_top": "#4A2618", "bg_bottom": "#1F110B",
-        "rim": (1.00, 0.55, 0.26), "accent": "#FFA45C",
-        "contour": "#180C06", "glow": "#6B3A22",
-        "sky_top": "#150D08", "sky_mid": "#4A2618", "sky_horizon": "#C4703A",
-        "ground": "#140C08", "ground_haze": "#7A4A2E", "far": "#3A2418",
-        "near": "#160D07", "mist": "#F0A05A", "shadow": "#0B0603",
-    },
-    "slime_water": {
-        "bg_top": "#144259", "bg_bottom": "#0B202E",
-        "rim": (0.35, 0.86, 1.00), "accent": "#5FD0F0",
-        "contour": "#08161D", "glow": "#1D6A88",
-        "sky_top": "#061220", "sky_mid": "#144259", "sky_horizon": "#4E93A8",
-        "ground": "#08161D", "ground_haze": "#3E6A78", "far": "#17455C",
-        "near": "#0A1B26", "mist": "#7FD4E8", "shadow": "#040A0E",
-    },
-    "slime_leaf": {
-        "bg_top": "#1F4524", "bg_bottom": "#0D2111",
-        "rim": (0.55, 1.00, 0.45), "accent": "#8FE07A",
-        "contour": "#0A1809", "glow": "#2E6B33",
-        "sky_top": "#081408", "sky_mid": "#1F4524", "sky_horizon": "#6E9A50",
-        "ground": "#0A1809", "ground_haze": "#3C5F32", "far": "#224A28",
-        "near": "#0C1F0F", "mist": "#A8D890", "shadow": "#040A04",
-    },
-    "slime_rock": {
-        "bg_top": "#3B3936", "bg_bottom": "#1B1A18",
-        "rim": (0.92, 0.86, 0.74), "accent": "#C8C0AE",
-        "contour": "#141311", "glow": "#55514A",
-        "sky_top": "#101010", "sky_mid": "#3B3936", "sky_horizon": "#8A8072",
-        "ground": "#141312", "ground_haze": "#6B6459", "far": "#403E3A",
-        "near": "#1A1917", "mist": "#CFC4AE", "shadow": "#080706",
-    },
-    "blackiron": {
-        "bg_top": "#3D1C14", "bg_bottom": "#141214",
-        "rim": (1.00, 0.44, 0.28), "accent": "#E0653C",
-        "contour": "#120A08", "glow": "#5A2418",
-        "sky_top": "#0E0A0A", "sky_mid": "#3D1C14", "sky_horizon": "#B5563A",
-        "ground": "#131010", "ground_haze": "#6A3A2A", "far": "#3A1E16",
-        "near": "#151112", "mist": "#E0784E", "shadow": "#090505",
-    },
+    "alliance": {"rim": (0.62, 0.80, 1.00), "accent": "#7FB0FF",
+                 "bg_top": "#1D3354", "bg_bottom": "#0B1220"},
+    "gnoll": {"rim": (1.00, 0.55, 0.26), "accent": "#FFA45C",
+              "bg_top": "#4A2618", "bg_bottom": "#180D07"},
+    "slime_water": {"rim": (0.35, 0.86, 1.00), "accent": "#5FD0F0",
+                    "bg_top": "#144259", "bg_bottom": "#08161D"},
+    "slime_leaf": {"rim": (0.55, 1.00, 0.45), "accent": "#8FE07A",
+                    "bg_top": "#1F4524", "bg_bottom": "#0A1809"},
+    "slime_rock": {"rim": (0.92, 0.86, 0.74), "accent": "#C8C0AE",
+                    "bg_top": "#3B3936", "bg_bottom": "#141311"},
+    "blackiron": {"rim": (1.00, 0.44, 0.28), "accent": "#E0653C",
+                  "bg_top": "#3D1C14", "bg_bottom": "#120D0C"},
 }
 DEFAULT_FACTION = "alliance"
+
+#: 合成口径（全部按 512 基准给值，worker 内部按实际渲染边长缩放）
+CONTOUR_COLOR = "#1E1612"     # 深暖褐描边：唯一允许的轮廓色
+CONTOUR_PX = 4.0              # 512 基准 4px → 256 输出正好 2px
+SHADOW_ALPHA = 0.28           # 贴地软影峰值（绝不画成硬黑盘）
+SHADOW_BLUR = 10.0            # 512 基准高斯半径
+BOTTOM_MARGIN = 0.085         # 画面底部留给接地影的 NDC 比例（≈8.5% 画高）
+TOP_MARGIN = 0.035            # 顶部留白（兵器/塔尖别贴着画框）
+SIDE_MARGIN = 0.035           # 左右留白
 
 #: 建模物种类 → 判定词（路径/文件名包含即命中）与相机分支
 KIND_WORDS = (
@@ -140,7 +111,7 @@ KIND_WORDS = (
                   "sanctum", "workshop", "lumbercamp", "building")),
 )
 
-#: 动画优先级（SPEC：attack|guard_attack|dash|roar，取 30% 帧）
+#: 动作优先级（SPEC：attack|guard_attack|dash|roar，取 30% 帧）
 ACTION_PRIORITY = ("attack", "guard_attack", "dash", "roar", "roar_attack",
                    "shoot", "reload", "cast", "walk", "idle")
 
@@ -151,9 +122,6 @@ ACTION_ALIASES = {
     "roar": ("roar", "cast", "shout"),
     "dash": ("dash", "charge", "run"),
 }
-
-#: 探针/杂项网格：无材质且无顶点组的一律当垃圾（glTF 导入器会塞 Icosphere）
-JUNK_MESH_NAMES = ("Icosphere", "Sphere", "Cube", "Plane", "Light Probe")
 
 
 # ------------------------------------------------------------------ 小工具
@@ -167,12 +135,6 @@ def ensure_dir(path: str) -> None:
     d = os.path.dirname(os.path.abspath(path))
     if d:
         os.makedirs(d, exist_ok=True)
-
-
-def hex_to_rgb(s: str):
-    """'#RRGGBB' → (r, g, b) 0~255。"""
-    s = s.lstrip("#")
-    return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
 
 
 def infer_kind(path: str) -> str:
@@ -205,6 +167,27 @@ def faction_palette(name: str) -> dict:
     return FACTIONS.get(name, FACTIONS[DEFAULT_FACTION])
 
 
+def png_info(path: str) -> dict:
+    """不装 Pillow 也能读 PNG 真值：宽/高/位深/颜色类型（6 = RGBA）。
+
+    ★ 这就是"出图成功"的硬证据 —— 只看"文件存在"会把 24 位 RGB 也当成功。
+    """
+    out = {"w": 0, "h": 0, "depth": 0, "color_type": -1, "rgba": False, "bytes": 0}
+    try:
+        out["bytes"] = os.path.getsize(path)
+        with open(path, "rb") as f:
+            head = f.read(33)
+    except Exception:
+        return out
+    if len(head) < 33 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+        return out
+    out["w"], out["h"] = struct.unpack(">II", head[16:24])
+    out["depth"] = head[24]
+    out["color_type"] = head[25]
+    out["rgba"] = (head[25] == 6 and head[24] == 8)
+    return out
+
+
 # ------------------------------------------------------------------ Blender 场景层
 
 class Bundle:
@@ -233,7 +216,7 @@ def reset_scene() -> None:
 
 
 def _is_junk(obj) -> bool:
-    """无材质 + 无顶点组 = 导入器塞的探针，不是模型的一部分。"""
+    """无材质 + 无顶点组 = 导入器塞的探针（80 面 Icosphere），不是模型的一部分。"""
     if obj.type != 'MESH':
         return False
     if len(obj.data.materials) > 0 or len(obj.vertex_groups) > 0:
@@ -285,7 +268,7 @@ def count_tris(objs) -> int:
 
 
 def _eval_mesh(obj, dg):
-    """取骨架形变后的网格（取包围盒要按**摆好姿势**的算）。"""
+    """取骨架形变后的网格（量包围盒要按**摆好姿势**的算）。"""
     try:
         ev = obj.evaluated_get(dg)
         return ev.to_mesh()
@@ -294,7 +277,7 @@ def _eval_mesh(obj, dg):
 
 
 def world_bbox(objs, z_lo=None):
-    """世界坐标包围盒；z_lo 给了就只取 z ≥ z_lo 的顶点（半身特写用）。
+    """世界坐标包围盒；z_lo 给了就只取 z ≥ z_lo 的顶点。
 
     ★ 不能用 obj.bound_box：glTF 导入的包围盒会带上空壳，也不含骨架形变。
     """
@@ -373,7 +356,7 @@ def sample_points(objs, limit: int = 1400, z_lo=None):
     return pts
 
 
-# ---------------------------------------------------------------- 灯光 / 世界 / 地面
+# ---------------------------------------------------------------- 灯光 / 世界 / 地板
 
 def add_sun(spec: dict, color=None) -> None:
     li = bpy.data.lights.new(spec["name"], 'SUN')
@@ -386,7 +369,7 @@ def add_sun(spec: dict, color=None) -> None:
 
 
 def build_light_rig(faction: str) -> None:
-    """统一手办三点光：暖主 + 冷补 + 帮派色轮廓。"""
+    """统一手办三点光：暖主 + 冷补 + 帮派色轮廓（轮廓光要强，负责把形体剥开）。"""
     pal = faction_palette(faction)
     add_sun(LIGHT_KEY)
     add_sun(LIGHT_FILL)
@@ -394,7 +377,7 @@ def build_light_rig(faction: str) -> None:
 
 
 def build_world(dark=(0.030, 0.036, 0.048), strength=0.9) -> None:
-    """暗底世界：只当环境光用，背板由 PIL 画（所以两张图能换背景）。"""
+    """暗底世界：只当环境光用（背板由 PIL 画，所以透明/聚光两种用法共用同一次渲染）。"""
     w = bpy.data.worlds.new("工作室")
     bpy.context.scene.world = w
     try:
@@ -494,9 +477,8 @@ def pick_action(arm, names):
 def pose_armature(arm, names, pct: float):
     """把骨架摆到某个动作的 pct 帧，并**冻结**成静态姿势。
 
-    冻结的原因：一张合影里四个兵要用四个不同帧，而 `frame_set` 是全场景的 ——
-    不冻结的话，摆第 4 个兵会把前 3 个一起改掉。做法是设帧 → 让 F-Curve 求值
-    写进属性 → 解绑 action，姿势就留在属性里了。
+    冻结的原因：一次出图只摆一个姿势，但 `frame_set` 是全场景的；
+    做法是设帧 → 让 F-Curve 求值写进属性 → 解绑 action，姿势就留在属性里了。
     """
     if arm is None or arm.animation_data is None:
         return None, None
@@ -588,9 +570,9 @@ def aim(cam, target: Vector) -> None:
 def _need_ratio(cam, points, res_w: int, res_h: int, axis="max") -> float:
     """内容在画面里占的「半幅比例」（1.0 = 刚好贴边）。
 
-    axis='y'      只卡高度（半身像：兵器/披风出画是正常的）
+    axis='y'      只卡高度
     axis='yrange' 卡「投影高度的一半」（＝画面高度的占比 × 1）
-    axis='max'    两轴取严（合影/全景，谁先满谁算）
+    axis='max'    两轴取严（全景，谁先满谁算）
     """
     vals = project_ndc(cam, points, res_w, res_h)
     ys = [v[1] for v in vals]
@@ -604,7 +586,7 @@ def _need_ratio(cam, points, res_w: int, res_h: int, axis="max") -> float:
 def solve_frame(cam, points, target: Vector, az: float, pitch: float,
                 fill: float, res_w: int, res_h: int, seed_dist=None,
                 axis: str = "max") -> float:
-    """迭代求距离，让内容占到画面的 fill（0.86 = 86%）。
+    """迭代求距离，让内容占到画面的 fill（0.88 = 88%）。
 
     收敛依据：投影尺寸 ∝ 1/距离，所以 dist *= need/fill 两三步就到位。
     """
@@ -667,6 +649,58 @@ def center_vertical(cam, points, res_w: int, res_h: int) -> None:
     shift_vertical(cam, points, res_w, res_h, want_lo=-(hi - lo) * 0.5)
 
 
+def center_horizontal(cam, points, res_w: int, res_h: int) -> None:
+    """水平方向居中（同样走 lens shift 的数值导数，不碰几何）。
+
+    35° 方位角的建筑投影天然左重右轻（实测兵营 左 21px / 右 12px），
+    只压竖向会把这点不对称放大成"歪着摆"的观感。
+    """
+    def mid(shift):
+        cam.data.shift_x = shift
+        xs = [v[0] for v in project_ndc(cam, points, res_w, res_h)]
+        return (max(xs) + min(xs)) * 0.5
+
+    base = mid(cam.data.shift_x)
+    h = 1e-3
+    slope = (mid(cam.data.shift_x + h) - base) / h
+    if abs(slope) < 1e-9:
+        return
+    cam.data.shift_x = cam.data.shift_x - base / slope
+    bpy.context.view_layer.update()
+
+
+def fit_grounded(cam, points, target: Vector, az: float, pitch: float, res: int,
+                 side=SIDE_MARGIN, top=TOP_MARGIN, bottom=BOTTOM_MARGIN) -> float:
+    """让内容「填满可用画幅带、且底边留出接地影的位置」。
+
+    ★ 不能只用 solve_frame(fill, axis='max')：`max|x|` 只有在内容居中时才等于半跨，
+      透视下建筑顶面离相机更近、投影整体上偏，(0.90 目标) 实际只吃到 72%（实测兵营）。
+      这里改成对**真实投影跨度**做不动点：span_x/span_y 直接跟可用带宽比，
+      超了就推远、空了就拉近，再重新居中 + 重新压底边。
+    """
+    d = cam_dir(az, pitch)
+    dist = solve_frame(cam, points, target, az, pitch, 0.86, res, res, axis="max")
+    allow_x = 2.0 - 4.0 * side
+    allow_y = (1.0 - 2.0 * top) - (-1.0 + 2.0 * bottom)
+    for _ in range(6):
+        center_horizontal(cam, points, res, res)
+        center_vertical(cam, points, res, res)
+        shift_vertical(cam, points, res, res, want_lo=-1.0 + 2.0 * bottom)
+        vals = project_ndc(cam, points, res, res)
+        xs = [v[0] for v in vals]
+        ys = [v[1] for v in vals]
+        k = max((max(xs) - min(xs)) / allow_x, (max(ys) - min(ys)) / allow_y)
+        if abs(k - 1.0) < 0.004:
+            break
+        dist *= k
+        cam.location = target + d * dist
+        aim(cam, target)
+    center_horizontal(cam, points, res, res)
+    center_vertical(cam, points, res, res)
+    shift_vertical(cam, points, res, res, want_lo=-1.0 + 2.0 * bottom)
+    return dist
+
+
 # ---------------------------------------------------------------- 渲染
 
 def setup_render(res_w: int, res_h: int, samples: int = 64,
@@ -717,21 +751,25 @@ def render_to(path: str) -> None:
 # ---------------------------------------------------------------- 成像层（PIL 委派）
 
 _PIL_WORKER_SRC = r'''# -*- coding: utf-8 -*-
-"""PIL 合成工 — wi_studio.py 自动生成，勿手改。读 job.json，出 PNG。"""
+"""PIL 合成工 — wi_studio.py 自动生成，勿手改。读 job.json，出 PNG。
+
+三种 job：
+  icon  透明底图标：4px 描边（主体之后）+ 贴地软影 + LANCZOS 降到 256
+  spot  聚光背板图标：径向渐变背板（没有山/地面/云/地平线）+ 同一套描边/软影
+  sheet QC 四格对照表（只有 wi_qc_validator 用）
+"""
 import json
 import math
 import os
-import random
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 try:
     R = Image.Resampling
 except AttributeError:          # Pillow < 9
     R = Image
 LANCZOS = getattr(R, "LANCZOS", 1)
-BICUBIC = getattr(R, "BICUBIC", 3)
 BILINEAR = getattr(R, "BILINEAR", 2)
 NEAREST = getattr(R, "NEAREST", 0)
 
@@ -777,54 +815,13 @@ def radial(w, h, inner, outer, power=1.0):
                            Image.new("RGB", (w, h), rgb(inner)), m)
 
 
-def ridge(w, h, base_y, amp, waves, seed, color, blur=0.0, ss=2, bottom=1.0):
-    """一层远山剪影：几条正弦叠出山脊，2× 超采样后降采样拿软边。
-
-    bottom：剪影画到哪一行（默认画面底）。画卡面时给地平线，
-    否则山体会一路糊到画面底部，把"地面"整块吃掉。
-    """
-    rnd = random.Random(seed)
-    W, H = w * ss, h * ss
-    mask = Image.new("L", (W, H), 0)
-    draw = ImageDraw.Draw(mask)
-    comps = [(rnd.uniform(0.5, 1.7), rnd.uniform(0, 6.283), rnd.uniform(0.25, 1.0))
-             for _ in range(waves)]
-    pts = []
-    for x in range(0, W + 2, 2):
-        u = x / float(W)
-        v = 0.0
-        for f, p, a in comps:
-            v += a * math.sin(u * math.pi * 2.0 * f + p)
-        v /= max(len(comps), 1)
-        y = base_y * H - (v * amp * H * 0.5) - amp * H * 0.45
-        pts.append((x, y))
-    pts += [(W, bottom * H), (0, bottom * H)]
-    draw.polygon(pts, fill=255)
-    mask = mask.resize((w, h), LANCZOS)
-    if blur > 0:
-        mask = mask.filter(ImageFilter.GaussianBlur(blur))
-    layer = Image.new("RGBA", (w, h), rgb(color) + (0,))
-    layer.putalpha(mask)
-    return layer
-
-
-def mist(w, h, cy, spread, color, peak):
-    """一条横向雾带（地平线暖光的体积感）。"""
-    m = Image.new("L", (1, h))
-    vals = []
-    for y in range(h):
-        d = abs(y / float(max(h - 1, 1)) - cy) / max(spread, 1e-4)
-        a = max(0.0, 1.0 - d * d)
-        vals.append(int(255 * peak * a))
-    m.putdata(vals)
-    m = m.resize((w, h), NEAREST)
-    layer = Image.new("RGBA", (w, h), rgb(color) + (0,))
-    layer.putalpha(m)
-    return layer
+def clean_alpha(alpha, floor=6):
+    """把 EEVEE 透明片的 8bit 毛边收干净：<=floor 归 0，其余保留（不硬切，保抗锯齿）。"""
+    return alpha.point(lambda v: 0 if v <= floor else v)
 
 
 def contour_layer(alpha, px, color):
-    """外描边：膨胀 alpha - 原 alpha = 一圈边。px 支持小数（用两次膨胀叠透明度）。"""
+    """外描边：膨胀 alpha - 原 alpha = 一圈边。px 支持小数（两次膨胀叠透明度）。"""
     px = float(px)
     if px <= 0:
         return None
@@ -840,15 +837,18 @@ def contour_layer(alpha, px, color):
     return layer
 
 
-def rim_layer(alpha, color, opacity):
-    """内圈 1px 提亮（把形体从深背板里剥出来的那道光）。"""
-    if opacity <= 0:
-        return None
-    er = alpha.filter(ImageFilter.MinFilter(3))
-    ring = ImageChops.subtract(alpha, er)
-    ring = ring.point(lambda v: int(v * opacity))
-    layer = Image.new("RGBA", alpha.size, rgb(color) + (0,))
-    layer.putalpha(ring)
+def ellipse_shadow(w, h, cx, cy, rx, ry, color, alpha, blur):
+    """贴地软影：4× 超采样画椭圆，再模糊 —— 永远不是硬黑盘。"""
+    ss = 4
+    m = Image.new("L", (w * ss, h * ss), 0)
+    ImageDraw.Draw(m).ellipse([(cx - rx) * ss, (cy - ry) * ss,
+                              (cx + rx) * ss, (cy + ry) * ss], fill=255)
+    m = m.resize((w, h), LANCZOS)
+    if blur > 0:
+        m = m.filter(ImageFilter.GaussianBlur(blur))
+    m = m.point(lambda v: int(v * alpha))
+    layer = Image.new("RGBA", (w, h), rgb(color) + (0,))
+    layer.putalpha(m)
     return layer
 
 
@@ -896,168 +896,83 @@ def fit_text(draw, text, font, max_w):
     return text + "…"
 
 
-def punch(im, contrast=1.0, saturation=1.0, warmth=0.0):
-    """收尾调色：对比/饱和/暖调。图标缩到 64px 后，原渲的对比会被插值抹平。"""
-    if contrast != 1.0:
-        im = ImageEnhance.Contrast(im).enhance(contrast)
-    if saturation != 1.0:
-        im = ImageEnhance.Color(im).enhance(saturation)
-    if warmth:
-        r, g, b, a = im.split()
-        r = r.point(lambda v: min(255, int(v * (1.0 + warmth))))
-        b = b.point(lambda v: int(v * (1.0 - warmth)))
-        im = Image.merge("RGBA", (r, g, b, a))
-    return im
-
-
-def edge_mask(w, h, y0, y1):
-    """竖向软边遮罩：y0 以上全透明，y1 以下全实，中间 smoothstep。"""
-    m = Image.new("L", (1, h))
-    vals = []
-    for y in range(h):
-        t = y / float(max(h - 1, 1))
-        if t <= y0:
-            vals.append(0)
-        elif t >= y1:
-            vals.append(255)
-        else:
-            k = (t - y0) / max(y1 - y0, 1e-6)
-            k = k * k * (3 - 2 * k)
-            vals.append(int(255 * k))
-    m.putdata(vals)
-    return m.resize((w, h), NEAREST)
-
-
-def paste_masked(dst, img, mask):
-    layer = img.convert("RGBA")
-    layer.putalpha(mask)
-    return Image.alpha_composite(dst, layer)
-
-
-def soft_shadow(w, h, cx, cy, rx, ry, color, alpha, blur=0.0):
-    """PIL 画的接地软影：跟机位无关，永远不会糊掉背景。"""
-    ss = 4
-    m = Image.new("L", (w * ss, h * ss), 0)
-    d = ImageDraw.Draw(m)
-    d.ellipse([(cx - rx) * w * ss, (cy - ry) * h * ss,
-               (cx + rx) * w * ss, (cy + ry) * h * ss], fill=255)
-    m = m.resize((w, h), LANCZOS)
-    if blur > 0:
-        m = m.filter(ImageFilter.GaussianBlur(blur))
-    m = m.point(lambda v: int(v * alpha))
-    layer = Image.new("RGBA", (w, h), rgb(color) + (0,))
-    layer.putalpha(m)
-    return layer
-
-
 def open_fg(path, w, h):
     im = Image.open(path)
     im.load()
     return im.convert("RGBA").resize((w, h), LANCZOS)
 
 
-# ------------------------------------------------------------------ 三种合成
+# ------------------------------------------------------------------ 主体：描边 + 软影
+
+def subject_layer(job):
+    """原片 → (干净主体, 干净剪影)。alpha 门槛统一在这里，三条出口共用。"""
+    src = Image.open(job["src"])
+    src.load()
+    src = src.convert("RGBA")
+    W, H = src.size
+    a = clean_alpha(src.getchannel("A"))
+    src = src.copy()
+    src.putalpha(a)
+    solid = a.point(lambda v: 255 if v >= 128 else 0)
+    return src, solid, W, H
+
+
+def grounded(job, src, solid, W, H):
+    """透明画布：贴地软影（最底）→ 4px 描边 → 主体。"""
+    k = W / 512.0                                   # 512 基准 → 实际边长
+    box = solid.getbbox()
+    if box is None:
+        raise SystemExit("EMPTY_SILHOUETTE")
+    l, t, r, b = box
+    sw = max(r - l, 1)
+    blur = float(job.get("shadow_blur", 10.0)) * k
+    rx = max(sw * 0.30, 6.0 * k)
+    ry = max(sw * 0.060, 5.0 * k)
+    cy = b - ry * 0.20                              # 压在脚跟线上：一半盖住脚、一半拖在外面
+    cy = min(cy, H - ry - blur * 1.25)              # ★ 影子不许被画框裁掉（裁掉=没接地）
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out = Image.alpha_composite(out, ellipse_shadow(
+        W, H, (l + r) * 0.5, cy, rx, ry,
+        job.get("shadow_color", "#0B0806"),
+        float(job.get("shadow_alpha", 0.28)), blur))
+    cl = contour_layer(solid, float(job.get("contour_px", 4.0)) * k,
+                       job.get("contour", "#1E1612"))
+    if cl is not None:
+        out = Image.alpha_composite(out, cl)
+    return Image.alpha_composite(out, src)
+
 
 def do_icon(job):
-    w, h = job["w"], job["h"]
-    fg = open_fg(job["src"], w, h)
-    alpha = fg.getchannel("A")
-    out = radial(w, h, job["bg_top"], job["bg_bottom"], power=1.12).convert("RGBA")
-    # 脚下一点暖光，让半身像"站"在背板上而不是飘着
-    out = Image.alpha_composite(out, mist(w, h, 0.90, 0.26, job.get("glow", job["bg_top"]), 0.30))
-    cl = contour_layer(alpha, job.get("contour_px", 2), job["contour"])
-    if cl:
-        out = Image.alpha_composite(out, cl)
-    p = job.get("punch") or {}
-    fg = punch(fg, p.get("contrast", 1.0), p.get("saturation", 1.0), p.get("warmth", 0.0))
-    out = Image.alpha_composite(out, fg)
-    rl = rim_layer(alpha, job.get("rim", job["bg_top"]), job.get("rim_opacity", 0.32))
-    if rl:
-        out = Image.alpha_composite(out, rl)
-    out = vignette(out, job.get("vignette", 0.16))
-    out.convert("RGB").save(job["dst"], "PNG", optimize=True)
+    """透明 RGBA：主体与投影之外 alpha 恒为 0。"""
+    src, solid, W, H = subject_layer(job)
+    out = grounded(job, src, solid, W, H)
+    n = int(job.get("out_size", 256))
+    out = out.resize((n, n), LANCZOS)
+    out.save(job["dst"], "PNG", optimize=True)
     return "icon"
 
 
-def do_card(job):
-    w, h = job["w"], job["h"]
-    hz = job.get("horizon", 0.72)
-    # 1) 天：三段（天顶 / 中段 / 地平线暖光）
-    out = vgrad(w, h, [(0.0, job["sky_top"]), (hz * 0.55, job["sky_mid"]),
-                       (hz, job["sky_horizon"])]).convert("RGBA")
-    # 2) 两层远山：只画到地平线，别把地面吃掉
-    out = Image.alpha_composite(out, ridge(w, h, hz + 0.004, 0.26, 3,
-                                           job.get("seed", 1) + 11, job["far"],
-                                           blur=1.9, bottom=hz))
-    out = Image.alpha_composite(out, ridge(w, h, hz + 0.006, 0.155, 5,
-                                           job.get("seed", 1) + 27, job["near"],
-                                           blur=0.7, bottom=hz))
-    # 3) 地平线暖雾（泡山脚，别把山整个糊掉）
-    out = Image.alpha_composite(out, mist(w, h, hz + 0.012, 0.035, job["mist"], 0.38))
-    # 4) 地面：地平线附近被雾照亮，越近越暗
-    ground = vgrad(w, h, [(0.0, job["ground_haze"]), (0.30, job["ground_haze"]),
-                          (1.0, job["ground"])])
-    gm = edge_mask(w, h, hz - 0.012, hz + 0.030)
-    out = paste_masked(out, ground, gm)
-    # 5) 接地影：椭圆软影压在底座下方（不是靠 3D 黑盘子）
-    sh = job.get("shadow") or {}
-    if sh:
-        out = Image.alpha_composite(out, soft_shadow(
-            w, h, sh.get("x", 0.5), sh.get("y", hz + 0.14), sh.get("rx", 0.34),
-            sh.get("ry", 0.055), sh.get("color", "#0A0705"),
-            sh.get("alpha", 0.55), blur=sh.get("blur", 9.0)))
-    # 6) 建筑 + 描边
-    fg = open_fg(job["src"], w, h)
-    alpha = fg.getchannel("A")
-    cl = contour_layer(alpha, job.get("contour_px", 1.5), job["contour"])
-    if cl:
-        out = Image.alpha_composite(out, cl)
-    out = Image.alpha_composite(out, fg)
-    out = vignette(out, job.get("vignette", 0.32))
-    out.convert("RGB").save(job["dst"], "PNG", optimize=True)
-    return "card"
-
-
-def do_diorama(job):
-    w, h = job["w"], job["h"]
-    hz = job.get("horizon", 0.70)
-    out = vgrad(w, h, [(0.0, job["sky_top"]), (hz * 0.52, job["sky_mid"]),
-                       (hz, job["sky_horizon"])]).convert("RGBA")
-    out = Image.alpha_composite(out, ridge(w, h, hz + 0.004, 0.12, 3,
-                                           job.get("seed", 7) + 5, job["far"],
-                                           blur=1.9, bottom=hz))
-    out = Image.alpha_composite(out, ridge(w, h, hz + 0.006, 0.10, 4,
-                                           job.get("seed", 7) + 9, job["near"],
-                                           blur=0.7, bottom=hz))
-    out = Image.alpha_composite(out, mist(w, h, hz + 0.012, 0.035, job["mist"], 0.42))
-    ground = vgrad(w, h, [(0.0, job["ground_haze"]), (0.62, job["ground_haze"]),
-                          (1.0, job["ground"])])
-    gm = edge_mask(w, h, hz - 0.01, hz + 0.035)
-    out = paste_masked(out, ground, gm)
-    for sh in job.get("shadows") or []:
-        # 脚下先垫一圈暖光（"被打亮的地"），比纯黑影更能把人钉在地上
-        out = Image.alpha_composite(out, soft_shadow(
-            w, h, sh["x"], sh["y"] - sh["ry"] * 0.5, sh["rx"] * 1.30, sh["ry"] * 2.0,
-            job["mist"], 0.20, blur=13.0))
-        out = Image.alpha_composite(out, soft_shadow(
-            w, h, sh["x"], sh["y"], sh["rx"], sh["ry"],
-            job.get("shadow_color", "#0A0705"),
-            job.get("shadow_alpha", 0.55), blur=job.get("shadow_blur", 4.0)))
-    fg = open_fg(job["src"], w, h)
-    alpha = fg.getchannel("A")
-    cl = contour_layer(alpha, job.get("contour_px", 1.5), job["contour"])
-    if cl:
-        out = Image.alpha_composite(out, cl)
-    out = Image.alpha_composite(out, fg)
-    # 近地面扬尘：让小队"踩"在土里
-    out = Image.alpha_composite(out, mist(w, h, 0.92, 0.12, job["mist"], 0.22))
-    out = vignette(out, job.get("vignette", 0.26))
-    out.convert("RGB").save(job["dst"], "PNG", optimize=True)
-    return "diorama"
+def do_spot(job):
+    """纯径向聚光背板（不是风景）：没有山、没有地面、没有云、没有地平线。"""
+    src, solid, W, H = subject_layer(job)
+    box = solid.getbbox() or (0, 0, W, H)
+    l, t, r, b = box
+    # 光心对准人物胸口（纵向 42% 处），比死板的画布中心更像"打光"
+    glow = radial(W, H, job["bg_top"], job["bg_bottom"],
+                  power=float(job.get("spot_power", 1.15))).convert("RGBA")
+    dx = int(round((l + r) * 0.5 - W * 0.5))
+    dy = int(round((t + (b - t) * 0.42) - H * 0.5))
+    glow = ImageChops.offset(glow, dx, dy)
+    glow = vignette(glow, float(job.get("vignette", 0.18)))
+    out = Image.alpha_composite(glow, grounded(job, src, solid, W, H))
+    n = int(job.get("out_size", 256))
+    out = out.resize((n, n), LANCZOS)
+    out.save(job["dst"], "PNG", optimize=True)
+    return "spot"
 
 
 def do_sheet(job):
-    """4 格对照表：顶栏 HUD + 4 张图 + 每格角标。"""
+    """4 格对照表：顶栏 HUD + 4 张图 + 每格角标（QC 专用）。"""
     W, H = job["w"], job["h"]
     hud = int(job.get("hud", 80))
     out = Image.new("RGB", (W, H), rgb(job["bg"]))
@@ -1065,7 +980,6 @@ def do_sheet(job):
     draw.rectangle([0, 0, W, hud - 1], fill=rgb(job["bar"]))
     draw.rectangle([0, hud - 1, W, hud], fill=rgb(job["accent"]))
 
-    # 状态徽章
     ok = bool(job.get("pass", False))
     badge = "PASS" if ok else "FAIL"
     f_badge = load_font(18, bold=True)
@@ -1079,7 +993,6 @@ def do_sheet(job):
     text = fit_text(draw, text, f_hud, W - (14 + bw) - 40)
     draw.text((14 + bw + 14, hud // 2), text, font=f_hud, fill=rgb(job["fg"]), anchor="lm")
 
-    # 四格
     pw = W // 4
     ph = H - hud
     f_tag = load_font(14, bold=True)
@@ -1095,8 +1008,7 @@ def do_sheet(job):
         tag = job.get("tags", [""] * 4)[i]
         if tag:
             tw = int(draw.textlength(tag, font=f_tag)) + 12
-            draw.rectangle([x + 8, hud + 8, x + 8 + tw, hud + 26], fill=(8, 10, 14, 180)
-                           if False else (10, 13, 18))
+            draw.rectangle([x + 8, hud + 8, x + 8 + tw, hud + 26], fill=(10, 13, 18))
             draw.text((x + 14, hud + 17), tag, font=f_tag, fill=rgb(job["accent"]), anchor="lm")
     out.save(job["dst"], "PNG", optimize=True)
     return "sheet"
@@ -1106,7 +1018,7 @@ def main():
     with open(sys.argv[1], "r", encoding="utf-8") as f:
         job = json.load(f)
     mode = job.get("mode")
-    fn = {"icon": do_icon, "card": do_card, "diorama": do_diorama, "sheet": do_sheet}.get(mode)
+    fn = {"icon": do_icon, "spot": do_spot, "sheet": do_sheet}.get(mode)
     if fn is None:
         print("BAD_MODE %s" % mode)
         return 2
@@ -1120,7 +1032,7 @@ if __name__ == "__main__":
     sys.exit(main())
 '''
 
-_PIL_PY = None          # 缓存：带 Pillow 的解释器（None=还没找，""=没找到）
+_PIL_PY = None          # 缓存：带 Pillow 的解释器（None=还没找，[]=没找到）
 _PIL_WORKER = None      # 缓存：worker 临时文件路径
 
 
@@ -1133,7 +1045,7 @@ def _probe_python(argv):
         return False
 
 
-def find_pil_python() -> str:
+def find_pil_python():
     """找一个能 `import PIL` 的解释器。优先 WI_PYTHON，其次 PATH 上的 python。"""
     global _PIL_PY
     if _PIL_PY is not None:
@@ -1156,7 +1068,7 @@ def find_pil_python() -> str:
             log("PIL", "合成解释器 = %s" % " ".join(argv))
             return _PIL_PY
     _PIL_PY = []
-    log("WARN", "找不到带 Pillow 的 Python（可设 WI_PYTHON 指定），改用 numpy 兜底合成")
+    log("WARN", "找不到带 Pillow 的 Python（可设 WI_PYTHON 指定），改用原片直缩兜底")
     return _PIL_PY
 
 
@@ -1206,74 +1118,53 @@ def composite(job: dict) -> bool:
                 os.remove(jp)
             except Exception:
                 pass
-    return _numpy_composite(job)
+    return _plain_rgba_resize(job)
 
 
-def _numpy_composite(job: dict) -> bool:
-    """兜底：numpy 直接叠在纯色/渐变背板上（没有远山/描边，只保证不空图）。"""
-    import numpy as np
+def _plain_rgba_resize(job: dict) -> bool:
+    """兜底：不装 Pillow 时把 512 原片直接缩到出图尺寸（无描边/无软影，仍是真 RGBA）。"""
     src = job.get("src")
     dst = job["dst"]
     if not src or not os.path.exists(src):
         return False
     img = bpy.data.images.load(src)
     try:
-        w, h = int(job.get("w", img.size[0])), int(job.get("h", img.size[1]))
-        img.scale(w, h)
-        px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        n = int(job.get("out_size", 256))
+        img.scale(n, n)
+        img.filepath_raw = os.path.abspath(dst)
+        img.file_format = 'PNG'
+        img.save()
     finally:
-        pass
-
-    def srgb_to_lin(c):
-        c = c / 255.0
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-    top = rgb_lin = tuple(srgb_to_lin(v) for v in hex_to_rgb(job.get("bg_top", "#1D3354")))
-    bot = tuple(srgb_to_lin(v) for v in hex_to_rgb(job.get("bg_bottom", "#0F1A2B")))
-    # 注意：Blender 图像像素是**自下而上**存的，第 0 行是画面底部
-    t = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
-    bg = np.zeros((h, w, 4), dtype=np.float32)
-    for i in range(3):
-        bg[..., i] = bot[i] + (top[i] - bot[i]) * t
-    bg[..., 3] = 1.0
-    a = px[..., 3:4]
-    out = px * a + bg * (1.0 - a)
-    out[..., 3] = 1.0
-    img.pixels.foreach_set(out.ravel())
-    img.filepath_raw = os.path.abspath(dst)
-    img.file_format = 'PNG'
-    img.save()
-    bpy.data.images.remove(img)
-    log("WARN", "numpy 兜底合成 → %s（无远山/描边/暗角）" % os.path.basename(dst))
+        bpy.data.images.remove(img)
+    log("WARN", "Pillow 缺失 → 原片直缩 %s（无描边/无接地影）" % os.path.basename(dst))
     return os.path.exists(dst)
 
 
-# ---------------------------------------------------------------- 三模式
+# ---------------------------------------------------------------- 图标机位
 
-ICON_BUST_Z = 0.42          # 半身特写取 z ≥ 全高 42% 的顶点
+def _icon_shot(kind: str) -> dict:
+    """按种类给机位参数（全身手办位：脚下要留出接地影的位置）。
 
-
-def _icon_shot(b: Bundle, kind: str, faction: str, res: int) -> dict:
-    """按种类给机位参数（SPEC 表）。"""
-    h = b.height
-    if kind in ("unit", "gnoll", "cavalry"):
-        if kind == "cavalry":
-            return dict(focal=65.0, az=-32.0, pitch=8.0, z_lo=0.30,
-                        target_z=0.62, fill=0.80, bust=True)
-        return dict(focal=65.0, az=-30.0, pitch=6.0, z_lo=ICON_BUST_Z,
-                    target_z=0.72, fill=0.80, bust=True)
+    ★ 不再做半身裁切：透明图标要"站在影子上"，半身的底边是画框裁切线，
+      接地影无处可落、落上去像脏点。四个兵种统一全身，角度/焦距按体型微调。
+    填充率不在这里给：`fit_grounded` 会按真实投影跨度吃满可用画幅带。
+    """
+    if kind == "cavalry":
+        return dict(focal=60.0, az=-32.0, pitch=8.0, target_z=0.50)
+    if kind in ("unit", "gnoll"):
+        return dict(focal=62.0, az=-30.0, pitch=9.0, target_z=0.50)
     if kind == "slime":
-        return dict(focal=55.0, az=-28.0, pitch=15.0, z_lo=0.0,
-                    target_z=0.48, fill=0.76, bust=False)
-    return dict(focal=48.0, az=38.0, pitch=26.0, z_lo=0.0,
-                target_z=0.50, fill=0.86, bust=False)
+        return dict(focal=55.0, az=-28.0, pitch=16.0, target_z=0.45)
+    return dict(focal=48.0, az=38.0, pitch=24.0, target_z=0.50)
 
 
 def render_icon(glb: str, out: str, kind=None, faction=None, action=None,
-                frame_pct=0.30, res=256, ss=2, exposure=-0.10, dry=False) -> dict:
+                frame_pct=0.30, size=256, bg="transparent", exposure=-0.10,
+                supersample=2, dry=False, keep_raw=False) -> dict:
     kind = kind or infer_kind(glb)
     faction = faction or infer_faction(glb)
     out = os.path.abspath(out)
+    res = size * supersample
     reset_scene()
     b = import_bundle(glb)
     if not b.meshes:
@@ -1283,252 +1174,49 @@ def render_icon(glb: str, out: str, kind=None, faction=None, action=None,
     if act:
         log("POSE", "%s @ f%.1f" % (act, frame or 0.0))
 
-    shot = _icon_shot(b, kind, faction, res)
+    shot = _icon_shot(kind)
     h = b.height
-    z_lo = b.mn.z + h * shot["z_lo"] if shot["bust"] else None
-    mn, mx = world_bbox(b.meshes, z_lo=z_lo)
-    # 半身像：横向锁**模型原点**（QC 保证脚底在原点），不锁包围盒中心 ——
-    # 否则举起来的兵器会把整个身子顶到画面另一侧，脸偏出去。
-    if shot["bust"]:
-        target = Vector((0.0, 0.0, b.mn.z + h * shot["target_z"]))
-    else:
-        target = Vector(((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5, b.mn.z + h * shot["target_z"]))
-    pts = sample_points(b.meshes, 1400, z_lo=z_lo) or bbox_corners(mn, mx)
+    mn, mx = world_bbox(b.meshes)
+    target = Vector(((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5,
+                     b.mn.z + h * shot["target_z"]))
+    pts = sample_points(b.meshes, 1400) or bbox_corners(mn, mx)
 
     build_world()
     build_light_rig(faction)
-    cam = make_camera("图标机位", shot["focal"], res * ss, res * ss)
-    dist = solve_frame(cam, pts, target, shot["az"], shot["pitch"],
-                       shot["fill"], res * ss, res * ss,
-                       axis="yrange" if shot["bust"] else "max")
-    center_vertical(cam, pts, res * ss, res * ss)
+    cam = make_camera("图标机位", shot["focal"], res, res)
+    # 填满可用画幅带 + 底边留出接地影（fit_grounded 自己会居中/压底边）
+    dist = fit_grounded(cam, pts, target, shot["az"], shot["pitch"], res)
 
-    info = dict(kind=kind, faction=faction, action=act, frame=frame,
+    info = dict(kind=kind, faction=faction, bg=bg, action=act, frame=frame,
                 cam_dist=round(dist, 3), focal=shot["focal"], az=shot["az"],
                 pitch=shot["pitch"], bbox=[round(v, 3) for v in (mx - mn)],
-                height=round(h, 3))
+                height=round(h, 3), size=size)
     if dry:
         log("DRY", json.dumps(info, ensure_ascii=False))
         return info
 
-    engine = setup_render(res * ss, res * ss, 64, exposure)
+    engine = setup_render(res, res, 64, exposure, True)
     log("ENGINE", engine)
     tmp = out + ".raw.png"
     render_to(tmp)
     pal = faction_palette(faction)
-    ok = composite({
-        "mode": "icon", "src": tmp, "dst": out, "w": res, "h": res,
+    job = {
+        "mode": "icon" if bg == "transparent" else "spot",
+        "src": tmp, "dst": out, "out_size": size,
+        "contour": CONTOUR_COLOR, "contour_px": CONTOUR_PX,
+        "shadow_color": "#0B0806", "shadow_alpha": SHADOW_ALPHA,
+        "shadow_blur": SHADOW_BLUR,
         "bg_top": pal["bg_top"], "bg_bottom": pal["bg_bottom"],
-        "rim": pal["rim"], "accent": pal["accent"], "glow": pal["glow"],
-        "contour": hex_to_rgb(pal["contour"]), "contour_px": 2.0,
-        "rim_opacity": 0.34, "vignette": 0.20,
-        "punch": {"contrast": 1.07, "saturation": 1.12, "warmth": 0.012},
-    })
-    try:
-        os.remove(tmp)
-    except Exception:
-        pass
+    }
+    ok = composite(job)
+    if not keep_raw:
+        try:
+            os.remove(tmp)
+        except Exception:
+            pass
     info["out"] = out
     info["ok"] = ok
-    return info
-
-
-def render_building_card(glb: str, out: str, faction=None, res=(512, 384), ss=2,
-                         exposure=-0.05, dry=False) -> dict:
-    faction = faction or infer_faction(glb)
-    out = os.path.abspath(out)
-    reset_scene()
-    b = import_bundle(glb)
-    if not b.meshes:
-        raise RuntimeError("没有可用网格：%s" % glb)
-    w, h = res
-    pal = faction_palette(faction)
-    build_world()
-    build_light_rig(faction)
-    # 卡面：底座压在画面下方约 8%，顶边接近 94%（SPEC：底座落在下三分之一、顶边近 90%）
-    V_BOTTOM, V_TOP = 0.075, 0.935
-    band = V_TOP - V_BOTTOM
-    cam = make_camera("卡面机位", 35.0, w * ss, h * ss)
-    mn, mx = b.mn, b.mx
-    target = Vector(((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5, mn.z + b.height * 0.45))
-    pts = sample_points(b.meshes, 1600) or bbox_corners(mn, mx)
-    dist = solve_frame(cam, pts, target, 36.0, 14.0, band * 0.90, w * ss, h * ss,
-                       axis="yrange")
-    # NDC：画面下沿 = -1，上沿 = +1 → V_BOTTOM=0.075 ⇒ -0.85
-    shift_vertical(cam, pts, w * ss, h * ss, want_lo=V_BOTTOM * 2.0 - 1.0)
-    need = _need_ratio(cam, pts, w * ss, h * ss)
-    if need > 0.995:                     # 顶边压住就退一点
-        dist *= need / 0.96
-        cam.location = target + cam_dir(36.0, 14.0) * dist
-        aim(cam, target)
-        shift_vertical(cam, pts, w * ss, h * ss, want_lo=V_BOTTOM * 2.0 - 1.0)
-
-    info = dict(kind=infer_kind(glb), faction=faction, cam_dist=round(dist, 3),
-                focal=35.0, az=36.0, pitch=14.0,
-                size=[round(v, 3) for v in b.size])
-    if dry:
-        log("DRY", json.dumps(info, ensure_ascii=False))
-        return info
-
-    engine = setup_render(w * ss, h * ss, 64, exposure)
-    log("ENGINE", engine)
-    tmp = out + ".raw.png"
-    render_to(tmp)
-    ok = composite({
-        "mode": "card", "src": tmp, "dst": out, "w": w, "h": h,
-        "sky_top": pal["sky_top"], "sky_mid": pal["sky_mid"],
-        "sky_horizon": pal["sky_horizon"], "ground": pal["ground"],
-        "ground_haze": pal["ground_haze"],
-        "far": pal["far"], "near": pal["near"], "mist": pal["mist"],
-        "contour": hex_to_rgb(pal["contour"]), "contour_px": 1.5,
-        "horizon": 0.70, "vignette": 0.32, "seed": 3,
-        "shadow": {"x": 0.5, "y": 2.0 - V_BOTTOM - 0.005,
-                   "rx": 0.44, "ry": 0.048, "color": pal["shadow"],
-                   "alpha": 0.55, "blur": 8.0},
-    })
-    try:
-        os.remove(tmp)
-    except Exception:
-        pass
-    info["out"] = out
-    info["ok"] = ok
-    return info
-
-
-def _resolve_rel(path: str) -> str:
-    if not path:
-        return ""
-    if os.path.isabs(path):
-        return path
-    for base in (GAME_ROOT, ART_ROOT, SCRIPT_DIR):
-        p = os.path.join(base, path)
-        if os.path.exists(p):
-            return p
-    return os.path.join(ART_ROOT, path)
-
-
-def render_diorama(spec_json: str, out: str, res=(512, 384), ss=2,
-                   exposure=-0.05, dry=False) -> dict:
-    """多 GLB 摆一个阵：所有演员一起算包围盒，84% 填充。"""
-    with open(_resolve_rel(spec_json), "r", encoding="utf-8") as f:
-        spec = json.load(f)
-    faction = spec.get("faction", DEFAULT_FACTION)
-    pal = faction_palette(faction)
-    out = os.path.abspath(out)
-    reset_scene()
-
-    actors = []
-    all_meshes = []
-    before = set(bpy.context.scene.objects)
-    for a in spec.get("actors", []):
-        glb = _resolve_rel(a["glb"])
-        bpy.ops.import_scene.gltf(filepath=glb)
-        fresh = [o for o in bpy.context.scene.objects if o not in before]
-        before = set(bpy.context.scene.objects)
-
-        # 只清本轮新增的探针/相机/灯 —— 别误伤上一位演员
-        junk = [o for o in fresh if o.type in {'CAMERA', 'LIGHT'} or _is_junk(o)]
-        keep = [o for o in fresh if o not in junk]
-        for o in junk:
-            bpy.data.objects.remove(o, do_unlink=True)
-
-        meshes = [o for o in keep if o.type == 'MESH']
-        arm = next((o for o in keep if o.type == 'ARMATURE'), None)
-        if not meshes:
-            log("WARN", "空演员：%s" % a.get("glb"))
-            continue
-
-        # 摆姿势（必须在量包围盒之前：动作会改变体态）
-        act = None
-        if arm and a.get("action"):
-            act, fr = pose_armature(arm, [str(a["action"])], float(a.get("frame_pct", 0.30)))
-            if act:
-                log("POSE", "%s → %s @ f%.1f" % (os.path.basename(glb), act, fr or 0.0))
-
-        mn, mx = world_bbox(meshes)
-        center = Vector(((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5, mn.z))
-
-        # ★ 只动**根**：网格多半挂在骨架/空节点下，逐个改 location 会叠两遍位移。
-        roots = [o for o in keep if o.parent is None or o.parent not in keep]
-        pos = Vector(a.get("pos", (0, 0, 0)))
-        rz = math.radians(float(a.get("rot_z", 0.0)))
-        scl = float(a.get("scale", 1.0))
-        for r in roots:
-            r.location = Vector(r.location) + pos - center
-            r.rotation_euler = (r.rotation_euler[0], r.rotation_euler[1],
-                                r.rotation_euler[2] + rz)
-            r.scale = (r.scale[0] * scl, r.scale[1] * scl, r.scale[2] * scl)
-
-        actors.append((glb, a, meshes, arm, roots))
-        all_meshes.extend(meshes)
-
-    bpy.context.view_layer.update()
-
-    mn, mx = world_bbox(all_meshes)
-    ground = mn.z
-    build_world()
-    build_light_rig(faction)
-
-    w, h = res
-    cam = make_camera("合影机位", float(spec.get("cam_focal", 35)), w * ss, h * ss)
-    az = float(spec.get("cam_az", -34))
-    pitch = float(spec.get("cam_pitch", 12))
-    target = Vector(((mn.x + mx.x) * 0.5, (mn.y + mx.y) * 0.5, ground + (mx.z - ground) * 0.52))
-    pts = sample_points(all_meshes, 1600) or bbox_corners(mn, mx)
-    dist = solve_frame(cam, pts, target, az, pitch, 0.86, w * ss, h * ss)
-    shift_vertical(cam, pts, w * ss, h * ss, want_lo=-0.80)
-
-    # 逐人接地影：把每名演员的脚底中心投到画面，画一个扁椭圆软影。
-    # 比 3D 黑盘子准（盘子只能有一个、还会糊地面），也不依赖 EEVEE 的 shadow catcher。
-    shadows = []
-    for glb, a, meshes, arm, roots in actors:
-        amn, amx = world_bbox(meshes)
-        foot = Vector(((amn.x + amx.x) * 0.5, (amn.y + amx.y) * 0.5, ground + 0.005))
-        l = Vector((amn.x, foot.y, foot.z))
-        r = Vector((amx.x, foot.y, foot.z))
-        c = project_ndc(cam, [foot], w * ss, h * ss)[0]
-        lo = project_ndc(cam, [l], w * ss, h * ss)[0][0]
-        hi = project_ndc(cam, [r], w * ss, h * ss)[0][0]
-        rx = max(abs(hi - lo) * 0.5 * 0.92, 0.02)
-        shadows.append({"x": 0.5 + 0.5 * c[0], "y": 0.5 - 0.5 * c[1],
-                        "rx": min(rx, 0.35), "ry": max(rx * 0.30, 0.014)})
-
-    info = dict(kind="diorama", faction=faction, actors=len(actors),
-                cam_dist=round(dist, 3), az=az, pitch=pitch,
-                bbox=[round(v, 3) for v in (mx - mn)])
-    if dry:
-        log("DRY", json.dumps(info, ensure_ascii=False))
-        return info
-
-    engine = setup_render(w * ss, h * ss, 64, exposure)
-    log("ENGINE", engine)
-    tmp = out + ".raw.png"
-    render_to(tmp)
-    backdrop = spec.get("backdrop", "charge_warm")
-    pal2 = dict(pal)
-    if backdrop == "ambush_dusk":
-        pal2.update({"sky_top": "#0A0D18", "sky_mid": "#2A2340", "sky_horizon": "#C07A48",
-                     "mist": "#D89A6A", "far": "#2C2740", "near": "#141523"})
-    elif backdrop == "fortify_stone":
-        pal2.update({"sky_top": "#0E1418", "sky_mid": "#2E3C44", "sky_horizon": "#9A8B72",
-                     "mist": "#C9B896", "far": "#37464E", "near": "#182026"})
-    ok = composite({
-        "mode": "diorama", "src": tmp, "dst": out, "w": w, "h": h,
-        "sky_top": pal2["sky_top"], "sky_mid": pal2["sky_mid"],
-        "sky_horizon": pal2["sky_horizon"], "ground": pal2["ground"],
-        "ground_haze": pal2["ground_haze"],
-        "far": pal2["far"], "near": pal2["near"], "mist": pal2["mist"],
-        "contour": hex_to_rgb(pal2["contour"]), "contour_px": 1.5,
-        "horizon": 0.58, "vignette": 0.26, "seed": 7,
-        "shadows": shadows, "shadow_color": pal2["shadow"],
-        "shadow_alpha": 0.66, "shadow_blur": 4.0,
-    })
-    try:
-        os.remove(tmp)
-    except Exception:
-        pass
-    info["out"] = out
-    info["ok"] = ok
+    info["png"] = png_info(out)
     return info
 
 
@@ -1537,111 +1225,83 @@ def render_diorama(spec_json: str, out: str, res=(512, 384), ss=2,
 def _parse():
     argv = sys.argv
     argv = argv[argv.index("--") + 1:] if "--" in argv else []
-    mode = None
-    glb = []
-    out = None
-    spec = None
-    kind = None
-    faction = None
-    action = None
-    frame_pct = 0.30
-    dry = False
-    res = None
+    opt = {"mode": None, "glb": [], "out": None, "kind": None, "faction": None,
+           "action": None, "frame_pct": 0.30, "size": 256, "bg": "transparent",
+           "dry": False, "keep_raw": False}
     i = 0
     while i < len(argv):
         a = argv[i]
         if a in ("--mode", "-m"):
-            mode = argv[i + 1]
-            i += 2
+            opt["mode"] = argv[i + 1]; i += 2
         elif a == "--glb":
             i += 1
             while i < len(argv) and not argv[i].startswith("--"):
-                glb.append(argv[i])
-                i += 1
+                opt["glb"].append(argv[i]); i += 1
         elif a == "--out":
-            out = argv[i + 1]
-            i += 2
-        elif a == "--spec_json":
-            spec = argv[i + 1]
-            i += 2
+            opt["out"] = argv[i + 1]; i += 2
         elif a == "--kind":
-            kind = argv[i + 1]
-            i += 2
+            opt["kind"] = argv[i + 1]; i += 2
         elif a == "--faction":
-            faction = argv[i + 1]
-            i += 2
+            opt["faction"] = argv[i + 1]; i += 2
         elif a == "--action":
-            action = argv[i + 1]
-            i += 2
+            opt["action"] = argv[i + 1]; i += 2
         elif a == "--frame_pct":
-            frame_pct = float(argv[i + 1])
-            i += 2
-        elif a == "--res":
-            res = [int(x) for x in argv[i + 1].lower().split("x")]
-            i += 2
+            opt["frame_pct"] = float(argv[i + 1]); i += 2
+        elif a == "--size":
+            opt["size"] = int(argv[i + 1]); i += 2
+        elif a == "--bg":
+            opt["bg"] = argv[i + 1]; i += 2
         elif a == "--dry_run":
-            dry = True
-            i += 1
+            opt["dry"] = True; i += 1
+        elif a == "--keep_raw":
+            opt["keep_raw"] = True; i += 1
         elif a in ("-h", "--help"):
             print(__doc__)
             return None
         else:
             log("WARN", "未知参数 %s" % a)
             i += 1
-    return dict(mode=mode, glb=glb, out=out, spec=spec, kind=kind, faction=faction,
-                action=action, frame_pct=frame_pct, dry=dry, res=res)
+    return opt
 
 
 def main() -> int:
     opt = _parse()
     if opt is None:
         return 0
-    if not opt["mode"]:
-        log("FAIL", "必须给 --mode icon|building_card|diorama")
+    # --mode 只为兼容旧命令保留；只认 icon（卡面/合影已移出 3D 管线）
+    if opt["mode"] and opt["mode"].lower() not in ("icon", "bust"):
+        log("FAIL", "只支持 --mode icon（building_card / diorama 已下线）")
+        return 2
+    if not opt["glb"]:
+        log("FAIL", "需要 --glb <path>")
+        return 2
+    if opt["bg"] not in ("transparent", "spotlight"):
+        log("FAIL", "--bg 只能是 transparent | spotlight")
         return 2
 
-    mode = opt["mode"].lower()
-    if mode in ("icon", "bust"):
-        if not opt["glb"]:
-            log("FAIL", "icon 模式需要 --glb <path>")
-            return 2
-        outs = []
-        for g in opt["glb"]:
-            dst = opt["out"]
-            if dst is None or len(opt["glb"]) > 1 or os.path.isdir(dst or ""):
-                d = dst or os.path.join(QA_ROOT, "图标")
-                os.makedirs(d, exist_ok=True)
-                dst = os.path.join(d, os.path.splitext(os.path.basename(g))[0] + ".png")
-            info = render_icon(g, dst, opt["kind"], opt["faction"], opt["action"],
-                               opt["frame_pct"], 256, 2, -0.10, opt["dry"])
-            outs.append(info)
-            if not opt["dry"]:
-                log("OK", "%s → %s" % (os.path.basename(g), dst))
-        return 0
-
-    if mode in ("building_card", "card"):
-        if not opt["glb"]:
-            log("FAIL", "building_card 模式需要 --glb <path>")
-            return 2
-        g = opt["glb"][0]
-        dst = opt["out"] or os.path.join(QA_ROOT, "卡面", os.path.splitext(os.path.basename(g))[0] + ".png")
-        info = render_building_card(g, dst, opt["faction"], (512, 384), 2, -0.05, opt["dry"])
-        if not opt["dry"]:
-            log("OK", "%s → %s" % (os.path.basename(g), dst))
-        return 0
-
-    if mode in ("diorama", "squad"):
-        if not opt["spec"]:
-            log("FAIL", "diorama 模式需要 --spec_json <path>")
-            return 2
-        dst = opt["out"] or os.path.join(QA_ROOT, "diarama.png")
-        info = render_diorama(opt["spec"], dst, (512, 384), 2, -0.05, opt["dry"])
-        if not opt["dry"]:
-            log("OK", "diorama → %s" % dst)
-        return 0
-
-    log("FAIL", "未知模式 %s" % mode)
-    return 2
+    bad = 0
+    for g in opt["glb"]:
+        dst = opt["out"]
+        if dst is None or len(opt["glb"]) > 1 or os.path.isdir(dst or ""):
+            d = dst or os.path.join(QA_ROOT, "wi_studio")
+            os.makedirs(d, exist_ok=True)
+            dst = os.path.join(d, "icon_" + os.path.splitext(os.path.basename(g))[0] + ".png")
+        info = render_icon(g, dst, opt["kind"], opt["faction"], opt["action"],
+                           opt["frame_pct"], opt["size"], opt["bg"], -0.10, 2,
+                           opt["dry"], opt["keep_raw"])
+        if opt["dry"]:
+            continue
+        png = info.get("png") or {}
+        good = (info.get("ok") and png.get("w") == opt["size"]
+                and png.get("h") == opt["size"] and png.get("rgba"))
+        if good:
+            log("OK", "%s → %s  %dx%d RGBA"
+                % (os.path.basename(g), dst, png["w"], png["h"]))
+        else:
+            bad += 1
+            log("FAIL", "%s → %s  期望 %dx%d RGBA，实得 %s"
+                % (os.path.basename(g), dst, opt["size"], opt["size"], png))
+    return 1 if bad else 0
 
 
 if __name__ == "__main__":

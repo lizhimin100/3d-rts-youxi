@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""wi_qc_validator.py —— 建模资产「硬门禁」体检 + 4 格对照表（Stage 0A 真值口径）。
+"""wi_qc_validator.py —— 建模资产「硬门禁」体检 + 4 格对照表（v3.0 实测真值口径）。
 
-一道门管六件事，任一项不过就 exit 1（可被 `--soft_budget` 降级为警告）：
+六道门，**默认与 `--strict` 都是硬门禁**（v3 起不再有"默认只报建议"的宽松档）：
 
-  1. TRI_BUDGET          三角面预算（剔掉导入器塞的探针网格再数）
+  1. TRI_BUDGET          三角面上限（剔掉导入器塞的探针网格再数）
   2. ORIGIN_GROUND       脚底落在原点：min_z 卡死 + 水平「脚底中心」卡死
   3. SCALE_CLEAN         网格/骨架的 scale 必须都是 1（导出时没烘过变换）
   4. MATERIAL_CONTRACT   材质槽必须是工程真值（主体/team/team_trim/自发光），
-                         且队伍色面积占比落在合同区间
+                         且队伍色面积占比落在 [5%, 22%]
   5. RIG_AND_SKIN        单骨骼刚性蒙皮（每顶点 1 根骨、权重 1.0）+ 骨骼数对得上
   6. NO_FLOATING_ISLANDS 没有相机/灯/孤立碎块（按 5cm 体素连通性判定）
 
@@ -17,18 +17,21 @@
       --glb "Content/art/模型/方块人/方块人_联盟步兵.glb" --kind unit \
       --out_qc _qa/qc/步兵_1600x480.png --report_json _qa/qc/步兵.json
 
-  加 `--soft_budget`：三角面预算、建筑基座裙边、占地中心超标只报 WARN（存量资产通道）。
-  加 `--strict`     ：把"建议项"（单兵脚底中心、队伍色面积占比）升级成硬门禁。
+  加 `--soft_budget`：**只**给 tower/building 的三角面开存量资产宽限（报 WARN 不判死）。
+  加 `--strict`     ：把剩余的"建议项"（队伍色舒适区、骨骼命名约定）升级成硬门禁。
   加 `--ref <glb>`  ：换掉第 4 格的对照基准（默认单位=联盟步兵，建筑=兵营）。
+  加 `--no_sheet`   ：只跑门禁、不渲 4 格对照表（反向验证/批量体检时用）。
+  加 `--inject k=v` ：**测试注入**：把量到的 min_z / center_x / center_y / team_area /
+                      tris 换成给定值再过门禁 —— 用来反着验"门禁真的会 FAIL"。
+  加 `--self_test`  ：纯函数自检（不加载任何 GLB），把阈值两头的正反例各跑一遍。
 
-硬门禁 / 建议项（为什么分两档）
+阈值口径（v3.0 实测）
 ------------------------------------------------------------
-**永远硬**：落地 min_z、scale 未烘、混合蒙皮、骨骼数、未知材质槽、缺 team 槽、
-            GLB 内相机/灯、孤立碎块。这些是"进引擎就出事"的硬伤。
-**默认建议**：单兵脚底中心（±0.10m）、队伍色面积（5%~13%）。
-            实测现役资产：步兵 +0.151m / 16.9%，豺狼人 -0.183m / 3.7%，
-            骑士 13.7%。按硬门禁跑会把全库判死，所以默认只报 WARN 并**印出实测值**；
-            `--strict` 可一键升级成硬门禁（清账之后就该这么跑）。
+三角面：unit/gnoll ≤ 3800 · slime ≤ 1500 · cavalry ≤ 4500 · tower/building ≤ 4500。
+落地：单兵族 min_z ∈ [-0.02, +0.02]、脚底中心 max(|x|,|y|) ≤ 0.25m；
+      塔/建筑 min_z ∈ [-0.06, +0.01]（齐平 0.000 与埋 5cm 裙边都算过，飘起 >1cm 判死）。
+队伍色：硬区间 [5%, 22%]；落在 [10%, 18%] 之外只印一行提示（史莱姆豁免）。
+        实测 步兵 16.9% / 兵营 5.1%；单兵族脚底中心实测 步兵 +0.151m，故按 0.25m 卡。
 
 为什么三角面要"剔探针再数"
 ------------------------------------------------------------
@@ -58,33 +61,37 @@ import wi_studio as ws  # noqa: E402  （共用渲染/合成/机位，避免两�
 
 # ------------------------------------------------------------------ 规格表
 
-SPEC_ID = "WI_STAGE1_TOOLKIT_REV2_TRUTH_ALIGNED"
+SPEC_ID = "WI_STAGE1B_TRANSPARENT_ICON_AND_QC_CALIBRATION_V3"
 
-#: 种类 → (预算上限, 目标值)。单位/豺狼人同一个档（都是 1.75m 级单兵）
+#: 种类 → 三角面**硬上限**（v3 实测：步兵 3356 / 兵营 17440）。
+#: 兵营这类存量资产只在 `--soft_budget` 下宽限，单兵族永远不宽限。
 BUDGETS = {
-    "unit": (3500, 2500),
-    "gnoll": (3500, 2500),
-    "slime": (1500, 900),
-    "cavalry": (4200, 3000),
-    "tower": (3200, 2400),
-    "building": (3200, 2400),
+    "unit": 3800,
+    "gnoll": 3800,
+    "slime": 1500,
+    "cavalry": 4500,
+    "tower": 4500,
+    "building": 4500,
 }
+
+#: 只有这两种能在 --soft_budget 下豁免面数（存量资产通道）
+BUDGET_SOFT_KINDS = ("tower", "building")
 
 BONES = {"unit": (25, 25), "gnoll": (26, 27), "cavalry": (41, 41),
          "slime": (3, 3), "tower": (0, 0), "building": (0, 0)}
 
-#: 工程真值材质槽（0A 实测：现存资产就是这四个名字 + 各自的细分区）
+#: 工程真值材质槽（严格子集：多一个都判死，v3 取消 M_ 前缀宽限）
 SLOTS_KNOWN = ("主体", "team", "team_trim", "自发光")
-SLOTS_LEGACY_PREFIX = "M_"
-SLOTS_ANY = ("team", "team_trim")          # team 槽必须存在的种类除外：史莱姆
+SLOTS_REQUIRE_TEAM = ("team",)             # team 槽必须存在的种类除外：史莱姆
 
-TEAM_AREA_HARD = (0.05, 0.13)
-TEAM_AREA_SOFT = (0.06, 0.09)
+TEAM_AREA_HARD = (0.05, 0.22)              # 硬区间
+TEAM_AREA_SWEET = (0.10, 0.18)             # 舒适区（越界只印提示）
+TEAM_AREA_EXEMPT = ("slime",)
 
-ORIGIN_UNIT = 0.02         # min_z 允许 ±2cm
-ORIGIN_CENTER = 0.10       # 脚底中心允许 ±10cm
-SKIRT_RANGE = (-0.08, -0.01)   # 建筑/塔：基座裙边要**埋进地里** 1~8cm
-ISLAND_GAP = 0.18          # 孤立碎块离主体的距离阈值（m）
+ORIGIN_UNIT = 0.02         # 单兵族 min_z 允许 ±2cm
+ORIGIN_CENTER = 0.25       # 单兵族脚底中心允许 ±25cm（实测 步兵 0.151 / 豺狼人 0.183）
+SKIRT_RANGE = (-0.06, 0.01)    # 塔/建筑：齐平 0.000 到埋进地里 6cm 都算过
+ISLAND_GAP = 0.18          # 孤立碎块离最近邻块的距离阈值（m）
 VOXEL = 0.05               # 连通性体素边长（m）
 
 REF_DEFAULT = {
@@ -305,59 +312,105 @@ def _fmt(v, n=2):
     return ("%%.%df" % n) % v
 
 
-def check_tri(b, kind, soft):
-    budget, target = BUDGETS.get(kind, BUDGETS["unit"])
-    n = tri_count(b)
-    data = {"tris": n, "budget": budget, "target": target,
-            "ratio": round(n / float(budget), 3), "junk": b.junk}
-    if n <= target:
-        return Check("TRI_BUDGET", "PASS", "tris %d / 预算 %d（目标 %d）· %d%%"
-                     % (n, budget, target, round(100 * n / budget)), data)
-    if n <= budget:
-        return Check("TRI_BUDGET", "WARN", "tris %d 超目标 %d 但在上限 %d 内 · %d%%"
-                     % (n, target, budget, round(100 * n / budget)), data)
-    if soft:
-        return Check("TRI_BUDGET", "WARN", "tris %d 超上限 %d（存量资产宽限）· %d%%"
-                     % (n, budget, round(100 * n / budget)), data, advisory=True)
-    return Check("TRI_BUDGET", "FAIL", "tris %d 超上限 %d，超 %.1f 倍 → 减面或拆件"
-                 % (n, budget, n / float(budget)), data)
+# ---- 纯阈值判定：门禁与自检共用同一份实现，杜绝"两套口径" ----
+
+def eval_tri(tris: int, kind: str, soft: bool):
+    """三角面判定 → (ok, status, msg)。`soft` 只给 tower/building 开宽限。"""
+    cap = BUDGETS.get(kind, BUDGETS["unit"])
+    if tris <= cap:
+        return True, "PASS", ("tris %d / 上限 %d · %d%%"
+                              % (tris, cap, round(100.0 * tris / cap)))
+    if soft and kind in BUDGET_SOFT_KINDS:
+        return True, "WARN", ("tris %d 超上限 %d（存量资产宽限）· %.1f 倍"
+                              % (tris, cap, tris / float(cap)))
+    return False, "FAIL", ("tris %d 超上限 %d（%.1f 倍）→ 减面或拆件"
+                           % (tris, cap, tris / float(cap)))
 
 
-def check_origin(b, kind, soft, strict=False):
-    """落地判据：min_z 永远硬门禁（飘/陷是硬伤）；
-    水平中心：建筑/塔硬（占地偏了会压到邻格），单兵只报建议 —— 单兵的"重心"
-    会被举起的兵器、拖地的尾巴、迈步的前脚带走，按几何中心卡会把好模型判死
-    （实测步兵 +0.151m、豺狼人 -0.183m，是造型不是没落地）。
-    """
+def eval_origin(min_z: float, cx: float, cy: float, kind: str):
+    """落地判定 → (ok, problems)。塔/建筑只看 min_z；单兵族还要看脚底中心。"""
     static = kind in ("tower", "building")
-    data = {"min_z": round(b.mn.z, 4),
-            "center_bbox": [round((b.mn.x + b.mx.x) * 0.5, 4),
-                            round((b.mn.y + b.mx.y) * 0.5, 4)]}
+    problems = []
+    if static:
+        if not (SKIRT_RANGE[0] <= min_z <= SKIRT_RANGE[1]):
+            problems.append(
+                "min_z=%s 不在 %.2f~%.2f：飘起或陷太深（齐平 0.000 与埋 5cm 裙边都算过）"
+                % (_fmt(min_z, 3), SKIRT_RANGE[0], SKIRT_RANGE[1]))
+    else:
+        if abs(min_z) > ORIGIN_UNIT:
+            problems.append("min_z=%s 超出 ±%.2fm：脚没踩在原点平面"
+                            % (_fmt(min_z, 3), ORIGIN_UNIT))
+        if max(abs(cx), abs(cy)) > ORIGIN_CENTER:
+            problems.append("脚底中心 (%.3f, %.3f) 偏离原点 >%.2fm"
+                            % (cx, cy, ORIGIN_CENTER))
+    return (not problems), problems
+
+
+def eval_team_area(ratio: float, kind: str):
+    """队伍色面积 → (ok, note)。史莱姆豁免；舒适区外只提示、不判死。"""
+    if kind in TEAM_AREA_EXEMPT:
+        return True, ""
+    lo, hi = TEAM_AREA_HARD
+    if not (lo <= ratio <= hi):
+        return False, ("队伍色面积 %.1f%% 不在硬区间 %.0f~%.0f%%"
+                       % (ratio * 100, lo * 100, hi * 100))
+    slo, shi = TEAM_AREA_SWEET
+    if not (slo <= ratio <= shi):
+        return True, ("队伍色面积 %.1f%% 在硬区间内但不舒服（舒适区 %.0f~%.0f%%）"
+                      % (ratio * 100, slo * 100, shi * 100))
+    return True, ""
+
+
+def eval_slots(slots, kind: str):
+    """材质槽判定 → (ok, problems)。严格子集 + team 必填（史莱姆除外）。"""
+    problems = []
+    unknown = sorted(s for s in slots if s not in SLOTS_KNOWN)
+    if unknown:
+        problems.append("未知材质槽 %s（只认 %s）"
+                        % (unknown, "/".join(SLOTS_KNOWN)))
+    if kind not in TEAM_AREA_EXEMPT and not any(s in slots for s in SLOTS_REQUIRE_TEAM):
+        problems.append("缺 team 槽（队伍色必须走 team，不能画死在贴图里）")
+    return (not problems), problems
+
+
+def check_tri(b, kind, soft, strict=False, inj=None):
+    cap = BUDGETS.get(kind, BUDGETS["unit"])
+    n = int((inj or {}).get("tris", tri_count(b)))
+    ok, status, msg = eval_tri(n, kind, soft)
+    data = {"tris": n, "budget": cap, "ratio": round(n / float(cap), 3),
+            "junk": b.junk, "soft": bool(soft),
+            "injected": "tris" in (inj or {})}
+    return Check("TRI_BUDGET", status, msg, data, advisory=(status != "PASS"))
+
+
+def check_origin(b, kind, soft, strict=False, inj=None):
+    """落地判据（v3 全是硬门禁）：
+
+    · 单兵族：min_z ∈ [-0.02,+0.02] 且脚底中心 max(|x|,|y|) ≤ 0.25m。
+      中心用**脚底**（最低 8% 高度的顶点）而不是整体包围盒 —— 举起的兵器/拖地披风
+      会把 bbox 中心拽偏，那是造型不是没落地（实测步兵 0.151m / 豺狼人 0.183m）。
+    · 塔/建筑：只看 min_z ∈ [-0.06,+0.01]，**不卡水平中心**（占地形状本来就偏心）。
+    """
+    inj = inj or {}
+    static = kind in ("tower", "building")
+    min_z = float(inj.get("min_z", b.mn.z))
     fc = footprint_center(b, 1.0 if static else 0.08)
-    data["center_foot"] = [round(fc.x, 4), round(fc.y, 4)]
+    cx = float(inj.get("center_x", fc.x))
+    cy = float(inj.get("center_y", fc.y))
+    data = {"min_z": round(min_z, 4),
+            "center_bbox": [round((b.mn.x + b.mx.x) * 0.5, 4),
+                            round((b.mn.y + b.mx.y) * 0.5, 4)],
+            "center_foot": [round(cx, 4), round(cy, 4)],
+            "limit": {"min_z": list(SKIRT_RANGE) if static else [-ORIGIN_UNIT, ORIGIN_UNIT],
+                      "center": None if static else ORIGIN_CENTER},
+            "injected": bool(inj)}
 
-    ok_z = (SKIRT_RANGE[0] <= b.mn.z <= SKIRT_RANGE[1]) if static else (abs(b.mn.z) <= ORIGIN_UNIT)
-    ok_c = abs(fc.x) <= ORIGIN_CENTER and abs(fc.y) <= ORIGIN_CENTER
-
-    if ok_z and ok_c:
+    ok, problems = eval_origin(min_z, cx, cy, kind)
+    if ok:
         return Check("ORIGIN_GROUND", "PASS",
                      "min_z=%s · %s中心 (%.3f, %.3f)"
-                     % (_fmt(b.mn.z, 3), "占地" if static else "脚底", fc.x, fc.y), data)
-
-    z_msg = ""
-    if not ok_z:
-        z_msg = ("基座 min_z=%s 不在 -0.08~-0.01：没有埋进地里的裙边，会漏光"
-                 % _fmt(b.mn.z, 3)) if static else                 ("min_z=%s 超出 ±%.2fm：脚没踩在原点平面" % (_fmt(b.mn.z, 3), ORIGIN_UNIT))
-    c_msg = "中心 (%.3f, %.3f) 偏离原点 >%.2fm" % (fc.x, fc.y, ORIGIN_CENTER)
-    msg = " · ".join(x for x in (z_msg, c_msg) if x)
-
-    if not ok_z:
-        # z 是硬伤，只有 --soft_budget（存量资产）能降
-        return Check("ORIGIN_GROUND", "WARN" if soft else "FAIL", msg, data, advisory=soft)
-    # 只有水平中心超差
-    if static:
-        return Check("ORIGIN_GROUND", "WARN" if soft else "FAIL", msg, data, advisory=soft)
-    return Check("ORIGIN_GROUND", "FAIL" if strict else "WARN", msg, data, advisory=True)
+                     % (_fmt(min_z, 3), "占地" if static else "脚底", cx, cy), data)
+    return Check("ORIGIN_GROUND", "FAIL", "；".join(problems), data)
 
 
 def check_scale(b):
@@ -375,7 +428,11 @@ def check_scale(b):
                  {"objects": len(_mesh_objs(b))})
 
 
-def check_material(b, kind, soft, strict=False):
+def check_material(b, kind, soft, strict=False, inj=None):
+    """材质契约（v3 全硬）：槽严格子集 {主体/team/team_trim/自发光}、team 必填（史莱姆除外）、
+    队伍色面积 ∈ [5%, 22%]（舒适区 [10%, 18%] 之外只印提示）。
+    """
+    inj = inj or {}
     slots = set()
     for o in _mesh_objs(b):
         for m in o.data.materials:
@@ -384,45 +441,29 @@ def check_material(b, kind, soft, strict=False):
     area = material_area(b)
     total = sum(area.values()) or 1e-9
     team = sum(v for k, v in area.items() if k in ("team", "team_trim"))
-    ratio = team / total
-    legs = sorted(s for s in slots if s.startswith(SLOTS_LEGACY_PREFIX))
-    unknown = sorted(s for s in slots if s not in SLOTS_KNOWN and not s.startswith(SLOTS_LEGACY_PREFIX))
+    ratio = float(inj.get("team_area", team / total))
+    ok_slots, slot_problems = eval_slots(slots, kind)
+    ok_area, area_note = eval_team_area(ratio, kind)
     data = {"slots": sorted(slots), "team_area": round(ratio, 4),
             "team_area_pct": round(ratio * 100, 1),
             "team_only_pct": round(100 * area.get("team", 0.0) / total, 1),
             "trim_pct": round(100 * area.get("team_trim", 0.0) / total, 1),
-            "legacy": legs, "unknown": unknown}
+            "hard_band": [TEAM_AREA_HARD[0] * 100, TEAM_AREA_HARD[1] * 100],
+            "sweet_band": [TEAM_AREA_SWEET[0] * 100, TEAM_AREA_SWEET[1] * 100],
+            "exempt": kind in TEAM_AREA_EXEMPT,
+            "injected": "team_area" in inj}
 
-    problems = []
-    if unknown:
-        problems.append("未知材质槽 %s（只认 主体/team/team_trim/自发光）" % unknown)
-    if kind != "slime" and "team" not in slots:
-        problems.append("缺 team 槽（队伍色必须走 team，不能画死在贴图里）")
-
-    lo, hi = TEAM_AREA_HARD
-    slo, shi = TEAM_AREA_SOFT
-    band = ""
-    if ratio < lo or ratio > hi:
-        band = "队伍色面积 %.1f%% 不在合同区间 %.0f~%.0f%%" % (ratio * 100, lo * 100, hi * 100)
-    elif ratio < slo or ratio > shi:
-        band = "队伍色面积 %.1f%% 在容差内但不舒服（舒适区 %.0f~%.0f%%）" % (
-            ratio * 100, slo * 100, shi * 100)
-
-    note = " · 存量资产：%.0f~%.0f%% 是按 0A 真值表的合同区间" % (lo * 100, hi * 100)
-    if problems:
-        return Check("MATERIAL_CONTRACT", "FAIL", "；".join(problems),
-                     data, advisory=False)
-    if band and (ratio < lo or ratio > hi):
-        # 这个区间和现役资产对不上（实测 步兵 16.9% / 骑士 13.7% / 豺狼人 3.7%）：
-        # 默认只报 WARN 并列实测值，--strict 才当硬门禁。
-        return Check("MATERIAL_CONTRACT", "FAIL" if strict else "WARN",
-                     band + note, data, advisory=not strict)
-    if band:
-        return Check("MATERIAL_CONTRACT", "WARN", band, data, advisory=True)
+    if slot_problems:
+        return Check("MATERIAL_CONTRACT", "FAIL", "；".join(slot_problems), data)
+    if not ok_area:
+        return Check("MATERIAL_CONTRACT", "FAIL", area_note, data)
+    if area_note:                                     # 只在舒适区外：提示，不判死
+        return Check("MATERIAL_CONTRACT", "WARN", area_note, data, advisory=True)
+    tail = " · 面积豁免" if kind in TEAM_AREA_EXEMPT else ""
     return Check("MATERIAL_CONTRACT", "PASS",
-                 "槽 %s · 队伍色 %.1f%%（team %.1f%% + trim %.1f%%）"
+                 "槽 %s · 队伍色 %.1f%%（team %.1f%% + trim %.1f%%）%s"
                  % ("/".join(sorted(slots)), ratio * 100,
-                    data["team_only_pct"], data["trim_pct"]), data)
+                    data["team_only_pct"], data["trim_pct"], tail), data)
 
 
 def check_rig(b, kind, soft):
@@ -458,7 +499,7 @@ def check_rig(b, kind, soft):
             soft_names.append("缺 r_* 骑士骨")
 
     if problems:
-        return Check("RIG_AND_SKIN", "WARN" if soft else "FAIL", "；".join(problems), data)
+        return Check("RIG_AND_SKIN", "FAIL", "；".join(problems), data)
     if soft_names:
         return Check("RIG_AND_SKIN", "WARN", "命名约定：%s" % "；".join(soft_names),
                      data, advisory=True)
@@ -628,13 +669,15 @@ def render_sheet(b, kind, faction, out_qc, result, metrics, ref_path, soft, size
 
 # ------------------------------------------------------------------ 主流程
 
-def run(glb, kind, out_qc, report_json, soft=False, ref=None, strict=False):
+def run(glb, kind, out_qc, report_json, soft=False, ref=None, strict=False,
+        inject=None, no_sheet=False):
     glb = os.path.abspath(glb)
     if not os.path.exists(glb):
         print("[FAIL] 文件不存在：%s" % glb)
         return 2
     kind = kind or ws.infer_kind(glb)
     faction = ws.infer_faction(glb)
+    inject = inject or {}
 
     ws.reset_scene()
     b = ws.import_bundle(glb)
@@ -642,14 +685,25 @@ def run(glb, kind, out_qc, report_json, soft=False, ref=None, strict=False):
         print("[FAIL] 没有可用网格：%s" % glb)
         return 1
 
+    if inject:
+        print("[INJECT] %s（测试注入：过门禁的是给定值，不是实测值）"
+              % json.dumps(inject, ensure_ascii=False), flush=True)
+
     checks = [
-        check_tri(b, kind, soft),
-        check_origin(b, kind, soft, strict),
+        check_tri(b, kind, soft, strict, inject),
+        check_origin(b, kind, soft, strict, inject),
         check_scale(b),
-        check_material(b, kind, soft, strict),
+        check_material(b, kind, soft, strict, inject),
         check_rig(b, kind, soft),
         check_junk(b, glb),
     ]
+    # --strict：把剩余的"建议项"（舒适区提示、骨骼命名约定）一并升级成硬门禁
+    if strict:
+        for c in checks:
+            if c.status == "WARN" and c.advisory:
+                c.status = "FAIL"
+                c.line = c.line + "（--strict 升级为硬门禁）"
+                c.advisory = False
     fails = [c for c in checks if c.status == "FAIL"]
     warns = [c for c in checks if c.status == "WARN"]
     result = "FAIL" if fails else "PASS"
@@ -664,7 +718,7 @@ def run(glb, kind, out_qc, report_json, soft=False, ref=None, strict=False):
     size = b.size
     fc = footprint_center(b, 1.0 if kind in ("tower", "building") else 0.08)
     metrics = {
-        "tris": tri_count(b), "budget": BUDGETS.get(kind, BUDGETS["unit"])[0],
+        "tris": tri_count(b), "budget": BUDGETS.get(kind, BUDGETS["unit"]),
         "size": [round(size.x, 3), round(size.y, 3), round(size.z, 3)],
         "min_z": round(b.mn.z, 4),
         "center_foot": [round(fc.x, 3), round(fc.y, 3)],
@@ -673,27 +727,31 @@ def run(glb, kind, out_qc, report_json, soft=False, ref=None, strict=False):
         "blended": checks[4].data.get("blended", 0),
         "islands": checks[5].data.get("clusters", 0),
         "max_island_gap": checks[5].data.get("max_gap", 0.0),
+        "injected": inject or None,
     }
 
     sheet_ok = False
-    try:
-        render_sheet(b, kind, faction, out_qc, result, metrics,
-                     ref or REF_DEFAULT.get(kind), soft)
-        sheet_ok = os.path.exists(out_qc)
-        print("[SHEET] %s" % out_qc, flush=True)
-    except Exception as exc:
-        print("[FAIL] 4 格对照表渲染失败：%s" % exc, flush=True)
-        import traceback
-        traceback.print_exc()
+    if no_sheet:
+        print("[SKIP] 不渲 4 格对照表（--no_sheet）", flush=True)
+    else:
+        try:
+            render_sheet(b, kind, faction, out_qc, result, metrics,
+                         ref or REF_DEFAULT.get(kind), soft)
+            sheet_ok = os.path.exists(out_qc)
+            print("[SHEET] %s" % out_qc, flush=True)
+        except Exception as exc:
+            print("[FAIL] 4 格对照表渲染失败：%s" % exc, flush=True)
+            import traceback
+            traceback.print_exc()
 
     if report_json:
         os.makedirs(os.path.dirname(os.path.abspath(report_json)) or ".", exist_ok=True)
         rep = {
-            "tool": "wi_qc_validator", "version": 1, "spec": SPEC_ID,
+            "tool": "wi_qc_validator", "version": 2, "spec": SPEC_ID,
             "blender": bpy.app.version_string,
             "at": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "glb": glb, "kind": kind, "faction": faction,
-            "soft_budget": soft, "strict": strict,
+            "soft_budget": soft, "strict": strict, "inject": inject or None,
             "result": result, "metrics": metrics,
             "checks": [c.as_dict() for c in checks],
             "sheet": out_qc if sheet_ok else None,
@@ -705,11 +763,57 @@ def run(glb, kind, out_qc, report_json, soft=False, ref=None, strict=False):
     return 0 if result == "PASS" else 1
 
 
+# ------------------------------------------------------------------ 自检（反着验）
+
+def self_test() -> int:
+    """把阈值两头的正反例跑一遍：**故意用错的一组**必须判负，用对的一组必须判正。
+
+    这就是"反着验"落到代码里的样子 —— 门禁改坏了，这里立刻红。
+    """
+    cases = [
+        # (说明, 实际值, 期望 ok, 判定函数)
+        ("tri 3356/unit 过", eval_tri(3356, "unit", False)[0], True),
+        ("tri 17440/building 默认判死", eval_tri(17440, "building", False)[0], False),
+        ("tri 17440/building --soft 宽限", eval_tri(17440, "building", True)[0], True),
+        ("tri 17440/unit --soft 不宽限", eval_tri(17440, "unit", True)[0], False),
+        ("tri 17440/slime 判死", eval_tri(17440, "slime", False)[0], False),
+
+        ("落地 0.0014/unit 过", eval_origin(0.0014, 0.024, 0.151, "unit")[0], True),
+        ("落地 +0.05/unit 飘 → 判死", eval_origin(0.05, 0.0, 0.0, "unit")[0], False),
+        ("落地 -0.05/unit 陷 → 判死", eval_origin(-0.05, 0.0, 0.0, "unit")[0], False),
+        ("脚底中心 0.30/unit → 判死", eval_origin(0.0, 0.0, 0.30, "unit")[0], False),
+        ("脚底中心 0.25/unit 边界过", eval_origin(0.0, 0.0, 0.25, "unit")[0], True),
+        ("落地 0.000/building 齐平过", eval_origin(0.0, -3.7, 4.8, "building")[0], True),
+        ("落地 -0.05/building 裙边过", eval_origin(-0.05, 0.0, 0.0, "building")[0], True),
+        ("落地 +0.05/building 飘 → 判死", eval_origin(0.05, 0.0, 0.0, "building")[0], False),
+
+        ("队伍色 0.02/unit → 判死", eval_team_area(0.02, "unit")[0], False),
+        ("队伍色 0.169/unit 过", eval_team_area(0.169, "unit")[0], True),
+        ("队伍色 0.24/unit → 判死", eval_team_area(0.24, "unit")[0], False),
+        ("队伍色 0.02/slime 豁免", eval_team_area(0.02, "slime")[0], True),
+
+        ("槽 主体+team/unit 过", eval_slots({"主体", "team"}, "unit")[0], True),
+        ("槽 M_team/unit → 判死", eval_slots({"主体", "M_team"}, "unit")[0], False),
+        ("槽缺 team/unit → 判死", eval_slots({"主体"}, "unit")[0], False),
+    ]
+    bad = 0
+    for label, got, want in cases:
+        ok = (got == want)
+        if not ok:
+            bad += 1
+        print("[%s] self_test  %-34s 期望 %s 实得 %s"
+              % ("OK" if ok else "FAIL", label, want, got), flush=True)
+    print("SELF_TEST %s %d 通过 / %d 失败"
+          % ("PASS" if not bad else "FAIL", len(cases) - bad, bad), flush=True)
+    return 0 if not bad else 1
+
+
 def _parse():
     argv = sys.argv
     argv = argv[argv.index("--") + 1:] if "--" in argv else []
     opt = {"glb": None, "kind": None, "out_qc": None, "report_json": None,
-           "soft": False, "ref": None, "strict": False}
+           "soft": False, "ref": None, "strict": False, "inject": {},
+           "no_sheet": False, "self_test": False}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -723,10 +827,18 @@ def _parse():
             opt["report_json"] = argv[i + 1]; i += 2
         elif a == "--ref":
             opt["ref"] = argv[i + 1]; i += 2
+        elif a == "--inject":
+            k, _, v = argv[i + 1].partition("=")
+            opt["inject"][k.strip()] = float(v)
+            i += 2
         elif a == "--soft_budget":
             opt["soft"] = True; i += 1
         elif a == "--strict":
             opt["strict"] = True; i += 1
+        elif a == "--no_sheet":
+            opt["no_sheet"] = True; i += 1
+        elif a == "--self_test":
+            opt["self_test"] = True; i += 1
         elif a in ("-h", "--help"):
             print(__doc__)
             return None
@@ -739,6 +851,8 @@ def main() -> int:
     opt = _parse()
     if opt is None:
         return 0
+    if opt["self_test"]:
+        return self_test()
     if not opt["glb"]:
         print("[FAIL] 需要 --glb <path>", flush=True)
         return 2
@@ -746,7 +860,7 @@ def main() -> int:
         ws.QA_ROOT, "qc", os.path.splitext(os.path.basename(opt["glb"]))[0] + "_1600x480.png")
     return run(opt["glb"], opt["kind"], os.path.abspath(out_qc),
                os.path.abspath(opt["report_json"]) if opt["report_json"] else None,
-               opt["soft"], opt["ref"], opt["strict"])
+               opt["soft"], opt["ref"], opt["strict"], opt["inject"], opt["no_sheet"])
 
 
 if __name__ == "__main__":

@@ -2,12 +2,14 @@
 # 【已废弃 2026-12-06】单位头像 / 图标改走 Blender 管线：Tools/建模/wi_studio.py
 #
 #   blender -b --factory-startup --python Tools/建模/wi_studio.py -- \
-#       --mode icon --glb "Content/art/模型/方块人/方块人_联盟步兵.glb" --out xxx.png
+#       --glb "Content/art/模型/方块人/方块人_联盟步兵.glb" \
+#       --kind unit --faction alliance --out _qa/wi_studio/icon_步兵.png
 #
 #   废弃原因：本脚本在引擎里用 SubViewport 直接截图，出的是"游戏里的样子"，
-#   但图标需要帮派背板 / 2px 描边 / 内圈提亮 / 暗角，还要和建筑卡面、战术合影
-#   共用一套机位与灯光口径 —— 这些在 SubViewport 里做不到，只能靠后期合成。
-#   新管线三模式（icon / building_card / diorama）统一点，QC 走 wi_qc_validator.py。
+#   但图标需要统一机位 / 三点光 / 2px 描边 / 贴地投影 / 真透明底 ——
+#   这些在 SubViewport 里做不到，只能靠 3D 渲染 + 后期合成。
+#   新管线只出**透明 256×256 RGBA 图标**（卡面与战术合影已移出 3D 管线），
+#   QC 硬门禁走 wi_qc_validator.py。
 #
 #   本文件仅留作"运行时取景"的历史参照，不要再新增调用点；要出图请用上面的命令。
 # =============================================================================
