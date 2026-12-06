@@ -59,6 +59,18 @@ namespace WarIsland.Model
         public int Stacks = 1;
         /// <summary>层数取"烙印字段原值"（true）还是固定 <see cref="Stacks"/>（false）。</summary>
         public bool StacksFromField;
+
+        // ---- 2026-12-05 BATON_9：《杀戮尖塔》式状态 ----
+        /// <summary>"" = 旧 combat_state；"sts" = 本体级 Buff/Debuff（见 StatusKernel）。</summary>
+        public string Family = StatusFamilies.Legacy;
+        /// <summary>value / rounds / instant / next_turn（仅 family=sts 有效）。</summary>
+        public string StackMode = StatusStackModes.Value;
+        /// <summary>原子效果表（唯一数值载荷）。</summary>
+        public readonly List<StatusOp> Ops = new List<StatusOp>();
+        /// <summary>是否画在**单位血条旁侧**（本体状态部署到单兵后照样可见）。</summary>
+        public bool DisplayOnUnit;
+
+        public bool IsSts => Family == StatusFamilies.Sts;
     }
 
     /// <summary>单位身上一条**已激活**的状态（只读快照：id + 层数）。</summary>
@@ -140,7 +152,27 @@ namespace WarIsland.Model
                     Kind = JVal.Str(d, "kind", ""),
                     CombatSlot = JVal.Str(d, "combat_slot", ""),
                     Polarity = JVal.Str(d, "polarity", ""),
+                    Family = JVal.Str(d, "family", StatusFamilies.Legacy),
+                    StackMode = JVal.Str(d, "stack_mode", StatusStackModes.Value),
+                    DisplayOnUnit = JVal.Bool(d, "display_on_unit", false),
                 };
+                var ops = JVal.List(d, "ops");
+                if (ops != null)
+                {
+                    foreach (object oo in ops)
+                    {
+                        var od = JVal.AsDict(oo);
+                        if (od == null) continue;
+                        def.Ops.Add(new StatusOp
+                        {
+                            Op = JVal.Str(od, "op", ""),
+                            Stat = JVal.Str(od, "stat", ""),
+                            PerStack = JVal.Double(od, "per_stack", 1.0),
+                            Value = JVal.Double(od, "value", 0.0),
+                            ZeroBelow = JVal.Double(od, "zero_below", 0.0),
+                        });
+                    }
+                }
                 var apply = JVal.Dict(d, "apply");
                 if (apply != null)
                 {
@@ -182,10 +214,37 @@ namespace WarIsland.Model
                 if (!IsHexColor(d.BorderColor)) errors.Add($"状态 {d.Id} 的 border_color='{d.BorderColor}' 不是 #RRGGBB");
                 if (d.Sides != "both" && d.Sides != "player" && d.Sides != "enemy")
                     errors.Add($"状态 {d.Id} 的 apply.sides={d.Sides} 非法（both/player/enemy）");
+                if (d.Family != StatusFamilies.Legacy && d.Family != StatusFamilies.Sts)
+                    errors.Add($"状态 {d.Id} 的 family='{d.Family}' 非法（空 / sts）");
+                if (d.IsSts)
+                {
+                    // ── StS 本体状态：manual + 合法 stack_mode + 至少一条合法原子效果 ──
+                    if (d.Trigger != "manual")
+                        errors.Add($"StS 状态 {d.Id} 的 apply.trigger 必须是 manual（只由 Model 显式赋予）");
+                    if (!StatusStackModes.IsValid(d.StackMode))
+                        errors.Add($"StS 状态 {d.Id} 的 stack_mode='{d.StackMode}' 非法（value/rounds/instant/next_turn）");
+                    if (d.Kind == "combat_state")
+                        errors.Add($"StS 状态 {d.Id} 不该带 kind=combat_state（它画在血条旁侧的通用状态位）");
+                    if (d.Ops.Count == 0)
+                        errors.Add($"StS 状态 {d.Id} 缺 ops（至少一条原子效果）");
+                    for (int i = 0; i < d.Ops.Count; i++)
+                    {
+                        if (!d.Ops[i].IsValid(out string opError))
+                            errors.Add($"StS 状态 {d.Id} 的 ops[{i}]：{opError}");
+                    }
+                    if (d.StackMode != StatusStackModes.Instant && !d.ShowStacks)
+                        errors.Add($"StS 状态 {d.Id} 的 show_stacks 必须为 true（层数就是它的读数）");
+                }
+                else if (d.Ops.Count > 0)
+                {
+                    errors.Add($"旧状态 {d.Id} 写了 ops，但 family 不是 sts（别把两套状态混在一起）");
+                }
                 if (d.Kind != "" && d.Kind != "combat_state")
                     errors.Add($"状态 {d.Id} 的 kind='{d.Kind}' 非法（空 / combat_state）");
                 if (d.Kind == "combat_state")
                 {
+                    if (d.IsSts)
+                        errors.Add($"状态 {d.Id} 既是 sts 又是 combat_state（只能二选一）");
                     if (d.CombatSlot != "attack" && d.CombatSlot != "armor")
                         errors.Add($"状态 {d.Id} 的 combat_slot='{d.CombatSlot}' 非法（attack/armor）");
                     if (d.Polarity != "up" && d.Polarity != "down")

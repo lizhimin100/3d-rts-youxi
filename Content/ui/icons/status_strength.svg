@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="s1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE3D6"/>
+      <stop offset="0.45" stop-color="#FF7B57"/>
+      <stop offset="1" stop-color="#B8231A"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="29" fill="#2A0E0B"/>
+  <circle cx="32" cy="32" r="26.5" fill="none" stroke="#FF6E4A" stroke-width="1.6" stroke-opacity="0.55"/>
+  <g transform="rotate(45 32 32)">
+    <path d="M32 7 L38 13 L38 38 L32 46 L26 38 L26 13 Z" fill="url(#s1)" stroke="#FFE1D2" stroke-width="1.1"/>
+    <path d="M32 10 L32 42" stroke="#FFF1E6" stroke-width="1.2" stroke-opacity="0.75"/>
+    <rect x="18" y="38" width="28" height="4.6" rx="2.2" fill="#F0B24C" stroke="#8A4A12" stroke-width="1"/>
+    <rect x="29.6" y="42" width="4.8" height="13" rx="2.2" fill="#7A3718" stroke="#F0B24C" stroke-width="1"/>
+    <circle cx="32" cy="56.5" r="3.4" fill="#F0B24C" stroke="#8A4A12" stroke-width="1"/>
+  </g>
+  <path d="M48 12 l2.4 5 5.4 .8 -3.9 3.8 1 5.4 -4.9 -2.6 -4.9 2.6 1 -5.4 -3.9 -3.8 5.4 -.8 z" fill="#FFD98A"/>
+  <path d="M13 50 l3.4 1.4 -1.4 3.4 -3.4 -1.4 z" fill="#FFD98A" opacity="0.7"/>
+</svg>

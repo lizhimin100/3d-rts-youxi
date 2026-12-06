@@ -71,8 +71,9 @@ namespace WarIsland.Model
                 "防守牌 target_mode = strategy_tile",
                 defense != null ? defense.TargetMode : "missing");
             report.Expect(farmCard != null && farmCard.TargetMode == CardTargetModes.EmptyBuildTile &&
-                          farmCard.TargetModeFree == CardTargetModes.EmptyBuildTile,
-                "建造牌 target_mode = empty_build_tile（指哪建哪；免费高星牌同口径）",
+                          (farmCard.TargetModeFree.Length == 0 ||
+                           farmCard.TargetModeFree == CardTargetModes.EmptyBuildTile),
+                "建造牌 target_mode = empty_build_tile（指哪建哪；BATON_9 起免费牌不再单独写 when_free，空=跟随）",
                 farmCard != null ? $"{farmCard.TargetMode}/{farmCard.TargetModeFree}" : "missing");
 
             // ---- 3. 棋盘夹具 ----
@@ -119,15 +120,16 @@ namespace WarIsland.Model
             report.Expect(defenseOnTower.Ok,
                 "defense 牌指向哨塔格 → 合法（塔只能由防守卡立起来）", defenseOnTower.Line());
 
-            // 弩兵卡：兵营上必须拒、射场上必须过（射场用免费牌的特许落子权临时放一格）
+            // 弩兵卡（BATON_9 通用征募）：兵营上必须过、射场上也必须过 ——
+            // 「兵营只能出近战 / 靶场只能出远程」的固定兵种池限制已废除。
             CardDef crossbow = planning.Cards.TryGetValue("attack_crossbowman", out CardDef cc) ? cc : null;
             if (crossbow != null)
             {
                 CardInstance crossInst = board.Match.NewInstance("attack_crossbowman", 1, false, false);
                 board.Match.AddToHand(crossInst);
                 TargetCheck crossOnBarracks = board.CheckTarget(crossInst.Token, barracksTile);
-                report.Expect(!crossOnBarracks.Ok && crossOnBarracks.Reason == TargetReasons.NotStrategyTile,
-                    "反向验错 A：弩兵卡打到兵营格 → 拒绝（需要 archery_recruit）", crossOnBarracks.Line());
+                report.Expect(crossOnBarracks.Ok,
+                    "通用征募：弩兵卡打到兵营格 → 合法（recruit 不限兵种）", crossOnBarracks.Line());
 
                 CardInstance rangeCard = board.Match.NewInstance("build_archery_range", 1, true, true);
                 board.Match.AddToHand(rangeCard);
@@ -135,7 +137,7 @@ namespace WarIsland.Model
                 bool rangeOk = board.PlaceBuild(rangeCard.Token, rangeCell) > 0;
                 TargetCheck crossOnRange = board.CheckTarget(crossInst.Token, rangeCell);
                 report.Expect(rangeOk && crossOnRange.Ok,
-                    "弩兵卡打到射场格 → 合法（archery_recruit 接通）", crossOnRange.Line());
+                    "弩兵卡打到射场格 → 合法（同一份通用 recruit）", crossOnRange.Line());
             }
 
             TargetCheck noTile = board.CheckTarget(hand.Token, 0);
@@ -155,11 +157,11 @@ namespace WarIsland.Model
                 "被拒的那一次出牌没有副作用（CP / 手牌 / 弃牌堆 / 军队全不变）",
                 $"cp={board.Match.Cp}/{cpBefore} hand={board.Match.Hand.Count}/{handBefore}");
 
-            // ---- 5. 合法进攻：只对这一格生效，产出 = 2 张卡面 + 1 层农场 ----
+            // ---- 5. 合法进攻：只对这一格生效，产出 = 卡面 4 + 粮食给养 1 + 地面军团 2 ----
             PlayResult ok = board.PlayAt(hand.Token, barracksTile);
             int produced = ok.Produced;
-            report.Expect(ok.Ok && produced == 5 && ok.Towers == 0,
-                "进攻牌落到兵营格 → 产出 5 名（卡面 4 + 农场 1 层）", ok.Line());
+            report.Expect(ok.Ok && produced == 7 && ok.Towers == 0,
+                "进攻牌落到兵营格 → 产出 7 名（卡面 4 + 粮食给养 1 + 地面军团 2）", ok.Line());
 
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);
@@ -200,12 +202,12 @@ namespace WarIsland.Model
             int buildBarracksTile = buildBoard.Arena.TileAt(0, 1);
             int buildingsOnBoard = buildBoard.Buildings.Count;
 
-            // 叠打通道：拖到同名同星建筑格 → 合法，且真的叠进去（不新占格子）
+            // 叠打通道：拖到同名未满星建筑格 → 合法，且真的叠进去（不新占格子）
             CardInstance stackProbe = buildBoard.Match.NewInstance("build_barracks", 1, false, false);
             buildBoard.Match.AddToHand(stackProbe);
             TargetCheck stackTileCheck = buildBoard.CheckTarget(stackProbe.Token, buildBarracksTile);
             report.Expect(stackTileCheck.Ok && stackTileCheck.Mode == CardTargetModes.EmptyBuildTile,
-                "叠打通道：建造牌拖到同名同星建筑格 → 合法", stackTileCheck.Line());
+                "叠打通道：建造牌拖到同名未满星建筑格 → 合法", stackTileCheck.Line());
 
             // 空格：任意已解锁空格都合法（不再是"只有顺位那一格"）
             var buildEmpties = buildBoard.Arena.EmptyTiles(new HashSet<int>(buildBoard.OccupiedTiles()));

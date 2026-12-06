@@ -169,7 +169,7 @@ func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
 			cell.visible = false
 			continue
 		cell.visible = true
-		cell.call("apply", i, enemies[i], allocation, pending, _single)
+		cell.call("apply", i, enemies[i], allocation, pending, _single, phase)
 	_update_confirm(enemies, allocation, pending)
 	_probe = _build_probe(enemies, allocation, phase)
 
@@ -429,6 +429,24 @@ func bubble_probe() -> String:
 	if _cells.is_empty() or not _cells[0].visible:
 		return "bubble=0 cats=none digits=0"
 	return String(_cells[0].call("bubble_probe"))
+
+
+## BATON_9 自检钩子：规划期气泡是否仍常驻（1）与当前透明度（淡出过程读 <1）。
+func bubble_state() -> Dictionary:
+	if _cells.is_empty() or not _cells[0].visible:
+		return {"open": false, "alpha": 0.0, "phase": _phase}
+	return {
+		"open": bool(_cells[0].call("bubble_open")),
+		"alpha": float(_cells[0].call("bubble_alpha")),
+		"phase": _phase,
+	}
+
+
+## BATON_9 自检钩子：某一格当前画了几个本体状态图标（0 层不画）。
+func status_count_at(index: int = 0) -> int:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return 0
+	return int(_cells[index].call("status_count"))
 
 
 func layout_report() -> String:

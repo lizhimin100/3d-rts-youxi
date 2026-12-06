@@ -113,7 +113,11 @@ namespace WarIsland.Model
                     Vec2 world = arena.LaneToWorld(lane.X, lane.Y);
                     int id = battle.AddUnit(0, def.Id, u.Star, world.X, world.Y,
                         u.SourceBuilding, u.SourceTile, mods, u.RangeAdd, u.UnitsAdd);
-                    if (id > 0) battle.OrderMarch(id, goal.X, goal.Y);
+                    if (id > 0)
+                    {
+                        ApplyUnitStatuses(battle, id, u.Statuses);
+                        battle.OrderMarch(id, goal.X, goal.Y);
+                    }
                 }
             }
 
@@ -132,7 +136,11 @@ namespace WarIsland.Model
                     Vec2 world = arena.LaneToWorld(lane.X, lane.Y);
                     int id = battle.AddUnit(0, def.Id, t.Star, world.X, world.Y,
                         t.SourceBuilding, t.SourceTile, mods);
-                    if (id > 0) battle.OrderHold(id);
+                    if (id > 0)
+                    {
+                        ApplyUnitStatuses(battle, id, t.Statuses);
+                        battle.OrderHold(id);
+                    }
                 }
             }
         }
@@ -199,6 +207,20 @@ namespace WarIsland.Model
                 }
             }
             return made;
+        }
+
+        /// <summary>
+        /// 把建筑被动策略授予的单位状态（grant_unit_buff）挂到刚生成的实体上。
+        /// 之后 <see cref="BattleSim.StampBodyStatuses"/> 再把本体状态叠加上去。
+        /// </summary>
+        private static void ApplyUnitStatuses(BattleSim battle, int unitId, IReadOnlyList<ActiveStatus> statuses)
+        {
+            if (battle == null || statuses == null) return;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                if (statuses[i].Stacks == 0) continue;
+                battle.ApplyStatus(unitId, statuses[i].StatusId, statuses[i].Stacks);
+            }
         }
     }
 }

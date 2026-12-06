@@ -278,7 +278,7 @@
 			"faction": "bandit",
 			"formation_tier": "melee",
 			"enabled": true,
-			"hp": 12,
+			"hp": 13,
 			"attack_damage": 3,
 			"attack_cooldown": 1.95,
 			"attack_range": 105.0,

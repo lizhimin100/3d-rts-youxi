@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// BATON_4 专项自检（2026-12-05）：**塔存活判定 / 光环大扫除 / 2 合 1 / 迷你塔几何**。
+    /// BATON_4 专项自检（2026-12-05）：**塔存活判定 / 被动策略收口 / 星级相加 / 迷你塔几何**。
     ///
     /// 全部走真实代码（BattleSim / BattleSession / TriggerBus / PlanningTowerPreview / FormationPlan），
     /// 每条都带反向验错；这里不重推任何伤害或几何公式。
@@ -217,7 +217,7 @@ namespace WarIsland.Model
         }
 
         // =====================================================================
-        // MODULE 2：2 合 1 原地升星（1★+1张→2★，2★+1张→3★，满星拒绝）+ 不返免费牌
+        // MODULE 2：星级相加 原地升星（1★+1张→2★，2★+1张→3★，满星拒绝）+ 不返免费牌
         // =====================================================================
         private static void RunMerge2For1(
             CheckReport report, PlanningConfig planning, UnitCatalog units,
@@ -225,14 +225,14 @@ namespace WarIsland.Model
         {
             if (planning.MergeRequired != 2)
             {
-                report.Fail($"2 合 1：merge.required={planning.MergeRequired}（必须 2）");
+                report.Fail($"星级相加：merge.required={planning.MergeRequired}（必须 2）");
                 return;
             }
             BoardSession board = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4211, new List<string>());
             board.BeginPlanning();
             BoardBuilding start = board.BuildingAtColRow(0, 1);
             report.Expect(start != null && start.DefId == "barracks" && start.Star == 1,
-                "2 合 1 原地升星：开局兵营 ★1 就位", start != null ? $"tile={start.Tile} star={start.Star}" : "missing");
+                "星级相加 原地升星：开局兵营 ★1 就位", start != null ? $"tile={start.Tile} star={start.Star}" : "missing");
             if (start == null) return;
             int tile = start.Tile;
 
@@ -242,12 +242,12 @@ namespace WarIsland.Model
             int at1 = board.PlaceBuild(c1.Token, tile);
             BoardBuilding b1 = board.BuildingAt(tile);
             report.Expect(at1 == tile && b1 != null && b1.Star == 2 && b1.Stack == 0,
-                "2 合 1 原地升星：1★ + 1 张同名同星 → 同格立刻 ★2（无蓄力态）",
+                "星级相加 原地升星：1★ + 1 张同名同星 → 同格立刻 ★2（无蓄力态）",
                 $"tile={at1} star={(b1 != null ? b1.Star : -1)} stack={(b1 != null ? b1.Stack : -1)}");
             report.Expect(board.MergeCardsGranted == 0,
-                "2 合 1 不返免费高星牌（原地升星本身就是收益）", $"grant={board.MergeCardsGranted}");
+                "星级相加 不返免费高星牌（原地升星本身就是收益）", $"grant={board.MergeCardsGranted}");
             report.Expect(board.MergeUpgrades == 1 && board.MaxBuildingStar == 2,
-                "2 合 1 记账：升星计数 +1、棋盘最高星级 = ★2",
+                "星级相加 记账：升星计数 +1、棋盘最高星级 = ★2",
                 $"upgrades={board.MergeUpgrades} max★={board.MaxBuildingStar}");
 
             // ② 2★ 兵营 + 1 张 2★ 建造牌 → ★3（下一轮，CP 重置）
@@ -259,9 +259,9 @@ namespace WarIsland.Model
             int at2 = board.PlaceBuild(c2.Token, tile);
             BoardBuilding b2 = board.BuildingAt(tile);
             report.Expect(at2 == tile && b2 != null && b2.Star == 3,
-                "2 合 1 原地升星：2★ + 1 张 2★ → 同格立刻 ★3", $"tile={at2} star={(b2 != null ? b2.Star : -1)}");
+                "星级相加 原地升星：2★ + 1 张 2★ → 同格立刻 ★3", $"tile={at2} star={(b2 != null ? b2.Star : -1)}");
             report.Expect(board.MergeUpgrades == 2 && board.MaxBuildingStar == 3,
-                "2 合 1 记账：两次升星后最高星级 = ★3（满星封顶）",
+                "星级相加 记账：两次升星后最高星级 = ★3（满星封顶）",
                 $"upgrades={board.MergeUpgrades} max★={board.MaxBuildingStar}");
 
             // ②b 反向验错：**棋盘自动合并已停用** —— 第二座同名建筑必须原样并存
@@ -276,18 +276,18 @@ namespace WarIsland.Model
             BoardBuilding added = twin.BuildingAt(newTile);
             report.Expect(atTwin == newTile && keep != null && added != null &&
                           keep.Star == 1 && added.Star == 1 && twin.MergeUpgrades == 0,
-                "2 合 1 反向验错：第二座同名建筑**不会**被自动吃掉（两座 ★1 并存、0 次升星）",
+                "星级相加 反向验错：第二座同名建筑**不会**被自动吃掉（两座 ★1 并存、0 次升星）",
                 $"at={atTwin} keep★={(keep != null ? keep.Star : -1)} new★={(added != null ? added.Star : -1)} " +
                 $"upgrades={twin.MergeUpgrades}");
             if (added != null)
             {
-                // 让这张牌下一轮再叠上去 → 仍然只有 2 合 1 这一条升星路
+                // 让这张牌下一轮再叠上去 → 仍然只有 星级相加 这一条升星路
                 twin.BeginPlanning();
                 CardInstance t3 = twin.Match.NewInstance("build_barracks", 1, false, false);
                 twin.Match.AddToHand(t3);
                 int atStack = twin.PlaceBuild(t3.Token, newTile);
                 report.Expect(atStack == newTile && twin.BuildingAt(newTile).Star == 2 && twin.MergeUpgrades == 1,
-                    "2 合 1 主路径：第二座 ★1 + 1 张 ★1 → 该格 ★2（另一座不受影响）",
+                    "星级相加 主路径：第二座 ★1 + 1 张 ★1 → 该格 ★2（另一座不受影响）",
                     $"at={atStack} star={twin.BuildingAt(newTile).Star} keep★={twin.BuildingAt(keepTile).Star} " +
                     $"upgrades={twin.MergeUpgrades}");
             }
@@ -298,22 +298,27 @@ namespace WarIsland.Model
             board.Match.AddToHand(c3);
             TargetCheck full = board.CheckTarget(c3.Token, tile);
             report.Expect(!full.Ok && full.Code == RejectCodes.MaxStarReached,
-                "2 合 1 反向验错：3★ 后再打同名同星 → MAX_STAR_REACHED", full.Line());
+                "星级相加 反向验错：3★ 后再打同名同星 → MAX_STAR_REACHED", full.Line());
 
-            // ④ 反向验错：跨星级永不合并（2★ 建筑 + 1★ 牌 → 不升星、按"异星"拒绝）
+            // ④ BATON_9 星级相加：2★ 建筑 + 1★ 牌 → 直接 3★（不再限制同星；封顶 3★）
             BoardSession cross = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4223, new List<string>());
             cross.BeginPlanning();
             int crossTile = cross.Arena.TileAt(0, 1);
             if (cross.BuildingAt(crossTile) != null) cross.BuildingAt(crossTile).Star = 2;
             CardInstance c4 = cross.Match.NewInstance("build_barracks", 1, false, false);
             cross.Match.AddToHand(c4);
-            TargetCheck miss = cross.CheckTarget(c4.Token, crossTile);
-            report.Expect(!miss.Ok && miss.Code == RejectCodes.InvalidBuildTile,
-                "2 合 1 反向验错：2★ 建筑 + 1★ 牌 → 拒绝（跨星级不合并）", miss.Line());
+            TargetCheck sum = cross.CheckTarget(c4.Token, crossTile);
+            report.Expect(sum.Ok && sum.UpgradeToStar == 3,
+                "星级相加 星级相加：2★ 建筑 + 1★ 牌 → 允许打出、将升至 3★", sum.Line());
+            int sumAt = cross.PlaceBuild(c4.Token, crossTile);
+            BoardBuilding summed = cross.BuildingAt(crossTile);
+            report.Expect(sumAt == crossTile && summed != null && summed.Star == 3,
+                "星级相加 星级相加：2★ + 1★ 真的落到 3★（min(3, 2+1)）",
+                $"tile={sumAt} star={(summed != null ? summed.Star : -1)}");
         }
 
         // =====================================================================
-        // MODULE 4：农场只作用上下 / 哨塔没有任何相邻光环
+        // MODULE 4：农场只作用上下 / 哨塔没有任何相邻被动策略
         // =====================================================================
         private static void RunAuraChecks(
             CheckReport report, PlanningConfig planning, UnitCatalog units,
@@ -331,20 +336,21 @@ namespace WarIsland.Model
 
             CellBuff below = board.BuffAt(upTile);
             CellBuff right = board.BuffAt(rightTile);
-            report.Expect(farmTile > 0 && upTile > 0 && below.UnitsAdd >= 1 && below.LayersOf("food") >= 1,
-                "农场仅上下光环：正下方格吃到 +1 人 / 1 层粮食", below.Describe());
-            report.Expect(rightTile > 0 && right.UnitsAdd == 0 && right.LayersOf("food") == 0,
-                "农场仅上下光环：右邻格**不再**吃到任何加成（左右已取消）", right.Describe());
+            report.Expect(farmTile > 0 && upTile > 0 && below.UnitsAdd >= 1,
+                "农场仅上下：正下方格吃到「粮食给养」+1 人", below.Describe());
+            report.Expect(rightTile > 0 && right.UnitsAdd == 0,
+                "农场仅上下：右邻格**不再**吃到任何加成（左右已取消）", right.Describe());
 
-            // 哨塔：彻底没有相邻光环（旧「视野提升 +100 射程」已删）
+            // 哨塔：彻底没有相邻被动策略（旧「视野提升 +100 射程」已删）
             CellBuff nearTower = board.BuffAt(besideTower);
-            report.Expect(towerTile > 0 && nearTower.RangeAdd <= 0.0 && nearTower.LayersOf("vision") == 0,
-                "哨塔无相邻光环：右邻格射程加成为 0、没有 vision 层", nearTower.Describe());
+            report.Expect(towerTile > 0 && nearTower.RangeAdd <= 0.0,
+                "哨塔无相邻被动策略：右邻格射程加成为 0", nearTower.Describe());
             if (planning.Buildings.TryGetValue("watchtower", out BuildingDef towerDef))
             {
-                report.Expect(towerDef.Effects.Count == 0,
-                    "哨塔无相邻光环（数据：effects 为空，只保留 watchtower_defense 地块策略）",
-                    $"effects={towerDef.Effects.Count} strategy={towerDef.TileStrategy}");
+                report.Expect(towerDef.Strategies.Count == 1 &&
+                              towerDef.HasStrategy(TileStrategies.Fortify),
+                    "哨塔只挂 fortify 一条主动策略（effects 旧字段已物理删除）",
+                    $"strategies={string.Join("/", towerDef.Strategies)}");
             }
 
             // 邻格预览：悬停 (1,0) 时左侧农场不再点亮；悬停 (0,1) 时农场在下/上点亮
@@ -363,17 +369,17 @@ namespace WarIsland.Model
             report.Expect(farmListed,
                 "邻格预览：悬停农场正下方格时，农场点亮并给出 +1 人", $"n={onFarmCell.Count}");
 
-            // 反向验错：把农场 axis 改成 all → 右邻必须立刻吃到 +1（证明断言真的在看规则）
-            if (planning.Buildings.TryGetValue("farm", out BuildingDef farmDef) && farmDef.Effects.Count > 0)
+            // 反向验错：把「粮食给养」的 target_scope 改成 cross_neighbors → 右邻必须立刻吃到 +1
+            if (planning.TileStrategyTable.TryGetValue(TileStrategies.GrainSupply, out TileStrategyDef grainDef))
             {
-                string originAxis = farmDef.Effects[0].Axis;
-                farmDef.Effects[0].Axis = AxisNames.All;
+                string originScope = grainDef.TargetScope;
+                grainDef.TargetScope = StrategyScopes.CrossNeighbors;
                 CellBuff leaked = board.BuffAt(rightTile);
                 List<NeighborContribution> leakedList = board.NeighborContributions(rightTile);
                 bool caught = leaked.UnitsAdd >= 1;
-                farmDef.Effects[0].Axis = originAxis;
+                grainDef.TargetScope = originScope;
                 report.Expect(caught,
-                    "农场仅上下光环（反向验错）：axis 改成 all 后右邻立刻吃到 +1（断言不是空跑）",
+                    "农场仅上下（反向验错）：作用域改成 cross_neighbors 后右邻立刻吃到 +1（断言不是空跑）",
                     $"units_add={leaked.UnitsAdd} n={leakedList.Count}");
             }
         }

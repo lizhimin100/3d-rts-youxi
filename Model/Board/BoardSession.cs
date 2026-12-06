@@ -273,7 +273,8 @@ namespace WarIsland.Model
             var stacks = new List<int>();
             foreach (BoardBuilding b in _byTile.Values)
             {
-                if (!MergePipeline.CanStack(Cfg, b, buildingDefId, useStar)) continue;
+                // BATON_9：同名 + 未满星即可（不再要求同星；星级相加封顶 3★）。
+                if (!MergePipeline.CanUpgrade(Cfg, b, buildingDefId, useStar)) continue;
                 stacks.Add(b.Tile);
             }
             stacks.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
@@ -450,38 +451,28 @@ namespace WarIsland.Model
             int cost = Match.CostOf(inst);
             if (Match.Cp < cost) { _log.Add($"build:{token}=no_cp"); return 0; }
 
-            // ① 叠打：显式点到已有同星同名建筑上
+            // ① 同名未满星建筑：**星级相加**（1+1=2 / 2+1=3 / 1+2=3 / 2+2=3 封顶）
             BoardBuilding existing = BuildingAt(tile);
             if (existing != null)
             {
-                if (!MergePipeline.CanStack(Cfg, existing, card.Building, inst.Star))
+                int cardStar = BuildStarOf(card, inst);
+                if (!MergePipeline.CanUpgrade(Cfg, existing, card.Building, cardStar))
                 {
-                    _log.Add($"build:{token}@{tile}=not_stackable({existing.DefId}★{existing.Star})");
+                    _log.Add(MergePipeline.IsMaxStar(Cfg, existing)
+                        ? $"build:{token}@{tile}=max_star({existing.DefId}★{existing.Star})"
+                        : $"build:{token}@{tile}=not_upgradeable({existing.DefId}★{existing.Star})");
                     return 0;
                 }
                 if (!Match.SpendCp(cost)) { _log.Add($"build:{token}=no_cp"); return 0; }
                 Match.RemoveFromHand(inst);
                 ConsumeAfterPlay(inst);
-                existing.Stack += 1;
-                _log.Add($"stack:{inst.DefId}@{tile}({existing.Stack}/{Math.Max(Cfg.MergeRequired - 1, 1)})");
-                if (MergePipeline.StackCompletes(Cfg, existing))
-                {
-                    // 2 合 1：这张牌 + 格子里的同名同星建筑 → **原地立刻升星**，不返免费牌。
-                    //
-                    // 结算口径（2026-12-05 BATON_4，唯一一份）：
-                    //   · 升星本身就是这张牌的收益 —— 再返一张「新星级」的免费牌 = 白送一座高星建筑，
-                    //     而且会形成「2×N★ → 1×N+1★ + 1×免费 N+1★ → 再落一张 → 又 2×N+1★」的白嫖链；
-                    //   · 因此 `MergeCardsGranted` 恒为 0；★2 牌的唯一来源是奖励池 / 后续牌堆扩展
-                    //     （当前 12 张初始牌里没有 ★2 建造牌，实战最高只到 ★2 —— 这是内容缺口，不是规则缺口，
-                    //      规则层「2★ + 2★ → 3★」由 Baton4Checks 用一张 ★2 牌直接验证）。
-                    existing.Stack = 0;
-                    existing.Star = Math.Min(existing.Star + 1, Cfg.MaxStar);
-                    MergeUpgrades += 1;
-                    SyncPlanBuilding(existing);
-                    Emit("upgraded", tile, existing.DefId, existing.Star);
-                    _log.Add($"merge(stack):{existing.DefId}@{tile}=★{existing.Star}");
-                }
-                RunMergePipeline();
+                int oldStar = existing.Star;
+                existing.Stack = 0;
+                existing.Star = MergePipeline.StarSum(Cfg, oldStar, cardStar);
+                MergeUpgrades += 1;
+                SyncPlanBuilding(existing);
+                Emit("upgraded", tile, existing.DefId, existing.Star);
+                _log.Add($"star_sum:{existing.DefId}@{tile}=★{oldStar}+★{cardStar}→★{existing.Star}");
                 return tile;
             }
 
@@ -495,11 +486,12 @@ namespace WarIsland.Model
             Match.RemoveFromHand(inst);
             ConsumeAfterPlay(inst);
 
+            int builtStar = MergePipeline.StarForEmpty(Cfg, BuildStarOf(card, inst));
             var bb = new BoardBuilding
             {
                 Tile = tile,
                 DefId = card.Building,
-                Star = Math.Clamp(inst.Star, 1, Cfg.MaxStar),
+                Star = builtStar,
                 Stack = 0,
                 Source = "build",
             };
@@ -507,8 +499,24 @@ namespace WarIsland.Model
             Match.AddBuilding(tile, card.Building, bb.Star);
             _log.Add($"build:{card.Building}@{tile}★{bb.Star}{(inst.FreeThisTurn ? "(free)" : "")}");
             Emit("placed", tile, card.Building, bb.Star);
-            RunMergePipeline();
             return tile;
+        }
+
+        /// <summary>这张建造牌自带的建筑星级（卡面 building_star 与实例星级取较大者）。</summary>
+        private static int BuildStarOf(CardDef card, CardInstance inst)
+        {
+            int fromCard = card != null ? card.BuildingStar : 1;
+            int fromInst = inst != null ? inst.Star : 1;
+            return Math.Max(Math.Max(fromCard, fromInst), 1);
+        }
+
+        /// <summary>同 id 状态叠层（多座建筑的 grant_unit_buff 同时作用时相加）。</summary>
+        private static void AddOrStackStatus(List<ActiveStatus> list, string id, int stacks)
+        {
+            if (string.IsNullOrEmpty(id) || stacks == 0) return;
+            int idx = list.FindIndex(x => string.Equals(x.StatusId, id, StringComparison.Ordinal));
+            if (idx < 0) list.Add(new ActiveStatus(id, stacks));
+            else list[idx] = new ActiveStatus(id, list[idx].Stacks + stacks);
         }
 
         private void ConsumeAfterPlay(CardInstance inst)
@@ -523,57 +531,9 @@ namespace WarIsland.Model
         /// 每次合并腾空来源格、原位升星。**棋盘轨道当前恒返回 null**（见 <see cref="MergePipeline.Plan"/>），
         /// 所以这里只作为"若将来重新开启棋盘合并"的落点保留；返牌恒为 false。
         /// </summary>
-        private void RunMergePipeline()
-        {
-            var snapshot = new List<BoardBuilding>(_byTile.Values);
-            MergePipeline.Run(Cfg, snapshot, ins =>
-            {
-                BoardBuilding target = BuildingAt(ins.TargetTile);
-                if (target == null) return false;
-                target.Star = Math.Min(ins.NewStar, Cfg.MaxStar);
-                target.Stack = 0;
-                MergeUpgrades += 1;
-                SyncPlanBuilding(target);
-                Emit("upgraded", ins.TargetTile, target.DefId, target.Star);
-                foreach (int freed in ins.FreedTiles)
-                {
-                    BoardBuilding gone = BuildingAt(freed);
-                    if (gone == null) continue;
-                    _byTile.Remove(freed);
-                    Match.RemoveBuilding(freed);
-                    Emit("merged_out", freed, gone.DefId, gone.Star);
-                    _log.Add($"merge:free@{freed}");
-                }
-                _log.Add($"merge(board):{target.DefId}@{ins.TargetTile}=★{target.Star}");
-                if (ins.GrantFreeCard) GrantMergeCard(target.DefId, target.Star);
-                snapshot = new List<BoardBuilding>(_byTile.Values);
-                return true;
-            });
-        }
-
         /// <summary>
-        /// 发一张本轮免费的高星建造牌。
-        ///
-        /// **入参必须是卡牌 id，不是建筑 id**：三合一事件里手里拿的是 `BoardBuilding.DefId = "barracks"`，
-        /// 而手牌实例的 `DefId` 必须是 `build_barracks` —— 否则这张牌进手牌后 `InstanceOf` 找不到，
-        /// 玩家会看到一张"打不出去的返牌"。所以这里统一过一道 <see cref="CardIdForBuilding"/>。
+        /// 建筑 id → 建造牌 id（数据驱动：扫 cards 里 building 匹配的那张，不写死映射表）。
         /// </summary>
-        private void GrantMergeCard(string buildingDefId, int star)
-        {
-            if (star <= 1) return;
-            string cardId = CardIdForBuilding(buildingDefId);
-            if (string.IsNullOrEmpty(cardId))
-            {
-                _log.Add($"merge_card_missing:{buildingDefId}");
-                return;
-            }
-            CardInstance free = Match.NewInstance(cardId, star, true, true);
-            Match.AddToHand(free);
-            MergeCardsGranted += 1;
-            _log.Add($"merge_card:{free.Token}");
-        }
-
-        /// <summary>建筑 id → 建造牌 id（数据驱动：扫 cards 里 building 匹配的那张，不写死映射表）。</summary>
         public string CardIdForBuilding(string buildingDefId)
         {
             if (string.IsNullOrEmpty(buildingDefId)) return "";
@@ -692,18 +652,26 @@ namespace WarIsland.Model
             {
                 if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
                 BoardBuilding here = BuildingAt(tile);
+                int cardStar = BuildStarOf(card, inst);
+                check.CardStar = cardStar;
                 if (here != null)
                 {
-                    if (MergePipeline.CanStack(Cfg, here, card.Building, inst.Star))
+                    check.TileStar = here.Star;
+                    if (MergePipeline.CanUpgrade(Cfg, here, card.Building, cardStar))
                     {
                         check.Ok = true;
                         check.Reason = TargetReasons.Ok;
+                        check.UpgradeToStar = MergePipeline.StarSum(Cfg, here.Star, cardStar);
+                        check.WillMaxStar = check.UpgradeToStar >= Cfg.MaxStar;
                     }
                     else if (string.Equals(here.DefId, card.Building, StringComparison.Ordinal) &&
                              here.Star >= Cfg.MaxStar)
                     {
-                        // 同名同星、但已经 3★ —— 要给玩家一个明确的"已满星"，而不是含糊的"这格不行"。
+                        // 同名但已经 3★ —— 给玩家一个明确的"已满星"，而不是含糊的"这格不行"。
                         check.Reason = TargetReasons.MaxStarReached;
+                        check.AtMaxStar = true;
+                        check.UpgradeToStar = here.Star;
+                        check.WillMaxStar = true;
                     }
                     else
                     {
@@ -714,6 +682,8 @@ namespace WarIsland.Model
                 if (!CanPlaceAt(tile)) { check.Reason = TargetReasons.NotEmptyTile; return check; }
                 check.Ok = true;
                 check.Reason = TargetReasons.Ok;
+                check.UpgradeToStar = MergePipeline.StarForEmpty(Cfg, cardStar);
+                check.WillMaxStar = check.UpgradeToStar >= Cfg.MaxStar;
                 return check;
             }
 
@@ -768,10 +738,10 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 这一格能不能接这张 attack/defense 卡（**三权分立第三权的唯一判定口**）：
-        ///   ① 格子上有建筑；② 建筑的 tile_strategy == 卡面的 required_tile_strategy；
-        ///   ③ 策略表里这条策略接受这张卡的类型，且允许产出它 spawn_entries 里的兵种。
-        /// 任何一条不满足都判假 —— 兵营接不了 defense 卡、哨塔接不了 attack 卡，就是这个函数返回 false。
+        /// 这一格能不能接这张策略卡（**统一策略总线的唯一判定口**）：
+        ///   ① 格子上有建筑；② 建筑挂了 `card.required_tile_strategy` 这条**主动**策略；
+        ///   ③ 该策略接受这张卡的类型，且允许产出卡面 spawn_entries 里的兵种（unit_ids 空 = 全允许）。
+        /// 兵营接不了立塔牌、哨塔接不了训练牌，就是这个函数返回 false。
         /// </summary>
         public bool IsStrategyCell(int tile, CardDef card)
         {
@@ -781,10 +751,11 @@ namespace WarIsland.Model
             if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return false;
             if (!def.HasTileStrategy(card.RequiredTileStrategy)) return false;
             if (!Cfg.TileStrategyTable.TryGetValue(card.RequiredTileStrategy, out TileStrategyDef sdef)) return false;
+            if (!sdef.IsActive) return false;
             if (!sdef.CardTypes.Contains(card.CardType)) return false;
             for (int i = 0; i < card.SpawnEntries.Count; i++)
             {
-                if (!Cfg.StrategyAllows(card.RequiredTileStrategy, card.SpawnEntries[i].UnitId)) return false;
+                if (!sdef.AllowsUnit(card.SpawnEntries[i].UnitId)) return false;
             }
             return true;
         }
@@ -800,6 +771,7 @@ namespace WarIsland.Model
             if (card == null || !card.SpawnsEntities) return 0;
             var buffs = CellBuffs();
             int total = 0;
+            bool trainCard = !card.TowerCard;
             foreach (BoardBuilding b in _byTile.Values)
             {
                 if (!IsStrategyCell(b.Tile, card)) continue;
@@ -816,23 +788,24 @@ namespace WarIsland.Model
                     else towers += men;
                     total += men;
                 }
+                // 本格被动策略额外产出的固定兵种（地面军团 / 箭术专精…）也算进卡面读数。
+                if (trainCard)
+                {
+                    for (int k = 0; k < buff.BonusSpawns.Count; k++)
+                    {
+                        UnitDef unit = Units.Get(buff.BonusSpawns[k].UnitId);
+                        if (unit == null || !unit.Enabled || unit.IsTower || unit.Static) continue;
+                        total += Math.Max(buff.BonusSpawns[k].Count, 1);
+                    }
+                }
             }
             return total;
         }
 
-        /// <summary>旧口径（grants 标签 + trains）—— 只服务 friendly_recruit_tile 的兼容数据。</summary>
+        /// <summary>旧口径（friendly_recruit_tile）—— 已并入统一策略判定，只保留转发。</summary>
         public bool IsRecruitCell(int tile, CardDef card)
         {
-            if (card == null) return false;
-            BoardBuilding b = BuildingAt(tile);
-            if (b == null) return false;
-            if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return false;
-            if (!def.HasGrant("recruit")) return false;
-            for (int i = 0; i < card.SpawnEntries.Count; i++)
-            {
-                if (!def.Trains.Contains(card.SpawnEntries[i].UnitId)) return false;
-            }
-            return true;
+            return IsStrategyCell(tile, card);
         }
 
         /// <summary>非 attack/defense 牌的"有建筑"落点：建造牌要能叠打。</summary>
@@ -842,7 +815,8 @@ namespace WarIsland.Model
             if (b == null) return false;
             if (card != null && card.Kind == CardKind.Build)
             {
-                return MergePipeline.CanStack(Cfg, b, card.Building, inst != null ? inst.Star : 1);
+                int cardStar = inst != null ? Math.Max(inst.Star, card.BuildingStar) : Math.Max(card.BuildingStar, 1);
+                return MergePipeline.CanUpgrade(Cfg, b, card.Building, cardStar);
             }
             return true;
         }
@@ -968,11 +942,12 @@ namespace WarIsland.Model
             }
             else
             {
+                // 无指向（旧入口）：所有能接这张牌的策略格，按棋盘序逐个发动。
+                // 必须走 IsStrategyCell（与 CheckTarget 同一份判定），不能只看 active 策略 id，
+                // 否则会绕过 unit_ids / 建筑类型等约束。
                 foreach (BoardBuilding b in _byTile.Values)
                 {
-                    if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
-                    if (!def.HasTileStrategy(card.RequiredTileStrategy)) continue;
-                    targets.Add(b.Tile);
+                    if (IsStrategyCell(b.Tile, card)) targets.Add(b.Tile);
                 }
                 targets.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
             }
@@ -984,6 +959,9 @@ namespace WarIsland.Model
 
             var buffs = CellBuffs();
             int total = 0;
+            // 训练牌才会触发"本格每次训练"的被动策略（地面军团 / 箭术专精）；
+            // 立塔牌只吃粮食给养之类的人数加成（塔本身不吃 +1 人）。
+            bool trainCard = !card.TowerCard;
             foreach (int cell in targets)
             {
                 BoardBuilding b = BuildingAt(cell);
@@ -1000,7 +978,7 @@ namespace WarIsland.Model
                         continue;
                     }
                     bool isTower = unit.IsTower || unit.Static;
-                    // 塔：只按卡面座数；兵：卡面人数 + 粮食层数。
+                    // 塔：只按卡面座数；兵：卡面人数 + 粮食给养层数。
                     int men = Match.CountOf(entry.Count);
                     if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
                     double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
@@ -1017,6 +995,8 @@ namespace WarIsland.Model
                         UnitsAdd = isTower ? 0 : buff.UnitsAdd,
                         IsTower = isTower,
                     };
+                    for (int s = 0; s < buff.UnitStatuses.Count; s++)
+                        AddOrStackStatus(squad.Statuses, buff.UnitStatuses[s].StatusId, buff.UnitStatuses[s].Stacks);
                     if (isTower)
                     {
                         _towerSquads.Add(squad);
@@ -1032,6 +1012,37 @@ namespace WarIsland.Model
                     }
                     produced?.Add(squad);
                     total += men;
+                }
+
+                // 建筑专属触发策略（被动，on_train）：额外生成固定兵种，星级 = 本格建筑星级。
+                if (trainCard)
+                {
+                    for (int k = 0; k < buff.BonusSpawns.Count; k++)
+                    {
+                        StrategyBonusSpawn extra = buff.BonusSpawns[k];
+                        UnitDef unit = Units.Get(extra.UnitId);
+                        if (unit == null || !unit.Enabled) continue;
+                        if (unit.IsTower || unit.Static) continue;   // 被动额外兵种只产兵
+                        int men = Math.Max(extra.Count, 1);
+                        var squad = new PlannedSquad
+                        {
+                            UnitId = unit.Id,
+                            Star = star,
+                            SourceBuilding = b.DefId,
+                            SourcePlot = cell,
+                            SourceTile = cell,
+                            Units = men,
+                            RangeAdd = unit.Projectile ? buff.RangeAdd : 0.0,
+                            UnitsAdd = 0,
+                            IsTower = false,
+                        };
+                        for (int s = 0; s < buff.UnitStatuses.Count; s++)
+                            AddOrStackStatus(squad.Statuses, buff.UnitStatuses[s].StatusId, buff.UnitStatuses[s].Stacks);
+                        Match.Army.Add(squad);
+                        produced?.Add(squad);
+                        total += men;
+                        _log.Add($"bonus_spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
+                    }
                 }
             }
             _log.Add($"activate:{card.Id}→{total}");
@@ -1053,7 +1064,7 @@ namespace WarIsland.Model
             for (int i = 0; i < Match.Army.Count; i++)
             {
                 PlannedSquad sq = Match.Army[i];
-                plan.Units.Add(new ArmyUnit
+                var au = new ArmyUnit
                 {
                     UnitId = sq.UnitId,
                     Star = Math.Max(sq.Star, 1),
@@ -1062,7 +1073,9 @@ namespace WarIsland.Model
                     SourceTile = sq.SourceTile,
                     RangeAdd = sq.RangeAdd,
                     UnitsAdd = sq.UnitsAdd,
-                });
+                };
+                au.Statuses.AddRange(sq.Statuses);
+                plan.Units.Add(au);
             }
 
             // 防御塔：**只认本轮 defense 卡立起来的那些**（2026-12-02）。
@@ -1070,14 +1083,16 @@ namespace WarIsland.Model
             for (int i = 0; i < _towerSquads.Count; i++)
             {
                 PlannedSquad sq = _towerSquads[i];
-                plan.Towers.Add(new ArmyUnit
+                var au = new ArmyUnit
                 {
                     UnitId = sq.UnitId,
                     Star = Math.Max(sq.Star, 1),
                     Count = Math.Max(sq.Units, 1),
                     SourceBuilding = sq.SourceBuilding,
                     SourceTile = sq.SourceTile,
-                });
+                };
+                au.Statuses.AddRange(sq.Statuses);
+                plan.Towers.Add(au);
             }
 
             MechanicBus.ApplyPlanningEnd(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), plan.Modifiers);

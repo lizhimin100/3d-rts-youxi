@@ -54,69 +54,69 @@ unit.murloc_raider,鱼人掠夺者,Murloc Raider,兵种显示名（开发者编�
 unit.murloc_hunter,鱼人猎人,Murloc Hunter,兵种显示名（开发者编辑器写回）
 unit.murloc_lord,鱼人领主,Murloc Lord,兵种显示名（开发者编辑器写回）
 unit.alliance_cavalry,骑兵,Cavalry,兵种显示名（开发者编辑器写回）
-unit.alliance_cavalry.desc,骑兵：血 {hp} / 攻 {atk} / 甲 {armor}。高机动近战，冲锋撕开缺口。,Cavalry. HP {hp} / ATK {atk} / armor {armor}. Fast melee that punches a hole.,单位图鉴
+unit.alliance_cavalry.desc,血 {hp} / 攻 {atk} / 甲 {armor}。高机动近战，冲锋撕口。,HP {hp} / ATK {atk} / armor {armor}. Fast melee that punches a hole.,单位图鉴
 unit.alliance_ranger,游侠,Ranger,兵种显示名（开发者编辑器写回）
-unit.alliance_ranger.desc,游侠：血 {hp} / 攻 {atk} / 甲 {armor}。远程游击，射程与机动兼顾。,Ranger. HP {hp} / ATK {atk} / armor {armor}. Mobile skirmisher.,单位图鉴
+unit.alliance_ranger.desc,血 {hp} / 攻 {atk} / 甲 {armor}。远程游击，射程与机动兼顾。,HP {hp} / ATK {atk} / armor {armor}. Mobile skirmisher.,单位图鉴
 unit.watchtower_bolt,哨塔弩炮,Watchtower Bolt,兵种显示名（开发者编辑器写回）
 unit.arrow_tower_bolt,箭塔弩炮,Arrow Tower Bolt,兵种显示名（开发者编辑器写回）
 unit.enemy_defense_tower,蛮牙壁垒塔,Bulwark Tower,兵种显示名（开发者编辑器写回）
 unit.alliance_siege_engine,联盟攻城车,Alliance Siege Engine,兵种显示名（开发者编辑器写回）
-unit.alliance_siege_engine.desc,联盟攻城车：血 {hp} / 攻 {atk} / 甲 {armor}。慢速攻城单位，专拆重甲。,Alliance Siege Engine. HP {hp} / ATK {atk} / armor {armor}. Slow siege unit built to crack armor.,单位图鉴
-unit.alliance_footman.desc,联盟步兵：血 {hp} / 攻 {atk} / 甲 {armor}。最便宜的填线兵。,Alliance Footman. HP {hp} / ATK {atk} / armor {armor}. The cheapest line holder.,单位图鉴
-unit.alliance_pikeman.desc,长枪兵：血 {hp} / 攻 {atk} / 甲 {armor}。攻高一点，用来啃厚甲。,Pikeman. HP {hp} / ATK {atk} / armor {armor}. Slightly harder hits for armored targets.,单位图鉴
-unit.alliance_archer.desc,弓箭手：血 {hp} / 攻 {atk} / 甲 {armor}。远程起手快，怕贴脸。,"Archer. HP {hp} / ATK {atk} / armor {armor}. Fast ranged opener, fragile up close.",单位图鉴
-unit.alliance_crossbowman.desc,弩兵：血 {hp} / 攻 {atk} / 甲 {armor}。破甲远程，输出最高也最脆。,Crossbowman. HP {hp} / ATK {atk} / armor {armor}. Armor-piercing ranged damage.,单位图鉴
-unit.bandit_scout.desc,豺狼人斥候：血 {hp} / 攻 {atk}。跑得快、死得也快。,Gnoll Scout. HP {hp} / ATK {atk}. Fast and fragile.,单位图鉴
-unit.bandit_marauder.desc,豺狼人战士：血 {hp} / 攻 {atk} / 甲 {armor}。敌方主力填线。,Gnoll Marauder. HP {hp} / ATK {atk} / armor {armor}. The enemy's line infantry.,单位图鉴
-unit.bandit_chief.desc,豺狼人萨满：血 {hp} / 攻 {atk}。会给队友上强化。,Gnoll Shaman. HP {hp} / ATK {atk}. Buffs its allies.,单位图鉴
-unit.bandit_lord.desc,豺狼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。精英单位，默认未启用。,"Gnoll Lord. HP {hp} / ATK {atk} / armor {armor}. Elite, disabled by default.",单位图鉴
-unit.murloc_slave.desc,鱼人奴隶：血 {hp} / 攻 {atk}。数量就是它的护甲。,Murloc Slave. HP {hp} / ATK {atk}. Numbers are its armor.,单位图鉴
-unit.murloc_raider.desc,鱼人掠夺者：血 {hp} / 攻 {atk} / 甲 {armor}。低中端混编的中坚。,Murloc Raider. HP {hp} / ATK {atk} / armor {armor}. The mid-line of the shoal.,单位图鉴
-unit.murloc_hunter.desc,鱼人猎人：血 {hp} / 攻 {atk}。远程骚扰，专打后排。,Murloc Hunter. HP {hp} / ATK {atk}. Ranged harasser.,单位图鉴
-unit.murloc_lord.desc,鱼人领主：血 {hp} / 攻 {atk} / 甲 {armor}。血最厚的杂鱼头目。,Murloc Lord. HP {hp} / ATK {atk} / armor {armor}. The thickest of the shoal.,单位图鉴
-unit.watchtower_bolt.desc,哨塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,"Watchtower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.",单位图鉴
-unit.arrow_tower_bolt.desc,箭塔弩炮：血 {hp} / 攻 {atk}。塔本体，不占人口。,"Arrow Tower Bolt. HP {hp} / ATK {atk}. A tower body, costs no population.",单位图鉴
-unit.enemy_defense_tower.desc,蛮牙壁垒塔：血 {hp} / 攻 {atk}。敌人立起来挡路的塔。,Bulwark Tower. HP {hp} / ATK {atk}. The tower enemies raise against you.,单位图鉴
+unit.alliance_siege_engine.desc,血 {hp} / 攻 {atk} / 甲 {armor}。慢速攻城，专拆重甲。,HP {hp} / ATK {atk} / armor {armor}. Slow siege unit built to crack armor.,单位图鉴
+unit.alliance_footman.desc,血 {hp} / 攻 {atk} / 甲 {armor}。最便宜的填线兵。,HP {hp} / ATK {atk} / armor {armor}. The cheapest line holder.,单位图鉴
+unit.alliance_pikeman.desc,血 {hp} / 攻 {atk} / 甲 {armor}。攻高血薄，专克重甲。,HP {hp} / ATK {atk} / armor {armor}. Harder hits for armored targets.,单位图鉴
+unit.alliance_archer.desc,血 {hp} / 攻 {atk} / 甲 {armor}。远程起手快，怕贴脸。,"HP {hp} / ATK {atk} / armor {armor}. Fast ranged opener, fragile up close.",单位图鉴
+unit.alliance_crossbowman.desc,血 {hp} / 攻 {atk} / 甲 {armor}。破甲远程，输出高、身板脆。,HP {hp} / ATK {atk} / armor {armor}. Armor-piercing ranged damage.,单位图鉴
+unit.bandit_scout.desc,血 {hp} / 攻 {atk}。跑得快、死得也快。,HP {hp} / ATK {atk}. Fast and fragile.,单位图鉴
+unit.bandit_marauder.desc,血 {hp} / 攻 {atk} / 甲 {armor}。敌方主力填线。,HP {hp} / ATK {atk} / armor {armor}. The enemy's line infantry.,单位图鉴
+unit.bandit_chief.desc,血 {hp} / 攻 {atk}。会给队友上强化。,HP {hp} / ATK {atk}. Buffs its allies.,单位图鉴
+unit.bandit_lord.desc,血 {hp} / 攻 {atk} / 甲 {armor}。精英单位，默认未启用。,"HP {hp} / ATK {atk} / armor {armor}. Elite, disabled by default.",单位图鉴
+unit.murloc_slave.desc,血 {hp} / 攻 {atk}。数量就是它的护甲。,HP {hp} / ATK {atk}. Numbers are its armor.,单位图鉴
+unit.murloc_raider.desc,血 {hp} / 攻 {atk} / 甲 {armor}。低中端混编的中坚。,HP {hp} / ATK {atk} / armor {armor}. The mid-line of the shoal.,单位图鉴
+unit.murloc_hunter.desc,血 {hp} / 攻 {atk}。远程骚扰，专打后排。,HP {hp} / ATK {atk}. Ranged harasser.,单位图鉴
+unit.murloc_lord.desc,血 {hp} / 攻 {atk} / 甲 {armor}。血最厚的杂鱼头目。,HP {hp} / ATK {atk} / armor {armor}. The thickest of the shoal.,单位图鉴
+unit.watchtower_bolt.desc,血 {hp} / 攻 {atk}。塔本体，不占人口。,"HP {hp} / ATK {atk}. A tower body, costs no population.",单位图鉴
+unit.arrow_tower_bolt.desc,血 {hp} / 攻 {atk}。塔本体，不占人口。,"HP {hp} / ATK {atk}. A tower body, costs no population.",单位图鉴
+unit.enemy_defense_tower.desc,血 {hp} / 攻 {atk}。敌人立起来挡路的塔。,HP {hp} / ATK {atk}. The tower enemies raise against you.,单位图鉴
 building.keep,基地,Keep,建筑显示名（开发者编辑器写回）
 building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
 building.barracks,兵营,Barracks,建筑显示名（开发者编辑器写回）
 building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回）
 building.keep.tip,你的主堡。它归零就输掉这一局。,Your keep. Lose it and you lose the run.,建筑悬停
-building.barracks.tip,兵营可训练步兵、长枪兵与皇家骑士；本格提供兵营策略。,"Infantry strategy tile: train footmen, pikemen and knights.",建筑悬停
-building.farm.tip,为上下相邻格提供粮食充足（每层 +1 人）。,Aura: +1 Food layer on the tile above and below. Each layer adds a body.,建筑悬停
-building.watchtower.tip,本格提供哨塔策略：可打出立塔牌构筑防御塔。,Watchtower strategy tile: play a tower card to raise a defense tower.,建筑悬停
+building.barracks.tip,老兵在此列队。本格训练任意兵种，并额外训练 2 名步兵。,Veterans form up here. Train any unit; also train 2 footmen.,建筑悬停
+building.farm.tip,麦浪压在阵地后方。上下相邻格每次部署单位 +1。,Wheat fields behind the line. Vertical neighbours gain +1 body per deployment.,建筑悬停
+building.watchtower.tip,石塔守住要道。本格可打出防守牌，构筑防御塔。,The tower holds the road. Play Defend cards here to build towers.,建筑悬停
 building.archery_range,射场,Archery Range,建筑显示名（BATON_1 补齐）
-building.archery_range.tip,策略格：只收弩兵策略牌；星级决定产出。,Crossbow strategy tile. Tile star sets output.,卡牌/建筑/单位文案（BATON_1 口径）
+building.archery_range.tip,弩手在垛口校准弓弦。本格训练时额外训练 1 名弩手。,Crossbowmen tune their strings here. Training here also trains 1 crossbowman.,卡牌/建筑/单位文案（BATON_1 口径）
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
 card.build_barracks,兵营,Barracks,卡牌显示名（开发者编辑器写回）
 card.strategy_forced_march,急行军,Forced March,卡牌显示名（开发者编辑器写回）
 card.strategy_bulwark,坚壁,Bulwark,卡牌显示名（开发者编辑器写回）
 card.strategy_focus,致命瞄准,Deadly Aim,卡牌显示名（开发者编辑器写回）
-card.attack_infantry,步兵策略,Infantry Strategy,卡牌名（策略卡）
-card.attack_infantry.desc,激活【兵营】\n部署 {units} 名步兵,Activate [Barracks]\nDeploy {units} infantry,卡牌说明（BATON_3 极简口径）
-card.attack_infantry.tip,基础策略：用农场夹住兵营格，每张牌多产 1 人。,Baseline strategy. Sandwich the barracks tile with farms for +1 body per card.,卡牌悬停
-card.defense_watchtower,哨塔策略,Watchtower Strategy,卡牌名（策略卡）
-card.defense_watchtower.desc,激活【哨塔】\n构筑 {towers} 座防御塔,Activate [Watchtower]\nRaise {towers} tower(s),卡牌说明（BATON_3 极简口径）
-card.defense_watchtower.tip,塔只挡不记分：活着不产生伤害光点，被拆也不扣敌人本体血。,"Towers block but never score: no damage orbs, and killing one never hurts an enemy body.",卡牌悬停
-card.attack_spearman,枪兵策略,Spearman Strategy,卡牌名（策略卡，奖励池）
-card.attack_spearman.desc,激活【兵营】\n部署 {units} 名枪兵,Activate [Barracks]\nDeploy {units} spearmen,卡牌说明（BATON_3 极简口径）
-card.attack_cavalry,骑兵策略,Cavalry Strategy,卡牌名（策略卡，奖励池）
-card.attack_cavalry.desc,激活【兵营】\n部署 {units} 名骑兵,Activate [Barracks]\nDeploy {units} cavalry,卡牌说明（BATON_3 极简口径）
-card.attack_crossbowman,弩兵策略,Crossbow Strategy,卡牌名（策略卡，奖励池）
-card.attack_crossbowman.desc,激活【射场】\n部署 {units} 名弩兵,Activate [Archery Range]\nDeploy {units} crossbowmen,卡牌说明（BATON_3 极简口径）
-card.general_war_drum,战鼓·通用,War Drum (General),卡牌名（general / power 词条）
-card.general_war_drum.desc,【永久】本场产兵 +50%,[Permanent] +50% units this battle,卡牌说明（BATON_3 极简口径）
-card.general_war_drum.tip,永久词条：越早打收益越大；同一场里打两张会叠乘。,Permanent keyword. Play it early; a second copy stacks multiplicatively.,卡牌悬停
-card.build_watchtower,建造哨塔,Build Watchtower,卡牌名
-card.build_barracks.desc,建造【兵营】\n同名同星可叠合,Build [Barracks]\nStacks with same-star copies,卡牌说明（BATON_3 极简口径）
-card.build_barracks.tip,长期产能：2 CP 换一格，越早铺回收越多。,Long-term investment. Two CP for a tile that keeps producing.,卡牌悬停
-card.build_farm.desc,建造【农场】\n纵向邻格 +1 兵力,Build [Farm]\n+1 body to vertical neighbours,卡牌说明（BATON_3 极简口径）
-card.build_farm.tip,产兵放大器：夹住兵营格，每张策略牌多产 {units_add} 人。,Spawn multiplier. Sandwich a barracks tile to add {units_add} body to every strategy card.,卡牌悬停
-card.build_watchtower.desc,建造【哨塔】\n本格可打出立塔策略,Build [Watchtower]\nUnlocks the tower strategy tile,卡牌说明（BATON_4 光环大扫除：不再加射程）
-card.build_watchtower.tip,哨塔策略格：打出立塔牌，在战场上构筑防御塔。,Watchtower strategy tile: raise a defense tower on the battlefield.,卡牌悬停
+card.attack_infantry,训练,Training,卡牌名（策略卡）
+card.attack_infantry.desc,在具有【征募】的格子训练出 {count} 名步兵,Train {count} infantry on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
+card.attack_infantry.tip,农场夹住兵营格时，每次训练 +1 名。,Each farm above or below the barracks adds 1 body.,卡牌悬停
+card.defense_watchtower,防守,Defend,卡牌名（策略卡）
+card.defense_watchtower.desc,在具有【简易工事】的格子构筑 {count} 座防御塔,Build {count} towers on a tile with [Fieldworks].,卡牌说明（BATON_3 极简口径）
+card.defense_watchtower.tip,防御塔只挡路与承伤。,Towers block and soak damage.,卡牌悬停
+card.attack_spearman,长枪兵训练,Pikeman Training,卡牌名（策略卡，奖励池）
+card.attack_spearman.desc,在具有【征募】的格子训练出 {count} 名{unit},Train {count} {unit} on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
+card.attack_cavalry,骑兵训练,Cavalry Training,卡牌名（策略卡，奖励池）
+card.attack_cavalry.desc,在具有【征募】的格子训练出 {count} 名{unit},Train {count} {unit} on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
+card.attack_crossbowman,弩兵训练,Crossbow Training,卡牌名（策略卡，奖励池）
+card.attack_crossbowman.desc,在具有【征募】的格子训练出 {count} 名{unit},Train {count} {unit} on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
+card.general_war_drum,战鼓,War Drum,卡牌名（general / power 词条）
+card.general_war_drum.desc,【永久】本场训练人数 +50%。,[Permanent] +50% training this battle.,卡牌说明（BATON_3 极简口径）
+card.general_war_drum.tip,越早打出收益越大。,Play it early.,卡牌悬停
+card.build_watchtower,哨塔,Watchtower,卡牌名
+card.build_barracks.desc,建造【兵营】，拍在同名建筑上星级相加。废除。,"Build [Barracks]. On the same building, stars add. Abolish.",卡牌说明（BATON_3 极简口径）
+card.build_barracks.tip,本格训练任意兵种，并额外训练 2 名步兵。,Train any unit here; also train 2 footmen.,卡牌悬停
+card.build_farm.desc,建造【农场】，拍在同名建筑上星级相加。废除。,"Build [Farm]. On the same building, stars add. Abolish.",卡牌说明（BATON_3 极简口径）
+card.build_farm.tip,上下相邻格每次部署单位 +1。,Vertical neighbours gain +1 body per deployment.,卡牌悬停
+card.build_watchtower.desc,建造【哨塔】，拍在同名建筑上星级相加。废除。,"Build [Watchtower]. On the same building, stars add. Abolish.",卡牌说明（BATON_4 被动策略大扫除：不再加射程）
+card.build_watchtower.tip,本格可打出防守牌。,Play Defend cards here.,卡牌悬停
 card.build_archery_range,射场,Archery Range,卡牌显示名（BATON_1 补齐）
-card.build_archery_range.desc,建造【射场】\n弩兵策略的落点,Build [Archery Range]\nHome for crossbow strategies,卡牌说明（BATON_3 极简口径）
-card.build_archery_range.tip,弩兵专属格：没有射场，弩兵策略牌无处可落。,"Crossbow-only tile. Without it, crossbow strategy cards have nowhere to land.",卡牌/建筑/单位文案（BATON_1 口径）
+card.build_archery_range.desc,建造【射场】，拍在同名建筑上星级相加。废除。,"Build [Archery Range]. On the same building, stars add. Abolish.",卡牌说明（BATON_3 极简口径）
+card.build_archery_range.tip,本格训练时额外训练 1 名弩手。,Training here also trains 1 crossbowman.,卡牌/建筑/单位文案（BATON_1 口径）
 editor.app.title,战争原岛,War Island,开发者编辑器标题
 editor.app.subtitle,开发者编辑器 · 内容与数值,DEVELOPER EDITOR · CONTENT & NUMBERS,开发者编辑器副标题
 editor.app.r1,R1 = 0.015 米 / 游戏数值,R1 = 0.015 m per unit,距离铁律角标
@@ -630,7 +630,7 @@ battle.phase.planning,规划阶段,Planning,阶段横幅标题（规划）
 battle.phase.battle,第 {n} 轮 · 交战,Round {n} · Battle,战役 HUD 阶段
 battle.phase.combat,战斗阶段,Combat,阶段横幅标题（战斗）
 battle.phase.round,第 {n} 回合,Turn {n},阶段横幅副标题
-battle.phase.battle_tip,交战开始：单兵自动接战，你只观察,Battle begins: units fight automatically,战役 HUD 提示
+battle.phase.battle_tip,交战开始：单兵自动接战，你只观察。,Battle begins: units fight automatically; you only watch.,战役 HUD 提示
 battle.intent.round,第 {round} 轮 · {name} 来犯：{comp},Round {round} · {name}: {comp},战役 HUD 意图栏（明牌：兵种+人数+定位，不显战力）
 battle.round.next,第 {n} 轮规划：重新打牌 / 建造 / 升星,"Round {n} planning: redraw, build, upgrade",战役 HUD 提示
 battle.info.state.fight,交战中,Fighting,选中单位状态
@@ -640,16 +640,16 @@ battle.cp,CP {cp},CP {cp},战役 HUD 顶栏
 battle.pop,兵力 {used},Forces {used},战役 HUD 顶栏（pop_weight 合计，没有上限）
 battle.selected,已选 {n} 名,{n} units selected,战役 HUD 顶栏
 battle.card_cost,{name} · {cost},{name} · {cost},战役 HUD 卡牌
-battle.spawned,已空降 {n} 名（落在兵营格的安全阵列区）,Dropped {n} units into the barracks safe grid,战役 HUD 回执
+battle.spawned,已训练 {n} 名,Trained {n}.,战役 HUD 回执
 battle.start,结束规划,End planning,战役 HUD 按钮（零副标题）
 battle.restart,重开一局,Restart,战役 HUD 按钮
 battle.speed_button,倍速 {x}x,Speed {x}x,战役 HUD 按钮
 battle.speed,战斗倍速 {x}x,Battle speed {x}x,战役 HUD 回执
-battle.build.pick_tile,选一个空格子放建筑（左上角是建筑位）,Pick a free tile,战役 HUD 提示
+battle.build.pick_tile,选一个空格放建筑（左上角是建筑位）。,Pick an empty tile (building anchor is top-left).,战役 HUD 提示
 battle.build.done,{name} 已落到 {tile} 号格子,{name} placed on tile {tile},战役 HUD 回执
-battle.build.failed,这一格放不下（已被占用 / 不是建造格）,Cannot build here,战役 HUD 回执
-battle.strategy.done,策略牌已生效（只影响本轮）,Strategy applied,战役 HUD 回执
-battle.only_planning,只有规划阶段能打牌,Planning only,战役 HUD 提示
+battle.build.failed,这一格放不下。,Cannot build here.,战役 HUD 回执
+battle.strategy.done,策略牌已发动。,Strategy card played.,战役 HUD 回执
+battle.only_planning,只有规划阶段能打牌。,Planning only.,战役 HUD 提示
 battle.order.none,先框选我方单位,Select your units first,战役 HUD 提示
 battle.reason.not_in_hand,不在手牌,Not in hand,战役 HUD 卡牌原因
 battle.reason.no_cp,CP 不够,Not enough CP,战役 HUD 卡牌原因
@@ -663,7 +663,7 @@ battle.result.lose,战败 · 我方基地被破,Defeat · our base destroyed,战
 battle.result.draw,同归于尽,Mutual destruction,战役 HUD 结算
 battle.result.timeout,平局 · 60 秒未破敌方基地（不减血）,Draw · base survived 60s,战役 HUD 结算
 battle.no_handle,战役会话创建失败,Battle session failed,战役 HUD 错误
-battle.tips,规划：先打建造牌铺格，再打策略牌出兵 / 立塔；开战后只观察不下令。,"Planning: build tiles first, then play strategy cards. In battle you only watch.",战役 HUD 提示
+battle.tips,规划：先打建造牌铺格，再打训练 / 防守牌。开战后只观察。,"Planning: build tiles first, then play Training or Defend cards. In battle you only watch.",战役 HUD 提示
 battle.hud.player_name,铁誓指挥官,Iron Oath Commander,左上玩家名
 battle.hud.hp,{hp} / {max},{hp} / {max},玩家本体血量
 battle.hud.gold,{n},{n},金币数值
@@ -681,22 +681,22 @@ battle.hud.pop,人口,Pop,人口
 battle.card.units,{n} 名,{n} units,卡面产出人数
 battle.card.build,建造,Build,卡面派系条：建造
 battle.card.general,通用,General,卡面派系条：通用
-battle.card.desc_attack,每格产 {units} 名,Each cell: {units} units,进攻牌卡面一行
-battle.card.desc_defense,每格立 {towers} 座塔,Each cell: {towers} tower(s),防守牌卡面一行
+battle.card.desc_attack,每格训练 {units} 名,Each tile trains {units}.,进攻牌卡面一行
+battle.card.desc_defense,每格构筑 {towers} 座塔,Each tile builds {towers} towers.,防守牌卡面一行
 battle.card.strategy,策略,Skill,卡面派系条：策略
 battle.play_zone,出牌区,Play zone,拖拽出牌提示区
 battle.play_zone_hint,把卡拖到这里打出,Drag a card here to play,出牌区副标题
 battle.play_zone_release,松手打出,Release to play,拖到出牌区时
-battle.no_building,场上还没有对应建筑：先打建造牌,No matching building yet: play a build card first,无兵营时打征召牌的提示
-battle.hand.empty,手牌打完了 · 按「规划结束」开战,Hand empty · end planning to fight,手牌空时提示
+battle.no_building,还没有能发动这张牌的格子。,No tile can play this card yet.,无可用格子时打训练牌的提示
+battle.hand.empty,手牌打完。点「结束规划」开战。,Hand empty. End planning to fight.,手牌空时提示
 battle.hud.deck_tip,抽牌堆 {n} 张,Draw pile: {n},抽牌堆提示
 battle.hud.discard_tip,弃牌堆 {n} 张,Discard pile: {n},弃牌堆提示
 battle.hud.phase_sep,·,·,顶部阶段分隔符
-battle.card.desc_train,每个策略格产 {units} 名{role},Each strategy tile: {units} {role},征召牌描述（每格人数，已含粮食层数）
-battle.card.desc_build,占 1 格 · 按列填满,Takes 1 tile · fills columns in order,建造牌描述
-battle.card.desc_strategy,本回合策略产出 +{pct}%,+{pct}% strategy output this turn,策略牌描述
-battle.card.desc_tactic,本回合策略产出 +{pct}%,+{pct}% strategy output this turn,战术牌描述
-battle.order.info_only,只能查看单位信息（本作不做战斗微操）,View only — no micro control,右键提示
+battle.card.desc_train,每个征募格训练 {units} 名{role},Each Recruit tile trains {units} {role}.,训练牌描述（每格人数，已含粮食层数）
+battle.card.desc_build,占 1 格，按列填满。,Takes 1 tile; fills columns in order.,建造牌描述
+battle.card.desc_strategy,本回合训练人数 +{pct}%。,+{pct}% training this round.,策略牌描述
+battle.card.desc_tactic,本回合训练人数 +{pct}%。,+{pct}% training this round.,战术牌描述
+battle.order.info_only,只能查看，不能下令。,View only.,右键提示
 battle.info.title,单位信息,Unit info,选中信息面板标题
 battle.info.stats,攻 {dmg} · 护甲 {armor} · 间隔 {cd}s,ATK {dmg} · ARM {armor} · {cd}s,选中信息数值行
 battle.info.state.idle,待命,Idle,选中单位状态
@@ -706,21 +706,21 @@ battle.countdown.go,开战！,Fight!,倒计时结束
 battle.countdown.hint,敌我已列阵，点击单位可查看信息,Both sides formed. Click a unit to inspect,倒计时副标题
 battle.countdown.tip,{n} 秒后开战,Engage in {n}s,倒计时副标题
 battle.merge.free,三合一：{name} ★{star}（本轮免费·可落任意空格）,Merge: {name} ★{star} (free this turn · any cell),三合一返牌提示
-battle.card.recruit_units,部署 {units} 名,Deploy {units},卡面：每个征召格产几名
-battle.reason.no_cell,没有可用的策略格（先造兵营 / 哨塔）,No strategy tile available (build a barracks or watchtower),卡牌不可用原因
+battle.card.recruit_units,训练 {units} 名,Train {units}.,卡面：每个征募格训练几名
+battle.reason.no_cell,没有可发动这张牌的格子。,No tile can play this card.,卡牌不可用原因
 battle.hand.token_free,免费,Free,卡面角标
 battle.release_line,出牌判定线,Drag past this line,拖拽判定线标签
-battle.drag.global,拖过判定线松手打出（右键取消）,Release past the line to play (right-click to cancel),轨道 A 提示
-battle.drag.target,指向合法的兵营格 / 空格再松手（右键取消）,Aim at a valid cell then release (right-click to cancel),轨道 B 提示
+battle.drag.global,拖过判定线松手打出（右键取消）。,Release past the line to play (right-click cancels).,轨道 A 提示
+battle.drag.target,指向合法格子再松手（右键取消）。,Aim at a valid tile and release (right-click cancels).,轨道 B 提示
 battle.drag.cancel,已取消出牌,Play cancelled,拖拽取消回执
-battle.reason.not_strategy_tile,这一格的建筑不给这张牌提供落点（地块策略不匹配）,This tile grants no matching tile strategy,拖到非法格
-battle.reason.not_recruit_tile,这一格不接纳这张策略牌（看格子提示）,This tile does not take that strategy card,拖到非法格
-battle.reason.not_empty_tile,这一格已经有建筑了,Pick an empty tile,拖到非法格
-battle.reason.not_building_tile,这一格没有可用的建筑,No building on this tile,拖到非法格
+battle.reason.not_strategy_tile,这一格没有对应策略。,This tile has no matching strategy.,拖到非法格
+battle.reason.not_recruit_tile,这一格不能发动这张策略牌。,This tile cannot play that strategy card.,拖到非法格
+battle.reason.not_empty_tile,这一格已经有建筑。,This tile already has a building.,拖到非法格
+battle.reason.not_building_tile,这一格没有建筑。,No building on this tile.,拖到非法格
 battle.reason.no_target,松手时没落在格子上,Dropped outside the board,拖到非法格
-battle.reason.blocked,这一格不能打这张牌,Cannot play this card here,拖到非法格
-battle.play.done,打好 -> {tile} 号格,Played onto tile {tile},拖拽出牌回执
-battle.reason.need_drag,按住这张牌拖出去才能打出,Drag this card out to play it,点了一下没拖
+battle.reason.blocked,这一格不能打这张牌。,Cannot play this card here.,拖到非法格
+battle.play.done,落到 {tile} 号格。,Played onto tile {tile}.,拖拽出牌回执
+battle.reason.need_drag,按住这张牌拖出去才能打出。,Drag this card out to play it.,点了一下没拖
 status.berserk.name,狂暴,Berserk,状态栏：45 秒狂暴（护甲归零 + 攻速提升）
 status.well_fed.name,饱食,Well Fed,状态栏：粮食充足（每层多产 1 人）
 battle.hud.draw_short,抽,Draw,HUD 抽牌堆极短标签（图标+数字）
@@ -732,7 +732,7 @@ battle.hud.plan_short,规划,Plan,顶栏阶段（极短）
 battle.hud.exec_short,交战,Fight,顶栏阶段（极短）
 battle.intent.short,{name} ×{n},{name} ×{n},顶中敌方出兵条（极短标签）
 battle.intent.icons_tip,本轮来犯：{comp},Incoming: {comp},敌方出兵图标条的悬停提示
-battle.card.desc_cell,每格 {units} 名,Each tile: {units},征召牌卡面一行文案（已含粮食层数）
+battle.card.desc_cell,每格训练 {units} 名,Each tile trains {units}.,训练牌卡面一行文案（已含粮食层数）
 battle.info.stats2,攻 {dmg} · 护甲 {armor} · {mode} · 速度 {speed} · 攻速 {atkspd} · 射程 {range},ATK {dmg} · ARM {armor} · {mode} · SPD {speed} · AS {atkspd} · RNG {range},信息面板：低数值三件套 + 四项档位
 battle.info.mode.melee,近战,Melee,攻击方式档位
 battle.info.mode.ranged,远程,Ranged,攻击方式档位
@@ -761,16 +761,16 @@ tile.not_placeable,先填满前面的列,Fill earlier columns first,格子详情
 tile.next_fill,下一格顺位,Next in fill order,格子详情：顺位提示
 tile.stack,叠打进度 {stack}/2,Stack {stack}/2,格子详情：叠打进度
 tile.built_hint,已建造：策略牌点这一格出牌,Built: aim a strategy card at this tile,格子详情：已有建筑提示
-tile.tag.recruit,策略格,Strategy tile,格子标签：兵营授予
-tile.layer.food,粮食充足,Well fed,格子加成层：农场
+tile.tag.recruit,征募格,Recruit tile,格子标签：兵营授予
+tile.layer.food,粮食给养,Grain Supply,格子加成层：农场
 tile.layer.vision,视野提升,Keen vision,历史层名（BATON_4 起没有建筑再产出这一层，只作老存档兜底）
 tile.layer.line,{name} ×{n},{name} ×{n},格子加成层：通用行
-tile.buff.units,产兵 +{n} 人,+{n} troops,格子加成：每张征召多产
+tile.buff.units,训练 +{n} 人,+{n} troops,格子加成：每张训练牌多产
 tile.buff.range,远程射程 +{n},+{n} ranged range,格子加成：额外射程（游戏数值）
 tile.buff.none,无空间加成,No tile buffs,格子加成：空
 tile.garrison.none,暂无待命单位,No units waiting,格子详情：待命单位空
 tile.garrison.line,{name} ×{n}（★{star}）,{name} ×{n} (★{star}),格子详情：待命单位行
-tile.stat.units,每张策略牌 +{n} 人,+{n} bodies per strategy card,格子详情：实时数值（产兵）
+tile.stat.units,每张训练牌 +{n} 人,+{n} bodies per training card,格子详情：实时数值（训练）
 tile.stat.range,远程射程 +{n},+{n} ranged range,格子详情：实时数值（射程）
 tile.stat.garrison,待命 {n} 人,{n} waiting,格子详情：实时数值（待命）
 tile.stat.stack,叠打 {n}/2,Stack {n}/2,格子详情：实时数值（叠打）
@@ -803,7 +803,7 @@ alloc.confirm_tip,所有光团已分配 → 连珠轰击,All orbs assigned — u
 alloc.remaining,剩余 {n} 点,{n} pts left,敌人舞台剩余读数
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
-enemy.gnoll_warlord.desc,豺狼人的战团头目 靠正面压上和战吼把对手堆死,The warband's leader — wins by frontal charges and war cries,敌人本体说明
+enemy.gnoll_warlord.desc,豺狼人的战团头目。靠正面压上与战吼取胜。,Leader of the warband. Wins by frontal charges and war cries.,敌人本体说明
 enemy.gnoll_shaman.name,裂耳萨满,Splitear Shaman,敌人本体名
 enemy.gnoll_shaman.desc,站在后排投掷法术 也会顺手削薄你的护甲,Stays back to hurl spells and strip your armor,敌人本体说明
 enemy.gnoll_hunter.name,断牙猎手,Brokenfang Hunter,敌人本体名
@@ -811,7 +811,7 @@ enemy.gnoll_hunter.desc,轻装斥候的头目 出手快 也会给自己结阵,Le
 intent.type.attack,攻击,Attack,意图类型标签
 intent.type.defend,防御,Defend,意图类型标签
 intent.type.buff,强化,Buff,意图类型标签
-intent.type.debuff,削弱,Debuff,意图类型标签
+intent.type.debuff,负面,Debuff,意图类型标签
 intent.type.attack_buff,攻击 + 强化,Attack + Buff,意图类型标签
 intent.type.attack_defend,攻击 + 防御,Attack + Defend,意图类型标签
 intent.attack.text,计划派出 {n} 名部队进攻,Sending {n} units to attack,意图标题模板
@@ -852,52 +852,46 @@ pile.viewer.empty,这一堆是空的,This pile is empty,牌堆检视弹窗空态
 pile.viewer.close,关闭,Close,牌堆检视弹窗关闭按钮
 pile.viewer.hint,点遮罩 / Esc / 右键 关闭,Click outside, Esc or right-click to close,牌堆检视弹窗底部提示
 battle.hud.exhaust_tip,废牌堆 {n} 张,Scrap pile: {n},废牌堆提示（BATON_8 定名）
-card.badge.power,永恒,Power,永久词条（power）卡面顶饰
+card.badge.power,永久,Permanent,永久词条（power）卡面顶饰
 card.badge.free,免费,Free,免费牌卡面角标
 card.type.strategy,策略,Strategy,卡面类型短标
 card.type.build,建造,Build,卡面类型短标
 card.type.general,通用,General,卡面类型短标
 battle.reason.max_star,该建筑已达最高星级,That building is already at max star,拖到满星建筑格
 battle.reject.insufficient_cp,行动点不足,Not enough action points,出牌被拒：CP 不够（顶栏 CP 闪红）
-battle.reject.invalid_build_tile,这里只能放到空格或同名同星建筑上,Build on an empty tile or the same building & star,出牌被拒：建造落点非法
+battle.reject.invalid_build_tile,只能放在空格或同名建筑上。,Build on an empty tile or the same building.,出牌被拒：建造落点非法
 battle.reject.max_star_reached,该建筑已达最高星级,That building is already max star,出牌被拒：已满星
-battle.reject.invalid_strategy_tile,这张牌只能打到对应策略格（兵营 / 哨塔 / 射场）,Play it on a matching strategy tile (barracks / watchtower / archery range),出牌被拒：策略格不匹配
+battle.reject.invalid_strategy_tile,只能打在具有对应策略的格子上。,Play it on a tile with the matching strategy.,出牌被拒：策略格不匹配
 battle.reject.card_unplayable,这张牌当前打不出去,This card cannot be played now,出牌被拒：当前不可用
 intent.category.attack,攻击,Attack,意图定性图标
 intent.category.defense,防御,Defense,意图定性图标
 intent.category.buff,强化,Buff,意图定性图标
-intent.category.debuff,削弱,Debuff,意图定性图标
-intent.action.title,本轮行动,This turn,敌人气泡悬停浮窗标题
-enemy.gnoll_warlord.bubble.charge,正面压上 别让他们贴到阵线,Straight at you — do not let them reach the line,敌人气泡短句（严禁数字）
-enemy.gnoll_warlord.bubble.bulwark,先扎住阵脚 再一步步碾过去,Hold the ground first — then grind forward,敌人气泡短句（严禁数字）
-enemy.gnoll_warlord.bubble.warcry,吼声一起 刀锋就更沉了,One roar — and every blade falls heavier,敌人气泡短句（严禁数字）
-enemy.gnoll_warlord.bubble.howl,让他们先乱 再慢慢收网,Let them break first — then close the net,敌人气泡短句（严禁数字）
-enemy.gnoll_warlord.bubble.curse,你们的甲 挡不住这口巫术,Your armor will not stop this hex,敌人气泡短句（严禁数字）
-enemy.gnoll_warlord.action.charge,派出 {count} 名{unit_name}冲阵,Sends {count} {unit_name} in a charge,敌人悬停详细行动
-enemy.gnoll_warlord.action.bulwark,派出 {count} 名{unit_name} 并在敌线立起 {tower_count} 座{tower_name},Sends {count} {unit_name} and raises {tower_count} {tower_name},敌人悬停详细行动
-enemy.gnoll_warlord.action.warcry,派出 {count} 名{unit_name} 本轮敌方全军攻击 +{stacks},Sends {count} {unit_name} with enemy attack +{stacks} this round,敌人悬停详细行动
-enemy.gnoll_warlord.action.howl,下一轮敌方全军攻击 +{stacks}（本轮不出兵）,Next round enemy attack +{stacks} (no units this round),敌人悬停详细行动
-enemy.gnoll_warlord.action.curse,对玩家全军施加 {stacks} 层{status_name},Applies {stacks} {status_name} to your army,敌人悬停详细行动
-strategy.barracks_recruit,兵营策略,Barracks Strategy,格子策略名（BATON_6 补齐）
-strategy.barracks_recruit.desc,本格只接受产兵策略卡（步兵 / 长枪兵 / 骑兵）；产出人数与兵种强度由建筑星级决定，不产塔。,"Accepts only troop strategy cards (footman, pikeman, cavalry). Tile star sets the body count and stats; never spawns towers.",策略纯机制说明
-strategy.watchtower_defense,哨塔策略,Watchtower Strategy,格子策略名（BATON_6 补齐）
-strategy.watchtower_defense.desc,本格只接受立塔策略卡：打出后按卡面座数在敌线构筑防御塔；塔只挡路与承伤，不产生伤害光点、被拆也不扣敌人本体血。,"Accepts only tower strategy cards: raises defense towers on the enemy line. Towers block and soak damage but never score, and losing one never hurts an enemy body.",策略纯机制说明
-strategy.archery_recruit,射场策略,Archery Range Strategy,格子策略名（BATON_6 补齐）
-strategy.archery_recruit.desc,本格只接受弩兵 / 弓手类策略卡；产出人数与强度由建筑星级决定。没有射场，这类牌无处可落。,Accepts only crossbow and archer strategy cards. Tile star sets the body count and stats. Without an archery range these cards have nowhere to land.,策略纯机制说明
-tile.layer.food.desc,农场向正上 / 正下相邻格各叠 1 层；每层让该格的策略卡多产 1 名单位（防御塔不吃这一层）。,Farm aura: one food layer on the tile directly above and below. Each layer adds one body to that tile's strategy cards; towers ignore it.,格子光环说明（BATON_6 补齐）
-status.berserk.desc,第 21 秒起全场进入狂暴：双方攻速翻倍、护甲按 0 结算，用来逼出胜负。,"From second 21 both sides go berserk: double attack speed and armor counts as 0, forcing a decision.",状态详细说明（BATON_6 补齐）
-status.well_fed.desc,出生烙印：这一格被农场纵向夹住时，征召出来的单兵带「粮食充足」层数，每层多产 1 人（塔不吃这一层）。,Spawn brand: a tile sandwiched vertically by farms grants food layers; each layer adds one body (towers ignore it).,状态详细说明（BATON_6 补齐）
-status.attack_up.desc,攻击 +1，血条旁亮起一面完整的红剑，持续到本轮结束。,"Attack +1, shown as a bright red sword beside the health bar until the round ends.",状态详细说明（BATON_6 补齐）
-status.attack_down.desc,攻击 -1（结算保底仍有 1 点伤害），血条旁是一面破碎的暗红剑。,"Attack -1 (still at least 1 damage), shown as a broken dark-red sword beside the health bar.",状态详细说明（BATON_6 补齐）
-status.armor_up.desc,护甲 +1，血条旁亮起一面完整的蓝盾。,"Armor +1, shown as a bright blue shield beside the health bar.",状态详细说明（BATON_6 补齐）
-status.armor_down.desc,护甲 -1（可把 1 甲打成 0），血条旁是一面裂纹蓝盾。,"Armor -1 (can bring 1 armor down to 0), shown as a cracked blue shield beside the health bar.",状态详细说明（BATON_6 补齐）
-card.badge.power.desc,永久词条：打出后整场战役常驻，不进退牌堆 / 废牌堆 / 抽牌堆。,"Permanent keyword: stays for the whole battle and never enters the discard, scrap or draw pile.",卡牌词条说明（BATON_6 补齐）
+intent.category.debuff,负面,Debuff,意图定性图标
+intent.action.title,本轮行动,This round,敌人气泡悬停浮窗标题
+enemy.gnoll_warlord.bubble.charge,正面压上，别让他们贴到阵线。,Straight at you. Do not let them reach the line.,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.bulwark,先扎住阵脚，再碾过去。,"Hold the ground first, then grind forward.",敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.warcry,吼声一起，刀锋更沉。,"One roar, and every blade falls heavier.",敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.howl,先让他们乱，再收网。,"Let them break first, then close the net.",敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.bubble.curse,你们的甲，挡不住这口巫术。,Your armor will not stop this hex.,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.action.charge,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,敌人悬停详细行动
+enemy.gnoll_warlord.action.bulwark,派出 {count} 名{unit_name}，并在敌线立起 {tower_count} 座{tower_name}。,Sends {count} {unit_name} and raises {tower_count} {tower_name}.,敌人悬停详细行动
+enemy.gnoll_warlord.action.warcry,派出 {count} 名{unit_name}，敌方全军获得 {stacks} 层{status_name}。,Sends {count} {unit_name} and grants the enemy army {stacks} {status_name}.,敌人悬停详细行动
+enemy.gnoll_warlord.action.howl,下回合敌方全军获得 {stacks} 层{status_name}。,Next round the enemy army gains {stacks} {status_name}.,敌人悬停详细行动
+enemy.gnoll_warlord.action.curse,对玩家全军施加 {stacks} 回合{status_name}。,Applies {stacks} {status_name} to your army.,敌人悬停详细行动
+tile.layer.food.desc,上下相邻格每次部署单位 +1。,Vertical neighbours gain +1 body per deployment.,格子加成说明（BATON_6 补齐）
+status.berserk.desc,第 21 秒起双方攻速翻倍、护甲归零。,"From second 21, double attack speed and armor becomes 0.",状态详细说明（BATON_6 补齐）
+status.well_fed.desc,部署时每层 +1 名。,+1 body per stack when deployed.,状态详细说明（BATON_6 补齐）
+status.attack_up.desc,攻击 +1。,Attack +1.,状态详细说明（BATON_6 补齐）
+status.attack_down.desc,攻击 -1。,Attack -1.,状态详细说明（BATON_6 补齐）
+status.armor_up.desc,护甲 +1。,Armor +1.,状态详细说明（BATON_6 补齐）
+status.armor_down.desc,护甲 -1。,Armor -1.,状态详细说明（BATON_6 补齐）
+card.badge.power.desc,打出后整场战斗常驻，不进入任何牌堆。,Stays for the whole battle and never enters any pile.,卡牌词条说明（BATON_6 补齐）
 card.badge.exhaust,废除,Abolish,废除词条（BATON_8）卡面顶饰
-card.badge.exhaust.desc,废除：打出后移入废牌堆，本场战斗不再参与抽牌循环。,Abolish: goes to the scrap pile and never returns to the draw cycle this battle.,废除词条说明（BATON_8）
-card.badge.free.desc,免费牌：本张不消耗指挥点，卡面右上角亮起「免费」角标。,Free card: costs no command points; a free badge lights up on the card.,卡牌词条说明（BATON_6 补齐）
-card.attack_spearman.tip,长枪兵：攻击更高、血量更薄；顶在阵线前两排，专治重甲。,Pikemen hit harder but die faster. Keep them on the front two ranks against heavy armor.,卡牌悬停（BATON_6 补齐）
-card.attack_cavalry.tip,骑兵：血最厚、冲锋最快；适合撕开敌阵侧翼。,Cavalry has the thickest health and the fastest charge; use it to tear open a flank.,卡牌悬停（BATON_6 补齐）
-card.attack_crossbowman.tip,弩兵：破甲 35% + 3，专克重甲；没有射场就别打这张牌。,Crossbows ignore 35% plus 3 armor. Without an archery range this card has nowhere to land.,卡牌悬停（BATON_6 补齐）
+card.badge.exhaust.desc,打出后移入废牌堆，本场战斗不再参与抽牌循环。,Goes to the scrap pile and never returns to the draw cycle this battle.,废除词条说明（BATON_8）
+card.badge.free.desc,不消耗 CP。,Costs no CP.,卡牌词条说明（BATON_6 补齐）
+card.attack_spearman.tip,攻高血薄，专克重甲。,"Hits harder, dies faster.",卡牌悬停（BATON_6 补齐）
+card.attack_cavalry.tip,血最厚，冲锋最快。,"Thickest health, fastest charge.",卡牌悬停（BATON_6 补齐）
+card.attack_crossbowman.tip,破甲 35% + 3。,Ignores 35% + 3 armor.,卡牌悬停（BATON_6 补齐）
 editor.fallback.title,数据工作台未就绪：C# 程序集不可用,Studio unavailable: C# assembly is missing,工作台失败态标题（程序集缺失）
 editor.fallback.hint,请在项目根目录运行 dotnet build，然后重新打开这个页签。,"Run dotnet build in the project root, then reopen this tab.",工作台失败态提示
 editor.fallback.no_cs,这个 Godot 版本没有 C# 支持，数据工作台无法启动。,This Godot build has no C# support; the studio cannot start.,工作台失败态（无 C#）
@@ -908,27 +902,27 @@ editor.fallback.stale,数据工作台的 C# 程序集是旧版本（当前 %s，
 tooltip.card.hp,血量,HP,迷你情报卡：血量图标与数值
 tooltip.card.atk,攻击,Attack,迷你情报卡：左下红剑数值
 tooltip.card.armor,护甲,Armor,迷你情报卡：右下蓝盾数值
-tooltip.enemy.action_title,本回合具体行动,This round's move,敌人连环说明 Level 1 上半块
+tooltip.enemy.action_title,本轮行动,This round,敌人连环说明 Level 1 上半块
 tooltip.enemy.status_title,自身状态,Self status,敌人连环说明 Level 1 下半块
-tooltip.enemy.no_status,无特殊状态,No special status,敌人没有任何强化/格挡时的极简提示
+tooltip.enemy.no_status,无状态,No status.,敌人没有任何强化/格挡时的极简提示
 tooltip.enemy.l2_title,本回合涉及,In play this round,敌人连环说明 Level 2 标题
 tooltip.enemy.subtitle,本体 {hp}/{max} · 威胁 {threat},Body {hp}/{max} · threat {threat},敌人连环说明副标题
 tooltip.enemy.block,格挡,Block,敌人本体格挡状态徽章
-tooltip.enemy.block_desc,可吸收 {cap} 点伤害；伤害先扣格挡再扣本体。,Absorbs up to {cap} damage before the body takes any.,敌人格挡状态简述
+tooltip.enemy.block_desc,吸收 {cap} 点伤害。,Absorbs {cap} damage.,敌人格挡状态简述
 tooltip.status.target.enemy,敌方全军,enemy army,状态卡作用对象
 tooltip.status.target.player,我方全军,your army,状态卡作用对象
 tooltip.tile.strategy_title,本格策略,Tile strategy,棋盘连环说明 Level 1 策略段
-tooltip.tile.no_strategy,本格不提供策略,No tile strategy,棋盘连环说明：建筑没有策略
-tooltip.tile.aura_title,邻居光环,Neighbour auras,棋盘连环说明 Level 1 光环段
-tooltip.tile.no_aura,无相邻光环,No adjacent aura,棋盘连环说明：格子没有吃到光环
-tooltip.tile.empty_title,空格状态,Empty tile,棋盘连环说明：纯空格
+tooltip.tile.no_strategy,本格没有策略。,No strategy here.,棋盘连环说明：建筑没有策略
+tooltip.tile.aura_title,相邻加成,Adjacent bonuses,棋盘连环说明 Level 1 加成段
+tooltip.tile.no_aura,无相邻加成,No adjacent bonuses.,棋盘连环说明：格子没有吃到加成
+tooltip.tile.empty_title,空格,Empty tile,棋盘连环说明：纯空格
 tooltip.tile.l2_title,本格建筑与产出,Building and output,棋盘连环说明 Level 2 标题
-tooltip.tile.aura_chip,{name} +{n},{name} +{n},建筑卡上的光环签
-tooltip.tile.stat_line,{name} ×{n},{name} ×{n},格子光环行
-tooltip.building.no_chip,无策略光环,No strategy aura,建筑卡：既无策略也无光环
+tooltip.tile.aura_chip,{name} +{n},{name} +{n},建筑卡上的策略签
+tooltip.tile.stat_line,{name} ×{n},{name} ×{n},格子加成行
+tooltip.building.no_chip,无策略,No strategy,建筑卡：既无策略也无加成
 tooltip.building.star,星级 {star},Star {star},建筑详述行
 tooltip.building.strategy,策略：{name},Strategy: {name},建筑详述行
-tooltip.building.aura,光环：{name} ×{n},Aura: {name} ×{n},建筑详述行
+tooltip.building.aura,被动：{name} ×{n},Passive: {name} ×{n},建筑详述行
 tooltip.unit.range,射程 {n},Range {n},单位详述行（游戏数值）
 tooltip.unit.speed,移速 {n},Speed {n},单位详述行（游戏数值）
 tooltip.unit.cd,攻击间隔 {n},Attack interval {n},单位详述行（秒）
@@ -936,7 +930,56 @@ tooltip.focus.stats,血 {hp}/{max} · 攻 {atk} · 甲 {armor},HP {hp}/{max} · 
 tooltip.focus.status_title,当前状态,Status now,战斗单体聚焦：状态段
 tooltip.focus.tower,防御塔,Defense tower,战斗单体聚焦：实体类型
 tooltip.focus.unit,单兵,Single unit,战斗单体聚焦：实体类型
-tooltip.tile.live_title,本格实时,Live on this tile,棋盘连环说明：实时加成段
+tooltip.tile.live_title,实时加成,Live bonuses,棋盘连环说明：实时加成段
 tooltip.tile.building_subtitle,★{star} · {strategy},★{star} · {strategy},棋盘连环说明副标题（建筑星级 + 策略名）
 tooltip.focus.no_status,无状态,No status,战斗单体聚焦：没有任何状态
 tooltip.focus.unit_hint,悬停单兵 / 防御塔看它的情报卡,Hover a unit or tower for its info card,战斗期操作提示（暂无入口，保留给帮助）
+status.strength.name,力量,Strength,状态栏：StS 力量（层数=攻击加成，整场）
+status.dexterity.name,敏捷,Dexterity,状态栏：StS 敏捷（层数=护甲加成，整场）
+status.weak.name,虚弱,Weak,状态栏：StS 虚弱（攻速 -25%，按回合倒计时）
+status.exhausted.name,力竭,Exhausted,状态栏：StS 力竭（攻击 -25%，不满 1 算 0）
+status.frail.name,脆弱,Frail,状态栏：StS 脆弱（护甲 -25%，不满 1 算 0）
+status.vulnerable.name,易伤,Vulnerable,状态栏：StS 易伤（受到伤害 +50%）
+status.lose_strength.name,失去力量,Lose Strength,状态栏：立即失去 X 层力量
+status.lose_dexterity.name,失去敏捷,Lose Dexterity,状态栏：立即失去 X 层敏捷
+status.next_turn_gain_strength.name,下回合获得力量,Gain Strength next turn,状态栏：下回合开始获得 X 层力量
+status.next_turn_gain_dexterity.name,下回合获得敏捷,Gain Dexterity next turn,状态栏：下回合开始获得 X 层敏捷
+status.next_turn_lose_strength.name,下回合失去力量,Lose Strength next turn,状态栏：下回合开始失去 X 层力量
+status.next_turn_lose_dexterity.name,下回合失去敏捷,Lose Dexterity next turn,状态栏：下回合开始失去 X 层敏捷
+status.strength.desc,攻击力 +X。,Attack +X.,状态详细说明（BATON_9）
+status.dexterity.desc,护甲 +X。,Armor +X.,状态详细说明（BATON_9）
+status.weak.desc,攻速 -25%（持续 X 回合）。,Attack speed -25% for X rounds.,状态详细说明（BATON_9）
+status.exhausted.desc,攻击力 -25%，不满 1 算 0（持续 X 回合）。,Attack -25%; below 1 becomes 0 (X rounds).,状态详细说明（BATON_9）
+status.frail.desc,护甲 -25%，不满 1 算 0（持续 X 回合）。,Armor -25%; below 1 becomes 0 (X rounds).,状态详细说明（BATON_9）
+status.vulnerable.desc,受到的伤害 +50%（持续 X 回合）。,Damage taken +50% (X rounds).,状态详细说明（BATON_9）
+status.lose_strength.desc,失去 X 层力量。,Lose X Strength.,状态详细说明（BATON_9）
+status.lose_dexterity.desc,失去 X 层敏捷。,Lose X Dexterity.,状态详细说明（BATON_9）
+status.next_turn_gain_strength.desc,下回合获得 X 层力量。,Gain X Strength next round.,状态详细说明（BATON_9）
+status.next_turn_gain_dexterity.desc,下回合获得 X 层敏捷。,Gain X Dexterity next round.,状态详细说明（BATON_9）
+status.next_turn_lose_strength.desc,下回合失去 X 层力量。,Lose X Strength next round.,状态详细说明（BATON_9）
+status.next_turn_lose_dexterity.desc,下回合失去 X 层敏捷。,Lose X Dexterity next round.,状态详细说明（BATON_9）
+enemy.gnoll_warlord.intent.charge,冲锋号令,Charge Order,敌人意图专有名字
+enemy.gnoll_warlord.intent.bulwark,铁壁誓言,Ironclad Oath,敌人意图专有名字
+enemy.gnoll_warlord.intent.warcry,战吼,War Cry,敌人意图专有名字
+enemy.gnoll_warlord.intent.howl,蓄势咆哮,Gathering Howl,敌人意图专有名字
+enemy.gnoll_warlord.intent.curse,蚀甲巫咒,Armor-Eating Hex,敌人意图专有名字
+enemy.gnoll_warlord.intent.sunder,裂甲咆哮,Sundering Roar,敌人意图专有名字
+enemy.gnoll_warlord.bubble.sunder,撕开他们的甲，让每一刀都见血。,Tear their armor open. Let every blow draw blood.,敌人气泡短句（严禁数字）
+enemy.gnoll_warlord.action.sunder,对玩家全军施加 {stacks} 回合{status_name}。,Applies {stacks} {status_name} to your army.,敌人悬停详细行动
+strategy.recruit,征募,Recruit,策略名：通用准入（兵营/靶场共用）
+strategy.recruit.desc,本格可训练任意兵种。,Train any unit here.,策略纯机制说明（BATON_9）
+strategy.fortify,简易工事,Fieldworks,策略名：哨塔主动
+strategy.fortify.desc,本格可构筑防御塔。,Build towers here.,策略纯机制说明（BATON_9）
+strategy.grain_supply,粮食给养,Grain Supply,策略名：农场被动
+strategy.grain_supply.desc,上下相邻格每次部署单位 +1。,Vertical neighbours gain +1 body per deployment.,策略纯机制说明（BATON_9）
+strategy.ground_legion,地面军团,Ground Legion,策略名：兵营专属
+strategy.ground_legion.desc,在此格训练时，额外训练 2 名步兵。,Training here also trains 2 footmen.,策略纯机制说明（BATON_9）
+strategy.archery_mastery,箭术专精,Archery Mastery,策略名：靶场专属
+strategy.archery_mastery.desc,在此格训练时，额外训练 1 名弩手。,Training here also trains 1 crossbowman.,策略纯机制说明（BATON_9）
+card.build_barracks_veteran,老兵兵营,Veteran Barracks,卡牌显示名（BATON_9 升级建造卡）
+card.build_barracks_veteran.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（星级相加）
+card.build_barracks_veteran.tip,1★ 兵营会升到 3★。,A 1-star barracks becomes 3-star., capped at 3. A maxed tile rejects the card.,卡牌悬停（星级相加）
+battle.hud.ascend_to_max,将升至满星 3★,Will reach max 3★,建造牌悬停提示（BATON_9）
+card.badge.strategy,策略牌,Strategy Card,策略牌词条（卡面类型徽章悬停）
+card.badge.strategy.desc,只能在具有对应策略的格子上发动的卡牌。,A card that can only be played on a tile with the matching strategy.,策略牌词条说明（BATON_10）
+tooltip.building.passive,被动：{name},Passive: {name},建筑卡：被动策略行

@@ -130,7 +130,7 @@ func _sync_overlays() -> void:
 					bar.position = Vector2(sp.x - bar.size.x * 0.5, sp.y + BAR_H + TALENT_GAP)
 					_talents_drawn += n
 					_bars_with_talent += 1
-		var badges := _combat_states(sq.get("statuses", []))
+		var badges := _body_states(sq.get("statuses", []))
 		if badges.size() > 0:
 			var badge := _take(_badge_pool, _badge_scene, used_b, "StateBadges")
 			if badge != null:
@@ -146,22 +146,33 @@ func _sync_overlays() -> void:
 		_badge_pool[j].visible = false
 
 
-## 从状态里挑出 combat_state 的条目（同一 slot 只留一条：后出现的覆盖先出现的）。
-func _combat_states(statuses: Array) -> Array:
+## 从状态里挑出**要画在头顶的**条目：
+##   · BATON_9 的 StS 六状态（family=sts / display_on_unit=true / 0 层不画），按数据顺序排；
+##   · 旧 combat_state 的 attack / armor 两槽（同槽只留一条，后出现的覆盖先出现的）。
+func _body_states(statuses: Array) -> Array:
 	var out: Array = []
 	if statuses.is_empty():
 		return out
+	var sts: Array = []
 	var by_slot := {}
 	for raw in statuses:
 		var st: Dictionary = raw
 		var sid := String(st.get("id", ""))
 		var meta: Dictionary = _status_meta.get(sid, {})
+		if String(meta.get("family", "")) == "sts":
+			if int(st.get("stacks", 0)) == 0 or not bool(meta.get("display_on_unit", false)):
+				continue
+			sts.append({"id": sid, "stacks": int(st.get("stacks", 0)), "order": int(meta.get("order", 99))})
+			continue
 		if String(meta.get("kind", "")) != "combat_state":
 			continue
 		var slot := String(meta.get("combat_slot", ""))
 		if slot.is_empty():
 			continue
 		by_slot[slot] = {"id": sid, "stacks": int(st.get("stacks", 1))}
+	sts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["order"]) < int(b["order"]))
+	for row in sts:
+		out.append({"id": row["id"], "stacks": row["stacks"]})
 	for slot in ["attack", "armor"]:
 		if by_slot.has(slot):
 			out.append(by_slot[slot])

@@ -117,40 +117,116 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// 一条建筑效果（Trigger & Effect 的唯一数据形态）。
-    ///
-    /// 它不是"行为代码"，只是"在某时机、向某个作用域、按某个轴，给格子记几层账"：
-    ///   · trigger     —— on_recruit / on_build / planning_end / battle_start；
-    ///   · scope       —— self（本格）/ neighbors（按 axis 取邻格）；
-    ///   · axis        —— vertical（同列邻行）/ horizontal（同行邻列）/ all（四邻）；
-    ///   · grant       —— 记账的层名（food / vision / 任意字符串），HUD 与规则都读它；
-    ///   · effect      —— 每层提供的原子数值：units_add（征召人数）/ range_add（射程游戏数值）。
-    ///
-    /// 星级缩放走 `per_star`：不写就恒等于 1 层（1/2/3 星一样）。
+    /// 策略的触发方式（BATON_9 统一策略总线）：
+    ///   · `active`  —— 主动：必须打出匹配的策略牌才发动（征募 / 简易工事）；
+    ///   · `passive` —— 被动：自动持续生效（粮食给养 / 地面军团 / 箭术专精）。
+    /// 旧「光环（Aura）」概念已物理删除：被动策略就是唯一的光环实现。
     /// </summary>
-    public sealed class BuildingEffect
+    public static class StrategyTriggerModes
     {
-        public string Id = "";
-        public string Trigger = TriggerBus.OnRecruit;
-        public string Grant = "";
-        public string Scope = "neighbors";
-        /// <summary>邻接轴（vertical / horizontal / all）。不写默认 horizontal（2026-12-02 口径）。</summary>
-        public string Axis = AxisNames.Horizontal;
-        public int Radius = 1;
-        public bool IncludeSelf;
-        public int UnitsAdd;
-        public double RangeAdd;
-        public bool RangedOnly;
-        public double[] PerStar = { 1.0, 1.0, 1.0 };
+        public const string Active = "active";
+        public const string Passive = "passive";
 
-        public double LayersOf(int star)
+        public static bool IsValid(string v) => v == Active || v == Passive;
+    }
+
+    /// <summary>
+    /// 策略对象（作用域）。**只认棋盘二维方向**，与 AxisMask 同源，禁止用一维序号 ±1 推邻。
+    /// </summary>
+    public static class StrategyScopes
+    {
+        public const string Self = "self";
+        public const string VerticalNeighbors = "vertical_neighbors";
+        public const string HorizontalNeighbors = "horizontal_neighbors";
+        public const string CrossNeighbors = "cross_neighbors";
+
+        public static bool IsValid(string v)
         {
-            if (PerStar == null || PerStar.Length == 0) return 1.0;
-            int i = star - 1;
-            if (i < 0) i = 0;
-            if (i >= PerStar.Length) i = PerStar.Length - 1;
-            return PerStar[i] > 0.0 ? PerStar[i] : 0.0;
+            return v == Self || v == VerticalNeighbors || v == HorizontalNeighbors || v == CrossNeighbors;
         }
+
+        /// <summary>作用域 → 棋盘轴向（self 返回 None）。</summary>
+        public static string AxisOf(string scope)
+        {
+            switch (scope)
+            {
+                case VerticalNeighbors: return AxisNames.Vertical;
+                case HorizontalNeighbors: return AxisNames.Horizontal;
+                case CrossNeighbors: return AxisNames.All;
+                default: return "";
+            }
+        }
+    }
+
+    /// <summary>策略效果的原子操作（唯一词表）。</summary>
+    public static class StrategyOps
+    {
+        /// <summary>额外生成指定兵种（bonus_spawn：unit_id + count）。</summary>
+        public const string BonusSpawn = "bonus_spawn";
+        /// <summary>本格每次部署的每个兵种条目 +count 人（bonus_spawn_count）。</summary>
+        public const string BonusSpawnCount = "bonus_spawn_count";
+        /// <summary>给本格产出的单位挂状态（grant_unit_buff：status_id + stacks）。</summary>
+        public const string GrantUnitBuff = "grant_unit_buff";
+        /// <summary>本格产出的远程单位额外射程（range_add）。</summary>
+        public const string RangeAdd = "range_add";
+
+        public static bool IsValid(string op)
+        {
+            return op == BonusSpawn || op == BonusSpawnCount || op == GrantUnitBuff || op == RangeAdd;
+        }
+    }
+
+    /// <summary>
+    /// 一条策略效果（`planning.json › tile_strategies.entries[].effects[]` 的一行）。
+    /// **绝不写死"只能加兵"**：任何新组合都是数据，引擎只认识这几个原子操作。
+    /// </summary>
+    public sealed class StrategyEffect
+    {
+        public string Op = "";
+        public string UnitId = "";
+        public int Count;
+        public string StatusId = "";
+        public int Stacks = 1;
+        public double RangeAdd;
+        /// <summary>可选：把这次加成同时记进旧 HUD 的「格子层」读数（如粮食给养 → layer=food）。</summary>
+        public string Layer = "";
+
+        public bool IsValid(out string error)
+        {
+            error = "";
+            if (!StrategyOps.IsValid(Op)) { error = $"op={Op} 非法"; return false; }
+            switch (Op)
+            {
+                case StrategyOps.BonusSpawn:
+                    if (string.IsNullOrEmpty(UnitId)) { error = "bonus_spawn 缺 unit_id"; return false; }
+                    if (Count < 1) { error = "bonus_spawn 的 count 必须 ≥ 1"; return false; }
+                    break;
+                case StrategyOps.BonusSpawnCount:
+                    if (Count == 0) { error = "bonus_spawn_count 的 count 不能为 0"; return false; }
+                    break;
+                case StrategyOps.GrantUnitBuff:
+                    if (string.IsNullOrEmpty(StatusId)) { error = "grant_unit_buff 缺 status_id"; return false; }
+                    if (Stacks < 1) { error = "grant_unit_buff 的 stacks 必须 ≥ 1"; return false; }
+                    break;
+                case StrategyOps.RangeAdd:
+                    if (Math.Abs(RangeAdd) < 1e-9) { error = "range_add 不能为 0"; return false; }
+                    break;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>被动策略记到格子上的账：额外兵种 / 数量加成 / 单位状态 / 射程。</summary>
+    public sealed class StrategyBonusSpawn
+    {
+        public string UnitId = "";
+        public int Count = 1;
+    }
+
+    public sealed class StrategyUnitBuff
+    {
+        public string StatusId = "";
+        public int Stacks = 1;
     }
 
     /// <summary>经济建筑：每次规划开始额外产 CP。</summary>
@@ -175,9 +251,16 @@ namespace WarIsland.Model
     /// </summary>
     public static class TileStrategies
     {
-        public const string BarracksRecruit = "barracks_recruit";
-        public const string WatchtowerDefense = "watchtower_defense";
-        public const string ArcheryRecruit = "archery_recruit";
+        /// <summary>通用征募：所有产能建筑共同挂载，任何训练牌都能落在它上面。</summary>
+        public const string Recruit = "recruit";
+        /// <summary>简易工事：哨塔挂载，立塔策略牌的落点。</summary>
+        public const string Fortify = "fortify";
+        /// <summary>粮食给养（被动，正上/正下格）。</summary>
+        public const string GrainSupply = "grain_supply";
+        /// <summary>地面军团（被动，本格每次训练额外产步兵）。</summary>
+        public const string GroundLegion = "ground_legion";
+        /// <summary>箭术专精（被动，本格每次训练额外产弩手）。</summary>
+        public const string ArcheryMastery = "archery_mastery";
     }
 
     public sealed class BuildingDef
@@ -189,33 +272,41 @@ namespace WarIsland.Model
         /// <summary>大类下的细分：base / farm / infantry / ranged / economy / forge / tower。</summary>
         public string Tag = "";
         /// <summary>
-        /// 本格授予的地块策略 id（空 = 只提供空间光环，不接受 attack/defense 卡）。
-        /// 唯一消费者是 <see cref="BoardSession.IsStrategyCell"/>。
+        /// 本建筑挂载的**全部策略**（主动 + 被动），唯一真源（BATON_9）。
+        /// 旧 `tile_strategy` / `grants` / `effects` 三套字段已物理删除。
+        /// </summary>
+        public readonly List<string> Strategies = new List<string>();
+        /// <summary>其中的主动策略 id（解析时从 <see cref="Strategies"/> 派生，只读）。</summary>
+        public readonly List<string> ActiveStrategies = new List<string>();
+        /// <summary>
+        /// 第一条主动策略 id（格子详情 / 工作台的要位显示用）。
+        /// **不是第二份真源**：解析时由 <see cref="Strategies"/> + 策略表派生；没有主动策略 = ""。
         /// </summary>
         public string TileStrategy = "";
         public double Armor;
         public int ArmorType;
         public double Hp;
         public bool Buildable;
-        public List<string> Trains = new List<string>();
-        /// <summary>本格赋予的标签（保留给 HUD/旧检查读；规则落点已改走 <see cref="TileStrategy"/>）。</summary>
-        public List<string> Grants = new List<string>();
-        /// <summary>Trigger & Effect 数据（农场增产 / 哨塔视野 / 未来光环）。</summary>
-        public List<BuildingEffect> Effects = new List<BuildingEffect>();
 
         public BuildingEconomy Economy;
 
-        public bool HasGrant(string tag)
+        /// <summary>本建筑是否挂载了某条主动策略（策略牌落点判定的唯一入口）。</summary>
+        public bool HasTileStrategy(string strategy)
         {
-            for (int i = 0; i < Grants.Count; i++)
-            {
-                if (string.Equals(Grants[i], tag, StringComparison.Ordinal)) return true;
-            }
+            if (string.IsNullOrEmpty(strategy)) return false;
+            for (int i = 0; i < ActiveStrategies.Count; i++)
+                if (string.Equals(ActiveStrategies[i], strategy, StringComparison.Ordinal)) return true;
             return false;
         }
 
-        public bool HasTileStrategy(string strategy) =>
-            !string.IsNullOrEmpty(strategy) && string.Equals(TileStrategy, strategy, StringComparison.Ordinal);
+        /// <summary>本建筑是否挂载了某条策略（主动/被动都算）。</summary>
+        public bool HasStrategy(string strategy)
+        {
+            if (string.IsNullOrEmpty(strategy)) return false;
+            for (int i = 0; i < Strategies.Count; i++)
+                if (string.Equals(Strategies[i], strategy, StringComparison.Ordinal)) return true;
+            return false;
+        }
     }
 
     public sealed class CardDef
@@ -269,6 +360,11 @@ namespace WarIsland.Model
         /// <summary>general 卡指向 strategies 表的条目 id（power 词条也走同一张表）。</summary>
         public string Effect = "";
         public int CostCp;
+        /// <summary>
+        /// 建造牌自带的建筑星级（BATON_9，默认 1★；未来营火/锻造升级后可为 2★）。
+        /// 落空格 → 直接建这个星级；落同名未满建筑 → **星级相加** min(3, tile + card)。
+        /// </summary>
+        public int BuildingStar = 1;
         /// <summary>卡组里的副本数（一张卡 = 几张牌；0 = 只存在于奖励池，不进初始牌堆）。</summary>
         public int Count = 1;
 
@@ -313,15 +409,43 @@ namespace WarIsland.Model
         public double[] AttackMult;
     }
 
-    /// <summary>地块策略定义（JSON 的 tile_strategies.entries[]）。</summary>
+    /// <summary>
+    /// 地块策略定义（JSON 的 tile_strategies.entries[]）—— **统一策略总线**（BATON_9）。
+    ///
+    /// 一条策略 = 策略对象（target_scope）+ 触发方式（trigger_mode）+ 策略效果（effects）：
+    ///   · active：卡牌带着 `required_tile_strategy` 打到本格才发动（征募 / 简易工事）；
+    ///   · passive：自动把 effects 记到目标格的账本上（粮食给养 / 地面军团 / 箭术专精）。
+    /// </summary>
     public sealed class TileStrategyDef
     {
         public string Id = "";
         public string Label = "";
-        /// <summary>接受哪些 card_type（attack / defense …）。</summary>
+        /// <summary>active / passive（<see cref="StrategyTriggerModes"/>）。</summary>
+        public string TriggerMode = StrategyTriggerModes.Active;
+        /// <summary>self / vertical_neighbors / horizontal_neighbors / cross_neighbors。</summary>
+        public string TargetScope = StrategyScopes.Self;
+        /// <summary>被动策略的触发时机：on_train（本格每次训练）/ on_build / planning_end。</summary>
+        public string TriggerEvent = TriggerBus.OnRecruit;
+        /// <summary>接受哪些 card_type（主动策略用；被动策略为空）。</summary>
         public readonly List<string> CardTypes = new List<string>();
-        /// <summary>它允许产出的兵种 id（校验卡面 spawn_entries 与建筑 trains 的唯一桥梁）。</summary>
+        /// <summary>允许产出的兵种 id；**空 = 不限制**（征募对所有训练牌开放）。</summary>
         public readonly List<string> UnitIds = new List<string>();
+        /// <summary>格子详情/悬停卡的代表兵种（纯展示；不影响产出规则）。</summary>
+        public string DisplayUnit = "";
+        /// <summary>策略效果列表（原子操作）。</summary>
+        public readonly List<StrategyEffect> Effects = new List<StrategyEffect>();
+
+        public bool IsActive => TriggerMode == StrategyTriggerModes.Active;
+        public bool IsPassive => TriggerMode == StrategyTriggerModes.Passive;
+
+        /// <summary>允许产出某兵种（空 unit_ids = 全部允许）。</summary>
+        public bool AllowsUnit(string unitId)
+        {
+            if (UnitIds.Count == 0) return true;
+            for (int i = 0; i < UnitIds.Count; i++)
+                if (string.Equals(UnitIds[i], unitId, StringComparison.Ordinal)) return true;
+            return false;
+        }
     }
 
     /// <summary>棋盘开局预设：按 (col,row) 指定，role=keep 的那条落在主堡格上。</summary>
@@ -433,13 +557,18 @@ namespace WarIsland.Model
         /// <summary>某块地（建筑定义）授予的策略 id；不给就是空。</summary>
         public string TileStrategyOf(BuildingDef b) => b != null ? b.TileStrategy : "";
 
-        /// <summary>某个 strategy 允许产出的兵种 id 集合（表里没有 = 空集合）。</summary>
+        /// <summary>某个 strategy 允许产出的兵种（unit_ids 为空 = 不限制）。</summary>
         public bool StrategyAllows(string strategy, string unitId)
         {
             if (!TileStrategyTable.TryGetValue(strategy ?? "", out TileStrategyDef def)) return false;
-            for (int i = 0; i < def.UnitIds.Count; i++)
-                if (string.Equals(def.UnitIds[i], unitId, StringComparison.Ordinal)) return true;
-            return false;
+            return def.AllowsUnit(unitId);
+        }
+
+        /// <summary>某格建筑挂载的某条策略定义（找不到 = null）。</summary>
+        public TileStrategyDef StrategyOf(BuildingDef b, string strategyId)
+        {
+            if (b == null || string.IsNullOrEmpty(strategyId) || !b.HasStrategy(strategyId)) return null;
+            return TileStrategyTable.TryGetValue(strategyId, out TileStrategyDef def) ? def : null;
         }
 
         /// <summary>
@@ -601,11 +730,34 @@ namespace WarIsland.Model
                         {
                             Id = JVal.Str(ed, "id", ""),
                             Label = JVal.Str(ed, "label", ""),
+                            TriggerMode = JVal.Str(ed, "trigger_mode", StrategyTriggerModes.Active),
+                            TargetScope = JVal.Str(ed, "target_scope", StrategyScopes.Self),
+                            TriggerEvent = JVal.Str(ed, "trigger_event", TriggerBus.OnRecruit),
+                            DisplayUnit = JVal.Str(ed, "display_unit", ""),
                         };
                         var cts = JVal.StringArray(ed, "card_types");
                         if (cts != null) def.CardTypes.AddRange(cts);
                         var uids = JVal.StringArray(ed, "unit_ids");
                         if (uids != null) def.UnitIds.AddRange(uids);
+                        var effs = JVal.List(ed, "effects");
+                        if (effs != null)
+                        {
+                            foreach (object eo in effs)
+                            {
+                                var edd = JVal.AsDict(eo);
+                                if (edd == null) continue;
+                                def.Effects.Add(new StrategyEffect
+                                {
+                                    Op = JVal.Str(edd, "op", ""),
+                                    UnitId = JVal.Str(edd, "unit_id", ""),
+                                    Count = JVal.Int(edd, "count", 0),
+                                    StatusId = JVal.Str(edd, "status_id", ""),
+                                    Stacks = Math.Max(JVal.Int(edd, "stacks", 1), 1),
+                                    RangeAdd = JVal.Double(edd, "range_add", 0.0),
+                                    Layer = JVal.Str(edd, "layer", ""),
+                                });
+                            }
+                        }
                         if (!string.IsNullOrEmpty(def.Id)) cfg.TileStrategyTable[def.Id] = def;
                     }
                 }
@@ -689,47 +841,25 @@ namespace WarIsland.Model
                         DisplayName = JVal.Str(bd, "display_name", ""),
                         Kind = JVal.Str(bd, "kind", ""),
                         Tag = JVal.Str(bd, "tag", ""),
-                        TileStrategy = JVal.Str(bd, "tile_strategy", ""),
                         Armor = JVal.Double(bd, "armor", 0.0),
                         Hp = JVal.Double(bd, "hp", 0.0),
                         Buildable = JVal.Bool(bd, "buildable", false),
                     };
                     string armorName = JVal.Str(bd, "armor_type", "重甲");
                     b.ArmorType = CombatTypes.TryParseArmor(armorName, out int ar) ? ar : -1;
-                    var trains = JVal.StringArray(bd, "trains");
-                    if (trains != null) b.Trains.AddRange(trains);
-                    var grants = JVal.StringArray(bd, "grants");
-                    if (grants != null) b.Grants.AddRange(grants);
 
-                    var effects = JVal.List(bd, "effects");
-                    if (effects != null)
+                    // BATON_9：建筑只挂**策略 id**；旧 tile_strategy / grants / effects 三段已删除。
+                    var strategyIds = JVal.StringArray(bd, "strategies");
+                    if (strategyIds != null) b.Strategies.AddRange(strategyIds);
+                    string legacyStrategy = JVal.Str(bd, "tile_strategy", "");
+                    if (b.Strategies.Count == 0 && !string.IsNullOrEmpty(legacyStrategy))
                     {
-                        foreach (object eo in effects)
-                        {
-                            var ed = JVal.AsDict(eo);
-                            if (ed == null) continue;
-                            var eff = new BuildingEffect
-                            {
-                                Id = JVal.Str(ed, "id", ""),
-                                Trigger = JVal.Str(ed, "trigger", TriggerBus.OnRecruit),
-                                Grant = JVal.Str(ed, "grant", ""),
-                                Scope = JVal.Str(ed, "scope", "neighbors"),
-                                Axis = JVal.Str(ed, "axis", AxisNames.Horizontal),
-                                Radius = JVal.Int(ed, "radius", 1),
-                                IncludeSelf = JVal.Bool(ed, "include_self", false),
-                            };
-                            var body = JVal.Dict(ed, "effect");
-                            if (body != null)
-                            {
-                                eff.UnitsAdd = JVal.Int(body, "units_add", 0);
-                                eff.RangeAdd = JVal.Double(body, "range_add", 0.0);
-                                eff.RangedOnly = JVal.Bool(body, "ranged_only", false);
-                            }
-                            var per = JVal.DoubleArray(ed, "per_star", 3);
-                            if (per != null) eff.PerStar = per;
-                            b.Effects.Add(eff);
-                        }
+                        // 解析期迁移（唯一允许的旧字段回退）：旧单策略 → strategies[0]。
+                        b.Strategies.Add(legacyStrategy);
+                        notes.Add($"建筑 {b.Id} 仍用旧 tile_strategy={legacyStrategy}（已迁移为 strategies[0]，请改 JSON）");
                     }
+                    if (bd.ContainsKey("effects") || bd.ContainsKey("grants") || bd.ContainsKey("trains"))
+                        notes.Add($"建筑 {b.Id} 仍写着 effects/grants/trains（旧光环字段已废除，请迁到 tile_strategies.effects）");
 
                     var eco = JVal.Dict(bd, "economy");
                     if (eco != null)
@@ -756,6 +886,23 @@ namespace WarIsland.Model
                         notes.Add($"建筑 id 重复：{b.Id}（后一条会覆盖前一条）");
                     cfg.Buildings[b.Id] = b;
                 }
+            }
+
+            // 派生主动策略清单（唯一真源 = strategies + tile_strategies.entries[].trigger_mode）。
+            foreach (var kv in cfg.Buildings)
+            {
+                BuildingDef bd = kv.Value;
+                for (int i = 0; i < bd.Strategies.Count; i++)
+                {
+                    string sid = bd.Strategies[i];
+                    if (!cfg.TileStrategyTable.TryGetValue(sid, out TileStrategyDef sdef))
+                    {
+                        notes.Add($"建筑 {bd.Id} 挂了未定义的策略 {sid}");
+                        continue;
+                    }
+                    if (sdef.IsActive) bd.ActiveStrategies.Add(sid);
+                }
+                bd.TileStrategy = bd.ActiveStrategies.Count > 0 ? bd.ActiveStrategies[0] : "";
             }
 
             var strategies = JVal.Dict(d, "strategies");
@@ -801,6 +948,7 @@ namespace WarIsland.Model
                         TargetModeFree = JVal.Str(cd, "target_mode_when_free", ""),
                         Effect = JVal.Str(cd, "effect", ""),
                         CostCp = JVal.Int(cd, "cost_cp", 0),
+                        BuildingStar = Math.Clamp(JVal.Int(cd, "building_star", 1), 1, 3),
                         Count = JVal.Int(cd, "count", 1),
                     };
                     var entries = JVal.List(cd, "spawn_entries");
@@ -1001,49 +1149,23 @@ namespace WarIsland.Model
                 if (!CombatTypes.IsValidArmor(b.ArmorType))
                     errors.Add($"建筑 {b.Id} 的 armor_type 非法");
                 if (b.Hp <= 0.0) errors.Add($"建筑 {b.Id} 的 hp<=0");
-                if (b.Kind == BuildingKinds.Producer && b.Trains.Count == 0)
-                    errors.Add($"产兵建筑 {b.Id} 的 trains 为空");
-                if (b.Kind != BuildingKinds.Producer && b.Trains.Count > 0)
-                    errors.Add($"非产兵建筑 {b.Id} 不该有 trains");
-                foreach (var uid in b.Trains)
+                if (b.Strategies.Count == 0 && b.Kind != BuildingKinds.Keep)
+                    errors.Add($"建筑 {b.Id} 没挂任何策略（strategies 为空）");
+                for (int i = 0; i < b.Strategies.Count; i++)
                 {
-                    if (units == null || units.Get(uid) == null)
-                        errors.Add($"建筑 {b.Id} trains → 未定义单位 {uid}");
+                    string sid = b.Strategies[i];
+                    if (string.IsNullOrWhiteSpace(sid))
+                        errors.Add($"建筑 {b.Id} 的 strategies 里有空 id");
+                    else if (!TileStrategyTable.ContainsKey(sid))
+                        errors.Add($"建筑 {b.Id} 的策略 {sid} 不在 tile_strategies.entries 里");
                 }
-                if (!string.IsNullOrEmpty(b.TileStrategy) && !TileStrategyTable.ContainsKey(b.TileStrategy))
-                    errors.Add($"建筑 {b.Id} 的 tile_strategy={b.TileStrategy} 不在 tile_strategies.entries 里");
-                if (!string.IsNullOrEmpty(b.TileStrategy))
-                {
-                    // 建筑授予的策略，它自己必须"真的产得出"表里列的兵（塔除外：塔走 defense 卡）。
-                    var sdef = TileStrategyTable[b.TileStrategy];
-                    foreach (string uid in sdef.UnitIds)
-                    {
-                        UnitDef u = units != null ? units.Get(uid) : null;
-                        if (u == null) continue;
-                        if (!u.IsTower && !b.Trains.Contains(uid) && b.Kind == BuildingKinds.Producer)
-                            errors.Add($"建筑 {b.Id} 授予 {b.TileStrategy}，但 trains 里没有 {uid}");
-                    }
-                }
-                foreach (var g in b.Grants)
-                {
-                    if (string.IsNullOrWhiteSpace(g)) errors.Add($"建筑 {b.Id} 的 grants 里有空标签");
-                }
-                foreach (BuildingEffect e in b.Effects)
-                {
-                    if (!TriggerBus.IsValidTrigger(e.Trigger))
-                        errors.Add($"建筑 {b.Id} 效果 {e.Id} 的 trigger={e.Trigger} 非法");
-                    if (e.Scope != "self" && e.Scope != "neighbors")
-                        errors.Add($"建筑 {b.Id} 效果 {e.Id} 的 scope={e.Scope} 非法（self/neighbors）");
-                    if (e.Scope == "neighbors" &&
-                        e.Axis != AxisNames.Vertical && e.Axis != AxisNames.Horizontal && e.Axis != AxisNames.All)
-                        errors.Add($"建筑 {b.Id} 效果 {e.Id} 的 axis={e.Axis} 非法（vertical/horizontal/all）");
-                    if (e.Radius < 0 || e.Radius > 3)
-                        errors.Add($"建筑 {b.Id} 效果 {e.Id} 的 radius={e.Radius} 越界（0..3）");
-                    if (string.IsNullOrWhiteSpace(e.Grant))
-                        errors.Add($"建筑 {b.Id} 效果 {e.Id} 缺 grant（层名）");
-                    if (e.UnitsAdd == 0 && Math.Abs(e.RangeAdd) < 1e-9)
-                        errors.Add($"建筑 {b.Id} 效果 {e.Id} 没有任何原子数值（units_add / range_add）");
-                }
+                // 产能建筑/防御建筑必须至少有一条**主动**策略，否则它永远接不了牌。
+                if ((b.Kind == BuildingKinds.Producer || b.Kind == BuildingKinds.Defense) &&
+                    b.ActiveStrategies.Count == 0)
+                    errors.Add($"{b.Kind} 建筑 {b.Id} 没有主动策略（永远接不了策略牌）");
+                if (b.Kind != BuildingKinds.Producer && b.Kind != BuildingKinds.Defense &&
+                    b.ActiveStrategies.Count > 0)
+                    errors.Add($"非产能/防御建筑 {b.Id} 不该挂主动策略（{string.Join("/", b.ActiveStrategies)}）");
                 if (b.Economy != null)
                 {
                     if (b.Kind != BuildingKinds.Economy)
@@ -1053,15 +1175,41 @@ namespace WarIsland.Model
                 }
             }
 
-            // 地块策略表：接受类型必须是三类里的合法值。
+            // 策略表：触发方式 / 作用域 / 效果 / 卡类型全部自洽。
             foreach (var kv in TileStrategyTable)
             {
-                if (kv.Value.CardTypes.Count == 0)
-                    errors.Add($"地块策略 {kv.Key} 没有声明接受哪些 card_type");
-                for (int i = 0; i < kv.Value.CardTypes.Count; i++)
+                TileStrategyDef s = kv.Value;
+                if (!StrategyTriggerModes.IsValid(s.TriggerMode))
+                    errors.Add($"策略 {kv.Key} 的 trigger_mode='{s.TriggerMode}' 非法（active/passive）");
+                if (!StrategyScopes.IsValid(s.TargetScope))
+                    errors.Add($"策略 {kv.Key} 的 target_scope='{s.TargetScope}' 非法（self/vertical_neighbors/horizontal_neighbors/cross_neighbors）");
+                if (s.IsActive)
                 {
-                    if (!CardKinds.IsValid(kv.Value.CardTypes[i]))
-                        errors.Add($"地块策略 {kv.Key} 的 card_types 含非法值 {kv.Value.CardTypes[i]}");
+                    if (s.CardTypes.Count == 0)
+                        errors.Add($"主动策略 {kv.Key} 没有声明接受哪些 card_type");
+                    for (int i = 0; i < s.CardTypes.Count; i++)
+                    {
+                        if (!CardKinds.IsValid(s.CardTypes[i]))
+                            errors.Add($"主动策略 {kv.Key} 的 card_types 含非法值 {s.CardTypes[i]}");
+                    }
+                    if (s.Effects.Count > 0)
+                        errors.Add($"主动策略 {kv.Key} 不该带 effects（主动策略的产出由卡牌 spawn_entries 决定）");
+                    if (s.TargetScope != StrategyScopes.Self)
+                        errors.Add($"主动策略 {kv.Key} 的 target_scope 必须是 self");
+                }
+                else
+                {
+                    if (!TriggerBus.IsValidTrigger(s.TriggerEvent))
+                        errors.Add($"被动策略 {kv.Key} 的 trigger_event='{s.TriggerEvent}' 非法");
+                    if (s.Effects.Count == 0)
+                        errors.Add($"被动策略 {kv.Key} 没有 effects（等于什么都不做）");
+                    for (int i = 0; i < s.Effects.Count; i++)
+                    {
+                        if (!s.Effects[i].IsValid(out string effError))
+                            errors.Add($"被动策略 {kv.Key} 的 effects[{i}]：{effError}");
+                    }
+                    if (s.CardTypes.Count > 0)
+                        errors.Add($"被动策略 {kv.Key} 不该写 card_types（它不接受卡牌）");
                 }
             }
 
@@ -1075,6 +1223,8 @@ namespace WarIsland.Model
                 if (string.IsNullOrWhiteSpace(c.DisplayName)) errors.Add($"卡 {c.Id} 缺 display_name");
                 if (c.Count < 0) errors.Add($"卡 {c.Id} 的 count<0（0 = 只在奖励池，不进初始牌堆）");
                 if (c.CostCp < 0) errors.Add($"卡 {c.Id} 的 cost_cp<0");
+                if (c.BuildingStar < 1 || c.BuildingStar > MaxStar)
+                    errors.Add($"卡 {c.Id} 的 building_star={c.BuildingStar} 越界（1..{MaxStar}）");
                 // 3 CP 经济：单张牌的费用不能超过一轮的全部能量（否则抽到就是死牌）。
                 if (CpCap > 0 && c.CostCp > CpCap)
                     errors.Add($"卡 {c.Id} 的 cost_cp={c.CostCp} 超过单轮 CP 上限 {CpCap}（会变成死牌）");

@@ -345,6 +345,8 @@ namespace WarIsland.EditorStudio
                     { "name_key", e.NameKey },
                     { "desc_key", e.DescKey },
                     { "max_hp", e.MaxHp },
+                    { "hp_min", e.HpMin },
+                    { "hp_max", e.HpMax },
                     { "faction", e.Faction },
                     { "intents", e.Intents.Count },
                 });
@@ -397,6 +399,8 @@ namespace WarIsland.EditorStudio
                 {
                     { "index", i },
                     { "id", it.Id },
+                    { "intent_name_key", it.IntentNameKey },
+                    { "intent_name", Model.EntityText(it.IntentNameKey) },
                     { "categories", CategoriesText(it.Node) },
                     { "bubble_key", it.BubbleKey },
                     { "bubble", Model.EntityText(it.BubbleKey) },
@@ -459,13 +463,80 @@ namespace WarIsland.EditorStudio
                 : Fail(err);
         }
 
-        /// <summary>改敌人本体血量（自检用：改完立刻读回）。</summary>
+        /// <summary>改敌人本体血量（单值；自检兼容入口）。</summary>
         public Godot.Collections.Dictionary SetEnemyHp(string enemyId, string text)
         {
             string err = Model.SetEnemyHp(enemyId, text);
             return err == null
                 ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
                 : Fail(err);
+        }
+
+        /// <summary>改敌人血量区间（hp_min ~ hp_max；写反自动对调）。</summary>
+        public Godot.Collections.Dictionary SetEnemyHpRange(string enemyId, string min, string max)
+        {
+            string err = Model.SetEnemyHpRange(enemyId, min, max);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
+                : Fail(err);
+        }
+
+        /// <summary>改意图名字 / 气泡 / 行动文本（which = name / bubble / action）。</summary>
+        public Godot.Collections.Dictionary SetIntentText(string enemyId, int index, string which, string text)
+        {
+            string err = Model.SetIntentText(enemyId, index, which, text);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
+                : Fail(err);
+        }
+
+        /// <summary>建筑挂载 / 摘掉一条策略（工作台多选）。</summary>
+        public Godot.Collections.Dictionary SetBuildingStrategy(string buildingId, string strategyId, bool on)
+        {
+            string err = Model.SetBuildingStrategy(buildingId, strategyId, on);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "error", "" } }
+                : Fail(err);
+        }
+
+        /// <summary>加一条策略效果（返回下标）。</summary>
+        public Godot.Collections.Dictionary AddStrategyEffect(string strategyId, string op)
+        {
+            int index;
+            string err = Model.AddStrategyEffect(strategyId, op, out index);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true }, { "index", index } }
+                : Fail(err);
+        }
+
+        public Godot.Collections.Dictionary RemoveStrategyEffect(string strategyId, int index)
+        {
+            string err = Model.RemoveStrategyEffect(strategyId, index);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
+        public Godot.Collections.Dictionary SetStrategyEffect(string strategyId, int index, string field, string value)
+        {
+            string err = Model.SetStrategyEffect(strategyId, index, field, value);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
+        /// <summary>气泡编辑写回无损探针（内存）。</summary>
+        public string RunBubbleRoundTrip() => Model.RunBubbleRoundTripProbe();
+
+        /// <summary>敌人数值 / 新状态 / 词条骨架探针。</summary>
+        public string RunEnemyDataProbe() => Model.RunEnemyDataProbe();
+
+        /// <summary>意图状态下拉可选的 12 种新 Buff/Debuff。</summary>
+        public Godot.Collections.Array StsStatusIds()
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (string id in Model.StsStatusIds()) arr.Add(id);
+            return arr;
         }
 
         /// <summary>改敌人中文名（写 ui.csv）。</summary>

@@ -27,6 +27,7 @@ const HIT_FLASH := preload("res://Content/ui/fx/enemy_hit_flash.svg")
 ## 砸落/回弹/气泡弹出的所有时长与倍率都在这里取，脚本里不写死动效数。
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 const TooltipData := preload("res://Screens/hud/TooltipData.gd")
+const StatusStrip := preload("res://Screens/hud/status_strip.gd")
 
 @onready var _drop_root: Control = $DropRoot
 @onready var _crack: TextureRect = $DropRoot/Crack
@@ -41,6 +42,7 @@ const TooltipData := preload("res://Screens/hud/TooltipData.gd")
 @onready var _alloc_amount: Label = $DropRoot/Alloc/Row/Amount
 @onready var _bubble: Control = $Bubble
 @onready var _avatar_hover: Control = $DropRoot/AvatarHover
+var _status_strip: Control = null
 
 var _sig := ""
 var _index := 0
@@ -56,6 +58,8 @@ var _chain_sig := ""
 var _chain_cache: Dictionary = {}
 ## 砸落演出期间气泡先不出来（落地稳住后才弹）；`apply` 每 0.1s 刷新时也要尊重它。
 var _bubble_ready := true
+## 气泡当前所处阶段：planning / battle / allocation（只在跨阶段时触发一次淡出/重弹）。
+var _bubble_phase := ""
 
 
 func _ready() -> void:
@@ -65,6 +69,13 @@ func _ready() -> void:
 	_bubble.visible = false
 	_bubble.connect("hovered", _on_bubble_hovered)
 	_bubble.connect("unhovered", _on_bubble_unhovered)
+	_status_strip = StatusStrip.new()
+	_status_strip.name = "StatusStrip"
+	_status_strip.position = Vector2(16, 186)
+	_status_strip.size = Vector2(0, 20)
+	_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drop_root.add_child(_status_strip)
+	_status_strip.visible = false
 	_avatar_hover.mouse_filter = Control.MOUSE_FILTER_STOP
 	_avatar_hover.mouse_entered.connect(_on_avatar_enter)
 	_avatar_hover.mouse_exited.connect(_on_avatar_exit)
@@ -186,15 +197,22 @@ func chain_payload() -> Dictionary:
 
 
 ## 每 0.1s 由舞台调一次；`sig` 没变就整格不重画。
-func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, single: bool) -> void:
+func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, single: bool,
+		phase: String = "planning") -> void:
 	_index = index
 	var alive := bool(e.get("alive", true))
 	var hp := int(e.get("hp", 0))
 	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
 	var intent: Dictionary = e.get("intent", {})
 	_last_enemy = e
-	var sig := "%s:%d/%d:%d:%s:%s:%s" % [String(e.get("id", "")), hp, max_hp,
-		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single)]
+	# 状态也要进签名：BATON_9 的本体状态会在不换意图、不掉血时变化（调试钩子 / 回合结算），
+	# 少了这一段，血条旁的状态图标条会停在上一帧。
+	var st_sig := ""
+	for raw in e.get("statuses", []):
+		var st: Dictionary = raw
+		st_sig += "%s:%d," % [String(st.get("id", "")), int(st.get("stacks", 0))]
+	var sig := "%s:%d/%d:%d:%s:%s:%s:%s:%s" % [String(e.get("id", "")), hp, max_hp,
+		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single), phase, st_sig]
 	if sig == _sig:
 		return
 	_sig = sig
@@ -243,14 +261,30 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 			Color(1.0, 0.86, 0.55, 1.0) if amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
 	_name.visible = alive
 
-	# --- 意图气泡 ---
+	# --- 意图气泡（BATON_9：规划期全程常驻，只有切战斗才淡出）---
 	var bkey := String(intent.get("bubble_text_key", ""))
-	if alive and not intent.is_empty() and _bubble_ready and not pending and not bkey.is_empty():
+	if phase == "battle":
+		# 规划 → 战斗：平滑淡出一次；战斗期不再重画。
+		if _bubble_phase != "battle":
+			_bubble_phase = "battle"
+			_bubble.call("fade_out", 0.28)
+	elif phase == "allocation":
+		_bubble_phase = "allocation"
+		_bubble.call("hide_bubble")
+	elif alive and not intent.is_empty() and _bubble_ready and not pending and not bkey.is_empty():
+		_bubble_phase = "planning"
 		var bubble_text := I18n.t(bkey)
+		# 意图专有名字（战吼 / 铁壁誓言…）与效果载荷解耦；名字放在气泡第一行。
+		var intent_name_key := String(intent.get("intent_name_key", ""))
+		if not intent_name_key.is_empty():
+			bubble_text = "%s\n%s" % [I18n.t(intent_name_key), bubble_text]
 		var action := _action_text(intent)
 		_bubble.call("show_intent", bubble_text, intent.get("categories", []), action)
 	else:
+		_bubble_phase = phase
 		_bubble.call("hide_bubble")
+
+	_sync_status_rail(e.get("statuses", []))
 
 
 func _action_text(intent: Dictionary) -> String:
@@ -300,6 +334,18 @@ func _unit_name(uid: String) -> String:
 func _vars(kind: String, id: String) -> Dictionary:
 	var bucket: Dictionary = _text_vars.get(kind, {})
 	return bucket.get(id, {})
+
+
+## 本体 Buff / Debuff 图标（力量/敏捷/虚弱/力竭/脆弱/易伤）：血条上沿一排，0 层不画。
+func _sync_status_rail(statuses: Array) -> void:
+	if _status_strip == null:
+		return
+	_status_strip.call("apply", statuses, _chain_ctx.get("status_meta", {}))
+	_status_strip.position.x = (232.0 - _status_strip.size.x) * 0.5
+
+
+func status_count() -> int:
+	return int(_status_strip.call("count")) if _status_strip != null else 0
 
 
 func _drain_bar(target_right: float) -> void:
@@ -353,6 +399,10 @@ func crack_node() -> Control:
 
 func bubble_open() -> bool:
 	return bool(_bubble.call("is_open"))
+
+
+func bubble_alpha() -> float:
+	return float(_bubble.call("alpha")) if _bubble.visible else 0.0
 
 
 func set_aim(on: bool) -> void:

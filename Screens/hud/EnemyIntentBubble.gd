@@ -37,6 +37,7 @@ var _probe := "bubble=0 cats=none digits=0"
 
 var _hovering := false
 var _refresh_tw: Tween = null
+var _fade_tw: Tween = null
 
 
 func _ready() -> void:
@@ -66,6 +67,10 @@ func setup(visuals: Dictionary) -> void:
 ## `action_text` = 悬停详细行动（已本地化、含真实数值）。
 func show_intent(text: String, categories: Array, action_text: String) -> void:
 	# 同场后续回合：内容变了就"呼吸"一下（淡到 45% 再回来），不重播砸落。
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
+	_fade_tw = null
+	modulate.a = 1.0
 	var changed := visible and text != _text.text
 	_text.text = text
 	_action_text = action_text
@@ -78,6 +83,22 @@ func show_intent(text: String, categories: Array, action_text: String) -> void:
 		"+".join(_category_names(categories)), digits]
 
 
+## 只在**切进战斗阶段**时平滑淡出；规划期严禁任何定时自动隐藏。
+func fade_out(seconds: float = 0.25) -> void:
+	if not visible:
+		return
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
+	_fade_tw = create_tween()
+	_fade_tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_fade_tw.tween_property(self, "modulate:a", 0.0, maxf(seconds, 0.05))
+	_fade_tw.tween_callback(hide_bubble)
+
+
+func alpha() -> float:
+	return modulate.a
+
+
 func hide_bubble() -> void:
 	visible = false
 	_action_text = ""
@@ -85,6 +106,9 @@ func hide_bubble() -> void:
 	if _refresh_tw != null and _refresh_tw.is_valid():
 		_refresh_tw.kill()
 	_refresh_tw = null
+	if _fade_tw != null and _fade_tw.is_valid():
+		_fade_tw.kill()
+	_fade_tw = null
 	modulate.a = 1.0
 	_probe = "bubble=0 cats=none digits=0"
 

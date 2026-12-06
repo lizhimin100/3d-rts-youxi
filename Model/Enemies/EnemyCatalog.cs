@@ -22,6 +22,13 @@ namespace WarIsland.Model
         /// <summary>圆形头像 SVG（Content/ui/icons/enemy_*.svg）。</summary>
         public string Portrait = "";
         public int MaxHp = 20;
+        /// <summary>
+        /// 本场最大血量的**随机闭区间**（BATON_9）。`hp_min == hp_max` 即固定血量 Boss；
+        /// 旧数据只写 `max_hp` 时两者都回退成它（兼容旧存档/旧关卡覆盖）。
+        /// 真值：<see cref="EnemyCatalog.Spawn"/> 用可复现种子在 [HpMin, HpMax] 里取。
+        /// </summary>
+        public int HpMin = 20;
+        public int HpMax = 20;
         public int StartBlock;
         /// <summary>格挡上限（旧口径保留：defend 已物理化成塔）。</summary>
         public int BlockCap = 99;
@@ -69,6 +76,11 @@ namespace WarIsland.Model
     public sealed class EnemyIntentDef
     {
         public string Id = "";
+        /// <summary>
+        /// 意图的**专有名字** i18n key（如「战吼」「铁壁誓言」，BATON_9）。
+        /// 与底层 effects 完全解耦：不同敌人复用同一套载荷，也能各自起名。
+        /// </summary>
+        public string IntentNameKey = "";
         /// <summary>
         /// 旧口径的六型标签（attack/defend/buff/debuff/attack_buff/attack_defend）。
         /// **由载荷自动推导**，只用于推演统计与战斗开场跳字；界面定性一律读 <see cref="Categories"/>。
@@ -274,6 +286,17 @@ namespace WarIsland.Model
                     BlockCap = Math.Max(JVal.Int(d, "block_cap", 99), 0),
                     Threat = Math.Max(JVal.Int(d, "threat", 1), 1),
                 };
+                // BATON_9：血量区间。只写 max_hp 的旧数据 → min == max（固定血量）。
+                def.HpMin = Math.Max(JVal.Int(d, "hp_min", def.MaxHp), 1);
+                def.HpMax = Math.Max(JVal.Int(d, "hp_max", def.MaxHp), 1);
+                if (def.HpMax < def.HpMin)
+                {
+                    int swap = def.HpMin;
+                    def.HpMin = def.HpMax;
+                    def.HpMax = swap;
+                    notes?.Add($"敌人 {def.Id} 的 hp_min > hp_max（已自动对调）");
+                }
+                def.MaxHp = def.HpMax;
                 var intents = JVal.List(d, "intent_pool");
                 if (intents != null)
                 {
@@ -301,6 +324,7 @@ namespace WarIsland.Model
             var it = new EnemyIntentDef
             {
                 Id = JVal.Str(d, "intent_id", JVal.Str(d, "id", "")),
+                IntentNameKey = JVal.Str(d, "intent_name_key", ""),
                 BubbleTextKey = JVal.Str(d, "bubble_text_key", ""),
                 ActionDescKey = JVal.Str(d, "action_desc_key", ""),
                 Weight = JVal.Double(d, "weight", 1.0),
@@ -399,7 +423,11 @@ namespace WarIsland.Model
                     errors.Add($"敌人 {def.Id} 缺 icon_path（圆形头像 SVG）");
                 else if (!def.Portrait.StartsWith("res://", StringComparison.Ordinal))
                     errors.Add($"敌人 {def.Id} 的 icon_path 必须是 res:// 路径");
-                if (def.MaxHp <= 0) errors.Add($"敌人 {def.Id} 的 max_hp 必须 > 0");
+                if (def.MaxHp <= 0) errors.Add($"敌人 {def.Id} 的血量必须 > 0");
+                if (def.HpMin > def.HpMax)
+                    errors.Add($"敌人 {def.Id} 的 hp_min={def.HpMin} > hp_max={def.HpMax}");
+                if (def.HpMin < 1)
+                    errors.Add($"敌人 {def.Id} 的 hp_min 必须 ≥ 1");
                 if (def.StartBlock > def.BlockCap)
                     errors.Add($"敌人 {def.Id} 的 start_block={def.StartBlock} 超过 block_cap={def.BlockCap}");
                 if (units != null && !string.IsNullOrEmpty(def.Faction) && units.GetFaction(def.Faction) == null)
@@ -415,6 +443,8 @@ namespace WarIsland.Model
                     string tag = $"{def.Id}.{it.Id}";
                     if (string.IsNullOrWhiteSpace(it.Id)) errors.Add($"敌人 {def.Id} 有意图缺 intent_id");
                     else if (!seenIntent.Add(tag)) errors.Add($"意图 id 重复：{tag}");
+                    if (string.IsNullOrWhiteSpace(it.IntentNameKey))
+                        errors.Add($"{tag} 缺 intent_name_key（每条意图都要有专有名字）");
                     if (it.Weight <= 0.0)
                         errors.Add($"{tag} 的 weight 必须 > 0（想停用就删掉或设 enabled）");
                     if (string.IsNullOrWhiteSpace(it.BubbleTextKey))
@@ -524,12 +554,20 @@ namespace WarIsland.Model
                 errors.Add($"{tag} 标了 {category} 定性图标但没有对应载荷");
         }
 
-        /// <summary>按 id 组一名运行时本体（找不到定义返回 null）。</summary>
-        public EnemyBodyState Spawn(string id, int maxHpOverride)
+        /// <summary>
+        /// 按 id 组一名运行时本体（找不到定义返回 null）。
+        /// BATON_9：不传 <paramref name="maxHpOverride"/> 时，用可复现种子在
+        /// `[hp_min, hp_max]` 闭区间取本场最大血量（同一场战役 seed → 同一血量）。
+        /// </summary>
+        public EnemyBodyState Spawn(string id, int maxHpOverride, Rng rng = null)
         {
             EnemyBodyDef def = Get(id);
             if (def == null) return null;
-            int max = maxHpOverride > 0 ? maxHpOverride : def.MaxHp;
+            int max;
+            if (maxHpOverride > 0) max = maxHpOverride;
+            else if (rng != null) max = rng.RangeInt(def.HpMin, def.HpMax);
+            else max = def.HpMax;
+            max = Math.Max(max, 1);
             return new EnemyBodyState
             {
                 Def = def,

@@ -34,6 +34,9 @@ const UI_ICON_FILES := [
 	"icon_hp", "icon_gold", "icon_scroll_slot", "icon_map",
 	"icon_cp_orb", "icon_pop", "icon_draw_pile", "icon_discard_pile",
 	"status_berserk", "status_well_fed", "status_keen_vision",
+	# BATON_9：StS 六状态（力量/敏捷/虚弱/力竭/脆弱/易伤）
+	"status_strength", "status_dexterity", "status_weak", "status_exhausted",
+	"status_frail", "status_vulnerable",
 ]
 ## 旧的扁平占位图标：战役 HUD 不许再引用（文件可留给旧界面，但新套件必须全接管）
 const UI_ICON_RETIRED := ["heart.svg", "coin.svg", "pop.svg", "card.svg", "bones.svg", "region.svg"]
@@ -156,6 +159,7 @@ func _run() -> void:
 	_check_tower_balance()
 	_check_baton4()
 	_check_baton8()
+	_check_baton9_model()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
@@ -195,10 +199,13 @@ func _run() -> void:
 	await _check_alloc_ui()
 	await _check_topbar_zones()
 	await _check_enemy_stage_layout()
+	await _check_baton9_bubble()
 	await _check_tile_tooltip()
 	await _check_nested_tooltip()
 	await _check_card_identity()
 	await _check_card_text()
+	_check_i18n_concise()
+	await _check_card_badge_tooltips()
 	await _check_pile_viewer()
 	await _check_studio_tabs()
 	_check_studio_enemy_master()
@@ -598,7 +605,7 @@ func _check_planning_data() -> void:
 	_ok("农场与兵营纵向相邻（首回合就能看到「粮食充足 ×1」）", adjacent,
 		"兵营%s 农场%s 哨塔%s" % [str(barracks_cell), str(farm_cell), str(tower_cell)])
 
-	# ---- 地块策略表 ----
+	# ---- 地块策略表（BATON_9 统一策略总线：active = 卡牌准入；passive = 自动记账）----
 	var strat_doc: Dictionary = doc.get("tile_strategies", {})
 	var strat_entries: Array = strat_doc.get("entries", [])
 	var strat_ids: Array[String] = []
@@ -607,19 +614,31 @@ func _check_planning_data() -> void:
 		var ed2: Dictionary = e
 		var sid := String(ed2.get("id", ""))
 		strat_ids.append(sid)
-		if (ed2.get("card_types", []) as Array).is_empty():
-			strat_bad.append(sid + " 没写 card_types")
-		if (ed2.get("unit_ids", []) as Array).is_empty():
-			strat_bad.append(sid + " 没写 unit_ids")
+		var mode := String(ed2.get("trigger_mode", ""))
+		if mode == "active":
+			if (ed2.get("card_types", []) as Array) != ["strategy"]:
+				strat_bad.append(sid + "（active）的 card_types 必须是 [strategy]")
+			if not (ed2.get("effects", []) as Array).is_empty():
+				strat_bad.append(sid + "（active）不该带 effects")
+		elif mode == "passive":
+			if (ed2.get("effects", []) as Array).is_empty():
+				strat_bad.append(sid + "（passive）缺 effects")
+			if not (ed2.get("card_types", []) as Array).is_empty():
+				strat_bad.append(sid + "（passive）不该写 card_types")
+		else:
+			strat_bad.append(sid + " 的 trigger_mode=" + mode + "（应为 active/passive）")
 	_ok("地块策略表齐全（%s）" % ", ".join(strat_ids),
-		strat_ids.has("barracks_recruit") and strat_ids.has("watchtower_defense")
-		and strat_ids.has("archery_recruit") and strat_bad.is_empty(), ", ".join(strat_bad))
+		strat_ids.has("recruit") and strat_ids.has("fortify")
+		and strat_ids.has("grain_supply") and strat_ids.has("ground_legion")
+		and strat_ids.has("archery_mastery") and strat_bad.is_empty(), ", ".join(strat_bad))
 	var grant_bad: Array[String] = []
-	for bid5 in ["barracks", "watchtower", "archery_range"]:
+	# 三条功能性建筑的**主动策略**：兵营=征募 / 哨塔=简易工事 / 射场=征募。
+	var want_grant := {"barracks": "recruit", "watchtower": "fortify", "archery_range": "recruit"}
+	for bid5 in want_grant.keys():
 		var bd5: Dictionary = build_defs.get(bid5, {})
-		if String(bd5.get("tile_strategy", "")).is_empty():
-			grant_bad.append(bid5 + " 缺 tile_strategy")
-	_ok("三座功能性建筑各自授予一条 tile_strategy（兵营/哨塔/射场）", grant_bad.is_empty(),
+		if not (bd5.get("strategies", []) as Array).has(want_grant[bid5]):
+			grant_bad.append("%s 缺主动策略 %s" % [bid5, want_grant[bid5]])
+	_ok("三座功能性建筑各自授予一条主动策略（兵营/哨塔/射场）", grant_bad.is_empty(),
 		", ".join(grant_bad))
 
 	# ---- 星级档位表（字面表 == round(base × 倍率)，且严格递增） ----
@@ -684,28 +703,41 @@ func _check_planning_data() -> void:
 
 	var kinds := {}
 	var effect_bad: Array[String] = []
+	var strat_by_id := {}
+	for e in strat_entries:
+		strat_by_id[String((e as Dictionary).get("id", ""))] = e
 	for b2 in doc.get("buildings", []):
 		var bd: Dictionary = b2
 		var kind2 := String(bd.get("kind", ""))
 		var bid2 := String(bd.get("id", "?"))
 		kinds[kind2] = int(kinds.get(kind2, 0)) + 1
-		if kind2 == "economy" and (bd.get("effects", []) as Array).is_empty():
-			effect_bad.append(bid2 + " 缺 effects")
-		if kind2 == "defense" and String(bd.get("tile_strategy", "")).is_empty():
-			effect_bad.append(bid2 + " 缺 tile_strategy（塔只能由 defense 卡立起来）")
+		# 经济建筑（农场）必须挂一条**被动**策略，且不是给自己加。
+		if kind2 == "economy":
+			var has_passive := false
+			for sid2 in (bd.get("strategies", []) as Array):
+				var sdef2: Dictionary = strat_by_id.get(String(sid2), {})
+				if String(sdef2.get("trigger_mode", "")) == "passive":
+					has_passive = true
+					if String(sdef2.get("target_scope", "")) == "self":
+						effect_bad.append("%s 的被动策略不该作用于自己" % bid2)
+					if not (sdef2.get("effects", []) as Array).is_empty():
+						for eff2 in (sdef2.get("effects", []) as Array):
+							if String((eff2 as Dictionary).get("op", "")) == "bonus_spawn_count":
+								continue
+					if String(sid2) == "grain_supply" and String(sdef2.get("target_scope", "")) != "vertical_neighbors":
+						effect_bad.append("grain_supply 的作用域必须是 vertical_neighbors（夹住兵营）")
+			if not has_passive:
+				effect_bad.append(bid2 + " 缺被动策略")
+		if kind2 == "defense" and (bd.get("strategies", []) as Array).is_empty():
+			effect_bad.append(bid2 + " 缺主动策略（塔只能由策略卡立起来）")
 		if bd.has("defense"):
 			effect_bad.append(bid2 + " 仍写着 defense 段（塔已由卡牌 spawn_entries 决定）")
-	for e in (build_defs.get("farm", {}) as Dictionary).get("effects", []):
-		var ed: Dictionary = e
-		if String(ed.get("axis", "")) != "vertical":
-			effect_bad.append("farm 的增产轴必须是 vertical（夹住兵营）")
-		if bool(ed.get("include_self", true)):
-			effect_bad.append("farm 不该给自己加粮食")
-	# 2026-12-05 BATON_4：哨塔不再有「视野提升」光环，effects 必须为空（只留 tile_strategy）。
-	for e2 in (build_defs.get("watchtower", {}) as Dictionary).get("effects", []):
-		var ed2: Dictionary = e2
-		effect_bad.append("watchtower 仍有相邻光环 %s（已删除，只保留哨塔策略）" % String(ed2.get("id", "?")))
-	_ok("建筑效果全部写在数据里（tile_strategy / effects，不走代码分支）",
+	# 旧「哨塔相邻光环」必须绝迹：哨塔只允许挂主动策略 fortify，不许有任何被动策略。
+	for sid3 in (build_defs.get("watchtower", {}) as Dictionary).get("strategies", []):
+		var sdef3: Dictionary = strat_by_id.get(String(sid3), {})
+		if String(sdef3.get("trigger_mode", "")) == "passive":
+			effect_bad.append("watchtower 仍挂着被动策略 %s（旧光环已删除）" % String(sid3))
+	_ok("建筑效果全部写在数据里（strategies / tile_strategies.effects，不走代码分支）",
 		effect_bad.is_empty(), ", ".join(effect_bad))
 	_ok("建筑大类齐全（keep/producer/economy/defense）", kinds.size() >= 4, str(kinds))
 
@@ -772,11 +804,14 @@ func _check_three_way_split() -> void:
 	for t2 in data_types.keys():
 		if not model_types.has(t2):
 			band_missing.append("数据表出现非法 card_type：" + String(t2))
-	# 地块策略表只接受 strategy（兵/塔都是 strategy，靠 unit_ids 区分）
+	# 地块策略表只要求**主动策略**接受 strategy 牌（被动策略不接卡，走 effects 总线）。
 	for e3 in doc.get("tile_strategies", {}).get("entries", []):
-		var accepted: Array = (e3 as Dictionary).get("card_types", [])
+		var entry3: Dictionary = e3
+		if String(entry3.get("trigger_mode", "")) != "active":
+			continue
+		var accepted: Array = entry3.get("card_types", [])
 		if accepted != ["strategy"]:
-			band_missing.append("地块策略 %s 的 card_types 不是 [strategy]" % String((e3 as Dictionary).get("id", "")))
+			band_missing.append("地块策略 %s 的 card_types 不是 [strategy]" % String(entry3.get("id", "")))
 	var v: Dictionary = _content()
 	_ok("三类 card_type 在 Model 枚举 / 卡牌.gd 三色带 / 数据表三处对齐（%d 张卡定义）" % int(v.get("cards", 0)),
 		band_missing.is_empty() and model_types.size() == 3 and int(v.get("cards", 0)) >= 8,
@@ -825,7 +860,8 @@ func _check_three_way_split() -> void:
 		"attack_infantry@watchtower": false,
 		"defense_watchtower@barracks": false,
 		"defense_watchtower@watchtower": true,
-		"attack_crossbowman@barracks": false,
+		# BATON_9：固定兵种池已废除 —— 弩兵训练牌能落任何挂「征募」的产能建筑（兵营/射场都过）。
+		"attack_crossbowman@barracks": true,
 		"attack_crossbowman@archery_range": true,
 	}
 	var fault_bad: Array[String] = []
@@ -840,7 +876,7 @@ func _check_three_way_split() -> void:
 		if bool(row.get("ok", false)) != want:
 			fault_bad.append("%s 期望%s 实际%s(%s)" % [key, "过" if want else "拒",
 				"过" if bool(row.get("ok", false)) else "拒", String(row.get("reason", ""))])
-	_ok("反向验错 A：策略不匹配必须拒（attack→哨塔 / defense→兵营 / 弩兵→兵营），弩兵→射场必须过（%d 组）" % seen,
+	_ok("反向验错 A：策略不匹配必须拒（步兵→哨塔 / 立塔→兵营），通用征募下弩兵→兵营/射场都过（%d 组）" % seen,
 		seen == 6 and fault_bad.is_empty(), ", ".join(fault_bad))
 
 	# ---- ⑤ 反向 B：只有塔活着 → 伤害光点 = 0 ----
@@ -1279,8 +1315,9 @@ func _check_round_loop() -> void:
 	if card != "":
 		produced = int(mdl.call("CampaignTrain", h, card).get("produced", 0))
 	st = mdl.call("CampaignInfo", h)
-	# 开局 1 座兵营 + 1 座农场纵向相邻 → 每张进攻牌 4 + 1 = 5 名（出生烙印写在 Model 里）
-	_ok("一张进攻牌产出 %d 名（卡面 4 + 粮食 1 层）" % produced, produced == 5,
+	# 开局 1 座兵营 + 1 座农场纵向相邻 → 卡面 4 + 粮食给养 1 + 地面军团 2 = 7 名
+	# （BATON_9 起兵营自带「地面军团」专属策略，数值在 planning.json）。
+	_ok("一张进攻牌产出 %d 名（卡面 4 + 粮食 1 + 地面军团 2）" % produced, produced == 7,
 		"army_units=%d" % int(st.get("army_units", 0)))
 	_ok("规划期给出强制顺次填充位 (col,row)",
 		int(st.get("next_fill_col", -1)) >= 0 and int(st.get("next_fill_row", -1)) >= 0,
@@ -1405,7 +1442,8 @@ func _check_enemies_and_allocation() -> void:
 		types.append(String(it.get("type", "")))
 		if not (it.has("icon") and it.has("text_key") and it.has("desc_key") and it.has("value")
 				and it.has("params") and it.has("squads") and it.has("towers")
-				and it.has("categories") and it.has("bubble_text_key") and it.has("action_desc_key")
+				and it.has("categories") and it.has("intent_name_key")
+				and it.has("bubble_text_key") and it.has("action_desc_key")
 				and it.has("spawn_units") and it.has("spawn_towers") and it.has("apply_statuses")):
 			intent_fields_ok = false
 		# 定性图标：1~2 个，且都在 {attack, defense, buff, debuff} 之内
@@ -2622,7 +2660,7 @@ func _check_runtime_interactions() -> void:
 	var layers: Dictionary = info.get("layers", {})
 	_ok("格子详情读 Model 实时求值：地块策略 + 粮食层数 1 + 产兵 +1",
 		String(info.get("building", "")) == "barracks"
-		and String(info.get("tile_strategy", "")) == "barracks_recruit"
+		and String(info.get("tile_strategy", "")) == "recruit"
 		and int(layers.get("food", 0)) == 1
 		and int(info.get("units_add", 0)) == 1,
 		"building=%s strategy=%s layers=%s +%d" % [String(info.get("building", "")),
@@ -2835,6 +2873,9 @@ func _check_cp_economy() -> void:
 		var ctype := String(c.get("card_type", ""))
 		var cost := int(c.get("cost_cp", -1))
 		deck += int(c.get("count", 1))
+		# 只验**进初始牌堆**的 12 张；奖励池样例（count=0，如 ★2 老兵兵营卡）不参与 3 CP 经济。
+		if int(c.get("count", 1)) <= 0:
+			continue
 		# 3 CP 经济：strategy 一律 1 CP；建造牌允许 1~2 CP（兵营/射场 2）。
 		var want := 1
 		if ctype == "build" and cid in ["build_barracks", "build_archery_range"]:
@@ -3237,6 +3278,8 @@ func _check_studio_tabs() -> void:
 	var report := str(studio.call("RunTabTraversal"))
 	_ok("工作台：七页签全遍历零空引用（%d 页签 × 空筛选/有筛选/重载）" % int(studio.call("SubTabCount")),
 		report.begins_with("PASS") and report.contains("tabs=7"), report)
+	_ok("工作台：气泡编辑写回无损 + 敌人数值/新状态/词条骨架完整（bubble=PASS / enemy_data=PASS）",
+		report.contains("bubble=PASS") and report.contains("enemy_data=PASS"), report)
 	_ok("工作台：全部按钮走具名 Callable 接线（wires>0，遍历真发 pressed）",
 		report.contains("wires=") and not report.contains("wires=0"), report)
 	_ok("工作台：页签 id 契约 = 六数据页 + 界面文案页",
@@ -3370,13 +3413,15 @@ func _check_studio_enemy_master() -> void:
 		var eid := str(row.get("id", ""))
 		if str(row.get("name", "")).is_empty():
 			bad.append(eid + " 没有中文名")
-		if int(row.get("max_hp", 0)) < 1:
-			bad.append(eid + " 本体血量 < 1")
+		if int(row.get("hp_min", 0)) < 1 or int(row.get("hp_max", 0)) < int(row.get("hp_min", 0)):
+			bad.append(eid + " 血量区间非法")
 		if int(row.get("intents", 0)) < 1:
 			bad.append(eid + " 没有意图")
 		for it in doc.call("Intents", eid):
 			var d: Dictionary = it
 			var tag := eid + "/" + str(d.get("id", ""))
+			if str(d.get("intent_name_key", "")).is_empty() or str(d.get("intent_name", "")).is_empty():
+				bad.append(tag + " 没有意图专有名字")
 			if str(d.get("categories", "")).is_empty():
 				bad.append(tag + " 没有定性图标")
 			var bubble := str(d.get("bubble", ""))
@@ -3397,8 +3442,24 @@ func _check_studio_enemy_master() -> void:
 				bad.append(tag + " 悬停预览为空")
 			if not unknown.is_empty() or preview.contains("[未找到变量"):
 				bad.append(tag + " 悬停预览缺变量[" + unknown + "]")
-	_ok("工作台·敌人主从：每名敌人都有中文名 / 本体血量 / 意图池，每条意图都有定性图标 + 无数字气泡 + 可解析的悬停行动",
+	_ok("工作台·敌人主从：每名敌人都有中文名 / 血量区间 / 意图池，每条意图都有专有名字 + 定性图标 + 无数字气泡 + 可解析的悬停行动",
 		bad.is_empty(), " | ".join(bad.slice(0, 6)))
+	var sts: Array = doc.call("StsStatusIds")
+	var sts_want := ["strength", "dexterity", "weak", "exhausted", "frail", "vulnerable",
+		"lose_strength", "lose_dexterity", "next_turn_gain_strength", "next_turn_gain_dexterity",
+		"next_turn_lose_strength", "next_turn_lose_dexterity"]
+	var sts_miss: Array[String] = []
+	for sid in sts_want:
+		if not sts.has(sid):
+			sts_miss.append(String(sid))
+	_ok("工作台·敌人意图：状态下拉完整覆盖 12 种新 Buff/Debuff（%d 项）" % sts.size(),
+		sts.size() >= 12 and sts_miss.is_empty(), ", ".join(sts_miss))
+	var bubble_report := str(doc.call("RunBubbleRoundTrip"))
+	_ok("工作台·敌人意图：气泡文本编辑 → 读回 → CSV 重解析 → 恢复，全链路无损",
+		bubble_report.begins_with("PASS"), bubble_report)
+	var data_report := str(doc.call("RunEnemyDataProbe"))
+	_ok("工作台·敌人意图：血量区间 / 专有名字 / 三类载荷 / 核心词条骨架完整",
+		data_report.begins_with("PASS"), data_report)
 
 
 ## ===========================================================================
@@ -3435,13 +3496,23 @@ func _check_studio_text_closure() -> void:
 			building_tip = str(d.get("desc_key", ""))
 	_ok("工作台：策略纯机制说明（%s）与建筑介绍（%s）是两套独立文案" % [strategy_desc, building_tip],
 		not strategy_desc.is_empty() and not building_tip.is_empty() and strategy_desc != building_tip)
-	_ok("工作台：策略页可定位到「兵营策略」", int(doc.call("RowIndex", "strategies", "barracks_recruit")) >= 0)
+	_ok("工作台：策略页可定位到「征募」", int(doc.call("RowIndex", "strategies", "recruit")) >= 0)
 	var aura_rows: Array = doc.call("Rows", "auras")
 	var tags := {}
+	var status_rows := 0
 	for r in aura_rows:
-		tags[str((r as Dictionary).get("tag", ""))] = true
-	_ok("工作台：光环与状态页同时覆盖 格子光环 / 单位状态 / 卡牌词条（%d 行）" % aura_rows.size(),
-		tags.has("格子光环") and tags.has("单位状态") and tags.has("卡牌词条"), str(tags.keys()))
+		var tag := str((r as Dictionary).get("tag", ""))
+		tags[tag] = true
+		if tag.contains("状态"):
+			status_rows += 1
+	_ok("工作台：状态与词条页覆盖 格子加成 / 强化与负面状态 / 核心词条（%d 行）" % aura_rows.size(),
+		tags.has("格子加成") and tags.has("强化状态") and tags.has("负面状态")
+		and tags.has("核心词条"), str(tags.keys()))
+	_ok("工作台：状态与词条页列出全部新 Buff/Debuff（%d 行状态）" % status_rows, status_rows >= 12, str(status_rows))
+	for term in ["card.badge.strategy", "card.badge.exhaust", "card.badge.power"]:
+		_ok("工作台：核心词条「%s」有中文名与说明" % term,
+			not str(doc.call("EntityText", term)).is_empty()
+			and not str(doc.call("EntityText", term + ".desc")).is_empty(), term)
 	# ① 数据侧：五张表的列头必须零英文（界面侧由 VisibleTextAudit 逐页扫）
 	var ascii_labels: Array[String] = []
 	for sheet_id in ["cards", "units", "buildings", "strategies", "auras"]:
@@ -3458,8 +3529,17 @@ func _check_studio_text_closure() -> void:
 	_ok("工作台：站位层级下拉仍是 melee/ranged/tower/siege 四个原始契约值",
 		tiers.size() == 4 and tiers.has("melee") and tiers.has("ranged") and tiers.has("tower") and tiers.has("siege"), str(tiers))
 	var strat_opts: Array = doc.call("Options", "buildings", "strategy")
-	_ok("工作台：建筑「归属策略」下拉 = 无 + 注册表（%d 项）" % strat_opts.size(),
-		strat_opts.has("none") and strat_opts.has("barracks_recruit") and strat_opts.has("watchtower_defense"), str(strat_opts))
+	_ok("工作台：建筑「主动策略」下拉 = 无 + 注册表（%d 项）" % strat_opts.size(),
+		strat_opts.has("none") and strat_opts.has("recruit") and strat_opts.has("fortify")
+		and strat_opts.has("grain_supply") and strat_opts.has("ground_legion")
+		and strat_opts.has("archery_mastery"), str(strat_opts))
+	var trigger_opts: Array = doc.call("Options", "strategies", "trigger")
+	_ok("工作台：策略触发方式下拉 = 主动发动 / 自动生效",
+		trigger_opts.size() == 2 and trigger_opts.has("active") and trigger_opts.has("passive"), str(trigger_opts))
+	var scope_opts: Array = doc.call("Options", "strategies", "scope")
+	_ok("工作台：策略对象下拉 = 本格 / 上下 / 左右 / 十字",
+		scope_opts.size() == 4 and scope_opts.has("self") and scope_opts.has("vertical_neighbors")
+		and scope_opts.has("horizontal_neighbors") and scope_opts.has("cross_neighbors"), str(scope_opts))
 
 
 ## 表头/标签里是否有 ≥2 个连续英文字母（与 C# VisibleTextAudit 同一口径）。
@@ -3500,7 +3580,7 @@ func _check_studio_strategy_rows() -> void:
 	var removed: Dictionary = doc.call("RemoveStrategy", new_id) if not new_id.is_empty() else {}
 	_ok("工作台·策略：删掉刚加的那条", bool(removed.get("ok", false)), str(removed.get("error", "")))
 	_ok("工作台·策略：删除后行数复原", (doc.call("Rows", "strategies") as Array).size() == before_rows.size())
-	var refused: Dictionary = doc.call("RemoveStrategy", "barracks_recruit")
+	var refused: Dictionary = doc.call("RemoveStrategy", "recruit")
 	_ok("工作台·策略：被建筑/卡牌引用的策略拒绝删除（%s）" % str(refused.get("error", "")),
 		not bool(refused.get("ok", false)), str(refused.get("error", "")))
 
@@ -3853,41 +3933,49 @@ func _studio_test_e(doc: RefCounted) -> void:
 		FileAccess.get_file_as_string(_studio_path("csv")).contains("unit.alliance_footman.desc,步兵：血 {hp} / 攻 {atk}。,"))
 
 
-## Test F（BATON_04 MODULE_3）：建筑 = 名称 + 地块策略下拉 + 悬停说明，**没有 hp**。
+## Test F（BATON_04 MODULE_3 / BATON_9 升级）：建筑 = 名称 + 首条策略下拉 + 悬停说明，**没有 hp**。
+## BATON_9 起建筑用 `strategies[]`：下拉只改第一条**主动**策略，被动策略（地面军团等）原样保留。
 func _studio_test_f(doc: RefCounted) -> void:
 	var ids := _column_ids(doc, "buildings")
 	_ok("Test F：建筑表已删除 hp / armor 列（棋盘建筑没有血）",
 		not ids.has("hp") and not ids.has("armor"), str(ids))
-	_ok("Test F：建筑表有 名称 / tile_strategy / 悬停说明 三列",
+	_ok("Test F：建筑表有 名称 / strategy / 悬停说明 三列",
 		ids.has("name") and ids.has("strategy") and ids.has("desc"), str(ids))
 	var opts: Array = doc.call("Options", "buildings", "strategy")
 	_ok("Test F：地块策略下拉 = none + planning.json 注册表（%s）" % str(opts),
-		opts.has("none") and opts.has("barracks_recruit") and opts.has("watchtower_defense"), str(opts))
+		opts.has("none") and opts.has("recruit") and opts.has("fortify")
+		and opts.has("grain_supply") and opts.has("ground_legion") and opts.has("archery_mastery"), str(opts))
 
-	var res: Dictionary = doc.call("SetCell", "buildings", "farm", "strategy", "barracks_recruit")
-	_ok("Test F：农场改成 barracks_recruit", bool(res.get("ok", false)), String(res.get("error", "")))
-	res = doc.call("SetCell", "buildings", "farm", "desc", "上下相邻格各 +1 层粮食。")
-	_ok("Test F：改建筑悬停说明（ui.csv 的 building.farm.tip）",
+	var res: Dictionary = doc.call("SetCell", "buildings", "barracks", "strategy", "fortify")
+	_ok("Test F：兵营主动策略改成 fortify", bool(res.get("ok", false)), String(res.get("error", "")))
+	res = doc.call("SetCell", "buildings", "barracks", "desc", "本格可征募任意训练牌。")
+	_ok("Test F：改建筑悬停说明（ui.csv 的 building.barracks.tip）",
 		bool(res.get("ok", false)), String(res.get("error", "")))
 	var saved: Dictionary = doc.call("Save")
 	_ok("Test F：保存成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
 
 	var planning_now := JsonFile.read_dict(_studio_path("planning"), {})
-	var farm := _find_row_in(planning_now.get("buildings", []), "farm")
-	_ok("Test F：tile_strategy 落盘为 barracks_recruit",
-		String(farm.get("tile_strategy", "")) == "barracks_recruit", str(farm.keys()))
-	_ok("Test F：建筑的光环字段原样保留（effects[0].effect.units_add）",
-		not (farm.get("effects", []) as Array).is_empty(), str(farm.keys()))
-	_ok("Test F：ui.csv 里 building.farm.tip 变成新文案",
-		FileAccess.get_file_as_string(_studio_path("csv")).contains("building.farm.tip,上下相邻格各 +1 层粮食。,"))
+	var barracks := _find_row_in(planning_now.get("buildings", []), "barracks")
+	var strategies_now: Array = barracks.get("strategies", [])
+	_ok("Test F：首条策略落盘为 fortify，被动策略 ground_legion 原样保留",
+		not strategies_now.is_empty() and String(strategies_now[0]) == "fortify"
+		and strategies_now.has("ground_legion"), str(strategies_now))
+	_ok("Test F：ui.csv 里 building.barracks.tip 变成新文案",
+		FileAccess.get_file_as_string(_studio_path("csv")).contains("building.barracks.tip,本格可征募任意训练牌。,"))
 
-	# 选 none → 字段被删掉（农场回到"纯光环建筑"）
-	res = doc.call("SetCell", "buildings", "farm", "strategy", "none")
+	# 选 none → 只摘掉主动策略（被动策略必须仍在）
+	res = doc.call("SetCell", "buildings", "barracks", "strategy", "none")
 	_ok("Test F：选 none", bool(res.get("ok", false)), String(res.get("error", "")))
 	saved = doc.call("Save")
 	_ok("Test F：保存 none 成功", bool(saved.get("ok", false)), _err_text(saved.get("errors", [])))
-	farm = _find_row_in(JsonFile.read_dict(_studio_path("planning"), {}).get("buildings", []), "farm")
-	_ok("Test F：none 会删掉 tile_strategy 字段（不留空串）", not farm.has("tile_strategy"), str(farm.keys()))
+	barracks = _find_row_in(JsonFile.read_dict(_studio_path("planning"), {}).get("buildings", []), "barracks")
+	strategies_now = barracks.get("strategies", [])
+	var active_left := false
+	for sid in strategies_now:
+		if String(sid) == "recruit" or String(sid) == "fortify":
+			active_left = true
+	_ok("Test F：none 会摘掉主动策略、保留被动策略（不留空串）",
+		not active_left and strategies_now.has("ground_legion"), str(strategies_now))
 
 	# 反向验错：没注册过的策略必须被拒
 	res = doc.call("SetCell", "buildings", "farm", "strategy", "bogus_strategy")
@@ -3919,7 +4007,7 @@ func _studio_test_g(doc: RefCounted) -> void:
 	res = doc.call("SetIntentSpawn", enemy_id, 0, "units", 0, "count", "0")
 	_ok("Test G：出兵数量 0 被拒", not bool(res.get("ok", false)), str(res.get("error", "")))
 	# ③ 策略名：ui.csv 与 planning.json 的 label 双写
-	res = doc.call("SetCell", "strategies", "barracks_recruit", "name", "兵营征召")
+	res = doc.call("SetCell", "strategies", "recruit", "name", "兵营征召")
 	_ok("Test G：改策略名（ui.csv + JSON label 双写）", bool(res.get("ok", false)), str(res.get("error", "")))
 	# ④ 新增一条意图：自动生成两套文案 key + 默认中文
 	var added: Dictionary = doc.call("AddIntent", enemy_id)
@@ -3932,8 +4020,9 @@ func _studio_test_g(doc: RefCounted) -> void:
 	# 落盘断言
 	var enemies_now := JsonFile.read_dict(_studio_path("enemies"), {})
 	var body := _find_row_in(enemies_now.get("enemies", []), enemy_id)
-	_ok("Test G：enemies.json 的 max_hp 落盘为 77", int(body.get("max_hp", 0)) == 77,
-		"max_hp=%d" % int(body.get("max_hp", 0)))
+	_ok("Test G：enemies.json 的血量区间落盘为 77~77（单值入口写 hp_min / hp_max）",
+		int(body.get("hp_min", 0)) == 77 and int(body.get("hp_max", 0)) == 77,
+		"hp_min=%d hp_max=%d" % [int(body.get("hp_min", 0)), int(body.get("hp_max", 0))])
 	var pool: Array = body.get("intent_pool", [])
 	_ok("Test G：新增后意图池多一条（%d → %d）" % [intents.size(), pool.size()],
 		pool.size() == intents.size() + 1)
@@ -3943,19 +4032,22 @@ func _studio_test_g(doc: RefCounted) -> void:
 	_ok("Test G：第一条意图的出兵数量落盘为 9",
 		spawn_now.size() >= 1 and int((spawn_now[0] as Dictionary).get("count", 0)) == 9, str(spawn_now))
 	var new_intent: Dictionary = pool[clampi(new_index, 0, pool.size() - 1)]
+	var name_key := str(new_intent.get("intent_name_key", ""))
 	var bubble_key := str(new_intent.get("bubble_text_key", ""))
 	var action_key := str(new_intent.get("action_desc_key", ""))
-	_ok("Test G：新意图自动配了气泡与悬停两套 key",
-		not bubble_key.is_empty() and not action_key.is_empty() and bubble_key != action_key,
-		"%s / %s" % [bubble_key, action_key])
+	_ok("Test G：新意图自动配了专有名字 / 气泡 / 悬停三套 key",
+		not name_key.is_empty() and not bubble_key.is_empty() and not action_key.is_empty()
+		and name_key != bubble_key and bubble_key != action_key,
+		"%s / %s / %s" % [name_key, bubble_key, action_key])
 	var csv_now := FileAccess.get_file_as_string(_studio_path("csv"))
-	_ok("Test G：新意图的两套中文文案都写进了 ui.csv",
-		csv_now.contains(bubble_key + ",") and csv_now.contains(action_key + ","))
-	_ok("Test G：策略名写进了 ui.csv 的 strategy.barracks_recruit",
-		csv_now.contains("strategy.barracks_recruit,兵营征召,"))
+	_ok("Test G：新意图的三套中文文案都写进了 ui.csv",
+		csv_now.contains(name_key + ",") and csv_now.contains(bubble_key + ",")
+		and csv_now.contains(action_key + ","))
+	_ok("Test G：策略名写进了 ui.csv 的 strategy.recruit",
+		csv_now.contains("strategy.recruit,兵营征召,"))
 	var planning_now := JsonFile.read_dict(_studio_path("planning"), {})
 	var entries: Array = (planning_now.get("tile_strategies", {}) as Dictionary).get("entries", [])
-	var entry := _find_row_in(entries, "barracks_recruit")
+	var entry := _find_row_in(entries, "recruit")
 	_ok("Test G：planning.json 的 label 同步成「兵营征召」（界面与数据不会各说各话）",
 		str(entry.get("label", "")) == "兵营征召", str(entry.get("label", "")))
 	# LF + 未编辑行逐字节保留
@@ -3970,8 +4062,8 @@ func _studio_test_g(doc: RefCounted) -> void:
 	for i in range(maxi(before_lines.size() - 1, 0)):
 		if i >= after_lines.size() or before_lines[i] != after_lines[i]:
 			changed += 1
-	_ok("Test G：ui.csv 未编辑行逐字节保留（只改 1 行 + 追加 2 行）",
-		changed == 1 and after_lines.size() == before_lines.size() + 2,
+	_ok("Test G：ui.csv 未编辑行逐字节保留（只改 1 行 + 追加 3 行）",
+		changed == 1 and after_lines.size() == before_lines.size() + 3,
 		"变了 %d 行，%d → %d 行" % [changed, before_lines.size(), after_lines.size()])
 
 ## 递归比 JSON：只允许 allow 里那一条路径不同（路径 = [key, index, key, …]）。
@@ -4174,6 +4266,9 @@ func _check_enemy_intent_pool_text() -> void:
 			intents += 1
 			var it: Dictionary = io
 			var tag := "%s/%s" % [eid, String(it.get("intent_id", "?"))]
+			var inkey := String(it.get("intent_name_key", ""))
+			if inkey.is_empty() or _i18n_or(inkey, inkey) == inkey:
+				missing.append("%s.intent_name_key=%s" % [tag, inkey])
 			var bkey := String(it.get("bubble_text_key", ""))
 			var btext := _i18n_or(bkey, bkey)
 			if bkey.is_empty() or btext == bkey or btext.strip_edges().is_empty():
@@ -4800,10 +4895,11 @@ func _check_baton4() -> void:
 		if s.contains("TowerOnlyHoldCheck"):
 			tower_lines += 1
 			if bad: tower_fail += 1
-		if s.contains("2 合 1"):
+		if s.contains("星级相加"):
 			merge_lines += 1
 			if bad: merge_fail += 1
-		if s.contains("农场仅上下光环") or s.contains("哨塔无相邻光环") or s.contains("邻格预览"):
+		if s.contains("农场仅上下") or s.contains("哨塔无相邻被动策略") or s.contains("邻格预览") \
+				or s.contains("哨塔只挂 fortify"):
 			aura_lines += 1
 			if bad: aura_fail += 1
 		if s.contains("塔几何") or s.contains("迷你塔摆位"):
@@ -4814,13 +4910,13 @@ func _check_baton4() -> void:
 		# 验收要能直接看到"塔群据守"的真实读数（outcome / 塔血量 / 扣血），不只一行汇总。
 		if s.begins_with("OK") and s.contains("TowerOnlyHoldCheck"):
 			print("  · " + s)
-		if s.begins_with("OK") and s.contains("2 合 1 原地升星：1★"):
+		if s.begins_with("OK") and s.contains("星级相加"):
 			print("  · " + s)
 	_ok("TowerOnlyHoldCheck：塔群据守判定 %d 项" % tower_lines,
 		tower_lines >= 6 and tower_fail == 0, _err_text(res.get("errors", [])))
-	_ok("2 合 1 原地升星断言 %d 项（1★+1张→2★、2★+1张→3★、满星拒绝、不返免费牌）" % merge_lines,
+	_ok("星级相加原地升星断言 %d 项（1★+1张→2★、2★+1张→3★、满星拒绝、不返免费牌）" % merge_lines,
 		merge_lines >= 6 and merge_fail == 0, _err_text(res.get("errors", [])))
-	_ok("农场仅上下光环 & 哨塔无光环断言 %d 项" % aura_lines,
+	_ok("农场仅上下被动策略 & 哨塔无被动策略断言 %d 项" % aura_lines,
 		aura_lines >= 6 and aura_fail == 0, _err_text(res.get("errors", [])))
 	_ok("放大后多塔 0 穿模几何断言 %d 项（含迷你塔摆位）" % geo_lines,
 		geo_lines >= 7 and geo_fail == 0, _err_text(res.get("errors", [])))
@@ -4918,6 +5014,72 @@ func _check_baton8() -> void:
 
 
 # ===========================================================================
+# 6p. BATON_9 专项（2026-12-05）：StS 状态内核 / 统一策略总线 / 星级相加
+# ===========================================================================
+## 规则全部在 C#（唯一实现，含反向验错）；这里只喂数据，把三份报告的 PASS 行打出来。
+func _check_baton9_model() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_9 专项自检", false, "bridge=null")
+		return
+
+	var st: Dictionary = mdl.call("Baton9StatusSelfCheck",
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}))
+	var st_lines := _arr(st.get("lines", []))
+	var st_fail := _count_prefix(st_lines, "FAIL")
+	for line in st_lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+	_ok("StatusFormulaChecks PASS（9 状态 / 力竭 0 攻 = 0 伤 / 3 攻打易伤 = 5 / 虚弱攻速 -25% / 回合倒计时 / 0 层隐藏，" + str(int(st.get("checks", 0))) + " 项）",
+		bool(st.get("ok", false)) and int(st.get("checks", 0)) >= 30 and st_fail == 0,
+		_err_text(st.get("errors", [])))
+
+	var level_id := String(_json_level().get("id", ""))
+	var sp: Dictionary = mdl.call("Baton9StrategySelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}), level_id)
+	var sp_lines := _arr(sp.get("lines", []))
+	var sp_fail := _count_prefix(sp_lines, "FAIL")
+	var sp_pass := 0
+	for line in sp_lines:
+		var s := String(line)
+		if s.begins_with("FAIL"):
+			print("  · " + s)
+		if s.begins_with("OK") and (s.contains("兵营打") or s.contains("星级继承") or s.contains("弩兵训练牌")
+				or s.contains("靶场打") or s.contains("grant_unit_buff")):
+			sp_pass += 1
+			print("  · " + s)
+	_ok("UnifiedStrategyChecks PASS（通用征募 + 专属策略 + 邻格给养 + 统一星级继承，%d 项）" % int(sp.get("checks", 0)),
+		bool(sp.get("ok", false)) and int(sp.get("checks", 0)) >= 18 and sp_fail == 0 and sp_pass >= 4,
+		_err_text(sp.get("errors", [])))
+
+	var ss: Dictionary = mdl.call("Baton9StarSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}), level_id)
+	var ss_lines := _arr(ss.get("lines", []))
+	var ss_fail := _count_prefix(ss_lines, "FAIL")
+	for line in ss_lines:
+		var s := String(line)
+		if s.begins_with("FAIL"):
+			print("  · " + s)
+		if s.begins_with("OK") and s.contains("星级相加："):
+			print("  · " + s)
+	_ok("StarSumMergeChecks PASS（1+1=2 / 2+1=3 / 1+2=3 / 3★满拒绝，%d 项）" % int(ss.get("checks", 0)),
+		bool(ss.get("ok", false)) and int(ss.get("checks", 0)) >= 12 and ss_fail == 0,
+		_err_text(ss.get("errors", [])))
+
+
+func _count_prefix(lines: Array, prefix: String) -> int:
+	var n := 0
+	for line in lines:
+		if String(line).begins_with(prefix):
+			n += 1
+	return n
+
+
+# ===========================================================================
 # 6n. 卡面 BBCode 与极简文案（BATON_3）
 # ===========================================================================
 ## 每条走**真实渲染链**：I18n.tc 解析模板 → 卡牌.gd 的 _highlight → RichTextLabel.text。
@@ -4969,11 +5131,15 @@ func _check_card_text() -> void:
 			vars["units"] = n
 			vars["towers"] = n
 			vars["spawn_count"] = n
+			# BATON_10：卡面正文统一写「训练出 {count} 名{unit}」。
+			vars["count"] = n
 		vars["cost"] = int(c.get("cost_cp", 0))
 		var u: Dictionary = unit_by_id.get(uid, {})
 		if not u.is_empty():
 			vars["hp"] = int(u.get("hp", 0))
 			vars["atk"] = int(u.get("attack_damage", 0))
+			vars["unit"] = String(u.get("display_name", uid))
+			vars["unit_name"] = vars["unit"]
 		var zh := String(i18n.call("tc", key, vars))
 		var inst := packed.instantiate()
 		root.add_child(inst)
@@ -5019,6 +5185,179 @@ func _check_card_text() -> void:
 	_ok("卡面文案极简：剥离标签后单卡 ≤ %d 字（最长 %d）" % [CARD_TEXT_MAX_CHARS, longest],
 		bad_len.is_empty(), ", ".join(bad_len))
 	_ok("卡面正文不写费用 / CP（左上角 CP 圆徽已表达）", bad_cp.is_empty(), ", ".join(bad_cp))
+
+
+## ===========================================================================
+## 6n-b. 全库文案极简度 / 终版命名（BATON_10）
+## ---------------------------------------------------------------------------
+## 只扫**玩家会读到**的几组 key；旧编辑器内部文案（editor.* / shell.*）不在这里管。
+## 五条硬规则：
+##   ① 旧词绝迹：光环 / 消耗堆 / 激活【 / 永恒；
+##   ② 术语与卡名精确匹配（征募 / 简易工事 / 粮食给养 / 训练 / 防守 / 废除 / 永久 / 策略牌）；
+##   ③ 策略 / 状态 / 词条说明 ≤ 60 字、无 BBCode、无未解析 {变量}；
+##   ④ 卡面正文 ≤ 40 字且带正确的 {count}/{unit} 模板；
+##   ⑤ 悬停说明 ≤ 80 字，无「此卡牌可以让你」「当本单位」这类套话。
+## ===========================================================================
+func _check_i18n_concise() -> void:
+	var f := FileAccess.open("res://Content/i18n/ui.csv", FileAccess.READ)
+	_ok("文案极简自检：ui.csv 可读", f != null)
+	if f == null:
+		return
+	var zh := {}
+	var header := f.get_csv_line()
+	var zh_col := header.find("zh")
+	if zh_col < 0:
+		_ok("文案极简自检：ui.csv 有 zh 列", false)
+		return
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() <= zh_col or row[0].strip_edges().is_empty():
+			continue
+		zh[row[0]] = row[zh_col]
+	f.close()
+
+	var banned := ["光环", "消耗堆", "激活【", "永恒", "此卡牌可以让你", "当本单位", "将会", "可以让你"]
+	var banned_hits: Array[String] = []
+	for key in zh.keys():
+		var text := String(zh[key])
+		for word in banned:
+			if text.contains(word):
+				banned_hits.append("%s=%s" % [key, word])
+	_ok("全库文案：旧词绝迹（光环 / 消耗堆 / 激活【 / 永恒 / 冗余套话）", banned_hits.is_empty(),
+		", ".join(banned_hits.slice(0, 8)))
+
+	var exact := {
+		"strategy.recruit": "征募",
+		"strategy.fortify": "简易工事",
+		"strategy.grain_supply": "粮食给养",
+		"card.attack_infantry": "训练",
+		"card.defense_watchtower": "防守",
+		"card.build_barracks": "兵营",
+		"card.build_watchtower": "哨塔",
+		"card.build_farm": "农场",
+		"card.badge.strategy": "策略牌",
+		"card.badge.exhaust": "废除",
+		"card.badge.power": "永久",
+		"status.strength.name": "力量",
+		"status.dexterity.name": "敏捷",
+		"status.weak.name": "虚弱",
+		"status.exhausted.name": "力竭",
+		"status.frail.name": "脆弱",
+		"status.vulnerable.name": "易伤",
+	}
+	var exact_bad: Array[String] = []
+	for key in exact.keys():
+		var want := String(exact[key])
+		if String(zh.get(key, "")) != want:
+			exact_bad.append("%s=%s（应为 %s）" % [key, zh.get(key, "<缺>"), want])
+	_ok("全库文案：终版命名精确匹配（%d 个键）" % exact.size(), exact_bad.is_empty(), ", ".join(exact_bad))
+	var official := {
+		"card.badge.strategy.desc": "只能在具有对应策略的格子上发动的卡牌。",
+		"card.badge.exhaust.desc": "打出后移入废牌堆，本场战斗不再参与抽牌循环。",
+		"strategy.grain_supply.desc": "上下相邻格每次部署单位 +1。",
+		"strategy.ground_legion.desc": "在此格训练时，额外训练 2 名步兵。",
+		"status.weak.desc": "攻速 -25%（持续 X 回合）。",
+		"status.exhausted.desc": "攻击力 -25%，不满 1 算 0（持续 X 回合）。",
+	}
+	var official_bad: Array[String] = []
+	for key in official.keys():
+		if String(zh.get(key, "")) != String(official[key]):
+			official_bad.append("%s=%s" % [key, zh.get(key, "<缺>")])
+	_ok("全库文案：官方词条 / 状态说明逐字定稿（%d 条）" % official.size(),
+		official_bad.is_empty(), ", ".join(official_bad))
+
+	var long_bad: Array[String] = []
+	var brace_bad: Array[String] = []
+	var bbcode_bad: Array[String] = []
+	for key in zh.keys():
+		var k := String(key)
+		var text := String(zh[k]).replace("\\n", "")
+		var is_short_group := (
+			(k.begins_with("strategy.") and k.ends_with(".desc"))
+			or (k.begins_with("status.") and k.ends_with(".desc"))
+			or (k.begins_with("card.badge.") and k.ends_with(".desc"))
+		)
+		if is_short_group:
+			if text.length() > 60:
+				long_bad.append("%s=%d" % [k, text.length()])
+			if text.contains("{"):
+				brace_bad.append(k)
+		if ((k.begins_with("building.") or k.begins_with("unit.") or k.begins_with("enemy."))
+				and (k.ends_with(".tip") or k.ends_with(".desc"))):
+			if text.length() > 80:
+				long_bad.append("%s=%d" % [k, text.length()])
+		if text.contains("[/color]") and not text.contains("[color="):
+			bbcode_bad.append(k)
+		if text.contains("0C86A]") or text.contains("]]"):
+			bbcode_bad.append(k)
+	_ok("全库文案：策略 / 状态 / 词条 ≤ 60 字，单位 / 建筑 / 敌人说明 ≤ 80 字",
+		long_bad.is_empty(), ", ".join(long_bad.slice(0, 8)))
+	_ok("全库文案：策略 / 状态 / 词条没有未解析的 {变量}", brace_bad.is_empty(),
+		", ".join(brace_bad.slice(0, 8)))
+	_ok("全库文案：没有 BBCode 乱码 / 残缺色码", bbcode_bad.is_empty(),
+		", ".join(bbcode_bad.slice(0, 8)))
+
+	var card_bad: Array[String] = []
+	for pair in [
+		["card.attack_infantry.desc", ["【征募】", "{count}", "名步兵"]],
+		["card.defense_watchtower.desc", ["【简易工事】", "{count}", "防御塔"]],
+		["card.attack_spearman.desc", ["【征募】", "{count}", "{unit}"]],
+		["card.attack_cavalry.desc", ["【征募】", "{count}", "{unit}"]],
+		["card.attack_crossbowman.desc", ["【征募】", "{count}", "{unit}"]],
+		["card.build_barracks.desc", ["【兵营】", "星级相加", "废除。"]],
+		["card.build_watchtower.desc", ["【哨塔】", "星级相加", "废除。"]],
+		["card.build_farm.desc", ["【农场】", "星级相加", "废除。"]],
+	]:
+		var key := String(pair[0])
+		var text := String(zh.get(key, ""))
+		for need in (pair[1] as Array):
+			if not text.contains(String(need)):
+				card_bad.append("%s 缺「%s」" % [key, need])
+		if text.replace("\\n", "").length() > 40:
+			card_bad.append("%s 超 40 字" % key)
+	_ok("全库文案：卡牌正文统一句式（训练 → {count} / {unit}；建造 → 星级相加 / 废除）",
+		card_bad.is_empty(), ", ".join(card_bad.slice(0, 8)))
+
+
+## 悬停卡牌「策略」/「废除」角标 → 极简说明（真实卡牌场景读 tooltip_text）。
+func _check_card_badge_tooltips() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	_ok("卡面角标自检：I18n 就绪", i18n != null)
+	if i18n == null:
+		return
+	_tr_i18n = i18n
+	var packed := load(CARD_SCENE) as PackedScene
+	_ok("卡面角标自检：卡牌场景可加载", packed != null)
+	if packed == null:
+		return
+	var inst: Control = packed.instantiate() as Control
+	root.add_child(inst)
+	await process_frame
+	inst.call("setup", {
+		"card_id": "badge_probe", "kind": "strategy", "card_type": "strategy",
+		"cost_cp": 1, "star": 1, "display_name": "训练", "desc": "在具有【征募】的格子训练出 4 名步兵",
+		"lifecycle": "exhaust", "units": 4, "target_mode": "strategy_tile",
+	})
+	await process_frame
+	var type_bar := inst.find_child("TypeBar", true, false) as Control
+	var crest := inst.find_child("PowerCrest", true, false) as Control
+	_ok("卡面角标：策略牌的类型徽章挂着「策略牌」极简说明",
+		type_bar != null and type_bar.tooltip_text == _tr("card.badge.strategy.desc"),
+		type_bar.tooltip_text if type_bar != null else "no TypeBar")
+	_ok("卡面角标：废除顶饰挂着「废除」极简说明",
+		crest != null and crest.visible and crest.tooltip_text == _tr("card.badge.exhaust.desc"),
+		crest.tooltip_text if crest != null else "no PowerCrest")
+	inst.call("setup", {
+		"card_id": "badge_probe_power", "kind": "general", "card_type": "general",
+		"cost_cp": 1, "star": 1, "display_name": "战鼓", "desc": "【永久】本场训练人数 +50%。",
+		"lifecycle": "power", "units": 0, "target_mode": "none_global",
+	})
+	await process_frame
+	_ok("卡面角标：永久顶饰挂着「永久」极简说明",
+		crest != null and crest.visible and crest.tooltip_text == _tr("card.badge.power.desc"),
+		crest.tooltip_text if crest != null else "no PowerCrest")
+	inst.queue_free()
+	await process_frame
 
 
 ## 去掉合法 BBCode 标签（`[...]`），剩下的 `[` / `]` 就是残缺色码。
@@ -5338,6 +5677,117 @@ func _check_enemy_stage_layout() -> void:
 		inst.queue_free()
 		vp.queue_free()
 		await process_frame
+
+
+# ===========================================================================
+# 6o2. BATON_9：规划期敌人气泡常驻（5 秒不淡出）+ 本体状态图标条
+# ===========================================================================
+func _check_baton9_bubble() -> void:
+	var meta := _status_meta_probe()
+	var strip_script := load("res://Screens/hud/status_strip.gd") as Script
+	_ok("BATON_9：本体状态条脚本可加载", strip_script != null)
+
+	# ① 组件级：0 层不画、负层数照实画、StS family 过滤。
+	if strip_script != null:
+		var strip: Control = strip_script.new()
+		root.add_child(strip)
+		strip.call("apply", [
+			{"id": "strength", "stacks": 2},
+			{"id": "weak", "stacks": 2},
+			{"id": "frail", "stacks": 0},
+			{"id": "attack_up", "stacks": 1},
+		], meta)
+		var cnt := int(strip.call("count"))
+		_ok("BATON_9：状态图标条只画 StS 的 display_on_unit 状态（力量2 + 虚弱2 = 2 个，0 层脆弱不画）",
+			cnt == 2, "count=%d" % cnt)
+		strip.queue_free()
+
+	# ② 舞台级：真实 EnemyStageCell + EnemyIntentBubble，5 秒不淡出；战斗才淡出；回规划立刻常驻。
+	var packed := load("res://Screens/hud/RightEnemyStage.tscn") as PackedScene
+	_ok("BATON_9：右侧敌人舞台场景可加载", packed != null)
+	if packed == null:
+		return
+	var stage: Control = packed.instantiate()
+	root.add_child(stage)
+	await process_frame
+	var edoc := JsonFile.read_dict(ENEMIES_JSON, {})
+	stage.call("setup_bubble", edoc.get("category_visuals", {}))
+	stage.call("set_chain_context", {"status_meta": meta})
+	var enemy := {
+		"id": "gnoll_warlord",
+		"name_key": "enemy.gnoll_warlord.name",
+		"portrait": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
+		"desc_key": "enemy.gnoll_warlord.desc",
+		"hp": 30, "max_hp": 30, "block": 0, "block_cap": 99, "alive": true,
+		"statuses": [
+			{"id": "strength", "stacks": 2},
+			{"id": "weak", "stacks": 2},
+			{"id": "frail", "stacks": 0},
+		],
+		"intent": {
+			"id": "warcry",
+			"intent_name_key": "enemy.gnoll_warlord.intent.warcry",
+			"bubble_text_key": "enemy.gnoll_warlord.bubble.warcry",
+			"action_desc_key": "enemy.gnoll_warlord.action.warcry",
+			"categories": ["attack", "buff"],
+			"spawn_units": [{"unit_id": "gnoll_raider", "count": 3, "star": 1}],
+			"spawn_towers": [],
+			"apply_statuses": [{"status_id": "strength", "stacks": 2, "target": "enemy_army", "scope": "this_round"}],
+		},
+	}
+	stage.call("apply", [enemy], {}, "planning")
+	await create_timer(0.15).timeout
+	var s0: Dictionary = stage.call("bubble_state")
+	_ok("BATON_9：规划期第 1 帧气泡已弹出（含意图专有名字）",
+		bool(s0.get("open", false)) and is_equal_approx(float(s0.get("alpha", 0.0)), 1.0),
+		str(s0))
+	await create_timer(5.2).timeout
+	var s1: Dictionary = stage.call("bubble_state")
+	_ok("BATON_9：规划期停留 5 秒后气泡仍常驻清晰（无定时自动淡出）",
+		bool(s1.get("open", false)) and is_equal_approx(float(s1.get("alpha", 0.0)), 1.0),
+		str(s1))
+	var sc := int(stage.call("status_count_at", 0))
+	_ok("BATON_9：敌人本体状态图标 = 2（力量2 / 虚弱2，0 层不画）", sc == 2, "count=%d" % sc)
+	var bprobe := String(stage.call("bubble_probe"))
+	_ok("BATON_9：气泡渲染后 0 个阿拉伯数字（名字+短句，%s）" % bprobe,
+		bprobe.contains("bubble=1") and bprobe.contains("digits=0"), bprobe)
+
+	stage.call("apply", [enemy], {}, "battle")
+	await create_timer(0.45).timeout
+	var s2: Dictionary = stage.call("bubble_state")
+	_ok("BATON_9：切入战斗阶段气泡平滑淡出（alpha=0 / 隐藏）",
+		not bool(s2.get("open", true)) and float(s2.get("alpha", 0.0)) <= 0.01,
+		str(s2))
+
+	stage.call("apply", [enemy], {}, "planning")
+	await create_timer(0.15).timeout
+	var s3: Dictionary = stage.call("bubble_state")
+	_ok("BATON_9：下一轮回到规划期，气泡立刻刷新并重新常驻",
+		bool(s3.get("open", false)) and is_equal_approx(float(s3.get("alpha", 0.0)), 1.0),
+		str(s3))
+	stage.queue_free()
+
+
+func _status_meta_probe() -> Dictionary:
+	var meta := {}
+	var doc := JsonFile.read_dict(STATUS_JSON, {})
+	var order := 0
+	for row in doc.get("statuses", []):
+		var d: Dictionary = row
+		var sid := String(d.get("id", ""))
+		if sid.is_empty():
+			continue
+		meta[sid] = {
+			"family": String(d.get("family", "combat_state")),
+			"display_on_unit": bool(d.get("display_on_unit", false)),
+			"is_debuff": bool(d.get("is_debuff", false)),
+			"kind": String(d.get("kind", "")),
+			"combat_slot": String(d.get("combat_slot", "")),
+			"icon_path": String(d.get("icon_path", "")),
+			"order": order,
+		}
+		order += 1
+	return meta
 
 
 # ===========================================================================
@@ -5784,7 +6234,7 @@ func _tt_check_card_modes() -> void:
 	card.call("setup", {
 		"mode": "building", "id": "barracks", "name_key": "building.barracks",
 		"icon": "res://Content/art/图标/建筑/barracks.png", "star": 2,
-		"chip_key": "strategy.barracks_recruit", "chip_vars": {},
+		"chip_key": "strategy.recruit", "chip_vars": {},
 		"desc_key": "building.barracks.tip", "name_vars": {},
 	}, false)
 	await process_frame
@@ -5797,8 +6247,8 @@ func _tt_check_card_modes() -> void:
 		and probe.contains("hp=0") and probe.contains("atk=0") and probe.contains("armor=0")
 		and not hp_row.visible and not foot.visible
 		and hp.text == "" and atk.text == "" and armor.text == "", probe)
-	_ok("棋盘建筑模式：策略 / 光环签居中可见（%s）" % (chip.text if chip != null else "?"),
-		probe.contains("chip=1") and chip != null and chip.text == _tr("strategy.barracks_recruit"))
+	_ok("棋盘建筑模式：策略签居中可见（%s）" % (chip.text if chip != null else "?"),
+		probe.contains("chip=1") and chip != null and chip.text == _tr("strategy.recruit"))
 	_ok("建筑模式没有攻/甲图标行（Foot 隐藏即整行不画）", not foot.visible)
 	card.queue_free()
 	await process_frame
@@ -6126,17 +6576,17 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		probe.contains("src=tile") and probe.contains("l1=1") and probe.contains("l2=1")
 		and probe.contains("cards=2") and int(mgr.call("clipped_panels")) == 0, probe)
 	var l1_board := String(mgr.call("l1_text"))
-	_ok("[%s] L1 读到 strategy.barracks_recruit.desc 与 tile.layer.food（+1）" % tag,
-		l1_board.contains(_tr("strategy.barracks_recruit"))
+	_ok("[%s] L1 读到 strategy.recruit.desc 与 tile.layer.food（+1）" % tag,
+		l1_board.contains(_tr("strategy.recruit"))
 		and l1_board.contains(_tr("tile.layer.food")), l1_board.left(220))
 	var bcards: Array = mgr.call("card_rects")
 	_ok("[%s] Level 2 恰为两张卡" % tag, bcards.size() == 2, str(bcards.size()))
 	if bcards.size() >= 2:
 		var b0 := String(bcards[0]["probe"])
 		var b1 := String(bcards[1]["probe"])
-		_ok("[%s] 建筑卡：无血攻甲、策略签=兵营策略、星级徽标" % tag,
+		_ok("[%s] 建筑卡：无血攻甲、策略签=征募、星级徽标" % tag,
 			b0.contains("mode=building") and b0.contains("stats=0") and b0.contains("chip=1")
-			and b0.contains(_tr("strategy.barracks_recruit")), b0)
+			and b0.contains(_tr("strategy.recruit")), b0)
 		_ok("[%s] 步兵卡：血/攻/甲完整、名字走 ui.csv" % tag,
 			b1.contains("mode=combat") and b1.contains("stats=3")
 			and b1.contains(_tr("unit.alliance_footman")), b1)
@@ -6183,9 +6633,9 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		var wcards: Array = mgr.call("card_rects")
 		var w0 := String(wcards[0]["probe"]) if wcards.size() > 0 else ""
 		var w1 := String(wcards[1]["probe"]) if wcards.size() > 1 else ""
-		_ok("[%s] 哨塔格 → 建筑卡（哨塔策略）+ 防御塔卡（血/攻/甲）" % tag,
+		_ok("[%s] 哨塔格 → 建筑卡（简易工事）+ 防御塔卡（血/攻/甲）" % tag,
 			wcards.size() == 2 and w0.contains("mode=building") and w0.contains("stats=0")
-			and w0.contains(_tr("strategy.watchtower_defense"))
+			and w0.contains(_tr("strategy.fortify"))
 			and w1.contains("mode=combat") and w1.contains("stats=3")
 			and w1.contains(_tr("unit.watchtower_bolt")), w0 + " | " + w1)
 	# --- 纯空格：只轻量 L1 ---

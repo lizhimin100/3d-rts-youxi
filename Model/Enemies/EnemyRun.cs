@@ -20,6 +20,12 @@ namespace WarIsland.Model
         public int Block;
         public EnemyIntentPlan Intent;
 
+        /// <summary>
+        /// 本体级 Buff / Debuff（BATON_9）：力量/敏捷/虚弱/力竭/脆弱/易伤/下回合升降。
+        /// 每轮开战部署时整份拍给该阵营全部单位与防御塔；回合结束在这里倒计时。
+        /// </summary>
+        public StatusStack Statuses;
+
         public readonly Dictionary<string, int> IntentUses =
             new Dictionary<string, int>(StringComparer.Ordinal);
         public readonly Dictionary<string, int> IntentLastRound =
@@ -119,6 +125,11 @@ namespace WarIsland.Model
         public int RoundIndex = -1;
 
         private readonly Rng _rng;
+        /// <summary>
+        /// 血量区间随机的派生流盐值（BATON_9）：HP  roll 用 seed ^ salt 的独立流，
+        /// 不消耗意图 RNG —— 调 hp_min/hp_max 不会重排意图序列，推演调平与旧基线可比。
+        /// </summary>
+        private const int HpSeedSalt = 0x48505EED;
         private readonly List<EnemyStatusApply> _pendingBuffs = new List<EnemyStatusApply>();
         private readonly List<EnemyIntentEvent> _events = new List<EnemyIntentEvent>();
 
@@ -137,17 +148,24 @@ namespace WarIsland.Model
         public bool AllDead => AliveCount <= 0;
         public bool PendingAllocation => Draft != null && Draft.Pending;
 
-        public EnemyRun(EnemyCatalog catalog, IReadOnlyList<EnemySpawn> roster, int seed)
+        public EnemyRun(EnemyCatalog catalog, IReadOnlyList<EnemySpawn> roster, int seed,
+            StatusCatalog statusCatalog = null)
         {
             Catalog = catalog ?? EnemyCatalog.Empty;
             _rng = new Rng(seed);
+            var hpRng = new Rng(seed ^ HpSeedSalt);
+            StatusCatalog statuses = statusCatalog ?? StatusCatalog.Empty;
             if (roster == null) return;
             for (int i = 0; i < roster.Count; i++)
             {
                 EnemySpawn sp = roster[i];
                 if (sp == null || string.IsNullOrEmpty(sp.Id)) continue;
-                EnemyBodyState body = Catalog.Spawn(sp.Id, sp.MaxHp);
-                if (body != null) Bodies.Add(body);
+                EnemyBodyState body = Catalog.Spawn(sp.Id, sp.MaxHp, hpRng);
+                if (body != null)
+                {
+                    if (body.Statuses == null) body.Statuses = new StatusStack(statuses);
+                    Bodies.Add(body);
+                }
             }
             Recompute();
         }
@@ -176,6 +194,98 @@ namespace WarIsland.Model
         // =================================================================
         // 规划：抽意图
         // =================================================================
+        /// <summary>
+        /// 每名本体回合开始：结算 `next_turn` 状态（下回合获得/失去力量敏捷）。
+        /// 调用时机 = 每轮规划开始、抽意图之前。
+        /// </summary>
+        public void BeginRoundStatuses()
+        {
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                if (Bodies[i].Statuses != null) Bodies[i].Statuses.BeginRound();
+            }
+        }
+
+        /// <summary>每名本体回合结束：所有持续型 Debuff 层数 -1。</summary>
+        public void EndRoundStatuses()
+        {
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                if (Bodies[i].Statuses != null) Bodies[i].Statuses.EndRound();
+            }
+        }
+
+        /// <summary>
+        /// 把本轮意图里的状态载荷落到**本体**上（BATON_9 口径）：
+        ///   · `enemy_army` → 发源敌人自己的 <see cref="EnemyBodyState.Statuses"/>；
+        ///   · `player_army` → 玩家本体。
+        /// 开战部署单位时再由 <see cref="AggregateStatuses"/> 拍给战场实体。
+        /// </summary>
+        public void ApplyIntentStatuses(PlayerBodyState player, EnemyWavePlan plan)
+        {
+            if (plan == null) return;
+            for (int i = 0; i < plan.Buffs.Count; i++)
+            {
+                EnemyStatusApply b = plan.Buffs[i];
+                EnemyBodyState body = FindBody(b.SourceId);
+                if (body == null || body.Statuses == null) continue;
+                body.Statuses.Apply(b.StatusId, Math.Max(b.Stacks, 1));
+            }
+            if (player == null) return;
+            for (int i = 0; i < plan.Debuffs.Count; i++)
+            {
+                EnemyStatusApply d = plan.Debuffs[i];
+                player.Statuses.Apply(d.StatusId, Math.Max(d.Stacks, 1));
+            }
+        }
+
+        /// <summary>
+        /// 敌方全体的状态合并（多本体时同 id 取**绝对值更大**的那一份，避免多 Boss 重复叠力量）。
+        /// 返回给战场单位拍快照用。
+        /// </summary>
+        public List<ActiveStatus> AggregateStatuses()
+        {
+            var merged = new Dictionary<string, int>(StringComparer.Ordinal);
+            var order = new List<string>();
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState body = Bodies[i];
+                if (!body.Alive || body.Statuses == null) continue;
+                List<ActiveStatus> list = body.Statuses.Snapshot();
+                for (int k = 0; k < list.Count; k++)
+                {
+                    string id = list[k].StatusId;
+                    int n = list[k].Stacks;
+                    if (!merged.TryGetValue(id, out int cur))
+                    {
+                        merged[id] = n;
+                        order.Add(id);
+                    }
+                    else if (Math.Abs(n) > Math.Abs(cur))
+                    {
+                        merged[id] = n;
+                    }
+                }
+            }
+            var outList = new List<ActiveStatus>(order.Count);
+            for (int i = 0; i < order.Count; i++)
+            {
+                int n = merged[order[i]];
+                if (n != 0) outList.Add(new ActiveStatus(order[i], n));
+            }
+            return outList;
+        }
+
+        private EnemyBodyState FindBody(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                if (string.Equals(Bodies[i].Id, id, StringComparison.Ordinal)) return Bodies[i];
+            }
+            return null;
+        }
+
         /// <summary>
         /// 每轮规划开始时调用：轮次 +1、清空本轮盾、为每个存活本体抽一条意图。
         /// **确定性**：同一个 seed + 同样的历史 = 同样的意图序列（推演可复现）。
@@ -255,6 +365,7 @@ namespace WarIsland.Model
             var plan = new EnemyIntentPlan
             {
                 IntentId = def.Id,
+                IntentNameKey = def.IntentNameKey,
                 Type = def.Type,
                 TextKey = string.IsNullOrEmpty(def.TextKey) ? IntentTypes.DefaultTextKey(def.Type) : def.TextKey,
                 DescKey = def.DescKey,

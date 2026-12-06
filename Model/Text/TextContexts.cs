@@ -109,7 +109,7 @@ namespace WarIsland.Model.Text
                 case "card":
                     return new[]
                     {
-                        "cost", "spawn_count", "star", "card_type", "lifecycle", "copies",
+                        "cost", "count", "unit", "star", "card_type", "lifecycle", "copies",
                         "unit.hp", "unit.atk", "unit.armor", "hp", "armor",
                     };
                 case "building":
@@ -168,9 +168,12 @@ namespace WarIsland.Model.Text
                 ctx["spawn_count"] = spawn;
                 ctx["units"] = spawn;
                 ctx["towers"] = spawn;   // 立塔卡的模板一直用 {towers}
+                // BATON_10：卡面正文统一写「训练出 {count} 名」——{count} 指**每格产出人数**，
+                // 牌堆份数只留给 {copies}（旧口径把 {count} 当份数，会让正文显示 5 名）。
+                ctx["count"] = spawn;
             }
             Put(ctx, "copies", NumText(row, "count"));
-            Put(ctx, "count", NumText(row, "count"));
+            if (!ctx.ContainsKey("count")) Put(ctx, "count", NumText(row, "count"));
             if (!ctx.ContainsKey("star")) ctx["star"] = "1";
 
             IReadOnlyDictionary<string, object> unit;
@@ -182,6 +185,9 @@ namespace WarIsland.Model.Text
                 Put(ctx, "unit.attack_cooldown", NumText(unit, "attack_cooldown"));
                 Put(ctx, "unit.attack_range", NumText(unit, "attack_range"));
                 Put(ctx, "unit.name", Str(unit, "display_name"));
+                // BATON_10：卡面正文统一写「训练出 {count} 名{unit}」。
+                Put(ctx, "unit", Str(unit, "display_name"));
+                Put(ctx, "unit_name", Str(unit, "display_name"));
                 // 卡牌说明里 {hp} 指"这张牌产出的单位"，{atk} 同理（与建筑的 {hp} 不冲突：一张牌只可能是其中一类）
                 if (!ctx.ContainsKey("hp")) Put(ctx, "hp", NumText(unit, "hp"));
                 if (!ctx.ContainsKey("atk")) Put(ctx, "atk", NumText(unit, "attack_damage"));
@@ -522,7 +528,8 @@ namespace WarIsland.Model.Text
             { "hit", "命中" }, { "dodge", "闪避" }, { "crit", "暴击" }, { "is_tower", "是否塔" },
             // 卡牌
             { "cost", "费用 CP" }, { "cost_cp", "费用 CP" }, { "spawn_count", "每格产出人数" },
-            { "count", "牌堆份数" }, { "copies", "牌堆份数" }, { "units", "每格产出人数" }, { "star", "星级" },
+            { "count", "每格产出人数" }, { "copies", "牌堆份数" }, { "units", "每格产出人数" },
+            { "unit", "产出兵种名" }, { "unit_name", "产出兵种名" }, { "star", "星级" },
             { "card_type", "卡牌类型" }, { "lifecycle", "生命周期" },
             // 建筑
             { "tier", "层级" }, { "aura_value", "光环数值" }, { "effect_value", "效果数值" },

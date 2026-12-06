@@ -393,6 +393,11 @@ namespace WarIsland.Bridge
                 { "tile", check.Tile },
                 { "cost_cp", check.CostCp },
                 { "privileged", check.Privileged },
+                { "tile_star", check.TileStar },
+                { "card_star", check.CardStar },
+                { "upgrade_to_star", check.UpgradeToStar },
+                { "will_max_star", check.WillMaxStar },
+                { "at_max_star", check.AtMaxStar },
                 { "needs_tile", CardTargetModes.NeedsTile(check.Mode) },
                 { "line", check.Line() },
             };
@@ -792,6 +797,46 @@ namespace WarIsland.Bridge
             };
         }
 
+        /// <summary>
+        /// **截图/自检专用**：给玩家本体或敌人本体挂一条 StS 状态（力量/敏捷/虚弱/力竭/脆弱/易伤…），
+        /// 并立刻把本体快照拍给战场上的同阵营实体，让头顶图标与数值同时可见。
+        /// 正式玩法永远不会调它 —— 状态只由意图/卡牌/遗物赋予。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugStatus(int handle, string owner,
+            string statusId, int stacks)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!session.Statuses.IsValidId(statusId)) return Err("未注册状态：" + statusId);
+            int n = Math.Max(stacks, 1);
+            int applied = 0;
+            if (owner == "player")
+            {
+                if (session.Player.Statuses.Apply(statusId, n)) applied += 1;
+                if (session.Battle != null)
+                    applied += session.Battle.StampBodyStatuses(0, session.Player.Snapshot());
+            }
+            else if (owner == "enemy")
+            {
+                if (!session.HasEnemies || session.Enemies.Bodies.Count == 0)
+                    return Err("本关没有敌人本体");
+                EnemyBodyState body = session.Enemies.Bodies[0];
+                if (body.Statuses != null && body.Statuses.Apply(statusId, n)) applied += 1;
+                if (session.Battle != null)
+                    applied += session.Battle.StampBodyStatuses(1, session.Enemies.AggregateStatuses());
+            }
+            else
+            {
+                return Err("owner 只能是 player / enemy");
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "applied", applied },
+                { "summary", session.Player.Statuses.Describe() },
+            };
+        }
+
         // =================================================================
         // 2026-11-28 第 5 棒：战后「光点拖拽 / 点选 + 数字分配」双轨分伤
         //
@@ -1067,6 +1112,9 @@ namespace WarIsland.Bridge
                 { "enemies", EnemiesArray(st.Enemies) },
                 { "allocation", AllocationDict(st.Allocation) },
                 { "allocation_summary", session.AllocationSummary },
+                // ---- 2026-12-05 BATON_9：玩家本体 Buff/Debuff（规划/战斗期都可查看）----
+                { "player_statuses", StatusArray(st.PlayerStatuses) },
+                { "player_status_summary", StatusCatalog.Describe(st.PlayerStatuses) },
             };
         }
 
@@ -1120,6 +1168,7 @@ namespace WarIsland.Bridge
                     { "block_cap", e.BlockCap },
                     { "threat", e.Threat },
                     { "alive", e.Alive },
+                    { "statuses", StatusArray(e.Statuses) },
                 };
                 if (e.Intent != null)
                 {
@@ -1175,6 +1224,7 @@ namespace WarIsland.Bridge
                     row["intent"] = new Godot.Collections.Dictionary
                     {
                         { "id", e.Intent.IntentId },
+                        { "intent_name_key", e.Intent.IntentNameKey },
                         { "type", e.Intent.Type },
                         { "icon", e.Intent.IconPath },
                         { "color", e.Intent.Color },
@@ -2480,6 +2530,105 @@ namespace WarIsland.Bridge
                 { "checks", report.Checks },
                 { "errors", ToGodotArray(report.Errors) },
                 { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// BATON_9 专项自检（纯 Model）：《杀戮尖塔》式 9 种状态 / 严格数学顺序 /
+        /// 1 攻哨塔力竭 = 0 伤 / 3 攻打易伤 = 5 伤 / 虚弱攻速 -25%。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton9StatusSelfCheck(
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary combatDict)
+        {
+            CheckReport report = StatusFormulaChecks.Run(
+                ToPlainDict(statusesDict), ToPlainDict(combatDict));
+            return ReportToDict(report);
+        }
+
+        /// <summary>
+        /// BATON_9 专项自检（纯 Model）：统一策略总线（通用征募 / 被动邻格 / 专属触发 / 星级继承 / 泛化效果）。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton9StrategySelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            string levelId)
+        {
+            if (!TryResolveShellLayout(levelsDict, shellsDict, layoutsDict, levelId,
+                    out IDictionary<string, object> shell, out IDictionary<string, object> layout, out string error))
+                return ErrorReport(error);
+            CheckReport report = UnifiedStrategyChecks.Run(
+                ToPlainDict(planningDict), ToPlainDict(unitsDict), ToPlainDict(combatDict), shell, layout);
+            return ReportToDict(report);
+        }
+
+        /// <summary>
+        /// BATON_9 专项自检（纯 Model）：建造升星 = 星级相加（1+1=2 / 2+1=3 / 1+2=3 / 3★满拒绝）。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton9StarSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            string levelId)
+        {
+            if (!TryResolveShellLayout(levelsDict, shellsDict, layoutsDict, levelId,
+                    out IDictionary<string, object> shell, out IDictionary<string, object> layout, out string error))
+                return ErrorReport(error);
+            CheckReport report = StarSumMergeChecks.Run(
+                ToPlainDict(planningDict), ToPlainDict(unitsDict), ToPlainDict(combatDict), shell, layout);
+            return ReportToDict(report);
+        }
+
+        private bool TryResolveShellLayout(
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            string levelId,
+            out IDictionary<string, object> shell,
+            out IDictionary<string, object> layout,
+            out string error)
+        {
+            shell = null;
+            layout = null;
+            error = "";
+            var levelRow = FindRow(ToPlainDict(levelsDict), "levels", levelId);
+            if (levelRow == null) { error = "找不到关卡：" + levelId; return false; }
+            var asm = JValDict(levelRow, "assembly");
+            if (asm == null) { error = $"关卡 {levelId} 缺 assembly"; return false; }
+            shell = FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell"));
+            layout = FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout"));
+            if (shell == null || layout == null) { error = "关卡 assembly 缺底壳或布局卡"; return false; }
+            return true;
+        }
+
+        private static Godot.Collections.Dictionary ReportToDict(CheckReport report)
+        {
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        private static Godot.Collections.Dictionary ErrorReport(string error)
+        {
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", false },
+                { "checks", 0 },
+                { "errors", ToGodotArray(new List<string> { error }) },
+                { "lines", new Godot.Collections.Array() },
             };
         }
 

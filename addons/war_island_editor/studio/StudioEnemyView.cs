@@ -45,7 +45,9 @@ namespace WarIsland.EditorStudio
         // 右上：基础属性
         private Label _enemyTitle;
         private LineEdit _nameEdit;
-        private SpinBox _hpSpin;
+        private SpinBox _hpMinSpin;
+        private SpinBox _hpMaxSpin;
+        private Label _hpRangeLabel;
         private Label _enemyKeys;
 
         // 右下：意图池
@@ -60,6 +62,7 @@ namespace WarIsland.EditorStudio
         private VBoxContainer _form;
 
         // 表单里需要反复读写的控件
+        private LineEdit _intentNameEdit;
         private TextEdit _bubbleEdit;
         private Label _bubbleCount;
         private Label _bubbleAdvice;
@@ -214,20 +217,39 @@ namespace WarIsland.EditorStudio
             row.AddChild(nameBox);
 
             var hpBox = StudioSkin.VBox(2);
-            hpBox.AddChild(StudioSkin.Caption("本体血量（打光它才算赢）", StudioSkin.Sub));
-            _hpSpin = new SpinBox
+            hpBox.AddChild(StudioSkin.Caption("本体血量区间（每场在下限~上限之间随机）", StudioSkin.Sub));
+            var hpRow = StudioSkin.HBox(6);
+            _hpMinSpin = new SpinBox
             {
-                Name = "enemy_hp_spin",
+                Name = "enemy_hp_min_spin",
                 MinValue = 1,
                 MaxValue = 9999,
                 Step = 1,
                 AllowGreater = false,
                 AllowLesser = false,
-                CustomMinimumSize = new Vector2(130, 32),
+                CustomMinimumSize = new Vector2(96, 32),
             };
-            _wires.Wire(_hpSpin, SpinBox.SignalName.ValueChanged,
-                new StudioRelay { DoubleHandler = OnEnemyHpChanged }, "FireDouble");
-            hpBox.AddChild(_hpSpin);
+            _wires.Wire(_hpMinSpin, SpinBox.SignalName.ValueChanged,
+                new StudioRelay { DoubleHandler = OnEnemyHpRangeChanged }, "FireDouble");
+            hpRow.AddChild(_hpMinSpin);
+            hpRow.AddChild(StudioSkin.Caption("~", StudioSkin.Sub));
+            _hpMaxSpin = new SpinBox
+            {
+                Name = "enemy_hp_max_spin",
+                MinValue = 1,
+                MaxValue = 9999,
+                Step = 1,
+                AllowGreater = false,
+                AllowLesser = false,
+                CustomMinimumSize = new Vector2(96, 32),
+            };
+            _wires.Wire(_hpMaxSpin, SpinBox.SignalName.ValueChanged,
+                new StudioRelay { DoubleHandler = OnEnemyHpRangeChanged }, "FireDouble");
+            hpRow.AddChild(_hpMaxSpin);
+            hpBox.AddChild(hpRow);
+            _hpRangeLabel = StudioSkin.Caption("下限 ≤ 上限（写反会自动对调）", StudioSkin.Dim);
+            _hpRangeLabel.Name = "prog_hp_range";
+            hpBox.AddChild(_hpRangeLabel);
             row.AddChild(hpBox);
 
             var descBox = StudioSkin.VBox(2);
@@ -369,7 +391,8 @@ namespace WarIsland.EditorStudio
                 EnemyEntry e = model.EnemyEntries[i];
                 string name = model.EntityText(e.NameKey);
                 if (name.Length == 0) name = e.Id;
-                string line = name + "　本体 " + e.MaxHp + " 血 · " + e.Intents.Count + " 条意图";
+                string hpText = e.HpMin == e.HpMax ? e.HpMin + " 血" : e.HpMin + "~" + e.HpMax + " 血";
+                string line = name + "　本体 " + hpText + " · " + e.Intents.Count + " 条意图";
                 if (filter.Length > 0 && !line.ToLowerInvariant().Contains(filter) && !e.Id.ToLowerInvariant().Contains(filter))
                     continue;
                 var b = new Button
@@ -412,11 +435,14 @@ namespace WarIsland.EditorStudio
                     _enemyTitle.Text = "当前敌人（无）";
                     _nameEdit.Text = "";
                     _descEdit.Text = "";
-                    _hpSpin.Value = 1;
+                    _hpMinSpin.Value = 1;
+                    _hpMaxSpin.Value = 1;
+                    _hpRangeLabel.Text = "下限 ≤ 上限（写反会自动对调）";
                     _enemyKeys.Text = "";
                     _nameEdit.Editable = false;
                     _descEdit.Editable = false;
-                    _hpSpin.Editable = false;
+                    _hpMinSpin.Editable = false;
+                    _hpMaxSpin.Editable = false;
                     return;
                 }
                 StudioModel model = Model;
@@ -424,10 +450,14 @@ namespace WarIsland.EditorStudio
                 _enemyTitle.Text = "当前敌人 · " + (name.Length > 0 ? name : enemy.Id);
                 _nameEdit.Editable = true;
                 _descEdit.Editable = true;
-                _hpSpin.Editable = true;
+                _hpMinSpin.Editable = true;
+                _hpMaxSpin.Editable = true;
                 _nameEdit.Text = name;
                 _descEdit.Text = model.EntityText(enemy.DescKey);
-                _hpSpin.Value = enemy.MaxHp;
+                _hpMinSpin.Value = enemy.HpMin;
+                _hpMaxSpin.Value = enemy.HpMax;
+                _hpRangeLabel.Text = "本场血量 " + enemy.HpMin + " ~ " + enemy.HpMax
+                    + (enemy.HpMin == enemy.HpMax ? "（固定）" : "（随机）");
                 _enemyKeys.Text = "标识 " + enemy.Id + "　·　名字 key " + enemy.NameKey
                     + "　·　说明 key " + (enemy.DescKey.Length > 0 ? enemy.DescKey : "（未配置）");
             }
@@ -497,6 +527,8 @@ namespace WarIsland.EditorStudio
         private static string IntentSummary(StudioModel model, IntentEntry intent)
         {
             var sb = new StringBuilder();
+            string intentName = model.EntityText(intent.IntentNameKey);
+            if (intentName.Length > 0) sb.Append(intentName).Append(" · ");
             JNode cats = intent.Node.Get("categories");
             if (cats != null && cats.IsArray && cats.Items.Count > 0)
             {
@@ -565,6 +597,7 @@ namespace WarIsland.EditorStudio
         {
             _rowWires.UnwireOwner(_form);
             ClearChildren(_form);
+            _intentNameEdit = null;
             _bubbleEdit = null;
             _bubbleCount = null;
             _bubbleAdvice = null;
@@ -582,6 +615,7 @@ namespace WarIsland.EditorStudio
                 return;
             }
             BuildFormHeader(enemy, intent);
+            BuildIntentNameBlock(enemy, intent);
             BuildCategoryBlock(enemy, intent);
             BuildBubbleBlock(enemy, intent);
             BuildActionBlock(enemy, intent);
@@ -595,12 +629,39 @@ namespace WarIsland.EditorStudio
             var title = StudioSkin.Label("意图编辑 · " + IntentSummary(Model, intent), StudioSkin.FontTitle, StudioSkin.Gold);
             title.Name = "enemy_form_title";
             box.AddChild(title);
-            var key = StudioSkin.Caption("标识 " + intent.Id + "　·　气泡 key " + intent.BubbleKey + "　·　行动 key " + intent.ActionKey,
+            var key = StudioSkin.Caption("标识 " + intent.Id + "　·　名字 key " + intent.IntentNameKey
+                + "　·　气泡 key " + intent.BubbleKey + "　·　行动 key " + intent.ActionKey,
                 StudioSkin.Dim);
             key.Name = "prog_intent_keys";
             key.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             box.AddChild(key);
             _form.AddChild(box);
+        }
+
+        /// <summary>意图专有名字：与底层效果解耦，不同的敌人可以给同类强化起不同名字。</summary>
+        private void BuildIntentNameBlock(EnemyEntry enemy, IntentEntry intent)
+        {
+            SectionPanel sec = Section("意图名称",
+                "玩家在敌人气泡第一行看到的专有名字；和下面的效果彻底独立");
+            var row = StudioSkin.HBox(10);
+            _intentNameEdit = new LineEdit
+            {
+                Name = "intent_name_edit",
+                Text = Model.EntityText(intent.IntentNameKey),
+                PlaceholderText = "例如：铁壁誓言",
+                CustomMinimumSize = new Vector2(300, 32),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            };
+            _rowWires.Wire(_intentNameEdit, LineEdit.SignalName.TextSubmitted,
+                new StudioRelay { TextHandler = OnIntentNameSubmitted }, "FireText");
+            _rowWires.Wire(_intentNameEdit, Control.SignalName.FocusExited,
+                new StudioRelay { Handler = OnIntentNameFocusExited });
+            row.AddChild(_intentNameEdit);
+            row.AddChild(StudioSkin.Spacer());
+            var key = StudioSkin.Caption("文案 key：" + intent.IntentNameKey, StudioSkin.Dim);
+            key.Name = "prog_intent_name_key";
+            row.AddChild(key);
+            sec.Body.AddChild(row);
         }
 
         private SectionPanel Section(string title, string hint)
@@ -682,6 +743,9 @@ namespace WarIsland.EditorStudio
             _bubbleEdit = new TextEdit
             {
                 Name = "bubble_edit",
+                Editable = true,
+                FocusMode = FocusModeEnum.All,
+                MouseFilter = MouseFilterEnum.Stop,
                 CustomMinimumSize = new Vector2(0, 56),
                 SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 WrapMode = TextEdit.LineWrappingMode.Boundary,
@@ -689,8 +753,11 @@ namespace WarIsland.EditorStudio
                 Text = Model.EntityText(intent.BubbleKey),
             };
             _bubbleEdit.AddThemeFontSizeOverride("font_size", StudioSkin.FontBody);
+            // TextChanged 实时写内存；FocusExited 再落一次，防止输入法最后一个组合字没触发变更。
             _rowWires.Wire(_bubbleEdit, TextEdit.SignalName.TextChanged,
                 new StudioRelay { Handler = OnBubbleChanged });
+            _rowWires.Wire(_bubbleEdit, Control.SignalName.FocusExited,
+                new StudioRelay { Handler = OnBubbleFocusExited });
             sec.Body.AddChild(_bubbleEdit);
 
             var foot = StudioSkin.HBox(12);
@@ -776,8 +843,8 @@ namespace WarIsland.EditorStudio
 
         private void BuildPayloadBlock(EnemyEntry enemy, IntentEntry intent)
         {
-            BuildSpawnSection(intent, "units", "攻击出兵配置", "兵种 / 数量 / 星级 —— 这是战斗里真正刷出来的兵");
-            BuildSpawnSection(intent, "towers", "防御立塔配置", "防御塔 / 数量 / 星级 —— 防御载荷会在敌线立塔");
+            BuildSpawnSection(intent, "units", "出兵配置", "兵种 / 数量 / 星级 —— 战斗里真正刷出来的兵");
+            BuildSpawnSection(intent, "towers", "立塔配置", "防御塔 / 数量 / 星级 —— 防御载荷会在敌线立塔");
             BuildStatusSection(intent);
         }
 
@@ -876,7 +943,8 @@ namespace WarIsland.EditorStudio
 
         private void BuildStatusSection(IntentEntry intent)
         {
-            SectionPanel sec = Section("状态附加配置", "给自己人挂强化、或给玩家挂负面；层数 1~99");
+            SectionPanel sec = Section("状态附加配置",
+                "力量 / 敏捷 / 虚弱 / 力竭 / 脆弱 / 易伤 / 临时得失；层数 1~99");
             StudioModel model = Model;
             List<string> ids = model.StatusIds();
             JNode arr = intent.Node.Get("apply_statuses");
@@ -897,7 +965,7 @@ namespace WarIsland.EditorStudio
                 string cur = StrOf(row, "status_id");
                 for (int k = 0; k < ids.Count; k++)
                 {
-                    status.AddItem(model.StatusName(ids[k]), k);
+                    status.AddItem(model.StatusDisplayName(ids[k]), k);
                     status.SetItemMetadata(k, ids[k]);
                     if (ids[k] == cur) status.Selected = k;
                 }
@@ -1077,16 +1145,20 @@ namespace WarIsland.EditorStudio
             _root.SetStatus("已改敌人身份说明（未保存）", StudioSkin.Gold);
         }
 
-        private void OnEnemyHpChanged(double value)
+        private void OnEnemyHpRangeChanged(double value)
         {
             if (_binding) return;
             EnemyEntry enemy = CurrentEnemy();
             if (enemy == null) return;
-            string err = Model.SetEnemyHp(enemy.Id, ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture));
-            if (err != null) { _root.SetStatus("拒绝修改：" + err, StudioSkin.Red); return; }
+            string min = ((int)Math.Round(_hpMinSpin.Value)).ToString(CultureInfo.InvariantCulture);
+            string max = ((int)Math.Round(_hpMaxSpin.Value)).ToString(CultureInfo.InvariantCulture);
+            string err = Model.SetEnemyHpRange(enemy.Id, min, max);
+            if (err != null) { _root.SetStatus("拒绝修改：" + err, StudioSkin.Red); RebuildBasic(enemy); return; }
             _root.OnModelEdited();
-            _root.SetStatus("已改「" + Model.EntityText(enemy.NameKey) + "」本体血量 → " + enemy.MaxHp + "（未保存）", StudioSkin.Gold);
+            _root.SetStatus("已改「" + Model.EntityText(enemy.NameKey) + "」本体血量 → "
+                + enemy.HpMin + "~" + enemy.HpMax + "（未保存）", StudioSkin.Gold);
             RebuildEnemyList(Model);
+            RebuildBasic(enemy);
         }
 
         private void OnCategoryToggled(string category, bool on)
@@ -1101,6 +1173,26 @@ namespace WarIsland.EditorStudio
             RebuildIntentList(enemy);
         }
 
+        private void OnIntentNameSubmitted(string text) => CommitIntentName(text);
+
+        private void OnIntentNameFocusExited()
+        {
+            if (_intentNameEdit != null) CommitIntentName(_intentNameEdit.Text);
+        }
+
+        private void CommitIntentName(string text)
+        {
+            if (_binding) return;
+            EnemyEntry enemy = CurrentEnemy();
+            IntentEntry intent = Model?.IntentAt(enemy, _intentIndex);
+            if (intent == null) return;
+            string err = Model.SetIntentText(enemy.Id, _intentIndex, "name", text);
+            if (err != null) { _root.SetStatus("拒绝修改：" + err, StudioSkin.Red); return; }
+            _root.OnModelEdited();
+            _root.SetStatus("已改意图名称：" + text + "（未保存）", StudioSkin.Gold);
+            RebuildIntentList(enemy);
+        }
+
         private void OnBubbleChanged()
         {
             if (_binding || _bubbleEdit == null) return;
@@ -1112,6 +1204,16 @@ namespace WarIsland.EditorStudio
             _root.OnModelEdited();
             RefreshBubbleMeters(intent, _bubbleEdit.Text);
             _root.SetStatus("已改气泡台词（未保存）", StudioSkin.Gold);
+        }
+
+        private void OnBubbleFocusExited()
+        {
+            if (_binding || _bubbleEdit == null) return;
+            EnemyEntry enemy = CurrentEnemy();
+            IntentEntry intent = Model?.IntentAt(enemy, _intentIndex);
+            if (intent == null) return;
+            string err = Model.SetIntentText(enemy.Id, _intentIndex, "bubble", _bubbleEdit.Text);
+            if (err == null) _root.OnModelEdited();
         }
 
         private void OnActionChanged()
@@ -1138,17 +1240,20 @@ namespace WarIsland.EditorStudio
         private void RefreshBubbleMeters(IntentEntry intent, string text)
         {
             string t = text ?? "";
+            int len = t.Replace("\n", "").Length;
+            int digits = 0;
+            foreach (char c in t) if (c >= '0' && c <= '9') digits++;
             if (_bubbleCount != null)
             {
-                _bubbleCount.Text = "字数 " + t.Replace("\n", "").Length + " / 建议 ≤ 24";
+                _bubbleCount.Text = "字数 " + len + " / 建议 ≤ 24　·　数字 " + digits + " 个"
+                    + (digits > 0 ? "（气泡不写数字）" : "");
                 _bubbleCount.AddThemeColorOverride("font_color",
-                    t.Replace("\n", "").Length > 24 ? StudioSkin.Gold : StudioSkin.Dim);
+                    len > 24 || digits > 0 ? StudioSkin.Gold : StudioSkin.Dim);
             }
             if (_bubbleAdvice != null)
             {
                 string advice = Model == null ? "" : Model.IntentBubbleAdvice(intent.Owner == null ? "" : intent.Owner.Id, _intentIndex);
-                bool longText = t.Replace("\n", "").Length > 24;
-                if (advice.Length == 0 && longText) advice = "气泡建议不超过 24 字（现在放不下两行）";
+                if (advice.Length == 0 && len > 24) advice = "气泡建议不超过 24 字（现在放不下两行）";
                 _bubbleAdvice.Text = advice;
             }
         }
@@ -1415,14 +1520,55 @@ namespace WarIsland.EditorStudio
         public string ProbeText()
         {
             EnemyEntry enemy = CurrentEnemy();
+            IntentEntry intent = Model?.IntentAt(enemy, _intentIndex);
             return "enemies=" + EnemyCount()
                 + " enemy=" + (enemy == null ? "-" : enemy.Id)
                 + " hp=" + (enemy == null ? 0 : enemy.MaxHp)
+                + " hp_min=" + (enemy == null ? 0 : enemy.HpMin)
+                + " hp_max=" + (enemy == null ? 0 : enemy.HpMax)
                 + " intents=" + (enemy == null ? 0 : enemy.Intents.Count)
                 + " intent=" + (CurrentIntentId().Length == 0 ? "-" : CurrentIntentId())
+                + " intent_name=" + (intent == null || intent.IntentNameKey.Length == 0 ? "-" : intent.IntentNameKey)
                 + " form=" + (_form == null ? 0 : _form.GetChildCount())
-                + " bubble=" + (_bubbleEdit == null ? "-" : "ok")
+                + " bubble=" + (_bubbleEdit == null ? "-" : (_bubbleEdit.Editable ? "ok" : "readonly"))
+                + " name_edit=" + (_intentNameEdit == null ? "-" : "ok")
                 + " action=" + (_actionEdit == null ? "-" : "ok");
+        }
+
+        /// <summary>截图 / 自检：把气泡文本框当成真人一样改一次（走同一个 OnBubbleChanged 写回链）。</summary>
+        public string ForceBubbleText(string text)
+        {
+            if (_bubbleEdit == null) return "FAIL 气泡输入框未建出来";
+            _bubbleEdit.Text = text ?? "";
+            OnBubbleChanged();
+            EnemyEntry enemy = CurrentEnemy();
+            IntentEntry intent = Model?.IntentAt(enemy, _intentIndex);
+            if (intent == null) return "FAIL 没有选中意图";
+            string read = Model.EntityText(intent.BubbleKey);
+            return (read == (text ?? "") ? "PASS" : "FAIL") + " bubble=" + read;
+        }
+
+        /// <summary>截图 / 自检：把右下意图表单滚到指定比例（0 = 顶部，1 = 底部）。</summary>
+        public string ForceFormScroll(double ratio)
+        {
+            if (_formScroll == null) return "FAIL 意图表单没有滚动容器";
+            ScrollBar bar = _formScroll.GetVScrollBar();
+            if (bar == null) return "FAIL 没有垂直滚动条";
+            bar.Value = bar.MaxValue * Math.Clamp(ratio, 0.0, 1.0);
+            return "PASS value=" + (int)bar.Value + " max=" + (int)bar.MaxValue;
+        }
+
+        /// <summary>截图 / 自检：通过两个 SpinBox 改血量区间，验证下限 ≤ 上限自动对调。</summary>
+        public string ForceHpRange(int min, int max)
+        {
+            if (_hpMinSpin == null || _hpMaxSpin == null) return "FAIL 血量区间控件未建出来";
+            _hpMinSpin.Value = min;
+            _hpMaxSpin.Value = max;
+            OnEnemyHpRangeChanged(0.0);
+            EnemyEntry enemy = CurrentEnemy();
+            if (enemy == null) return "FAIL 没有选中敌人";
+            bool ok = enemy.HpMin >= 1 && enemy.HpMin <= enemy.HpMax;
+            return (ok ? "PASS" : "FAIL") + " hp=" + enemy.HpMin + "~" + enemy.HpMax;
         }
 
         /// <summary>
@@ -1457,7 +1603,11 @@ namespace WarIsland.EditorStudio
                     int idx = k;
                     step("select intent " + index + "/" + idx, () => SelectIntent(idx));
                     if (_intentButtons.Count != intents) fails.Add("意图按钮数 " + _intentButtons.Count + " != " + intents);
-                    if (_bubbleEdit == null || _actionEdit == null) fails.Add("意图表单没建出来（" + enemy.Id + "#" + idx + "）");
+                    if (_bubbleEdit == null || _actionEdit == null || _intentNameEdit == null)
+                        fails.Add("意图表单没建出来（" + enemy.Id + "#" + idx + "）");
+                    else if (!_bubbleEdit.Editable) fails.Add("气泡输入框是只读的（" + enemy.Id + "#" + idx + "）");
+                    if (_hpMinSpin == null || _hpMaxSpin == null)
+                        fails.Add("血量区间控件没建出来（" + enemy.Id + "）");
                     if (_intentButtons.Count > idx && _intentButtons[idx].GetSignalConnectionList(BaseButton.SignalName.Pressed).Count != 1)
                         fails.Add("意图按钮 pressed 连接数异常（" + idx + "）");
                 }
@@ -1526,11 +1676,29 @@ namespace WarIsland.EditorStudio
                     if (n != before) fails.Add("复原后意图数 " + n + " != " + before);
                 });
             }
+            // BATON_10：真实 UI 路径 —— 像输入法一样改气泡文本，再恢复
+            step("bubble edit path", () =>
+            {
+                EnemyEntry e0 = CurrentEnemy();
+                IntentEntry it0 = Model?.IntentAt(e0, _intentIndex);
+                if (it0 == null || _bubbleEdit == null)
+                {
+                    fails.Add("气泡输入框不可用");
+                    return;
+                }
+                string original = Model.EntityText(it0.BubbleKey);
+                string probe = ForceBubbleText("输入框写回测试");
+                if (!probe.StartsWith("PASS", StringComparison.Ordinal)) fails.Add("气泡输入框写回失败：" + probe);
+                ForceBubbleText(original);
+            });
             // 复原选择态，别让截图/后续检查停在临时状态
             step("final select", () => SelectEnemy(0));
             string head = fails.Count == 0 ? "PASS" : "FAIL";
             string detail = fails.Count == 0 ? "" : " " + string.Join(" | ", fails);
+            EnemyEntry cur = CurrentEnemy();
             return head + " steps=" + steps + " enemies=" + enemies + " intents=" + IntentCount()
+                + " hp=" + (cur == null ? 0 : cur.HpMin) + "~" + (cur == null ? 0 : cur.HpMax)
+                + " sts=" + (model == null ? 0 : model.StsStatusIds().Count)
                 + " wires=" + (_wires.Count + _rowWires.Count) + detail;
         }
 

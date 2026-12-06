@@ -46,20 +46,24 @@ namespace WarIsland.Model
     /// <summary>
     /// 一个格子在**某个触发时机**累积到的所有建筑加成（出生烙印的唯一来源）。
     ///
-    /// 为什么要有它：农场增产、哨塔视野、将来的铁匠铺光环，本质都是
-    /// "邻格给我记了几层账"。把它们收成一张 per-tile 的账本，
+    /// 为什么要有它：农场给养、兵营军团、将来的铁匠铺护甲，本质都是
+    /// "策略总线在征募瞬间给这一格记的一笔账"。把它们收成一张 per-tile 的账本，
     /// 征召瞬间一次性写进单位实例，战斗里就不再算任何建筑距离。
     /// </summary>
     public sealed class CellBuff
     {
-        /// <summary>层名 → 层数（food / vision / …）。HUD 与自检直接读这个。</summary>
+        /// <summary>层名 → 层数（兼容旧 HUD 读数；新策略体系下通常为空）。</summary>
         public readonly Dictionary<string, int> Layers = new Dictionary<string, int>(StringComparer.Ordinal);
-        /// <summary>本格拥有的标签（例如兵营授予的 recruit）。</summary>
+        /// <summary>本格挂载的策略 id（主动 + 被动；格子详情与悬停说明读它）。</summary>
         public readonly HashSet<string> Tags = new HashSet<string>(StringComparer.Ordinal);
-        /// <summary>每张征召牌在本格额外产几名（粮食充足 ×1/层）。</summary>
+        /// <summary>每张训练牌在本格额外产几名（粮食给养 / bonus_spawn_count 等策略的汇总）。</summary>
         public int UnitsAdd;
-        /// <summary>本格产出的远程单位额外射程（游戏数值；视野提升 ×100/层）。</summary>
+        /// <summary>本格产出的远程单位额外射程（游戏数值）。</summary>
         public double RangeAdd;
+        /// <summary>本格每次训练额外生成的固定兵种（地面军团 / 箭术专精…）。</summary>
+        public readonly List<StrategyBonusSpawn> BonusSpawns = new List<StrategyBonusSpawn>();
+        /// <summary>本格产出的单位要挂的状态（铁匠铺护甲 +1 这类，原子效果）。</summary>
+        public readonly List<StrategyUnitBuff> UnitStatuses = new List<StrategyUnitBuff>();
 
         public int LayersOf(string grant)
         {
@@ -79,6 +83,22 @@ namespace WarIsland.Model
                 Layers[kv.Key] = n + kv.Value;
             }
             foreach (string t in other.Tags) Tags.Add(t);
+            for (int i = 0; i < other.BonusSpawns.Count; i++)
+            {
+                StrategyBonusSpawn src = other.BonusSpawns[i];
+                StrategyBonusSpawn hit = BonusSpawns.Find(x =>
+                    string.Equals(x.UnitId, src.UnitId, StringComparison.Ordinal));
+                if (hit == null) BonusSpawns.Add(new StrategyBonusSpawn { UnitId = src.UnitId, Count = src.Count });
+                else hit.Count += src.Count;
+            }
+            for (int i = 0; i < other.UnitStatuses.Count; i++)
+            {
+                StrategyUnitBuff src = other.UnitStatuses[i];
+                StrategyUnitBuff hit = UnitStatuses.Find(x =>
+                    string.Equals(x.StatusId, src.StatusId, StringComparison.Ordinal));
+                if (hit == null) UnitStatuses.Add(new StrategyUnitBuff { StatusId = src.StatusId, Stacks = src.Stacks });
+                else hit.Stacks += src.Stacks;
+            }
         }
 
         public string Describe()
@@ -87,20 +107,25 @@ namespace WarIsland.Model
             foreach (var kv in Layers) parts.Add($"{kv.Key}×{kv.Value}");
             if (UnitsAdd != 0) parts.Add($"+{UnitsAdd}人");
             if (Math.Abs(RangeAdd) > 1e-9) parts.Add($"+{RangeAdd:0}射程");
+            for (int i = 0; i < BonusSpawns.Count; i++)
+                parts.Add($"+{BonusSpawns[i].Count}{BonusSpawns[i].UnitId}");
+            for (int i = 0; i < UnitStatuses.Count; i++)
+                parts.Add($"{UnitStatuses[i].StatusId}×{UnitStatuses[i].Stacks}");
             return parts.Count > 0 ? string.Join("/", parts) : "-";
         }
     }
 
     /// <summary>
-    /// Trigger & Effect 总线（2026-11-27 冻结）。
+    /// Trigger & Effect 总线（2026-12-05 BATON_9 统一策略版）。
     ///
     /// 唯一链路：
-    ///   planning.json 的 buildings[].grants / buildings[].effects   ← 只有数据
-    ///     → <see cref="Evaluate"/> 在触发时机把"层"记到格子上（<see cref="CellBuff"/>）
-    ///     → 征召时 <see cref="Imprint"/> 一次写进 PlannedSquad / ArmyUnit（出生烙印）
+    ///   planning.json 的 buildings[].strategies → tile_strategies.entries[].effects（只有数据）
+    ///     → <see cref="Evaluate"/> 在触发时机把**被动策略效果**记到目标格（<see cref="CellBuff"/>）
+    ///     → 训练时 <see cref="BoardSession.PlayActivate"/> 一次读走（额外兵种 / 人数 / 单位状态 / 射程）
     ///     → 战斗内核只认单位自己的数值，**不认识任何建筑、也不算距离**。
     ///
-    /// 加建筑/加遗物只改 JSON，不改这里；要加新原子效果才动 <see cref="CellBuff"/> 的字段。
+    /// 旧「光环（Aura）」独立分支已物理删除：被动策略就是唯一的光环实现。
+    /// 加建筑/加被动策略只改 JSON；要加新原子效果才动 <see cref="StrategyOps"/>。
     /// </summary>
     public static class TriggerBus
     {
@@ -115,8 +140,8 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 求当前棋盘上每一格的加成。
-        /// <paramref name="trigger"/> 决定哪些效果生效（征召用 on_recruit；建造后用 on_build）。
+        /// 求当前棋盘上每一格的被动策略加成。
+        /// <paramref name="trigger"/> 决定哪些被动策略生效（训练用 on_recruit）。
         /// </summary>
         public static Dictionary<int, CellBuff> Evaluate(
             PlanningConfig cfg,
@@ -132,27 +157,17 @@ namespace WarIsland.Model
                 if (!cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
 
                 CellBuff self = BuffAt(map, b.Tile);
-                for (int i = 0; i < def.Grants.Count; i++) self.Tags.Add(def.Grants[i]);
+                for (int i = 0; i < def.Strategies.Count; i++) self.Tags.Add(def.Strategies[i]);
 
-                for (int i = 0; i < def.Effects.Count; i++)
+                for (int i = 0; i < def.Strategies.Count; i++)
                 {
-                    BuildingEffect e = def.Effects[i];
-                    if (e.Trigger != trigger) continue;
-                    double layers = e.LayersOf(b.Star);
-                    if (layers <= 0.0) continue;
+                    if (!cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
+                    if (!sdef.IsPassive) continue;
+                    if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
 
-                    if (e.Scope == "self")
-                    {
-                        ApplyLayers(self, e, layers);
-                        continue;
-                    }
-                    if (e.IncludeSelf) ApplyLayers(self, e, layers);
-
-                    foreach (int tile in Neighbors(cfg, arena, b.Tile, e.Axis, Math.Max(e.Radius, 1)))
-                    {
-                        if (tile == b.Tile) continue;
-                        ApplyLayers(BuffAt(map, tile), e, layers);
-                    }
+                    List<int> cells = ScopeCells(cfg, arena, b.Tile, sdef.TargetScope);
+                    for (int c = 0; c < cells.Count; c++)
+                        ApplyEffects(BuffAt(map, cells[c]), sdef);
                 }
             }
             return map;
@@ -160,10 +175,7 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 单点贡献：`fromTile` 上的建筑在 `trigger` 时给 `toTile` 记了哪些账（没有 = 空 CellBuff）。
-        ///
-        /// 唯一用途是规划期的「邻格光环预览」：只点亮**真的给了我加成**的那几格 ——
-        /// 农场只作用上下格，悬停左右格时就不会亮（2026-12-05 BATON_4 光环大扫除）。
-        /// 与 <see cref="Evaluate"/> 共用同一份数据与同一套 axis/radius 判定，不写第二份规则。
+        /// 规划期的「邻格效果预览」只点亮**真的给了我加成**的那几格。
         /// </summary>
         public static CellBuff Contribution(
             PlanningConfig cfg,
@@ -185,18 +197,33 @@ namespace WarIsland.Model
             }
             if (b == null || !cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return buff;
 
-            for (int i = 0; i < def.Effects.Count; i++)
+            for (int i = 0; i < def.Strategies.Count; i++)
             {
-                BuildingEffect e = def.Effects[i];
-                if (e.Trigger != trigger) continue;
-                double layers = e.LayersOf(b.Star);
-                if (layers <= 0.0) continue;
-                if (string.Equals(e.Scope, "self", StringComparison.Ordinal)) continue;
-                List<int> cells = Neighbors(cfg, arena, fromTile, e.Axis, Math.Max(e.Radius, 1));
+                if (!cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
+                if (!sdef.IsPassive) continue;
+                if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
+                List<int> cells = ScopeCells(cfg, arena, fromTile, sdef.TargetScope);
                 if (!cells.Contains(toTile)) continue;
-                ApplyLayers(buff, e, layers);
+                ApplyEffects(buff, sdef);
             }
             return buff;
+        }
+
+        /// <summary>作用域 → 目标格清单（self = 本格；其余走棋盘二维邻接）。</summary>
+        public static List<int> ScopeCells(PlanningConfig cfg, BoardArena arena, int tile, string scope)
+        {
+            var list = new List<int>();
+            if (tile <= 0 || arena == null) return list;
+            if (scope == StrategyScopes.Self)
+            {
+                list.Add(tile);
+                return list;
+            }
+            string axis = StrategyScopes.AxisOf(scope);
+            if (string.IsNullOrEmpty(axis)) return list;
+            list.AddRange(Neighbors(cfg, arena, tile, axis, 1));
+            list.RemoveAll(x => x <= 0 || x == tile);
+            return list;
         }
 
         /// <summary>`GetNeighbors(col,row,AxisMask)` 的棋盘层入口（带半径）。</summary>
@@ -216,16 +243,33 @@ namespace WarIsland.Model
             return list;
         }
 
-        private static void ApplyLayers(CellBuff buff, BuildingEffect e, double layers)
+        private static void ApplyEffects(CellBuff buff, TileStrategyDef sdef)
         {
-            if (buff == null || e == null) return;
-            if (!string.IsNullOrEmpty(e.Grant))
+            if (buff == null || sdef == null) return;
+            for (int i = 0; i < sdef.Effects.Count; i++)
             {
-                buff.Layers.TryGetValue(e.Grant, out int n);
-                buff.Layers[e.Grant] = n + (int)Math.Round(layers);
+                StrategyEffect e = sdef.Effects[i];
+                switch (e.Op)
+                {
+                    case StrategyOps.BonusSpawnCount:
+                        buff.UnitsAdd += e.Count;
+                        if (!string.IsNullOrEmpty(e.Layer))
+                        {
+                            buff.Layers.TryGetValue(e.Layer, out int layerN);
+                            buff.Layers[e.Layer] = layerN + e.Count;
+                        }
+                        break;
+                    case StrategyOps.BonusSpawn:
+                        buff.BonusSpawns.Add(new StrategyBonusSpawn { UnitId = e.UnitId, Count = e.Count });
+                        break;
+                    case StrategyOps.GrantUnitBuff:
+                        buff.UnitStatuses.Add(new StrategyUnitBuff { StatusId = e.StatusId, Stacks = e.Stacks });
+                        break;
+                    case StrategyOps.RangeAdd:
+                        buff.RangeAdd += e.RangeAdd;
+                        break;
+                }
             }
-            if (e.UnitsAdd != 0) buff.UnitsAdd += (int)Math.Round(e.UnitsAdd * layers);
-            if (Math.Abs(e.RangeAdd) > 1e-9) buff.RangeAdd += e.RangeAdd * layers;
         }
 
         public static CellBuff BuffAt(Dictionary<int, CellBuff> map, int tile)
@@ -238,7 +282,7 @@ namespace WarIsland.Model
             return buff;
         }
 
-        /// <summary>某格是否带某个标签（征召落点判定的唯一入口）。</summary>
+        /// <summary>某格是否挂载某个策略（主动/被动都算；格子详情与自检读它）。</summary>
         public static bool CellHasTag(
             PlanningConfig cfg, BoardArena arena, IReadOnlyList<BoardBuilding> buildings, int tile, string tag)
         {

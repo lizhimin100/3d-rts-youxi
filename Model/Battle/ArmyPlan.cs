@@ -20,10 +20,15 @@ namespace WarIsland.Model
         public double RangeAdd;
         /// <summary>出生烙印：粮食层数（状态栏 well_fed 的层数来源，不影响伤害）。</summary>
         public int UnitsAdd;
+        /// <summary>
+        /// 建筑被动策略给这批单位挂的状态（grant_unit_buff）。
+        /// 开战落地时与本体状态合并（<see cref="BattleSim.StampBodyStatuses"/>）。
+        /// </summary>
+        public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
 
         public ArmyUnit Clone()
         {
-            return new ArmyUnit
+            var copy = new ArmyUnit
             {
                 UnitId = UnitId,
                 Star = Star,
@@ -33,6 +38,8 @@ namespace WarIsland.Model
                 RangeAdd = RangeAdd,
                 UnitsAdd = UnitsAdd,
             };
+            copy.Statuses.AddRange(Statuses);
+            return copy;
         }
     }
 

@@ -1,6 +1,6 @@
 {
-	"version": 3.0,
-	"note": "敌人本体 + 专属意图池的唯一数据源（2026-12-05 BATON_5 定型）。口径：① 每名敌人拥有自己的 intent_pool，不再有全局扁平意图表；② 一条意图 = 结构化载荷（spawn_units / spawn_towers / apply_statuses，唯一数值真源）+ 定性枚举 categories（attack/defense/buff/debuff，决定气泡里的低调小图标）+ 两套文案 key（bubble_text_key 纯氛围严禁数字；action_desc_key 悬停详细行动，支持 {unit_name}/{count}/{tower_name}/{tower_count}/{stacks}/{status_name}）；③ 六型 Type 由载荷自动推导，只用于推演统计与战斗开场跳字，界面定性一律读 categories；④ 默认遭遇战收敛为 1 名敌人，容器仍支持 2~3 名；⑤ 轮换纪律：weight 权重抽取、min_round 最早出现轮、cooldown_rounds 冷却、once_per_battle 整场只来一次。",
+	"version": 4.0,
+	"note": "敌人本体 + 专属意图池的唯一数据源（2026-12-05 BATON_9）。口径：① 每名敌人拥有自己的 intent_pool；② 一条意图 = 结构化载荷 + 定性枚举 + **intent_name_key（专有名字，与 effects 解耦）** + 两套文案 key；③ hp_min/hp_max = 本场最大血量的随机闭区间（同一 seed 可复现；相等 = 固定血量 Boss）；④ 六型 Type 由载荷自动推导；⑤ 状态载荷走 status_effects.json 的 StS 状态（strength/weak/vulnerable/...）。",
 	"scaling": {
 		"per_round_count_bonus": 0.0,
 		"squad_count_cap": 24,
@@ -67,19 +67,20 @@
 			"desc_key": "enemy.gnoll_warlord.desc",
 			"faction": "bandit",
 			"icon_path": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
-			"max_hp": 62,
 			"start_block": 0,
 			"block_cap": 0,
 			"threat": 4,
 			"intent_pool": [
 				{
 					"intent_id": "warlord_charge",
-					"categories": ["attack"],
+					"categories": [
+						"attack"
+					],
 					"weight": 3.0,
 					"spawn_units": [
 						{
 							"unit_id": "bandit_marauder",
-							"count": 11,
+							"count": 14,
 							"star": 1
 						}
 					],
@@ -87,16 +88,20 @@
 					"apply_statuses": [],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.charge",
 					"action_desc_key": "enemy.gnoll_warlord.action.charge",
-					"count_bonus_per_round": 4.0
+					"count_bonus_per_round": 3.8,
+					"intent_name_key": "enemy.gnoll_warlord.intent.charge"
 				},
 				{
 					"intent_id": "warlord_bulwark",
-					"categories": ["attack", "defense"],
+					"categories": [
+						"attack",
+						"defense"
+					],
 					"weight": 2.0,
 					"spawn_units": [
 						{
 							"unit_id": "bandit_marauder",
-							"count": 8,
+							"count": 10,
 							"star": 1
 						}
 					],
@@ -110,24 +115,28 @@
 					"apply_statuses": [],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.bulwark",
 					"action_desc_key": "enemy.gnoll_warlord.action.bulwark",
-					"count_bonus_per_round": 2.8
+					"count_bonus_per_round": 2.6,
+					"intent_name_key": "enemy.gnoll_warlord.intent.bulwark"
 				},
 				{
 					"intent_id": "warlord_warcry",
-					"categories": ["attack", "buff"],
+					"categories": [
+						"attack",
+						"buff"
+					],
 					"weight": 1.4,
 					"cooldown_rounds": 2,
 					"spawn_units": [
 						{
 							"unit_id": "bandit_marauder",
-							"count": 6,
+							"count": 8,
 							"star": 1
 						}
 					],
 					"spawn_towers": [],
 					"apply_statuses": [
 						{
-							"status_id": "attack_up",
+							"status_id": "strength",
 							"stacks": 1,
 							"target": "enemy_army",
 							"scope": "this_round"
@@ -135,44 +144,73 @@
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.warcry",
 					"action_desc_key": "enemy.gnoll_warlord.action.warcry",
-					"count_bonus_per_round": 1.8
+					"count_bonus_per_round": 2.0,
+					"intent_name_key": "enemy.gnoll_warlord.intent.warcry"
 				},
 				{
 					"intent_id": "warlord_howl",
-					"categories": ["buff"],
+					"categories": [
+						"buff"
+					],
 					"weight": 0.9,
-					"cooldown_rounds": 3,
+					"cooldown_rounds": 2,
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
 						{
-							"status_id": "attack_up",
+							"status_id": "next_turn_gain_strength",
 							"stacks": 2,
 							"target": "enemy_army",
-							"scope": "next_round"
+							"scope": "this_round"
 						}
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.howl",
-					"action_desc_key": "enemy.gnoll_warlord.action.howl"
+					"action_desc_key": "enemy.gnoll_warlord.action.howl",
+					"intent_name_key": "enemy.gnoll_warlord.intent.howl"
 				},
 				{
 					"intent_id": "warlord_curse",
-					"categories": ["debuff"],
+					"categories": [
+						"debuff"
+					],
 					"weight": 0.9,
 					"cooldown_rounds": 3,
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
 						{
-							"status_id": "armor_down",
+							"status_id": "weak",
 							"stacks": 2,
 							"target": "player_army"
 						}
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.curse",
-					"action_desc_key": "enemy.gnoll_warlord.action.curse"
+					"action_desc_key": "enemy.gnoll_warlord.action.curse",
+					"intent_name_key": "enemy.gnoll_warlord.intent.curse"
+				},
+				{
+					"intent_id": "warlord_sunder",
+					"intent_name_key": "enemy.gnoll_warlord.intent.sunder",
+					"categories": [
+						"debuff"
+					],
+					"weight": 0.9,
+					"cooldown_rounds": 3,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{
+							"status_id": "vulnerable",
+							"stacks": 2,
+							"target": "player_army"
+						}
+					],
+					"bubble_text_key": "enemy.gnoll_warlord.bubble.sunder",
+					"action_desc_key": "enemy.gnoll_warlord.action.sunder"
 				}
-			]
+			],
+			"hp_min": 112,
+			"hp_max": 128
 		}
 	]
 }

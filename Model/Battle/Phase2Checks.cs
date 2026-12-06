@@ -146,12 +146,12 @@ namespace WarIsland.Model
 
             // 粮食层数：纵向相邻的农场 → 兵营格 +1 人
             CellBuff barracksBuff = board.BuffAt(barracksTile);
-            report.Expect(barracksBuff.UnitsAdd == 1 && barracksBuff.LayersOf("food") == 1,
-                "农场纵向相邻 → 兵营格「粮食充足」×1（每张进攻牌 +1 人）",
+            report.Expect(barracksBuff.UnitsAdd == 1,
+                "农场纵向相邻 → 兵营格「粮食给养」×1（每张训练牌 +1 人）",
                 barracksBuff.Describe());
             BuildingDef barracksDef = planning.Buildings["barracks"];
-            report.Expect(barracksDef.HasTileStrategy(TileStrategies.BarracksRecruit),
-                "兵营本格授予 tile_strategy=barracks_recruit");
+            report.Expect(barracksDef.HasTileStrategy(TileStrategies.Recruit),
+                "兵营挂载主动策略 recruit（通用征募）");
 
             // 纵向/横向的反向验错：农场只认纵向，哨塔只认横向
             var farmList = new List<BoardBuilding>
@@ -316,11 +316,15 @@ namespace WarIsland.Model
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_crossbowman", 1, false, false));
             var produced = new List<PlannedSquad>();
             imprintBoard.PlayActivate("attack_crossbowman", rangeTile, produced);
-            // 2026-12-05 BATON_4：哨塔的「视野提升 +100 射程」已彻底删除 ——
-            // 横邻哨塔的射场产出**不再**带任何射程加成（这条断言就是当年的反向验错）。
-            bool noVision = rangePlaced && produced.Count > 0 &&
-                            produced.TrueForAll(p => Math.Abs(p.RangeAdd) < 1e-9 && p.Units == 4);
-            report.Expect(noVision, "出生烙印：哨塔横邻的射场产出**没有**额外射程（视野光环已删）",
+            // 2026-12-05 BATON_4：哨塔的「视野提升 +100 射程」已彻底删除。
+            // 2026-12-05 BATON_9：射场本格挂「箭术专精」被动策略 —— 每次训练额外 +1 弩手（奖励池），
+            // 星级继承建筑；横邻哨塔依旧不给任何射程。
+            bool noVision = rangePlaced && produced.Count >= 2 &&
+                            produced.TrueForAll(p => Math.Abs(p.RangeAdd) < 1e-9) &&
+                            produced[0].Units == 4 &&
+                            produced.Exists(p => p.Units == 1 &&
+                                p.UnitId == "alliance_crossbowman" && p.Star == 1);
+            report.Expect(noVision, "出生烙印：哨塔横邻无射程加成；射场「箭术专精」额外 +1 弩手（★继承建筑）",
                 produced.Count > 0
                     ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units} buff={rangeBuff.Describe()} board={boardDesc}"
                     : $"no squad board={boardDesc}");
@@ -334,7 +338,7 @@ namespace WarIsland.Model
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_infantry", 1, false, false));
             imprintBoard.PlayActivate("attack_infantry", imprintBarracksTile, footmen);
             bool farmBonus = footmen.Count > 0 && footmen[0].Units == 5 && footmen[0].UnitsAdd == 1;
-            report.Expect(farmBonus, "出生烙印：农场 1 层粮食让每张进攻牌从 4 名变 5 名",
+            report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 4 名变 5 名（地面军团另 +2 见策略检查）",
                 footmen.Count > 0 ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd}" : "no squad");
 
             // ---- 12. 结算封顶 ----

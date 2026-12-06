@@ -22,15 +22,15 @@ namespace WarIsland.EditorStudio
 
         private static readonly Dictionary<string, string> CardType = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "strategy", "策略" },
-            { "build", "建造" },
-            { "general", "通用" },
+            { "strategy", "策略牌" },
+            { "build", "建造牌" },
+            { "general", "通用牌" },
         };
 
         private static readonly Dictionary<string, string> Lifecycle = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "normal", "常规（用后进弃牌堆）" },
-            { "exhaust", "消耗（用后离场）" },
+            { "exhaust", "废除（用后移入废牌堆）" },
             { "power", "永久（整场常驻）" },
         };
 
@@ -52,14 +52,36 @@ namespace WarIsland.EditorStudio
 
         private static readonly Dictionary<string, string> StatusTarget = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            { "enemy_army", "敌方军队" },
-            { "player_army", "玩家军队" },
+            { "enemy_army", "自身" },
+            { "player_army", "玩家" },
         };
 
         private static readonly Dictionary<string, string> StatusScope = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "this_round", "本轮" },
-            { "next_round", "下一轮" },
+            { "next_round", "下回合" },
+        };
+
+        private static readonly Dictionary<string, string> TriggerMode = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "active", "主动发动" },
+            { "passive", "自动生效" },
+        };
+
+        private static readonly Dictionary<string, string> StrategyScope = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "self", "仅本格" },
+            { "vertical_neighbors", "上下相邻格" },
+            { "horizontal_neighbors", "左右相邻格" },
+            { "cross_neighbors", "十字相邻格" },
+        };
+
+        private static readonly Dictionary<string, string> StrategyOp = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "bonus_spawn", "额外出兵" },
+            { "bonus_spawn_count", "追加产出数" },
+            { "grant_unit_buff", "赋予状态" },
+            { "range_add", "追加射程" },
         };
 
         private static readonly Dictionary<string, string> Faction = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -94,8 +116,17 @@ namespace WarIsland.EditorStudio
         /// <summary>状态目标：enemy_army 敌方军队 / player_army 玩家军队。</summary>
         public static string StatusTargetOf(string value) => Lookup(StatusTarget, value);
 
-        /// <summary>状态持续：this_round 本轮 / next_round 下一轮。</summary>
+        /// <summary>状态持续：this_round 本轮 / next_round 下回合。</summary>
         public static string StatusScopeOf(string value) => Lookup(StatusScope, value);
+
+        /// <summary>策略触发：active 主动发动 / passive 自动生效。</summary>
+        public static string TriggerModeOf(string value) => Lookup(TriggerMode, value);
+
+        /// <summary>策略对象：本格 / 上下 / 左右 / 十字。</summary>
+        public static string StrategyScopeOf(string value) => Lookup(StrategyScope, value);
+
+        /// <summary>策略原子效果：额外出兵 / 追加产出数 / 赋予状态 / 追加射程。</summary>
+        public static string StrategyOpOf(string value) => Lookup(StrategyOp, value);
 
         /// <summary>阵营：alliance 联盟 / bandit 豺狼人 / murloc 鱼人。</summary>
         public static string FactionOf(string value) => Lookup(Faction, value);

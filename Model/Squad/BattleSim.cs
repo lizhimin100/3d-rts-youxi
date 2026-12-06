@@ -1800,11 +1800,38 @@ namespace WarIsland.Model
 
                 // 红剑/蓝盾（以及任何 attack_add / armor_add 状态）在出手这一帧求值：
                 // 状态数据只有 status_effects.json 一份，数值修正只有这一处加。
-                double attackAdd = _statuses.SumAttackAdd(StatusesOf(s.Id));
-                double armorStatusAdd = _statuses.SumArmorAdd(StatusesOf(ts.Id));
+                // BATON_9：本体级 StS 状态（力量/敏捷/力竭/脆弱/易伤/虚弱）也在这里一次性投影成数值。
+                var listA = StatusesOf(s.Id);
+                var listD = StatusesOf(ts.Id);
+                StatusAggregate aggA = StatusMath.Aggregate(_statuses, listA);
+                StatusAggregate aggD = StatusMath.Aggregate(_statuses, listD);
+                // 旧红剑/蓝盾（attack_up / armor_down …）的 ±1 修正照旧生效：
+                // StS 状态的 attack_add / armor_add 恒为 0，两族状态各走各的通道，绝不重复计。
+                double attackAdd = _statuses.SumAttackAdd(listA);
+                double armorStatusAdd = _statuses.SumArmorAdd(listD);
+                double baseAttack = s.Def.AttackDamage *
+                                    (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult;
+                double effAttack = StatusMath.EffectiveAttack(baseAttack, aggA);
+                double baseArmor = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
+                double effArmor = StatusMath.EffectiveArmor(baseArmor, aggD);
+                if (_berserk && _tuning.BerserkArmorZero) effArmor = 0.0;
+
+                double cooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, aggA);
+                if (_berserk && _tuning.BerserkAttackSpeedMult > 0.0)
+                    cooldown /= _tuning.BerserkAttackSpeedMult;
+
+                // 力竭把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却。
+                if (effAttack <= 0.0)
+                {
+                    CountFeedback(DamageFeedback.Normal, 0.0);
+                    PushHit(ts, 0.0, DamageFeedback.Normal, false);
+                    s.Cd = Math.Max(cooldown, 0.05);
+                    continue;
+                }
+
                 var atk = new CombatAttacker
                 {
-                    Damage = s.Def.AttackDamage * (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult,
+                    Damage = effAttack,
                     Cooldown = s.Def.AttackCooldown,
                     AttackType = s.Def.AttackType,
                     Hit = s.Def.Hit,
@@ -1815,15 +1842,14 @@ namespace WarIsland.Model
                     AttackMult = 1.0,
                     AttackAdd = attackAdd,
                 };
-                double armorValue = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
-                if (_berserk && _tuning.BerserkArmorZero) armorValue = 0.0;
                 var def = new CombatDefender
                 {
-                    Armor = armorValue,
+                    Armor = effArmor,
                     ArmorType = ts.Def.ArmorType,
                     Dodge = ts.Def.Dodge,
                     ArmorMult = 1.0,
                     DamageTakenMult = ts.DamageTakenMult,
+                    Vulnerable = aggD.Vulnerable,
                 };
 
                 double rollHit = _rng.NextFloat();
@@ -1856,10 +1882,8 @@ namespace WarIsland.Model
                     CountFeedback(DamageFeedback.Miss, 0.0);
                     PushHit(ts, 0.0, DamageFeedback.Miss, false);
                 }
-                double cooldown = s.Def.AttackCooldown;
-                if (_berserk && _tuning.BerserkAttackSpeedMult > 0.0)
-                    cooldown /= _tuning.BerserkAttackSpeedMult;
-                s.Cd = Math.Max(cooldown, 0.05);
+                double cooldownEnd = cooldown;
+                s.Cd = Math.Max(cooldownEnd, 0.05);
             }
         }
 
@@ -2182,6 +2206,85 @@ namespace WarIsland.Model
             return true;
         }
 
+        /// <summary>
+        /// **整份替换**某名单兵身上的状态（BATON_9：本体状态每轮部署时拍快照的唯一入口）。
+        /// 与 <see cref="ApplyStatus"/> 的"取较大层数"不同：这里层数就是本体此刻的真实值，
+        /// 包括被扣成负数的力量。非法 id 直接跳过（不静默制造脏数据）。
+        /// </summary>
+        public bool SetStatuses(int unitId, IReadOnlyList<ActiveStatus> statuses)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return false;
+            unit.Statuses.Clear();
+            if (statuses == null) return true;
+            for (int i = 0; i < statuses.Count; i++)
+            {
+                ActiveStatus st = statuses[i];
+                if (st.Stacks == 0 || !_statuses.IsValidId(st.StatusId)) continue;
+                int idx = unit.Statuses.FindIndex(x =>
+                    string.Equals(x.StatusId, st.StatusId, StringComparison.Ordinal));
+                if (idx < 0) unit.Statuses.Add(st);
+                else unit.Statuses[idx] = st;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// 把一份本体状态快照铺到**某一方全部存活单兵**上（含防御塔）。
+        /// 返回实际铺到的实体数（自检/日志读它）。
+        /// </summary>
+        public int SetStatusesForSide(int side, IReadOnlyList<ActiveStatus> statuses)
+        {
+            int n = 0;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != side) continue;
+                SetStatuses(s.Id, statuses);
+                n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>
+        /// 把本体状态**叠加**到某一方全部存活单兵上（BATON_9 每轮部署的唯一入口）。
+        /// 与 <see cref="SetStatusesForSide"/> 的区别：建筑 grant_unit_buff 已经挂在单位身上，
+        /// 本体状态必须与之相加（力量 +1 建筑 + 力量 +2 本体 = +3），不能整份覆盖。
+        /// </summary>
+        public int StampBodyStatuses(int side, IReadOnlyList<ActiveStatus> statuses)
+        {
+            int n = 0;
+            if (statuses == null || statuses.Count == 0) return 0;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != side) continue;
+                for (int k = 0; k < statuses.Count; k++)
+                {
+                    ActiveStatus st = statuses[k];
+                    if (st.Stacks == 0 || !_statuses.IsValidId(st.StatusId)) continue;
+                    int idx = s.Statuses.FindIndex(x =>
+                        string.Equals(x.StatusId, st.StatusId, StringComparison.Ordinal));
+                    if (idx < 0) s.Statuses.Add(st);
+                    else s.Statuses[idx] = new ActiveStatus(st.StatusId, s.Statuses[idx].Stacks + st.Stacks);
+                }
+                n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>某一方当前的状态投影（自检读真实值，不读界面）。</summary>
+        public StatusAggregate AggregateForSide(int side)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Side != side) continue;
+                return StatusMath.Aggregate(_statuses, StatusesOf(s.Id));
+            }
+            return StatusMath.Empty;
+        }
+
         /// <summary>某名单兵当前的状态（快照，找不到人返回空表）。</summary>
         public List<ActiveStatus> StatusesOf(int unitId)
         {
@@ -2261,6 +2364,7 @@ namespace WarIsland.Model
                         SpawnRangeAdd = s.SpawnRangeAdd,
                     }),
                     s.Statuses);
+                var statusAgg = StatusMath.Aggregate(_statuses, statuses);
                 list.Add(new UnitView
                 {
                     Statuses = statuses,
@@ -2293,11 +2397,12 @@ namespace WarIsland.Model
                     IsTower = s.Def.IsTower,
                     TowerOwner = s.TowerOwner,
                     BodyRadius = UnitBody.BodyMeters(s.Def),
-                    AttackCooldown = s.Def.AttackCooldown,
-                    AttackValue = s.Def.AttackDamage
-                        * (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
-                        + _statuses.SumAttackAdd(statuses),
-                    ArmorValue = s.Def.Armor * s.ArmorMult + s.ArmorAdd + _statuses.SumArmorAdd(statuses),
+                    AttackValue = StatusMath.EffectiveAttack(
+                        s.Def.AttackDamage * (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult,
+                        statusAgg) + _statuses.SumAttackAdd(statuses),
+                    ArmorValue = StatusMath.EffectiveArmor(
+                        s.Def.Armor * s.ArmorMult + s.ArmorAdd + _statuses.SumArmorAdd(statuses), statusAgg),
+                    AttackCooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, statusAgg),
                     AttackRange = RtsUnits.ToMeters(s.MaxRange),
                     Projectile = s.Def.Projectile,
                     AttackTypeName = CombatTypes.AttackName(s.Def.AttackType),

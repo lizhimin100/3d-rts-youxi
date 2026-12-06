@@ -182,7 +182,7 @@ namespace WarIsland.EditorStudio
             new[] { "building", "建筑文案" },
             new[] { "strategy", "策略文案" },
             new[] { "enemy", "敌人与意图文案" },
-            new[] { "aura", "光环与状态文案" },
+            new[] { "aura", "状态与词条文案" },
             new[] { "general", "运行时界面文案" },
             new[] { "dev", "编辑器内部文案（玩家看不到）" },
         };
@@ -414,6 +414,23 @@ namespace WarIsland.EditorStudio
             }
         }
 
+        /// <summary>
+        /// 建筑的第一条**主动**策略（BATON_9 起 `strategies` 是数组；
+        /// 「主动策略」下拉只编辑这一条，被动策略原样保留，由多选面板管理）。
+        /// </summary>
+        public string FirstStrategyOf(JNode building)
+        {
+            JNode arr = building == null ? null : building.Get("strategies");
+            if (arr == null || !arr.IsArray) return TileStrategyNone;
+            foreach (JNode v in arr.Items)
+            {
+                if (v == null || v.Kind != JKind.String) continue;
+                string id = v.AsString();
+                if (id.Length > 0 && IsActiveStrategy(id)) return id;
+            }
+            return TileStrategyNone;
+        }
+
         /// <summary>注册过的地块策略 id（+ 显式 "none"）。下拉与写入校验共用这一份。</summary>
         public List<string> TileStrategyOptions()
         {
@@ -582,7 +599,8 @@ namespace WarIsland.EditorStudio
         }
 
         /// <summary>
-        /// 地块策略：`none` = 删掉这个字段（只提供空间光环的建筑，例如农场）；
+        /// 地块策略（BATON_9：建筑的 `strategies` 是数组，可能同时挂主动 + 被动）。
+        /// 下拉只编辑**第一条主动策略**：`none` = 摘掉主动策略（被动策略原样保留）；
         /// 其它值必须是 planning.json 注册过的策略 id。
         /// </summary>
         private string WriteTileStrategy(JNode node, string text)
@@ -590,9 +608,21 @@ namespace WarIsland.EditorStudio
             if (node == null) return "内部错误：没有目标节点";
             string v = (text ?? "").Trim();
             if (v.Length == 0) v = TileStrategyNone;
+            JNode arr = node.Get("strategies");
+            if (arr == null || !arr.IsArray)
+            {
+                arr = JNode.NewArray();
+                node.Set("strategies", arr);
+            }
             if (string.Equals(v, TileStrategyNone, StringComparison.Ordinal))
             {
-                node.Remove("tile_strategy");
+                for (int i = arr.Items.Count - 1; i >= 0; i--)
+                {
+                    JNode it = arr.Items[i];
+                    if (it == null || it.Kind != JKind.String) continue;
+                    if (IsActiveStrategy(it.AsString())) arr.Items.RemoveAt(i);
+                }
+                if (arr.Items.Count == 0) node.Remove("strategies");
                 return null;
             }
             List<string> allowed = TileStrategyOptions();
@@ -602,8 +632,24 @@ namespace WarIsland.EditorStudio
                 if (string.Equals(a, v, StringComparison.Ordinal)) { ok = true; break; }
             }
             if (!ok) return "没注册过的地块策略：" + v + "（可选 " + string.Join(" / ", allowed) + "）";
-            node.Set("tile_strategy", JNode.NewString(v));
+            for (int i = 0; i < arr.Items.Count; i++)
+            {
+                JNode it = arr.Items[i];
+                if (it != null && it.Kind == JKind.String && IsActiveStrategy(it.AsString()))
+                {
+                    arr.Items[i] = JNode.NewString(v);
+                    return null;
+                }
+            }
+            arr.Items.Insert(0, JNode.NewString(v));
             return null;
+        }
+
+        /// <summary>这条策略是不是主动策略（active 需策略牌发动；passive 自动生效）。</summary>
+        public bool IsActiveStrategy(string id)
+        {
+            JNode e = StrategyEntry(id);
+            return e != null && Str(e, "trigger_mode") == "active";
         }
 
         private static string SpawnCountText(JNode card)
@@ -811,41 +857,6 @@ namespace WarIsland.EditorStudio
                 // 护甲在 JSON 里统一保留一位小数（1.0 / 2.0），和现有表风格一致
                 arr.Items[i] = JNode.NewNumber(values[i].ToString("0.0", CultureInfo.InvariantCulture));
             }
-        }
-
-        private TableColumn AuraCol(string id, string label, float width, string field)
-        {
-            return new TableColumn
-            {
-                Id = id,
-                Label = label,
-                Hint = "改的是 effects[0].effect." + field + "（建筑没有 effects 时只读）",
-                Type = CellType.Integer,
-                Min = 0,
-                Width = width,
-                Read = r =>
-                {
-                    JNode eff = FirstEffect(r.Node);
-                    return eff == null || eff.Get(field) == null ? "—" : Num(eff, field);
-                },
-                Write = (r, v) =>
-                {
-                    JNode eff = FirstEffect(r.Node);
-                    if (eff == null) return "该建筑没有 effects[0]，请先在 JSON 里建模";
-                    if (eff.Get(field) == null) return "effects[0].effect 里没有 " + field;
-                    return WriteNum(eff, field, v, true);
-                },
-            };
-        }
-
-        private static JNode FirstEffect(JNode building)
-        {
-            JNode effects = building == null ? null : building.Get("effects");
-            if (effects == null || !effects.IsArray || effects.Items.Count == 0) return null;
-            JNode first = effects.Items[0];
-            if (first == null || !first.IsObject) return null;
-            JNode eff = first.Get("effect");
-            return eff != null && eff.IsObject ? eff : null;
         }
 
 
@@ -1395,6 +1406,24 @@ namespace WarIsland.EditorStudio
             return null;
         }
 
+        /// <summary>卡牌第一段产出的兵种 id（spawn_entries[0].unit_id；旧 unit 字段兼容）。</summary>
+        private static string CardSpawnUnitId(JNode card)
+        {
+            if (card == null) return "";
+            JNode entries = card.Get("spawn_entries");
+            if (entries != null && entries.IsArray && entries.Items.Count > 0)
+            {
+                JNode first = entries.Items[0];
+                if (first != null && first.IsObject)
+                {
+                    JNode uid = first.Get("unit_id");
+                    if (uid != null && uid.AsString().Length > 0) return uid.AsString();
+                }
+            }
+            JNode legacy = card.Get("unit");
+            return legacy != null ? legacy.AsString() : "";
+        }
+
         private static JNode FindById(JNode arr, string id)
         {
             if (arr == null || !arr.IsArray) return null;
@@ -1425,7 +1454,7 @@ namespace WarIsland.EditorStudio
             var related = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
             if (kind == "card")
             {
-                string unitId = node.Get("unit") != null ? node.Get("unit").AsString() : "";
+                string unitId = CardSpawnUnitId(node);
                 string buildingId = node.Get("building") != null ? node.Get("building").AsString() : "";
                 if (unitId.Length > 0)
                 {
@@ -1453,10 +1482,14 @@ namespace WarIsland.EditorStudio
             JNode node = EntityNode(kind, id, out owner);
             if (node == null) return new List<TextContexts.VarChip>();
             var related = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
-            if (kind == "card" && node.Get("unit") != null)
+            if (kind == "card")
             {
-                JNode u = FindById(ArrayOf(Units, "units"), node.Get("unit").AsString());
-                if (u != null) related["unit"] = (IReadOnlyDictionary<string, object>)u.ToPlain();
+                string uid = CardSpawnUnitId(node);
+                if (uid.Length > 0)
+                {
+                    JNode u = FindById(ArrayOf(Units, "units"), uid);
+                    if (u != null) related["unit"] = (IReadOnlyDictionary<string, object>)u.ToPlain();
+                }
             }
             if (kind == "card" && node.Get("building") != null)
             {
@@ -1528,6 +1561,91 @@ namespace WarIsland.EditorStudio
         }
 
         // ===================================================================
+        // 自检探针（工作台 RunTabTraversal 读这两行；只改内存，不落盘）
+        // ===================================================================
+        /// <summary>
+        /// 气泡文本「编辑 → 读回 → CSV 重解析 → 恢复」无损往返。
+        /// 覆盖三件事：输入框真的能写、写进的是 bubble_text_key 那一行、恢复后其余行逐字段不变。
+        /// </summary>
+        public string RunBubbleRoundTripProbe()
+        {
+            if (EnemyEntries.Count == 0) return "FAIL 没有敌人数据";
+            EnemyEntry enemy = EnemyEntries[0];
+            IntentEntry intent = IntentAt(enemy, 0);
+            if (intent == null) return "FAIL 第一名敌人没有意图";
+            if (string.IsNullOrEmpty(intent.BubbleKey)) return "FAIL 气泡 key 为空";
+            string original = EntityText(intent.BubbleKey);
+            string before = CsvSnapshot();
+            string probe = "无损往返气泡测试";
+            string err = SetIntentText(enemy.Id, 0, "bubble", probe);
+            if (err != null) return "FAIL 写入被拒：" + err;
+            string read = EntityText(intent.BubbleKey);
+            CsvDoc reparsed = CsvDoc.Parse(Csv.Serialize());
+            int zh = reparsed.Column("zh");
+            CsvRecord rec = reparsed.Find(intent.BubbleKey);
+            string back = rec == null || zh < 0 ? "" : rec.Get(zh);
+            string err2 = SetIntentText(enemy.Id, 0, "bubble", original);
+            string after = CsvSnapshot();
+            bool ok = read == probe && back == probe && err2 == null && before == after;
+            return (ok ? "PASS" : "FAIL")
+                + " key=" + intent.BubbleKey
+                + " read=" + (read == probe ? "ok" : "bad")
+                + " reparse=" + (back == probe ? "ok" : "bad")
+                + " restore=" + (err2 == null && before == after ? "ok" : "bad");
+        }
+
+        /// <summary>敌人页数据探针：血量区间 / 意图专有名字 / 气泡与行动文案 / 定性图标 / 12 种新状态。</summary>
+        public string RunEnemyDataProbe()
+        {
+            var fails = new List<string>();
+            int intents = 0;
+            foreach (EnemyEntry e in EnemyEntries)
+            {
+                if (e.HpMin < 1) fails.Add(e.Id + " hp_min<1");
+                if (e.HpMax < e.HpMin) fails.Add(e.Id + " hp_max<hp_min");
+                foreach (IntentEntry it in e.Intents)
+                {
+                    intents++;
+                    if (string.IsNullOrEmpty(it.IntentNameKey)) fails.Add(e.Id + "/" + it.Id + " 缺名字 key");
+                    else if (EntityText(it.IntentNameKey).Trim().Length == 0) fails.Add(e.Id + "/" + it.Id + " 名字为空");
+                    if (string.IsNullOrEmpty(it.BubbleKey) || EntityText(it.BubbleKey).Trim().Length == 0)
+                        fails.Add(e.Id + "/" + it.Id + " 气泡为空");
+                    if (string.IsNullOrEmpty(it.ActionKey) || EntityText(it.ActionKey).Trim().Length == 0)
+                        fails.Add(e.Id + "/" + it.Id + " 行动为空");
+                    JNode cats = it.Node.Get("categories");
+                    int n = cats != null && cats.IsArray ? cats.Items.Count : 0;
+                    if (n < 1 || n > 2) fails.Add(e.Id + "/" + it.Id + " 定性图标=" + n);
+                }
+            }
+            List<string> sts = StsStatusIds();
+            if (sts.Count < 12) fails.Add("新状态只有 " + sts.Count + " 种（应为 12）");
+            foreach (string key in new[] { "card.badge.strategy", "card.badge.exhaust", "card.badge.power" })
+            {
+                if (EntityText(key).Trim().Length == 0) fails.Add("缺词条 " + key);
+                if (EntityText(key + ".desc").Trim().Length == 0) fails.Add("缺词条说明 " + key + ".desc");
+            }
+            return (fails.Count == 0 ? "PASS" : "FAIL")
+                + " enemies=" + EnemyEntries.Count + " intents=" + intents + " statuses=" + sts.Count
+                + (fails.Count == 0 ? "" : " " + string.Join(" | ", fails));
+        }
+
+        /// <summary>CSV 全表快照（key|zh|en|note），用于证明"恢复后其它行一个字段都没变"。</summary>
+        private string CsvSnapshot()
+        {
+            if (Csv == null) return "";
+            int zh = Csv.Column("zh");
+            int en = Csv.Column("en");
+            int note = Csv.Column("note");
+            var sb = new StringBuilder();
+            foreach (CsvRecord r in Csv.Records)
+            {
+                sb.Append(r.Get(0)).Append('|').Append(r.Get(zh)).Append('|')
+                    .Append(r.Get(en)).Append('|').Append(r.Get(note)).Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        // ===================================================================
         // 校验
         // ===================================================================
         /// <summary>保存前的硬校验：任何一条返回非空都不许落盘。</summary>
@@ -1580,20 +1698,84 @@ namespace WarIsland.EditorStudio
                 }
             }
 
+            // 策略表：触发 / 对象 / 原子效果逐条校验（效果不是表格列，必须在保存前补这一道）
+            JNode strategyEntries = StrategyEntries();
+            if (strategyEntries != null)
+            {
+                foreach (JNode entry in strategyEntries.Items)
+                {
+                    if (entry == null || !entry.IsObject) continue;
+                    string sid = Str(entry, "id");
+                    string triggerMode = Str(entry, "trigger_mode");
+                    if (triggerMode != "active" && triggerMode != "passive")
+                        errors.Add("策略 " + sid + " 的触发方式非法：" + triggerMode);
+                    string scope = Str(entry, "target_scope");
+                    bool scopeOk = false;
+                    foreach (string s in StrategyScopeIds)
+                        if (s == scope) { scopeOk = true; break; }
+                    if (!scopeOk) errors.Add("策略 " + sid + " 的策略对象非法：" + scope);
+                    JNode effects = entry.Get("effects");
+                    if (effects != null && effects.IsArray)
+                    {
+                        for (int i = 0; i < effects.Items.Count; i++)
+                            errors.AddRange(ValidateStrategyEffect(sid, i, effects.Items[i]));
+                    }
+                }
+            }
+            // 建筑挂载：引用的策略必须存在；上场建筑至少挂一条
+            JNode buildingList = ArrayOf(Planning, "buildings");
+            if (buildingList != null)
+            {
+                foreach (JNode b in buildingList.Items)
+                {
+                    if (b == null || !b.IsObject) continue;
+                    string bid = Str(b, "id");
+                    List<string> mounted = StrList(b, "strategies");
+                    if (Str(b, "kind") != "keep" && mounted.Count == 0)
+                        errors.Add("建筑 " + bid + " 至少挂一条策略");
+                    foreach (string sid in mounted)
+                        if (StrategyEntry(sid) == null) errors.Add("建筑 " + bid + " 挂着未注册的策略：" + sid);
+                }
+            }
+
             // 敌人主从页（不在 Sheets 里，单独校验）
             foreach (EnemyEntry enemy in EnemyEntries)
             {
-                if (enemy.MaxHp < 1) errors.Add("敌人 " + enemy.Id + " 的本体血量必须 ≥ 1");
+                if (enemy.HpMin < 1) errors.Add("敌人 " + enemy.Id + " 的血量下限必须 ≥ 1");
+                if (enemy.HpMax < enemy.HpMin) errors.Add("敌人 " + enemy.Id + " 的血量下限大于上限");
                 if (enemy.Intents.Count == 0) errors.Add("敌人 " + enemy.Id + " 的意图池是空的（至少留一条）");
                 for (int i = 0; i < enemy.Intents.Count; i++)
                 {
                     IntentEntry it = enemy.Intents[i];
                     if (string.IsNullOrEmpty(it.Id)) errors.Add("敌人 " + enemy.Id + " 第 " + (i + 1) + " 条意图没有 intent_id");
+                    if (string.IsNullOrEmpty(it.IntentNameKey)) errors.Add("意图 " + it.Id + " 没有专有名字 key");
                     if (string.IsNullOrEmpty(it.BubbleKey)) errors.Add("意图 " + it.Id + " 没有气泡文案 key");
                     if (string.IsNullOrEmpty(it.ActionKey)) errors.Add("意图 " + it.Id + " 没有悬停行动文案 key");
                     JNode cats = it.Node.Get("categories");
                     if (cats == null || !cats.IsArray || cats.Items.Count == 0)
                         errors.Add("意图 " + it.Id + " 没有任何定性图标（攻击/防御/强化/负面至少选一个）");
+                    else if (cats.Items.Count > 2)
+                        errors.Add("意图 " + it.Id + " 的定性图标最多 2 个（当前 " + cats.Items.Count + " 个）");
+                    JNode statuses = it.Node.Get("apply_statuses");
+                    if (statuses != null && statuses.IsArray)
+                    {
+                        foreach (JNode s in statuses.Items)
+                        {
+                            if (s == null || !s.IsObject) continue;
+                            string sid = Str(s, "status_id");
+                            string target = Str(s, "target");
+                            if (!AllStatusIds().Contains(sid))
+                            {
+                                errors.Add("意图 " + it.Id + " 施加了未注册状态：" + sid);
+                                continue;
+                            }
+                            bool debuff = StatusIsDebuff(sid);
+                            if (debuff && target != "player_army")
+                                errors.Add("意图 " + it.Id + " 的负面状态 " + sid + " 只能施加给玩家");
+                            if (!debuff && target != "enemy_army")
+                                errors.Add("意图 " + it.Id + " 的强化状态 " + sid + " 只能施加给自身");
+                        }
+                    }
                 }
             }
             // 文案闭环：玩家会读到的每一段都必须有中文（与 --check 用同一张清单）
@@ -1618,6 +1800,42 @@ namespace WarIsland.EditorStudio
                     if (rec.Get(zh).Trim().Length == 0) errors.Add("ui.csv 中文为空：" + key);
                     if (rec.Get(en).Trim().Length == 0) errors.Add("ui.csv 英文为空：" + key);
                 }
+            }
+            return errors;
+        }
+
+        /// <summary>一条策略效果的保存前校验（与 Model 的 StrategyEffect.IsValid 同一口径）。</summary>
+        private List<string> ValidateStrategyEffect(string strategyId, int index, JNode e)
+        {
+            var errors = new List<string>();
+            string tag = "策略 " + strategyId + " 第 " + (index + 1) + " 条效果";
+            if (e == null || !e.IsObject)
+            {
+                errors.Add(tag + " 不是对象");
+                return errors;
+            }
+            string op = Str(e, "op");
+            switch (op)
+            {
+                case "bonus_spawn":
+                    if (!UnitIdsAll().Contains(Str(e, "unit_id"))) errors.Add(tag + " 的兵种未登记：" + Str(e, "unit_id"));
+                    if (!TryParseInt(Num(e, "count"), out int c) || c < 1 || c > 99) errors.Add(tag + " 的数量必须是 1~99");
+                    break;
+                case "bonus_spawn_count":
+                    if (!TryParseInt(Num(e, "count"), out int n) || n == 0 || n < -99 || n > 99)
+                        errors.Add(tag + " 的追加数必须是 -99~99 且不为 0");
+                    break;
+                case "grant_unit_buff":
+                    if (!AllStatusIds().Contains(Str(e, "status_id"))) errors.Add(tag + " 的状态未登记：" + Str(e, "status_id"));
+                    if (!TryParseInt(Num(e, "stacks"), out int s) || s < 1 || s > 99) errors.Add(tag + " 的层数必须是 1~99");
+                    break;
+                case "range_add":
+                    if (!TryParseNumber(Num(e, "range_add"), out double r) || Math.Abs(r) < 1e-9 || Math.Abs(r) > 9999)
+                        errors.Add(tag + " 的射程加成必须是 -9999~9999 且不为 0");
+                    break;
+                default:
+                    errors.Add(tag + " 的 op 未登记：" + op);
+                    break;
             }
             return errors;
         }

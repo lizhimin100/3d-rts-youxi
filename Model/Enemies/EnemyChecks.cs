@@ -47,6 +47,73 @@ namespace WarIsland.Model
                 for (int i = 0; i < dataErrors.Count && i < 3; i++) report.Fail("  · " + dataErrors[i]);
             }
 
+            // ---- BATON_9：血量区间随机（hp_min ~ hp_max）+ 可复现种子 ----
+            bool hpInRange = true;
+            bool hpDeterministic = true;
+            bool hpVaries = false;
+            int hpSampleBase = -1;
+            string hpDetail = "";
+            foreach (EnemyBodyDef def in catalog.All)
+            {
+                if (def.HpMin < 1 || def.HpMax < def.HpMin) { hpInRange = false; hpDetail = def.Id + " range invalid"; }
+                var rosterOne = new List<EnemySpawn> { new EnemySpawn { Id = def.Id } };
+                var runA = new EnemyRun(catalog, rosterOne, 20261205, statuses);
+                var runB = new EnemyRun(catalog, rosterOne, 20261205, statuses);
+                var runC = new EnemyRun(catalog, rosterOne, 20261206, statuses);
+                int hpA = runA.Bodies.Count > 0 ? runA.Bodies[0].MaxHp : 0;
+                int hpB = runB.Bodies.Count > 0 ? runB.Bodies[0].MaxHp : 0;
+                int hpC = runC.Bodies.Count > 0 ? runC.Bodies[0].MaxHp : 0;
+                if (hpA < def.HpMin || hpA > def.HpMax || hpC < def.HpMin || hpC > def.HpMax)
+                {
+                    hpInRange = false;
+                    hpDetail = $"{def.Id} hp={hpA}/{hpC} range={def.HpMin}..{def.HpMax}";
+                }
+                if (hpA != hpB) { hpDeterministic = false; hpDetail = $"{def.Id} seed same but {hpA}!={hpB}"; }
+                if (def.HpMin != def.HpMax)
+                {
+                    if (hpSampleBase < 0) hpSampleBase = hpA;
+                    else if (hpA != hpSampleBase) hpVaries = true;
+                    if (hpC != hpSampleBase) hpVaries = true;
+                }
+                if (string.IsNullOrEmpty(hpDetail)) hpDetail = $"{def.Id} range={def.HpMin}..{def.HpMax} seed_hp={hpA}";
+            }
+            report.Expect(hpInRange, "敌人血量区间：每场随机血量都落在 hp_min ~ hp_max 闭区间",
+                hpDetail);
+            report.Expect(hpDeterministic, "敌人血量区间：同一 seed 同一编组 → 同一血量（可复现）", hpDetail);
+            report.Expect(hpVaries, "敌人血量区间：不同 seed 能摇出不同血量（非固定值）", hpDetail);
+
+            // ---- BATON_9：意图名 / 效果载荷彻底解耦 ----
+            bool nameKeysOk = true;
+            bool namesDiffer = true;
+            bool statusIntents = false;
+            bool nextRoundDemo = false;
+            string nameDetail = "";
+            foreach (EnemyBodyDef def in catalog.All)
+            {
+                var usedNames = new HashSet<string>(StringComparer.Ordinal);
+                foreach (EnemyIntentDef it in def.IntentPool)
+                {
+                    if (string.IsNullOrWhiteSpace(it.IntentNameKey)) { nameKeysOk = false; nameDetail = def.Id + "." + it.Id + " 缺名"; }
+                    else if (!usedNames.Add(it.IntentNameKey)) { namesDiffer = false; nameDetail = def.Id + "." + it.Id + " 名称重复"; }
+                    foreach (EnemyIntentStatus st in it.ApplyStatuses)
+                    {
+                        if (st.StatusId == "strength" || st.StatusId == "weak" ||
+                            st.StatusId == "vulnerable" || st.StatusId == "frail" || st.StatusId == "exhausted")
+                            statusIntents = true;
+                        if ((st.Scope == "next_round" || st.StatusId.StartsWith("next_turn_", StringComparison.Ordinal))
+                            && (st.StatusId == "next_turn_gain_strength"
+                            || st.StatusId == "next_turn_gain_dexterity"
+                            || st.StatusId == "next_turn_lose_strength"
+                            || st.StatusId == "next_turn_lose_dexterity"))
+                            nextRoundDemo = true;
+                    }
+                }
+            }
+            report.Expect(nameKeysOk, "意图解耦：每条意图都有独立的 intent_name_key（专属名字）", nameDetail);
+            report.Expect(namesDiffer, "意图解耦：同一敌人的意图名互不重复（战吼/铁壁誓言…）", nameDetail);
+            report.Expect(statusIntents, "意图解耦：当前敌人已配置使用力量/虚弱/易伤等真实 Buff/Debuff 意图");
+            report.Expect(nextRoundDemo, "意图解耦：至少一条意图演示「下回合获得力量」（next_round 载荷）");
+
             LevelDef level = levels.Get(levelId);
             if (level == null)
             {

@@ -179,11 +179,17 @@ func _apply_kind() -> void:
 	if ResourceLoader.exists(icon_path):
 		_type_icon.texture = load(icon_path) as Texture2D
 	_type_text.text = I18n.t(String(KIND_KEYS.get(kind, KIND_KEYS[KIND_GENERAL])))
-	# 词条顶饰：power = 永恒（整场常驻）/ exhaust = 废除（打出即进废牌堆）。
-	# 2026-12-05 BATON_8：建造牌与一次性牌必须有可读的「废除」词条，不能只靠说明文字。
+	# BATON_10：类型徽章本身就是词条入口 —— 悬停「策略」弹出「策略牌」的极简说明。
+	_type_bar.mouse_filter = Control.MOUSE_FILTER_PASS
+	_type_bar.tooltip_text = I18n.t("card.badge.strategy.desc") if kind == KIND_STRATEGY else ""
+	# 词条顶饰：power = 永久（整场常驻）/ exhaust = 废除（打出后进废牌堆）。
 	_crest.visible = lifecycle == "power" or lifecycle == "exhaust"
 	if _crest.visible:
+		_crest.mouse_filter = Control.MOUSE_FILTER_PASS
 		_crest_label.text = I18n.t("card.badge.exhaust" if lifecycle == "exhaust" else "card.badge.power")
+		_crest.tooltip_text = I18n.t("card.badge.exhaust.desc" if lifecycle == "exhaust" else "card.badge.power.desc")
+	else:
+		_crest.tooltip_text = ""
 
 
 func _style(file: String) -> StyleBox:

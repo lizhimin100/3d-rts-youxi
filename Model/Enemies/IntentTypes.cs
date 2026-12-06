@@ -150,6 +150,11 @@ namespace WarIsland.Model
     public sealed class EnemyIntentPlan
     {
         public string IntentId = "";
+        /// <summary>
+        /// 意图的专有名字 i18n key（「战吼」「铁壁誓言」…）。与 effects 完全解耦：
+        /// 气泡短句讲氛围、详细行动讲数值，这一条只在悬停标题/日志里出现。
+        /// </summary>
+        public string IntentNameKey = "";
         public string Type = IntentTypes.Attack;
         public string TextKey = "";
         public string DescKey = "";

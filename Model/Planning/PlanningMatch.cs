@@ -95,6 +95,11 @@ namespace WarIsland.Model
         public int UnitsAdd;
         /// <summary>true = 这一批是防御塔实体（defense 卡产出）：静止、不占人口、不进光点池。</summary>
         public bool IsTower;
+        /// <summary>
+        /// 建筑被动策略给这批单位挂的状态（grant_unit_buff：护甲/攻速/力量…）。
+        /// 开战落地时与本体状态合并（<see cref="BattleSim.StampBodyStatuses"/>）。
+        /// </summary>
+        public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
     }
 
     /// <summary>本轮生效的策略加成。</summary>

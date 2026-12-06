@@ -81,8 +81,13 @@ namespace WarIsland.Model
         public double PlayerBaseHp;
         public double EnemyBaseHp;
         public string DefeatRecord = "";
-        /// <summary>本轮敌方出兵构成（明牌；只有兵种/人数/定位，不给战力数字）。</summary>
+        /// <summary>敌方意图/状态（明牌；只有兵种/人数/定位，不给战力数字）。</summary>
         public readonly List<string> EnemyComp = new List<string>();
+        /// <summary>
+        /// 玩家本体的 Buff / Debuff（BATON_9）。规划期/战斗期都可查看；
+        /// 开战时这一份会整份拍给己方全部单位与防御塔。
+        /// </summary>
+        public readonly List<ActiveStatus> PlayerStatuses = new List<ActiveStatus>();
         /// <summary>敌人本体（1~3 名；空 = 本关没有敌人本体，走旧的基地对基地口径）。</summary>
         public readonly List<EnemyBodyInfo> Enemies = new List<EnemyBodyInfo>();
         /// <summary>战后分伤草稿（null = 不在分伤态）。</summary>
@@ -110,6 +115,8 @@ namespace WarIsland.Model
         public bool Alive = true;
         /// <summary>本轮意图（阵亡后为 null）。</summary>
         public EnemyIntentPlan Intent;
+        /// <summary>本体级 Buff / Debuff（BATON_9，规划期/战斗期都可查看）。</summary>
+        public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
     }
 
     /// <summary>分伤面板里的一行（数字分配器的唯一数据源）。</summary>
@@ -198,6 +205,11 @@ namespace WarIsland.Model
         /// <summary>天赋注册表（talents.json）：默认空表；只影响头顶天赋栏与 ApplyTalent 校验。</summary>
         public readonly TalentCatalog Talents;
         /// <summary>
+        /// **玩家本体**（BATON_9）：力量/敏捷/虚弱/力竭/脆弱/易伤与下回合升降都挂在这里。
+        /// 每轮开战部署时整份拍给己方全部单位与防御塔；回合结束倒计时。
+        /// </summary>
+        public readonly PlayerBodyState Player;
+        /// <summary>
         /// 敌人本体聚合（2026-11-28 第 5 棒）。**null = 本关没有敌人本体**，
         /// 走旧的"基地血对基地血"口径（level_1 这类旧关卡照旧能跑）。
         /// </summary>
@@ -247,6 +259,7 @@ namespace WarIsland.Model
             Tuning = BattleTuning.FromDict(tuning);
             Statuses = statuses ?? StatusCatalog.Empty;
             Talents = talents ?? TalentCatalog.Empty;
+            Player = new PlayerBodyState(Statuses);
 
             var notes = new List<string>();
             Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes);
@@ -264,7 +277,7 @@ namespace WarIsland.Model
             // 敌人本体：只有关卡带 enemies 编组 + 注册表可用时才启用。
             if (enemyCatalog != null && arena.Level != null && arena.Level.HasEnemies)
             {
-                Enemies = new EnemyRun(enemyCatalog, arena.Level.Enemies, seed ^ 0x6C8E9CF5);
+                Enemies = new EnemyRun(enemyCatalog, arena.Level.Enemies, seed ^ 0x6C8E9CF5, Statuses);
                 if (Enemies.Bodies.Count > 0)
                 {
                     _enemyHp = Enemies.TotalHp;
@@ -330,8 +343,13 @@ namespace WarIsland.Model
             _plan = new ArmyPlan();
             Battle = NewPlanningBattle();
             Battle.SetArmyModifiers(_plan.Modifiers);
-            // 每轮规划开始：敌人本体重新抽意图（明牌），战斗里只执行这一份。
-            if (Enemies != null) Enemies.RollIntents();
+            // 每轮规划开始：先结算"下回合获得/失去力量敏捷"，再抽意图（明牌）。
+            Player.BeginRound();
+            if (Enemies != null)
+            {
+                Enemies.BeginRoundStatuses();
+                Enemies.RollIntents();
+            }
             _log.Add($"planning:{Match.PlanningIndex}:eco+{Board.LastEconomyCp}");
             if (Enemies != null) _log.Add("enemy-intents:" + Enemies.Describe());
         }
@@ -462,6 +480,11 @@ namespace WarIsland.Model
             RoundKind = "done";
             _log.Add("round:settled");
 
+            // BATON_9：回合结束 = 持续型 Debuff 层数 -1（虚弱/力竭/脆弱/易伤）。
+            // 力量/敏捷是整场 Buff，不倒计时；下回合增减在 BeginPlanning 结算。
+            Player.EndRound();
+            if (Enemies != null) Enemies.EndRoundStatuses();
+
             // 打赢了（有幸存 + 至少 1 名存活敌人本体）→ 进入 DamageAllocation 子阶段。
             if (HasEnemies && _outcome == "" && _lastPool > 0 && Enemies.AliveCount > 0)
             {
@@ -576,15 +599,15 @@ namespace WarIsland.Model
             Battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
 
             LevelDef level = Arena.Level ?? new LevelDef();
-            BattleSession.SpawnArmy(Battle, _plan, level, Tuning, Arena);
 
             EnemyWavePlan intentPlan = null;
             LevelRound round;
             if (HasEnemies)
             {
                 // 多敌人本体：敌方本轮出兵 = 所有 attack 意图的汇总（一道波次，t=0）。
-                // defend → 本体格挡；buff/debuff → 状态挂载（下面 BeginFormation 之后统一上）。
+                // defend → 战场立塔；buff/debuff → **落到本体状态栈**（BATON_9）。
                 intentPlan = Enemies.BuildBattlePlan();
+                Enemies.ApplyIntentStatuses(Player, intentPlan);
                 round = EnemyRun.MakeRound(intentPlan, $"第 {index + 1} 轮");
             }
             else
@@ -593,6 +616,8 @@ namespace WarIsland.Model
                     ? level.Rounds[Math.Min(index, level.Rounds.Count - 1)]
                     : new LevelRound { Label = $"第 {index + 1} 轮" };
             }
+
+            BattleSession.SpawnArmy(Battle, _plan, level, Tuning, Arena);
             BattleSession.ScheduleEnemyWaves(Battle, round, level, Arena);
 
             // 敌方防御塔实体化（defend 意图的物理形态）：必须在 ScheduleEnemyWaves 之后、
@@ -601,17 +626,21 @@ namespace WarIsland.Model
                 ? BattleSession.SpawnEnemyTowers(Battle, intentPlan, level, Tuning, Arena)
                 : 0;
 
+            // BATON_9 铁律：本体状态在**部署这一刻**整份拍给己方全部存活单位与防御塔。
+            // 必须在 BeginFormation 之前 —— 第 0 帧的列阵快照就要带着图标与数值。
+            int playerStamped = Battle.StampBodyStatuses(0, Player.Snapshot());
+            int enemyStamped = HasEnemies ? Battle.StampBodyStatuses(1, Enemies.AggregateStatuses()) : 0;
+
             // 第 0 帧：一次性全部落场 + 敌我确定性方阵 + 冻结 + 倒计时。
             Battle.BeginFormation(Tuning.FormationSeconds);
-
-            // 意图的非出兵部分在"战斗开始"这一刻生效（表现层靠 CampaignDrainIntentFx 演）。
-            if (intentPlan != null) EnemyRun.ApplyToBattle(Battle, intentPlan);
 
             _log.Add($"round:begin{index + 1}:{kind}:army={_plan.UnitCount}:towers={_plan.Towers.Count}" +
                      $":formation={Tuning.FormationSeconds:0.#}s");
             if (intentPlan != null)
                 _log.Add($"round:intent:units={intentPlan.TotalUnits}:towers={towerCount}" +
                          $":buffs={intentPlan.Buffs.Count}:debuffs={intentPlan.Debuffs.Count}");
+            _log.Add($"round:status:player=[{Player.Statuses.Describe()}]" +
+                     $":stamped={playerStamped}+{enemyStamped}");
         }
 
         private void SettleCurrent(bool timeUp)
@@ -802,6 +831,7 @@ namespace WarIsland.Model
 
             // 规划期才需要迷你塔（开战后塔由战场实体接管；新回合清空重算）。
             if (state.Phase == "planning") state.PlannedTowerMarks.AddRange(Board.TowerPreviewMarks());
+            state.PlayerStatuses.AddRange(Player.Snapshot());
 
             for (int i = 0; i < Match.Hand.Count; i++)
             {
@@ -891,6 +921,7 @@ namespace WarIsland.Model
                     Alive = b.Alive,
                     Intent = b.Intent,
                 };
+                if (b.Statuses != null) row.Statuses.AddRange(b.Statuses.Snapshot());
                 state.Enemies.Add(row);
             }
         }
@@ -932,7 +963,7 @@ namespace WarIsland.Model
             if (string.IsNullOrEmpty(building)) return 0;
             foreach (BoardBuilding b in Board.Buildings)
             {
-                if (MergePipeline.CanStack(Board.Cfg, b, building, inst.Star)) return b.Tile;
+                if (MergePipeline.CanUpgrade(Board.Cfg, b, building, inst.Star)) return b.Tile;
             }
             return 0;
         }

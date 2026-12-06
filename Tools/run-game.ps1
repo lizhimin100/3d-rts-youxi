@@ -58,6 +58,22 @@ function Find-Godot {
 }
 
 $Godot = Find-Godot
+
+# PS 5.1 在 Stop 模式下会把原生程序的 stderr 当成终止错误（Godot 一启动就有一条无害的
+# 证书告警）。包一层：调用期间切到 Continue，退出码仍然按 $LASTEXITCODE 判定。
+function Invoke-Godot {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]] $GodotArgs)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Godot @GodotArgs
+        return $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 $mode = "run"
 $pass = @()
 $shotName = $null
@@ -120,7 +136,7 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
 $cache = Join-Path $Root ".godot/global_script_class_cache.cfg"
 if (-not (Test-Path $cache)) {
     Write-Host "[run-game] 首次运行，扫描资源（--import）..."
-    & $Godot --headless --path $Root --import | Out-Null
+    $null = Invoke-Godot @("--headless", "--path", $Root, "--import")
 }
 
 Write-Host "[run-game] Godot: $Godot"
@@ -142,25 +158,21 @@ function Build-CSharp {
 }
 Build-CSharp
 
-
 switch ($mode) {
     "import" {
-        & $Godot --headless --path $Root --import
-        exit $LASTEXITCODE
+        exit (Invoke-Godot @("--headless", "--path", $Root, "--import"))
     }
     "check" {
-        & $Godot --headless --path $Root --script "Tests/checks/check_all.gd"
-        $code = $LASTEXITCODE
+        $code = Invoke-Godot @("--headless", "--path", $Root, "--script", "Tests/checks/check_all.gd")
         if ($code -ne 0) { Write-Host "[run-game] 体检失败（退出码 $code）" -ForegroundColor Red }
         exit $code
     }
     "round" {
-        & $Godot --headless --path $Root -- --round-test
-        exit $LASTEXITCODE
+        exit (Invoke-Godot @("--headless", "--path", $Root, "--", "--round-test"))
     }
     "squad" {
-        & $Godot --path $Root "res://Screens/scenes/战役.tscn" @pass
-        exit $LASTEXITCODE
+        $squadArgs = @("--path", $Root, "res://Screens/scenes/战役.tscn") + $pass
+        exit (Invoke-Godot @squadArgs)
     }
     "simulate" {
         # 临时报告统一收口到 .artifacts/sim/（--out 由这里补，用户自带就不覆盖）
@@ -170,8 +182,9 @@ switch ($mode) {
             if (-not (Test-Path $simDir)) { New-Item -ItemType Directory -Force -Path $simDir | Out-Null }
             $simOut = "--out=res://.artifacts/sim/sim_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".json"
         }
-        & $Godot --headless --path $Root --script "Tests/sim/run_simulate.gd" -- @pass $simOut
-        exit $LASTEXITCODE
+        $simArgs = @("--headless", "--path", $Root, "--script", "Tests/sim/run_simulate.gd", "--") + $pass
+        if ($simOut -ne "") { $simArgs += $simOut }
+        exit (Invoke-Godot @simArgs)
     }
     "shot" {
         if ([string]::IsNullOrEmpty($shotOut)) {
@@ -186,8 +199,10 @@ switch ($mode) {
         # 规划阶段只在短局存在，所以 planning* 画面必须显式带 --short。
         $shotMode = @()
         if ($shotName -like "planning*") { $shotMode = @("--short") }
-        & $Godot --path $Root --resolution $shotRes --audio-driver Dummy "res://Tests/checks/shot_runner.tscn" -- @shotMode @gameArgs "--screen=$shotName" "--shot-out=$abs" "--shot-size=$shotRes" "--offscreen"
-        $code = $LASTEXITCODE
+        $shotArgs = @("--path", $Root, "--resolution", $shotRes, "--audio-driver", "Dummy",
+            "res://Tests/checks/shot_runner.tscn", "--") + $shotMode + $gameArgs + @(
+            "--screen=$shotName", "--shot-out=$abs", "--shot-size=$shotRes", "--offscreen")
+        $code = Invoke-Godot @shotArgs
         if ($code -eq 0 -and (Test-Path $abs)) {
             Write-Host "[run-game] 截图：$abs"
         } else {
@@ -199,10 +214,8 @@ switch ($mode) {
         # 有 --short/--long 时，把开关和剩余参数都放到 `--` 之后；
         # 没有开关时保持原样（正常启动由 Game 默认走短局）。
         if ($userMode -ne "" -or $gameArgs.Count -gt 0) {
-            & $Godot --path $Root @pass -- $userMode @gameArgs
-        } else {
-            & $Godot --path $Root @pass
+            exit (Invoke-Godot (@("--path", $Root) + $pass + @("--", $userMode) + $gameArgs))
         }
-        exit $LASTEXITCODE
+        exit (Invoke-Godot (@("--path", $Root) + $pass))
     }
 }

@@ -37,7 +37,7 @@ namespace WarIsland.EditorStudio
     /// 结构（从上到下）：
     ///   ① 顶栏：品牌 · 居中搜索 · 未保存提示 · 重新加载 / 保存全部 / 保存并运行校验 · 结果徽章
     ///   ② 页签条：六个数据/文案页 + 一个「界面文案」兜底页（**全部中文**）
-    ///   ③ 内容区：数据表（卡牌/单位与塔/建筑/策略/光环与状态）· 敌人主从页 · 通用文案列表
+    ///   ③ 内容区：数据表（卡牌/单位与塔/建筑/策略/状态与词条）· 敌人主从页 · 通用文案列表
     ///   ④ 状态栏 + 可展开的校验日志抽屉
     ///
     /// 纪律：本类只管"长得像什么 + 什么时候保存"；数据一律进 <see cref="StudioModel"/>。
@@ -54,7 +54,7 @@ namespace WarIsland.EditorStudio
             new PageDef("buildings", "建筑", PageKind.Table),
             new PageDef("strategies", "策略", PageKind.Table),
             new PageDef("enemies", "敌人与意图", PageKind.Enemy),
-            new PageDef("auras", "光环与状态", PageKind.Table),
+            new PageDef("auras", "状态与词条", PageKind.Table),
             new PageDef("general", "界面文案", PageKind.Texts),
         };
 
@@ -209,7 +209,7 @@ namespace WarIsland.EditorStudio
             var brand = StudioSkin.VBox(2);
             brand.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             brand.AddChild(StudioSkin.Label("战争原岛 · 数据工作台", StudioSkin.FontTitle, StudioSkin.Text));
-            brand.AddChild(StudioSkin.Caption("六大数据页 · 改动只进内存，点保存才落盘", StudioSkin.Dim));
+            brand.AddChild(StudioSkin.Caption("七大数据页 · 改动只进内存，点保存才落盘", StudioSkin.Dim));
             h.AddChild(brand);
 
             h.AddChild(StudioSkin.Separator(true));
@@ -882,6 +882,21 @@ namespace WarIsland.EditorStudio
 
         public string RunEnemyTraversal() => _enemy.RunEnemyTraversal();
 
+        /// <summary>截图 / 自检：从两个血量输入框改区间（走真实 UI 路径）。</summary>
+        public string ForceEnemyHpRange(int min, int max) => _enemy.ForceHpRange(min, max);
+
+        /// <summary>截图 / 自检：像真人一样改气泡文本框（走 TextChanged 写回链）。</summary>
+        public string ForceEnemyBubble(string text) => _enemy.ForceBubbleText(text);
+
+        /// <summary>截图 / 自检：把意图表单滚到指定比例（0 顶部 / 1 底部）。</summary>
+        public string ForceEnemyFormScroll(double ratio) => _enemy.ForceFormScroll(ratio);
+
+        /// <summary>气泡编辑写回无损探针。</summary>
+        public string RunBubbleRoundTrip() => Doc.Model.RunBubbleRoundTripProbe();
+
+        /// <summary>敌人数值 / 新状态 / 词条骨架探针。</summary>
+        public string RunEnemyDataProbe() => Doc.Model.RunEnemyDataProbe();
+
         /// <summary>命令行自检用：立刻走一次"保存并校验"（后台线程，不阻塞编辑器）。</summary>
         public void ForceSaveAndCheck() => OnSaveCheckPressed();
 
@@ -901,7 +916,7 @@ namespace WarIsland.EditorStudio
         /// Invalid call. Nonexistent String constructor. / 全空的假象。
         /// **只要改了 host 依赖的公开方法（名字/签名），必须同时改这里和两个 .gd 宿主。**
         /// </summary>
-        public string StudioApiVersion() => "baton6-2026-12-05";
+        public string StudioApiVersion() => "baton10-2026-12-06";
 
         /// <summary>自检探针：返回一行可打印的状态摘要。</summary>
         public string ProbeText()
@@ -1021,6 +1036,19 @@ namespace WarIsland.EditorStudio
                 if (!report.StartsWith("PASS", StringComparison.Ordinal)) fails.Add("敌人主从遍历：" + report);
                 _enemy.Rebuild();
             });
+            // BATON_10：气泡编辑写回无损 + 敌人数值/新状态/词条骨架完整
+            string bubbleProbe = "";
+            string enemyDataProbe = "";
+            step("bubble roundtrip", () =>
+            {
+                bubbleProbe = Doc.Model.RunBubbleRoundTripProbe();
+                if (!bubbleProbe.StartsWith("PASS", StringComparison.Ordinal)) fails.Add("气泡写回：" + bubbleProbe);
+            });
+            step("enemy data probe", () =>
+            {
+                enemyDataProbe = Doc.Model.RunEnemyDataProbe();
+                if (!enemyDataProbe.StartsWith("PASS", StringComparison.Ordinal)) fails.Add("敌人数据：" + enemyDataProbe);
+            });
 
             // 重载数据后再切一遍（这次覆盖"模型重建 + 页签条重建"）
             step("reload", () => LoadAll(true));
@@ -1032,6 +1060,8 @@ namespace WarIsland.EditorStudio
             string head = fails.Count == 0 ? "PASS" : "FAIL";
             string detail = fails.Count == 0 ? "" : " " + string.Join(" | ", fails);
             return head + " steps=" + steps + " tabs=" + count + " enemies=" + _enemy.EnemyCount()
+                + " bubble=" + (bubbleProbe.StartsWith("PASS", StringComparison.Ordinal) ? "PASS" : "FAIL")
+                + " enemy_data=" + (enemyDataProbe.StartsWith("PASS", StringComparison.Ordinal) ? "PASS" : "FAIL")
                 + " wires=" + _wires.Count + detail;
         }
 

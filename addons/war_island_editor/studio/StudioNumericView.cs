@@ -42,6 +42,8 @@ namespace WarIsland.EditorStudio
         private Label _editorNote;
         private Label _editorId;
         private HFlowContainer _editorFields;
+        /// <summary>表格列铺不完的“列表型编辑”（策略效果 / 建筑多策略勾选）。</summary>
+        private VBoxContainer _editorExtra;
         private int _selectedRow = -1;
         private bool _bindingEditor;
         /// <summary>表格本身的具名接线（ItemEdited / ItemSelected）。</summary>
@@ -172,6 +174,9 @@ namespace WarIsland.EditorStudio
             _editorFields.AddThemeConstantOverride("h_separation", 14);
             _editorFields.AddThemeConstantOverride("v_separation", 6);
             v.AddChild(_editorFields);
+            _editorExtra = StudioSkin.VBox(4);
+            _editorExtra.Name = "row_editor_extra";
+            v.AddChild(_editorExtra);
             return _editorPanel;
         }
 
@@ -199,11 +204,8 @@ namespace WarIsland.EditorStudio
             // 先摘下来再 QueueFree：QueueFree 是**帧末**才删，只调它会让 GetChildCount()
             // 在同一帧里翻倍（截图探针会读到 fields=6 这种假读数）。
             _fieldWires.UnwireAll();
-            foreach (Node child in _editorFields.GetChildren())
-            {
-                _editorFields.RemoveChild(child);
-                child.QueueFree();
-            }
+            ClearContainer(_editorFields);
+            ClearContainer(_editorExtra);
             if (_selectedRow < 0 || _selectedRow >= sheet.Rows.Count)
             {
                 _editorTitle.Text = "行编辑器";
@@ -232,7 +234,19 @@ namespace WarIsland.EditorStudio
                     _editorFields.AddChild(BuildCostField(sheet, row, col));
                 }
             }
+            if (sheet.Id == "strategies") _editorExtra.AddChild(BuildStrategyEffectsEditor(row));
+            if (sheet.Id == "buildings") _editorExtra.AddChild(BuildBuildingStrategiesEditor(row));
             _bindingEditor = false;
+        }
+
+        private static void ClearContainer(Node parent)
+        {
+            if (parent == null) return;
+            foreach (Node child in parent.GetChildren())
+            {
+                parent.RemoveChild(child);
+                child.QueueFree();
+            }
         }
 
         /// <summary>一行的中文名（ui.csv 有就用中文，否则退回标识）。</summary>
@@ -381,6 +395,321 @@ namespace WarIsland.EditorStudio
                 new StudioRelay { DoubleHandler = v => OnCostFieldChanged(v, spinRow, spinCol) }, "FireDouble");
             box.AddChild(spin);
             return box;
+        }
+
+        // ===================================================================
+        // 建筑：多策略勾选（主动 + 被动统一管理）
+        // ===================================================================
+        private Control BuildBuildingStrategiesEditor(SheetRow row)
+        {
+            StudioModel model = _root.Doc.Model;
+            var box = StudioSkin.VBox(3);
+            box.Name = "building_strategies_editor";
+            var head = StudioSkin.HBox(8);
+            head.AddChild(StudioSkin.Label("策略挂载（可多选）", StudioSkin.FontBody, StudioSkin.Gold));
+            var hint = StudioSkin.Caption("主动策略决定可打哪张策略牌；被动策略自动生效", StudioSkin.Dim);
+            hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            head.AddChild(hint);
+            box.AddChild(head);
+            var flow = new HFlowContainer();
+            flow.AddThemeConstantOverride("h_separation", 16);
+            flow.AddThemeConstantOverride("v_separation", 4);
+            List<string> mounted = model.BuildingStrategies(row.Id);
+            List<string> ids = model.TileStrategyOptions();
+            foreach (string sid in ids)
+            {
+                if (sid == StudioModel.TileStrategyNone) continue;
+                var cb = new CheckBox
+                {
+                    Name = "mount_" + sid,
+                    Text = model.StrategyName(sid),
+                    ButtonPressed = mounted.Contains(sid),
+                    FocusMode = FocusModeEnum.None,
+                    CustomMinimumSize = new Vector2(112, 28),
+                };
+                cb.AddThemeFontSizeOverride("font_size", StudioSkin.FontBody);
+                cb.TooltipText = model.EntityText("strategy." + sid + ".desc");
+                string strategyId = sid;
+                _fieldWires.Wire(cb, BaseButton.SignalName.Toggled,
+                    new StudioRelay { BoolHandler = on => OnBuildingStrategyToggled(row, strategyId, on) }, "FireBool");
+                flow.AddChild(cb);
+            }
+            box.AddChild(flow);
+            return box;
+        }
+
+        private void OnBuildingStrategyToggled(SheetRow row, string strategyId, bool on)
+        {
+            if (_bindingEditor) return;
+            string err = _root.Doc.Model.SetBuildingStrategy(row.Id, strategyId, on);
+            if (err != null)
+            {
+                _root.SetStatus("拒绝修改：" + err, StudioSkin.Red);
+                BuildEditorFields();
+                return;
+            }
+            RefreshRowCells(Current, _selectedRow);
+            _root.OnModelEdited();
+            _root.SetStatus("已" + (on ? "挂载" : "摘掉") + "策略「"
+                + _root.Doc.Model.StrategyName(strategyId) + "」（未保存）", StudioSkin.Gold);
+            BuildEditorFields();
+        }
+
+        // ===================================================================
+        // 策略：效果列表编辑（原子效果 ≥4 种，绝不写死只加兵）
+        // ===================================================================
+        private static readonly string[] EffectOps =
+        {
+            "bonus_spawn", "bonus_spawn_count", "grant_unit_buff", "range_add",
+        };
+
+        private Control BuildStrategyEffectsEditor(SheetRow row)
+        {
+            StudioModel model = _root.Doc.Model;
+            var box = StudioSkin.VBox(4);
+            box.Name = "strategy_effects_editor";
+            var head = StudioSkin.HBox(8);
+            head.AddChild(StudioSkin.Label("策略效果列表", StudioSkin.FontBody, StudioSkin.Gold));
+            var hint = StudioSkin.Caption("每行一个原子效果；被动策略在触发时记账，主动策略给策略牌用", StudioSkin.Dim);
+            hint.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            hint.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            head.AddChild(hint);
+            box.AddChild(head);
+
+            JNode arr = row.Node == null ? null : row.Node.Get("effects");
+            int count = arr != null && arr.IsArray ? arr.Items.Count : 0;
+            if (count == 0)
+                box.AddChild(StudioSkin.Caption("（还没有效果；纯准入策略可以留空）", StudioSkin.Dim));
+            var scroll = new ScrollContainer
+            {
+                Name = "strategy_effects_scroll",
+                CustomMinimumSize = new Vector2(0, Math.Min(160, 34 + count * 34)),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            };
+            var list = StudioSkin.VBox(4);
+            list.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            scroll.AddChild(list);
+            for (int i = 0; i < count; i++)
+            {
+                JNode e = arr.Items[i];
+                if (e == null || !e.IsObject) continue;
+                list.AddChild(BuildEffectRow(row, i, e, model));
+            }
+            box.AddChild(scroll);
+
+            var add = StudioSkin.Button("＋ 加一条效果", StudioSkin.Cyan, 28);
+            add.Name = "btn_effect_add";
+            _fieldWires.Wire(add, BaseButton.SignalName.Pressed,
+                new StudioRelay { Handler = OnAddEffectPressed });
+            var addRow = StudioSkin.HBox(8);
+            addRow.AddChild(add);
+            addRow.AddChild(StudioSkin.Spacer());
+            box.AddChild(addRow);
+            return box;
+        }
+
+        private Control BuildEffectRow(SheetRow row, int index, JNode e, StudioModel model)
+        {
+            var line = StudioSkin.HBox(8);
+            string op = StrOf(e, "op");
+
+            var opOpt = new OptionButton
+            {
+                Name = "effect_op_" + index,
+                CustomMinimumSize = new Vector2(130, 30),
+                FocusMode = FocusModeEnum.None,
+            };
+            for (int i = 0; i < EffectOps.Length; i++)
+            {
+                opOpt.AddItem(StudioZh.StrategyOpOf(EffectOps[i]), i);
+                opOpt.SetItemMetadata(i, EffectOps[i]);
+                if (EffectOps[i] == op) opOpt.Selected = i;
+            }
+            _fieldWires.Wire(opOpt, OptionButton.SignalName.ItemSelected,
+                new StudioRelay { LongHandler = sel => OnEffectOpSelected(row, index, sel, opOpt) }, "FireLong");
+            line.AddChild(opOpt);
+
+            if (op == "bonus_spawn")
+            {
+                var unit = new OptionButton
+                {
+                    Name = "effect_unit_" + index,
+                    CustomMinimumSize = new Vector2(150, 30),
+                    FocusMode = FocusModeEnum.None,
+                };
+                List<string> units = model.UnitIdsAll();
+                string cur = StrOf(e, "unit_id");
+                for (int i = 0; i < units.Count; i++)
+                {
+                    unit.AddItem(model.UnitName(units[i]), i);
+                    unit.SetItemMetadata(i, units[i]);
+                    if (units[i] == cur) unit.Selected = i;
+                }
+                _fieldWires.Wire(unit, OptionButton.SignalName.ItemSelected,
+                    new StudioRelay { LongHandler = sel => OnEffectUnitSelected(row, index, sel, unit) }, "FireLong");
+                line.AddChild(unit);
+                line.AddChild(StudioSkin.Caption("数量", StudioSkin.Sub));
+                line.AddChild(EffectSpin("effect_count_" + index, 1, 99, StrOf(e, "count"),
+                    v => OnEffectNumberChanged(row, index, "count", v)));
+            }
+            else if (op == "bonus_spawn_count")
+            {
+                line.AddChild(StudioSkin.Caption("每次训练额外 +", StudioSkin.Sub));
+                line.AddChild(EffectSpin("effect_count_" + index, 1, 99, StrOf(e, "count"),
+                    v => OnEffectNumberChanged(row, index, "count", v)));
+                line.AddChild(StudioSkin.Caption("层名（可空）", StudioSkin.Sub));
+                var layer = new LineEdit
+                {
+                    Name = "effect_layer_" + index,
+                    Text = StrOf(e, "layer"),
+                    PlaceholderText = "可空（内部层名）",
+                    CustomMinimumSize = new Vector2(110, 30),
+                };
+                _fieldWires.Wire(layer, LineEdit.SignalName.TextSubmitted,
+                    new StudioRelay { TextHandler = text => OnEffectLayerSubmitted(row, index, text) }, "FireText");
+                line.AddChild(layer);
+            }
+            else if (op == "grant_unit_buff")
+            {
+                var status = new OptionButton
+                {
+                    Name = "effect_status_" + index,
+                    CustomMinimumSize = new Vector2(170, 30),
+                    FocusMode = FocusModeEnum.None,
+                };
+                List<string> ids = model.AllStatusIds();
+                string cur = StrOf(e, "status_id");
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    status.AddItem(model.StatusName(ids[i]), i);
+                    status.SetItemMetadata(i, ids[i]);
+                    if (ids[i] == cur) status.Selected = i;
+                }
+                _fieldWires.Wire(status, OptionButton.SignalName.ItemSelected,
+                    new StudioRelay { LongHandler = sel => OnEffectStatusSelected(row, index, sel, status) }, "FireLong");
+                line.AddChild(status);
+                line.AddChild(StudioSkin.Caption("层数", StudioSkin.Sub));
+                line.AddChild(EffectSpin("effect_stacks_" + index, 1, 99, StrOf(e, "stacks"),
+                    v => OnEffectNumberChanged(row, index, "stacks", v)));
+            }
+            else if (op == "range_add")
+            {
+                line.AddChild(StudioSkin.Caption("远程射程 +", StudioSkin.Sub));
+                line.AddChild(EffectSpin("effect_range_" + index, 1, 9999, StrOf(e, "range_add"),
+                    v => OnEffectNumberChanged(row, index, "range_add", v)));
+            }
+
+            var del = StudioSkin.Button("移除", StudioSkin.Red, 28);
+            del.Name = "effect_del_" + index;
+            _fieldWires.Wire(del, BaseButton.SignalName.Pressed,
+                new StudioRelay { Handler = () => OnRemoveEffectPressed(index) });
+            line.AddChild(del);
+            line.AddChild(StudioSkin.Spacer());
+            return line;
+        }
+
+        private SpinBox EffectSpin(string name, double min, double max, string text,
+            Action<double> onChanged)
+        {
+            var spin = new SpinBox
+            {
+                Name = name,
+                MinValue = min,
+                MaxValue = max,
+                Step = 1,
+                Value = ParseOr(text, min),
+                CustomMinimumSize = new Vector2(88, 30),
+                AllowGreater = false,
+                AllowLesser = false,
+            };
+            _fieldWires.Wire(spin, SpinBox.SignalName.ValueChanged,
+                new StudioRelay { DoubleHandler = v => onChanged(v) }, "FireDouble");
+            return spin;
+        }
+
+        private static string StrOf(JNode node, string key)
+        {
+            JNode v = node == null ? null : node.Get(key);
+            return v == null ? "" : v.AsString();
+        }
+
+        private void OnAddEffectPressed()
+        {
+            Sheet sheet = Current;
+            if (sheet == null || _selectedRow < 0 || _selectedRow >= sheet.Rows.Count) return;
+            SheetRow row = sheet.Rows[_selectedRow];
+            int index;
+            string err = _root.Doc.Model.AddStrategyEffect(row.Id, "bonus_spawn_count", out index);
+            if (err != null) { _root.SetStatus("新增失败：" + err, StudioSkin.Red); return; }
+            RefreshRowCells(sheet, _selectedRow);
+            _root.OnModelEdited();
+            _root.SetStatus("已加一条策略效果（未保存）", StudioSkin.Green);
+            BuildEditorFields();
+        }
+
+        private void OnRemoveEffectPressed(int index)
+        {
+            Sheet sheet = Current;
+            if (sheet == null || _selectedRow < 0 || _selectedRow >= sheet.Rows.Count) return;
+            SheetRow row = sheet.Rows[_selectedRow];
+            string err = _root.Doc.Model.RemoveStrategyEffect(row.Id, index);
+            if (err != null) { _root.SetStatus("删除失败：" + err, StudioSkin.Red); return; }
+            RefreshRowCells(sheet, _selectedRow);
+            _root.OnModelEdited();
+            _root.SetStatus("已移除一条策略效果（未保存）", StudioSkin.Gold);
+            BuildEditorFields();
+        }
+
+        private void OnEffectOpSelected(SheetRow row, int index, long sel, OptionButton opt)
+        {
+            if (_bindingEditor) return;
+            string value = (int)sel >= 0 && (int)sel < opt.ItemCount ? opt.GetItemMetadata((int)sel).AsString() : "";
+            ApplyEffectEdit(row, index, "op", value, true);
+        }
+
+        private void OnEffectUnitSelected(SheetRow row, int index, long sel, OptionButton opt)
+        {
+            if (_bindingEditor) return;
+            string value = (int)sel >= 0 && (int)sel < opt.ItemCount ? opt.GetItemMetadata((int)sel).AsString() : "";
+            ApplyEffectEdit(row, index, "unit_id", value, false);
+        }
+
+        private void OnEffectStatusSelected(SheetRow row, int index, long sel, OptionButton opt)
+        {
+            if (_bindingEditor) return;
+            string value = (int)sel >= 0 && (int)sel < opt.ItemCount ? opt.GetItemMetadata((int)sel).AsString() : "";
+            ApplyEffectEdit(row, index, "status_id", value, false);
+        }
+
+        private void OnEffectNumberChanged(SheetRow row, int index, string field, double value)
+        {
+            if (_bindingEditor) return;
+            string raw = field == "range_add"
+                ? value.ToString("0.###", CultureInfo.InvariantCulture)
+                : ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture);
+            ApplyEffectEdit(row, index, field, raw, false);
+        }
+
+        private void OnEffectLayerSubmitted(SheetRow row, int index, string text)
+        {
+            ApplyEffectEdit(row, index, "layer", text ?? "", false);
+        }
+
+        private void ApplyEffectEdit(SheetRow row, int index, string field, string value, bool rebuild)
+        {
+            string err = _root.Doc.Model.SetStrategyEffect(row.Id, index, field, value);
+            if (err != null)
+            {
+                _root.SetStatus("拒绝修改：" + err, StudioSkin.Red);
+                if (rebuild) BuildEditorFields();
+                return;
+            }
+            RefreshRowCells(Current, _selectedRow);
+            _root.OnModelEdited();
+            _root.SetStatus("已改策略效果（未保存）", StudioSkin.Gold);
+            if (rebuild) BuildEditorFields();
         }
 
         // ===================================================================
@@ -654,11 +983,11 @@ namespace WarIsland.EditorStudio
 
         private static string HintFor(Sheet sheet)
         {
-            if (sheet.Id == "cards") return "卡名与正文写进文案表 · 类型只能选 策略 / 建造 / 通用 · 费用 ≤ 本轮指挥点";
+            if (sheet.Id == "cards") return "卡名与正文写进文案表 · 类型只能选 策略牌 / 建造牌 / 通用牌 · 费用 ≤ 本轮指挥点";
             if (sheet.Id == "units") return "改血量 / 攻击 / 护甲会自动重算三档星级 · 是防御塔时勾上「是防御塔」并填占地半径";
-            if (sheet.Id == "buildings") return "棋盘建筑没有血量：本页只改名字 / 归属策略 / 光环数值 / 建筑介绍";
-            if (sheet.Id == "strategies") return "策略只讲机制；世界观风味写在「建筑介绍」";
-            if (sheet.Id == "auras") return "光环 / 状态 / 词条的唯一文案入口：改完这里，游戏里的徽章与格子详情同步变";
+            if (sheet.Id == "buildings") return "棋盘建筑没有血量：本页只改名字 / 策略挂载 / 建筑介绍 · 多选策略在下方勾选";
+            if (sheet.Id == "strategies") return "策略只讲机制；效果列表在下方逐条编辑；世界观风味写在「建筑介绍」";
+            if (sheet.Id == "auras") return "状态 / 词条 / 格子加成的唯一文案入口：改完这里，游戏里的徽章与悬停说明同步变";
             return "";
         }
 
@@ -812,7 +1141,9 @@ namespace WarIsland.EditorStudio
                     kinds.Append(kind);
                 }
             }
-            return "sheet=" + _sheetId + " row=" + _selectedRow + " fields=" + fields + " kinds=" + kinds;
+            int extra = _editorExtra == null ? 0 : _editorExtra.GetChildCount();
+            return "sheet=" + _sheetId + " row=" + _selectedRow + " fields=" + fields
+                + " kinds=" + kinds + " extra=" + extra;
         }
 
         /// <summary>自检用：按行下标选中一行（会触发 ItemSelected → 建行编辑器）。</summary>

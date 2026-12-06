@@ -1,6 +1,6 @@
 {
 	"version": 2.0,
-	"note": "单位状态注册表（2026-11-27 新增，2026-11-28 第 1 棒拆成两类展示）。口径：① kind='' 的条目只进信息面板（粮食/狂暴这些出生烙印与阶段状态；「视野」层已随哨塔光环删除），**不再画在血条正下方**；② kind='combat_state' 的条目是血条侧边的「红剑/蓝盾」简标：combat_slot=attack/armor + polarity=up/down 决定图标，apply.trigger 必须是 manual（只由 Model 显式赋予，求值阶段永不自作主张亮）；③ attack_add / armor_add 是真实数值修正（红剑 +1 攻、破剑 -1 攻、蓝盾 +1 甲、裂盾 -1 甲），在 BattleSim 出手时结算；④ 表现层不许硬编码任何状态逻辑，图标/颜色/是否负面全读这张表；⑤ 非法 status_id 在 StatusCatalog 与 ApplyStatus 被拦截。",
+	"note": "单位状态注册表（2026-11-27 新增，2026-11-28 第 1 棒拆成两类展示）。口径：① kind='' 的条目只进信息面板（粮食/狂暴这些出生烙印与阶段状态；「视野」层已随哨塔加成删除），**不再画在血条正下方**；② kind='combat_state' 的条目是血条侧边的「红剑/蓝盾」简标：combat_slot=attack/armor + polarity=up/down 决定图标，apply.trigger 必须是 manual（只由 Model 显式赋予，求值阶段永不自作主张亮）；③ attack_add / armor_add 是真实数值修正（红剑 +1 攻、破剑 -1 攻、蓝盾 +1 甲、裂盾 -1 甲），在 BattleSim 出手时结算；④ 表现层不许硬编码任何状态逻辑，图标/颜色/是否负面全读这张表；⑤ 非法 status_id 在 StatusCatalog 与 ApplyStatus 被拦截。",
 	"statuses": [
 		{
 			"id": "berserk",
@@ -115,6 +115,222 @@
 				"armor_add": -1.0
 			},
 			"note": "护甲削弱 / 破甲：裂纹蓝盾。护甲 -1（可把 1 甲打到 0）。"
+		},
+		{
+			"id": "strength",
+			"family": "sts",
+			"stack_mode": "value",
+			"i18n_name": "status.strength.name",
+			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"badge_color": "#3A1512",
+			"border_color": "#FF6E4A",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "strength", "per_stack": 1.0}
+			],
+			"note": "力量（StS）：层数 = 攻击力加成，整场战斗常驻。raw_atk = max(0, base + 层数)；可为负，0 层不显示。"
+		},
+		{
+			"id": "dexterity",
+			"family": "sts",
+			"stack_mode": "value",
+			"i18n_name": "status.dexterity.name",
+			"icon_path": "res://Content/ui/icons/status_dexterity.svg",
+			"badge_color": "#12303F",
+			"border_color": "#5FB6E8",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "dexterity", "per_stack": 1.0}
+			],
+			"note": "敏捷（StS）：层数 = 护甲加成，整场战斗常驻。raw_arm = max(0, base + 层数)；可为负，0 层不显示。"
+		},
+		{
+			"id": "weak",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.weak.name",
+			"icon_path": "res://Content/ui/icons/status_weak.svg",
+			"badge_color": "#241536",
+			"border_color": "#B07CE0",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "attack_interval_div", "value": 0.75}
+			],
+			"note": "虚弱（StS）：层数 = 持续回合数。攻击间隔 = base / 0.75（攻速 -25%，连续值不取整）。回合结束 -1。"
+		},
+		{
+			"id": "exhausted",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.exhausted.name",
+			"icon_path": "res://Content/ui/icons/status_exhausted.svg",
+			"badge_color": "#241F1A",
+			"border_color": "#B7AE9F",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "attack_mult", "value": 0.75, "zero_below": 1.0}
+			],
+			"note": "力竭（StS）：层数 = 持续回合数。eff_atk = Round(raw × 0.75)；**不满 1 严格算 0**（1 攻哨塔彻底哑火）。回合结束 -1。"
+		},
+		{
+			"id": "frail",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.frail.name",
+			"icon_path": "res://Content/ui/icons/status_frail.svg",
+			"badge_color": "#2A2018",
+			"border_color": "#A9825A",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "armor_mult", "value": 0.75, "zero_below": 1.0}
+			],
+			"note": "脆弱（StS）：层数 = 持续回合数。eff_arm = Round(raw × 0.75)；不满 1 严格算 0。回合结束 -1。"
+		},
+		{
+			"id": "vulnerable",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.vulnerable.name",
+			"icon_path": "res://Content/ui/icons/status_vulnerable.svg",
+			"badge_color": "#3A0F0C",
+			"border_color": "#FF5242",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "damage_taken_mult", "value": 1.5}
+			],
+			"note": "易伤（StS）：层数 = 持续回合数。final = max(1, Round(base × 1.5))。回合结束 -1。"
+		},
+		{
+			"id": "lose_strength",
+			"family": "sts",
+			"stack_mode": "instant",
+			"i18n_name": "status.lose_strength.name",
+			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"badge_color": "#2A0E0B",
+			"border_color": "#8E3A30",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": false,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "strength", "per_stack": -1.0}
+			],
+			"note": "立即失去 X 层力量（原子效果：stat_add strength -X）。不留在身上。"
+		},
+		{
+			"id": "lose_dexterity",
+			"family": "sts",
+			"stack_mode": "instant",
+			"i18n_name": "status.lose_dexterity.name",
+			"icon_path": "res://Content/ui/icons/status_dexterity.svg",
+			"badge_color": "#0B1B26",
+			"border_color": "#3F7FA6",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": false,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "dexterity", "per_stack": -1.0}
+			],
+			"note": "立即失去 X 层敏捷（原子效果：stat_add dexterity -X）。不留在身上。"
+		},
+		{
+			"id": "next_turn_gain_strength",
+			"family": "sts",
+			"stack_mode": "next_turn",
+			"i18n_name": "status.next_turn_gain_strength.name",
+			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"badge_color": "#2F1A0E",
+			"border_color": "#F0B24C",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": false,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "strength", "per_stack": 1.0}
+			],
+			"note": "下回合开始获得 X 层力量（临时爆发）。结算后移除。"
+		},
+		{
+			"id": "next_turn_gain_dexterity",
+			"family": "sts",
+			"stack_mode": "next_turn",
+			"i18n_name": "status.next_turn_gain_dexterity.name",
+			"icon_path": "res://Content/ui/icons/status_dexterity.svg",
+			"badge_color": "#122C3A",
+			"border_color": "#5FB6E8",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": false,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "dexterity", "per_stack": 1.0}
+			],
+			"note": "下回合开始获得 X 层敏捷。结算后移除。"
+		},
+		{
+			"id": "next_turn_lose_strength",
+			"family": "sts",
+			"stack_mode": "next_turn",
+			"i18n_name": "status.next_turn_lose_strength.name",
+			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"badge_color": "#2A0E0B",
+			"border_color": "#8E3A30",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": false,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "strength", "per_stack": -1.0}
+			],
+			"note": "下回合开始失去 X 层力量（临时爆发的代价）。结算后移除。"
+		},
+		{
+			"id": "next_turn_lose_dexterity",
+			"family": "sts",
+			"stack_mode": "next_turn",
+			"i18n_name": "status.next_turn_lose_dexterity.name",
+			"icon_path": "res://Content/ui/icons/status_dexterity.svg",
+			"badge_color": "#0B1B26",
+			"border_color": "#3F7FA6",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": false,
+			"enabled": true,
+			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"ops": [
+				{"op": "stat_add", "stat": "dexterity", "per_stack": -1.0}
+			],
+			"note": "下回合开始失去 X 层敏捷。结算后移除。"
 		}
 	]
 }

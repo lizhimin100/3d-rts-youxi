@@ -149,10 +149,22 @@ namespace WarIsland.Model
         public int CostCp;
         /// <summary>true = 这张牌带特许落子权（本轮免费的高星建造牌）。</summary>
         public bool Privileged;
+        /// <summary>建造牌专用：落点已有建筑星级（空格 = 0）。</summary>
+        public int TileStar;
+        /// <summary>建造牌专用：这张牌自带的 building_star（含实例星级取大）。</summary>
+        public int CardStar = 1;
+        /// <summary>建造牌专用：打下去之后这一格会变成几星（0 = 不适用）。</summary>
+        public int UpgradeToStar;
+        /// <summary>建造牌专用：这次升星会顶到 max_star（悬停提示"将升至满星"）。</summary>
+        public bool WillMaxStar;
+        /// <summary>建造牌专用：这一格已经是满星（拒绝码 MAX_STAR_REACHED）。</summary>
+        public bool AtMaxStar;
 
         public string Line() =>
             $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} code={Code} cost={CostCp}" +
-            (Privileged ? " free=1" : "");
+            (Privileged ? " free=1" : "") +
+            (UpgradeToStar > 0 ? $" star={TileStar}+{CardStar}→{UpgradeToStar}" +
+                (WillMaxStar ? " max=1" : "") : "");
     }
 
     /// <summary>一次出牌的结果（成功与否 + 实际落点 + 产出人数 + 原因）。</summary>
@@ -176,5 +188,6 @@ namespace WarIsland.Model
 
         public string Line() =>
             $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} code={Code} " +
-            $"produced={Produced} towers={Towers} cost={CostCp}";    }
+            $"produced={Produced} towers={Towers} cost={CostCp}";
+    }
 }

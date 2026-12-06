@@ -423,6 +423,12 @@ func _run() -> void:
 		await get_tree().create_timer(float(recipe.get("merge_fly_wait", 0.16))).timeout
 		print("[shot] merge_fly 重播")
 
+	# --- 可选：拖牌**之前**的调用（先发牌 / 先挂状态，再拖）---
+	# 纪律同 calls：调了就要有 expect_state。
+	if recipe.has("calls_before"):
+		if not await _run_calls(recipe["calls_before"] as Array):
+			return
+
 	# --- 可选：真实拖拽一张手牌（双轨出牌的验收核心）---
 	# {card, to|to_tile, steps, hold, capture, expect_state, action: release/cancel/return,
 	#  expect_after, wait}

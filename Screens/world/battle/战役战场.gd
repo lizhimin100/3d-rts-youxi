@@ -93,6 +93,8 @@ var tile_probe := ""
 var enemy_probe := ""
 ## 右侧敌人舞台砸落探针：`drop=1 crack=1 bubble=1 single=1`（截图/自检读它）
 var enemy_drop_probe := ""
+## BATON_9：本体状态图标读数（pstat=玩家本体图标数 / estat=敌人本体图标数），截图与自检共用。
+var sts_probe := "pstat=0 estat=0"
 ## 分伤面板探针：`on pool=9 remain=4 drag=0`
 var alloc_probe := ""
 ## 分伤阶段累计确认次数（截图/自检断言"真点了一次确认"）
@@ -746,13 +748,20 @@ func _building_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 	var bid := String(info.get("building", ""))
 	var bdef: Dictionary = _building_defs.get(bid, {})
 	var star := int(info.get("star", 0))
+	var strategies: Array = info.get("tags", [])
 	var strategy := String(info.get("tile_strategy", ""))
 	var blocks: Array = []
-	var strat_text := ""
-	if not strategy.is_empty() and I18n.has("strategy." + strategy + ".desc"):
-		strat_text = I18n.t("strategy." + strategy + ".desc")
-	else:
-		strat_text = I18n.t("tooltip.tile.no_strategy")
+	var strat_lines: Array[String] = []
+	for raw in strategies:
+		var sid := String(raw)
+		if sid.is_empty() or not I18n.has("strategy." + sid + ".desc"):
+			continue
+		var line := "%s：%s" % [I18n.t("strategy." + sid), I18n.t("strategy." + sid + ".desc")]
+		if not strat_lines.has(line):
+			strat_lines.append(line)
+	if strat_lines.is_empty() and not strategy.is_empty() and I18n.has("strategy." + strategy + ".desc"):
+		strat_lines.append(I18n.t("strategy." + strategy + ".desc"))
+	var strat_text := "\n".join(strat_lines) if not strat_lines.is_empty() else I18n.t("tooltip.tile.no_strategy")
 	blocks.append({"header_key": "tooltip.tile.strategy_title", "text": strat_text})
 	var rows: Array = []
 	var layers: Dictionary = info.get("layers", {})
@@ -789,8 +798,11 @@ func _building_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 			_chain_ctx.get("star_tiers", {}), _unit_card_vars(uid, star)))
 	var sub := ""
 	var sub_vars := {"star": star}
-	if not strategy.is_empty() and I18n.has("strategy." + strategy):
-		sub_vars["strategy"] = I18n.t("strategy." + strategy)
+	var sub_strategy := strategy
+	if sub_strategy.is_empty() and not strategies.is_empty():
+		sub_strategy = String(strategies[0])
+	if not sub_strategy.is_empty() and I18n.has("strategy." + sub_strategy):
+		sub_vars["strategy"] = I18n.t("strategy." + sub_strategy)
 		sub = I18n.t("tooltip.tile.building_subtitle", sub_vars)
 	return {
 		"source": "tile",
@@ -811,21 +823,19 @@ func _building_card(bid: String, star: int, strategy: String, bdef: Dictionary) 
 	var chip_key := "tooltip.building.no_chip"
 	var chip_vars := {}
 	var lines: Array = [I18n.t("tooltip.building.star", {"star": star})]
-	if not strategy.is_empty() and I18n.has("strategy." + strategy):
+	# BATON_10：建筑卡只列策略名（极简）；机制细节留给 Level 1 的策略说明。
+	for sid in (bdef.get("strategies", []) as Array):
+		var sid_text := String(sid)
+		if not I18n.has("strategy." + sid_text):
+			continue
+		var sd := _strategy_def(sid_text)
+		var passive := String(sd.get("trigger_mode", "")) == "passive"
+		var key := "tooltip.building.passive" if passive else "tooltip.building.strategy"
+		lines.append(I18n.t(key, {"name": I18n.t("strategy." + sid_text)}))
+		if chip_key == "tooltip.building.no_chip":
+			chip_key = "strategy." + sid_text
+	if not strategy.is_empty() and I18n.has("strategy." + strategy) and chip_key == "tooltip.building.no_chip":
 		chip_key = "strategy." + strategy
-		lines.append(I18n.t("tooltip.building.strategy", {"name": I18n.t("strategy." + strategy)}))
-	var effects: Array = bdef.get("effects", [])
-	for eff in effects:
-		var row: Dictionary = eff
-		var grant := String(row.get("grant", ""))
-		var effect: Dictionary = row.get("effect", {})
-		var n := int(effect.get("units_add", effect.get("range_add", 0)))
-		var nm := I18n.t("tile.layer." + grant) if I18n.has("tile.layer." + grant) else grant
-		if strategy.is_empty() and chip_key == "tooltip.building.no_chip":
-			chip_key = "tooltip.tile.aura_chip"
-			chip_vars = {"name": nm, "n": n}
-		if not grant.is_empty():
-			lines.append(I18n.t("tooltip.building.aura", {"name": nm, "n": n}))
 	return {
 		"mode": "building",
 		"id": bid,
@@ -841,21 +851,39 @@ func _building_card(bid: String, star: int, strategy: String, bdef: Dictionary) 
 	}
 
 
-## 建筑对应的产出单位：优先 trains[0]；没有 trains 的（哨塔）走本格策略的 unit_ids[0]。
+## 策略表查一行（BATON_9：建筑只存 strategies[]，效果全在 tile_strategies）。
+func _strategy_def(sid: String) -> Dictionary:
+	if sid.is_empty():
+		return {}
+	var table: Dictionary = _planning.get("tile_strategies", {})
+	for row in table.get("entries", []):
+		var d: Dictionary = row
+		if String(d.get("id", "")) == sid:
+			return d
+	return {}
+
+
+## 建筑对应的代表单位（纯展示）：优先策略表的 display_unit，其次被动 bonus_spawn。
 func _output_unit_of(bid: String) -> String:
 	var bdef: Dictionary = _building_defs.get(bid, {})
 	var trains: Array = bdef.get("trains", [])
 	if not trains.is_empty():
 		return String(trains[0])
-	var strategy := String(bdef.get("tile_strategy", ""))
-	var table: Dictionary = _planning.get("tile_strategies", {})
-	for row in table.get("entries", []):
-		var d: Dictionary = row
-		if String(d.get("id", "")) != strategy:
+	# 先看被动策略的额外兵种（地面军团 / 箭术专精），再退回主动策略的代表单位。
+	for sid in (bdef.get("strategies", []) as Array):
+		var sd := _strategy_def(String(sid))
+		if String(sd.get("trigger_mode", "")) != "passive":
 			continue
-		var ids: Array = d.get("unit_ids", [])
-		if not ids.is_empty():
-			return String(ids[0])
+		for eff in (sd.get("effects", []) as Array):
+			var op := String((eff as Dictionary).get("op", ""))
+			var uid := String((eff as Dictionary).get("unit_id", ""))
+			if op == "bonus_spawn" and not uid.is_empty():
+				return uid
+	for sid2 in (bdef.get("strategies", []) as Array):
+		var sd2 := _strategy_def(String(sid2))
+		var du := String(sd2.get("display_unit", ""))
+		if not du.is_empty():
+			return du
 	return ""
 
 
@@ -1086,6 +1114,21 @@ func debug_grant_card(card_id: String) -> bool:
 	if not bool(res.get("ok", false)):
 		return false
 	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+	text_probes()
+	return true
+
+
+## BATON_9 截图钩子：给玩家/敌人本体挂一条 StS 状态（strength / weak / vulnerable …），
+## 立刻刷新 HUD、敌人舞台与战场单位的头顶图标。正式玩法不会调它。
+func debug_sts_preview(owner: String, status_id: String, stacks: int = 2) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugStatus", _handle, owner, status_id, stacks)
+	if not bool(res.get("ok", false)):
+		return false
+	_state = _mdl.call("CampaignInfo", _handle)
+	_view = _mdl.call("BattleSnapshot", _handle)
 	_refresh(true)
 	text_probes()
 	return true
@@ -1762,6 +1805,14 @@ func text_probes() -> void:
 	scene_probe = "active=%s switching=%d" % [_active_scene, 1 if _switching else 0]
 	if _transition != null and is_instance_valid(_transition):
 		transition_probe = String(_transition.call("probe"))
+	# BATON_9：本体状态图标读数必须在 HUD / 敌人舞台都吃进最新快照之后再读。
+	var pstat := 0
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("player_status_count"):
+		pstat = int(_hud.call("player_status_count"))
+	var estat := 0
+	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.has_method("status_count_at"):
+		estat = int(_enemy_bar.call("status_count_at", 0))
+	sts_probe = "pstat=%d estat=%d" % [pstat, estat]
 
 
 ## 右侧敌人舞台的"安全底边"：右下角按钮群（结束规划/弃牌堆/倍速）真实顶边 - 8px。
@@ -2042,13 +2093,18 @@ func text_vars(kind: String, id: String) -> Dictionary:
 
 func _build_status_meta(doc: Dictionary) -> Dictionary:
 	var out := {}
+	var order := 0
 	for row in doc.get("statuses", []):
 		var d: Dictionary = row
 		var sid := String(d.get("id", ""))
 		if sid.is_empty():
 			continue
+		# i18n_desc 是可选项：缺省时**不许**拿空 key 去查表（会刷 [I18n] 缺 key 错误）。
+		var name_key := String(d.get("i18n_name", ""))
+		var desc_key := String(d.get("i18n_desc", ""))
 		out[sid] = {
-			"name": I18n.t(String(d.get("i18n_name", ""))),
+			"name": I18n.t(name_key) if not name_key.is_empty() else sid,
+			"desc": I18n.t(desc_key) if not desc_key.is_empty() else "",
 			"badge_color": String(d.get("badge_color", "#3A2E24")),
 			"border_color": String(d.get("border_color", "#C9A75A")),
 			"is_debuff": bool(d.get("is_debuff", false)),
@@ -2058,7 +2114,13 @@ func _build_status_meta(doc: Dictionary) -> Dictionary:
 			"kind": String(d.get("kind", "")),
 			"combat_slot": String(d.get("combat_slot", "")),
 			"polarity": String(d.get("polarity", "")),
+			# BATON_9：StS 六状态的挂载层 / 计数方式 / 是否画在头顶（0 层仍由界面过滤）。
+			"family": String(d.get("family", "combat_state")),
+			"stack_mode": String(d.get("stack_mode", "value")),
+			"display_on_unit": bool(d.get("display_on_unit", false)),
+			"order": order,
 		}
+		order += 1
 	return out
 
 

@@ -130,9 +130,14 @@ var _reshuffle_shows := 0
 ## 顶栏配重用的左右两组（敌人迁出后必须量真实宽度，不能再写死 5 区等宽）
 @onready var _top_zones: HBoxContainer = $TopBar/TopFrame/TopZones
 @onready var _player_block: Control = $TopBar/TopFrame/TopZones/PlayerBlock
+@onready var _player_info: VBoxContainer = $TopBar/TopFrame/TopZones/PlayerBlock/PlayerInfo
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
+## 玩家本体 Buff/Debuff 图标条（BATON_9：力量/敏捷/虚弱/力竭/脆弱/易伤，0 层不画）
+var _player_status: Control = null
+## 建造升星悬停提示（BATON_9：1★卡拍 2★建筑 → “将升至满星 3★”）
+var _ascend_hint: Label = null
 ## 单位图鉴说明（ui.csv 的 unit.<id>.desc，带 {hp}/{atk}/{armor} 变量）：运行时补一行，不改场景文件
 var _info_col: VBoxContainer = null
 var _info_desc: Label = null
@@ -153,6 +158,23 @@ func _ready() -> void:
 		_stat_bands = bands_script.new()
 	_build_info_desc()
 	_localize_static()
+	var strip_script := load("res://Screens/hud/status_strip.gd") as Script
+	if strip_script != null and _player_info != null:
+		_player_status = strip_script.new()
+		_player_status.name = "PlayerStatuses"
+		_player_status.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_player_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_player_info.add_child(_player_status)
+	_ascend_hint = Label.new()
+	_ascend_hint.name = "AscendHint"
+	_ascend_hint.visible = false
+	_ascend_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ascend_hint.z_index = 90
+	_ascend_hint.add_theme_font_size_override("font_size", 22)
+	_ascend_hint.add_theme_color_override("font_color", Color(1.0, 0.86, 0.48))
+	_ascend_hint.add_theme_color_override("font_outline_color", Color(0.09, 0.07, 0.05, 0.95))
+	_ascend_hint.add_theme_constant_override("outline_size", 5)
+	add_child(_ascend_hint)
 	_wire_buttons()
 	_wire_anim()
 	_wire_stacks()
@@ -317,7 +339,9 @@ func _on_aim_changed(tile: int, legal: bool) -> void:
 			and str(card.get("target_mode")) == "empty_build_tile":
 		if _root.has_method("set_build_aim"):
 			_root.call("set_build_aim", str(card.get("card_id")), tile)
+		_update_ascend_hint(tile, str(card.get("card_id")))
 		return
+	_hide_ascend_hint()
 	if _root.has_method("clear_build_aim"):
 		_root.call("clear_build_aim")
 	if not _root.has_method("set_aim_tile"):
@@ -326,6 +350,34 @@ func _on_aim_changed(tile: int, legal: bool) -> void:
 	if tile > 0:
 		state = "legal" if legal else "illegal"
 	_root.call("set_aim_tile", tile, state)
+
+
+## BATON_9：悬停 2★ 同名建筑 + 1★ 建造卡（或任意组合会顶到 3★）时，
+## 在棋盘格上方显示一行极简提示"将升至满星 3★"。判定完全来自 Model 的 target_check。
+func _update_ascend_hint(tile: int, token: String) -> void:
+	if _ascend_hint == null or tile <= 0 or token.is_empty():
+		_hide_ascend_hint()
+		return
+	var check: Dictionary = _check_target(token, tile)
+	if not bool(check.get("ok", false)) or not bool(check.get("will_max_star", false)):
+		_hide_ascend_hint()
+		return
+	var dest := int(check.get("upgrade_to_star", 0))
+	if dest < 3:
+		_hide_ascend_hint()
+		return
+	_ascend_hint.text = I18n.t("battle.hud.ascend_to_max")
+	_ascend_hint.visible = true
+	_ascend_hint.reset_size()
+	var sp := Vector2.ZERO
+	if _root.has_method("screen_pos_of_tile"):
+		sp = _root.call("screen_pos_of_tile", tile)
+	_ascend_hint.position = Vector2(sp.x - _ascend_hint.size.x * 0.5, sp.y - _ascend_hint.size.y - 46.0)
+
+
+func _hide_ascend_hint() -> void:
+	if _ascend_hint != null:
+		_ascend_hint.visible = false
 
 
 func _resolve_tile(screen_pos: Vector2) -> int:
@@ -571,6 +623,10 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 		var full_w: float = float(_hp_fill.get_parent().size.x)
 		var ratio: float = clampf(float(hp) / float(maxi(hp_max, 1)), 0.0, 1.0)
 		_hp_fill.offset_right = full_w * ratio
+	# BATON_9：本体状态图标（规划/战斗都可见；力量/敏捷/虚弱/力竭/脆弱/易伤）。
+	if _player_status != null:
+		_player_status.call("apply", state.get("player_statuses", []), extra.get("status_meta", {}))
+		_player_status.tooltip_text = String(state.get("player_status_summary", ""))
 	_gold_value.text = str(int(extra.get("gold", 0)))
 	# 回合号 = Model 的 PlanningIndex（第 1 次规划就是 1，战斗期沿用同一个数）
 	var round_no := maxi(int(state.get("planning_index", 1)), 1)
@@ -1211,7 +1267,9 @@ func probe_text() -> String:
 	var banned := count_banned_labels()
 	var top_frames := count_top_frames()
 	var pile := String(_pile_viewer.call("probe_text")) if _pile_viewer != null else "open=0"
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d" % [
+	# BATON_9：升星提示是否真的亮着（截图配方要能断言，不靠肉眼看图）。
+	var ascend := "1" if _ascend_hint != null and _ascend_hint.visible else "0"
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d ascend=%s" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
@@ -1219,7 +1277,12 @@ func probe_text() -> String:
 		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
 		_flow,
 		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile,
-		_reshuffle_shows]
+		_reshuffle_shows, ascend]
+
+
+## BATON_9：玩家本体状态图标个数（截图/自检探针；0 = 不显示）。
+func player_status_count() -> int:
+	return int(_player_status.call("count")) if _player_status != null else 0
 
 
 ## 底部 HUD 里出现的**禁用文字标签**数量（必须是 0：只许图标 + 数字）。

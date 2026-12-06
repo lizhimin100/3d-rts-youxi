@@ -7,17 +7,23 @@ extends Control
 
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 ## 必须与 StudioRoot.StudioApiVersion() / plugin.gd 的常量一致。
-const STUDIO_API_VERSION := "baton6-2026-12-05"
+const STUDIO_API_VERSION := "baton10-2026-12-06"
 
 ## 截图/自检探针：debug_select_row 之后这里就是行编辑器的一行读数
-## （形如 sheet=buildings row=1 fields=3 kinds=line,option,text）。
+## （形如 sheet=buildings row=1 fields=3 kinds=line,option,text extra=1）。
 var row_editor_probe := ""
-## 敌人主从页探针（enemies=1 enemy=gnoll_warlord hp=62 intents=5 intent=...）。
+## 敌人主从页探针（enemies=1 enemy=gnoll_warlord hp=112~128 intents=5 ...）。
 var enemy_probe := ""
 ## 可见文案英文残留扫描结果（PASS/FAIL + 明细）。
 var label_audit := ""
 ## 敌人页布局探针（各控件像素尺寸）。
 var layout_probe := ""
+## 气泡编辑真实写回探针（PASS bubble=...）。
+var bubble_probe := ""
+## 敌人数值 / 新状态 / 词条骨架探针（PASS enemies=...）。
+var enemy_data_probe := ""
+## 意图表单滚动探针（PASS value=... max=...）。
+var scroll_probe := ""
 
 
 func _ready() -> void:
@@ -99,6 +105,53 @@ func debug_intent(index: int) -> String:
 	studio.call("ForceSelectIntent", index)
 	_refresh_probe()
 	return enemy_probe
+
+
+## 截图/自检：像真人一样改气泡文本框（走 TextEdit 的真实写回链）。
+func debug_enemy_bubble(text: String) -> String:
+	var studio := _studio()
+	if studio == null:
+		return "no studio_root"
+	bubble_probe = str(studio.call("ForceEnemyBubble", text))
+	_refresh_probe()
+	return bubble_probe
+
+
+## 截图/自检：从两个血量输入框改区间（下限 > 上限会自动对调）。
+func debug_enemy_hp(min_hp: int, max_hp: int) -> String:
+	var studio := _studio()
+	if studio == null:
+		return "no studio_root"
+	var out := str(studio.call("ForceEnemyHpRange", min_hp, max_hp))
+	_refresh_probe()
+	return out
+
+
+## 截图/自检：把敌人意图表单滚到顶部/底部（0 = 顶部，1 = 底部）。
+func debug_enemy_form_scroll(ratio: float) -> String:
+	var studio := _studio()
+	if studio == null:
+		return "FAIL no studio_root"
+	scroll_probe = str(studio.call("ForceEnemyFormScroll", ratio))
+	return scroll_probe
+
+
+## 截图/自检：跑一遍气泡写回无损探针（只改内存，不落盘）。
+func debug_bubble_roundtrip() -> String:
+	var studio := _studio()
+	if studio == null:
+		return "FAIL no studio_root"
+	bubble_probe = str(studio.call("RunBubbleRoundTrip"))
+	return bubble_probe
+
+
+## 截图/自检：敌人页数据骨架探针（血量区间 / 意图名 / 新状态 / 词条）。
+func debug_enemy_data() -> String:
+	var studio := _studio()
+	if studio == null:
+		return "FAIL no studio_root"
+	enemy_data_probe = str(studio.call("RunEnemyDataProbe"))
+	return enemy_data_probe
 
 
 ## 截图/自检：读敌人页各控件的真实像素尺寸（排查"表单被挤成一列字"）。
