@@ -47,6 +47,13 @@ namespace WarIsland.Model
         public int[] EliteGold = { 42, 52 };
         public int RewardChoices = 3;
 
+        // BATON_14：卷轴掉落（本棒只做数据槽 + 入袋接口；效果与顶栏 3 槽留到第 15 棒）。
+        public double ScrollBattleChance = 0.40;
+        public double ScrollEliteChance = 0.80;
+        public double ScrollMissStep = 0.10;
+        public int ScrollSlots = 3;
+        public readonly List<string> ScrollPool = new List<string>();
+
         public readonly Dictionary<string, double> NormalRarityWeights = DefaultWeights(70.0, 25.0, 5.0);
         public readonly Dictionary<string, double> EliteRarityWeights = DefaultWeights(25.0, 50.0, 25.0);
         public readonly Dictionary<string, double> ShopRarityWeights = DefaultWeights(60.0, 30.0, 10.0);
@@ -130,6 +137,17 @@ namespace WarIsland.Model
                     ReadWeights(JVal.Dict(weights, "elite"), cfg.EliteRarityWeights);
                 }
                 else notes.Add("run_config 缺 rewards.rarity_weights");
+                var scroll = JVal.Dict(rewards, "scroll");
+                if (scroll != null)
+                {
+                    cfg.ScrollBattleChance = JVal.Double(scroll, "battle_chance", cfg.ScrollBattleChance);
+                    cfg.ScrollEliteChance = JVal.Double(scroll, "elite_chance", cfg.ScrollEliteChance);
+                    cfg.ScrollMissStep = JVal.Double(scroll, "miss_step", cfg.ScrollMissStep);
+                    cfg.ScrollSlots = JVal.Int(scroll, "slots", cfg.ScrollSlots);
+                    var pool = JVal.StringArray(scroll, "pool");
+                    if (pool != null) cfg.ScrollPool.AddRange(pool);
+                }
+                else notes.Add("run_config 缺 rewards.scroll");
             }
             else notes.Add("run_config 缺 rewards");
 
@@ -221,6 +239,14 @@ namespace WarIsland.Model
             if (EliteGold == null || EliteGold.Length != 2 || EliteGold[0] > EliteGold[1] || EliteGold[0] < 0)
                 errors.Add("run_config：rewards.gold.elite 必须是 [min,max] 且 0 ≤ min ≤ max");
             if (RewardChoices < 1) errors.Add("run_config：choice_count 必须 ≥ 1");
+            if (ScrollBattleChance < 0.0 || ScrollBattleChance > 1.0)
+                errors.Add($"run_config：rewards.scroll.battle_chance={ScrollBattleChance} 必须在 [0,1]");
+            if (ScrollEliteChance < 0.0 || ScrollEliteChance > 1.0)
+                errors.Add($"run_config：rewards.scroll.elite_chance={ScrollEliteChance} 必须在 [0,1]");
+            if (ScrollMissStep < 0.0 || ScrollMissStep > 1.0)
+                errors.Add($"run_config：rewards.scroll.miss_step={ScrollMissStep} 必须在 [0,1]");
+            if (ScrollSlots < 0) errors.Add("run_config：rewards.scroll.slots 不能为负");
+            if (ScrollPool.Count == 0) errors.Add("run_config：rewards.scroll.pool 不能为空");
             ValidateWeights(errors, "rewards.rarity_weights.battle", NormalRarityWeights);
             ValidateWeights(errors, "rewards.rarity_weights.elite", EliteRarityWeights);
             ValidateWeights(errors, "shop.rarity_weights", ShopRarityWeights);

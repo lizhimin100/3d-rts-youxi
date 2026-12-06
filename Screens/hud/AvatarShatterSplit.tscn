@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[node name="AvatarShatterSplit" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LeftClip" type="Control" parent="."]
+clip_contents = true
+layout_mode = 0
+offset_left = -3.0
+offset_right = 26.0
+offset_bottom = 58.0
+pivot_offset = Vector2(14.5, 29.0)
+rotation = -0.038
+mouse_filter = 2
+
+[node name="LeftGlyph" type="Label" parent="LeftClip"]
+layout_mode = 0
+offset_right = 58.0
+offset_bottom = 58.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.82, 0.7, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.05, 0.04, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 26
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RightClip" type="Control" parent="."]
+clip_contents = true
+layout_mode = 0
+offset_left = 32.0
+offset_right = 61.0
+offset_bottom = 58.0
+pivot_offset = Vector2(14.5, 29.0)
+rotation = 0.038
+mouse_filter = 2
+
+[node name="RightGlyph" type="Label" parent="RightClip"]
+layout_mode = 0
+offset_left = -32.0
+offset_right = 26.0
+offset_bottom = 58.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.82, 0.7, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.05, 0.04, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 26
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1

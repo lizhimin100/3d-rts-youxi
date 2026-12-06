@@ -803,6 +803,7 @@ alloc.remaining,剩余 {n} 点,{n} pts left,敌人舞台剩余读数
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
 enemy.gnoll_warlord.desc,豺狼人的战团头目。靠正面压上与战吼取胜。,Leader of the warband. Wins by frontal charges and war cries.,敌人本体说明
+enemy.gnoll_warlord.defeat,我的旗……倒了……,My banner... falls...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.gnoll_shaman.name,裂耳萨满,Splitear Shaman,敌人本体名
 enemy.gnoll_shaman.desc,站在后排投掷法术 也会顺手削薄你的护甲,Stays back to hurl spells and strip your armor,敌人本体说明
 enemy.gnoll_hunter.name,断牙猎手,Brokenfang Hunter,敌人本体名
@@ -1124,6 +1125,7 @@ battle.hud.permanent,常驻,Permanent,BATON_12 棋盘常驻徽标
 battle.permanent.dissolve,【{card}】融入棋盘,{card} melts into the board,BATON_12 永久牌演出
 enemy.gnoll_sentry.name,豺狼人哨兵,Gnoll Sentry,BATON_12 敌人本体名
 enemy.gnoll_sentry.desc,第一层的看门狗。先嚎叫，再放冷箭。,The watchdog of floor one. Howls first, shoots second.,敌人本体说明
+enemy.gnoll_sentry.defeat,不……我的战利品……,No... my spoils...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.gnoll_sentry.intent.raid,野蛮突袭,Savage Raid,敌人意图专有名字
 enemy.gnoll_sentry.intent.howl,嗜血嚎叫,Blood Howl,敌人意图专有名字
 enemy.gnoll_sentry.intent.ambush,袭击,Ambush,敌人意图专有名字
@@ -1135,6 +1137,7 @@ enemy.gnoll_sentry.action.howl,敌方全军获得 {stacks} 层{status_name}。,T
 enemy.gnoll_sentry.action.ambush,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,敌人悬停详细行动
 enemy.slime_medium.name,中型史莱姆,Medium Slime,BATON_12 敌人本体名
 enemy.slime_medium.desc,黏糊糊的一团，会把你的牌堆也弄脏。,A sticky mass that fouls your deck too.,敌人本体说明
+enemy.slime_medium.defeat,咕噜……融化了……,Gurgle... melting away...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.slime_medium.intent.mucus,黏液,Mucus,敌人意图专有名字
 enemy.slime_medium.intent.slam,中型撞击,Medium Slam,敌人意图专有名字
 enemy.slime_medium.bubble.mucus,黏糊糊的东西爬进你的牌堆。,Something sticky crawls into your deck.,敌人气泡短句（严禁数字）
@@ -1143,6 +1146,7 @@ enemy.slime_medium.action.mucus,把 {count} 张黏液塞进你的弃牌堆。,Sh
 enemy.slime_medium.action.slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,敌人悬停详细行动
 enemy.slime_small.name,小型史莱姆,Small Slime,BATON_12 敌人本体名
 enemy.slime_small.desc,一小团，很多团。,One small blob, many small blobs.,敌人本体说明
+enemy.slime_small.defeat,咕噜……融化了……,Gurgle... melting away...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.slime_small.intent.mucus,黏液,Mucus,敌人意图专有名字
 enemy.slime_small.intent.slam,撞击,Slam,敌人意图专有名字
 enemy.slime_small.bubble.mucus,又黏又烦。,Sticky and annoying.,敌人气泡短句（严禁数字）
@@ -1151,6 +1155,7 @@ enemy.slime_small.action.mucus,把 {count} 张黏液塞进你的弃牌堆。,Shu
 enemy.slime_small.action.slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,敌人悬停详细行动
 enemy.gnoll_plunderer.name,豺狼人掠夺者,Gnoll Plunderer,BATON_12 敌人本体名
 enemy.gnoll_plunderer.desc,抢完就跑，跑完再来。击杀会召来更多同伴。,Raids, runs, returns. Every kill calls more.,敌人本体说明
+enemy.gnoll_plunderer.defeat,竟然被铁壳子挡住了……,Fended off by mere tin shells...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.gnoll_plunderer.intent.drum,掠夺战鼓,Plunder Drum,敌人意图专有名字
 enemy.gnoll_plunderer.intent.savage,野蛮掠夺,Savage Plunder,敌人意图专有名字
 enemy.gnoll_plunderer.intent.heavy,重击,Heavy Blow,敌人意图专有名字
@@ -1162,6 +1167,7 @@ enemy.gnoll_plunderer.action.savage,派出 {count} 名{unit_name}。,Sends {coun
 enemy.gnoll_plunderer.action.heavy,派出 {count} 名{unit_name}，并对你施加 {stacks} 回合{status_name}。,Sends {count} {unit_name} and applies {stacks} {status_name}.,敌人悬停详细行动
 enemy.gnoll_chieftain.name,豺狼人头目,Gnoll Chieftain,BATON_12 敌人本体名
 enemy.gnoll_chieftain.desc,头目亲自上阵，掠夺与愤怒都翻倍。,The chieftain steps in. Plunder and rage doubled.,敌人本体说明
+enemy.gnoll_chieftain.defeat,可恶的人类……记住这一战……,Cursed humans... remember this battle...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.gnoll_chieftain.intent.rage,头目之怒,Chieftain's Rage,敌人意图专有名字
 enemy.gnoll_chieftain.intent.smash,蛮击,Brutal Smash,敌人意图专有名字
 enemy.gnoll_chieftain.intent.warcry,战吼,War Cry,敌人意图专有名字
@@ -1173,6 +1179,7 @@ enemy.gnoll_chieftain.action.smash,派出 {count} 名{unit_name}。,Sends {count
 enemy.gnoll_chieftain.action.warcry,对你施加 {stacks} 回合{status_name}，敌方全军 +1 力量。,Applies {stacks} {status_name} and grants the enemy +1 Strength.,敌人悬停详细行动
 enemy.black_iron_lord.name,黑铁领主,Black Iron Lord,BATON_12 敌人本体名
 enemy.black_iron_lord.desc,第一层的尽头。黑铁铸甲，铁蹄踏阵。,The end of floor one. Iron armor, iron hooves.,敌人本体说明
+enemy.black_iron_lord.defeat,黑铁……竟会被击碎……,Black iron... shattered...,BATON_14 敌人裂开时的失败气泡（严禁数字）
 enemy.black_iron_lord.intent.armor,黑铁铸甲,Black Iron Armor,敌人意图专有名字
 enemy.black_iron_lord.intent.wall,钢铁之墙,Steel Wall,敌人意图专有名字
 enemy.black_iron_lord.intent.lord,黑铁之主,Lord of Iron,敌人意图专有名字
@@ -1251,6 +1258,14 @@ run.reward.chosen,已收入牌组：{name},Added to deck: {name},BATON_13 战利
 run.reward.skipped,已跳过卡牌奖励,Card reward skipped,BATON_13 战利品
 run.reward.skip,跳过,Skip,BATON_13 战利品
 run.reward.continue,继续前进,Continue,BATON_13 战利品
+run.reward.scroll,卷轴 · {name},Scroll · {name},BATON_14 战利品卷轴槽
+run.reward.scroll.none,卷轴 · 本场未掉落,Scroll · Not dropped,BATON_14 战利品卷轴槽
+run.reward.scroll.claimed,已收下 {name},Claimed {name},BATON_14 战利品卷轴槽
+scroll.scroll_iron_will.name,铁壁卷轴,Scroll of Iron Will,BATON_15 预埋卷轴数据槽
+scroll.scroll_blood_frenzy.name,血怒卷轴,Scroll of Blood Frenzy,BATON_15 预埋卷轴数据槽
+scroll.scroll_swift_wind.name,疾风卷轴,Scroll of Swift Wind,BATON_15 预埋卷轴数据槽
+scroll.scroll_treasure.name,藏宝卷轴,Scroll of Treasure,BATON_15 预埋卷轴数据槽
+scroll.scroll_revival.name,复苏卷轴,Scroll of Revival,BATON_15 预埋卷轴数据槽
 run.shop.title,营地商店,Camp Shop,BATON_13 商店
 run.shop.subtitle,灯火下的交易 · 只此一次,Trades by lantern light · one visit only,BATON_13 商店
 run.shop.stock,货架,Lantern Stock,BATON_13 商店

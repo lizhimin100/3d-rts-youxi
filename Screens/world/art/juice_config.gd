@@ -1004,6 +1004,128 @@ static func raid_avatar_float_offset_y() -> float:
 
 
 # ===========================================================================
+# BATON_14：结算保留实体发光 / 光团升腾 / 裂开 / 白血追赶条
+#   全部读 juice_config.json 的 settle / hpbar 段；代码里不写死任何观感数值。
+# ===========================================================================
+static func settle_orb_emerge_duration() -> float:
+	return _num("settle", "orb_emerge_duration", 0.28, 0.05, 1.5)
+
+
+static func settle_orb_emerge_rise_px() -> float:
+	return _num("settle", "orb_emerge_rise_px", 54.0, 0.0, 240.0)
+
+
+static func settle_unit_glow_alpha() -> float:
+	return _num("settle", "unit_glow_alpha", 0.85, 0.0, 1.0)
+
+
+static func settle_unit_glow_ring_alpha_ratio() -> float:
+	return _num("settle", "unit_glow_ring_alpha_ratio", 0.85, 0.0, 1.5)
+
+
+static func settle_unit_glow_pillar_alpha_ratio() -> float:
+	return _num("settle", "unit_glow_pillar_alpha_ratio", 0.22, 0.0, 1.0)
+
+
+static func settle_unit_glow_pillar_radius() -> float:
+	return _num("settle", "unit_glow_pillar_radius", 0.075, 0.01, 0.6)
+
+
+static func settle_unit_glow_pulse_sec() -> float:
+	return _num("settle", "unit_glow_pulse_sec", 0.9, 0.1, 4.0)
+
+
+static func settle_unit_glow_light_offset_m() -> float:
+	return _num("settle", "unit_glow_light_offset_m", 1.05, 0.2, 3.0)
+
+
+static func settle_unit_glow_ring_radius() -> float:
+	return _num("settle", "unit_glow_ring_radius", 0.55, 0.1, 3.0)
+
+
+static func settle_unit_glow_ring_expand() -> float:
+	return _num("settle", "unit_glow_ring_expand", 1.35, 1.0, 4.0)
+
+
+static func settle_unit_glow_pillar_height() -> float:
+	return _num("settle", "unit_glow_pillar_height", 2.6, 0.2, 8.0)
+
+
+static func settle_unit_glow_light_energy() -> float:
+	return _num("settle", "unit_glow_light_energy", 2.6, 0.0, 12.0)
+
+
+static func settle_unit_glow_light_range() -> float:
+	return _num("settle", "unit_glow_light_range", 3.2, 0.2, 12.0)
+
+
+static func settle_unit_clear_fade_sec() -> float:
+	return _num("settle", "unit_clear_fade_sec", 0.32, 0.0, 2.0)
+
+
+static func settle_enemy_defeat_hold_sec() -> float:
+	return _num("settle", "enemy_defeat_hold_sec", 0.85, 0.1, 4.0)
+
+
+static func settle_avatar_shatter_texture() -> String:
+	var v := String(_section("settle").get("avatar_shatter_texture",
+		"res://Content/ui/textures/avatar_shatter_mask.png"))
+	return v if v.begins_with("res://") else "res://Content/ui/textures/avatar_shatter_mask.png"
+
+
+static func settle_shatter_shake_amp() -> float:
+	return _num("settle", "shatter_shake_amp", 18.0, 0.0, 80.0)
+
+
+static func settle_shatter_shake_sec() -> float:
+	return _num("settle", "shatter_shake_sec", 0.28, 0.02, 1.5)
+
+
+static func settle_shatter_offset_px() -> float:
+	return _num("settle", "shatter_offset_px", 5.0, 0.0, 40.0)
+
+
+static func settle_shatter_angle_deg() -> float:
+	return _num("settle", "shatter_angle_deg", 2.2, 0.0, 20.0)
+
+
+static func settle_shatter_darken() -> float:
+	return _num("settle", "shatter_darken", 0.45, 0.0, 1.0)
+
+
+static func settle_shatter_shard_count() -> int:
+	return clampi(int(_num("settle", "shatter_shard_count", 14.0, 1.0, 48.0)), 1, 48)
+
+
+static func settle_shatter_shard_speed() -> float:
+	return _num("settle", "shatter_shard_speed", 130.0, 0.0, 500.0)
+
+
+static func settle_shatter_shard_sec() -> float:
+	return _num("settle", "shatter_shard_sec", 0.55, 0.05, 2.0)
+
+
+static func settle_shatter_flash_alpha() -> float:
+	return _num("settle", "shatter_flash_alpha", 0.9, 0.0, 1.0)
+
+
+static func hpbar_trail_hold_sec() -> float:
+	return _num("hpbar", "trail_hold_sec", 0.15, 0.0, 1.5)
+
+
+static func hpbar_trail_fall_sec() -> float:
+	return _num("hpbar", "trail_fall_sec", 0.32, 0.05, 2.0)
+
+
+static func hpbar_trail_color() -> Color:
+	return _color("hpbar", "trail_color", "#FFF3C4")
+
+
+static func hpbar_trail_alpha() -> float:
+	return _num("hpbar", "trail_alpha", 0.95, 0.0, 1.0)
+
+
+# ===========================================================================
 # BATON_12：永久牌「融入棋盘」流光
 # ===========================================================================
 static func permanent_flow_sec() -> float:

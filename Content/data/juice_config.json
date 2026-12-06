@@ -124,7 +124,7 @@
 		"ring_expand": 1.9,
 		"pillar_height": 2.4,
 		"pillar_width": 0.16,
-		"emission_energy": 2.2
+		"emission_energy": 1.6
 	},
 	"enemy_raid": {
 		"note": "2026-12-06 BATON_11：玩家战败时的对称反击演出。敌方幸存非塔单位先化身暗红光团（参数见 orb_morph），短暂悬停蓄力后错峰拖尾弧线飞撞左上角玩家头像；每颗命中触发头像抖动 + 闪红/闪白 + 粒子溅射 + 大号红字扣血 + 血条实时扣减；全部命中后停顿 settle_sec 再切规划/战败。全部是观感旋钮，不改任何战斗数值。",
@@ -149,6 +149,41 @@
 		"avatar_float_rise": 46.0,
 		"avatar_float_sec": 0.95,
 		"avatar_float_offset_y": 112.0
+	},
+	"settle": {
+		"note": "2026-12-06 BATON_14：胜方幸存单位**保留模型原地发光凯旋**，光团从胸口升腾抽离；归零瞬间头像裂开 + 失败气泡停留。时长/颜色/震幅全部是观感旋钮，代码不写死。",
+		"orb_emerge_duration": 0.28,
+		"orb_emerge_rise_px": 54.0,
+		"unit_glow_alpha": 0.50,
+		"unit_glow_ring_alpha_ratio": 0.85,
+		"unit_glow_pillar_alpha_ratio": 0.22,
+		"unit_glow_pillar_radius": 0.075,
+		"unit_glow_pulse_sec": 0.9,
+		"unit_glow_light_offset_m": 1.05,
+		"unit_glow_ring_radius": 0.55,
+		"unit_glow_ring_expand": 1.35,
+		"unit_glow_pillar_height": 2.0,
+		"unit_glow_light_energy": 1.8,
+		"unit_glow_light_range": 2.6,
+		"unit_clear_fade_sec": 0.32,
+		"enemy_defeat_hold_sec": 0.85,
+		"avatar_shatter_texture": "res://Content/ui/textures/avatar_shatter_mask.png",
+		"shatter_shake_amp": 18.0,
+		"shatter_shake_sec": 0.28,
+		"shatter_offset_px": 5.0,
+		"shatter_angle_deg": 2.2,
+		"shatter_darken": 0.45,
+		"shatter_shard_count": 14,
+		"shatter_shard_speed": 130.0,
+		"shatter_shard_sec": 0.55,
+		"shatter_flash_alpha": 0.9
+	},
+	"hpbar": {
+		"note": "2026-12-06 BATON_14：格斗游戏式白血/金黄缓冲追赶条。主血条立刻收缩，缓冲条先定格再缓出追平；连续命中不重置起点。",
+		"trail_hold_sec": 0.15,
+		"trail_fall_sec": 0.32,
+		"trail_color": "#FFF3C4",
+		"trail_alpha": 0.95
 	},
 	"allocation": {
 		"note": "2026-12-05 BATON_8：战后结算光团的全部手感参数。**代码里一个数都不写死**：光团半径/呼吸/脉冲、原地化光的光柱、RTS 框选矩形、瞄准箭头、蓄力、连珠飞行、顿帧、头像抖动、白光、金色爆裂粒子、大号描边跳字、击杀碎裂、全部分配后的自动轰击延迟。改完存盘下一场即生效，不影响任何规则数值（分配点数/上限/拒绝理由全在 Model 的 DamageAllocation）。",

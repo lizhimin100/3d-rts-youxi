@@ -44,6 +44,8 @@ var _data_ok := false
 
 ## 截图 / 自检探针（shot_runner 读场景属性）。
 var run_probe := "hp=0 gold=0 layer=0"
+## BATON_14：战利品面板读数（金币/卷轴/卡牌领取态）。
+var reward_probe := ""
 
 
 func _ready() -> void:
@@ -92,6 +94,7 @@ func _wire() -> void:
 	_topbar.connect("deck_requested", _open_deck_viewer)
 	_map.connect("node_selected", _on_node_selected)
 	_reward.connect("claim_gold_requested", _on_claim_gold)
+	_reward.connect("claim_scroll_requested", _on_claim_scroll)
 	_reward.connect("card_chosen_requested", _on_reward_card)
 	_reward.connect("skip_requested", _on_reward_skip)
 	_reward.connect("continue_requested", _on_reward_continue)
@@ -186,14 +189,17 @@ func _probe_update() -> void:
 		if st is Dictionary:
 			hand_n = int((st as Dictionary).get("hand_count", 0))
 	var picker_sel := int(_deck_picker.get("_selected")) if _deck_picker != null else -1
-	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d" % [
+	var scroll_n := int((_info.get("scrolls", []) as Array).size())
+	if _reward != null and _reward.has_method("probe_text"):
+		reward_probe = String(_reward.call("probe_text"))
+	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 7)),
 		int(_info.get("deck_count", 0)),
 		1 if bool(_info.get("finished", false)) else 0,
 		1 if bool(_info.get("victory", false)) else 0,
 		1 if pending != null else 0,
-		choices_n,
+		choices_n, scroll_n,
 		1 if _shop.visible else 0, sold_n, int(_info.get("removed", 0)),
 		1 if _campfire.visible else 0, rested_n, forged_n,
 		1 if _run_end.visible else 0,
@@ -307,6 +313,14 @@ func _free_battle() -> void:
 # ===========================================================================
 func _on_claim_gold() -> void:
 	var res: Dictionary = _mdl.call("RunRewardClaimGold", _handle)
+	_info = res
+	_refresh_topbar(true)
+	_reward.call("refresh", _info)
+	_probe_update()
+
+
+func _on_claim_scroll() -> void:
+	var res: Dictionary = _mdl.call("RunRewardClaimScroll", _handle)
 	_info = res
 	_refresh_topbar(true)
 	_reward.call("refresh", _info)
@@ -477,14 +491,19 @@ func debug_new_run(seed: int = 13013) -> void:
 
 
 func debug_show_reward() -> void:
-	_start_new_run("13013")
-	var node := _find_available(-1, "battle")
-	if node.is_empty():
-		return
-	var enter: Dictionary = _mdl.call("RunEnterNode", _handle, int(node.get("id", -1)))
-	_info = enter
-	var res: Dictionary = _mdl.call("RunBattleFinished", _handle, "win", 70)
-	_info = res
+	# 截图要同时看到金币 / 卷轴槽 / 三选一：换几个种子直到真的掉一卷（只影响截图）。
+	for i in 48:
+		_start_new_run(str(13013 + i))
+		var node := _find_available(-1, "battle")
+		if node.is_empty():
+			return
+		var enter: Dictionary = _mdl.call("RunEnterNode", _handle, int(node.get("id", -1)))
+		_info = enter
+		var res: Dictionary = _mdl.call("RunBattleFinished", _handle, "win", 70)
+		_info = res
+		var pending: Variant = res.get("pending_reward", null)
+		if pending is Dictionary and not String((pending as Dictionary).get("scroll_id", "")).is_empty():
+			break
 	_refresh_all()
 	_show_map()
 	_reward.call("open", _info, _planning, _units, _card_vars)

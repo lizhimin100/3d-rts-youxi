@@ -131,6 +131,8 @@ namespace WarIsland.Model
         public string Portrait = "";
         public string Faction = "";
         public string DescKey = "";
+        /// <summary>失败气泡台词 key（BATON_14：头像裂开瞬间的遗言）。</summary>
+        public string DefeatBubbleKey = "";
         public int Hp;
         public int MaxHp;
         public int Block;
@@ -680,6 +682,14 @@ namespace WarIsland.Model
             return ApplyAllocationResult(res, "confirm");
         }
 
+        /// <summary>BATON_14：只结算某一名敌人已锁定的那批光团（点敌即炸 / 全砸）。</summary>
+        public AllocationResult ConfirmAllocationBatch(int index)
+        {
+            if (!HasEnemies || Enemies.Draft == null) return AllocationResult.Fail("no_draft");
+            AllocationResult res = Enemies.ConfirmAllocationBatch(index);
+            return ApplyAllocationResult(res, "batch");
+        }
+
         /// <summary>
         /// 无头/自动：确定性 AI 瞬时分完（优先集火残血 + 高威胁），零 UI 等待。
         /// 与手动确认共用 <see cref="EnemyRun.ConfirmAllocation"/> 这一份规则。
@@ -1076,6 +1086,7 @@ namespace WarIsland.Model
                     Portrait = b.Portrait,
                     Faction = b.Def != null ? b.Def.Faction : "",
                     DescKey = b.Def != null ? b.Def.DescKey : "",
+                    DefeatBubbleKey = b.Def != null ? b.Def.DefeatBubbleKey : "",
                     Hp = b.Hp,
                     MaxHp = b.MaxHp,
                     Block = b.Block,

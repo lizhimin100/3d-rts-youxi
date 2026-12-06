@@ -1,4 +1,4 @@
-[gd_scene load_steps=50 format=3]
+[gd_scene load_steps=52 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -46,6 +46,8 @@
 [ext_resource type="PackedScene" path="res://Screens/hud/HandCardPicker.tscn" id="47_picker"]
 [ext_resource type="PackedScene" path="res://Screens/hud/PermanentBadge.tscn" id="48_badge"]
 [ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_hit_flash.svg" id="47_avatar_flash"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hp_trail.tres" id="49_hp_trail"]
+[ext_resource type="Texture2D" path="res://Content/ui/textures/avatar_shatter_mask.png" id="50_shatter"]
 
 [sub_resource type="Gradient" id="grad_depth"]
 offsets = PackedFloat32Array(0, 0.42, 1)
@@ -201,6 +203,21 @@ texture = ExtResource("47_avatar_flash")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="AvatarShatter" type="TextureRect" parent="TopBar/TopFrame/TopZones/PlayerBlock/AvatarWrap"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+z_index = 5
+texture = ExtResource("50_shatter")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="PlayerInfo" type="VBoxContainer" parent="TopBar/TopFrame/TopZones/PlayerBlock"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -253,6 +270,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("33_hp_track")
+
+[node name="Trail" type="Panel" parent="TopBar/TopFrame/TopZones/PlayerBlock/PlayerInfo/HpBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_right = 240.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("49_hp_trail")
 
 [node name="Fill" type="Panel" parent="TopBar/TopFrame/TopZones/PlayerBlock/PlayerInfo/HpBar"]
 unique_name_in_owner = true

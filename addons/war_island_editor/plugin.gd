@@ -16,7 +16,7 @@ extends EditorPlugin
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 const CFG := "res://addons/war_island_editor/plugin.cfg"
 ## 必须与 StudioRoot.StudioApiVersion() 一致；改宿主依赖的方法名/签名时三处一起改。
-const STUDIO_API_VERSION := "baton10-2026-12-06"
+const STUDIO_API_VERSION := "baton14-2026-12-06"
 
 ## 主屏根（C# StudioRoot）。为 null 时 _fallback 会顶上来，页签不至于变成空白。
 var _root: Control = null

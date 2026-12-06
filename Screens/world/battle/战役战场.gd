@@ -197,10 +197,8 @@ var _pending_orb_points: Array = []
 var _pending_state: Dictionary = {}
 ## 框选矩形正在拉（松开时要区分"框选"与"单击空白取消"）
 var _alloc_boxing := false
-## 每名敌人还差几颗光团落地 + 这一轮的真实战果（重击演出的数据源）
+## 每名敌人还差几颗光团落地 + 这一轮的真实战果（逐颗扣血/裂开的数据源）
 var _hit_rows: Dictionary = {}
-## 第一颗光团命中时换快照（只换一次）
-var _hit_state_applied := false
 ## 顿帧令牌：多次顿帧重叠时只有最后一次负责恢复
 var _hitstop_token := 0
 ## 「所有光团都分完 → 自动轰击」是否已由玩家操作触发（调试钩子/自动 AI 不触发）
@@ -225,6 +223,11 @@ var _loss_hits := 0
 var _loss_total := 0
 var _loss_hp_from := 0.0
 var _loss_hp_to := 0.0
+## BATON_14：本场结算是否真的播过头像裂开（决定收尾前要不要等遗言停留）。
+var _enemy_shattered_this_round := false
+var _player_shattered_this_round := false
+## 敌人裂开 / 遗言气泡运行时读数（截图/自检读）。
+var enemy_shatter_probe := ""
 
 ## 战前布阵倒计时的读数（截图/自检直接断言这两个）
 var battle_phase := ""
@@ -1374,7 +1377,7 @@ func _finish_round(animate: bool = true) -> void:
 func _start_win_morph() -> void:
 	_settling_morph = true
 	var points := _pending_orb_points
-	var dur := Juice.morph_duration()
+	var dur := Juice.settle_orb_emerge_duration()
 	if _orb_layer != null and is_instance_valid(_orb_layer) and not points.is_empty():
 		_orb_layer.call("spawn", points, Juice.morph_gold_color())
 	if _battle_scene != null and is_instance_valid(_battle_scene):
@@ -1414,7 +1417,7 @@ func _start_loss_raid(points: Array, hp_before: float) -> void:
 	_loss_total = _sum_counts(points)
 	_loss_hp_from = hp_before
 	_loss_hp_to = float(_view.get("player_hp", 0.0))
-	var dur := Juice.morph_duration()
+	var dur := Juice.settle_orb_emerge_duration()
 	var target := Vector2(96.0, 64.0)
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("player_avatar_rect"):
 		var ar: Rect2 = _hud.call("player_avatar_rect")
@@ -1449,8 +1452,14 @@ func _on_loss_orb_hit(n: int) -> void:
 			_hud.call("set_hp_preview", hp_now)
 		if _hud.has_method("player_avatar_hit_fx"):
 			_hud.call("player_avatar_hit_fx", 1)
-	loss_raid_probe = "state=raid orbs=%d hits=%d/%d hp=%.0f->%.0f" % [
-		_loss_total, _loss_hits, _loss_total, hp_now, _loss_hp_to]
+		if hp_now <= 0.0 and not _player_shattered_this_round:
+			_player_shattered_this_round = true
+			if _hud.has_method("player_avatar_shatter"):
+				_hud.call("player_avatar_shatter")
+			_hitstop(Juice.alloc_hitstop_big_sec())
+	loss_raid_probe = "state=raid orbs=%d hits=%d/%d hp=%.0f->%.0f shatter=%d" % [
+		_loss_total, _loss_hits, _loss_total, hp_now, _loss_hp_to,
+		1 if _player_shattered_this_round else 0]
 	_refresh(true)
 
 
@@ -1459,14 +1468,29 @@ func _on_loss_raid_done() -> void:
 	_loss_active = false
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("clear")
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
-		_hud.call("clear_hp_preview")
 	_switching = false
-	loss_raid_probe = "state=done hits=%d/%d hp=%.0f->%.0f" % [
-		_loss_hits, _loss_total, _loss_hp_from, _loss_hp_to]
-	if String(_state.get("outcome", "")) != "" or float(_view.get("player_hp", 0.0)) <= 0.0:
+	loss_raid_probe = "state=done hits=%d/%d hp=%.0f->%.0f shatter=%d" % [
+		_loss_hits, _loss_total, _loss_hp_from, _loss_hp_to,
+		1 if _player_shattered_this_round else 0]
+	var lethal := String(_state.get("outcome", "")) != "" \
+		or float(_view.get("player_hp", 0.0)) <= 0.0
+	if lethal:
+		if not _player_shattered_this_round and _hud != null and is_instance_valid(_hud) \
+				and _hud.has_method("player_avatar_shatter"):
+			_player_shattered_this_round = true
+			_hud.call("player_avatar_shatter")
+		if _player_shattered_this_round:
+			await get_tree().create_timer(Juice.settle_enemy_defeat_hold_sec(),
+				true, false, true).timeout
+		if _battle_scene != null and is_instance_valid(_battle_scene):
+			_battle_scene.call("end_settle_hold", Juice.settle_unit_clear_fade_sec())
+		_player_shattered_this_round = false
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
+			_hud.call("clear_hp_preview")
 		_enter_result()
 		return
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
+		_hud.call("clear_hp_preview")
 	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
 	_refresh(true)
 	_play_transition(func() -> void: _swap_to_planning())
@@ -1489,7 +1513,7 @@ func _enemy_raid_screen_points() -> Array:
 		var weight := _unit_pop_weight(u)
 		if weight <= 0:
 			continue
-		var wp := Vector3(float(u.get("x", 0.0)), 0.8, float(u.get("z", 0.0)))
+		var wp := Vector3(float(u.get("x", 0.0)), 1.10, float(u.get("z", 0.0)))
 		if cam.is_position_behind(wp):
 			continue
 		out.append({"pos": cam.unproject_position(wp), "count": weight})
@@ -1520,6 +1544,9 @@ func _enter_result() -> void:
 	phase_name = "result"
 	status_text = _result_text()
 	_alloc_entered = false
+	# 结算收尾：此刻才统一清场（幸存模型凯旋发光 → 淡出）。
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("end_settle_hold", Juice.settle_unit_clear_fade_sec())
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
 		_hud.call("clear_hp_preview")
 	_refresh(true)
@@ -1579,7 +1606,7 @@ func _survivor_screen_points() -> Array:
 			continue
 		out.append({
 			"pos": cam.unproject_position(
-				Vector3(float(u.get("x", 0.0)), 0.8, float(u.get("z", 0.0)))),
+				Vector3(float(u.get("x", 0.0)), 1.10, float(u.get("z", 0.0)))),
 			"count": weight,
 		})
 	return out
@@ -1609,18 +1636,27 @@ func _on_alloc_step(index: int, delta: int) -> void:
 	_refresh(true)
 
 
-## [满] / 「整团」：index < 0 = 灌满所有存活敌人
+## [全砸]：把这个敌人喂满后**立刻发射**（BATON_14 模式 B）；index < 0 = 灌满全部再齐射。
 func _on_alloc_fill(index: int) -> void:
 	if phase_name != "allocation" or _alloc_striking:
 		return
-	var res: Dictionary = _mdl.call("CampaignAllocateFill", _handle, index)
 	if index < 0:
-		res = _mdl.call("CampaignAllocateAll", _handle)
+		var all_res: Dictionary = _mdl.call("CampaignAllocateAll", _handle)
+		if not bool(all_res.get("ok", false)):
+			status_text = I18n.t("battle.reason." + String(all_res.get("reason", "blocked")))
+		_state = _mdl.call("CampaignInfo", _handle)
+		_refresh(true)
+		_confirm_allocation()
+		return
+	var res: Dictionary = _mdl.call("CampaignAllocateFill", _handle, index)
 	if not bool(res.get("ok", false)):
 		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+		_state = _mdl.call("CampaignInfo", _handle)
+		_refresh(true)
+		return
 	_state = _mdl.call("CampaignInfo", _handle)
-	_arm_allocation_auto()
 	_refresh(true)
+	_fire_target(index)
 
 
 ## 2026-12-05 BATON_8：分伤输入全部收口在这里（只有 allocation 态会进）。
@@ -1673,7 +1709,9 @@ func _allocation_input(event: InputEvent) -> void:
 			return
 		var slot := _slot_at_screen(mb.position)
 		if slot >= 0 and int(_orb_layer.call("selected_count")) > 0:
-			_assign_selected(slot)
+			# 鼠标松开落在敌人格（头像热区之外的血条/名字）也立刻发射，
+			# 与头像点击走同一条零延迟入口；框选松手不会走到这里。
+			_on_enemy_avatar_clicked(slot)
 		return
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -1717,25 +1755,91 @@ func debug_alloc_box_select() -> bool:
 	return true
 
 
-## Mode A 的落点：把框选的光团全部打给这名敌人（一次 +N，和点 N 次 [+] 同一份草稿）。
-func _assign_selected(index: int) -> void:
-	var n := int(_orb_layer.call("selected_count"))
-	if n <= 0:
-		return
-	var res: Dictionary = _mdl.call("CampaignAllocateAdd", _handle, index, n)
-	if not bool(res.get("ok", false)):
-		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
-	_state = _mdl.call("CampaignInfo", _handle)
-	_clear_aim()
-	_arm_allocation_auto()
-	_refresh(true)
-
-
-## Mode A：点头像 = 把框选的光团打给它（列表为空时什么都不做，悬停说明照旧）。
+## BATON_14 Mode A：左键点敌人头像 = 把当前选中/已锁定的这 N 颗**立刻发射**。
+## 防呆：目标只剩 cap 空间时只发射装得下的颗数，多余光团留在原地继续选，
+##      绝不把整批吞掉（点完必须零延迟开火，不允许等移开/等 0.55s 自动确认）。
 func _on_enemy_avatar_clicked(index: int) -> void:
 	if phase_name != "allocation" or _alloc_striking:
 		return
-	_assign_selected(index)
+	var alloc: Dictionary = _state.get("allocation", {})
+	var amount := _alloc_amount(index)
+	var row := _alloc_row(index)
+	if row.is_empty() or not bool(row.get("alive", false)):
+		return
+	var cap_left := maxi(int(row.get("cap", 0)) - amount, 0)
+	var remaining := int(alloc.get("remaining", 0))
+	var selected := int(_orb_layer.call("selected_count")) if _orb_layer != null else 0
+	var want := mini(mini(selected, cap_left), remaining)
+	if want > 0:
+		var add: Dictionary = _mdl.call("CampaignAllocateAdd", _handle, index, want)
+		if not bool(add.get("ok", false)):
+			status_text = I18n.t("battle.reason." + String(add.get("reason", "blocked")))
+			_state = _mdl.call("CampaignInfo", _handle)
+			_refresh(true)
+			return
+		_state = _mdl.call("CampaignInfo", _handle)
+		_sync_allocation_orbs()
+		_refresh(true)
+	# 已锁定的这 N 颗立即点火；没有可发射的点数时保持原地待命（不误触别的分支）。
+	if _alloc_amount(index) > 0:
+		_fire_target(index)
+
+
+func _alloc_row(index: int) -> Dictionary:
+	var alloc: Dictionary = _state.get("allocation", {})
+	for r in alloc.get("rows", []):
+		var row: Dictionary = r
+		if int(row.get("index", -1)) == index:
+			return row
+	return {}
+
+
+## 分批点杀：只把这一名敌人已锁定的光团发射出去（Model 立即落账，UI 按撞击逐颗扣血）。
+func _fire_target(index: int) -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	if _alloc_amount(index) <= 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignConfirmAllocationBatch", _handle, index)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+		_state = _mdl.call("CampaignInfo", _handle)
+		_refresh(true)
+		return false
+	alloc_confirms += 1
+	_alloc_auto_armed = false
+	_pending_state = res.get("info", {})
+	_alloc_striking = true
+	_hit_rows.clear()
+	_fill_hit_rows(res.get("applied", []))
+	_clear_aim()
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("begin_strike_lock")
+	_refresh(true)
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("strike", Callable(self, "_on_orb_hit"),
+			Callable(self, "_after_allocation"), [index])
+	else:
+		_after_allocation()
+	return true
+
+
+## 把 Model 的 applied 行转成"每颗光团该扣多少"的运行计划。
+func _fill_hit_rows(applied: Array) -> void:
+	for raw in applied:
+		var h: Dictionary = raw
+		var idx := int(h.get("index", -1))
+		if idx < 0:
+			continue
+		var hp_lost := int(h.get("hp_lost", 0))
+		_hit_rows[idx] = {
+			"requested": int(h.get("requested", 0)),
+			"left": int(h.get("requested", 0)),
+			"hp_lost": hp_lost,
+			"hp_left": hp_lost,
+			"block_absorbed": int(h.get("block_absorbed", 0)),
+			"killed": bool(h.get("killed", false)),
+		}
 
 
 func _begin_aim(pos: Vector2) -> void:
@@ -1832,18 +1936,11 @@ func _confirm_allocation() -> void:
 	_alloc_auto_armed = false
 	_pending_state = res.get("info", {})
 	_alloc_striking = true
-	_hit_state_applied = false
 	_hit_rows.clear()
-	for row in res.get("applied", []):
-		var h: Dictionary = row
-		_hit_rows[int(h.get("index", -1))] = {
-			"requested": int(h.get("requested", 0)),
-			"left": int(h.get("requested", 0)),
-			"hp_lost": int(h.get("hp_lost", 0)),
-			"block_absorbed": int(h.get("block_absorbed", 0)),
-			"killed": bool(h.get("killed", false)),
-		}
+	_fill_hit_rows(res.get("applied", []))
 	_clear_aim()
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("begin_strike_lock")
 	_refresh(true)                       # 状态条/分配条此刻收起，光团开始蓄力
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("strike", Callable(self, "_on_orb_hit"), Callable(self, "_after_allocation"))
@@ -1851,36 +1948,50 @@ func _confirm_allocation() -> void:
 		_after_allocation()
 
 
-## 每颗光团命中：极短顿帧 + 敌人格的轻反馈；一名敌人的齐射打完才演"重击"。
+## 每颗光团命中：音画同步扣 1 点 display_hp + 白血追赶条 + 跳跃字。
+## 不在这里换整份 Model 快照 —— 撞到几颗就扣几点，最后一颗才裂开头像。
 func _on_orb_hit(index: int) -> void:
 	if index < 0:
 		return
-	if not _hit_state_applied:
-		_hit_state_applied = true
-		if not _pending_state.is_empty():
-			_state = _pending_state
-			_pending_state = {}
-			_view = _mdl.call("BattleSnapshot", _handle)
-			_refresh(true)
 	var row: Dictionary = _hit_rows.get(index, {})
 	if row.is_empty():
 		return
-	# 第一颗光团撞上 = 这一轮的真实战果落下（血条/大跳字/白闪都在这一刻），
-	# 后面的光团是"连珠余势"：只做轻反馈。这样玩家在**第一次接触**就得到强反馈，
-	# 而不是等 1.9 秒最后一颗落地才闪。
 	var first := int(row.get("left", 1)) >= int(row.get("requested", 1))
 	row["left"] = int(row.get("left", 1)) - 1
+	var display := 0
+	var did_damage := false
+	if int(row.get("hp_left", 0)) > 0:
+		row["hp_left"] = int(row.get("hp_left", 0)) - 1
+		did_damage = true
+		if _enemy_bar != null and is_instance_valid(_enemy_bar):
+			display = int(_enemy_bar.call("orb_damage", index, 1))
+			_enemy_bar.call("hit_tick", index)
 	_hit_rows[index] = row
 	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
 		return
+	# 第一颗撞上给"重接触"（大闪/大爆裂），但不把整段伤害提前结算；
+	# 连珠余势只做轻反馈，顿帧只留给第一击与击杀瞬间。
 	if first:
-		_hitstop(Juice.alloc_hitstop_big_sec())
-		_enemy_bar.call("hit", index, int(row.get("hp_lost", 0)),
-			int(row.get("block_absorbed", 0)), bool(row.get("killed", false)))
-	else:
-		# 连珠余势**不再顿帧**：31 颗 × 45ms 的冻结会把 1.9 秒的齐射拖成 4 秒的卡顿。
-		# 打击感靠震位/白闪/粒子/拖尾，时间冻结只留给"第一击"与击杀。
+		_hitstop(Juice.alloc_hitstop_sec())
+		_enemy_bar.call("hit", index, 0, int(row.get("block_absorbed", 0)), false)
+	elif not did_damage:
 		_enemy_bar.call("orb_hit", index)
+	if did_damage and display <= 0 and bool(row.get("killed", false)):
+		_enemy_bar.call("shatter", index, _defeat_text(index))
+		_enemy_shattered_this_round = true
+		_hitstop(Juice.alloc_hitstop_big_sec())
+	if _enemy_bar.has_method("shatter_probe"):
+		enemy_shatter_probe = String(_enemy_bar.call("shatter_probe"))
+
+
+func _defeat_text(index: int) -> String:
+	var enemies: Array = _state.get("enemies", [])
+	if index < 0 or index >= enemies.size():
+		return ""
+	var key := String((enemies[index] as Dictionary).get("defeat_bubble_key", ""))
+	if key.is_empty():
+		return ""
+	return I18n.t(key)
 
 
 ## 真·顿帧：整帧冻结一小段（用忽略 time_scale 的计时器计时，保证时长精确）。
@@ -1895,19 +2006,47 @@ func _hitstop(sec: float) -> void:
 		Engine.time_scale = 1.0
 
 
+## 一批光团落定：换上新快照，解锁血条；还有剩余点数就留在分伤态继续点杀，
+## 否则进入收尾（若有裂开/遗言，先停 enemy_defeat_hold_sec 再弹结果/战利品）。
 func _after_allocation() -> void:
 	_alloc_striking = false
 	_alloc_auto_armed = false
 	Engine.time_scale = 1.0
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("end_strike_lock")
 	if not _pending_state.is_empty():
 		_state = _pending_state
 		_pending_state = {}
 		_view = _mdl.call("BattleSnapshot", _handle)
+	var alloc: Dictionary = _state.get("allocation", {})
+	var remaining := int(alloc.get("remaining", 0))
+	var pending := bool(alloc.get("pending", false))
+	var outcome := String(_state.get("outcome", ""))
+	if outcome != "" or not pending or remaining <= 0:
+		await _finalize_settlement()
+		return
+	# 分批点杀继续：光团不重建、不消失；清掉这次的选择，让玩家接着框/点下一只。
 	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("clear")
+		_orb_layer.call("clear_selection")
+	_clear_aim()
+	_sync_allocation_orbs()
+	_refresh(true)
+
+
+## 收尾：遗言停留 → 统一清场幸存模型 → 下一轮 / 结果。
+func _finalize_settlement() -> void:
+	if _enemy_shattered_this_round or _player_shattered_this_round:
+		await get_tree().create_timer(Juice.settle_enemy_defeat_hold_sec(),
+			true, false, true).timeout
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("end_settle_hold", Juice.settle_unit_clear_fade_sec())
+	_enemy_shattered_this_round = false
+	_alloc_entered = false
 	if String(_state.get("outcome", "")) != "":
 		_enter_result()
 		return
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("clear")
 	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
 	_refresh(true)
 	_play_transition(func() -> void: _swap_to_planning())
@@ -1958,6 +2097,8 @@ func _swap_to_planning() -> void:
 	_debug_morph_hold = false
 	_loss_hits = 0
 	_loss_total = 0
+	_enemy_shattered_this_round = false
+	_player_shattered_this_round = false
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("clear")
 	_enter_planning_scene()
@@ -2114,6 +2255,8 @@ func _refresh_enemies() -> void:
 		enemy_probe = String(_enemy_bar.call("probe_text"))
 		if _enemy_bar.has_method("drop_probe"):
 			enemy_drop_probe = String(_enemy_bar.call("drop_probe"))
+		if _enemy_bar.has_method("shatter_probe"):
+			enemy_shatter_probe = String(_enemy_bar.call("shatter_probe"))
 	if _alloc_panel != null and is_instance_valid(_alloc_panel):
 		var panel_phase := phase_name
 		if _alloc_striking:
@@ -2668,7 +2811,8 @@ func screen_pos_of_enemy() -> Vector2:
 ## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
 ## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
 ## `animate=true` 时保留 BATON_11 的"化光团"过渡（截图用）；默认快进直接换态（历史配方不变）。
-func debug_finish_battle(min_survivors: int = 3, animate: bool = false) -> bool:
+func debug_finish_battle(min_survivors: int = 3, animate: bool = false,
+		cam_dist: float = 0.0, cam_pitch: float = 0.0) -> bool:
 	if _handle == 0 or phase_name != "battle":
 		return false
 	var guard := 0
@@ -2699,6 +2843,10 @@ func debug_finish_battle(min_survivors: int = 3, animate: bool = false) -> bool:
 		# 化光过渡需要真实 3D 模型：先把"补出来的幸存者"刷进单兵层，
 		# 让模型与 `_survivor_screen_points` 的位置一一对应（否则场上只有敌军模型可化）。
 		_battle_scene.call("refresh", _view, _selected)
+		if cam_dist > 0.0:
+			# 机位必须在抓屏幕点之前落定，否则光团会用旧机位投影、与模型错位。
+			_battle_scene.call("apply_shot_camera",
+				{"focus_battle": true, "dist": cam_dist, "pitch": cam_pitch}, _view)
 	_finish_round(animate)
 	if animate:
 		return _settling_morph
@@ -2731,6 +2879,47 @@ func debug_enter_allocation(animate: bool = false) -> bool:
 ## BATON_11 截图钩子：胜方幸存者**原地化身金色光团**的过渡帧（真实状态机，只是不等待）。
 func debug_enter_orb_morph() -> bool:
 	return debug_enter_allocation(true)
+
+
+## BATON_14 截图钩子：少量幸存者结算（模型与光团都看得清），用于"保留实体发光"验收。
+func debug_enter_settle_few(_cam_dist: float = 10.0, _cam_pitch: float = 28.0) -> bool:
+	if _handle == 0 or phase_name != "planning":
+		return false
+	cancel_arm()
+	cancel_selected_card()
+	set_aim_tile(0, "none")
+	_clear_tile_detail()
+	_close_tooltips(true)
+	phase_name = "battle"
+	round_kind = "battle"
+	_swap_to_battle()
+	if phase_name != "battle":
+		return false
+	var mid_x := (float(_arena.get("player_zone_x", -60.0))
+		+ float(_arena.get("enemy_zone_x", 0.0))) * 0.5
+	for i in 3:
+		_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 1, mid_x + float(i - 1) * 1.4, 0.0)
+	_view = _mdl.call("BattleSnapshot", _handle)
+	# 真跑到收场 + 补足 3 名幸存者（与 debug_finish_battle 同一口径）
+	var guard := 0
+	while not bool(_view.get("finished", false)) and guard < 900:
+		_mdl.call("BattleStep", _handle, 0.1)
+		_view = _mdl.call("BattleSnapshot", _handle)
+		guard += 1
+	var alive := 0
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("side", 0)) == 0 and bool(u.get("alive", true)):
+			alive += 1
+	if alive < 3:
+		for i in (3 - alive):
+			_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 1,
+				mid_x + float(i) * 1.4, 0.0)
+		_view = _mdl.call("BattleSnapshot", _handle)
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("refresh", _view, _selected)
+	_finish_round(true)
+	return _settling_morph
 
 
 ## BATON_11 截图钩子（同步版）：把真实战斗推进到收场 → 真结算 → 化光 Tween 同步推进到
@@ -2792,7 +2981,7 @@ func debug_enter_orb_morph_frame(progress: float = 0.12) -> bool:
 	phase_left = 0.0
 	_switching = true
 	_settling_morph = true
-	var dur := Juice.morph_duration()
+	var dur := Juice.settle_orb_emerge_duration()
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("spawn", _pending_orb_points, Juice.morph_gold_color())
 	if _battle_scene != null and is_instance_valid(_battle_scene):
@@ -2939,6 +3128,58 @@ func debug_enemy_drop() -> bool:
 		return false
 	var ok := bool(_enemy_bar.call("debug_replay_drop"))
 	enemy_drop_probe = String(_enemy_bar.call("drop_probe"))
+	return ok
+
+
+## BATON_14 截图钩子：分完 → 确认齐射 → 把白血追赶条定格在"主条已缩、残条未落"的瞬间。
+func debug_alloc_strike_trail_frame() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	if not debug_allocate_spread():
+		return false
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("debug_hold_trail", true)
+	_confirm_allocation()
+	return alloc_confirms > 0
+
+
+## BATON_14 截图钩子：把最低血量敌人一口气喂满并立刻点杀（分批点杀的真实路径）。
+func debug_alloc_kill_lowest() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	var best := -1
+	var best_hp := 1 << 30
+	for raw in _state.get("allocation", {}).get("rows", []):
+		var row: Dictionary = raw
+		if not bool(row.get("alive", false)):
+			continue
+		if int(row.get("hp", 0)) < best_hp:
+			best_hp = int(row.get("hp", 0))
+			best = int(row.get("index", -1))
+	if best < 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignAllocateFill", _handle, best)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+		return false
+	_state = _mdl.call("CampaignInfo", _handle)
+	_refresh(true)
+	return _fire_target(best)
+
+
+func debug_raid_probe() -> String:
+	return loss_raid_probe
+
+
+func debug_shatter_probe() -> String:
+	return enemy_shatter_probe
+
+
+## BATON_14 截图钩子：玩家战败反击 + 定格玩家白血追赶条。
+func debug_enter_loss_raid_trail_frame() -> bool:
+	var ok := debug_enter_loss_raid()
+	if ok and _hud != null and is_instance_valid(_hud) and _hud.has_method("debug_hold_hp_trail"):
+		_hud.call("debug_hold_hp_trail", true)
 	return ok
 
 

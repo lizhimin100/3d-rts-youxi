@@ -204,6 +204,7 @@ func _run() -> void:
 	await _check_topbar_zones()
 	await _check_avatar_shake_return()
 	_check_baton11_juice()
+	await _check_baton14()
 	await _check_baton11_settlement_flow()
 	await _check_enemy_stage_layout()
 	await _check_baton9_bubble()
@@ -3368,8 +3369,13 @@ func _check_studio_tabs() -> void:
 			(intent_btns[0] as Button).emit_signal("pressed")
 			await process_frame
 		var probe := str(studio.call("EnemyProbe"))
-		_ok("工作台·敌人主从：选中敌人 + 意图后，气泡框与悬停行动框都建出来了",
-			probe.contains("bubble=ok") and probe.contains("action=ok"), probe)
+		_ok("工作台·敌人主从：选中敌人 + 意图后，气泡框 / 悬停行动框 / 失败气泡框都建出来了",
+			probe.contains("bubble=ok") and probe.contains("action=ok")
+			and probe.contains("defeat_edit=ok"), probe)
+		var defeat_edit := host.find_child("enemy_defeat_edit", true, false) as Control
+		_ok("工作台·敌人主从：失败气泡文本（defeat_bubble_key）输入框已暴露在基础属性区",
+			defeat_edit != null and defeat_edit.is_visible_in_tree(),
+			"node=%s" % str(defeat_edit))
 		var layout := str(studio.call("LayoutProbe"))
 		_ok("工作台·敌人主从：右下表单区没有被挤成竖排（宽度 ≥ 600，内容高度正常）",
 			layout.begins_with("PASS"), layout)
@@ -4306,7 +4312,7 @@ func _check_enemy_intent_pool_text() -> void:
 		var erow: Dictionary = e
 		var eid := String(erow.get("id", "?"))
 		var nkey := String(erow.get("name_key", erow.get("i18n_name", "")))
-		for k in [nkey, String(erow.get("desc_key", ""))]:
+		for k in [nkey, String(erow.get("desc_key", "")), String(erow.get("defeat_bubble_key", ""))]:
 			if k.is_empty() or _i18n_or(k, k) == k:
 				missing.append("%s 本体文案 %s" % [eid, k])
 		var icon := String(erow.get("icon_path", erow.get("portrait", "")))
@@ -5990,7 +5996,7 @@ func _check_run_ui() -> void:
 		"run_button_pressed", "run_button_disabled", "run_button_gold_normal",
 		"run_button_gold_hover", "run_button_gold_pressed", "run_dim", "run_node_normal",
 		"run_node_available", "run_node_completed", "run_node_locked", "run_chip",
-		"run_price_plate", "run_selected", "run_hp_track", "run_hp_fill"]
+		"run_price_plate", "run_selected", "run_hp_track", "run_hp_fill", "hp_trail"]
 	var no_style: Array[String] = []
 	for s in styles:
 		var path := "res://Content/ui/styles/" + String(s) + ".tres"
@@ -7238,6 +7244,206 @@ func _check_avatar_shake_return() -> void:
 # ===========================================================================
 # BATON_11：结算状态机 —— 胜方化身光团 / 玩家战败敌方反击（真跑战役场景）
 # ===========================================================================
+# ===========================================================================
+# BATON_14：保留实体发光 / 点敌即炸 / 逐颗扣血白血条 / 裂开遗言 / 卷轴槽
+# ===========================================================================
+func _check_baton14() -> void:
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var settle: Dictionary = juice.get("settle", {})
+	var hpbar: Dictionary = juice.get("hpbar", {})
+	var need_settle := ["orb_emerge_duration", "orb_emerge_rise_px", "unit_glow_alpha",
+		"unit_glow_ring_alpha_ratio", "unit_glow_pillar_alpha_ratio", "unit_glow_pillar_radius",
+		"unit_glow_pulse_sec", "unit_glow_light_offset_m",
+		"unit_glow_ring_radius", "unit_glow_ring_expand", "unit_glow_pillar_height",
+		"unit_glow_light_energy", "unit_glow_light_range", "unit_clear_fade_sec",
+		"enemy_defeat_hold_sec", "avatar_shatter_texture", "shatter_shake_amp",
+		"shatter_shake_sec", "shatter_offset_px", "shatter_angle_deg", "shatter_darken",
+		"shatter_shard_count", "shatter_shard_speed", "shatter_shard_sec", "shatter_flash_alpha"]
+	var need_hpbar := ["trail_hold_sec", "trail_fall_sec", "trail_color", "trail_alpha"]
+	var miss: Array[String] = []
+	for k in need_settle:
+		if not settle.has(k): miss.append("settle." + String(k))
+	for k in need_hpbar:
+		if not hpbar.has(k): miss.append("hpbar." + String(k))
+	_ok("BATON_14 演出参数全部收口 juice_config.json（%d 项）" % (need_settle.size() + need_hpbar.size()),
+		miss.is_empty(), ", ".join(miss))
+	JuiceCfg.reload()
+	_ok("光团升腾 / 白血条 / 裂开震幅读 JSON 真值（%.2fs / %.2fs / %.1fpx）" % [
+			JuiceCfg.settle_orb_emerge_duration(), JuiceCfg.hpbar_trail_hold_sec(),
+			JuiceCfg.settle_shatter_shake_amp()],
+		is_equal_approx(JuiceCfg.settle_orb_emerge_duration(),
+			float(settle.get("orb_emerge_duration", -1.0)))
+		and is_equal_approx(JuiceCfg.hpbar_trail_hold_sec(),
+			float(hpbar.get("trail_hold_sec", -1.0)))
+		and is_equal_approx(JuiceCfg.settle_shatter_shake_amp(),
+			float(settle.get("shatter_shake_amp", -1.0)))
+		and FileAccess.file_exists(JuiceCfg.settle_avatar_shatter_texture()))
+
+	# ① 五场魔兽敌人（含旧军阀）都必须有非空 defeat_bubble_key 且 ui.csv 闭环
+	var doc := JsonFile.read_dict(ENEMIES_JSON, {})
+	var i18n := root.get_node_or_null("I18n")
+	var bad: Array[String] = []
+	var total := 0
+	for raw in doc.get("enemies", []):
+		var e: Dictionary = raw
+		total += 1
+		var key := String(e.get("defeat_bubble_key", ""))
+		if key.is_empty():
+			bad.append("%s 缺 defeat_bubble_key" % String(e.get("id", "?")))
+			continue
+		if i18n == null:
+			continue
+		var text := String(i18n.call("t", key))
+		if text == key or text.strip_edges().is_empty() or _has_digit(text):
+			bad.append("%s=%s" % [key, text])
+	_ok("BATON_14 全部 %d 名敌人都有地道失败台词（ui.csv 闭环 / 无数字）" % total,
+		total >= 5 and bad.is_empty(), " | ".join(bad.slice(0, 5)))
+
+	# ② Model 分批点杀：只结算这一批，剩余点数仍可继续分；空批次被拒
+	var mdl := _mdl()
+	if mdl != null:
+		var h := _new_session(mdl)
+		if h > 0:
+			var dbg: Dictionary = mdl.call("CampaignDebugAllocation", h, 6)
+			var enemies: Array = dbg.get("enemies", [])
+			var hp_before := int((enemies[0] as Dictionary).get("hp", 0)) if not enemies.is_empty() else 0
+			var add: Dictionary = mdl.call("CampaignAllocateAdd", h, 0, 3)
+			var batch: Dictionary = mdl.call("CampaignConfirmAllocationBatch", h, 0)
+			var after: Dictionary = mdl.call("CampaignInfo", h)
+			var after_enemies: Array = after.get("enemies", [])
+			var hp_after := int((after_enemies[0] as Dictionary).get("hp", 0)) if not after_enemies.is_empty() else 0
+			var alloc_after: Dictionary = after.get("allocation", {})
+			_ok("BATON_14 分批点杀：3 颗立即落账、剩余 3 点仍挂着可继续分",
+				bool(add.get("ok", false)) and bool(batch.get("ok", false))
+				and hp_after == hp_before - 3 and int(alloc_after.get("remaining", 0)) == 3
+				and bool(alloc_after.get("pending", false)),
+				"hp %d→%d remain=%d" % [hp_before, hp_after, int(alloc_after.get("remaining", 0))])
+			var empty_batch: Dictionary = mdl.call("CampaignConfirmAllocationBatch", h, 0)
+			_ok("反向验错：没有已锁定光团的分批点杀被拒绝",
+				not bool(empty_batch.get("ok", false))
+				and String(empty_batch.get("reason", "")) == "nothing_assigned",
+				String(empty_batch.get("reason", "")))
+			mdl.call("CampaignFree", h)
+
+	# ③ 白血追赶条：主条立刻缩、残条先定格再追平
+	var cell_scene := load("res://Screens/hud/EnemyStageCell.tscn") as PackedScene
+	if cell_scene != null:
+		var cell: Control = cell_scene.instantiate() as Control
+		root.add_child(cell)
+		await process_frame
+		await process_frame
+		cell.call("apply", 0, {"id": "x", "hp": 10, "max_hp": 10, "alive": true,
+			"name_key": "enemy.gnoll_sentry.name", "portrait": ""}, {}, false, true, "allocation")
+		await process_frame
+		cell.call("begin_strike_lock")
+		cell.call("orb_damage", 3)
+		_ok("BATON_14 音画同步：撞击前 display_hp 锁定、扣 3 后仍停在新值（不是提前归零）",
+			String(cell.call("hpbar_probe")).contains("hp=7")
+			and String(cell.call("hpbar_probe")).contains("locked=1"),
+			String(cell.call("hpbar_probe")))
+		var mid := _probe_num(String(cell.call("hpbar_probe")), "fill=")
+		var mid_trail := _probe_num(String(cell.call("hpbar_probe")), "trail=")
+		_ok("BATON_14 白血条：撞击瞬间主血条立刻缩短、缓冲条仍停在旧长度（%.1f < %.1f）" % [mid, mid_trail],
+			mid > 0.0 and mid_trail > mid + 1.0, String(cell.call("hpbar_probe")))
+		cell.call("end_strike_lock")
+		await create_timer(JuiceCfg.hpbar_trail_hold_sec() + JuiceCfg.hpbar_trail_fall_sec() + 0.25).timeout
+		var end_fill := _probe_num(String(cell.call("hpbar_probe")), "fill=")
+		var end_trail := _probe_num(String(cell.call("hpbar_probe")), "trail=")
+		_ok("BATON_14 白血条：缓出后残条追平主血条（%.2f ≈ %.2f）" % [end_fill, end_trail],
+			absf(end_fill - end_trail) < 1.0, String(cell.call("hpbar_probe")))
+		cell.call("shatter", "裂开了")
+		_ok("BATON_14 裂开：头像裂开态 + 失败遗言气泡同时成立",
+			String(cell.call("hpbar_probe")).contains("shatter=1")
+			and bool(cell.call("defeat_bubble_open")), String(cell.call("hpbar_probe")))
+		cell.queue_free()
+		await process_frame
+
+	# ④ 玩家侧：同样的白血条 + 0 血头像裂开 + 头像归位 0 漂移
+	var hud_scene := load(HUD_SCENE) as PackedScene
+	if hud_scene != null:
+		var hud: Control = hud_scene.instantiate() as Control
+		root.add_child(hud)
+		await process_frame
+		await process_frame
+		hud.call("debug_set_hp", 10.0, 10)
+		hud.call("set_hp_preview", 7.0)
+		var p_mid := String(hud.call("hpbar_probe"))
+		_ok("BATON_14 玩家白血条：预览扣血 3 点，主条已缩而残条未落",
+			_probe_num(p_mid, "fill=") < _probe_num(p_mid, "trail=") - 1.0, p_mid)
+		hud.call("player_avatar_shatter")
+		_ok("BATON_14 玩家 0 血：左上角头像裂开演出已触发",
+			String(hud.call("hpbar_probe")).contains("shatter=1"), String(hud.call("hpbar_probe")))
+		await create_timer(0.9).timeout
+		var off := float(hud.call("player_avatar_offset"))
+		_ok("BATON_14 玩家头像裂开重震后仍 100%% 归位（偏移 %.4f px < 0.01）" % off,
+			off >= 0.0 and off < 0.01, "off=%.4f" % off)
+		hud.queue_free()
+		await process_frame
+
+	# ⑤ 战利品面板：金币行 / 卷轴槽 / 卡牌三选一竖排，全部可点击
+	var reward_scene := load("res://Screens/run/BattleRewardOverlay.tscn") as PackedScene
+	if reward_scene != null:
+		var overlay: Control = reward_scene.instantiate() as Control
+		root.add_child(overlay)
+		await process_frame
+		var need_nodes := ["GoldButton", "ScrollButton", "RevealButton", "CardRow",
+			"SkipButton", "ContinueButton"]
+		var lack: Array[String] = []
+		for n in need_nodes:
+			if overlay.find_child(String(n), true, false) == null:
+				lack.append(String(n))
+		_ok("BATON_14 尖塔式战利品：金币 / 卷轴 / 卡牌 / 跳过 / 继续 五区齐全",
+			lack.is_empty(), ", ".join(lack))
+		overlay.call("open", {"pending_reward": {
+			"node_type": "battle", "gold": 25, "gold_claimed": false,
+			"scroll_id": "scroll_iron_will", "scroll_claimed": false,
+			"resolved": false, "choices": []}}, JsonFile.read_dict(PLANNING_JSON, {}),
+			JsonFile.read_dict(UNITS_JSON, {}), {"card": {}})
+		await process_frame
+		var probe := String(overlay.call("probe_text"))
+		_ok("BATON_14 战利品卷轴槽：本场真实掉落 id 已进入面板读数（%s）" % probe,
+			probe.contains("scroll=scroll_iron_will") and probe.contains("claimed=0"), probe)
+		overlay.queue_free()
+		await process_frame
+
+	# ⑥ 真实战役场景：保留模型可见 + 分批点杀最后一口 → 裂开遗言（端到端）
+	var battle_packed := load(BATTLE_SCENE) as PackedScene
+	if battle_packed != null:
+		var battle: Node = battle_packed.instantiate()
+		if battle.has_method("set_requested_level"):
+			battle.call("set_requested_level", "level_t1_02_slime_trio")
+		root.add_child(battle)
+		for _i in 6:
+			await process_frame
+		await create_timer(1.0).timeout
+		var enter_ok := bool(battle.call("debug_enter_allocation", true))
+		await create_timer(0.9).timeout
+		var settle_probe := str(battle.get("settle_morph_probe"))
+		var vis_n := _probe_num(settle_probe, "visible=")
+		_ok("BATON_14 结算状态机：光团发射前幸存模型仍在原地可见（visible=%.0f / deaths_since=0）" % vis_n,
+			enter_ok and vis_n > 0.0 and settle_probe.contains("deaths_since=0"), settle_probe)
+		var kill_ok := bool(battle.call("debug_alloc_kill_lowest"))
+		await create_timer(2.2).timeout
+		var sh_probe := str(battle.get("enemy_shatter_probe"))
+		_ok("BATON_14 归零演出：最后一颗光团撞击触发头像裂开 + 失败气泡，且仍在分伤态",
+			kill_ok and sh_probe.contains("shattered=") and not sh_probe.contains("shattered=0")
+			and sh_probe.contains("bubble=") and not sh_probe.contains("bubble=0")
+			and str(battle.get("phase_name")) == "allocation", sh_probe)
+		battle.queue_free()
+		await process_frame
+
+
+func _probe_num(text: String, prefix: String) -> float:
+	var at := text.find(prefix)
+	if at < 0:
+		return -1.0
+	var rest := text.substr(at + prefix.length())
+	var stop := rest.find(" ")
+	if stop >= 0:
+		rest = rest.substr(0, stop)
+	return float(rest)
+
+
 # ===========================================================================
 # BATON_11：新演出参数必须全部在 juice_config.json（代码里不写死）
 # ===========================================================================

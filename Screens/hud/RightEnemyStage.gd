@@ -442,6 +442,68 @@ func orb_hit(index: int) -> void:
 	_cells[index].call("orb_hit")
 
 
+## 每颗光团撞击的一拍（含 -1 跳字）；血条已经由 orb_damage 同帧扣过。
+func hit_tick(index: int, hp_lost: int = 1) -> void:
+	if index < 0 or index >= _cells.size():
+		return
+	_cells[index].call("hit_tick", hp_lost)
+
+
+# ===========================================================================
+# BATON_14：血条解耦 / 白血追赶条 / 裂开遗言
+# ===========================================================================
+## 光团开始飞：所有存活敌人的显示血量锁定在撞击前真值。
+func begin_strike_lock() -> void:
+	for cell in _cells:
+		if cell.visible:
+			cell.call("begin_strike_lock")
+
+
+func end_strike_lock() -> void:
+	for cell in _cells:
+		if cell.visible:
+			cell.call("end_strike_lock")
+
+
+## 一颗光团撞到某格：display_hp 实时 -1（或按需 -n），返回撞后显示值。
+func orb_damage(index: int, amount: int = 1) -> int:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return 0
+	return int(_cells[index].call("orb_damage", amount))
+
+
+## 最后一击：头像裂开 + 失败遗言气泡。
+func shatter(index: int, defeat_text: String = "") -> void:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return
+	_cells[index].call("shatter", defeat_text)
+
+
+func shatter_probe() -> String:
+	var n := 0
+	var bubbles := 0
+	for cell in _cells:
+		if not cell.visible:
+			continue
+		if bool(cell.call("is_shattered")):
+			n += 1
+			if bool(cell.call("defeat_bubble_open")):
+				bubbles += 1
+	return "shattered=%d bubble=%d" % [n, bubbles]
+
+
+func hpbar_probe(index: int = 0) -> String:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return "fill=0 trail=0 hp=0 locked=0 shatter=0"
+	return String(_cells[index].call("hpbar_probe"))
+
+
+func debug_hold_trail(on: bool) -> void:
+	for cell in _cells:
+		if cell.visible:
+			cell.call("debug_hold_trail", on)
+
+
 ## BATON_11：某格头像当前偏离固定基准的像素距离（归位断言用）。
 func avatar_offset(index: int = 0) -> float:
 	if index < 0 or index >= _cells.size() or not _cells[index].visible:

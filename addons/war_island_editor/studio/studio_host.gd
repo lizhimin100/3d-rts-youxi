@@ -7,7 +7,7 @@ extends Control
 
 const STUDIO_SCRIPT := "res://addons/war_island_editor/studio/StudioRoot.cs"
 ## 必须与 StudioRoot.StudioApiVersion() / plugin.gd 的常量一致。
-const STUDIO_API_VERSION := "baton10-2026-12-06"
+const STUDIO_API_VERSION := "baton14-2026-12-06"
 
 ## 截图/自检探针：debug_select_row 之后这里就是行编辑器的一行读数
 ## （形如 sheet=buildings row=1 fields=3 kinds=line,option,text extra=1）。
@@ -97,6 +97,17 @@ func debug_enemy(index: int) -> String:
 	return enemy_probe
 
 
+## 截图/自检：按 id 选中敌人（敌人顺序会随数据表变动，配方不该依赖下标）。
+func debug_enemy_by_id(id: String) -> String:
+	var studio := _studio()
+	if studio == null:
+		return "no studio_root"
+	studio.call("ForceSubTab", 4)
+	studio.call("ForceSelectEnemyById", id)
+	_refresh_probe()
+	return enemy_probe
+
+
 ## 截图/自检：在敌人主从页选中第 index 条意图（右下表单会整体重建）。
 func debug_intent(index: int) -> String:
 	var studio := _studio()
@@ -115,6 +126,17 @@ func debug_enemy_bubble(text: String) -> String:
 	bubble_probe = str(studio.call("ForceEnemyBubble", text))
 	_refresh_probe()
 	return bubble_probe
+
+
+## 截图/自检：像真人一样改失败气泡文本（BATON_14 头像裂开遗言）。
+func debug_enemy_defeat(text: String) -> String:
+	var studio := _studio()
+	if studio == null:
+		return "no studio_root"
+	var out := str(studio.call("ForceEnemyDefeat", text))
+	bubble_probe = out
+	_refresh_probe()
+	return out
 
 
 ## 截图/自检：从两个血量输入框改区间（下限 > 上限会自动对调）。

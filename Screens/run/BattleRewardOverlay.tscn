@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/BattleRewardOverlay.gd" id="1_script"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -8,10 +8,12 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_normal.tres" id="6_btn_n"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_hover.tres" id="7_btn_h"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_pressed.tres" id="8_btn_p"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="9_gold_n"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="10_gold_h"]
-[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="11_gold_p"]
-[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_gold.svg" id="12_gold"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_disabled.tres" id="9_btn_d"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="10_gold_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="11_gold_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="12_gold_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_disabled.tres" id="13_gold_d"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_gold.svg" id="14_gold"]
 
 [node name="BattleRewardOverlay" type="Control"]
 visible = false
@@ -33,7 +35,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
+mouse_filter = 2
 theme_override_styles/panel = ExtResource("3_dim")
 
 [node name="Center" type="CenterContainer" parent="."]
@@ -47,7 +49,7 @@ mouse_filter = 2
 
 [node name="Window" type="PanelContainer" parent="Center"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(1120, 720)
+custom_minimum_size = Vector2(760, 680)
 layout_mode = 2
 mouse_filter = 0
 theme_override_styles/panel = ExtResource("4_panel")
@@ -55,15 +57,15 @@ theme_override_styles/panel = ExtResource("4_panel")
 [node name="Margin" type="MarginContainer" parent="Center/Window"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 22
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 22
 
 [node name="VBox" type="VBoxContainer" parent="Center/Window/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 14
 
 [node name="Header" type="VBoxContainer" parent="Center/Window/Margin/VBox"]
 layout_mode = 2
@@ -76,7 +78,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"BattleTitle"
 theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 38
 text = ""
 
 [node name="Subtitle" type="Label" parent="Center/Window/Margin/VBox/Header"]
@@ -88,54 +90,58 @@ theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
 theme_override_font_sizes/font_size = 17
 text = ""
 
-[node name="GoldPanel" type="PanelContainer" parent="Center/Window/Margin/VBox"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_styles/panel = ExtResource("5_soft")
-
-[node name="GoldRow" type="HBoxContainer" parent="Center/Window/Margin/VBox/GoldPanel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 16
-
-[node name="GoldIcon" type="TextureRect" parent="Center/Window/Margin/VBox/GoldPanel/GoldRow"]
-custom_minimum_size = Vector2(46, 46)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-texture = ExtResource("12_gold")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="GoldValue" type="Label" parent="Center/Window/Margin/VBox/GoldPanel/GoldRow"]
+[node name="List" type="VBoxContainer" parent="Center/Window/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
-theme_type_variation = &"BattleNumberGold"
-theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
-theme_override_font_sizes/font_size = 26
-text = "0"
+theme_override_constants/separation = 10
 
-[node name="Spacer" type="Control" parent="Center/Window/Margin/VBox/GoldPanel/GoldRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="GoldButton" type="Button" parent="Center/Window/Margin/VBox/GoldPanel/GoldRow"]
+[node name="GoldButton" type="Button" parent="Center/Window/Margin/VBox/List"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(300, 52)
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
-size_flags_vertical = 4
 focus_mode = 0
-theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = ExtResource("9_gold_n")
-theme_override_styles/hover = ExtResource("10_gold_h")
-theme_override_styles/pressed = ExtResource("11_gold_p")
-theme_override_styles/disabled = ExtResource("6_btn_n")
+alignment = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.973, 0.882, 1)
+theme_override_colors/font_pressed_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_constants/icon_max_width = 46
+icon = ExtResource("14_gold")
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
+text = ""
+
+[node name="ScrollButton" type="Button" parent="Center/Window/Margin/VBox/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+focus_mode = 0
+alignment = 0
+theme_override_colors/font_color = Color(0.953, 0.831, 0.541, 1)
+theme_override_colors/font_hover_color = Color(1, 0.929, 0.722, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
+text = ""
+
+[node name="RevealButton" type="Button" parent="Center/Window/Margin/VBox/List"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+focus_mode = 0
+alignment = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.973, 0.882, 1)
+theme_override_font_sizes/font_size = 21
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
 text = ""
 
 [node name="CardsPanel" type="PanelContainer" parent="Center/Window/Margin/VBox"]
@@ -147,40 +153,17 @@ theme_override_styles/panel = ExtResource("5_soft")
 [node name="CardsVBox" type="VBoxContainer" parent="Center/Window/Margin/VBox/CardsPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
-[node name="CardHeader" type="HBoxContainer" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="CardTitle" type="Label" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox/CardHeader"]
+[node name="ChooseHint" type="Label" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_vertical = 4
 mouse_filter = 2
-theme_type_variation = &"BattleTitle"
-theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
-theme_override_font_sizes/font_size = 22
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 16
 text = ""
-
-[node name="Spacer" type="Control" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox/CardHeader"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="RevealButton" type="Button" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox/CardHeader"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(230, 46)
-layout_mode = 2
-size_flags_vertical = 4
-focus_mode = 0
-theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
-theme_override_font_sizes/font_size = 17
-theme_override_styles/normal = ExtResource("6_btn_n")
-theme_override_styles/hover = ExtResource("7_btn_h")
-theme_override_styles/pressed = ExtResource("8_btn_p")
-text = ""
+horizontal_alignment = 1
 
 [node name="CardRow" type="HBoxContainer" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox"]
 unique_name_in_owner = true
@@ -191,16 +174,6 @@ mouse_filter = 2
 theme_override_constants/separation = 18
 alignment = 1
 
-[node name="ChooseHint" type="Label" parent="Center/Window/Margin/VBox/CardsPanel/CardsVBox"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_type_variation = &"BattleDim"
-theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
-theme_override_font_sizes/font_size = 15
-text = ""
-horizontal_alignment = 1
-
 [node name="Footer" type="HBoxContainer" parent="Center/Window/Margin/VBox"]
 layout_mode = 2
 mouse_filter = 2
@@ -209,7 +182,7 @@ alignment = 2
 
 [node name="SkipButton" type="Button" parent="Center/Window/Margin/VBox/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 48)
+custom_minimum_size = Vector2(160, 50)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
@@ -217,19 +190,20 @@ theme_override_font_sizes/font_size = 17
 theme_override_styles/normal = ExtResource("6_btn_n")
 theme_override_styles/hover = ExtResource("7_btn_h")
 theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
 text = ""
 
 [node name="ContinueButton" type="Button" parent="Center/Window/Margin/VBox/Footer"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(230, 52)
+custom_minimum_size = Vector2(260, 54)
 layout_mode = 2
 focus_mode = 0
 theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
 theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
 theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_font_sizes/font_size = 19
-theme_override_styles/normal = ExtResource("9_gold_n")
-theme_override_styles/hover = ExtResource("10_gold_h")
-theme_override_styles/pressed = ExtResource("11_gold_p")
-theme_override_styles/disabled = ExtResource("6_btn_n")
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = ExtResource("10_gold_n")
+theme_override_styles/hover = ExtResource("11_gold_h")
+theme_override_styles/pressed = ExtResource("12_gold_p")
+theme_override_styles/disabled = ExtResource("13_gold_d")
 text = ""

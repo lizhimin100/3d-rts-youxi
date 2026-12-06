@@ -785,35 +785,8 @@ namespace WarIsland.Model
             var res = new AllocationResult { Ok = true };
             for (int i = 0; i < Bodies.Count && i < Draft.Count; i++)
             {
-                EnemyBodyState body = Bodies[i];
-                if (!body.Alive) continue;
-                int amt = Draft.Alloc[i];
-                if (amt <= 0) continue;
-                int blockBefore = body.Block;
-                int hpBefore = body.Hp;
-                int absorb = Math.Min(blockBefore, amt);
-                body.Block -= absorb;
-                int hpLoss = amt - absorb;
-                body.Hp = Math.Max(0, body.Hp - hpLoss);
-                bool killed = body.Hp <= 0;
-                if (killed) KilledCount += 1;
-                TotalAllocated += amt;
-                TotalBlockAbsorbed += absorb;
-                res.TotalApplied += amt;
-                if (killed) res.KilledCount += 1;
-                res.Hits.Add(new AllocationHit(i, body.Id, amt, absorb, hpLoss,
-                    hpBefore, body.Hp, blockBefore, body.Block, killed));
-                if (killed)
-                {
-                    _events.Add(new EnemyIntentEvent
-                    {
-                        Kind = "killed",
-                        EnemyId = body.Id,
-                        NameKey = body.I18nName,
-                        Round = RoundIndex,
-                        Value = amt,
-                    });
-                }
+                if (!Bodies[i].Alive) continue;
+                if (Draft.Alloc[i] > 0) ApplyOne(res, i, Draft.Alloc[i]);
             }
 
             // 本轮的盾只保护本轮：分完就清。
@@ -821,6 +794,68 @@ namespace WarIsland.Model
             Draft.Pending = false;
             Recompute();
             return res;
+        }
+
+        /// <summary>
+        /// BATON_14：**分批点杀**。只结算某一名敌人已锁定的那 N 颗，其余草稿保持可继续分配。
+        /// 与 <see cref="ConfirmAllocation"/> 共用 <see cref="ApplyOne"/> —— 伤害规则只有一份。
+        /// </summary>
+        public AllocationResult ConfirmAllocationBatch(int index)
+        {
+            if (Draft == null) return AllocationResult.Fail("no_draft");
+            if (!Draft.Pending) return AllocationResult.Fail("already_confirmed");
+            if (index < 0 || index >= Draft.Count) return AllocationResult.Fail("bad_target");
+            if (!Draft.Alive[index]) return AllocationResult.Fail("dead_target");
+            int amount = Draft.Alloc[index];
+            if (amount <= 0) return AllocationResult.Fail("nothing_assigned");
+            if (amount > Draft.Cap[index]) return AllocationResult.Fail("over_cap");
+
+            var res = new AllocationResult { Ok = true };
+            ApplyOne(res, index, amount);
+            Draft.ConsumeCommitted(index);
+            // 这名敌人本轮的盾已被这轮光团打空（与本轮结束清盾同口径）。
+            Bodies[index].Block = 0;
+            // 同步草稿快照：已死的目标不能再被分，剩余可吸收上限按真实血量重算。
+            EnemyBodyState body = Bodies[index];
+            Draft.Alive[index] = body.Alive;
+            Draft.Hp[index] = body.Hp;
+            Draft.MaxHp[index] = body.MaxHp;
+            Draft.Block[index] = body.Block;
+            Draft.Cap[index] = body.Alive ? Math.Max(body.Hp, 0) + Math.Max(body.Block, 0) : 0;
+            Recompute();
+            return res;
+        }
+
+        /// <summary>把第 i 名敌人的 amount 点伤害落账（格挡优先 → 扣血 → 击杀事件）。</summary>
+        private void ApplyOne(AllocationResult res, int i, int amount)
+        {
+            EnemyBodyState body = Bodies[i];
+            if (body == null || !body.Alive || amount <= 0) return;
+            int blockBefore = body.Block;
+            int hpBefore = body.Hp;
+            int absorb = Math.Min(blockBefore, amount);
+            body.Block -= absorb;
+            int hpLoss = amount - absorb;
+            body.Hp = Math.Max(0, body.Hp - hpLoss);
+            bool killed = body.Hp <= 0;
+            if (killed) KilledCount += 1;
+            TotalAllocated += amount;
+            TotalBlockAbsorbed += absorb;
+            res.TotalApplied += amount;
+            if (killed) res.KilledCount += 1;
+            res.Hits.Add(new AllocationHit(i, body.Id, amount, absorb, hpLoss,
+                hpBefore, body.Hp, blockBefore, body.Block, killed));
+            if (killed)
+            {
+                _events.Add(new EnemyIntentEvent
+                {
+                    Kind = "killed",
+                    EnemyId = body.Id,
+                    NameKey = body.I18nName,
+                    Round = RoundIndex,
+                    Value = amount,
+                });
+            }
         }
 
         /// <summary>

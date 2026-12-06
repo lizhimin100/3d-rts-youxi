@@ -20,6 +20,14 @@
 			"battle": { "common": 70, "uncommon": 25, "rare": 5 },
 			"elite": { "common": 25, "uncommon": 50, "rare": 25 }
 		},
+		"scroll": {
+			"battle_chance": 0.40,
+			"elite_chance": 0.80,
+			"miss_step": 0.10,
+			"slots": 3,
+			"pool": ["scroll_iron_will", "scroll_blood_frenzy", "scroll_swift_wind", "scroll_treasure", "scroll_revival"],
+			"note": "BATON_14 数据槽：普通战基础 40%，每漏一场 +10%；精英战 80%；本棒只做掉落/入袋，效果与顶栏 3 槽留第 15 棒。"
+		},
 		"note": "普通战侧重普通/罕见，精英战显著提高罕见/稀有；具体卡池 = planning.json 里 count=0 且非状态牌的奖励池。"
 	},
 	"shop": {

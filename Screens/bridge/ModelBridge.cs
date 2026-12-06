@@ -953,6 +953,18 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// BATON_14：分批点杀 —— 只发射某一名敌人已锁定的那 N 颗（不要求池子分完）。
+        /// 返回结构与整轮确认一致；剩余点数/其他敌人的草稿原样保留。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignConfirmAllocationBatch(int handle, int index)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            AllocationResult res = session.ConfirmAllocationBatch(index);
+            return AllocationResultDict(session, res);
+        }
+
+        /// <summary>
         /// **截图/自检专用**：直接进入分伤草稿态（不跑战斗），给右侧三格分配器一个真实草稿。
         /// 正式玩法只从「战斗收场」进入分伤；这里只是省掉一轮战斗的等待。
         /// </summary>
@@ -1261,6 +1273,7 @@ namespace WarIsland.Bridge
                     { "portrait", e.Portrait },
                     { "faction", e.Faction },
                     { "desc_key", e.DescKey },
+                    { "defeat_bubble_key", e.DefeatBubbleKey },
                     { "hp", e.Hp },
                     { "max_hp", e.MaxHp },
                     { "block", e.Block },
@@ -2842,6 +2855,18 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        /// <summary>BATON_14：领取本场卷轴入袋（数据槽；效果留第 15 棒）。</summary>
+        public Godot.Collections.Dictionary RunRewardClaimScroll(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            string gained = run.ClaimRewardScroll();
+            var d = RunInfoDict(run);
+            d["ok"] = !string.IsNullOrEmpty(gained);
+            d["scroll_id"] = gained ?? "";
+            return d;
+        }
+
         public Godot.Collections.Dictionary RunRewardChoose(int handle, int index)
         {
             RunState run = Run(handle);
@@ -2996,6 +3021,9 @@ namespace WarIsland.Bridge
                 { "removed", run.RemovedCards },
                 { "enemies_defeated", run.EnemiesDefeated },
                 { "gold_earned", run.GoldEarned },
+                { "scrolls", ScrollArray(run.Scrolls) },
+                { "scroll_slots", run.ScrollSlots },
+                { "scroll_miss_streak", run.ScrollMissStreak },
                 { "active_node", run.ActiveNodeId },
                 { "deck_count", run.Deck.Count },
                 { "deck", RunDeckArray(run.DeckRows()) },
@@ -3005,6 +3033,14 @@ namespace WarIsland.Bridge
                 { "shop", RunShopDict(run) },
                 { "campfire", RunCampfireDict(run) },
             };
+        }
+
+        private static Godot.Collections.Array ScrollArray(List<string> ids)
+        {
+            var arr = new Godot.Collections.Array();
+            if (ids == null) return arr;
+            foreach (string id in ids) arr.Add(id ?? "");
+            return arr;
         }
 
         private static Godot.Collections.Array RunDeckArray(List<RunDeckRow> rows)
@@ -3081,6 +3117,8 @@ namespace WarIsland.Bridge
                 { "resolved", pending.Resolved },
                 { "skipped", pending.Skipped },
                 { "chosen_card_id", pending.ChosenCardId },
+                { "scroll_id", pending.ScrollId ?? "" },
+                { "scroll_claimed", pending.ScrollClaimed },
                 { "choices", choices },
             };
         }

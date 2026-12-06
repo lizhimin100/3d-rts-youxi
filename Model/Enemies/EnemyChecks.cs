@@ -111,6 +111,21 @@ namespace WarIsland.Model
             }
             report.Expect(nameKeysOk, "意图解耦：每条意图都有独立的 intent_name_key（专属名字）", nameDetail);
             report.Expect(namesDiffer, "意图解耦：同一敌人的意图名互不重复（战吼/铁壁誓言…）", nameDetail);
+
+            // ---- BATON_14：头像裂开时的失败气泡台词（每名敌人都必须有 key） ----
+            bool defeatKeysOk = true;
+            string defeatDetail = "";
+            foreach (EnemyBodyDef def in catalog.All)
+            {
+                if (string.IsNullOrWhiteSpace(def.DefeatBubbleKey))
+                {
+                    defeatKeysOk = false;
+                    defeatDetail = def.Id + " 缺 defeat_bubble_key";
+                    break;
+                }
+            }
+            report.Expect(defeatKeysOk, "敌人失败气泡：每名敌人都配了 defeat_bubble_key（裂开瞬间的遗言）",
+                defeatDetail);
             report.Expect(statusIntents, "意图解耦：当前敌人已配置使用力量/虚弱/易伤等真实 Buff/Debuff 意图");
             report.Expect(nextRoundDemo, "意图解耦：至少一条意图演示「下回合获得力量」（next_round 载荷）");
 
@@ -328,6 +343,26 @@ namespace WarIsland.Model
             report.Expect(unspentRejected, "反向验错：没消耗完就确认被拒绝", unspentReason);
             bool confirmRejected = !d2.ConfirmAllocation().Ok;
             report.Expect(confirmRejected, "反向验错：草稿没分完时 ConfirmAllocation 不生效");
+
+            // ---- BATON_14：分批点杀（只消费某一名敌人的已锁定光团）----
+            var dBatch = new EnemyRun(catalog, roster, 21);
+            dBatch.RollIntents();
+            dBatch.Bodies[0].Hp = 30;
+            dBatch.Bodies[0].Block = 0;
+            DamageAllocation aBatch = dBatch.BeginAllocation(10);
+            bool batchSet = aBatch != null && aBatch.TrySet(0, 4);
+            int hpBeforeBatch = dBatch.Bodies[0].Hp;
+            AllocationResult batch1 = dBatch.ConfirmAllocationBatch(0);
+            bool batchOk = batchSet && batch1.Ok && batch1.Hits.Count == 1
+                && batch1.Hits[0].HpLost == 4
+                && dBatch.Bodies[0].Hp == hpBeforeBatch - 4
+                && dBatch.Draft != null && dBatch.Draft.Remaining == 6
+                && dBatch.Draft.Pending && dBatch.Draft.Alloc[0] == 0;
+            report.Expect(batchOk, "BATON_14 分批点杀：只结算 4 颗，剩余 6 点仍可继续分给别的目标",
+                $"hp {hpBeforeBatch}->{dBatch.Bodies[0].Hp} remain={dBatch.Draft?.Remaining}");
+            AllocationResult batchEmpty = dBatch.ConfirmAllocationBatch(0);
+            report.Expect(!batchEmpty.Ok && batchEmpty.Reason == "nothing_assigned",
+                "反向验错：分批点杀没有已锁定光团时被拒绝", batchEmpty.Reason);
 
             // ---- 格挡优先抵消 ----
             var d3 = new EnemyRun(catalog, roster, 5);

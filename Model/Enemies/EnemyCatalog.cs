@@ -83,6 +83,8 @@ namespace WarIsland.Model
         public string I18nName = "";
         /// <summary>悬停说明的 i18n key（这名敌人是谁）。</summary>
         public string DescKey = "";
+        /// <summary>失败气泡台词 key（BATON_14：头像裂开瞬间替换意图气泡，停留后弹战利品）。</summary>
+        public string DefeatBubbleKey = "";
         public string Faction = "";
         /// <summary>圆形头像 SVG（Content/ui/icons/enemy_*.svg）。</summary>
         public string Portrait = "";
@@ -364,6 +366,7 @@ namespace WarIsland.Model
                     // 方便旧存档与别的分支平滑迁移（数据里只保留新键一份，不做双写）。
                     I18nName = JVal.Str(d, "name_key", JVal.Str(d, "i18n_name", "")),
                     DescKey = JVal.Str(d, "desc_key", ""),
+                    DefeatBubbleKey = JVal.Str(d, "defeat_bubble_key", ""),
                     Faction = JVal.Str(d, "faction", ""),
                     Portrait = JVal.Str(d, "icon_path", JVal.Str(d, "portrait", "")),
                     MaxHp = Math.Max(JVal.Int(d, "max_hp", 20), 1),
@@ -556,6 +559,8 @@ namespace WarIsland.Model
                     errors.Add($"敌人 {def.Id} 缺 name_key（界面文案只走 ui.csv）");
                 if (string.IsNullOrWhiteSpace(def.DescKey))
                     errors.Add($"敌人 {def.Id} 缺 desc_key");
+                if (string.IsNullOrWhiteSpace(def.DefeatBubbleKey))
+                    errors.Add($"敌人 {def.Id} 缺 defeat_bubble_key（BATON_14 裂开瞬间的失败台词）");
                 if (string.IsNullOrWhiteSpace(def.Portrait))
                     errors.Add($"敌人 {def.Id} 缺 icon_path（圆形头像 SVG）");
                 else if (!def.Portrait.StartsWith("res://", StringComparison.Ordinal))

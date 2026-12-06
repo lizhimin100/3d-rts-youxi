@@ -888,6 +888,9 @@ namespace WarIsland.EditorStudio
         /// <summary>截图 / 自检：像真人一样改气泡文本框（走 TextChanged 写回链）。</summary>
         public string ForceEnemyBubble(string text) => _enemy.ForceBubbleText(text);
 
+        /// <summary>BATON_14：像真人一样改失败气泡文本（头像裂开遗言）。</summary>
+        public string ForceEnemyDefeat(string text) => _enemy.ForceDefeatText(text);
+
         /// <summary>截图 / 自检：把意图表单滚到指定比例（0 顶部 / 1 底部）。</summary>
         public string ForceEnemyFormScroll(double ratio) => _enemy.ForceFormScroll(ratio);
 
@@ -916,7 +919,7 @@ namespace WarIsland.EditorStudio
         /// Invalid call. Nonexistent String constructor. / 全空的假象。
         /// **只要改了 host 依赖的公开方法（名字/签名），必须同时改这里和两个 .gd 宿主。**
         /// </summary>
-        public string StudioApiVersion() => "baton10-2026-12-06";
+        public string StudioApiVersion() => "baton14-2026-12-06";
 
         /// <summary>自检探针：返回一行可打印的状态摘要。</summary>
         public string ProbeText()

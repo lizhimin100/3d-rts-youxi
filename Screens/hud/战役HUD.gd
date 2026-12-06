@@ -19,6 +19,8 @@ extends Control
 ##   · 节点名是"可点击契约"（screens.json 的 click 指它），改名要同步 screens.json。
 
 const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
+## BATON_14：玩家 0 血头像裂成两半的**可编辑场景**（不在脚本里拼布局）。
+const AVATAR_SHATTER_SPLIT := preload("res://Screens/hud/AvatarShatterSplit.tscn")
 ## 属性档位（移速/射程/攻速只显示标签，不显示三位数原值）
 const STAT_BANDS_PATH := "res://Screens/hud/" + "\u5c5e\u6027\u6863\u4f4d.gd"
 ## 观感调参的唯一读取口（按钮微动效 / 牌堆悬停 / 弹窗），脚本里不写死手感数值
@@ -81,9 +83,17 @@ var _reshuffle_shows := 0
 var _hp_preview := -1.0
 ## 玩家头像震动 Tween：连续命中时先杀掉旧的，结束强制回到 ZERO。
 var _avatar_shake_tween: Tween = null
+## BATON_14：UI 显示血量（不跟 Model 快照瞬间跳；每颗光团撞到才扣）+ 白血追赶条。
+var _hp_display := -1.0
+var _hp_display_max := 1.0
+var _hp_trail_tween: Tween = null
+var _hp_trail_debug_hold := false
+## BATON_14：玩家 0 血头像裂开演出是否已播。
+var _avatar_shattered := false
 
 @onready var _hp_value: Label = %HpValue
 @onready var _hp_fill: Control = %Fill
+@onready var _hp_trail: Control = %Trail
 @onready var _gold_value: Label = %GoldValue
 @onready var _scroll_slots: HBoxContainer = %ScrollSlots
 @onready var _round_label: Label = %RoundLabel
@@ -143,6 +153,7 @@ var _avatar_shake_tween: Tween = null
 @onready var _avatar_wrap: Control = %AvatarWrap
 @onready var _avatar_shake: Control = %AvatarShake
 @onready var _avatar_flash: TextureRect = %AvatarFlash
+@onready var _avatar_shatter: TextureRect = %AvatarShatter
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
@@ -492,8 +503,9 @@ func player_avatar_offset() -> float:
 
 
 func player_avatar_probe() -> String:
-	return "off=%.4f shake=%d" % [
-		player_avatar_offset(), 1 if (_avatar_shake_tween != null and _avatar_shake_tween.is_valid()) else 0]
+	return "off=%.4f shake=%d shatter=%d" % [
+		player_avatar_offset(), 1 if (_avatar_shake_tween != null and _avatar_shake_tween.is_valid()) else 0,
+		1 if _avatar_shattered else 0]
 
 
 ## 玩家战败反击：每一颗暗红光团命中玩家头像时调用一次。
@@ -589,10 +601,153 @@ func _spawn_avatar_float(amount: int) -> void:
 ## 反演出期间逐颗扣减的预览血量（<0 = 回到 view 真值）。
 func set_hp_preview(hp: float) -> void:
 	_hp_preview = maxf(hp, 0.0)
+	_set_hp_display(_hp_preview, int(round(_hp_display_max)), false)
 
 
 func clear_hp_preview() -> void:
 	_hp_preview = -1.0
+
+
+# ===========================================================================
+# BATON_14：玩家血条 —— display_hp 解耦 + 白血追赶条 + 0 血头像裂开
+# ===========================================================================
+func _set_hp_display(value: float, hp_max: int, immediate: bool) -> void:
+	if _hp_fill == null or _hp_fill.get_parent() == null:
+		return
+	_hp_display_max = float(maxi(hp_max, 1))
+	var next := clampf(value, 0.0, _hp_display_max)
+	var full_w0: float = float(_hp_fill.get_parent().size.x)
+	if _hp_display < 0.0:
+		_hp_display = next
+		var start_right := full_w0 * clampf(next / _hp_display_max, 0.0, 1.0)
+		_hp_fill.offset_right = start_right
+		_hp_trail.offset_right = start_right
+		if _hp_value != null:
+			_hp_value.text = I18n.t("battle.hud.hp", {
+				"hp": int(round(next)), "max": int(round(_hp_display_max))})
+		return
+	if is_equal_approx(next, _hp_display) and not immediate:
+		return
+	var before := _hp_display
+	_hp_display = next
+	var full_w: float = float(_hp_fill.get_parent().size.x)
+	var target_right := full_w * clampf(next / _hp_display_max, 0.0, 1.0)
+	var before_right := full_w * clampf(before / _hp_display_max, 0.0, 1.0)
+	_hp_fill.offset_right = target_right
+	if _hp_value != null:
+		_hp_value.text = I18n.t("battle.hud.hp", {
+			"hp": int(round(next)), "max": int(round(_hp_display_max))})
+	if immediate or next >= before:
+		if _hp_trail_tween != null and _hp_trail_tween.is_valid():
+			_hp_trail_tween.kill()
+		_hp_trail.offset_right = maxf(target_right, before_right)
+		return
+	_hp_trail.offset_right = maxf(_hp_trail.offset_right, before_right)
+	if _hp_trail_debug_hold:
+		return
+	if _hp_trail_tween != null and _hp_trail_tween.is_valid():
+		_hp_trail_tween.kill()
+	_hp_trail_tween = create_tween()
+	_hp_trail_tween.tween_interval(Juice.hpbar_trail_hold_sec())
+	_hp_trail_tween.tween_property(_hp_trail, "offset_right", target_right,
+		Juice.hpbar_trail_fall_sec()).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## 截图/自检：把玩家白血条定格住（不再滑落），让"主血条 + 残条"同框。
+func debug_hold_hp_trail(on: bool) -> void:
+	_hp_trail_debug_hold = on
+	if on and _hp_trail_tween != null and _hp_trail_tween.is_valid():
+		_hp_trail_tween.kill()
+
+
+## 自检钩子：设定显示血量的初始基准（不伪造动画，只把 max/当前值落到真实控件上）。
+func debug_set_hp(value: float, hp_max: int) -> void:
+	_hp_display_max = float(maxi(hp_max, 1))
+	_hp_display = -1.0
+	_set_hp_display(value, hp_max, true)
+
+
+func hpbar_probe() -> String:
+	return "fill=%.1f trail=%.1f hp=%d max=%d shatter=%d" % [
+		_hp_fill.offset_right, _hp_trail.offset_right,
+		int(round(maxf(_hp_display, 0.0))), int(round(_hp_display_max)),
+		1 if _avatar_shattered else 0]
+
+
+## 玩家 0 血：头像裂成两半（誓字）+ 裂纹贴图 + 暗金碎屑 + 重击震动。
+func player_avatar_shatter() -> void:
+	if _avatar_shattered or _avatar_wrap == null:
+		return
+	_avatar_shattered = true
+	# 裂开 = 血量归零的视觉终点：血条与数字先落到 0（缓冲条保留最后一截白血）。
+	_set_hp_display(0.0, int(round(_hp_display_max)), false)
+	var path := Juice.settle_avatar_shatter_texture()
+	if ResourceLoader.exists(path):
+		_avatar_shatter.texture = load(path) as Texture2D
+	_avatar_shatter.visible = true
+	_avatar_shatter.modulate = Color(1, 1, 1, 0)
+	var ft := create_tween()
+	ft.tween_property(_avatar_shatter, "modulate:a", 1.0, 0.08)
+	var glyph := _avatar_wrap.find_child("AvatarGlyph", true, false) as Control
+	# 裂成两半：预制的可编辑场景（两片裁切半幅的字向左右错开、变暗）。
+	var split := AVATAR_SHATTER_SPLIT.instantiate() as Control
+	split.name = "AvatarShatterSplit"
+	split.z_index = 4
+	split.modulate = Color(0.68, 0.60, 0.50, 1.0)
+	_avatar_wrap.add_child(split)
+	var glyph_text := "" if glyph == null else str(glyph.get("text"))
+	for node_path in ["LeftClip/LeftGlyph", "RightClip/RightGlyph"]:
+		var lbl := split.get_node_or_null(node_path) as Label
+		if lbl != null:
+			lbl.text = glyph_text
+	if glyph != null:
+		glyph.visible = false
+	_avatar_shake_storm()
+	_spawn_avatar_particles()
+	_spawn_avatar_shatter_shards()
+
+
+func _avatar_shake_storm() -> void:
+	if _avatar_shake == null:
+		return
+	if _avatar_shake_tween != null and _avatar_shake_tween.is_valid():
+		_avatar_shake_tween.kill()
+	_avatar_shake.position = Vector2.ZERO
+	var amp := Juice.settle_shatter_shake_amp() * 0.8
+	var dur := Juice.settle_shatter_shake_sec()
+	var tw := create_tween()
+	var steps := 6
+	for i in steps:
+		var k := 1.0 - float(i) / float(steps)
+		var dx := amp * k * (1.0 if i % 2 == 0 else -1.0)
+		tw.tween_property(_avatar_shake, "position", Vector2(dx, -amp * 0.3 * k), dur / float(steps))
+	tw.tween_property(_avatar_shake, "position", Vector2.ZERO, 0.06)
+	tw.tween_callback(func() -> void: _avatar_shake.position = Vector2.ZERO)
+	_avatar_shake_tween = tw
+
+
+func _spawn_avatar_shatter_shards() -> void:
+	var count := Juice.settle_shatter_shard_count()
+	var speed := Juice.settle_shatter_shard_speed() * 0.7
+	var life := Juice.settle_shatter_shard_sec()
+	var rect := _avatar_wrap.get_global_rect()
+	var center := rect.get_center()
+	for i in count:
+		var shard := ColorRect.new()
+		shard.color = Color(0.85, 0.62, 0.32, 0.95) if i % 2 == 0 else Color(0.58, 0.42, 0.20, 0.95)
+		shard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sz := 3.0 + float(i % 4) * 1.8
+		shard.size = Vector2(sz, sz)
+		shard.position = center - Vector2(sz, sz) * 0.5
+		shard.z_index = 6
+		add_child(shard)
+		var ang := TAU * float(i) / float(maxi(count, 1)) + 0.23
+		var dist := speed * (0.4 + float(i % 5) * 0.12)
+		var tw := create_tween().set_parallel(true)
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(shard, "position", shard.position + Vector2(cos(ang), sin(ang)) * dist, life)
+		tw.tween_property(shard, "modulate:a", 0.0, life)
+		tw.chain().tween_callback(shard.queue_free)
 
 
 ## 静态文案（场景里写的是中文占位，运行时统一换成 I18n；改语言只改 ui.csv）
@@ -794,9 +949,7 @@ func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: f
 		Color(0.973, 0.933, 0.855) if hp_max > 0 and hp > float(hp_max) * 0.35
 		else Color(0.965, 0.365, 0.302))
 	if _hp_fill != null and _hp_fill.get_parent() != null:
-		var full_w: float = float(_hp_fill.get_parent().size.x)
-		var ratio: float = clampf(float(hp) / float(maxi(hp_max, 1)), 0.0, 1.0)
-		_hp_fill.offset_right = full_w * ratio
+		_set_hp_display(float(hp), hp_max, false)
 	# BATON_9：本体状态图标（规划/战斗都可见；力量/敏捷/虚弱/力竭/脆弱/易伤）。
 	if _player_status != null:
 		_player_status.call("apply", state.get("player_statuses", []), extra.get("status_meta", {}))

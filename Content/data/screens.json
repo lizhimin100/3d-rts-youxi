@@ -17,9 +17,9 @@
 			"expect": "enemy_master",
 			"calls_after_clicks": [
 				{
-					"call": "debug_enemy",
+					"call": "debug_enemy_by_id",
 					"args": [
-						0
+						"gnoll_warlord"
 					],
 					"wait": 0.35,
 					"expect_state": [
@@ -51,6 +51,17 @@
 					]
 				},
 				{
+					"call": "debug_enemy_defeat",
+					"args": [
+						"我的旗……倒了……"
+					],
+					"wait": 0.25,
+					"expect_state": [
+						"bubble_probe",
+						"PASS"
+					]
+				},
+				{
 					"call": "debug_layout",
 					"args": [],
 					"wait": 0.25,
@@ -70,9 +81,9 @@
 			"expect": "enemy_master",
 			"calls_after_clicks": [
 				{
-					"call": "debug_enemy",
+					"call": "debug_enemy_by_id",
 					"args": [
-						0
+						"gnoll_warlord"
 					],
 					"wait": 0.3,
 					"expect_state": [
@@ -2782,6 +2793,108 @@
 			"wait_after": 0.3,
 			"$note": "真实战斗收场 → Enemies.BeginAllocation 的真实草稿；部分点数已分配，池子里仍有余量。"
 		},
+		"baton14_alloc_emerge_aim": {
+			"description": "BATON_14 结算保留实体：胜方幸存单兵**模型留在原地发光**，金色光团从胸口升腾；RTS 框选 + 瞄准箭头指向敌人（不再原地化光消失）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_settle_few",
+					"args": [10.0, 28.0],
+					"wait": 0.95
+				},
+				{
+					"call": "debug_alloc_box_select",
+					"args": [],
+					"wait": 0.25,
+					"expect_state": [["phase_name", "allocation"], ["alloc_orb_probe", "aim=1"]]
+				}
+			],
+			"expect_scene_state": [
+				["alloc_orb_probe", "aim=1"],
+				["settle_morph_probe", "visible="],
+				["enemy_probe", "alloc=on"]
+			],
+			"wait_after": 0.15,
+			"$note": "真实战斗收场 → 幸存模型保留发光 → 光团升腾 → 分伤框选/箭头。断言读运行时探针，不看源码字符串。"
+		},
+		"baton14_hit_trail": {
+			"description": "BATON_14 音画同步扣血：光团命中瞬间主血条收缩 + 亮白/亮金白血追赶条同框定格",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_settle_few",
+					"args": [],
+					"wait": 0.95
+				},
+				{
+					"call": "debug_alloc_strike_trail_frame",
+					"args": [],
+					"wait": 0.55,
+					"expect_state": [["phase_name", "allocation"], ["alloc_confirms", ">=1"]]
+				}
+			],
+			"expect_scene_state": [
+				["alloc_confirms", ">=1"],
+				["enemy_probe", "alloc="]
+			],
+			"wait_after": 0.0,
+			"$note": "真实 AllocConfirm 齐射；debug_hold_trail 只定格已经被真实 orb_damage 扣过的血条，不伪造血量。"
+		},
+		"baton14_player_trail": {
+			"description": "BATON_14 敌我对称：敌方暗红光团飞撞左上角玩家头像 + 玩家白血追赶条",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_loss_raid_trail_frame",
+					"args": [],
+					"wait": 1.15
+				},
+				{
+					"call": "debug_raid_probe",
+					"args": [],
+					"wait": 0.0,
+					"expect_state": [["loss_raid_probe", "state=raid"]]
+				}
+			],
+			"expect_scene_state": [["loss_raid_probe", "hits="]],
+			"wait_after": 0.0,
+			"$note": "真实战败反击路径；玩家血条由 set_hp_preview 逐颗推进，debug_hold_hp_trail 只定格残条。"
+		},
+		"baton14_enemy_shatter": {
+			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑）+ 弹出失败遗言气泡",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [true],
+					"wait": 0.95
+				},
+				{
+					"call": "debug_alloc_kill_lowest",
+					"args": [],
+					"wait": 2.2
+				},
+				{
+					"call": "debug_shatter_probe",
+					"args": [],
+					"wait": 0.0,
+					"expect_state": [["phase_name", "allocation"], ["enemy_shatter_probe", "shattered=1"]]
+				}
+			],
+			"expect_scene_state": [
+				["enemy_shatter_probe", "bubble=1"],
+				["phase_name", "allocation"]
+			],
+			"wait_after": 0.1,
+			"$note": "把最低血量史莱姆用真实分批点杀灌满并发射；最后一颗撞击触发裂开与 defeat_bubble_key 遗言。"
+		},
 		"baton12_resolve_plus_picker": {
 			"description": "BATON_12 坚毅+：打出后弹出暖黑暗金「指定废除」手牌选择条（chips=5，可点一张送入废牌堆）",
 			"scene": "res://Screens/scenes/战役.tscn",
@@ -3087,6 +3200,16 @@
 			],
 			"clicks_after": [
 				{
+					"click": "GoldButton",
+					"wait": 0.25,
+					"expect_state": [["reward_probe", "claimed=1"]]
+				},
+				{
+					"click": "ScrollButton",
+					"wait": 0.25,
+					"expect_state": [["reward_probe", "scroll_claimed=1"]]
+				},
+				{
 					"click": "RevealButton",
 					"expect": "RewardCard_0",
 					"wait": 0.4
@@ -3094,10 +3217,11 @@
 			],
 			"expect_scene_state": [
 				["run_probe", "reward=1"],
-				["run_probe", "hp=70"]
+				["run_probe", "hp=70"],
+				["reward_probe", "claimed=1"]
 			],
 			"wait_after": 0.3,
-			"$note": "debug_show_reward 走真实 RunState：进入第 1 层 → 胜利结算 hp=70 → 生成金币与三张奖励；随后真点展开。"
+			"$note": "BATON_14 尖塔式战利品：真点金币行打勾、真点卡牌奖励行展开三选一；卷轴槽由真实 RunState 掉落数据驱动。"
 		},
 		"run_map_click": {
 			"description": "BATON_13 路线图可点：真点第 1 层普通战节点 → 立刻进入战役场景（起手 5 张来自持久牌组）",

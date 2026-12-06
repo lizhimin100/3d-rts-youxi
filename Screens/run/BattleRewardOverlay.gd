@@ -4,6 +4,8 @@ extends Control
 ## 纪律：只发玩家意图信号；金币 / 牌组由 RunRoot 调 Model 改写，本层不做规则。
 
 signal claim_gold_requested
+## BATON_14：卷轴入袋（数据槽；效果留第 15 棒）。
+signal claim_scroll_requested
 signal card_chosen_requested(index: int)
 signal skip_requested
 signal continue_requested
@@ -17,8 +19,7 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _title: Label = %Title
 @onready var _subtitle: Label = %Subtitle
 @onready var _gold_button: Button = %GoldButton
-@onready var _gold_value: Label = %GoldValue
-@onready var _card_title: Label = %CardTitle
+@onready var _scroll_button: Button = %ScrollButton
 @onready var _reveal_button: Button = %RevealButton
 @onready var _card_row: HBoxContainer = %CardRow
 @onready var _choose_hint: Label = %ChooseHint
@@ -30,11 +31,14 @@ var _cards: Array[Control] = []
 var _card_scene: PackedScene = null
 var _tween: Tween = null
 var _open := false
+## 卡牌奖励是否已展开（点击「卡牌奖励」行切换）。
+var _reveal_open := false
 
 
 func _ready() -> void:
 	visible = false
 	_gold_button.pressed.connect(func() -> void: claim_gold_requested.emit())
+	_scroll_button.pressed.connect(func() -> void: claim_scroll_requested.emit())
 	_reveal_button.pressed.connect(_on_reveal)
 	_skip_button.pressed.connect(func() -> void: skip_requested.emit())
 	_continue_button.pressed.connect(func() -> void: continue_requested.emit())
@@ -48,9 +52,9 @@ func is_open() -> bool:
 func open(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
 	_open = true
 	visible = true
+	_reveal_open = false
 	_title.text = I18n.t("run.reward.title")
-	_card_title.text = I18n.t("run.reward.cards")
-	_reveal_button.text = I18n.t("run.reward.reveal")
+	_reveal_button.text = I18n.t("run.reward.cards")
 	_skip_button.text = I18n.t("run.reward.skip")
 	_continue_button.text = I18n.t("run.reward.continue")
 	_rebuild(info, planning, units_doc, all_vars)
@@ -66,15 +70,29 @@ func refresh(info: Dictionary) -> void:
 	_subtitle.text = I18n.t("run.reward.subtitle." + node_type)
 	var gold := int(_pending.get("gold", 0))
 	var claimed := bool(_pending.get("gold_claimed", false))
-	_gold_value.text = str(gold)
-	_gold_button.text = I18n.t("run.reward.gold_claimed", {"gold": gold}) if claimed \
+	_gold_button.text = ("✓ " + I18n.t("run.reward.gold_claimed", {"gold": gold})) if claimed \
 		else I18n.t("run.reward.gold", {"gold": gold})
 	_gold_button.disabled = claimed
+
+	# 卷轴槽：数据槽永远可见（未掉落显示"本场未掉落"），领取后打勾并禁用。
+	var scroll_id := String(_pending.get("scroll_id", ""))
+	var scroll_claimed := bool(_pending.get("scroll_claimed", false))
+	if scroll_id.is_empty():
+		_scroll_button.text = I18n.t("run.reward.scroll.none")
+		_scroll_button.disabled = true
+	else:
+		var scroll_name := I18n.t("scroll." + scroll_id + ".name")
+		_scroll_button.text = ("✓ " + I18n.t("run.reward.scroll.claimed", {"name": scroll_name})) \
+			if scroll_claimed else I18n.t("run.reward.scroll", {"name": scroll_name})
+		_scroll_button.disabled = scroll_claimed
+
 	var resolved := bool(_pending.get("resolved", false))
 	var skipped := bool(_pending.get("skipped", false))
-	_reveal_button.visible = not resolved
 	if resolved:
-		_card_row.visible = true
+		_reveal_button.text = ("✓ " + (I18n.t("run.reward.skipped") if skipped
+			else I18n.t("run.reward.chosen", {"name": _chosen_name()})))
+		_reveal_button.disabled = true
+		_card_row.visible = _reveal_open
 		_choose_hint.text = I18n.t("run.reward.skipped") if skipped \
 			else I18n.t("run.reward.chosen", {"name": _chosen_name()})
 		for card in _cards:
@@ -82,9 +100,13 @@ func refresh(info: Dictionary) -> void:
 				card.set("playable", false)
 				card.modulate = Color(0.55, 0.52, 0.47, 0.8) if skipped else Color(1, 0.93, 0.72, 1)
 	else:
+		_reveal_button.disabled = false
+		_card_row.visible = _reveal_open
 		_choose_hint.text = I18n.t("run.reward.choose")
 	_skip_button.disabled = resolved
-	_continue_button.disabled = not (claimed and resolved)
+	# 金币、卷轴（未掉落算已了结）、卡牌三件都处理完才允许继续。
+	var scroll_done := scroll_id.is_empty() or scroll_claimed
+	_continue_button.disabled = not (claimed and scroll_done and resolved)
 
 
 func _chosen_name() -> String:
@@ -138,9 +160,12 @@ func _clear_cards() -> void:
 
 
 func _on_reveal() -> void:
-	_reveal_button.visible = false
-	_card_row.visible = true
-	_animate_cards()
+	if bool(_pending.get("resolved", false)):
+		return
+	_reveal_open = not _reveal_open
+	_card_row.visible = _reveal_open
+	if _reveal_open:
+		_animate_cards()
 
 
 func _animate_cards() -> void:
@@ -195,7 +220,10 @@ func _finish_close() -> void:
 
 
 func probe_text() -> String:
-	return "open=%d gold=%d claimed=%d resolved=%d cards=%d" % [
+	return "open=%d gold=%d claimed=%d scroll=%s scroll_claimed=%d resolved=%d cards=%d revealed=%d" % [
 		1 if _open else 0, int(_pending.get("gold", 0)),
 		1 if bool(_pending.get("gold_claimed", false)) else 0,
-		1 if bool(_pending.get("resolved", false)) else 0, _cards.size()]
+		String(_pending.get("scroll_id", "")),
+		1 if bool(_pending.get("scroll_claimed", false)) else 0,
+		1 if bool(_pending.get("resolved", false)) else 0, _cards.size(),
+		1 if _reveal_open else 0]

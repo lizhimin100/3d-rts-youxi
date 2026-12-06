@@ -207,17 +207,18 @@ func hold_on_settle() -> void:
 			rec["frozen"] = true
 
 
-## 胜方 / 败方的非塔幸存者在原地化作光团：模型冻结 + 聚光 + 向中心收缩 + 渐隐。
-## 返回真正开始化光的单位数。光团颜色的白名单只在 juice_config.json。
+## BATON_14：胜方 / 败方的非塔幸存者在原地**保留模型**发光凯旋。
+## 模型绝不收缩/隐藏/倒地；光团由 UI 层从胸口升腾抽离。直到 `end_settle_hold()` 才统一清场。
+## 返回真正进入凯旋姿态的单位数。颜色白名单只在 juice_config.json。
 func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
-	var dur := duration if duration > 0.0 else Juice.morph_duration()
+	var dur := duration if duration > 0.0 else Juice.settle_orb_emerge_duration()
 	var color := Juice.morph_gold_color() if gold else Juice.morph_raid_color()
 	var n := 0
 	for sid in _units.keys():
 		var rec: Dictionary = _units[sid]
 		if int(rec.get("side", 0)) != side:
 			continue
-		if bool(rec.get("morphing", false)):
+		if bool(rec.get("morphing", false)) or bool(rec.get("settle_glow", false)):
 			continue
 		var def: Dictionary = rec.get("def", {})
 		if bool(def.get("is_tower", false)):
@@ -225,7 +226,7 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 		var sq: Dictionary = rec.get("sq", {})
 		if not bool(sq.get("alive", true)) or float(sq.get("hp", 0.0)) <= 0.0:
 			continue
-		# 只有"真正有战斗力权重"的非塔单兵才化光团（pop_weight 0 的塔/装饰实体原地保留）。
+		# 只有"真正有战斗力权重"的非塔单兵才进入凯旋发光（pop_weight 0 的装饰实体原地保留）。
 		var pw: Array = def.get("pop_weight", [])
 		if pw.is_empty():
 			continue
@@ -233,6 +234,7 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 		if int(round(float(pw[star_i]))) <= 0:
 			continue
 		rec["morphing"] = true
+		rec["settle_glow"] = true
 		rec["frozen"] = true
 		rec["settle_hold"] = true
 		rec["landed"] = true
@@ -240,7 +242,10 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 		if not is_instance_valid(root):
 			continue
 		n += 1
-		# 模型先对齐快照坐标（逻辑 20Hz 与渲染插值可能差一截；化光必须从"光团升起的位置"开始）。
+		# 幸存者必须站在场上：强制落地可见（截图快进/高倍速时入场错峰可能还没跑完）。
+		root.visible = true
+		rec["landed"] = true
+		# 模型先对齐快照坐标（逻辑 20Hz 与渲染插值可能差一截；光团必须从模型站的地方升起）。
 		var sx := float(sq.get("x", root.position.x))
 		var sz := float(sq.get("z", root.position.z))
 		root.position = Vector3(sx, _h(sx, sz), sz)
@@ -248,16 +253,87 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 		var anim: Node = rec.get("anim", null)
 		if anim != null:
 			ArtKit.set_anim(anim, "idle", 1.0, true)
-		var at := root.position
-		_spawn_morph_fx(at, color, dur)
-		var base_scale: Vector3 = root.scale
+		# 短促的升腾脉冲 + 常驻暖光（模型本身留在原地）。
+		_spawn_morph_fx(root.position, color, dur)
+		_spawn_settle_glow(rec, root.position, color)
+	return n
+
+
+## 常驻凯旋聚光：脚下光环 + 竖直柔光柱 + 胸口暖点光。全部挂在 _fx_root，清场时一起收。
+func _spawn_settle_glow(rec: Dictionary, at: Vector3, color: Color) -> void:
+	if _fx_root == null or not is_instance_valid(_fx_root):
+		return
+	var nodes: Array[Node3D] = []
+	var alpha := Juice.settle_unit_glow_alpha()
+	# ① 脚下光环（缓慢脉动，像聚光灯底座）
+	var ring := MeshInstance3D.new()
+	ring.mesh = _ring_mesh
+	var rmat := _glow_material(color, alpha * Juice.settle_unit_glow_ring_alpha_ratio())
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(at.x, at.y + 0.04, at.z)
+	var r0 := Juice.settle_unit_glow_ring_radius()
+	ring.scale = Vector3(r0, 1.0, r0)
+	_fx_root.add_child(ring)
+	nodes.append(ring)
+	var rt := create_tween().set_loops()
+	rt.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var pulse := Juice.settle_unit_glow_pulse_sec()
+	rt.tween_property(ring, "scale", Vector3(r0 * Juice.settle_unit_glow_ring_expand(), 1.0,
+		r0 * Juice.settle_unit_glow_ring_expand()), pulse)
+	rt.tween_property(ring, "scale", Vector3(r0, 1.0, r0), pulse)
+	_morph_tweens.append(rt)
+	# ② 竖直柔光柱（不是把模型收走，只是"能量在往外冒"）
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	var h := Juice.settle_unit_glow_pillar_height()
+	cyl.top_radius = 0.02
+	cyl.bottom_radius = Juice.settle_unit_glow_pillar_radius()
+	cyl.height = h
+	cyl.radial_segments = 8
+	cyl.rings = 1
+	beam.mesh = cyl
+	var bmat := _glow_material(color, alpha * Juice.settle_unit_glow_pillar_alpha_ratio())
+	beam.material_override = bmat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(at.x, at.y + h * 0.5, at.z)
+	_fx_root.add_child(beam)
+	nodes.append(beam)
+	# ③ 胸口暖点光（照亮模型本身，金色/暗红各有阵营味道）
+	var light := OmniLight3D.new()
+	light.light_color = color
+	light.light_energy = Juice.settle_unit_glow_light_energy()
+	light.omni_range = Juice.settle_unit_glow_light_range()
+	light.shadow_enabled = false
+	light.position = Vector3(at.x, at.y + Juice.settle_unit_glow_light_offset_m(), at.z)
+	_fx_root.add_child(light)
+	nodes.append(light)
+	rec["settle_nodes"] = nodes
+
+
+## 统一清场：所有被 `hold_on_settle` 保留下来的模型一起淡出（结算收尾/切场时调用）。
+func end_settle_hold(fade_sec: float = -1.0) -> void:
+	var dur := fade_sec if fade_sec >= 0.0 else Juice.settle_unit_clear_fade_sec()
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if not bool(rec.get("settle_hold", false)):
+			continue
+		for node in rec.get("settle_nodes", []):
+			if node != null and is_instance_valid(node):
+				(node as Node3D).queue_free()
+		rec["settle_nodes"] = []
+		var root: Node3D = rec.get("root", null)
+		if not is_instance_valid(root):
+			continue
+		if dur <= 0.0:
+			root.hide()
+			continue
 		var tw := create_tween().set_parallel(true)
 		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		tw.tween_property(root, "scale", base_scale * Juice.morph_shrink_scale(), dur)
-		tw.tween_property(root, "position:y", root.position.y + Juice.morph_rise_m(), dur)
+		tw.tween_property(root, "scale", Vector3.ZERO, dur)
 		tw.chain().tween_callback(root.hide)
 		_morph_tweens.append(tw)
-	return n
+		rec["settle_glow"] = false
 
 
 ## 3D 聚光：脚下一圈扩散光环 + 一根自下而上的光柱（颜色/尺寸/时长全部读 juice）。
@@ -345,6 +421,7 @@ func settle_report() -> String:
 	var morphing := 0
 	var held := 0
 	var towers := 0
+	var visible := 0
 	for sid in _units.keys():
 		var rec: Dictionary = _units[sid]
 		if bool(rec.get("morphing", false)):
@@ -354,8 +431,13 @@ func settle_report() -> String:
 		var def: Dictionary = rec.get("def", {})
 		if bool(def.get("is_tower", false)) and bool((rec.get("sq", {}) as Dictionary).get("alive", true)):
 			towers += 1
+		if bool(rec.get("settle_glow", false)):
+			var root: Node3D = rec.get("root", null)
+			if is_instance_valid(root) and root.visible:
+				visible += 1
 	var deaths := deaths_played - (maxi(_settle_death_mark, 0) if _settle_death_mark >= 0 else deaths_played)
-	return "morphing=%d held=%d towers=%d deaths_since=%d" % [morphing, held, towers, deaths]
+	return "morphing=%d held=%d towers=%d deaths_since=%d visible=%d" % [
+		morphing, held, towers, deaths, visible]
 
 
 ## 探针（截图/自检用）：真的在播什么状态、空降了几个人、有没有骨骼动画

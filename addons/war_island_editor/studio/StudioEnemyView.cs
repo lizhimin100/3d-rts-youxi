@@ -49,6 +49,8 @@ namespace WarIsland.EditorStudio
         private SpinBox _hpMaxSpin;
         private Label _hpRangeLabel;
         private Label _enemyKeys;
+        /// <summary>BATON_14：失败气泡文本（头像裂开瞬间的遗言）。</summary>
+        private LineEdit _defeatEdit;
 
         // 右下：意图池
         private Label _intentTitle;
@@ -268,6 +270,24 @@ namespace WarIsland.EditorStudio
                 new StudioRelay { Handler = OnEnemyDescChanged });
             descBox.AddChild(_descEdit);
             row.AddChild(descBox);
+
+            // BATON_14：失败气泡文本（裂开瞬间的遗言）—— 单行中文输入，走具名绑定。
+            var defeatBox = StudioSkin.VBox(2);
+            defeatBox.AddChild(StudioSkin.Caption(
+                "失败气泡文本（头像裂开时显示，1 句氛围台词，不要出现数字）", StudioSkin.Sub));
+            _defeatEdit = new LineEdit
+            {
+                Name = "enemy_defeat_edit",
+                CustomMinimumSize = new Vector2(620, 32),
+                SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                PlaceholderText = "例如：不……我的战利品……",
+            };
+            _wires.Wire(_defeatEdit, LineEdit.SignalName.TextSubmitted,
+                new StudioRelay { TextHandler = OnEnemyDefeatSubmitted }, "FireText");
+            _wires.Wire(_defeatEdit, Control.SignalName.FocusExited,
+                new StudioRelay { Handler = OnEnemyDefeatFocusExited });
+            defeatBox.AddChild(_defeatEdit);
+            v.AddChild(defeatBox);
             return panel;
         }
 
@@ -435,12 +455,14 @@ namespace WarIsland.EditorStudio
                     _enemyTitle.Text = "当前敌人（无）";
                     _nameEdit.Text = "";
                     _descEdit.Text = "";
+                    if (_defeatEdit != null) _defeatEdit.Text = "";
                     _hpMinSpin.Value = 1;
                     _hpMaxSpin.Value = 1;
                     _hpRangeLabel.Text = "下限 ≤ 上限（写反会自动对调）";
                     _enemyKeys.Text = "";
                     _nameEdit.Editable = false;
                     _descEdit.Editable = false;
+                    if (_defeatEdit != null) _defeatEdit.Editable = false;
                     _hpMinSpin.Editable = false;
                     _hpMaxSpin.Editable = false;
                     return;
@@ -450,16 +472,19 @@ namespace WarIsland.EditorStudio
                 _enemyTitle.Text = "当前敌人 · " + (name.Length > 0 ? name : enemy.Id);
                 _nameEdit.Editable = true;
                 _descEdit.Editable = true;
+                if (_defeatEdit != null) _defeatEdit.Editable = true;
                 _hpMinSpin.Editable = true;
                 _hpMaxSpin.Editable = true;
                 _nameEdit.Text = name;
                 _descEdit.Text = model.EntityText(enemy.DescKey);
+                if (_defeatEdit != null) _defeatEdit.Text = model.EntityText(enemy.DefeatKey);
                 _hpMinSpin.Value = enemy.HpMin;
                 _hpMaxSpin.Value = enemy.HpMax;
                 _hpRangeLabel.Text = "本场血量 " + enemy.HpMin + " ~ " + enemy.HpMax
                     + (enemy.HpMin == enemy.HpMax ? "（固定）" : "（随机）");
                 _enemyKeys.Text = "标识 " + enemy.Id + "　·　名字 key " + enemy.NameKey
-                    + "　·　说明 key " + (enemy.DescKey.Length > 0 ? enemy.DescKey : "（未配置）");
+                    + "　·　说明 key " + (enemy.DescKey.Length > 0 ? enemy.DescKey : "（未配置）")
+                    + "　·　失败 key " + (enemy.DefeatKey.Length > 0 ? enemy.DefeatKey : "（未配置）");
             }
             finally
             {
@@ -1145,6 +1170,24 @@ namespace WarIsland.EditorStudio
             _root.SetStatus("已改敌人身份说明（未保存）", StudioSkin.Gold);
         }
 
+        private void OnEnemyDefeatSubmitted(string text) => CommitEnemyDefeat(text);
+
+        private void OnEnemyDefeatFocusExited()
+        {
+            if (_defeatEdit != null) CommitEnemyDefeat(_defeatEdit.Text);
+        }
+
+        private void CommitEnemyDefeat(string text)
+        {
+            if (_binding) return;
+            EnemyEntry enemy = CurrentEnemy();
+            if (enemy == null) return;
+            string err = Model.SetEnemyText(enemy.Id, "defeat", text);
+            if (err != null) { _root.SetStatus("拒绝修改：" + err, StudioSkin.Red); return; }
+            _root.OnModelEdited();
+            _root.SetStatus("已改失败气泡文本：" + text + "（未保存）", StudioSkin.Gold);
+        }
+
         private void OnEnemyHpRangeChanged(double value)
         {
             if (_binding) return;
@@ -1531,6 +1574,7 @@ namespace WarIsland.EditorStudio
                 + " intent_name=" + (intent == null || intent.IntentNameKey.Length == 0 ? "-" : intent.IntentNameKey)
                 + " form=" + (_form == null ? 0 : _form.GetChildCount())
                 + " bubble=" + (_bubbleEdit == null ? "-" : (_bubbleEdit.Editable ? "ok" : "readonly"))
+                + " defeat_edit=" + (_defeatEdit == null ? "-" : (_defeatEdit.Editable ? "ok" : "readonly"))
                 + " name_edit=" + (_intentNameEdit == null ? "-" : "ok")
                 + " action=" + (_actionEdit == null ? "-" : "ok");
         }
@@ -1546,6 +1590,18 @@ namespace WarIsland.EditorStudio
             if (intent == null) return "FAIL 没有选中意图";
             string read = Model.EntityText(intent.BubbleKey);
             return (read == (text ?? "") ? "PASS" : "FAIL") + " bubble=" + read;
+        }
+
+        /// <summary>截图 / 自检：把失败气泡输入框当成真人一样改一次（复用同一条写回链）。</summary>
+        public string ForceDefeatText(string text)
+        {
+            if (_defeatEdit == null) return "FAIL 失败气泡输入框未建出来";
+            _defeatEdit.Text = text ?? "";
+            OnEnemyDefeatSubmitted(text ?? "");
+            EnemyEntry enemy = CurrentEnemy();
+            if (enemy == null) return "FAIL 没有选中敌人";
+            string read = Model.EntityText(enemy.DefeatKey);
+            return (read == (text ?? "") ? "PASS" : "FAIL") + " defeat=" + read;
         }
 
         /// <summary>截图 / 自检：把右下意图表单滚到指定比例（0 = 顶部，1 = 底部）。</summary>
@@ -1606,6 +1662,8 @@ namespace WarIsland.EditorStudio
                     if (_bubbleEdit == null || _actionEdit == null || _intentNameEdit == null)
                         fails.Add("意图表单没建出来（" + enemy.Id + "#" + idx + "）");
                     else if (!_bubbleEdit.Editable) fails.Add("气泡输入框是只读的（" + enemy.Id + "#" + idx + "）");
+                    if (_defeatEdit == null || !_defeatEdit.Editable)
+                        fails.Add("失败气泡输入框没建出来 / 只读（" + enemy.Id + "）");
                     if (_hpMinSpin == null || _hpMaxSpin == null)
                         fails.Add("血量区间控件没建出来（" + enemy.Id + "）");
                     if (_intentButtons.Count > idx && _intentButtons[idx].GetSignalConnectionList(BaseButton.SignalName.Pressed).Count != 1)
@@ -1690,6 +1748,20 @@ namespace WarIsland.EditorStudio
                 string probe = ForceBubbleText("输入框写回测试");
                 if (!probe.StartsWith("PASS", StringComparison.Ordinal)) fails.Add("气泡输入框写回失败：" + probe);
                 ForceBubbleText(original);
+            });
+            // BATON_14：失败气泡真实 UI 路径 —— 写回 → 读回 → 恢复
+            step("defeat edit path", () =>
+            {
+                EnemyEntry e0 = CurrentEnemy();
+                if (e0 == null || _defeatEdit == null)
+                {
+                    fails.Add("失败气泡输入框不可用");
+                    return;
+                }
+                string original = Model.EntityText(e0.DefeatKey);
+                string probe = ForceDefeatText("失败台词写回测试");
+                if (!probe.StartsWith("PASS", StringComparison.Ordinal)) fails.Add("失败气泡写回失败：" + probe);
+                ForceDefeatText(original);
             });
             // 复原选择态，别让截图/后续检查停在临时状态
             step("final select", () => SelectEnemy(0));

@@ -22,8 +22,11 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @export var select_color := Color(1.0, 0.86, 0.52, 1.0)
 
 ## 一颗光团的运行时数据（Dictionary 便于 GDScript 内快速遍历）
-##   idx / home / assigned / sel / phase(idle|vanish|charge|strike|gone) / t / delay / seed
+##   idx / home / assigned / sel / phase(emerge|idle|charge|strike|gone) / t / delay / seed
 var _orbs: Array[Dictionary] = []
+## BATON_14：从模型胸口升腾到悬停位的时长（读 juice_config 的 settle 段）。
+var _emerge_dur := 0.28
+var _emerge_rise := 54.0
 ## 原地"化光"特效（光柱 + 扩散环）
 var _vanish: Array[Dictionary] = []
 ## 命中爆环
@@ -47,6 +50,8 @@ var _batch_color := Color(0.949, 0.831, 0.541, 1.0)
 ## 反击模式（敌方光团飞撞玩家头像）：charge / fly 两段；由 raid_run 推进。
 var _raid_mode := false
 var _raid_target := Vector2.ZERO
+## BATON_14：本批只发射这些敌人下标的光团（空 = 全部已分配的都发射）。
+var _strike_targets: Array = []
 
 
 func _ready() -> void:
@@ -67,12 +72,14 @@ func spawn(points: Array, tint: Variant = null) -> void:
 	_batch_color = pool_color if tint == null else (tint as Color)
 	var r := Juice.alloc_orb_spread()
 	var gap := Juice.alloc_orb_ring_gap()
-	var vanish_sec := Juice.morph_duration() if tint != null else Juice.alloc_vanish_sec()
+	_emerge_dur = Juice.settle_orb_emerge_duration()
+	_emerge_rise = Juice.settle_orb_emerge_rise_px()
+	var vanish_sec := _emerge_dur if tint != null else Juice.alloc_vanish_sec()
 	for p in points:
 		var d: Dictionary = p
 		var at: Vector2 = d.get("pos", Vector2.ZERO)
 		var n := maxi(int(d.get("count", 1)), 1)
-		# 先亮一团"人化成了能量"的光柱，再让光团从光柱里浮起来
+		# 短促的胸口亮光（模型本身保留，这里只是"能量被抽出来"的那一下）
 		_vanish.append({"at": at, "t": 0.0, "dur": vanish_sec,
 			"pillar": Juice.alloc_vanish_pillar()})
 		for k in n:
@@ -81,11 +88,12 @@ func spawn(points: Array, tint: Variant = null) -> void:
 			_orbs.append({
 				"idx": _orbs.size(),
 				"home": at + Vector2(cos(ang), sin(ang) * 0.62) * rad,
+				"from": at,
 				"assigned": -1,
 				"sel": false,
-				"phase": "idle",
-				"t": -0.02 * float(k),
-				"delay": 0.0,
+				"phase": "emerge",
+				"t": 0.0,
+				"delay": 0.018 * float(k),
 				"seed": float(_orbs.size()) * 1.37,
 				"color": _batch_color,
 			})
@@ -365,10 +373,12 @@ func aim(active: bool, to: Vector2, valid: bool) -> void:
 # ===========================================================================
 ## `on_hit(index)` 每颗光团命中时回调（顿帧/白闪/跳字由敌人格演）；
 ## `on_done()` 全部落定后回调（切下一轮/结算）。
-func strike(on_hit: Callable, on_done: Callable) -> void:
+## `only_targets` 非空 = 分批点杀：只发射这些敌人头上的光团，其余留在原地。
+func strike(on_hit: Callable, on_done: Callable, only_targets: Array = []) -> void:
 	if _striking:
 		return
 	_striking = true
+	_strike_targets = only_targets.duplicate()
 	_aim_active = false
 	_box_active = false
 	var order := 0
@@ -377,9 +387,15 @@ func strike(on_hit: Callable, on_done: Callable) -> void:
 	var dur := Juice.alloc_strike_duration()
 	for o in _orbs:
 		var d: Dictionary = o
-		if int(d.get("assigned", -1)) < 0:
-			d["phase"] = "gone"
-			d["t"] = 0.0
+		var target := int(d.get("assigned", -1))
+		if target < 0:
+			# BATON_14：分批点杀时，没被选中的光团**留在原地**，绝不凭空消失/浪费。
+			if String(d.get("phase", "")) != "idle" and String(d.get("phase", "")) != "emerge":
+				d["phase"] = "idle"
+			continue
+		if not _strike_targets.is_empty() and not _strike_targets.has(target):
+			if String(d.get("phase", "")) != "idle" and String(d.get("phase", "")) != "emerge":
+				d["phase"] = "idle"
 			continue
 		d["phase"] = "charge"
 		d["t"] = 0.0
@@ -423,6 +439,7 @@ func strike(on_hit: Callable, on_done: Callable) -> void:
 			if on_hit.is_valid():
 				on_hit.call(_nth_target(fired - 1))
 	_striking = false
+	_strike_targets = []
 	if on_done.is_valid():
 		on_done.call()
 
@@ -438,10 +455,13 @@ func _nth_target(n: int) -> int:
 	var k := 0
 	for o in _orbs:
 		var d: Dictionary = o
-		if int(d.get("assigned", -1)) < 0:
+		var target := int(d.get("assigned", -1))
+		if target < 0:
+			continue
+		if not _strike_targets.is_empty() and not _strike_targets.has(target):
 			continue
 		if k == n:
-			return int(d.get("assigned", -1))
+			return target
 		k += 1
 	return -1
 
@@ -472,6 +492,7 @@ func clear() -> void:
 	_box_active = false
 	_striking = false
 	_raid_mode = false
+	_strike_targets = []
 	set_process(false)
 	queue_redraw()
 
@@ -507,7 +528,23 @@ func _process(delta: float) -> void:
 		var d: Dictionary = o
 		d["t"] = float(d.get("t", 0.0)) + delta
 		var phase := String(d.get("phase", "idle"))
-		if phase == "charge":
+		if phase == "emerge":
+			# BATON_14：从模型胸口升腾抽离到悬停位（短、轻、带一点上抛弧线）。
+			var te := float(d.get("t", 0.0)) - float(d.get("delay", 0.0))
+			var from0: Vector2 = d.get("from", d.get("home", Vector2.ZERO))
+			var home0: Vector2 = d.get("home", Vector2.ZERO)
+			if te < 0.0:
+				d["draw_pos"] = from0
+				d["glow"] = 0.5
+				continue
+			var ke := clampf(te / maxf(_emerge_dur, 0.001), 0.0, 1.0)
+			var ee := 1.0 - pow(1.0 - ke, 3.0)
+			d["draw_pos"] = from0.lerp(home0, ee) + Vector2(0.0, -sin(ke * PI) * _emerge_rise * 0.55)
+			d["glow"] = 0.6 + ee * 0.5
+			if ke >= 1.0:
+				d["phase"] = "idle"
+				d["draw_pos"] = home0
+		elif phase == "charge":
 			var k := clampf(float(d["t"]) / maxf(charge_sec, 0.001), 0.0, 1.0)
 			var tgt: Vector2 = to_map.get(int(d.get("assigned", -1)), Vector2.ZERO)
 			var home: Vector2 = d.get("home", Vector2.ZERO)

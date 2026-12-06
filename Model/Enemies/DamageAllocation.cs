@@ -81,6 +81,15 @@ namespace WarIsland.Model
 
         public int Allocated { get; private set; }
         public int Remaining => Pool - Allocated;
+        /// <summary>草稿里还有没发射的分配（分批点杀时用来判断是否真的收尾）。</summary>
+        public bool HasDraftPoints
+        {
+            get
+            {
+                for (int i = 0; i < Alloc.Length; i++) if (Alloc[i] > 0) return true;
+                return false;
+            }
+        }
         /// <summary>草稿还在（确认后置 false）。</summary>
         public bool Pending = true;
         /// <summary>最近一次操作的原因（ok / over_pool / dead_target / negative / over_cap）。</summary>
@@ -183,6 +192,23 @@ namespace WarIsland.Model
             for (int i = 0; i < Alloc.Length; i++) Alloc[i] = 0;
             Allocated = 0;
             LastReason = "ok";
+        }
+
+        /// <summary>
+        /// BATON_14：把某个敌人已锁定的这 N 颗**立刻消费掉**（分批点杀）。
+        /// 口径：`Allocated` 是"已承诺点数"累计（含已发射），所以只清草稿、不减累计；
+        /// 剩余点数 = Pool − Allocated 不变，别的敌人还可以继续分。
+        /// 返回本次消费掉的颗数（0 = 没有可发射的草稿）。
+        /// </summary>
+        public int ConsumeCommitted(int index)
+        {
+            if (index < 0 || index >= Alloc.Length) return 0;
+            int amount = Alloc[index];
+            if (amount <= 0) return 0;
+            Alloc[index] = 0;
+            LastReason = "ok";
+            if (Remaining <= 0 && !HasDraftPoints) Pending = false;
+            return amount;
         }
 
         /// <summary>确认前的完整校验（唯一实现，自检直接调它做反向验错）。</summary>

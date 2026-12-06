@@ -1603,6 +1603,8 @@ namespace WarIsland.EditorStudio
             {
                 if (e.HpMin < 1) fails.Add(e.Id + " hp_min<1");
                 if (e.HpMax < e.HpMin) fails.Add(e.Id + " hp_max<hp_min");
+                if (string.IsNullOrEmpty(e.DefeatKey) || EntityText(e.DefeatKey).Trim().Length == 0)
+                    fails.Add(e.Id + " 失败气泡为空");
                 foreach (IntentEntry it in e.Intents)
                 {
                     intents++;

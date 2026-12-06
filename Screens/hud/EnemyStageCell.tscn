@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/EnemyStageCell.gd" id="1_cell"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -14,6 +14,8 @@
 [ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_crack.svg" id="12_crack"]
 [ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_impact_flash.svg" id="14_flash"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/enemy_gnoll_warlord.svg" id="13_portrait"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/hp_trail.tres" id="15_trail"]
+[ext_resource type="Texture2D" path="res://Content/ui/textures/avatar_shatter_mask.png" id="16_shatter"]
 
 [node name="EnemyStageCell" type="Control"]
 custom_minimum_size = Vector2(232, 380)
@@ -89,6 +91,18 @@ texture = ExtResource("13_portrait")
 expand_mode = 1
 stretch_mode = 5
 
+[node name="Shatter" type="TextureRect" parent="DropRoot"]
+visible = false
+layout_mode = 0
+offset_left = 38.0
+offset_top = 34.0
+offset_right = 194.0
+offset_bottom = 190.0
+mouse_filter = 2
+texture = ExtResource("16_shatter")
+expand_mode = 1
+stretch_mode = 5
+
 [node name="FallenMark" type="Label" parent="DropRoot"]
 visible = false
 layout_mode = 0
@@ -120,6 +134,15 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("5_track")
+
+[node name="Trail" type="Panel" parent="DropRoot/HpBar"]
+layout_mode = 0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 198.0
+offset_bottom = 14.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("15_trail")
 
 [node name="Fill" type="Panel" parent="DropRoot/HpBar"]
 layout_mode = 0

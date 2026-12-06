@@ -35,6 +35,9 @@ namespace WarIsland.Model
         public bool Resolved;
         public bool Skipped;
         public string ChosenCardId = "";
+        /// <summary>本场掉落的卷轴 id（空 = 没掉；BATON_14 数据槽，效果留第 15 棒）。</summary>
+        public string ScrollId = "";
+        public bool ScrollClaimed;
         public readonly List<string> CardChoices = new List<string>();
     }
 
@@ -148,6 +151,12 @@ namespace WarIsland.Model
         public RunRewardPending PendingReward { get; private set; }
         public RunShopState Shop { get; private set; }
         public RunCampfireState Campfire { get; private set; }
+
+        /// <summary>连胜未掉卷轴的场数（BATON_14：普通战每场 +10% 递增掉率）。</summary>
+        public int ScrollMissStreak { get; private set; }
+        /// <summary>已入袋的卷轴（上限 Config.ScrollSlots；效果留第 15 棒）。</summary>
+        public readonly List<string> Scrolls = new List<string>();
+        public int ScrollSlots => Config.ScrollSlots;
 
         public readonly List<RunCard> Deck = new List<RunCard>();
         public readonly List<RunNode> Nodes = new List<RunNode>();
@@ -366,7 +375,43 @@ namespace WarIsland.Model
                 Gold = gold,
             };
             PendingReward.CardChoices.AddRange(GenerateRewardChoices(node.Type));
+            PendingReward.ScrollId = RollRewardScroll(node.Type);
             return RunActionResult.Success("", gold, 0);
+        }
+
+        /// <summary>
+        /// BATON_14 卷轴掉率：普通战基础 40%，每漏掉一场 +10%（封顶 100%）；
+        /// 精英战固定 80%。数值全部来自 run_config，规则只写这一份。
+        /// </summary>
+        private string RollRewardScroll(string nodeType)
+        {
+            if (Config.ScrollPool.Count == 0) return "";
+            // 袋子已满就不再掉（避免战利品面板出现一个永远领不了、又卡住「继续前进」的卷轴）。
+            if (Scrolls.Count >= Math.Max(Config.ScrollSlots, 0)) return "";
+            double chance = nodeType == RunConfig.TypeElite
+                ? Config.ScrollEliteChance
+                : Config.ScrollBattleChance + Config.ScrollMissStep * Math.Max(ScrollMissStreak, 0);
+            chance = Math.Min(Math.Max(chance, 0.0), 1.0);
+            bool hit = _rng.NextFloat() < chance;
+            if (!hit)
+            {
+                ScrollMissStreak += 1;
+                return "";
+            }
+            ScrollMissStreak = 0;
+            return Config.ScrollPool[_rng.RangeInt(0, Config.ScrollPool.Count - 1)];
+        }
+
+        /// <summary>领取本场卷轴并入袋（槽位写死来自 run_config；满槽则留在待领取）。</summary>
+        public string ClaimRewardScroll()
+        {
+            if (PendingReward == null || PendingReward.ScrollClaimed) return "";
+            string id = PendingReward.ScrollId ?? "";
+            if (string.IsNullOrEmpty(id)) return "";
+            if (Scrolls.Count >= Math.Max(Config.ScrollSlots, 0)) return "";
+            PendingReward.ScrollClaimed = true;
+            Scrolls.Add(id);
+            return id;
         }
 
         /// <summary>领取战后金币；重复领取返回 0。返回本次真正加进钱包的数量。</summary>
@@ -406,6 +451,7 @@ namespace WarIsland.Model
         {
             if (PendingReward == null) return;
             if (!PendingReward.GoldClaimed) ClaimRewardGold();
+            ClaimRewardScroll();
             if (!PendingReward.Resolved) SkipRewardCards();
             PendingReward = null;
         }

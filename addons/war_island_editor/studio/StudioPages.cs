@@ -14,6 +14,8 @@ namespace WarIsland.EditorStudio
         public string Id = "";
         public string NameKey = "";
         public string DescKey = "";
+        /// <summary>失败气泡台词 key（BATON_14：头像裂开瞬间的遗言）。</summary>
+        public string DefeatKey = "";
         public string Faction = "";
         public int MaxHp;
         /// <summary>本场最大血量的随机闭区间（BATON_9：hp_min ~ hp_max）。</summary>
@@ -944,12 +946,14 @@ namespace WarIsland.EditorStudio
                     Id = Str(body, "id"),
                     NameKey = Str(body, "name_key"),
                     DescKey = Str(body, "desc_key"),
+                    DefeatKey = Str(body, "defeat_bubble_key"),
                     Faction = Str(body, "faction"),
                     HpMin = hpMin,
                     HpMax = hpMax,
                     MaxHp = hpMax,
                 };
                 if (entry.NameKey.Length == 0) entry.NameKey = "enemy." + entry.Id + ".name";
+                if (entry.DefeatKey.Length == 0) entry.DefeatKey = "enemy." + entry.Id + ".defeat";
                 JNode pool = body.Get("intent_pool");
                 if (pool == null || !pool.IsArray) pool = body.Get("intents");   // 旧键只读兼容
                 if (pool != null && pool.IsArray)
@@ -994,9 +998,12 @@ namespace WarIsland.EditorStudio
         {
             EnemyEntry enemy = EnemyById(enemyId);
             if (enemy == null) return "找不到敌人：" + enemyId;
-            string key = StrEqual(field, "desc") ? enemy.DescKey : enemy.NameKey;
+            string key = StrEqual(field, "desc") ? enemy.DescKey
+                : StrEqual(field, "defeat") ? enemy.DefeatKey
+                : enemy.NameKey;
             if (string.IsNullOrEmpty(key)) return "这名敌人没有配 " + field + " 的文案 key";
-            if (StrEqual(field, "name") && (text ?? "").Trim().Length == 0) return "中文名不能为空";
+            if ((StrEqual(field, "name") || StrEqual(field, "defeat"))
+                && (text ?? "").Trim().Length == 0) return "中文名 / 失败台词不能为空";
             return WriteEntityText(key, text);
         }
 
@@ -1686,6 +1693,8 @@ namespace WarIsland.EditorStudio
             {
                 list.Add(Need("enemy", e.Id, e.NameKey, e.DescKey, "",
                     "敌人名 + 敌人悬停说明", "enemies"));
+                list.Add(Need("enemy_defeat", e.Id, e.DefeatKey, "", "",
+                    "头像裂开时的失败台词（1 句，禁数字）", "enemies"));
                 foreach (IntentEntry it in e.Intents)
                 {
                     list.Add(Need("intent", e.Id + " / " + it.Id, it.BubbleKey, it.ActionKey, "",
@@ -1708,7 +1717,8 @@ namespace WarIsland.EditorStudio
             foreach (TextNeed need in TextNeeds())
             {
                 CheckNeed(missing, need, "名称", need.NameKey, zh, true);
-                CheckNeed(missing, need, "说明", need.DescKey, zh, true);
+                if (need.DescKey.Length > 0 || need.Group != "enemy_defeat")
+                    CheckNeed(missing, need, "说明", need.DescKey, zh, true);
                 if (need.TipKey.Length > 0) CheckNeed(missing, need, "悬停", need.TipKey, zh, true);
             }
             return missing;

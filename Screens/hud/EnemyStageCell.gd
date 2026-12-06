@@ -35,8 +35,10 @@ const StatusStrip := preload("res://Screens/hud/status_strip.gd")
 @onready var _glow: Panel = $DropRoot/Glow
 @onready var _ring: Panel = $DropRoot/Ring
 @onready var _portrait: TextureRect = $DropRoot/Portrait
+@onready var _hp_trail: Control = $DropRoot/HpBar/Trail
 @onready var _hp_fill: Control = $DropRoot/HpBar/Fill
 @onready var _hp_text: Label = $DropRoot/HpBar/Text
+@onready var _shatter: TextureRect = $DropRoot/Shatter
 @onready var _name: Label = $DropRoot/Name
 @onready var _alloc: PanelContainer = $DropRoot/Alloc
 @onready var _alloc_amount: Label = $DropRoot/Alloc/Row/Amount
@@ -46,7 +48,6 @@ var _status_strip: Control = null
 
 var _sig := ""
 var _index := 0
-var _drain_tween: Tween = null
 ## BATON_11：头像在 DropRoot 里的**固定基准坐标**（_ready 时缓存，永不随震动改写）。
 var _portrait_home := Vector2.ZERO
 ## 当前受击震动 Tween：连击时先 kill 旧的，结束强制写回 _portrait_home。
@@ -64,12 +65,27 @@ var _chain_cache: Dictionary = {}
 var _bubble_ready := true
 ## 气泡当前所处阶段：planning / battle / allocation（只在跨阶段时触发一次淡出/重弹）。
 var _bubble_phase := ""
+## BATON_14：UI 血条显示值（与 Model 真值解耦；每颗光团撞到才扣 1）。
+var _display_hp := 0.0
+var _display_max_hp := 1.0
+## 光团在飞时锁血：10Hz 快照刷新不得提前把血扣空。
+var _hp_locked := false
+## 白血追赶条的 Tween / 调试定格开关。
+var _trail_tween: Tween = null
+var _debug_trail_hold := false
+## 头像裂开 / 失败气泡是否已经播过（防止 10Hz apply 把遗言又盖回意图）。
+var _shattered := false
+var _defeated := false
+var _shatter_root: Control = null
+var _shatter_tween: Tween = null
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# 固定基准坐标：场景里 Portrait 的初始位置只在这里读一次，之后震动绝不改它。
 	_portrait_home = _portrait.position
+	_hp_trail.offset_right = _hp_fill.offset_right
+	_shatter.visible = false
 	_crack.visible = false
 	_alloc.visible = false
 	_bubble.visible = false
@@ -223,25 +239,25 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		return
 	_sig = sig
 
-	# --- 头像 ---
+	# --- 头像（已裂开：保留裂开残像，绝不再被 10Hz 刷新盖回"完整头像"）---
 	var path := String(e.get("portrait", ""))
-	if not path.is_empty() and ResourceLoader.exists(path):
+	if not path.is_empty() and ResourceLoader.exists(path) and not _shattered:
 		_portrait.texture = load(path) as Texture2D
-	_portrait.modulate = Color(1, 1, 1, 1) if alive else Color(0.44, 0.40, 0.36, 0.72)
-	_ring.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.50, 0.44, 0.80)
-	_glow.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.50, 0.44, 0.70)
+	if not _shattered:
+		_portrait.modulate = Color(1, 1, 1, 1) if alive else Color(0.44, 0.40, 0.36, 0.72)
+		_ring.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.50, 0.44, 0.80)
+		_glow.modulate = Color(1, 1, 1, 1) if alive else Color(0.55, 0.50, 0.44, 0.70)
 	var fallen := get_node_or_null("DropRoot/FallenMark") as Label
 	if fallen != null:
-		fallen.visible = not alive
+		fallen.visible = (not alive) and not _shattered
 
-	# --- 血条（流光递减）---
-	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
-	var full_w := float(_hp_fill.get_parent().size.x) - 4.0
-	var target_right := 2.0 + full_w * ratio
-	if absf(_hp_fill.offset_right - target_right) > 0.5:
-		_drain_bar(target_right)
+	# --- 血条（BATON_14：撞击前锁定；每颗光团撞到才扣 1）---
+	_display_max_hp = maxf(float(max_hp), 1.0)
+	if not _hp_locked and not _shattered:
+		_set_display_hp(float(hp), false)
+	_hp_text.text = "%d/%d" % [int(round(_display_hp)), max_hp]
+	var ratio := clampf(_display_hp / _display_max_hp, 0.0, 1.0)
 	_hp_fill.modulate = Color(0.78, 0.27, 0.21, 1.0) if ratio > 0.35 else Color(0.92, 0.33, 0.22, 1.0)
-	_hp_text.text = "%d/%d" % [hp, max_hp]
 
 	# --- 名字 ---
 	var name_key := String(e.get("name_key", ""))
@@ -253,7 +269,7 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		_portrait.tooltip_text = desc
 
 	# --- 分配器（2026-12-05 BATON_8：单/多敌**都常驻**，不再有"预填满所以隐藏"的特殊态）---
-	var show_alloc := pending and alive
+	var show_alloc := pending and alive and not _shattered
 	_alloc.visible = show_alloc
 	if show_alloc:
 		var amount := 0
@@ -265,11 +281,14 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		_alloc_amount.text = str(amount)
 		_alloc_amount.add_theme_color_override("font_color",
 			Color(1.0, 0.86, 0.55, 1.0) if amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
-	_name.visible = alive
+	_name.visible = alive or _shattered
 
 	# --- 意图气泡（BATON_9：规划期全程常驻，只有切战斗才淡出）---
+	# BATON_14：已裂开 = 遗言气泡常驻，任何刷新都不许盖回意图。
 	var bkey := String(intent.get("bubble_text_key", ""))
-	if phase == "battle":
+	if _defeated:
+		_bubble_phase = "defeated"
+	elif phase == "battle":
 		# 规划 → 战斗：平滑淡出一次；战斗期不再重画。
 		if _bubble_phase != "battle":
 			_bubble_phase = "battle"
@@ -354,12 +373,87 @@ func status_count() -> int:
 	return int(_status_strip.call("count")) if _status_strip != null else 0
 
 
-func _drain_bar(target_right: float) -> void:
-	if _drain_tween != null and _drain_tween.is_valid():
-		_drain_tween.kill()
-	_drain_tween = create_tween()
-	_drain_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_drain_tween.tween_property(_hp_fill, "offset_right", target_right, 0.26)
+# ===========================================================================
+# BATON_14：格斗游戏式「主血条 + 白血追赶条」
+#   主血条（Fill）立刻收缩；缓冲条（Trail）先定格 hpbar_trail_hold_sec，
+#   再缓出滑落追平。连续命中时只保留当前残条长度，绝不重置回满格。
+# ===========================================================================
+## 设置 UI 显示血量（`immediate=true` 时缓冲条直接吸附，不播追赶）。
+func _set_display_hp(value: float, immediate: bool) -> void:
+	var max_hp := maxf(_display_max_hp, 1.0)
+	var next := clampf(value, 0.0, max_hp)
+	if is_equal_approx(next, _display_hp) and not immediate:
+		return
+	var before := _display_hp
+	_display_hp = next
+	var full_w := maxf(float(_hp_fill.get_parent().size.x) - 4.0, 1.0)
+	var target_right := 2.0 + full_w * clampf(next / max_hp, 0.0, 1.0)
+	var before_right := 2.0 + full_w * clampf(before / max_hp, 0.0, 1.0)
+	# 主血条：立刻收缩（掉的这一帧就要看见）
+	_hp_fill.offset_right = target_right
+	if _hp_text != null:
+		_hp_text.text = "%d/%d" % [int(round(next)), int(round(max_hp))]
+	if immediate or next >= before:
+		# 回血 / 初始化：缓冲条直接跟随
+		if _trail_tween != null and _trail_tween.is_valid():
+			_trail_tween.kill()
+		_hp_trail.offset_right = maxf(target_right, before_right)
+		return
+	# 掉血：缓冲条只增不减（首次 = 旧血量宽，后续连击保留更长的残条）
+	_hp_trail.offset_right = maxf(_hp_trail.offset_right, before_right)
+	if _debug_trail_hold:
+		return
+	if _trail_tween != null and _trail_tween.is_valid():
+		_trail_tween.kill()
+	_trail_tween = create_tween()
+	_trail_tween.tween_interval(Juice.hpbar_trail_hold_sec())
+	_trail_tween.tween_property(_hp_trail, "offset_right", target_right,
+		Juice.hpbar_trail_fall_sec()).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+## 光团阶段开始：锁住显示血量（Model 真值/10Hz 快照都不得提前扣血）。
+func begin_strike_lock() -> void:
+	if _shattered:
+		return
+	_hp_locked = true
+
+
+## 光团阶段结束且还有后续：解锁并让显示血量吸附到 Model 真值。
+func end_strike_lock() -> void:
+	_hp_locked = false
+
+
+## 每颗光团撞到：显示血量实时 -amount，返回撞击后的显示值。
+func orb_damage(amount: int = 1) -> int:
+	if _shattered:
+		return 0
+	var take := maxi(amount, 0)
+	if take <= 0:
+		return int(round(_display_hp))
+	_set_display_hp(_display_hp - float(take), false)
+	return int(round(_display_hp))
+
+
+## 截图/自检：把白血追赶条定格住（不在 hold 后滑落），下一帧仍能同框截到。
+func debug_hold_trail(on: bool) -> void:
+	_debug_trail_hold = on
+	if on and _trail_tween != null and _trail_tween.is_valid():
+		_trail_tween.kill()
+
+
+## 运行时读数：`fill=.. trail=.. hp=.. locked=.. shatter=..`
+func hpbar_probe() -> String:
+	return "fill=%.1f trail=%.1f hp=%d locked=%d shatter=%d" % [
+		_hp_fill.offset_right, _hp_trail.offset_right, int(round(_display_hp)),
+		1 if _hp_locked else 0, 1 if _shattered else 0]
+
+
+func is_shattered() -> bool:
+	return _shattered
+
+
+func defeat_bubble_open() -> bool:
+	return _defeated and _bubble.visible
 
 
 func _on_bubble_hovered(rect: Rect2, action_text: String) -> void:
@@ -501,6 +595,15 @@ func orb_hit() -> void:
 	_spawn_ring(Color(1.0, 0.86, 0.52, 1.0), 0.24, 1.0)
 
 
+## BATON_14：每颗光团撞击的完整一拍（抖动 + 闪白 + 溅射 + 大号 -1 跳字）。
+## 音画同步的关键：这一拍与 `orb_damage` 在同一帧发生，血条不会提前扣。
+func hit_tick(hp_lost: int = 1) -> void:
+	orb_hit()
+	if hp_lost > 0:
+		_spawn_float("-%d" % hp_lost, Color(1.0, 0.44, 0.35, 1.0), 26.0,
+			Juice.alloc_hit_float_size(), Juice.alloc_hit_float_outline())
+
+
 ## 一轮齐射命中这名敌人：震位 + 白闪 + 大号粗描边跳字 + 金色爆裂；HP 归零则碎裂消散。
 func hit(hp_lost: int, killed: bool, big: bool = true) -> void:
 	if big:
@@ -513,8 +616,9 @@ func hit(hp_lost: int, killed: bool, big: bool = true) -> void:
 	if hp_lost > 0:
 		_spawn_float("-%d" % hp_lost, Color(1.0, 0.44, 0.35, 1.0), 26.0,
 			Juice.alloc_hit_float_size(), Juice.alloc_hit_float_outline())
-	if killed:
-		_shatter()
+	if killed and not _shattered:
+		# 兜底：调用方没给遗言时也不能把头像留在"阵亡 ×"态；战场会再补真实 defeat key。
+		shatter("")
 
 
 ## 白闪（柔边径向光；旧实现是方块，已在 BATON_5 修掉）。alpha / 时长走 juice。
@@ -584,29 +688,114 @@ func _spawn_ring(color: Color, life: float, scale: float) -> void:
 	tw.chain().tween_callback(ring.queue_free)
 
 
-func _shatter() -> void:
-	var sec := Juice.alloc_kill_sec()
-	_portrait.pivot_offset = _portrait.size * 0.5
-	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_portrait, "modulate", Color(0.35, 0.32, 0.30, 0.30), sec)
-	tw.tween_property(_portrait, "scale", Vector2(0.86, 0.86), sec)
-	for i in 10:
-		var shard := ColorRect.new()
-		shard.color = Color(0.85, 0.62, 0.32, 0.95) if i % 2 == 0 else Color(0.72, 0.26, 0.20, 0.95)
-		shard.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sz := 6.0 + float(i % 3) * 2.0
-		shard.size = Vector2(sz, sz)
-		shard.position = _ring.position + _ring.size * 0.5
-		_drop_root.add_child(shard)
-		var ang := TAU * float(i) / 10.0 + 0.3
-		var dist := 54.0 + float(i % 4) * 18.0
-		var st := create_tween().set_parallel(true)
-		st.tween_property(shard, "position",
-			shard.position + Vector2(cos(ang), sin(ang)) * dist, sec) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		st.tween_property(shard, "modulate:a", 0.0, sec)
-		st.chain().tween_callback(shard.queue_free)
+## BATON_14：最后一颗光团把 display_hp 砸到 0 的瞬间调用。
+## 头像裂成两半（暗沉 + 错位 + 裂纹贴图）+ 暗金碎屑 + 重击震动，气泡切成失败遗言。
+func shatter(defeat_text: String) -> void:
+	if _shattered:
+		return
+	_shattered = true
+	_defeated = true
+	_hp_locked = true
+	_set_display_hp(0.0, false)
+	_alloc.visible = false
+	var text := defeat_text.strip_edges()
+	if text.is_empty():
+		text = I18n.t("enemy.fallen")
+	var path := Juice.settle_avatar_shatter_texture()
+	if ResourceLoader.exists(path):
+		_shatter.texture = load(path) as Texture2D
+	_shatter.visible = true
+	_shatter.modulate = Color(1, 1, 1, 0)
+	_shatter.z_index = 6
+	_build_split_portrait()
+	var ft := create_tween()
+	ft.tween_property(_shatter, "modulate:a", 1.0, 0.08)
+	_shatter_shake()
+	_shatter_shards()
+	# 遗言气泡：立即切台词（不淡入、不等阶段刷新）；停留由战场的 enemy_defeat_hold_sec 控制。
+	_bubble_phase = "defeated"
+	_bubble.call("show_intent", text, [], "")
+	if _bubble.has_method("pop_bubble"):
+		_bubble.call("pop_bubble")
 	_spawn_float(I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0, 30, 4)
+
+
+## 裂成两半：两个裁切容器各显示原头像的一半，向左右错位并轻微旋转、暗沉失色。
+func _build_split_portrait() -> void:
+	if _shatter_root != null and is_instance_valid(_shatter_root):
+		return
+	_shatter_root = Control.new()
+	_shatter_root.name = "ShatterSplit"
+	_shatter_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shatter_root.z_index = 5
+	_shatter_root.position = Vector2.ZERO
+	_shatter_root.size = size
+	_drop_root.add_child(_shatter_root)
+	var off := Juice.settle_shatter_offset_px()
+	var ang := deg_to_rad(Juice.settle_shatter_angle_deg())
+	var dark := Juice.settle_shatter_darken()
+	for side in [0, 1]:
+		var wrap := Control.new()
+		wrap.clip_contents = true
+		wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wrap.position = _portrait.position + Vector2(side * _portrait.size.x * 0.5, 0.0)
+		wrap.size = Vector2(_portrait.size.x * 0.5, _portrait.size.y)
+		wrap.pivot_offset = wrap.size * 0.5
+		wrap.rotation = (-ang if side == 0 else ang)
+		wrap.position += Vector2(-off if side == 0 else off, 0.0)
+		wrap.modulate = Color(1.0 - dark, 1.0 - dark * 0.92, 1.0 - dark * 0.82, 1.0)
+		var tex := TextureRect.new()
+		tex.texture = _portrait.texture
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_SCALE
+		tex.size = _portrait.size
+		tex.position = Vector2(-_portrait.size.x * 0.5 * float(side), 0.0)
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wrap.add_child(tex)
+		_shatter_root.add_child(wrap)
+	_portrait.hide()
+
+
+func _shatter_shake() -> void:
+	var amp := Juice.settle_shatter_shake_amp()
+	var dur := Juice.settle_shatter_shake_sec()
+	if _shatter_root == null or amp <= 0.01 or dur <= 0.0:
+		return
+	if _shatter_tween != null and _shatter_tween.is_valid():
+		_shatter_tween.kill()
+	var tw := create_tween()
+	var steps := 6
+	for i in steps:
+		var k := 1.0 - float(i) / float(steps)
+		var dx := amp * k * (1.0 if i % 2 == 0 else -1.0)
+		tw.tween_property(_shatter_root, "position",
+			Vector2(dx, -amp * 0.28 * k), dur / float(steps))
+	tw.tween_property(_shatter_root, "position", Vector2.ZERO, 0.06)
+	tw.tween_callback(func() -> void: _shatter_root.position = Vector2.ZERO)
+	_shatter_tween = tw
+
+
+func _shatter_shards() -> void:
+	var count := Juice.settle_shatter_shard_count()
+	var speed := Juice.settle_shatter_shard_speed()
+	var life := Juice.settle_shatter_shard_sec()
+	var center := _ring.position + _ring.size * 0.5
+	for i in count:
+		var shard := ColorRect.new()
+		shard.color = Color(0.85, 0.62, 0.32, 0.95) if i % 2 == 0 else Color(0.58, 0.42, 0.20, 0.95)
+		shard.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sz := 4.0 + float(i % 4) * 2.2
+		shard.size = Vector2(sz, sz)
+		shard.position = center - Vector2(sz, sz) * 0.5
+		_drop_root.add_child(shard)
+		var ang := TAU * float(i) / float(maxi(count, 1)) + 0.31
+		var dist := speed * (0.45 + float(i % 5) * 0.12)
+		var st := create_tween().set_parallel(true)
+		st.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		st.tween_property(shard, "position",
+			shard.position + Vector2(cos(ang), sin(ang)) * dist, life)
+		st.tween_property(shard, "modulate:a", 0.0, life)
+		st.chain().tween_callback(shard.queue_free)
 
 
 func _spawn_float(text: String, color: Color, y_off: float = 30.0,
