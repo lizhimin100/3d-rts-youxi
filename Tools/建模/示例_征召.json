@@ -1,0 +1,54 @@
+{
+  "_说明": "战术卡「征召」示例：2 名联盟步兵 + 2 名弩兵。pos 是米，rot_z 是度（正 = 向 +X 侧转）；action 走 wi_studio 的动作别名表（attack → 弩兵的 shoot）。cam_focal 越大透视越弱 —— 合影别用 35mm，前排会吃掉半个画面。",
+  "faction": "alliance",
+  "backdrop": "charge_warm",
+  "cam_focal": 58,
+  "cam_az": -30,
+  "cam_pitch": 13,
+  "actors": [
+    {
+      "glb": "Content/art/模型/方块人/方块人_联盟步兵.glb",
+      "pos": [
+        -1.6,
+        1.15,
+        0
+      ],
+      "rot_z": 14,
+      "action": "attack",
+      "frame_pct": 0.32
+    },
+    {
+      "glb": "Content/art/模型/方块人/方块人_联盟步兵.glb",
+      "pos": [
+        1.6,
+        1.15,
+        0
+      ],
+      "rot_z": -14,
+      "action": "guard_attack",
+      "frame_pct": 0.38
+    },
+    {
+      "glb": "Content/art/模型/方块人/方块人_弩兵.glb",
+      "pos": [
+        -1.55,
+        -0.95,
+        0
+      ],
+      "rot_z": 12,
+      "action": "attack",
+      "frame_pct": 0.28
+    },
+    {
+      "glb": "Content/art/模型/方块人/方块人_弩兵.glb",
+      "pos": [
+        1.55,
+        -0.95,
+        0
+      ],
+      "rot_z": -12,
+      "action": "attack",
+      "frame_pct": 0.45
+    }
+  ]
+}
