@@ -43,6 +43,9 @@ const TALENTS_JSON := "res://Content/data/talents.json"
 const ENEMIES_JSON := "res://Content/data/enemies.json"
 
 const DEFAULT_LEVEL := "level_asm_even_four__gnoll_press"
+
+## 截图/调试可指定关卡（BATON_12）：`set_requested_level()` 在 _ready 之前由 shot_runner 注入。
+var _requested_level := ""
 const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
 const ENEMY_COLOR := Color(1.00, 0.32, 0.26)
 const TILE_PICK_SLACK := 0.35
@@ -404,8 +407,13 @@ func _new_session() -> bool:
 	return true
 
 
+func set_requested_level(level_id: String) -> void:
+	_requested_level = level_id
+
+
 func _pick_level() -> Dictionary:
-	var found := _find_row(_levels, "levels", DEFAULT_LEVEL)
+	var want := DEFAULT_LEVEL if _requested_level.is_empty() else _requested_level
+	var found := _find_row(_levels, "levels", want)
 	if not found.is_empty() and not (found.get("assembly", {}) as Dictionary).is_empty():
 		return found
 	for row in _levels.get("levels", []):
@@ -1146,6 +1154,7 @@ func debug_grant_card(card_id: String) -> bool:
 	if not bool(res.get("ok", false)):
 		return false
 	_state = _mdl.call("CampaignInfo", _handle)
+	_hand_sig_reset()
 	_refresh(true)
 	text_probes()
 	return true
@@ -2646,7 +2655,7 @@ func debug_finish_battle(min_survivors: int = 3, animate: bool = false) -> bool:
 func debug_enter_allocation(animate: bool = false) -> bool:
 	if _handle == 0 or phase_name != "planning":
 		return false
-	for cid in ["recruit_footman", "recruit_footman", "recruit_crossbow"]:
+	for cid in ["attack_infantry", "attack_infantry", "ambush"]:
 		train_card(cid)
 	cancel_arm()
 	cancel_selected_card()
@@ -2673,7 +2682,7 @@ func debug_enter_orb_morph() -> bool:
 func debug_enter_orb_morph_frame(progress: float = 0.12) -> bool:
 	if _handle == 0 or phase_name != "planning":
 		return false
-	for cid in ["recruit_footman", "recruit_footman", "recruit_crossbow"]:
+	for cid in ["attack_infantry", "attack_infantry", "ambush"]:
 		train_card(cid)
 	cancel_arm()
 	cancel_selected_card()
@@ -3182,6 +3191,66 @@ func target_check(token: String, tile: int) -> Dictionary:
 	if _handle == 0:
 		return {"ok": false, "reason": "not_in_hand", "code": "card_unplayable", "mode": "none_global"}
 	return _mdl.call("CampaignTargetCheck", _handle, token, tile)
+
+
+## ---- 截图/自检读数（BATON_12）----
+var enemy_count: int:
+	get:
+		return (_state.get("enemies", []) as Array).size()
+
+
+var picker_probe: String:
+	get:
+		return String(_hud.call("picker_probe")) if _hud != null else "open=0 chips=0"
+
+
+var permanent_probe: String:
+	get:
+		return String(_hud.call("permanent_probe")) if _hud != null else "badges=0"
+
+
+## 截图/调试：塞一张**已锻造 +** 的卡进手牌（坚毅+ 的指定废除浮层要用）。
+func debug_grant_card_plus(card_id: String) -> bool:
+	if _handle == 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugGrantCardPlus", _handle, card_id)
+	if bool(res.get("ok", false)):
+		_state = res
+		_hand_sig_reset()
+		_refresh(true)
+		text_probes()
+	return bool(res.get("ok", false))
+
+
+## 截图/调试：强制进入分伤态（3 史莱姆分配器同屏的验收）。
+func debug_allocation(pool: int) -> bool:
+	if _handle == 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugAllocation", _handle, pool)
+	if bool(res.get("ok", false)):
+		_state = res
+		_view = _mdl.call("BattleSnapshot", _handle)
+	return bool(res.get("ok", false))
+
+
+func _hand_sig_reset() -> void:
+	if _hud != null:
+		_hud.call("reset_hand_sig")
+
+
+## 指定废除（BATON_12）：浮层点一张 → Model 移入废牌堆 → 立刻刷新快照。
+func abolish_choose(token: String) -> Dictionary:
+	if _handle == 0:
+		return {"ok": false}
+	var res: Dictionary = _mdl.call("CampaignAbolishChoose", _handle, token)
+	if bool(res.get("ok", false)):
+		_state = res
+		_view = _mdl.call("BattleSnapshot", _handle)
+		status_text = I18n.t("hand_picker.done")
+		_hand_sig_reset()
+		_refresh(true)
+		text_probes()
+	return res
 
 
 func play_card_at(token: String, tile: int) -> Dictionary:

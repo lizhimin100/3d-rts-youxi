@@ -2539,7 +2539,7 @@
 			"$note": "tile 8 = 开局兵营（col0,row1）；农场在正上方，所以 L1 会读到粮食给养 +1。"
 		},
 		"tooltip_board_defense": {
-			"description": "BATON_10 棋盘连环说明：悬停哨塔格 → Level 1「简易工事」极简说明 + 防御塔卡；手牌里的「防守」同时可见",
+			"description": "BATON_10/12 棋盘连环说明：悬停哨塔格 → Level 1「工事」极简说明 + 防御塔卡；手牌里的「防守」同时可见",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"hovers": [
@@ -2736,6 +2736,329 @@
 			],
 			"wait_after": 0.20,
 			"$note": "人口数值来自 units.json 的 pop_weight（按星级取），与工作台「人口权重」列同一份数据。"
+		},
+		"baton12_slime_trio_plan": {
+			"description": "BATON_12 第一层普通 2 · 史莱姆群：3 名敌人同场，右侧竖排紧凑格（圆形头像 / 血条 / 常驻意图气泡）0 重叠 0 越界，不压 6x3 棋盘与右下角按钮",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 9.0,
+			"expect_scene_state": [
+				["phase_name", "planning"],
+				["enemy_probe", "n=3"],
+				["enemy_probe", "single=0"],
+				["enemy_drop_probe", "bubble=1"]
+			],
+			"wait_after": 0.35,
+			"$note": "真实关卡加载（shot_runner 在 _ready 前注入 level）；3 格紧凑排版与气泡由真实 EnemyStageCell 渲染。"
+		},
+		"baton12_slime_trio_alloc": {
+			"description": "BATON_12 史莱姆群战后结算：三格分配器同时展开 + 幸存单兵原地光团，可分别点选/框选砸向任意一只史莱姆",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 9.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						["phase_name", "allocation"]
+					]
+				},
+				{
+					"call": "debug_allocate_partial",
+					"args": [],
+					"wait": 0.6,
+					"expect_state": [
+						["alloc_probe", "on"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["enemy_probe", "n=3"],
+				["enemy_probe", "alloc=on"],
+				["alloc_probe", "on"]
+			],
+			"wait_after": 0.3,
+			"$note": "真实战斗收场 → Enemies.BeginAllocation 的真实草稿；部分点数已分配，池子里仍有余量。"
+		},
+		"baton12_resolve_plus_picker": {
+			"description": "BATON_12 坚毅+：打出后弹出暖黑暗金「指定废除」手牌选择条（chips=5，可点一张送入废牌堆）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_01_gnoll_sentry",
+			"delay": 8.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card_plus",
+					"args": ["resolve"],
+					"wait": 0.4,
+					"expect_state": [
+						["hand_count", ">=6"]
+					]
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_resolve",
+					"to_tile": 14,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["picker_probe", "open=1"],
+						["picker_probe", "chips=5"]
+					],
+					"wait": 0.85
+				}
+			],
+			"expect_scene_state": [
+				["picker_probe", "open=1"],
+				["picker_probe", "chips=5"]
+			],
+			"wait_after": 0.25,
+			"$note": "拖拽是真实鼠标事件；浮层由 Model 的 abolish_choice 驱动，不是脚本摆样子。"
+		},
+		"baton12_resolve_plus_picker_click": {
+			"description": "BATON_12 坚毅+ 指定废除：真点浮层里的第一张牌 → 浮层关闭、手牌 −1（不是只画出来）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_01_gnoll_sentry",
+			"delay": 8.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card_plus",
+					"args": ["resolve"],
+					"wait": 0.4,
+					"expect_state": [
+						["hand_count", ">=6"]
+					]
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_resolve",
+					"to_tile": 14,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["picker_probe", "open=1"],
+						["picker_probe", "chips=5"]
+					],
+					"wait": 0.85
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "PickerChip0",
+					"wait": 0.55,
+					"expect_state": [
+						["picker_probe", "open=0"],
+						["hand_count", "4"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["picker_probe", "open=0"],
+				["hand_count", "4"]
+			],
+			"wait_after": 0.25,
+			"$note": "点击落在真实 PickerChip0 按钮上；手牌从 5 → 4 证明 Model 真的把那张牌移入了废牌堆。"
+		},
+		"baton12_blacksmith_chain": {
+			"description": "BATON_12 铁匠铺上盘：整行 6 格「精钢锻造」连环说明（L1 策略 + L2 迷你卡 0 越界）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_01_gnoll_sentry",
+			"delay": 8.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": ["build_blacksmith"],
+					"wait": 0.3,
+					"expect_state": [
+						["hand_count", ">=6"]
+					]
+				},
+				{
+					"call": "debug_grant_card",
+					"args": ["build_town_hall"],
+					"wait": 0.3,
+					"expect_state": [
+						["hand_count", ">=7"]
+					]
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_blacksmith",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["built_count", ">=4"]
+					],
+					"wait": 0.6
+				},
+				{
+					"card": "BuildCard_build_town_hall",
+					"to_tile": 10,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["built_count", ">=5"]
+					],
+					"wait": 0.6
+				}
+			],
+			"hovers": [
+				{
+					"tile": 9,
+					"expect": "Level1",
+					"wait": 0.6
+				}
+			],
+			"expect_scene_state": [
+				["built_count", ">=5"],
+				["tooltip_probe", "l1=1"],
+				["tooltip_probe", "clip=0"]
+			],
+			"shot_camera": {
+				"focus_tile": 9,
+				"dist": 23.0,
+				"pitch": 42.0
+			},
+			"wait_after": 0.35,
+			"$note": "两张建造牌都走真实拖拽；铁匠铺落在 (1,1) 与开局兵营同排，town_hall 落在 (2,1)。"
+		},
+		"baton12_townhall_chain": {
+			"description": "BATON_12 城镇大厅上盘：棋盘连环说明「指挥所」——按星级 CP 上限 / 额外抽牌（同排铁匠铺可见）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_01_gnoll_sentry",
+			"delay": 8.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": ["build_blacksmith"],
+					"wait": 0.3,
+					"expect_state": [
+						["hand_count", ">=6"]
+					]
+				},
+				{
+					"call": "debug_grant_card",
+					"args": ["build_town_hall"],
+					"wait": 0.3,
+					"expect_state": [
+						["hand_count", ">=7"]
+					]
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_blacksmith",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["built_count", ">=4"]
+					],
+					"wait": 0.6
+				},
+				{
+					"card": "BuildCard_build_town_hall",
+					"to_tile": 10,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["built_count", ">=5"]
+					],
+					"wait": 0.6
+				}
+			],
+			"hovers": [
+				{
+					"tile": 10,
+					"expect": "Level1",
+					"wait": 0.6
+				}
+			],
+			"expect_scene_state": [
+				["built_count", ">=5"],
+				["tooltip_probe", "l1=1"],
+				["tooltip_probe", "clip=0"]
+			],
+			"shot_camera": {
+				"focus_tile": 10,
+				"dist": 23.0,
+				"pitch": 42.0
+			},
+			"wait_after": 0.35,
+			"$note": "城镇大厅落 (2,1)；下一步规划开始才真正加 CP / 抽牌（Model 在 BeginPlanning 结算）。"
+		},
+		"baton12_black_iron_lord_plan": {
+			"description": "BATON_12 第一层关底 · 黑铁领主登场：205~210 血本体、首回合「黑铁铸甲」常驻气泡 + 三层连环说明",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_05_black_iron_lord",
+			"delay": 9.0,
+			"hovers": [
+				{
+					"control": "AvatarHover",
+					"expect": "Level1",
+					"wait": 0.6
+				}
+			],
+			"expect_scene_state": [
+				["phase_name", "planning"],
+				["enemy_probe", "n=1"],
+				["enemy_drop_probe", "bubble=1"],
+				["tooltip_probe", "l2=1"],
+				["tooltip_probe", "clip=0"]
+			],
+			"wait_after": 0.35,
+			"$note": "悬停 Level 1 后滑入 Level 2 迷你卡，验证 L3 详述；敌人图标与数值来自 enemies.json / units.json。"
+		},
+		"baton12_black_iron_battle": {
+			"description": "BATON_12 关底 Boss 战：黑铁领主首战自动构筑 1 座黑铁之塔，钢铁之墙 3 名黑铁战士压上",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_05_black_iron_lord",
+			"delay": 9.0,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.3,
+					"action": "release",
+					"expect_after": [
+						["army_units", ">=5"]
+					],
+					"wait": 0.5
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						["phase_name", "battle"]
+					],
+					"wait": 9.0
+				}
+			],
+			"expect_scene_state": [
+				["battle_phase", "combat_active"],
+				["tower_units_enemy", ">=1"]
+			],
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 20.0,
+				"pitch": 34.0
+			},
+			"defer_camera": true,
+			"wait_after": 0.35,
+			"$note": "tower_units_enemy≥1 = 黑铁被动真的立起了塔；开战按钮是真点。"
 		}
 	}
 }

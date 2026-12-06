@@ -70,6 +70,15 @@ namespace WarIsland.Model
         public readonly BoardArena Arena;
         public readonly PlanningMatch Match;
 
+        /// <summary>
+        /// 局级卡牌效果接收端（BATON_12）：CampaignSession / EnemyCampaign 各注入一份。
+        /// null = 纯棋盘自检（self/enemy 状态与扣血会被记成 skipped，不崩）。
+        /// </summary>
+        public ICardEffectSink Sink { get; set; }
+
+        /// <summary>最近一次通用牌打出的原子效果日志（HUD/自检读）。</summary>
+        public readonly List<string> LastCardEffectLog = new List<string>();
+
         /// <summary>tile → 建筑（唯一的建筑位置表；Plot 直接等于 tile，不再有第二套编号）。</summary>
         private readonly Dictionary<int, BoardBuilding> _byTile = new Dictionary<int, BoardBuilding>();
         /// <summary>本轮由 defense 卡产出的塔（每轮清空；塔不再从棋盘被动投射）。</summary>
@@ -323,7 +332,9 @@ namespace WarIsland.Model
                 BoardBuilding nb = BuildingAt(n);
                 if (nb == null) continue;
                 CellBuff delta = TriggerBus.Contribution(Cfg, Arena, buildings, n, tile, trigger);
-                bool touched = delta.UnitsAdd != 0 || Math.Abs(delta.RangeAdd) > 1e-9 || delta.Layers.Count > 0;
+                bool touched = delta.UnitsAdd != 0 || Math.Abs(delta.RangeAdd) > 1e-9 ||
+                               delta.Layers.Count > 0 || delta.UnitStatuses.Count > 0 ||
+                               delta.TroopStatuses.Count > 0 || delta.TowerStatuses.Count > 0;
                 if (!touched) continue;
                 var row = new NeighborContribution
                 {
@@ -416,12 +427,56 @@ namespace WarIsland.Model
         // =================================================================
         public void BeginPlanning()
         {
+            // 指挥所（城镇大厅，BATON_12）：每轮规划**开始前**按建筑星级结算 CP 上限 / 额外抽牌。
+            // 必须先算、再 Match.BeginPlanning —— 抽牌数与 CP 上限都在那一步定死。
+            ComputeCommandPost(out int capBonus, out int drawBonus, out int cpBonus);
+            Match.CpCapBonus = capBonus;
+            Match.ExtraDraw = drawBonus;
+
             Match.BeginPlanning();
             MergeCardsGranted = 0;
             _towerSquads.Clear();
             LastEconomyCp = MechanicBus.CollectCp(Cfg, new List<BoardBuilding>(_byTile.Values));
             if (LastEconomyCp > 0) Match.AddCp(LastEconomyCp);
-            _log.Add($"planning:{Match.PlanningIndex}:eco+{LastEconomyCp}");
+            if (cpBonus > 0) Match.AddCp(cpBonus);
+            _log.Add($"planning:{Match.PlanningIndex}:eco+{LastEconomyCp}" +
+                     (cpBonus > 0 ? $":command+{cpBonus}(cap+{capBonus},draw+{drawBonus})" : ""));
+        }
+
+        /// <summary>
+        /// 指挥所钩子（BATON_12）：扫棋盘上所有带 `planning_start` 被动策略的建筑，
+        /// 按**该格建筑星级**读 cp_bonus / draw_bonus 并累加。
+        /// 数据驱动：这里不认识"城镇大厅"这个名字，只认识原子效果。
+        /// </summary>
+        private void ComputeCommandPost(out int capBonus, out int drawBonus, out int cpBonus)
+        {
+            capBonus = 0;
+            drawBonus = 0;
+            cpBonus = 0;
+            foreach (BoardBuilding b in _byTile.Values)
+            {
+                if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
+                for (int i = 0; i < def.Strategies.Count; i++)
+                {
+                    if (!Cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
+                    if (!sdef.IsPassive) continue;
+                    if (!string.Equals(sdef.TriggerEvent, TriggerBus.PlanningStart, StringComparison.Ordinal)) continue;
+                    IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(b.Star);
+                    for (int k = 0; k < effects.Count; k++)
+                    {
+                        StrategyEffect e = effects[k];
+                        if (e.Op == StrategyOps.CpBonus)
+                        {
+                            cpBonus += e.Count;
+                            capBonus += e.Count;
+                        }
+                        else if (e.Op == StrategyOps.DrawBonus)
+                        {
+                            drawBonus += e.Count;
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>本轮由 defense 卡立起来的塔（只读；BuildArmyPlan 与自检读它）。</summary>
@@ -502,10 +557,11 @@ namespace WarIsland.Model
             return tile;
         }
 
-        /// <summary>这张建造牌自带的建筑星级（卡面 building_star 与实例星级取较大者）。</summary>
+        /// <summary>这张建造牌自带的建筑星级（卡面 building_star 与实例星级取较大者；+ 升级可覆盖卡面）。</summary>
         private static int BuildStarOf(CardDef card, CardInstance inst)
         {
-            int fromCard = card != null ? card.BuildingStar : 1;
+            bool up = inst != null && inst.Upgraded;
+            int fromCard = card != null ? card.BuildingStarOf(up) : 1;
             int fromInst = inst != null ? inst.Star : 1;
             return Math.Max(Math.Max(fromCard, fromInst), 1);
         }
@@ -889,7 +945,10 @@ namespace WarIsland.Model
             CardInstance inst = Match.InstanceOf(token);
             if (inst == null) return false;
             if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.General) return false;
-            if (!Cfg.Strategies.TryGetValue(card.Effect, out StrategyDef s))
+            bool hasLegacy = false;
+            StrategyDef s = null;
+            if (!string.IsNullOrEmpty(card.Effect)) hasLegacy = Cfg.Strategies.TryGetValue(card.Effect, out s);
+            if (!hasLegacy && card.OpsOf(inst.Upgraded).Count == 0)
             {
                 _log.Add($"general:{card.Id}=no_effect({card.Effect})");
                 return false;
@@ -899,16 +958,27 @@ namespace WarIsland.Model
             Match.RemoveFromHand(inst);
             if (card.IsPower)
             {
-                Match.PowerMods.Apply(s);
+                if (hasLegacy) Match.PowerMods.Apply(s);
                 Match.ToPower(inst);
+                if (card.Permanent) Match.PermanentPlayed.Add(card.Id);
                 _log.Add($"power:{card.Effect}(×{Match.EffectiveTrainCountMult:0.##})");
             }
             else
             {
-                Match.ToDiscard(inst);
-                Match.Mods.Apply(s);
+                // BATON_12：通用牌也可以 exhaust（战吼 / 震慑 / 黏液 → 废牌堆）。
+                if (card.Exhaust) Match.ToExhaust(inst);
+                else Match.ToDiscard(inst);
+                if (hasLegacy) Match.Mods.Apply(s);
                 _log.Add($"general:{card.Effect}");
             }
+
+            // BATON_12：原子效果（回 CP / 抽牌 / 状态 / 扣血 / 常驻民兵）—— 唯一实现。
+            LastCardEffectLog.Clear();
+            LastCardEffectLog.AddRange(CardEffectRuntime.ApplyGeneral(Match, card, inst.Upgraded, Sink));
+            for (int i = 0; i < LastCardEffectLog.Count; i++) _log.Add("fx:" + LastCardEffectLog[i]);
+
+            // 打出自带废除（坚毅系列如果被写成通用牌也走这条）。
+            ApplyAbolishAfterPlay(card, inst);
             return true;
         }
 
@@ -962,15 +1032,16 @@ namespace WarIsland.Model
             // 训练牌才会触发"本格每次训练"的被动策略（地面军团 / 箭术专精）；
             // 立塔牌只吃粮食给养之类的人数加成（塔本身不吃 +1 人）。
             bool trainCard = !card.TowerCard;
+            IReadOnlyList<SpawnEntry> entries = card.SpawnEntriesOf(inst.Upgraded);
             foreach (int cell in targets)
             {
                 BoardBuilding b = BuildingAt(cell);
                 if (b == null) continue;
                 CellBuff buff = buffs.TryGetValue(cell, out CellBuff cb) ? cb : new CellBuff();
                 int star = Math.Clamp(b.Star, 1, Cfg.MaxStar);   // 三权分立：星级只由建筑决定
-                for (int i = 0; i < card.SpawnEntries.Count; i++)
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    SpawnEntry entry = card.SpawnEntries[i];
+                    SpawnEntry entry = entries[i];
                     UnitDef unit = Units.Get(entry.UnitId);
                     if (unit == null || !unit.Enabled)
                     {
@@ -995,8 +1066,9 @@ namespace WarIsland.Model
                         UnitsAdd = isTower ? 0 : buff.UnitsAdd,
                         IsTower = isTower,
                     };
-                    for (int s = 0; s < buff.UnitStatuses.Count; s++)
-                        AddOrStackStatus(squad.Statuses, buff.UnitStatuses[s].StatusId, buff.UnitStatuses[s].Stacks);
+                    // BATON_12：铁匠铺只给兵、伐木场只给塔 —— 按产出物分流，不靠建筑 id 特判。
+                    foreach (StrategyUnitBuff st in buff.StatusesFor(isTower))
+                        AddOrStackStatus(squad.Statuses, st.StatusId, st.Stacks);
                     if (isTower)
                     {
                         _towerSquads.Add(squad);
@@ -1036,8 +1108,8 @@ namespace WarIsland.Model
                             UnitsAdd = 0,
                             IsTower = false,
                         };
-                        for (int s = 0; s < buff.UnitStatuses.Count; s++)
-                            AddOrStackStatus(squad.Statuses, buff.UnitStatuses[s].StatusId, buff.UnitStatuses[s].Stacks);
+                        foreach (StrategyUnitBuff st in buff.StatusesFor(false))
+                            AddOrStackStatus(squad.Statuses, st.StatusId, st.Stacks);
                         Match.Army.Add(squad);
                         produced?.Add(squad);
                         total += men;
@@ -1045,8 +1117,65 @@ namespace WarIsland.Model
                     }
                 }
             }
+
+            // 常驻「每次训练额外产 X 名民兵」（全面动员）：整场全局，只在训练牌上生效。
+            if (trainCard && Match.PowerMods.OnTrainBonus.Count > 0)
+            {
+                int star = 1;
+                for (int i = 0; i < targets.Count; i++)
+                {
+                    BoardBuilding tb = BuildingAt(targets[i]);
+                    if (tb != null) { star = Math.Clamp(tb.Star, 1, Cfg.MaxStar); break; }
+                }
+                for (int k = 0; k < Match.PowerMods.OnTrainBonus.Count; k++)
+                {
+                    StrategyBonusSpawn extra = Match.PowerMods.OnTrainBonus[k];
+                    UnitDef unit = Units.Get(extra.UnitId);
+                    if (unit == null || !unit.Enabled) continue;
+                    int men = Math.Max(extra.Count, 1);
+                    var squad = new PlannedSquad
+                    {
+                        UnitId = unit.Id,
+                        Star = star,
+                        SourceBuilding = "permanent",
+                        SourcePlot = 0,
+                        SourceTile = targets.Count > 0 ? targets[0] : 0,
+                        Units = men,
+                        IsTower = false,
+                    };
+                    Match.Army.Add(squad);
+                    produced?.Add(squad);
+                    total += men;
+                    _log.Add($"power_spawn:{unit.Id}×{men}★{star}(permanent)");
+                }
+            }
+
+            // 打出自带废除（坚毅 / 坚毅+）：主效果结算完之后再动牌堆。
+            ApplyAbolishAfterPlay(card, inst);
+            // BATON_12「愤怒」：策略牌打出成功 → 局层通知持有 rage 的敌人。
+            Sink?.OnStrategyPlayed();
             _log.Add($"activate:{card.Id}→{total}");
             return total;
+        }
+
+        /// <summary>
+        /// 打出自带废除（BATON_12）：random = 随机废除 1 张其他手牌；choose = 挂待选浮层。
+        /// 0 张其他手牌时安全跳过（两张牌都不动）。
+        /// </summary>
+        private void ApplyAbolishAfterPlay(CardDef card, CardInstance inst)
+        {
+            string mode = card.AbolishOf(inst != null && inst.Upgraded);
+            if (string.IsNullOrEmpty(mode)) return;
+            if (mode == "random")
+            {
+                string removed = Match.AbolishRandom(inst);
+                _log.Add($"abolish:random:{(string.IsNullOrEmpty(removed) ? "skip" : removed)}");
+            }
+            else if (mode == "choose")
+            {
+                bool handled = Match.BeginAbolishChoice(inst, card.Id);
+                _log.Add($"abolish:choose:{(handled ? "ok" : "skip")}");
+            }
         }
 
         public void EndPlanning()

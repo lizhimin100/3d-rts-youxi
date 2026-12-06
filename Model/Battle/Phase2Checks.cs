@@ -85,8 +85,8 @@ namespace WarIsland.Model
             report.Expect(!anyLegacyField, "units.json 不再有 pop_cost / base_damage（口径已并入 pop_weight）");
 
             UnitDef footman = units.Get("alliance_footman");
-            report.Expect(footman != null && footman.PopWeightOf(1) == 1.0 && footman.PopWeightOf(3) == 4.0,
-                "步兵 pop_weight 是 1/2/4（1→2→3 星）",
+            report.Expect(footman != null && footman.PopWeightOf(1) == 2.0 && footman.PopWeightOf(3) == 4.0,
+                "步兵 pop_weight 是 2/3/4（1→2→3 星）",
                 footman != null ? $"{footman.PopWeightOf(1)}/{footman.PopWeightOf(2)}/{footman.PopWeightOf(3)}" : "missing");
 
             UnitDef tower = units.Get("watchtower_bolt");
@@ -313,15 +313,15 @@ namespace WarIsland.Model
                 if (bb.DefId == "archery_range") rangeTile = bb.Tile;
             }
             CellBuff rangeBuff = imprintBoard.BuffAt(rangeTile);
-            imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_crossbowman", 1, false, false));
+            imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("ambush", 1, false, false));
             var produced = new List<PlannedSquad>();
-            imprintBoard.PlayActivate("attack_crossbowman", rangeTile, produced);
+            imprintBoard.PlayActivate("ambush", rangeTile, produced);
             // 2026-12-05 BATON_4：哨塔的「视野提升 +100 射程」已彻底删除。
             // 2026-12-05 BATON_9：射场本格挂「箭术专精」被动策略 —— 每次训练额外 +1 弩手（奖励池），
             // 星级继承建筑；横邻哨塔依旧不给任何射程。
             bool noVision = rangePlaced && produced.Count >= 2 &&
                             produced.TrueForAll(p => Math.Abs(p.RangeAdd) < 1e-9) &&
-                            produced[0].Units == 4 &&
+                            produced[0].Units == 2 &&
                             produced.Exists(p => p.Units == 1 &&
                                 p.UnitId == "alliance_crossbowman" && p.Star == 1);
             report.Expect(noVision, "出生烙印：哨塔横邻无射程加成；射场「箭术专精」额外 +1 弩手（★继承建筑）",
@@ -337,8 +337,8 @@ namespace WarIsland.Model
             var footmen = new List<PlannedSquad>();
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_infantry", 1, false, false));
             imprintBoard.PlayActivate("attack_infantry", imprintBarracksTile, footmen);
-            bool farmBonus = footmen.Count > 0 && footmen[0].Units == 5 && footmen[0].UnitsAdd == 1;
-            report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 4 名变 5 名（地面军团另 +2 见策略检查）",
+            bool farmBonus = footmen.Count > 0 && footmen[0].Units == 4 && footmen[0].UnitsAdd == 1;
+            report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 3 名变 4 名（地面军团另 +2 见策略检查）",
                 footmen.Count > 0 ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd}" : "no squad");
 
             // ---- 12. 结算封顶 ----

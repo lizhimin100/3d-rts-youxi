@@ -176,6 +176,28 @@ namespace WarIsland.Model.Text
             if (!ctx.ContainsKey("count")) Put(ctx, "count", NumText(row, "count"));
             if (!ctx.ContainsKey("star")) ctx["star"] = "1";
 
+            // BATON_12：通用牌的 ops[] 原子效果给卡面提供 {stacks}/{value}/{count}。
+            // 第一条 ops 就是这张牌的主效果（战吼 +1 / 铁壁 2 / 号角 3 …）。
+            object opsRaw;
+            if (row.TryGetValue("ops", out opsRaw) && opsRaw is IList<object> ops && ops.Count > 0)
+            {
+                var op0 = ops[0] as IReadOnlyDictionary<string, object>;
+                if (op0 != null)
+                {
+                    string stacks = op0.ContainsKey("stacks") ? NumText(op0, "stacks") : null;
+                    string value = op0.ContainsKey("value") ? NumText(op0, "value") : null;
+                    if (!string.IsNullOrEmpty(stacks)) ctx["stacks"] = stacks;
+                    if (!string.IsNullOrEmpty(value))
+                    {
+                        ctx["value"] = value;
+                        if (!ctx.ContainsKey("stacks")) ctx["stacks"] = value;
+                        // 没有 spawn_entries 的牌（号角/动员/奉献）用第一条效果的数值填 {count}。
+                        if (!ctx.ContainsKey("spawn_count") && (!ctx.ContainsKey("count") || ctx["count"] == "0"))
+                            ctx["count"] = value;
+                    }
+                }
+            }
+
             IReadOnlyDictionary<string, object> unit;
             if (related != null && related.TryGetValue("unit", out unit) && unit != null)
             {
@@ -306,6 +328,22 @@ namespace WarIsland.Model.Text
                 {
                     var sq = s as IReadOnlyDictionary<string, object>;
                     if (sq != null) agentTotal += (int)Math.Round(Num(sq, "count", 0));
+                }
+            }
+            // BATON_12：黏液意图没有出兵载荷，{count} 读"塞进弃牌堆的张数"。
+            if ((units == null || units.Count == 0) && (squads == null || squads.Count == 0))
+            {
+                var injects = Arr(row, "add_cards_to_discard");
+                if (injects != null && injects.Count > 0)
+                {
+                    int total = 0;
+                    foreach (var inj in injects)
+                    {
+                        var rowInj = inj as IReadOnlyDictionary<string, object>;
+                        if (rowInj != null) total += (int)Math.Round(Num(rowInj, "count", 0));
+                    }
+                    firstCount = total;
+                    agentTotal = total;
                 }
             }
             ctx["count"] = firstCount.ToString(CultureInfo.InvariantCulture);

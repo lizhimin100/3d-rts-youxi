@@ -243,6 +243,12 @@ switch ($mode) {
         exit (Invoke-Godot -GodotArgs $squadArgs)
     }
     "simulate" {
+        # 兼容 `--simulate 20` 这种裸数字写法（等价 --games=20）。
+        $norm = @()
+        foreach ($a in $pass) {
+            if ($a -match '^\d+$') { $norm += ("--games=" + $a) } else { $norm += $a }
+        }
+        $pass = $norm
         # 临时报告统一收口到 .artifacts/sim/（--out 由这里补，用户自带就不覆盖）
         $simOut = ""
         if (-not ($pass | Where-Object { $_ -like '--out=*' })) {

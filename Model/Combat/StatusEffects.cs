@@ -222,7 +222,7 @@ namespace WarIsland.Model
                     if (d.Trigger != "manual")
                         errors.Add($"StS 状态 {d.Id} 的 apply.trigger 必须是 manual（只由 Model 显式赋予）");
                     if (!StatusStackModes.IsValid(d.StackMode))
-                        errors.Add($"StS 状态 {d.Id} 的 stack_mode='{d.StackMode}' 非法（value/rounds/instant/next_turn）");
+                        errors.Add($"StS 状态 {d.Id} 的 stack_mode='{d.StackMode}' 非法（value/rounds/round/instant/next_turn）");
                     if (d.Kind == "combat_state")
                         errors.Add($"StS 状态 {d.Id} 不该带 kind=combat_state（它画在血条旁侧的通用状态位）");
                     if (d.Ops.Count == 0)

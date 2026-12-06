@@ -34,6 +34,13 @@ namespace WarIsland.EditorStudio
             { "power", "永久（整场常驻）" },
         };
 
+        private static readonly Dictionary<string, string> CardRarity = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "common", "普通" },
+            { "uncommon", "罕见" },
+            { "rare", "稀有" },
+        };
+
         private static readonly Dictionary<string, string> FormationTier = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "melee", "近战" },
@@ -74,6 +81,7 @@ namespace WarIsland.EditorStudio
             { "vertical_neighbors", "上下相邻格" },
             { "horizontal_neighbors", "左右相邻格" },
             { "cross_neighbors", "十字相邻格" },
+            { "same_row", "整行（全部 6 格）" },
         };
 
         private static readonly Dictionary<string, string> StrategyOp = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -82,6 +90,8 @@ namespace WarIsland.EditorStudio
             { "bonus_spawn_count", "追加产出数" },
             { "grant_unit_buff", "赋予状态" },
             { "range_add", "追加射程" },
+            { "cp_bonus", "CP 上限/当前 +N" },
+            { "draw_bonus", "额外抽牌" },
         };
 
         private static readonly Dictionary<string, string> Faction = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -106,6 +116,9 @@ namespace WarIsland.EditorStudio
 
         /// <summary>生命周期：normal / exhaust / power。</summary>
         public static string LifecycleOf(string value) => Lookup(Lifecycle, value);
+
+        /// <summary>卡牌稀有度：common 普通 / uncommon 罕见 / rare 稀有（奖励池权重用）。</summary>
+        public static string CardRarityOf(string value) => Lookup(CardRarity, value);
 
         /// <summary>站位层级：melee 近战 / ranged 远程 / tower 防御塔 / siege 攻城。</summary>
         public static string FormationTierOf(string value) => Lookup(FormationTier, value);

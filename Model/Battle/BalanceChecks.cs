@@ -19,9 +19,9 @@ namespace WarIsland.Model
     /// </summary>
     public static class BalanceChecks
     {
-        /// <summary>1★ 哨塔的血量区间（低于 8 两刀就没、高于 14 又变成城墙）。</summary>
-        public const int TowerHpMin = 10;
-        public const int TowerHpMax = 12;
+        /// <summary>1★ 哨塔的血量区间（BATON_12 制作人定稿 20 血：18~22 验收带）。</summary>
+        public const int TowerHpMin = 18;
+        public const int TowerHpMax = 22;
         /// <summary>单兵对塔的硬性战果：至少拆几座 / 步兵至少剩几个。</summary>
         public const int DuelMinTowersKilled = 1;
 
@@ -65,7 +65,7 @@ namespace WarIsland.Model
             UnitDef bulwark = units.Get("enemy_defense_tower");
 
             List<string> violations = TowerDataViolations(units, planning);
-            report.Expect(violations.Count == 0, "塔数据：护甲归零 + 血量落在 1★ 10~12 区间 + 星级档位一致",
+            report.Expect(violations.Count == 0, "塔数据：护甲 3 + 血量落在 1★ 18~22 区间 + 星级档位一致",
                 violations.Count == 0 ? "watchtower/arrow/bulwark 全部达标" : string.Join("; ", violations));
 
             // 反向验错：故意把 1★ 护甲改回 1 → 闸门必须报出来（证明它真的在检查，不是空跑）。
@@ -75,7 +75,7 @@ namespace WarIsland.Model
                 tower.Armor = 1.0;
                 bool caught = TowerDataViolations(units, planning).Count > 0;
                 tower.Armor = origin;
-                report.Expect(caught, "反向验错：塔护甲改回 1 会被塔数据闸门抓住", caught ? "" : "没报错");
+                report.Expect(caught, "反向验错：塔护甲改成 1 会被塔数据闸门抓住", caught ? "" : "没报错");
             }
 
             report.Expect(tower != null && tower.Hp >= TowerHpMin && tower.Hp <= TowerHpMax,
@@ -132,14 +132,14 @@ namespace WarIsland.Model
             if (tower == null) bad.Add("units.json 缺 watchtower_bolt");
             else
             {
-                if (tower.Armor > 0.0 + 1e-9) bad.Add($"哨塔 1★ 护甲 {tower.Armor:0.#}（必须 0）");
+                if (Math.Abs(tower.Armor - 3.0) > 1e-9) bad.Add($"哨塔 1★ 护甲 {tower.Armor:0.#}（BATON_12 定稿必须 3）");
                 if (tower.Hp < TowerHpMin || tower.Hp > TowerHpMax)
                     bad.Add($"哨塔 1★ 血量 {tower.Hp:0}（必须 {TowerHpMin}~{TowerHpMax}）");
             }
 
             UnitDef arrow = units.Get("arrow_tower_bolt");
-            if (arrow != null && arrow.Armor > 0.0 + 1e-9)
-                bad.Add($"箭塔 1★ 护甲 {arrow.Armor:0.#}（必须 0）");
+            if (arrow != null && Math.Abs(arrow.Armor - 3.0) > 1e-9)
+                bad.Add($"箭塔 1★ 护甲 {arrow.Armor:0.#}（BATON_12 定稿必须 3）");
 
             UnitDef bulwark = units.Get("enemy_defense_tower");
             if (bulwark == null) bad.Add("units.json 缺 enemy_defense_tower");
@@ -152,8 +152,10 @@ namespace WarIsland.Model
 
             if (tower != null && planning.StarTiers.TryGetValue("watchtower_bolt", out StarTierRow row))
             {
-                if (row.Armor.Length >= 3 && (row.Armor[0] > 0.0 + 1e-9 || row.Armor[1] > 0.0 + 1e-9 || row.Armor[2] > 1.0 + 1e-9))
-                    bad.Add($"哨塔星级护甲 [{row.Armor[0]:0.#},{row.Armor[1]:0.#},{row.Armor[2]:0.#}]（必须 0/0/≤1）");
+                if (row.Armor.Length >= 3 && (Math.Abs(row.Armor[0] - 3.0) > 1e-9 ||
+                                              Math.Abs(row.Armor[1] - 3.0) > 1e-9 ||
+                                              Math.Abs(row.Armor[2] - 4.0) > 1e-9))
+                    bad.Add($"哨塔星级护甲 [{row.Armor[0]:0.#},{row.Armor[1]:0.#},{row.Armor[2]:0.#}]（必须 3/3/4）");
                 if (row.Hp.Length >= 3 && !(row.Hp[0] < row.Hp[1] && row.Hp[1] < row.Hp[2]))
                     bad.Add($"哨塔星级血量 [{row.Hp[0]},{row.Hp[1]},{row.Hp[2]}] 不是严格递增");
             }

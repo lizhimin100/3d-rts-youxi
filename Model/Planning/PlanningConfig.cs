@@ -118,7 +118,7 @@ namespace WarIsland.Model
 
     /// <summary>
     /// 策略的触发方式（BATON_9 统一策略总线）：
-    ///   · `active`  —— 主动：必须打出匹配的策略牌才发动（征募 / 简易工事）；
+    ///   · `active`  —— 主动：必须打出匹配的策略牌才发动（征募 / 工事）；
     ///   · `passive` —— 被动：自动持续生效（粮食给养 / 地面军团 / 箭术专精）。
     /// 旧「光环（Aura）」概念已物理删除：被动策略就是唯一的光环实现。
     /// </summary>
@@ -139,13 +139,20 @@ namespace WarIsland.Model
         public const string VerticalNeighbors = "vertical_neighbors";
         public const string HorizontalNeighbors = "horizontal_neighbors";
         public const string CrossNeighbors = "cross_neighbors";
+        /// <summary>
+        /// 整行（BATON_12）：建筑所在 row 的全部 6 格（含本格）。
+        /// 给铁匠铺「本行训练单位」、伐木场「本行防御塔」这类横向策略用；
+        /// 不是"相邻"，是"同一行全宽"，所以不能退化成 horizontal_neighbors。
+        /// </summary>
+        public const string SameRow = "same_row";
 
         public static bool IsValid(string v)
         {
-            return v == Self || v == VerticalNeighbors || v == HorizontalNeighbors || v == CrossNeighbors;
+            return v == Self || v == VerticalNeighbors || v == HorizontalNeighbors ||
+                   v == CrossNeighbors || v == SameRow;
         }
 
-        /// <summary>作用域 → 棋盘轴向（self 返回 None）。</summary>
+        /// <summary>作用域 → 棋盘轴向（self / same_row 返回空，same_row 由 ScopeCells 整行展开）。</summary>
         public static string AxisOf(string scope)
         {
             switch (scope)
@@ -156,6 +163,16 @@ namespace WarIsland.Model
                 default: return "";
             }
         }
+    }
+
+    /// <summary>被动策略作用到哪些单位（BATON_12）：troops = 只给训练出的兵，towers = 只给防御塔。</summary>
+    public static class StrategyUnitFilters
+    {
+        public const string All = "all";
+        public const string Troops = "troops";
+        public const string Towers = "towers";
+
+        public static bool IsValid(string v) => v == All || v == Troops || v == Towers;
     }
 
     /// <summary>策略效果的原子操作（唯一词表）。</summary>
@@ -169,10 +186,15 @@ namespace WarIsland.Model
         public const string GrantUnitBuff = "grant_unit_buff";
         /// <summary>本格产出的远程单位额外射程（range_add）。</summary>
         public const string RangeAdd = "range_add";
+        /// <summary>规划开始：CP 上限 +count，并立刻回 count 点 CP（城镇大厅「指挥所」）。</summary>
+        public const string CpBonus = "cp_bonus";
+        /// <summary>规划开始：每轮额外抽 count 张（城镇大厅 2★/3★）。</summary>
+        public const string DrawBonus = "draw_bonus";
 
         public static bool IsValid(string op)
         {
-            return op == BonusSpawn || op == BonusSpawnCount || op == GrantUnitBuff || op == RangeAdd;
+            return op == BonusSpawn || op == BonusSpawnCount || op == GrantUnitBuff ||
+                   op == RangeAdd || op == CpBonus || op == DrawBonus;
         }
     }
 
@@ -210,6 +232,10 @@ namespace WarIsland.Model
                     break;
                 case StrategyOps.RangeAdd:
                     if (Math.Abs(RangeAdd) < 1e-9) { error = "range_add 不能为 0"; return false; }
+                    break;
+                case StrategyOps.CpBonus:
+                case StrategyOps.DrawBonus:
+                    if (Count < 1) { error = $"{Op} 的 count 必须 ≥ 1"; return false; }
                     break;
             }
             return true;
@@ -253,7 +279,7 @@ namespace WarIsland.Model
     {
         /// <summary>通用征募：所有产能建筑共同挂载，任何训练牌都能落在它上面。</summary>
         public const string Recruit = "recruit";
-        /// <summary>简易工事：哨塔挂载，立塔策略牌的落点。</summary>
+        /// <summary>工事：哨塔挂载，立塔策略牌的落点。</summary>
         public const string Fortify = "fortify";
         /// <summary>粮食给养（被动，正上/正下格）。</summary>
         public const string GrainSupply = "grain_supply";
@@ -313,6 +339,17 @@ namespace WarIsland.Model
     {
         public string Id = "";
         public string DisplayName = "";
+        /// <summary>
+        /// 卡名的 i18n key（`card.&lt;id&gt;`）。BATON_12 起新卡只写 key，
+        /// `display_name` 只作编辑器兜底 —— 玩家看到的标题一律走 ui.csv。
+        /// </summary>
+        public string NameKey = "";
+        /// <summary>卡面正文 i18n key（`card.&lt;id&gt;.desc`）。</summary>
+        public string DescKey = "";
+        /// <summary>悬停补充 i18n key（`card.&lt;id&gt;.tip`）。</summary>
+        public string TipKey = "";
+        /// <summary>稀有度：common / uncommon / rare（<see cref="CardRarities"/>）。</summary>
+        public string Rarity = CardRarities.Common;
         public CardKind Kind;
         /// <summary>原始 card_type 串（strategy/build/general），给 UI 与自检看。</summary>
         public string CardType = "";
@@ -368,14 +405,60 @@ namespace WarIsland.Model
         /// <summary>卡组里的副本数（一张卡 = 几张牌；0 = 只存在于奖励池，不进初始牌堆）。</summary>
         public int Count = 1;
 
+        /// <summary>
+        /// 永久牌（BATON_12「融入棋盘」）：打出后移出本场循环、挂棋盘常驻徽标。
+        /// 数据上必须同时 `lifecycle=power`（效果走常驻修饰器），校验层卡死。
+        /// </summary>
+        public bool Permanent;
+        /// <summary>
+        /// 打出自带废除："" / random（随机废除 1 张其他手牌）/ choose（玩家指定 1 张）。
+        /// 坚毅 = random，坚毅+ = choose。
+        /// </summary>
+        public string Abolish = "";
+        /// <summary>通用牌的原子效果（唯一数值载荷，见 <see cref="CardEffectOps"/>）。</summary>
+        public readonly List<CardEffectOp> Ops = new List<CardEffectOp>();
+        /// <summary>锻造 `+` 的覆盖字段（数据就绪，第 13 棒营火锻造消费）。</summary>
+        public CardUpgradeDef Upgrade;
+        /// <summary>
+        /// 状态牌（BATON_12「黏液」）：由敌方行动塞进弃牌堆，**不进任何奖励池**、不进初始牌堆。
+        /// </summary>
+        public bool StatusCard;
+
+        public bool HasUpgrade => Upgrade != null && Upgrade.Present;
+
         /// <summary>Exhaust 由 lifecycle 派生（数据只有一处真源）。</summary>
         public bool Exhaust => Lifecycle == CardLifecycles.Exhaust;
         /// <summary>永久词条（power）：打出后跨轮常驻，且不进入任何牌堆区。</summary>
-        public bool IsPower => Lifecycle == CardLifecycles.Power;
+        public bool IsPower => Lifecycle == CardLifecycles.Power || Permanent;
         /// <summary>本轮免费牌（三合一的产物）。</summary>
         public bool TempFree => Lifecycle == CardLifecycles.TempFreeThisTurn;
         /// <summary>是不是"按地块策略产实体"的牌（strategy）。</summary>
         public bool SpawnsEntities => CardKinds.SpawnsEntities(Kind);
+
+        // ---- 升级覆盖的唯一读取口（BATON_12）：任何地方都不许自己写 if (upgraded) ----
+        public string NameKeyOf(bool upgraded) =>
+            upgraded && HasUpgrade && !string.IsNullOrEmpty(Upgrade.NameKey) ? Upgrade.NameKey : NameKey;
+
+        public string DescKeyOf(bool upgraded) =>
+            upgraded && HasUpgrade && !string.IsNullOrEmpty(Upgrade.DescKey) ? Upgrade.DescKey : DescKey;
+
+        public int CostCpOf(bool upgraded) =>
+            upgraded && HasUpgrade && Upgrade.CostCp >= 0 ? Upgrade.CostCp : CostCp;
+
+        public int BuildingStarOf(bool upgraded) =>
+            upgraded && HasUpgrade && Upgrade.BuildingStar >= 1 ? Upgrade.BuildingStar : BuildingStar;
+
+        public string AbolishOf(bool upgraded) =>
+            upgraded && HasUpgrade && !string.IsNullOrEmpty(Upgrade.Abolish) ? Upgrade.Abolish : Abolish;
+
+        public IReadOnlyList<SpawnEntry> SpawnEntriesOf(bool upgraded) =>
+            upgraded && HasUpgrade && Upgrade.SpawnEntries.Count > 0 ? Upgrade.SpawnEntries : SpawnEntries;
+
+        public IReadOnlyList<CardEffectOp> OpsOf(bool upgraded) =>
+            upgraded && HasUpgrade && Upgrade.Ops.Count > 0 ? Upgrade.Ops : Ops;
+
+        public string RarityOf(bool upgraded) =>
+            upgraded && HasUpgrade && !string.IsNullOrEmpty(Upgrade.Rarity) ? Upgrade.Rarity : Rarity;
     }
 
     public sealed class StrategyDef
@@ -413,7 +496,7 @@ namespace WarIsland.Model
     /// 地块策略定义（JSON 的 tile_strategies.entries[]）—— **统一策略总线**（BATON_9）。
     ///
     /// 一条策略 = 策略对象（target_scope）+ 触发方式（trigger_mode）+ 策略效果（effects）：
-    ///   · active：卡牌带着 `required_tile_strategy` 打到本格才发动（征募 / 简易工事）；
+    ///   · active：卡牌带着 `required_tile_strategy` 打到本格才发动（征募 / 工事）；
     ///   · passive：自动把 effects 记到目标格的账本上（粮食给养 / 地面军团 / 箭术专精）。
     /// </summary>
     public sealed class TileStrategyDef
@@ -432,11 +515,28 @@ namespace WarIsland.Model
         public readonly List<string> UnitIds = new List<string>();
         /// <summary>格子详情/悬停卡的代表兵种（纯展示；不影响产出规则）。</summary>
         public string DisplayUnit = "";
-        /// <summary>策略效果列表（原子操作）。</summary>
+        /// <summary>策略效果列表（原子操作；`effects_by_star` 缺省时的兜底）。</summary>
         public readonly List<StrategyEffect> Effects = new List<StrategyEffect>();
+        /// <summary>
+        /// 按建筑星级取的效果表（BATON_12，长度 3 = 1★/2★/3★）。
+        /// 空 = 用 <see cref="Effects"/>；非空 = **完全替换**（每颗星自己一份完整清单）。
+        /// 给粮食给养 / 地面军团 / 箭术专精 / 铁匠铺 / 伐木场 / 城镇大厅用。
+        /// </summary>
+        public readonly List<List<StrategyEffect>> EffectsByStar = new List<List<StrategyEffect>>();
+        /// <summary>本策略作用到哪些单位：all / troops / towers（BATON_12）。</summary>
+        public string TargetUnits = StrategyUnitFilters.All;
 
         public bool IsActive => TriggerMode == StrategyTriggerModes.Active;
         public bool IsPassive => TriggerMode == StrategyTriggerModes.Passive;
+
+        /// <summary>某颗星生效的效果清单（唯一读取口）。</summary>
+        public IReadOnlyList<StrategyEffect> EffectsOf(int star)
+        {
+            if (EffectsByStar.Count == 0) return Effects;
+            int i = Math.Clamp(star, 1, 3) - 1;
+            if (i >= EffectsByStar.Count) i = EffectsByStar.Count - 1;
+            return EffectsByStar[i];
+        }
 
         /// <summary>允许产出某兵种（空 unit_ids = 全部允许）。</summary>
         public bool AllowsUnit(string unitId)
@@ -734,28 +834,24 @@ namespace WarIsland.Model
                             TargetScope = JVal.Str(ed, "target_scope", StrategyScopes.Self),
                             TriggerEvent = JVal.Str(ed, "trigger_event", TriggerBus.OnRecruit),
                             DisplayUnit = JVal.Str(ed, "display_unit", ""),
+                            TargetUnits = JVal.Str(ed, "target_units", StrategyUnitFilters.All),
                         };
                         var cts = JVal.StringArray(ed, "card_types");
                         if (cts != null) def.CardTypes.AddRange(cts);
                         var uids = JVal.StringArray(ed, "unit_ids");
                         if (uids != null) def.UnitIds.AddRange(uids);
                         var effs = JVal.List(ed, "effects");
-                        if (effs != null)
+                        if (effs != null) ParseStrategyEffects(effs, def.Effects);
+                        // BATON_12：按建筑星级的效果表（1★/2★/3★ 各一份完整清单）。
+                        var byStar = JVal.List(ed, "effects_by_star");
+                        if (byStar != null)
                         {
-                            foreach (object eo in effs)
+                            foreach (object so in byStar)
                             {
-                                var edd = JVal.AsDict(eo);
-                                if (edd == null) continue;
-                                def.Effects.Add(new StrategyEffect
-                                {
-                                    Op = JVal.Str(edd, "op", ""),
-                                    UnitId = JVal.Str(edd, "unit_id", ""),
-                                    Count = JVal.Int(edd, "count", 0),
-                                    StatusId = JVal.Str(edd, "status_id", ""),
-                                    Stacks = Math.Max(JVal.Int(edd, "stacks", 1), 1),
-                                    RangeAdd = JVal.Double(edd, "range_add", 0.0),
-                                    Layer = JVal.Str(edd, "layer", ""),
-                                });
+                                var list = JVal.AsList(so);
+                                var bucket = new List<StrategyEffect>();
+                                if (list != null) ParseStrategyEffects(list, bucket);
+                                def.EffectsByStar.Add(bucket);
                             }
                         }
                         if (!string.IsNullOrEmpty(def.Id)) cfg.TileStrategyTable[def.Id] = def;
@@ -940,6 +1036,10 @@ namespace WarIsland.Model
                     {
                         Id = JVal.Str(cd, "id", ""),
                         DisplayName = JVal.Str(cd, "display_name", ""),
+                        NameKey = JVal.Str(cd, "name_key", ""),
+                        DescKey = JVal.Str(cd, "desc_key", ""),
+                        TipKey = JVal.Str(cd, "tip_key", ""),
+                        Rarity = CardRarities.Normalize(JVal.Str(cd, "rarity", CardRarities.Common)),
                         CardType = cardType,
                         Lifecycle = JVal.Str(cd, "lifecycle", CardLifecycles.Normal),
                         Building = JVal.Str(cd, "building", ""),
@@ -950,21 +1050,15 @@ namespace WarIsland.Model
                         CostCp = JVal.Int(cd, "cost_cp", 0),
                         BuildingStar = Math.Clamp(JVal.Int(cd, "building_star", 1), 1, 3),
                         Count = JVal.Int(cd, "count", 1),
+                        Permanent = JVal.Bool(cd, "permanent", false),
+                        Abolish = JVal.Str(cd, "abolish", ""),
+                        StatusCard = JVal.Bool(cd, "status_card", false),
                     };
                     var entries = JVal.List(cd, "spawn_entries");
-                    if (entries != null)
-                    {
-                        foreach (object eo in entries)
-                        {
-                            var ed = JVal.AsDict(eo);
-                            if (ed == null) continue;
-                            c.SpawnEntries.Add(new SpawnEntry
-                            {
-                                UnitId = JVal.Str(ed, "unit_id", ""),
-                                Count = JVal.Int(ed, "count", 1),
-                            });
-                        }
-                    }
+                    if (entries != null) ParseSpawnEntries(entries, c.SpawnEntries);
+                    var ops = JVal.List(cd, "ops");
+                    if (ops != null) ParseCardOps(ops, c.Ops);
+                    c.Upgrade = ParseUpgrade(cd);
                     // 旧字段 unit/units 只做搬迁提示，不再静默兼容（否则会悄悄少出兵）。
                     if (JVal.Str(cd, "unit", "").Length > 0 || cd.ContainsKey("units"))
                         notes.Add($"卡 {c.Id} 仍在用旧字段 unit/units：请改成 spawn_entries[]");
@@ -1011,6 +1105,79 @@ namespace WarIsland.Model
 
             _ = units;
             return cfg;
+        }
+
+        /// <summary>解析 effects[]（基础效果与 effects_by_star 的分桶共用同一段）。</summary>
+        private static void ParseStrategyEffects(IReadOnlyList<object> rows, List<StrategyEffect> into)
+        {
+            foreach (object eo in rows)
+            {
+                var edd = JVal.AsDict(eo);
+                if (edd == null) continue;
+                into.Add(new StrategyEffect
+                {
+                    Op = JVal.Str(edd, "op", ""),
+                    UnitId = JVal.Str(edd, "unit_id", ""),
+                    Count = JVal.Int(edd, "count", 0),
+                    StatusId = JVal.Str(edd, "status_id", ""),
+                    Stacks = Math.Max(JVal.Int(edd, "stacks", 1), 1),
+                    RangeAdd = JVal.Double(edd, "range_add", 0.0),
+                    Layer = JVal.Str(edd, "layer", ""),
+                });
+            }
+        }
+
+        /// <summary>解析卡牌原子效果（cards[].ops / upgrade.ops 共用）。</summary>
+        private static void ParseCardOps(IReadOnlyList<object> rows, List<CardEffectOp> into)
+        {
+            foreach (object oo in rows)
+            {
+                var od = JVal.AsDict(oo);
+                if (od == null) continue;
+                into.Add(new CardEffectOp
+                {
+                    Op = JVal.Str(od, "op", ""),
+                    StatusId = JVal.Str(od, "status_id", ""),
+                    Value = JVal.Double(od, "value", 0.0),
+                    Stacks = Math.Max(JVal.Int(od, "stacks", 1), 1),
+                    Target = JVal.Str(od, "target", "enemy_army"),
+                });
+            }
+        }
+
+        private static void ParseSpawnEntries(IReadOnlyList<object> rows, List<SpawnEntry> into)
+        {
+            foreach (object eo in rows)
+            {
+                var ed = JVal.AsDict(eo);
+                if (ed == null) continue;
+                into.Add(new SpawnEntry
+                {
+                    UnitId = JVal.Str(ed, "unit_id", ""),
+                    Count = JVal.Int(ed, "count", 1),
+                });
+            }
+        }
+
+        private static CardUpgradeDef ParseUpgrade(IDictionary<string, object> cd)
+        {
+            var up = JVal.Dict(cd, "upgrade");
+            if (up == null) return null;
+            var def = new CardUpgradeDef
+            {
+                Present = true,
+                NameKey = JVal.Str(up, "name_key", ""),
+                DescKey = JVal.Str(up, "desc_key", ""),
+                CostCp = JVal.Int(up, "cost_cp", -1),
+                BuildingStar = JVal.Int(up, "building_star", -1),
+                Abolish = JVal.Str(up, "abolish", ""),
+                Rarity = JVal.Str(up, "rarity", ""),
+            };
+            var entries = JVal.List(up, "spawn_entries");
+            if (entries != null) ParseSpawnEntries(entries, def.SpawnEntries);
+            var ops = JVal.List(up, "ops");
+            if (ops != null) ParseCardOps(ops, def.Ops);
+            return def;
         }
 
         private bool HasMechanic(string id)
@@ -1076,7 +1243,9 @@ namespace WarIsland.Model
             return errors;
         }
 
-        public List<string> Validate(UnitCatalog units)
+        public List<string> Validate(UnitCatalog units) => Validate(units, null);
+
+        public List<string> Validate(UnitCatalog units, StatusCatalog statuses)
         {
             var errors = new List<string>();
 
@@ -1192,7 +1361,7 @@ namespace WarIsland.Model
                         if (!CardKinds.IsValid(s.CardTypes[i]))
                             errors.Add($"主动策略 {kv.Key} 的 card_types 含非法值 {s.CardTypes[i]}");
                     }
-                    if (s.Effects.Count > 0)
+                    if (s.Effects.Count > 0 || s.EffectsByStar.Count > 0)
                         errors.Add($"主动策略 {kv.Key} 不该带 effects（主动策略的产出由卡牌 spawn_entries 决定）");
                     if (s.TargetScope != StrategyScopes.Self)
                         errors.Add($"主动策略 {kv.Key} 的 target_scope 必须是 self");
@@ -1201,16 +1370,36 @@ namespace WarIsland.Model
                 {
                     if (!TriggerBus.IsValidTrigger(s.TriggerEvent))
                         errors.Add($"被动策略 {kv.Key} 的 trigger_event='{s.TriggerEvent}' 非法");
-                    if (s.Effects.Count == 0)
+                    if (s.Effects.Count == 0 && s.EffectsByStar.Count == 0)
                         errors.Add($"被动策略 {kv.Key} 没有 effects（等于什么都不做）");
                     for (int i = 0; i < s.Effects.Count; i++)
                     {
                         if (!s.Effects[i].IsValid(out string effError))
                             errors.Add($"被动策略 {kv.Key} 的 effects[{i}]：{effError}");
                     }
+                    // BATON_12：按星级的效果表必须正好 3 档，且每一档至少一条合法效果。
+                    if (s.EffectsByStar.Count > 0 && s.EffectsByStar.Count != 3)
+                        errors.Add($"被动策略 {kv.Key} 的 effects_by_star 必须是 3 档（1★/2★/3★），现在是 {s.EffectsByStar.Count}");
+                    for (int star = 0; star < s.EffectsByStar.Count; star++)
+                    {
+                        var bucket = s.EffectsByStar[star];
+                        if (bucket.Count == 0)
+                            errors.Add($"被动策略 {kv.Key} 的 effects_by_star[{star + 1}★] 是空的");
+                        for (int i = 0; i < bucket.Count; i++)
+                        {
+                            if (!bucket[i].IsValid(out string effError))
+                                errors.Add($"被动策略 {kv.Key} 的 effects_by_star[{star + 1}★][{i}]：{effError}");
+                        }
+                    }
                     if (s.CardTypes.Count > 0)
                         errors.Add($"被动策略 {kv.Key} 不该写 card_types（它不接受卡牌）");
                 }
+                if (!StrategyUnitFilters.IsValid(s.TargetUnits))
+                    errors.Add($"策略 {kv.Key} 的 target_units='{s.TargetUnits}' 非法（all/troops/towers）");
+                if (s.TargetUnits != StrategyUnitFilters.All && s.IsActive)
+                    errors.Add($"主动策略 {kv.Key} 不该写 target_units（它只负责准入）");
+                if (s.TargetScope == StrategyScopes.SameRow && s.IsActive)
+                    errors.Add($"主动策略 {kv.Key} 不能用 same_row（整行只给被动策略）");
             }
 
             var seenCards = new HashSet<string>(StringComparer.Ordinal);
@@ -1229,6 +1418,54 @@ namespace WarIsland.Model
                 if (CpCap > 0 && c.CostCp > CpCap)
                     errors.Add($"卡 {c.Id} 的 cost_cp={c.CostCp} 超过单轮 CP 上限 {CpCap}（会变成死牌）");
                 if (!CardLifecycles.IsValid(c.Lifecycle)) errors.Add($"卡 {c.Id} 的 lifecycle 非法");
+                if (!CardRarities.IsValid(c.Rarity))
+                    errors.Add($"卡 {c.Id} 的 rarity={c.Rarity} 非法（common/uncommon/rare）");
+                if (c.Abolish != "" && c.Abolish != "random" && c.Abolish != "choose")
+                    errors.Add($"卡 {c.Id} 的 abolish={c.Abolish} 非法（空/random/choose）");
+                // 永久牌：必须 power（不进任何牌堆区），且必须有可常驻的效果。
+                if (c.Permanent && c.Lifecycle != CardLifecycles.Power)
+                    errors.Add($"永久牌 {c.Id} 的 lifecycle 必须是 power（现在是 {c.Lifecycle}）");
+                // 原子效果（BATON_12）：每条都要合法，状态类必须能在 status_effects.json 里找到。
+                for (int i = 0; i < c.Ops.Count; i++)
+                {
+                    if (!c.Ops[i].IsValid(out string opError))
+                    {
+                        errors.Add($"卡 {c.Id} 的 ops[{i}]：{opError}");
+                        continue;
+                    }
+                    if (statuses != null && !string.IsNullOrEmpty(c.Ops[i].StatusId) &&
+                        !statuses.IsValidId(c.Ops[i].StatusId))
+                        errors.Add($"卡 {c.Id} 的 ops[{i}] 引用了未注册状态 {c.Ops[i].StatusId}");
+                }
+                // 锻造升级：只校验"写了的那部分"，没写的沿用基础卡。
+                if (c.Upgrade != null && c.Upgrade.Present)
+                {
+                    CardUpgradeDef up = c.Upgrade;
+                    if (up.CostCp >= 0 && up.CostCp > CpCap)
+                        errors.Add($"卡 {c.Id} 的 upgrade.cost_cp={up.CostCp} 超过 CP 上限 {CpCap}");
+                    if (up.BuildingStar > MaxStar)
+                        errors.Add($"卡 {c.Id} 的 upgrade.building_star={up.BuildingStar} 越界（1..{MaxStar}）");
+                    if (!string.IsNullOrEmpty(up.Abolish) && up.Abolish != "random" && up.Abolish != "choose")
+                        errors.Add($"卡 {c.Id} 的 upgrade.abolish={up.Abolish} 非法（空/random/choose）");
+                    if (!string.IsNullOrEmpty(up.Rarity) && !CardRarities.IsValid(up.Rarity))
+                        errors.Add($"卡 {c.Id} 的 upgrade.rarity={up.Rarity} 非法");
+                    for (int i = 0; i < up.SpawnEntries.Count; i++)
+                    {
+                        SpawnEntry e = up.SpawnEntries[i];
+                        if (units != null && units.Get(e.UnitId) == null)
+                            errors.Add($"卡 {c.Id} 的 upgrade.spawn_entries[{i}] 引用了未定义单位 {e.UnitId}");
+                        if (e.Count < 1 || e.Count > 12)
+                            errors.Add($"卡 {c.Id} 的 upgrade.spawn_entries[{i}].count={e.Count} 越界（1..12）");
+                    }
+                    for (int i = 0; i < up.Ops.Count; i++)
+                    {
+                        if (!up.Ops[i].IsValid(out string opError))
+                            errors.Add($"卡 {c.Id} 的 upgrade.ops[{i}]：{opError}");
+                        else if (statuses != null && !string.IsNullOrEmpty(up.Ops[i].StatusId) &&
+                                 !statuses.IsValidId(up.Ops[i].StatusId))
+                            errors.Add($"卡 {c.Id} 的 upgrade.ops[{i}] 引用了未注册状态 {up.Ops[i].StatusId}");
+                    }
+                }
                 // 拖拽出牌的目标模式：必须是合法枚举之一（缺省也算错 —— 界面不许猜）。
                 if (!CardTargetModes.IsValid(c.TargetMode))
                 {
@@ -1301,8 +1538,9 @@ namespace WarIsland.Model
                             !StrategyAllows(c.RequiredTileStrategy, e.UnitId) && TileStrategyTable.ContainsKey(c.RequiredTileStrategy))
                             errors.Add($"{c.CardType} 牌 {c.Id} 的 {e.UnitId} 不在策略 {c.RequiredTileStrategy} 允许的 unit_ids 里");
                     }
-                    if (c.Lifecycle != CardLifecycles.Normal && c.Lifecycle != CardLifecycles.TempFreeThisTurn)
-                        errors.Add($"{c.CardType} 牌 {c.Id} 必须循环（lifecycle=normal）");
+                    if (c.Lifecycle != CardLifecycles.Normal && c.Lifecycle != CardLifecycles.Exhaust &&
+                        c.Lifecycle != CardLifecycles.TempFreeThisTurn)
+                        errors.Add($"{c.CardType} 牌 {c.Id} 必须 normal / exhaust / temp_free_this_turn（BATON_12：征召可废除）");
                     if (c.Units < 1 || c.Units > 12)
                         errors.Add($"{c.CardType} 牌 {c.Id} 的 spawn_entries 总人数={c.Units} 越界（1..12）");
                 }
@@ -1336,25 +1574,30 @@ namespace WarIsland.Model
 
                         case CardKind.General:
                             generalCards++;
-                            // 通用牌：必须显式挂一个已定义的效果（strategies 或机制总线），否则就是死牌。
-                            if (string.IsNullOrEmpty(c.Effect))
-                                errors.Add($"通用牌 {c.Id} 必须显式写 effect（指向 strategies 里的效果），不许空牌");
-                            else if (c.IsPower && !Strategies.ContainsKey(c.Effect))
+                            // 通用牌：必须显式挂一个已定义的效果（legacy strategies 或 BATON_12 的 ops），否则就是死牌。
+                            bool hasOps = c.Ops.Count > 0 || (c.HasUpgrade && c.Upgrade.Ops.Count > 0);
+                            if (string.IsNullOrEmpty(c.Effect) && !hasOps)
+                                errors.Add($"通用牌 {c.Id} 必须显式写 effect 或 ops（不许空牌）");
+                            else if (!string.IsNullOrEmpty(c.Effect) && c.IsPower && !Strategies.ContainsKey(c.Effect))
                                 errors.Add($"power 牌 {c.Id} 的 effect='{c.Effect}' 不在 strategies 里（常驻效果只能走这张表）");
-                            else if (!c.IsPower && !Strategies.ContainsKey(c.Effect) && !HasMechanic(c.Effect))
+                            else if (!string.IsNullOrEmpty(c.Effect) && !c.IsPower &&
+                                     !Strategies.ContainsKey(c.Effect) && !HasMechanic(c.Effect))
                                 errors.Add($"通用牌 {c.Id} 的 effect='{c.Effect}' 既不在 strategies 也不在 mechanics 里（死牌）");
                             if (c.SpawnEntries.Count > 0)
                                 errors.Add($"通用牌 {c.Id} 不该有 spawn_entries（它不产实体）");
+                            if (c.StatusCard && c.Count > 0)
+                                errors.Add($"状态牌 {c.Id} 的 count 必须为 0（不进初始牌堆）");
                             if (c.IsPower)
                             {
                                 if (c.TargetMode != CardTargetModes.NoneGlobal)
                                     errors.Add($"power 牌 {c.Id} 必须 target_mode={CardTargetModes.NoneGlobal}（常驻效果不指格子）");
-                                if (c.Count > 0 && !Strategies.ContainsKey(c.Effect))
+                                if (c.Count > 0 && string.IsNullOrEmpty(c.Effect) && !hasOps)
                                     errors.Add($"power 牌 {c.Id} 没有可生效的常驻效果");
                             }
-                            else if (c.Lifecycle != CardLifecycles.Normal)
+                            else if (c.Lifecycle != CardLifecycles.Normal && c.Lifecycle != CardLifecycles.Exhaust)
                             {
-                                errors.Add($"通用牌 {c.Id} 只有 normal（单轮效果）或 power（整场常驻）两种生命周期");
+                                // BATON_12：通用牌可以是 normal（回弃牌堆）或 exhaust（战吼/震慑/黏液 → 废牌堆）。
+                                errors.Add($"通用牌 {c.Id} 只有 normal / exhaust / power 三种生命周期");
                             }
                             break;
                     }

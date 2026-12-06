@@ -64,6 +64,18 @@ namespace WarIsland.Model
         public readonly List<StrategyBonusSpawn> BonusSpawns = new List<StrategyBonusSpawn>();
         /// <summary>本格产出的单位要挂的状态（铁匠铺护甲 +1 这类，原子效果）。</summary>
         public readonly List<StrategyUnitBuff> UnitStatuses = new List<StrategyUnitBuff>();
+        /// <summary>只给**训练出的兵**的状态（BATON_12：铁匠铺「本行训练单位」）。</summary>
+        public readonly List<StrategyUnitBuff> TroopStatuses = new List<StrategyUnitBuff>();
+        /// <summary>只给**防御塔**的状态（BATON_12：伐木场「本行防御塔」）。</summary>
+        public readonly List<StrategyUnitBuff> TowerStatuses = new List<StrategyUnitBuff>();
+
+        /// <summary>某个产出物该吃哪一份状态（兵 = 通用 + 兵专属；塔 = 通用 + 塔专属）。</summary>
+        public IEnumerable<StrategyUnitBuff> StatusesFor(bool isTower)
+        {
+            for (int i = 0; i < UnitStatuses.Count; i++) yield return UnitStatuses[i];
+            var list = isTower ? TowerStatuses : TroopStatuses;
+            for (int i = 0; i < list.Count; i++) yield return list[i];
+        }
 
         public int LayersOf(string grant)
         {
@@ -99,6 +111,20 @@ namespace WarIsland.Model
                 if (hit == null) UnitStatuses.Add(new StrategyUnitBuff { StatusId = src.StatusId, Stacks = src.Stacks });
                 else hit.Stacks += src.Stacks;
             }
+            MergeStatuses(TroopStatuses, other.TroopStatuses);
+            MergeStatuses(TowerStatuses, other.TowerStatuses);
+        }
+
+        private static void MergeStatuses(List<StrategyUnitBuff> into, List<StrategyUnitBuff> from)
+        {
+            for (int i = 0; i < from.Count; i++)
+            {
+                StrategyUnitBuff src = from[i];
+                StrategyUnitBuff hit = into.Find(x =>
+                    string.Equals(x.StatusId, src.StatusId, StringComparison.Ordinal));
+                if (hit == null) into.Add(new StrategyUnitBuff { StatusId = src.StatusId, Stacks = src.Stacks });
+                else hit.Stacks += src.Stacks;
+            }
         }
 
         public string Describe()
@@ -131,12 +157,14 @@ namespace WarIsland.Model
     {
         public const string OnRecruit = "on_recruit";
         public const string OnBuild = "on_build";
+        public const string PlanningStart = "planning_start";
         public const string PlanningEnd = "planning_end";
         public const string BattleStart = "battle_start";
 
         public static bool IsValidTrigger(string t)
         {
-            return t == OnRecruit || t == OnBuild || t == PlanningEnd || t == BattleStart;
+            return t == OnRecruit || t == OnBuild || t == PlanningStart ||
+                   t == PlanningEnd || t == BattleStart;
         }
 
         /// <summary>
@@ -167,7 +195,7 @@ namespace WarIsland.Model
 
                     List<int> cells = ScopeCells(cfg, arena, b.Tile, sdef.TargetScope);
                     for (int c = 0; c < cells.Count; c++)
-                        ApplyEffects(BuffAt(map, cells[c]), sdef);
+                        ApplyEffects(BuffAt(map, cells[c]), sdef, b.Star);
                 }
             }
             return map;
@@ -204,12 +232,12 @@ namespace WarIsland.Model
                 if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
                 List<int> cells = ScopeCells(cfg, arena, fromTile, sdef.TargetScope);
                 if (!cells.Contains(toTile)) continue;
-                ApplyEffects(buff, sdef);
+                ApplyEffects(buff, sdef, b.Star);
             }
             return buff;
         }
 
-        /// <summary>作用域 → 目标格清单（self = 本格；其余走棋盘二维邻接）。</summary>
+        /// <summary>作用域 → 目标格清单（self = 本格；same_row = 整行全宽；其余走棋盘二维邻接）。</summary>
         public static List<int> ScopeCells(PlanningConfig cfg, BoardArena arena, int tile, string scope)
         {
             var list = new List<int>();
@@ -217,6 +245,19 @@ namespace WarIsland.Model
             if (scope == StrategyScopes.Self)
             {
                 list.Add(tile);
+                return list;
+            }
+            if (scope == StrategyScopes.SameRow)
+            {
+                // BATON_12：整行 = 该建筑所在 row 的全部格子（含本格），按列序返回。
+                int row = arena.RowOf(tile);
+                if (row < 0) return list;
+                int cols = cfg != null && cfg.Cols > 0 ? cfg.Cols : 6;
+                for (int col = 0; col < cols; col++)
+                {
+                    int t = arena.TileAt(col, row);
+                    if (t > 0) list.Add(t);
+                }
                 return list;
             }
             string axis = StrategyScopes.AxisOf(scope);
@@ -243,12 +284,13 @@ namespace WarIsland.Model
             return list;
         }
 
-        private static void ApplyEffects(CellBuff buff, TileStrategyDef sdef)
+        private static void ApplyEffects(CellBuff buff, TileStrategyDef sdef, int star)
         {
             if (buff == null || sdef == null) return;
-            for (int i = 0; i < sdef.Effects.Count; i++)
+            IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(star);
+            for (int i = 0; i < effects.Count; i++)
             {
-                StrategyEffect e = sdef.Effects[i];
+                StrategyEffect e = effects[i];
                 switch (e.Op)
                 {
                     case StrategyOps.BonusSpawnCount:
@@ -263,12 +305,28 @@ namespace WarIsland.Model
                         buff.BonusSpawns.Add(new StrategyBonusSpawn { UnitId = e.UnitId, Count = e.Count });
                         break;
                     case StrategyOps.GrantUnitBuff:
-                        buff.UnitStatuses.Add(new StrategyUnitBuff { StatusId = e.StatusId, Stacks = e.Stacks });
+                        AddStatus(buff, sdef.TargetUnits, e.StatusId, e.Stacks);
                         break;
                     case StrategyOps.RangeAdd:
                         buff.RangeAdd += e.RangeAdd;
                         break;
+                    case StrategyOps.CpBonus:
+                    case StrategyOps.DrawBonus:
+                        // 指挥所是"规划开始"的钩子，由 BoardSession 直接读策略表；
+                        // 这里不做 per-cell 记账（它不属于任何一个格子的产出）。
+                        break;
                 }
+            }
+        }
+
+        private static void AddStatus(CellBuff buff, string targetUnits, string statusId, int stacks)
+        {
+            var row = new StrategyUnitBuff { StatusId = statusId, Stacks = stacks };
+            switch (targetUnits)
+            {
+                case StrategyUnitFilters.Troops: buff.TroopStatuses.Add(row); break;
+                case StrategyUnitFilters.Towers: buff.TowerStatuses.Add(row); break;
+                default: buff.UnitStatuses.Add(row); break;
             }
         }
 

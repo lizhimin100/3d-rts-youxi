@@ -157,11 +157,11 @@ namespace WarIsland.Model
                 "被拒的那一次出牌没有副作用（CP / 手牌 / 弃牌堆 / 军队全不变）",
                 $"cp={board.Match.Cp}/{cpBefore} hand={board.Match.Hand.Count}/{handBefore}");
 
-            // ---- 5. 合法进攻：只对这一格生效，产出 = 卡面 4 + 粮食给养 1 + 地面军团 2 ----
+            // ---- 5. 合法进攻：只对这一格生效，产出 = 卡面 3 + 粮食给养 1 + 地面军团 2 ----
             PlayResult ok = board.PlayAt(hand.Token, barracksTile);
             int produced = ok.Produced;
-            report.Expect(ok.Ok && produced == 7 && ok.Towers == 0,
-                "进攻牌落到兵营格 → 产出 7 名（卡面 4 + 粮食给养 1 + 地面军团 2）", ok.Line());
+            report.Expect(ok.Ok && produced == 6 && ok.Towers == 0,
+                "进攻牌落到兵营格 → 产出 6 名（卡面 3 + 粮食给养 1 + 地面军团 2）", ok.Line());
 
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);

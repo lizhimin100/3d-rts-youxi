@@ -1001,3 +1001,50 @@ static func raid_avatar_float_sec() -> float:
 
 static func raid_avatar_float_offset_y() -> float:
 	return _num("enemy_raid", "avatar_float_offset_y", 30.0, -40.0, 120.0)
+
+
+# ===========================================================================
+# BATON_12：永久牌「融入棋盘」流光
+# ===========================================================================
+static func permanent_flow_sec() -> float:
+	return _num("permanent_dissolve", "flow_sec", 0.62, 0.1, 2.0)
+
+
+static func permanent_flow_arc() -> float:
+	return _num("permanent_dissolve", "flow_arc", 120.0, -400.0, 400.0)
+
+
+static func permanent_streak_len() -> float:
+	return _num("permanent_dissolve", "streak_len", 86.0, 8.0, 300.0)
+
+
+static func permanent_streak_width() -> float:
+	return _num("permanent_dissolve", "streak_width", 10.0, 1.0, 60.0)
+
+
+static func permanent_start_scale() -> float:
+	return _num("permanent_dissolve", "start_scale", 0.42, 0.05, 2.0)
+
+
+static func permanent_end_scale() -> float:
+	return _num("permanent_dissolve", "end_scale", 0.16, 0.0, 2.0)
+
+
+static func permanent_spin_deg() -> float:
+	return _num("permanent_dissolve", "spin_deg", 210.0, -720.0, 720.0)
+
+
+static func permanent_trail_dots() -> int:
+	return clampi(int(_num("permanent_dissolve", "trail_dots", 7.0, 0.0, 24.0)), 0, 24)
+
+
+static func permanent_trail_sec() -> float:
+	return _num("permanent_dissolve", "trail_sec", 0.34, 0.05, 1.5)
+
+
+static func permanent_flash_alpha() -> float:
+	return _num("permanent_dissolve", "flash_alpha", 0.55, 0.0, 1.0)
+
+
+static func permanent_flash_sec() -> float:
+	return _num("permanent_dissolve", "flash_sec", 0.28, 0.05, 1.5)

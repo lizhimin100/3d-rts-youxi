@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="slimeBg" cx="0.5" cy="0.34" r="0.78">
+      <stop offset="0" stop-color="#24301C"/>
+      <stop offset="0.62" stop-color="#141A10"/>
+      <stop offset="1" stop-color="#0A0D08"/>
+    </radialGradient>
+    <radialGradient id="slimeBody" cx="0.42" cy="0.28" r="0.78">
+      <stop offset="0" stop-color="#B7D96A"/>
+      <stop offset="0.5" stop-color="#7FAE3E"/>
+      <stop offset="1" stop-color="#3F5E22"/>
+    </radialGradient>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="url(#slimeBg)"/>
+  <path d="M32 12 C19 12 11 23 11 34 C11 46 19 53 32 53 C45 53 53 46 53 34 C53 23 45 12 32 12 Z"
+        fill="url(#slimeBody)" stroke="#243814" stroke-width="1.6"/>
+  <path d="M21 24 Q26 18 33 20 Q27 22 24 28 Z" fill="#E6F5B0" opacity="0.55"/>
+  <ellipse cx="24" cy="33" rx="3.2" ry="4.2" fill="#14200C"/>
+  <ellipse cx="40" cy="33" rx="3.2" ry="4.2" fill="#14200C"/>
+  <circle cx="25.2" cy="31.6" r="1.1" fill="#F4FFD8"/>
+  <circle cx="41.2" cy="31.6" r="1.1" fill="#F4FFD8"/>
+  <path d="M26 43 Q32 47 38 43" fill="none" stroke="#1C2A10" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="17" cy="44" r="3" fill="#6E9A36" opacity="0.7"/>
+  <circle cx="47" cy="41" r="2.4" fill="#6E9A36" opacity="0.7"/>
+  <circle cx="45" cy="49" r="1.8" fill="#A8CE64" opacity="0.6"/>
+</svg>

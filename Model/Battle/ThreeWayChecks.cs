@@ -167,8 +167,8 @@ namespace WarIsland.Model
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 0, 2));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 0, 1));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 0, 2));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_crossbowman", 0, 1));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_crossbowman", 1, 2, "build_archery_range"));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 0, 1));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 1, 2, "build_archery_range"));
 
             // ---- ③ 只有塔活着 → 光点池必须为 0 ----
             if (rules != null && arena != null && level != null)

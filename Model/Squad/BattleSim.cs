@@ -112,6 +112,22 @@ namespace WarIsland.Model
         public bool Alive => WasAlive && !Purged && Hp > 0.0;
     }
 
+    /// <summary>
+    /// 一条击杀记录（BATON_12「掠夺」的唯一数据源）：谁杀的、杀的谁、死者是不是塔。
+    /// 只在 <see cref="BattleSim"/> 的伤害落点写一次，不参与任何战斗数值。
+    /// </summary>
+    public sealed class BattleKill
+    {
+        public int KillerSide;
+        public string KillerUnitId = "";
+        /// <summary>凶手兵种是否带 `passive_trait=plunder`（掠夺）。</summary>
+        public bool KillerPlunder;
+        public string VictimUnitId = "";
+        /// <summary>死者是不是防御塔（塔不计掠夺层数）。</summary>
+        public bool VictimIsTower;
+        public double Time;
+    }
+
     internal sealed class BattleShot
     {
         public int Side;
@@ -192,6 +208,11 @@ namespace WarIsland.Model
 
         private readonly List<BattleUnit> _units = new List<BattleUnit>();
         private readonly List<BattleShot> _shots = new List<BattleShot>();
+        /// <summary>本场击杀流水（BATON_12「掠夺」）；只增不减，结算后由局层读取。</summary>
+        private readonly List<BattleKill> _kills = new List<BattleKill>();
+
+        /// <summary>本场全部击杀（只读）。</summary>
+        public IReadOnlyList<BattleKill> Kills => _kills;
         private readonly List<WaveEntry> _waves = new List<WaveEntry>();
         private int _nextWave;
         private int _nextSquadId = 1;
@@ -1197,6 +1218,7 @@ namespace WarIsland.Model
             ResolveSeparation();
             UpdateAttacks(dt);
             UpdateShots(dt);
+            UpdateRegen(dt);
             Cleanup();
             UpdateStats(dt);
             UpdateStates(dt);
@@ -1941,9 +1963,40 @@ namespace WarIsland.Model
                 StatOf(source.Side, source.Def.Id).Kills += 1;
                 if (source.Side == 0) _stats.PlayerKills += 1;
                 else _stats.EnemyKills += 1;
+                _kills.Add(new BattleKill
+                {
+                    KillerSide = source.Side,
+                    KillerUnitId = source.Def.Id,
+                    KillerPlunder = string.Equals(source.Def.PassiveTrait, UnitPassives.Plunder,
+                        StringComparison.Ordinal),
+                    VictimUnitId = target.Def.Id,
+                    VictimIsTower = target.Def.IsTower,
+                    Time = Round2(_time),
+                });
                 KillUnit(target);
             }
             PushHit(target, damage, feedback, lethal);
+        }
+
+        /// <summary>
+        /// 每秒回血（BATON_12「重振」）：只读 status_effects.json 的 regen_per_sec / heal_mult，
+        /// 不在这里写任何数值。层数 × 每秒回复 × dt × (1 + 恢复加成)，封顶 HpMax。
+        /// 只治疗**还活着**的实体（塔也吃，因为"全军"包含塔）。
+        /// </summary>
+        private void UpdateRegen(double dt)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Purged || s.Hp >= s.HpMax) continue;
+                List<ActiveStatus> list = StatusesOf(s.Id);
+                if (list.Count == 0) continue;
+                StatusAggregate agg = StatusMath.Aggregate(_statuses, list);
+                if (agg.RegenPerSec <= 0.0) continue;
+                double heal = agg.RegenPerSec * dt * (1.0 + Math.Max(agg.HealMult, 0.0));
+                if (heal <= 0.0) continue;
+                s.Hp = Math.Min(s.Hp + heal, s.HpMax);
+            }
         }
 
         private void UpdateShots(double dt)
@@ -2203,6 +2256,18 @@ namespace WarIsland.Model
                 string.Equals(x.StatusId, statusId, StringComparison.Ordinal));
             if (idx < 0) unit.Statuses.Add(new ActiveStatus(statusId, n));
             else if (n > unit.Statuses[idx].Stacks) unit.Statuses[idx] = new ActiveStatus(statusId, n);
+            return true;
+        }
+
+        /// <summary>
+        /// **自检钩子**：直接把某名单兵的血量改成指定值（只给 --check 的"重振回血"断言用）。
+        /// 真玩法里血量只能由伤害落点改；这里不触发击杀/统计，避免污染战斗读数。
+        /// </summary>
+        public bool DebugSetHp(int unitId, double hp)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return false;
+            unit.Hp = Math.Max(0.0, Math.Min(hp, unit.HpMax));
             return true;
         }
 

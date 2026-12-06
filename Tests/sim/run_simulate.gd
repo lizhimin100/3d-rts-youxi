@@ -26,6 +26,15 @@ const ENEMIES_JSON := "res://Content/data/enemies.json"
 ## 有 assembly（底壳 + 布局卡 + 遭遇卡）的默认关卡
 const DEFAULT_SQUAD_LEVEL := "level_asm_even_four__gnoll_press"
 
+## BATON_12：第一层 5 场遭遇战（小样本冒烟时逐场跑，覆盖全部剧本/被动/塞牌）。
+const TIER1_LEVELS := [
+	"level_t1_01_gnoll_sentry",
+	"level_t1_02_slime_trio",
+	"level_t1_03_gnoll_plunderer",
+	"level_t1_04_gnoll_chieftain",
+	"level_t1_05_black_iron_lord",
+]
+
 var _level_id := ""
 var _out_path := ""
 
@@ -67,19 +76,26 @@ func _run() -> void:
 		_fail("Content/data 四张表读不全")
 		return
 
-	if _level_id.is_empty():
-		_level_id = DEFAULT_SQUAD_LEVEL
 	var shells := JsonFile.read_dict(SHELLS_JSON, {})
 	var layouts := JsonFile.read_dict(LAYOUTS_JSON, {})
 	var encounters := JsonFile.read_dict(ENCOUNTERS_JSON, {})
 	var tuning := JsonFile.read_dict(BATTLE_JSON, {})
 	var statuses := JsonFile.read_dict(STATUS_JSON, {})
+	var enemies_doc := JsonFile.read_dict(ENEMIES_JSON, {})
 	if tuning.is_empty():
 		tuning = {}
 
+	# BATON_12：小样本（≤20 局）且没指定关卡 → 5 场第一层遭遇战逐场冒烟。
+	if _level_id.is_empty() and games <= 20:
+		_run_tier1_sweep(mdl, units, combat, planning, levels, shells, layouts, encounters,
+			tuning, statuses, enemies_doc, games, seed_base)
+		return
+
+	if _level_id.is_empty():
+		_level_id = DEFAULT_SQUAD_LEVEL
 	var res: Dictionary = mdl.call("BattleSimulate",
 		units, combat, planning, levels, shells, layouts, encounters, tuning,
-		_level_id, games, seed_base, statuses, JsonFile.read_dict(ENEMIES_JSON, {}))
+		_level_id, games, seed_base, statuses, enemies_doc)
 	if not bool(res.get("ok", false)):
 		var errs: Array = res.get("errors", [])
 		print("  ✗ 小队推演错误：")
@@ -120,6 +136,81 @@ func _run() -> void:
 		return
 	print("BAND PASS")
 	quit(0)
+
+
+## BATON_12：第一层 5 场遭遇战逐场冒烟（纯工程：0 崩溃 / 0 卡死 / 0 叠模）。
+## 每个关卡跑 games/5 局（向上取整），只读工程指标，不做胜率配平判定。
+func _run_tier1_sweep(mdl: RefCounted, units: Dictionary, combat: Dictionary, planning: Dictionary,
+		levels: Dictionary, shells: Dictionary, layouts: Dictionary, encounters: Dictionary,
+		tuning: Dictionary, statuses: Dictionary, enemies_doc: Dictionary, games: int, seed_base: int) -> void:
+	var per := int(ceil(float(games) / float(TIER1_LEVELS.size())))
+	print("========== BATON_12 第一层遭遇战冒烟（%d 场 × %d 局 = %d 局）==========" % [
+		TIER1_LEVELS.size(), per, per * TIER1_LEVELS.size()])
+	print("%-34s %-6s %-6s %-7s %-8s %-8s %-8s %s" % [
+		"level", "mode", "win%", "rounds", "stuck", "overlap", "after", "intents"])
+	var bad: Array[String] = []
+	var rows: Array = []
+	var total := 0
+	var total_rounds := 0.0
+	var total_stuck := 0.0
+	var total_overlap := 0.0
+	var total_after := 0.0
+	var total_bodies := 0
+	for lid in TIER1_LEVELS:
+		var res: Dictionary = mdl.call("BattleSimulate",
+			units, combat, planning, levels, shells, layouts, encounters, tuning,
+			String(lid), per, seed_base + total, statuses, enemies_doc)
+		if not bool(res.get("ok", false)):
+			bad.append("%s ok=false %s" % [lid, str(res.get("errors", []))])
+			continue
+		var stuck := float(res.get("avg_stuck_events", 0.0))
+		var overlap := float(res.get("avg_overlap_pairs_max", 0.0))
+		var after := float(res.get("avg_overlap_pairs_after_max", 0.0))
+		if stuck > 0.0: bad.append("%s stuck=%.2f" % [lid, stuck])
+		if overlap > 0.0: bad.append("%s overlap=%.2f" % [lid, overlap])
+		if after > 0.0: bad.append("%s after=%.2f" % [lid, after])
+		var intents: Dictionary = res.get("intent_counts", {})
+		var ks: Array = intents.keys()
+		ks.sort_custom(func(a, b): return int(intents[a]) > int(intents[b]))
+		var parts: Array[String] = []
+		for k in ks:
+			parts.append("%s:%d" % [String(k), int(intents[k])])
+		print("%-34s %-6s %-6.0f %-7.2f %-8.2f %-8.2f %-8.2f %s" % [
+			String(lid).replace("level_t1_", ""), String(res.get("mode", "")),
+			float(res.get("win_rate", 0.0)) * 100.0, float(res.get("avg_rounds", 0.0)),
+			stuck, overlap, after, " ".join(parts)])
+		total += per
+		total_rounds += float(res.get("avg_rounds", 0.0))
+		total_stuck += stuck
+		total_overlap += overlap
+		total_after += after
+		total_bodies += int(res.get("enemy_bodies", 0))
+		rows.append({
+			"level": String(lid), "mode": String(res.get("mode", "")),
+			"win_rate": float(res.get("win_rate", 0.0)),
+			"avg_rounds": float(res.get("avg_rounds", 0.0)),
+			"stuck": stuck, "overlap": overlap, "after": after,
+			"intent_counts": intents,
+		})
+	var n := maxf(float(rows.size()), 1.0)
+	print("------------------------------------------------------------------------------------------")
+	print("均值：轮数 %.2f ｜ 卡住 %.2f ｜ 深叠 %.2f ｜ 分离后 %.2f ｜ 敌人本体合计 %d" % [
+		total_rounds / n, total_stuck / n, total_overlap / n, total_after / n, total_bodies])
+	var summary := {
+		"ok": bad.is_empty(), "mode": "tier1_sweep", "games": total,
+		"levels": rows, "errors": bad,
+		"avg_rounds": total_rounds / n, "avg_stuck_events": total_stuck / n,
+		"avg_overlap_pairs_max": total_overlap / n, "avg_overlap_pairs_after_max": total_after / n,
+	}
+	print("SIM " + JSON.stringify(summary))
+	_write_out(summary)
+	if bad.is_empty():
+		print("SMOKE PASS（%d 场遭遇战 / %d 局：0 崩溃 / 0 卡死 / 0 叠模；配平只在 100 局正式读数判定）" % [
+			rows.size(), total])
+		quit(0)
+	else:
+		print("SMOKE FAIL：%s" % ", ".join(bad))
+		quit(1)
 
 
 ## 配平门禁的唯一读数口（与 C# BalanceBand 同一口径；这里只做区间比较，不改规则）

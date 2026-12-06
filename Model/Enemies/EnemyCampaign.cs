@@ -18,6 +18,35 @@ namespace WarIsland.Model
     /// </summary>
     public static class EnemyCampaign
     {
+        /// <summary>
+        /// 无头推演的局级效果接收端（BATON_12）：与 CampaignSession 共用同一份原子效果语义。
+        /// </summary>
+        private sealed class SimSink : ICardEffectSink
+        {
+            public PlayerBodyState Player;
+            public EnemyRun Enemies;
+            public Action<int> LoseHp;
+
+            public void OnPlayerHpLost(int amount) => LoseHp?.Invoke(amount);
+
+            public void OnSelfStatus(string statusId, int stacks)
+            {
+                if (Player != null && !string.IsNullOrEmpty(statusId)) Player.Statuses.Apply(statusId, stacks);
+            }
+
+            public void OnEnemyStatus(string statusId, int stacks)
+            {
+                if (Enemies == null || string.IsNullOrEmpty(statusId)) return;
+                for (int i = 0; i < Enemies.Bodies.Count; i++)
+                {
+                    EnemyBodyState b = Enemies.Bodies[i];
+                    if (b.Alive && b.Statuses != null) b.Statuses.Apply(statusId, stacks);
+                }
+            }
+
+            public void OnStrategyPlayed() => Enemies?.OnPlayerStrategyPlayed();
+        }
+
         public static CampaignResult Run(
             UnitCatalog units,
             CombatRules rules,
@@ -63,10 +92,20 @@ namespace WarIsland.Model
 
             double playerHp = Math.Max(level.PlayerBaseHp, 0.0);
             double enemyHpMax = Math.Max(enemies.TotalMaxHp, 1);
+            var player = new PlayerBodyState(statuses ?? StatusCatalog.Empty);
+            board.Sink = new SimSink
+            {
+                Player = player,
+                Enemies = enemies,
+                LoseHp = n => playerHp = Math.Max(0.0, playerHp - Math.Max(n, 0)),
+            };
 
             for (int ri = 0; ri < CampaignRun.MaxRounds && playerHp > 0.0 && !enemies.AllDead; ri++)
             {
                 board.BeginPlanning();
+                // BATON_12：下回合状态 + 敌方延迟 Debuff（与手动局同一顺序）。
+                player.BeginRound();
+                enemies.FlushPendingDebuffs(player);
                 CampaignRun.CountBuildCards(board, result, true);
                 int handAtStart = board.Match.Hand.Count;
                 ScriptedPlanner.Plan(board);
@@ -87,6 +126,12 @@ namespace WarIsland.Model
                     result.IntentCounts[body.Intent.Type] = n + 1;
                 }
                 EnemyWavePlan wavePlan = enemies.BuildBattlePlan();
+                // BATON_12：塞牌（黏液）进玩家弃牌堆。
+                for (int i = 0; i < wavePlan.InjectCards.Count; i++)
+                {
+                    EnemyIntentCardInject inj = wavePlan.InjectCards[i];
+                    board.Match.AddCardToDiscard(inj.CardId, inj.Count);
+                }
                 LevelRound round = EnemyRun.MakeRound(wavePlan, $"第 {ri + 1} 轮");
 
                 // ③ 一场 60 秒死斗（与手动局同一条代码路径）。
@@ -101,6 +146,9 @@ namespace WarIsland.Model
                 result.TowersSpawned += towers;
                 if (towers > 0) result.TowerRounds += 1;
                 result.PlayerTowersSpawned += plan.Towers.Count;
+                // BATON_12：玩家本体状态（铁壁/重振/力量）与敌方本体状态在部署这一刻拍给全场。
+                battle.StampBodyStatuses(0, player.Snapshot());
+                battle.StampBodyStatuses(1, enemies.AggregateStatuses());
                 battle.BeginFormation(0.0);
                 EnemyRun.ApplyToBattle(battle, wavePlan);
                 double seconds = level.RoundSeconds > 0.0 ? level.RoundSeconds : LevelDef.RoundSecondsSpec;
@@ -108,6 +156,15 @@ namespace WarIsland.Model
                 bool timeUp = battle.Time >= seconds - 0.06;
                 battle.Finish(timeUp ? "time" : "wipe");
                 result.TowersKilled += CountDeadTowers(battle, 1);
+
+                // BATON_12「掠夺」：带掠夺的单位击杀非塔 → 下回合额外刷。
+                int plunder = 0;
+                for (int i = 0; i < battle.Kills.Count; i++)
+                {
+                    BattleKill k = battle.Kills[i];
+                    if (k.KillerSide == 1 && k.KillerPlunder && !k.VictimIsTower) plunder += 1;
+                }
+                if (plunder > 0) enemies.AddPlunderKills(plunder);
 
                 // ④ 结算：只产出"可分伤点数"，不扣敌基地血（敌人血在本体上）。
                 RoundResult rr = RoundResolver.Settle(ri, round.Label, battle, tuning,

@@ -174,6 +174,8 @@ namespace WarIsland.Model
         public readonly List<EnemyIntentSpawn> SpawnTowers = new List<EnemyIntentSpawn>();
         /// <summary>本轮状态载荷（状态 id + 层数 + 目标）。</summary>
         public readonly List<EnemyIntentStatus> ApplyStatuses = new List<EnemyIntentStatus>();
+        /// <summary>本轮向玩家弃牌堆塞的状态牌（BATON_12 黏液）。</summary>
+        public readonly List<EnemyIntentCardInject> InjectCards = new List<EnemyIntentCardInject>();
 
         /// <summary>本轮出兵清单（attack / attack_buff / attack_defend 非空）。</summary>
         public readonly List<WaveSquad> Squads = new List<WaveSquad>();

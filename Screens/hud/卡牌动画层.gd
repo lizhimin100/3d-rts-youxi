@@ -1058,3 +1058,92 @@ func preview_draw_flight(count: int = 0) -> void:
 		fly_from_draw(c, float(i) * draw_stagger)
 		i += 1
 
+
+
+# ===========================================================================
+# BATON_12：永久牌「融入棋盘」流光（参数全部读 juice_config.json）
+# ===========================================================================
+## 从手牌中心 `from_global` 飞向棋盘中心 `to_global`，沿途拖尾、到点爆闪消融。
+## 只做表现：牌是否永久、是否真的移出循环，全部由 Model 决定。
+func play_permanent(from_global: Vector2, to_global: Vector2) -> void:
+	var flow := Control.new()
+	flow.name = "PermanentFlow"
+	flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flow.z_index = 60
+	add_child(flow)
+
+	var streak := ColorRect.new()
+	streak.color = Color(1.0, 0.86, 0.52, 0.96)
+	streak.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var len := Juice.permanent_streak_len()
+	var wid := Juice.permanent_streak_width()
+	streak.size = Vector2(len, wid)
+	streak.pivot_offset = Vector2(len * 0.5, wid * 0.5)
+	flow.add_child(streak)
+
+	var mid := (from_global + to_global) * 0.5
+	var dir := (to_global - from_global)
+	if dir.length() < 1.0:
+		dir = Vector2(0, -1)
+	var normal := Vector2(-dir.y, dir.x).normalized()
+	mid += normal * Juice.permanent_flow_arc()
+	var angle := dir.angle()
+	streak.position = from_global - Vector2(len, wid) * 0.5
+	streak.rotation = angle
+	streak.scale = Vector2.ONE * Juice.permanent_start_scale()
+
+	# 拖尾光点：沿贝塞尔采样，错峰淡出。
+	var dots := Juice.permanent_trail_dots()
+	for i in dots:
+		var t := float(i) / float(maxi(dots, 1))
+		var p := _bezier(from_global, mid, to_global, t)
+		var dot := ColorRect.new()
+		dot.color = Color(1.0, 0.78, 0.38, 0.55)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var s := 6.0 + float(i % 3) * 2.0
+		dot.size = Vector2(s, s)
+		dot.position = p - dot.size * 0.5
+		flow.add_child(dot)
+		var dt := create_tween()
+		dt.tween_interval(Juice.permanent_flow_sec() * t * 0.7)
+		dt.tween_property(dot, "modulate:a", 0.0, Juice.permanent_trail_sec())
+
+	var sec := Juice.permanent_flow_sec()
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_method(func(t: float) -> void:
+		var p := _bezier(from_global, mid, to_global, t)
+		streak.position = p - Vector2(len, wid) * 0.5
+		streak.rotation = angle + deg_to_rad(Juice.permanent_spin_deg()) * t
+		streak.scale = Vector2.ONE * lerpf(Juice.permanent_start_scale(), Juice.permanent_end_scale(), t),
+		0.0, 1.0, sec)
+	tw.tween_property(streak, "modulate:a", 0.0, sec * 0.35).set_delay(sec * 0.65)
+	tw.chain().tween_callback(_permanent_flash.bind(flow, to_global))
+
+
+func _bezier(a: Vector2, b: Vector2, c: Vector2, t: float) -> Vector2:
+	var u := 1.0 - t
+	return u * u * a + 2.0 * u * t * b + t * t * c
+
+
+func _permanent_flash(flow: Control, at: Vector2) -> void:
+	var ring := Panel.new()
+	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var r := 46.0
+	ring.size = Vector2(r, r)
+	ring.position = at - ring.size * 0.5
+	ring.pivot_offset = ring.size * 0.5
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.border_color = Color(1.0, 0.88, 0.55, Juice.permanent_flash_alpha())
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(int(r * 0.5))
+	ring.add_theme_stylebox_override("panel", sb)
+	flow.add_child(ring)
+	ring.scale = Vector2(0.55, 0.55)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(2.1, 2.1), Juice.permanent_flash_sec()) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "modulate:a", 0.0, Juice.permanent_flash_sec())
+	tw.chain().tween_callback(flow.queue_free)

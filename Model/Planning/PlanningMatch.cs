@@ -17,20 +17,24 @@ namespace WarIsland.Model
     {
         public string DefId = "";
         public int Star = 1;
+        /// <summary>锻造 `+` 升级态（BATON_12 数据就绪；第 13 棒营火锻造点亮）。</summary>
+        public bool Upgraded;
         /// <summary>本轮免费（三合一产物）：不打就作废，打出去 0 CP。</summary>
         public bool FreeThisTurn;
         /// <summary>三合一产物：收牌时要走"剥离免费标签 → 正常高费牌"的通道。</summary>
         public bool FromMerge;
         public int Serial;
 
-        public string Token => BuildToken(DefId, Star, FreeThisTurn, FromMerge, Serial);
+        public string Token => BuildToken(DefId, Star, FreeThisTurn, FromMerge, Serial, Upgraded);
 
-        public static string BuildToken(string defId, int star, bool free, bool fromMerge, int serial)
+        public static string BuildToken(string defId, int star, bool free, bool fromMerge, int serial,
+            bool upgraded = false)
         {
-            if (!free && !fromMerge && star <= 1) return defId ?? "";
+            if (!free && !fromMerge && star <= 1 && !upgraded) return defId ?? "";
             string starPart = star > 1 ? "@" + star.ToString() : "";
             string freePart = free ? "+f" : "";
-            return $"{defId}{starPart}{freePart}#{serial}";
+            string upPart = upgraded ? "+" : "";
+            return $"{defId}{upPart}{starPart}{freePart}#{serial}";
         }
 
         public CardInstance Clone()
@@ -39,11 +43,27 @@ namespace WarIsland.Model
             {
                 DefId = DefId,
                 Star = Star,
+                Upgraded = Upgraded,
                 FreeThisTurn = FreeThisTurn,
                 FromMerge = FromMerge,
                 Serial = Serial,
             };
         }
+    }
+
+    /// <summary>
+    /// 待选废除（BATON_12）：`坚毅+` 打出后，玩家要从手牌里**指定** 1 张移入废牌堆。
+    ///
+    /// 唯一生产点 = <see cref="PlanningMatch.BeginAbolishChoice"/>；
+    /// 界面只读 <see cref="Tokens"/> 画选择条，点一张调 <see cref="PlanningMatch.ChooseAbolish"/>。
+    /// 0 张 = 直接跳过；1 张 = 自动废除（不弹浮层）—— 这两条都在 Model 里判，界面不写特例。
+    /// </summary>
+    public sealed class HandChoiceState
+    {
+        public string SourceCardId = "";
+        public string Reason = "abolish";
+        public readonly List<string> Tokens = new List<string>();
+        public readonly List<string> CardIds = new List<string>();
     }
 
     /// <summary>
@@ -112,6 +132,11 @@ namespace WarIsland.Model
         public double TrainCountMult = 1.0;
         /// <summary>打过的策略牌名字（给 HUD 显示"本回合生效中"）。</summary>
         public readonly List<string> Active = new List<string>();
+        /// <summary>
+        /// 常驻「每次训练额外产 X 名 Y」（BATON_12 全面动员）：不是 per-cell 账，而是整场全局。
+        /// 与 <see cref="Active"/> 一样属于 power 词条，只是效果是产兵。
+        /// </summary>
+        public readonly List<StrategyBonusSpawn> OnTrainBonus = new List<StrategyBonusSpawn>();
 
         public void Reset()
         {
@@ -120,6 +145,17 @@ namespace WarIsland.Model
             CritAdd = 0.0;
             TrainCountMult = 1.0;
             Active.Clear();
+            OnTrainBonus.Clear();
+        }
+
+        /// <summary>叠加一条常驻产兵（同兵种累加）。</summary>
+        public void AddOnTrainBonus(string unitId, int count)
+        {
+            if (string.IsNullOrEmpty(unitId) || count <= 0) return;
+            StrategyBonusSpawn hit = OnTrainBonus.Find(x =>
+                string.Equals(x.UnitId, unitId, StringComparison.Ordinal));
+            if (hit == null) OnTrainBonus.Add(new StrategyBonusSpawn { UnitId = unitId, Count = count });
+            else hit.Count += count;
         }
 
         public void Apply(StrategyDef s)
@@ -188,6 +224,11 @@ namespace WarIsland.Model
         /// 生命周期 = 整场战役（同一个 PlanningMatch）；换一局 = 新建会话，自然清空。
         /// </summary>
         public readonly List<CardInstance> PowerZone = new List<CardInstance>();
+        /// <summary>
+        /// 永久牌（`permanent`）打出的记录：卡 id 顺序 = 打出顺序。
+        /// 棋盘常驻徽标读它；牌本身同样停在 <see cref="PowerZone"/>（不进任何牌堆区）。
+        /// </summary>
+        public readonly List<string> PermanentPlayed = new List<string>();
         public readonly List<CardInstance> Hand = new List<CardInstance>();
         public readonly List<PlannedSquad> Army = new List<PlannedSquad>();
         /// <summary>本轮生效（每轮 <see cref="BeginPlanning"/> 清空）。</summary>
@@ -213,6 +254,19 @@ namespace WarIsland.Model
         public int PlanningIndex { get; private set; }
         public int Cp { get; private set; }
         public int CpAtStart { get; private set; }
+
+        /// <summary>
+        /// 指挥所（城镇大厅）给的 CP 上限加成（BATON_12）：1★ +1 / 2★ +1 / 3★ +2。
+        /// 每轮规划开始前由 BoardSession 现算并写入，抽牌/回 CP 都读 <see cref="EffectiveCpCap"/>。
+        /// </summary>
+        public int CpCapBonus { get; set; }
+        /// <summary>指挥所给的额外抽牌（2★/3★ 各 +1）。</summary>
+        public int ExtraDraw { get; set; }
+        /// <summary>本轮真实 CP 上限（基础 cap + 指挥所）。</summary>
+        public int EffectiveCpCap => Math.Max(Cfg.CpCap + CpCapBonus, 1);
+
+        /// <summary>待选废除（null = 没有浮层）。</summary>
+        public HandChoiceState PendingChoice { get; private set; }
 
         /// <summary>
         /// 即时出兵（规划期就在格子里陈列的兵）占的战场人口。
@@ -251,7 +305,7 @@ namespace WarIsland.Model
         {
             PlanningIndex += 1;
             CpAtStart = PlanningIndex == 1 ? Cfg.CpStart : Cfg.CpPerPlanning;
-            if (CpAtStart > Cfg.CpCap) CpAtStart = Cfg.CpCap;
+            if (CpAtStart > EffectiveCpCap) CpAtStart = EffectiveCpCap;
             Cp = CpAtStart;
 
             Army.Clear();
@@ -261,6 +315,7 @@ namespace WarIsland.Model
             HandSources.Clear();
             ReshuffleThisRound = 0;
             ExtraPop = 0;
+            PendingChoice = null;
             // 兜底：正常流程 Hand 一定在上一次 EndPlanning 清空了；万一有人连调两次
             // BeginPlanning（自检/调试），未打出的牌必须进弃牌堆，绝不凭空蒸发。
             if (Hand.Count > 0) DiscardHand();
@@ -277,10 +332,12 @@ namespace WarIsland.Model
                     }
                     else Actions.Add("missing_opening:" + id);
                 }
+                // 指挥所若在首轮就存在（自检/自定义开局），额外抽牌同样生效。
+                if (ExtraDraw > 0) DrawCards(ExtraDraw);
             }
             else
             {
-                DrawCards(Cfg.Draw);
+                DrawCards(Cfg.Draw + Math.Max(ExtraDraw, 0));
             }
         }
 
@@ -524,7 +581,105 @@ namespace WarIsland.Model
         public void AddCp(int amount)
         {
             if (amount <= 0) return;
-            Cp = Math.Min(Cp + amount, Cfg.CpCap);
+            Cp = Math.Min(Cp + amount, EffectiveCpCap);
+        }
+
+        /// <summary>
+        /// 随机废除（坚毅）：从手牌里随机挑一张**不是刚打出的那张**移入废牌堆。
+        /// 返回被废除的 token（"" = 没有其他手牌，安全跳过）。
+        /// </summary>
+        public string AbolishRandom(CardInstance exclude)
+        {
+            var pool = new List<CardInstance>();
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                if (exclude != null && ReferenceEquals(Hand[i], exclude)) continue;
+                pool.Add(Hand[i]);
+            }
+            if (pool.Count == 0) return "";
+            CardInstance pick = pool[_rng.RangeInt(0, pool.Count - 1)];
+            string token = pick.Token;
+            RemoveFromHand(pick);
+            ToExhaust(pick);
+            Actions.Add($"abolish_random:{pick.DefId}");
+            return token;
+        }
+
+        /// <summary>
+        /// 指定废除（坚毅+）：把可选清单挂成待选态。
+        ///   0 张 → 直接跳过（返回 false，不产生浮层）；
+        ///   1 张 → 自动废除（返回 true，但 <see cref="PendingChoice"/> 仍为 null）；
+        ///   ≥2 张 → 生成浮层，等 <see cref="ChooseAbolish"/>。
+        /// 返回 true = 这次废除已经处理完（自动或已挂浮层）。
+        /// </summary>
+        public bool BeginAbolishChoice(CardInstance exclude, string sourceCardId)
+        {
+            var pool = new List<CardInstance>();
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                if (exclude != null && ReferenceEquals(Hand[i], exclude)) continue;
+                pool.Add(Hand[i]);
+            }
+            if (pool.Count == 0)
+            {
+                Actions.Add("abolish_choose:skip_empty");
+                return false;
+            }
+            if (pool.Count == 1)
+            {
+                CardInstance only = pool[0];
+                string token = only.Token;
+                RemoveFromHand(only);
+                ToExhaust(only);
+                Actions.Add($"abolish_choose:auto:{only.DefId}");
+                _ = token;
+                return true;
+            }
+            PendingChoice = new HandChoiceState { SourceCardId = sourceCardId ?? "" };
+            for (int i = 0; i < pool.Count; i++)
+            {
+                PendingChoice.Tokens.Add(pool[i].Token);
+                PendingChoice.CardIds.Add(pool[i].DefId);
+            }
+            Actions.Add($"abolish_choose:open:{pool.Count}");
+            return true;
+        }
+
+        /// <summary>浮层里点了一张：移入废牌堆并关闭浮层。token 不在清单里 → 拒绝（不改状态）。</summary>
+        public bool ChooseAbolish(string token)
+        {
+            if (PendingChoice == null || string.IsNullOrEmpty(token)) return false;
+            int idx = PendingChoice.Tokens.IndexOf(token);
+            if (idx < 0) return false;
+            CardInstance inst = InstanceOf(token);
+            if (inst == null) return false;
+            RemoveFromHand(inst);
+            ToExhaust(inst);
+            Actions.Add($"abolish_choose:{inst.DefId}");
+            PendingChoice = null;
+            return true;
+        }
+
+        /// <summary>向弃牌堆塞一张状态牌（黏液）：不进奖励池，只在本场循环里恶心玩家。</summary>
+        public int AddCardToDiscard(string defId, int count)
+        {
+            if (string.IsNullOrEmpty(defId) || count <= 0) return 0;
+            int made = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var inst = new CardInstance { DefId = defId, Star = 1, Serial = ++_serial };
+                Discard.Add(inst);
+                made += 1;
+            }
+            if (made > 0)
+            {
+                Actions.Add($"inject_discard:{defId}x{made}");
+                DeckEvents.Add(new DeckEvent
+                {
+                    Kind = "discard", Count = made, HandIndex = -1, DrawPileAfter = DrawPile.Count,
+                });
+            }
+            return made;
         }
 
         public void RemoveFromHand(CardInstance inst)
@@ -604,12 +759,13 @@ namespace WarIsland.Model
             Hand.Add(inst);
         }
 
-        public CardInstance NewInstance(string defId, int star, bool free, bool fromMerge)
+        public CardInstance NewInstance(string defId, int star, bool free, bool fromMerge, bool upgraded = false)
         {
             return new CardInstance
             {
                 DefId = defId,
                 Star = Math.Max(star, 1),
+                Upgraded = upgraded,
                 FreeThisTurn = free,
                 FromMerge = fromMerge,
                 Serial = ++_serial,
@@ -629,13 +785,13 @@ namespace WarIsland.Model
             return pb;
         }
 
-        /// <summary>某张建造牌此刻的真实费用（免费牌 = 0；高星牌按 star_cost_mult 抬价）。</summary>
+        /// <summary>某张建造牌此刻的真实费用（免费牌 = 0；高星牌按 star_cost_mult 抬价；+ 升级可覆盖基础费用）。</summary>
         public int CostOf(CardInstance inst)
         {
             if (inst == null) return 0;
             if (inst.FreeThisTurn) return 0;
             if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) return 0;
-            return Cfg.CostForStar(card.CostCp, inst.Star);
+            return Cfg.CostForStar(card.CostCpOf(inst.Upgraded), inst.Star);
         }
 
         // =================================================================

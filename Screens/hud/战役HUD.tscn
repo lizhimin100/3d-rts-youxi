@@ -1,4 +1,4 @@
-[gd_scene load_steps=48 format=3]
+[gd_scene load_steps=50 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -43,6 +43,8 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="44_panel"]
 [ext_resource type="PackedScene" path="res://Screens/hud/ActionToast.tscn" id="45_toast"]
 [ext_resource type="PackedScene" path="res://Screens/hud/NestedTooltipManager.tscn" id="46_tooltip"]
+[ext_resource type="PackedScene" path="res://Screens/hud/HandCardPicker.tscn" id="47_picker"]
+[ext_resource type="PackedScene" path="res://Screens/hud/PermanentBadge.tscn" id="48_badge"]
 [ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_hit_flash.svg" id="47_avatar_flash"]
 
 [sub_resource type="Gradient" id="grad_depth"]
@@ -939,3 +941,19 @@ layout_mode = 1
 unique_name_in_owner = true
 layout_mode = 1
 z_index = 200
+
+[node name="PermanentBadges" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+offset_left = 720.0
+offset_top = 118.0
+offset_right = 1200.0
+offset_bottom = 152.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HandCardPicker" parent="." instance=ExtResource("47_picker")]
+unique_name_in_owner = true
+layout_mode = 1
+z_index = 300

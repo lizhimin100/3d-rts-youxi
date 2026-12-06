@@ -165,6 +165,28 @@ namespace WarIsland.EditorStudio
                 r => Str(r.Node, "lifecycle"),
                 (r, v) => WriteEnum(r.Node, "lifecycle", v, new[] { "normal", "exhaust", "power" }),
                 StudioZh.LifecycleOf));
+            sheet.Columns.Add(EnumCol("rarity", "稀有度", 96f,
+                () => new List<string> { "common", "uncommon", "rare" },
+                r =>
+                {
+                    string v = Str(r.Node, "rarity");
+                    return v.Length == 0 ? "common" : v;
+                },
+                (r, v) => WriteEnum(r.Node, "rarity", v, new[] { "common", "uncommon", "rare" }),
+                StudioZh.CardRarityOf));
+            sheet.Columns.Add(new TableColumn
+            {
+                Id = "upgrade",
+                Label = "锻造升级",
+                Hint = "锻造 + 的覆盖字段（JSON）：cost_cp / building_star / spawn_entries / ops / abolish / name_key / desc_key；留空 = 无升级",
+                Type = CellType.Text,
+                Multiline = true,
+                Width = 260f,
+                Read = r => UpgradeJsonText(r.Node),
+                Write = (r, text) => WriteUpgrade(r.Node, text),
+            });
+            sheet.Columns.Add(InfoCol("upgrade_info", "升级摘要", 200f, r => UpgradeInfoText(r.Node),
+                "从 upgrade 对象拼出的人读摘要：+CP / ★星级 / 产出 / ops / 废除；无升级显示「—」"));
             sheet.Columns.Add(TextCol("desc", "卡面正文", 260f, r => "card." + r.Id + ".desc", true,
                 "卡面下半段正文（多行）；可写 {count} / {unit} / {unit_name} / {cost}"));
             sheet.Columns.Add(TextCol("tip", "悬停提示", 260f, r => "card." + r.Id + ".tip", true,
@@ -194,7 +216,94 @@ namespace WarIsland.EditorStudio
         }
 
         // ===================================================================
-        // ② 单位与防御塔
+        // ① 卡牌 upgrade 工具（锻造 + 覆盖字段的读写与摘要）
+        // ===================================================================
+        /// <summary>upgrade 单元格显示文本：存在的对象序列化成紧凑单行 JSON；无 → 空串。</summary>
+        private static string UpgradeJsonText(JNode card)
+        {
+            JNode up = card == null ? null : card.Get("upgrade");
+            if (up == null || up.Kind == JKind.Null) return "";
+            return JsonDom.Write(up);
+        }
+
+        /// <summary>
+        /// 写 upgrade：纯空白 → 移除该键（无升级）；否则必须解析成 JSON **对象** 才落盘。
+        /// 返回非空字符串 = 拒绝原因（表格写回机制）。
+        /// </summary>
+        private static string WriteUpgrade(JNode card, string text)
+        {
+            if (card == null) return "内部错误：没有目标节点";
+            string raw = (text ?? "").Trim();
+            if (raw.Length == 0)
+            {
+                card.Remove("upgrade");
+                return null;
+            }
+            JNode parsed = JsonDom.Parse(raw, out string error);
+            if (parsed == null) return "upgrade JSON 解析失败：" + error;
+            if (!parsed.IsObject) return "upgrade 必须是 JSON 对象";
+            card.Set("upgrade", parsed);
+            return null;
+        }
+
+        /// <summary>
+        /// 只读摘要：把 upgrade 对象的常见字段拼成一句人读文本
+        /// （+CP · ★星级 · 产出 · ops · 废除）；无升级 → 「—」。
+        /// </summary>
+        private static string UpgradeInfoText(JNode card)
+        {
+            JNode up = card == null ? null : card.Get("upgrade");
+            if (up == null || !up.IsObject) return "—";
+            var parts = new List<string>();
+
+            JNode cost = up.Get("cost_cp");
+            if (cost != null && cost.Kind != JKind.Null)
+                parts.Add("+" + Num(up, "cost_cp") + " CP");
+
+            JNode star = up.Get("building_star");
+            if (star != null && star.Kind != JKind.Null)
+                parts.Add("★" + Num(up, "building_star"));
+
+            JNode spawn = up.Get("spawn_entries");
+            if (spawn != null && spawn.IsArray)
+            {
+                foreach (JNode s in spawn.Items)
+                {
+                    if (s == null || !s.IsObject) continue;
+                    string unit = Str(s, "unit_id");
+                    string count = Num(s, "count");
+                    parts.Add((count.Length == 0 ? "?" : count) + "×" + (unit.Length == 0 ? "?" : unit));
+                }
+            }
+
+            JNode ops = up.Get("ops");
+            if (ops != null && ops.IsArray)
+            {
+                foreach (JNode o in ops.Items)
+                {
+                    if (o == null || !o.IsObject) continue;
+                    string opName = Str(o, "op");
+                    if (opName.Length == 0) continue;
+                    var seg = new StringBuilder(opName);
+                    string status = Str(o, "status_id");
+                    if (status.Length > 0) seg.Append(':').Append(status);
+                    string val = Num(o, "value");
+                    if (val.Length > 0 && val != "0") seg.Append('+').Append(val);
+                    string stacks = Num(o, "stacks");
+                    if (stacks.Length > 0 && stacks != "1") seg.Append('+').Append(stacks);
+                    parts.Add(seg.ToString());
+                }
+            }
+
+            JNode abolish = up.Get("abolish");
+            if (abolish != null && abolish.Kind == JKind.String && abolish.AsString().Length > 0)
+                parts.Add("废除:" + abolish.AsString());
+
+            return parts.Count == 0 ? "—" : string.Join(" · ", parts);
+        }
+
+        // ===================================================================
+        // ② 单位与防御塔（表定义）
         // ===================================================================
         private Sheet BuildUnits()
         {
@@ -434,10 +543,10 @@ namespace WarIsland.EditorStudio
             return entries != null && entries.IsArray ? entries : null;
         }
 
-        /// <summary>策略对象的四个契约值（顺序 = 下拉顺序，写入永远写原始值）。</summary>
+        /// <summary>策略对象的契约值（顺序 = 下拉顺序，写入永远写原始值）。BATON_12 增加 same_row。</summary>
         public static readonly string[] StrategyScopeIds =
         {
-            "self", "vertical_neighbors", "horizontal_neighbors", "cross_neighbors",
+            "self", "vertical_neighbors", "horizontal_neighbors", "cross_neighbors", "same_row",
         };
 
         private static List<string> StrategyScopeOptions() => new List<string>(StrategyScopeIds);
@@ -1321,6 +1430,16 @@ namespace WarIsland.EditorStudio
                 vars["status_name"] = first == null ? "" : StatusName(Str(first, "status_id"));
                 vars["stacks"] = first == null ? "1" : NumTextOf(first, "stacks");
             }
+            // BATON_12：黏液意图没有出兵载荷，{count} 读"塞进弃牌堆的张数"。
+            JNode injects = node.Get("add_cards_to_discard");
+            if (injects != null && injects.IsArray && injects.Items.Count > 0)
+            {
+                int total = 0;
+                foreach (JNode inj in injects.Items)
+                    if (inj != null && inj.Get("count") != null) total += inj.Get("count").AsInt(0);
+                if (!vars.ContainsKey("count")) vars["count"] = total.ToString(CultureInfo.InvariantCulture);
+                vars["card_count"] = total.ToString(CultureInfo.InvariantCulture);
+            }
             if (intent.Owner != null) vars["enemy.max_hp"] = intent.Owner.MaxHp.ToString(CultureInfo.InvariantCulture);
             return vars;
         }
@@ -1653,11 +1772,31 @@ namespace WarIsland.EditorStudio
                         JNode entry = StrategyEntry(sid);
                         if (entry == null || Str(entry, "trigger_mode") != "passive") continue;
                         JNode effects = entry.Get("effects");
-                        if (effects == null || !effects.IsArray) continue;
                         bool spawnCount = false;
-                        foreach (JNode e in effects.Items)
+                        if (effects != null && effects.IsArray)
                         {
-                            if (e != null && e.IsObject && Str(e, "op") == "bonus_spawn_count") spawnCount = true;
+                            foreach (JNode e in effects.Items)
+                            {
+                                if (e != null && e.IsObject && Str(e, "op") == "bonus_spawn_count") spawnCount = true;
+                            }
+                        }
+                        // BATON_12：按星级的效果表（grain_supply 等）也要进「格子加成」清单。
+                        JNode byStar = entry.Get("effects_by_star");
+                        if (!spawnCount && byStar != null && byStar.IsArray)
+                        {
+                            foreach (JNode bucket in byStar.Items)
+                            {
+                                if (bucket == null || !bucket.IsArray) continue;
+                                foreach (JNode e in bucket.Items)
+                                {
+                                    if (e != null && e.IsObject && Str(e, "op") == "bonus_spawn_count")
+                                    {
+                                        spawnCount = true;
+                                        break;
+                                    }
+                                }
+                                if (spawnCount) break;
+                            }
                         }
                         if (!spawnCount) continue;
                         string layer = sid == "grain_supply" ? "food" : sid;

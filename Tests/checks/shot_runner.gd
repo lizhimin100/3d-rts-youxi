@@ -64,6 +64,10 @@ func _run() -> void:
 		_fail("场景加载失败：" + scene_path)
 		return
 	_scene = packed.instantiate()
+	# BATON_12：截图可指定关卡（第一层 5 场遭遇战）。必须在 add_child/_ready 之前注入，
+	# 否则 session 已经按默认关建好，换关只能重开。
+	if recipe.has("level") and _scene.has_method("set_requested_level"):
+		_scene.call("set_requested_level", String(recipe["level"]))
 	add_child(_scene)
 	await get_tree().create_timer(float(recipe.get("delay", 8.0))).timeout
 	await get_tree().process_frame

@@ -1,10 +1,10 @@
 {
-	"version": 4.0,
-	"note": "敌人本体 + 专属意图池的唯一数据源（2026-12-05 BATON_9）。口径：① 每名敌人拥有自己的 intent_pool；② 一条意图 = 结构化载荷 + 定性枚举 + **intent_name_key（专有名字，与 effects 解耦）** + 两套文案 key；③ hp_min/hp_max = 本场最大血量的随机闭区间（同一 seed 可复现；相等 = 固定血量 Boss）；④ 六型 Type 由载荷自动推导；⑤ 状态载荷走 status_effects.json 的 StS 状态（strength/weak/vulnerable/...）。",
+	"version": 5.0,
+	"note": "BATON_12（2026-12-06）：第一层 5 场魔兽风味遭遇战的敌人本体 + 专属意图池 + 意图剧本。口径：① 一条意图 = 结构化载荷 + 定性枚举 + intent_name_key + 两套文案 key；② hp_min/hp_max = 本场最大血量随机闭区间；③ script.opening = 首回合起的固定起手，script.cycle = 之后的循环步（每步可给 1~N 个候选，按权重挑）；④ passives = plunder / rage / black_iron 三条专属被动；⑤ 状态载荷走 status_effects.json。",
 	"scaling": {
 		"per_round_count_bonus": 0.0,
 		"squad_count_cap": 24,
-		"note": "跨轮成长兜底：每条意图自己的 count_bonus_per_round 优先；没写才用这里的值。短局只有 3 CP，玩家兵力涨得慢，波次不爬坡第 4 轮起就是送分局。"
+		"note": "剧本已经写死节奏，不再额外跨轮加人数（per_round=0）；单条清单封顶 24 名。"
 	},
 	"category_visuals": {
 		"attack": {
@@ -62,6 +62,437 @@
 	},
 	"enemies": [
 		{
+			"id": "gnoll_sentry",
+			"name_key": "enemy.gnoll_sentry.name",
+			"desc_key": "enemy.gnoll_sentry.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_gnoll_sentry.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 2,
+			"hp_min": 57,
+			"hp_max": 62,
+			"intent_pool": [
+				{
+					"intent_id": "sentry_raid",
+					"intent_name_key": "enemy.gnoll_sentry.intent.raid",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "bandit_marauder", "count": 3, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.gnoll_sentry.bubble.raid",
+					"action_desc_key": "enemy.gnoll_sentry.action.raid"
+				},
+				{
+					"intent_id": "sentry_howl",
+					"intent_name_key": "enemy.gnoll_sentry.intent.howl",
+					"categories": ["buff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "strength", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
+					],
+					"bubble_text_key": "enemy.gnoll_sentry.bubble.howl",
+					"action_desc_key": "enemy.gnoll_sentry.action.howl"
+				},
+				{
+					"intent_id": "sentry_ambush",
+					"intent_name_key": "enemy.gnoll_sentry.intent.ambush",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "bandit_sentry", "count": 8, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.gnoll_sentry.bubble.ambush",
+					"action_desc_key": "enemy.gnoll_sentry.action.ambush"
+				}
+			],
+			"script": {
+				"opening": ["sentry_raid", "sentry_howl", "sentry_ambush"],
+				"cycle": [
+					["sentry_raid", "sentry_ambush"],
+					["sentry_ambush", "sentry_raid"],
+					["sentry_howl"],
+					["sentry_ambush"]
+				]
+			}
+		},
+		{
+			"id": "slime_medium",
+			"name_key": "enemy.slime_medium.name",
+			"desc_key": "enemy.slime_medium.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_slime_medium.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 2,
+			"hp_min": 42,
+			"hp_max": 44,
+			"intent_pool": [
+				{
+					"intent_id": "slime_mucus",
+					"intent_name_key": "enemy.slime_medium.intent.mucus",
+					"categories": ["debuff"],
+					"weight": 1.0,
+					"cooldown_rounds": 2,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"add_cards_to_discard": [
+						{ "card_id": "status_slime", "count": 2 }
+					],
+					"bubble_text_key": "enemy.slime_medium.bubble.mucus",
+					"action_desc_key": "enemy.slime_medium.action.mucus"
+				},
+				{
+					"intent_id": "slime_slam",
+					"intent_name_key": "enemy.slime_medium.intent.slam",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"cooldown_rounds": 3,
+					"spawn_units": [
+						{ "unit_id": "medium_slime", "count": 5, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.slime_medium.bubble.slam",
+					"action_desc_key": "enemy.slime_medium.action.slam"
+				}
+			],
+			"script": {
+				"opening": ["slime_mucus", "slime_slam"],
+				"cycle": [
+					["slime_mucus", "slime_slam"],
+					["slime_mucus", "slime_slam"]
+				]
+			}
+		},
+		{
+			"id": "slime_small_left",
+			"name_key": "enemy.slime_small.name",
+			"desc_key": "enemy.slime_small.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_slime_small.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 1,
+			"hp_min": 19,
+			"hp_max": 21,
+			"intent_pool": [
+				{
+					"intent_id": "slime_mucus_small",
+					"intent_name_key": "enemy.slime_small.intent.mucus",
+					"categories": ["debuff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"add_cards_to_discard": [
+						{ "card_id": "status_slime", "count": 1 }
+					],
+					"bubble_text_key": "enemy.slime_small.bubble.mucus",
+					"action_desc_key": "enemy.slime_small.action.mucus"
+				},
+				{
+					"intent_id": "slime_slam_small",
+					"intent_name_key": "enemy.slime_small.intent.slam",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "small_slime", "count": 10, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.slime_small.bubble.slam",
+					"action_desc_key": "enemy.slime_small.action.slam"
+				}
+			],
+			"script": {
+				"opening": ["slime_mucus_small"],
+				"cycle": [
+					["slime_slam_small"],
+					["slime_mucus_small"]
+				]
+			}
+		},
+		{
+			"id": "slime_small_right",
+			"name_key": "enemy.slime_small.name",
+			"desc_key": "enemy.slime_small.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_slime_small.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 1,
+			"hp_min": 19,
+			"hp_max": 21,
+			"intent_pool": [
+				{
+					"intent_id": "slime_mucus_small",
+					"intent_name_key": "enemy.slime_small.intent.mucus",
+					"categories": ["debuff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"add_cards_to_discard": [
+						{ "card_id": "status_slime", "count": 1 }
+					],
+					"bubble_text_key": "enemy.slime_small.bubble.mucus",
+					"action_desc_key": "enemy.slime_small.action.mucus"
+				},
+				{
+					"intent_id": "slime_slam_small",
+					"intent_name_key": "enemy.slime_small.intent.slam",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "small_slime", "count": 10, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.slime_small.bubble.slam",
+					"action_desc_key": "enemy.slime_small.action.slam"
+				}
+			],
+			"script": {
+				"opening": ["slime_mucus_small"],
+				"cycle": [
+					["slime_slam_small"],
+					["slime_mucus_small"]
+				]
+			}
+		},
+		{
+			"id": "gnoll_plunderer",
+			"name_key": "enemy.gnoll_plunderer.name",
+			"desc_key": "enemy.gnoll_plunderer.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_gnoll_plunderer.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 3,
+			"hp_min": 67,
+			"hp_max": 70,
+			"passives": ["plunder"],
+			"intent_pool": [
+				{
+					"intent_id": "plunder_drum",
+					"intent_name_key": "enemy.gnoll_plunderer.intent.drum",
+					"categories": ["buff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "plunder", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
+					],
+					"bubble_text_key": "enemy.gnoll_plunderer.bubble.drum",
+					"action_desc_key": "enemy.gnoll_plunderer.action.drum"
+				},
+				{
+					"intent_id": "plunder_savage",
+					"intent_name_key": "enemy.gnoll_plunderer.intent.savage",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"cooldown_rounds": 3,
+					"spawn_units": [
+						{ "unit_id": "bandit_plunderer", "count": 2, "star": 1 },
+						{ "unit_id": "bandit_sentry", "count": 5, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.gnoll_plunderer.bubble.savage",
+					"action_desc_key": "enemy.gnoll_plunderer.action.savage"
+				},
+				{
+					"intent_id": "plunder_heavy",
+					"intent_name_key": "enemy.gnoll_plunderer.intent.heavy",
+					"categories": ["attack", "debuff"],
+					"weight": 1.0,
+					"cooldown_rounds": 2,
+					"spawn_units": [
+						{ "unit_id": "bandit_sentry", "count": 8, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "vulnerable", "stacks": 1, "target": "player_army" }
+					],
+					"bubble_text_key": "enemy.gnoll_plunderer.bubble.heavy",
+					"action_desc_key": "enemy.gnoll_plunderer.action.heavy"
+				}
+			],
+			"script": {
+				"opening": ["plunder_drum", "plunder_savage", "plunder_heavy"],
+				"cycle": [
+					["plunder_savage", "plunder_heavy"],
+					["plunder_heavy", "plunder_savage"]
+				]
+			}
+		},
+		{
+			"id": "gnoll_chieftain",
+			"name_key": "enemy.gnoll_chieftain.name",
+			"desc_key": "enemy.gnoll_chieftain.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_gnoll_chieftain.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 4,
+			"hp_min": 107,
+			"hp_max": 112,
+			"passives": ["plunder", "rage"],
+			"intent_pool": [
+				{
+					"intent_id": "chief_rage",
+					"intent_name_key": "enemy.gnoll_chieftain.intent.rage",
+					"categories": ["buff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "plunder", "stacks": 1, "target": "enemy_army", "scope": "this_round" },
+						{ "status_id": "rage", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
+					],
+					"bubble_text_key": "enemy.gnoll_chieftain.bubble.rage",
+					"action_desc_key": "enemy.gnoll_chieftain.action.rage"
+				},
+				{
+					"intent_id": "chief_smash",
+					"intent_name_key": "enemy.gnoll_chieftain.intent.smash",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "bandit_plunderer", "count": 2, "star": 1 },
+						{ "unit_id": "bandit_marauder", "count": 4, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.gnoll_chieftain.bubble.smash",
+					"action_desc_key": "enemy.gnoll_chieftain.action.smash"
+				},
+				{
+					"intent_id": "chief_warcry",
+					"intent_name_key": "enemy.gnoll_chieftain.intent.warcry",
+					"categories": ["debuff", "buff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "vulnerable", "stacks": 2, "target": "player_army" },
+						{ "status_id": "strength", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
+					],
+					"bubble_text_key": "enemy.gnoll_chieftain.bubble.warcry",
+					"action_desc_key": "enemy.gnoll_chieftain.action.warcry"
+				}
+			],
+			"script": {
+				"opening": ["chief_rage", "chief_smash", "chief_warcry"],
+				"cycle": [
+					["chief_smash"],
+					["chief_smash"],
+					["chief_smash"],
+					["chief_warcry"]
+				]
+			}
+		},
+		{
+			"id": "black_iron_lord",
+			"name_key": "enemy.black_iron_lord.name",
+			"desc_key": "enemy.black_iron_lord.desc",
+			"faction": "bandit",
+			"icon_path": "res://Content/ui/icons/enemy_black_iron_lord.svg",
+			"start_block": 0,
+			"block_cap": 0,
+			"threat": 5,
+			"hp_min": 205,
+			"hp_max": 210,
+			"passives": ["black_iron"],
+			"intent_pool": [
+				{
+					"intent_id": "bi_armor",
+					"intent_name_key": "enemy.black_iron_lord.intent.armor",
+					"categories": ["buff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "black_iron", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
+					],
+					"bubble_text_key": "enemy.black_iron_lord.bubble.armor",
+					"action_desc_key": "enemy.black_iron_lord.action.armor"
+				},
+				{
+					"intent_id": "bi_wall",
+					"intent_name_key": "enemy.black_iron_lord.intent.wall",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "black_iron_warrior", "count": 3, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.black_iron_lord.bubble.wall",
+					"action_desc_key": "enemy.black_iron_lord.action.wall"
+				},
+				{
+					"intent_id": "bi_lord",
+					"intent_name_key": "enemy.black_iron_lord.intent.lord",
+					"categories": ["attack", "defense"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "black_iron_warrior", "count": 2, "star": 1 }
+					],
+					"spawn_towers": [
+						{ "unit_id": "black_iron_tower", "count": 2, "star": 1 }
+					],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.black_iron_lord.bubble.lord",
+					"action_desc_key": "enemy.black_iron_lord.action.lord"
+				},
+				{
+					"intent_id": "bi_hoof",
+					"intent_name_key": "enemy.black_iron_lord.intent.hoof",
+					"categories": ["attack"],
+					"weight": 1.0,
+					"spawn_units": [
+						{ "unit_id": "iron_knight", "count": 2, "star": 1 }
+					],
+					"spawn_towers": [],
+					"apply_statuses": [],
+					"bubble_text_key": "enemy.black_iron_lord.bubble.hoof",
+					"action_desc_key": "enemy.black_iron_lord.action.hoof"
+				},
+				{
+					"intent_id": "bi_will",
+					"intent_name_key": "enemy.black_iron_lord.intent.will",
+					"categories": ["buff"],
+					"weight": 1.0,
+					"spawn_units": [],
+					"spawn_towers": [],
+					"apply_statuses": [
+						{ "status_id": "strength", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
+					],
+					"bubble_text_key": "enemy.black_iron_lord.bubble.will",
+					"action_desc_key": "enemy.black_iron_lord.action.will"
+				}
+			],
+			"script": {
+				"opening": ["bi_armor", "bi_wall", "bi_lord", "bi_hoof", "bi_will"],
+				"cycle": [
+					["bi_wall"],
+					["bi_lord"],
+					["bi_hoof"],
+					["bi_will"]
+				]
+			}
+		},
+		{
 			"id": "gnoll_warlord",
 			"name_key": "enemy.gnoll_warlord.name",
 			"desc_key": "enemy.gnoll_warlord.desc",
@@ -70,19 +501,15 @@
 			"start_block": 0,
 			"block_cap": 0,
 			"threat": 4,
+			"hp_min": 112,
+			"hp_max": 128,
 			"intent_pool": [
 				{
 					"intent_id": "warlord_charge",
-					"categories": [
-						"attack"
-					],
+					"categories": ["attack"],
 					"weight": 3.0,
 					"spawn_units": [
-						{
-							"unit_id": "bandit_marauder",
-							"count": 14,
-							"star": 1
-						}
+						{ "unit_id": "bandit_marauder", "count": 14, "star": 1 }
 					],
 					"spawn_towers": [],
 					"apply_statuses": [],
@@ -93,24 +520,13 @@
 				},
 				{
 					"intent_id": "warlord_bulwark",
-					"categories": [
-						"attack",
-						"defense"
-					],
+					"categories": ["attack", "defense"],
 					"weight": 2.0,
 					"spawn_units": [
-						{
-							"unit_id": "bandit_marauder",
-							"count": 10,
-							"star": 1
-						}
+						{ "unit_id": "bandit_marauder", "count": 10, "star": 1 }
 					],
 					"spawn_towers": [
-						{
-							"unit_id": "enemy_defense_tower",
-							"count": 2,
-							"star": 1
-						}
+						{ "unit_id": "enemy_defense_tower", "count": 2, "star": 1 }
 					],
 					"apply_statuses": [],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.bulwark",
@@ -120,27 +536,15 @@
 				},
 				{
 					"intent_id": "warlord_warcry",
-					"categories": [
-						"attack",
-						"buff"
-					],
+					"categories": ["attack", "buff"],
 					"weight": 1.4,
 					"cooldown_rounds": 2,
 					"spawn_units": [
-						{
-							"unit_id": "bandit_marauder",
-							"count": 8,
-							"star": 1
-						}
+						{ "unit_id": "bandit_marauder", "count": 8, "star": 1 }
 					],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{
-							"status_id": "strength",
-							"stacks": 1,
-							"target": "enemy_army",
-							"scope": "this_round"
-						}
+						{ "status_id": "strength", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.warcry",
 					"action_desc_key": "enemy.gnoll_warlord.action.warcry",
@@ -149,20 +553,13 @@
 				},
 				{
 					"intent_id": "warlord_howl",
-					"categories": [
-						"buff"
-					],
+					"categories": ["buff"],
 					"weight": 0.9,
 					"cooldown_rounds": 2,
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{
-							"status_id": "next_turn_gain_strength",
-							"stacks": 2,
-							"target": "enemy_army",
-							"scope": "this_round"
-						}
+						{ "status_id": "next_turn_gain_strength", "stacks": 2, "target": "enemy_army", "scope": "this_round" }
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.howl",
 					"action_desc_key": "enemy.gnoll_warlord.action.howl",
@@ -170,19 +567,13 @@
 				},
 				{
 					"intent_id": "warlord_curse",
-					"categories": [
-						"debuff"
-					],
+					"categories": ["debuff"],
 					"weight": 0.9,
 					"cooldown_rounds": 3,
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{
-							"status_id": "weak",
-							"stacks": 2,
-							"target": "player_army"
-						}
+						{ "status_id": "weak", "stacks": 2, "target": "player_army" }
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.curse",
 					"action_desc_key": "enemy.gnoll_warlord.action.curse",
@@ -191,26 +582,18 @@
 				{
 					"intent_id": "warlord_sunder",
 					"intent_name_key": "enemy.gnoll_warlord.intent.sunder",
-					"categories": [
-						"debuff"
-					],
+					"categories": ["debuff"],
 					"weight": 0.9,
 					"cooldown_rounds": 3,
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{
-							"status_id": "vulnerable",
-							"stacks": 2,
-							"target": "player_army"
-						}
+						{ "status_id": "vulnerable", "stacks": 2, "target": "player_army" }
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.sunder",
 					"action_desc_key": "enemy.gnoll_warlord.action.sunder"
 				}
-			],
-			"hp_min": 112,
-			"hp_max": 128
+			]
 		}
 	]
 }

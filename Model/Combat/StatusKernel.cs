@@ -36,6 +36,12 @@ namespace WarIsland.Model
         public const string Value = "value";
         /// <summary>层数 = 剩余回合数；每回合结束 -1，归零移除（虚弱 / 力竭 / 脆弱 / 易伤）。</summary>
         public const string Rounds = "rounds";
+        /// <summary>
+        /// 层数 = 数值加成，但**回合结束整条移除**（BATON_12 铁壁 / 重振）：
+        /// 层数同时表达"强度"（+2 甲 = 2 层），持续只有 1 回合。
+        /// 不能用 rounds 代替 —— 那会让 2 层变成"持续 2 回合"。
+        /// </summary>
+        public const string Round = "round";
         /// <summary>立即结算，不留在身上（lose_strength / lose_dexterity）。</summary>
         public const string Instant = "instant";
         /// <summary>下回合开始时结算，然后移除（next_turn_gain_* / next_turn_lose_*）。</summary>
@@ -43,7 +49,7 @@ namespace WarIsland.Model
 
         public static bool IsValid(string v)
         {
-            return v == Value || v == Rounds || v == Instant || v == NextTurn;
+            return v == Value || v == Rounds || v == Round || v == Instant || v == NextTurn;
         }
     }
 
@@ -60,11 +66,16 @@ namespace WarIsland.Model
         public const string DamageTakenMult = "damage_taken_mult";
         /// <summary>attack_interval_div：攻击间隔 = base / value（虚弱 = 0.75 → 间隔 ×1.333）。</summary>
         public const string AttackIntervalDiv = "attack_interval_div";
+        /// <summary>regen_per_sec：每秒回复 value × 层数 点生命（重振）。</summary>
+        public const string RegenPerSec = "regen_per_sec";
+        /// <summary>heal_mult：所有恢复效果额外 +value（重振 +50% = 0.5）。</summary>
+        public const string HealMult = "heal_mult";
 
         public static bool IsValid(string op)
         {
             return op == StatAdd || op == AttackMult || op == ArmorMult ||
-                   op == DamageTakenMult || op == AttackIntervalDiv;
+                   op == DamageTakenMult || op == AttackIntervalDiv ||
+                   op == RegenPerSec || op == HealMult;
         }
     }
 
@@ -227,8 +238,14 @@ namespace WarIsland.Model
             {
                 string id = _order[i];
                 StatusDef def = _catalog.Get(id);
-                if (def == null || def.Family != StatusFamilies.Sts ||
-                    def.StackMode != StatusStackModes.Rounds) continue;
+                if (def == null || def.Family != StatusFamilies.Sts) continue;
+                if (def.StackMode == StatusStackModes.Round)
+                {
+                    // 单回合状态：不看层数，整条移除（铁壁 / 重振）。
+                    reachedZero.Add(id);
+                    continue;
+                }
+                if (def.StackMode != StatusStackModes.Rounds) continue;
                 int n = Get(id) - 1;
                 if (n <= 0) reachedZero.Add(id);
                 else _stacks[id] = n;
@@ -317,6 +334,10 @@ namespace WarIsland.Model
         public double AttackIntervalDiv;
         public double AttackZeroBelow;
         public double ArmorZeroBelow;
+        /// <summary>每秒回复（重振）；0 = 不回血。</summary>
+        public double RegenPerSec;
+        /// <summary>恢复效果加成（0.5 = +50%）；0 = 无加成。</summary>
+        public double HealMult;
     }
 
     /// <summary>
@@ -372,6 +393,12 @@ namespace WarIsland.Model
                         case StatusOps.AttackIntervalDiv:
                             a.Weak = true;
                             a.AttackIntervalDiv *= op.Value;
+                            break;
+                        case StatusOps.RegenPerSec:
+                            a.RegenPerSec += op.Value * stacks;
+                            break;
+                        case StatusOps.HealMult:
+                            a.HealMult += op.Value * stacks;
                             break;
                     }
                 }

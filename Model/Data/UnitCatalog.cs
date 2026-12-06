@@ -131,6 +131,20 @@ namespace WarIsland.Model
     }
 
     /// <summary>
+    /// 兵种自带被动（`units.json › passive_trait`，BATON_12 唯一词表）。
+    /// 目前只有「掠夺」：带它的单位每击杀 1 名**非塔**敌人，给敌方积累 1 层掠夺。
+    /// </summary>
+    public static class UnitPassives
+    {
+        public const string Plunder = "plunder";
+
+        public static bool IsValid(string v)
+        {
+            return string.IsNullOrEmpty(v) || v == Plunder;
+        }
+    }
+
+    /// <summary>
     /// units.json 的装载与校验。
     ///
     /// 这里只做“卡面数据对不对”，不做战斗结算；结算在 CombatCalculator。
@@ -336,9 +350,9 @@ namespace WarIsland.Model
                     errors.Add($"{tag}：远程投射物速度必须 > 0");
 
                 // 2026-11-27：人口上限拦截已取消 —— 征召牌只吃 CP；pop_weight 只做战场计数与扣血权重。
-                // 主动技能已取消；最多预留 1 个自动触发的 passive_trait，当前一律留空
-                if (!string.IsNullOrEmpty(u.PassiveTrait))
-                    errors.Add($"{tag}：passive_trait={u.PassiveTrait} 尚未实现（当前必须为 null）");
+                // 2026-12-06 BATON_12：唯一允许的被动是「掠夺」（击杀计数），其余一律报错。
+                if (!UnitPassives.IsValid(u.PassiveTrait))
+                    errors.Add($"{tag}：passive_trait={u.PassiveTrait} 未实现（只支持 plunder 或空）");
             }
             return errors;
         }

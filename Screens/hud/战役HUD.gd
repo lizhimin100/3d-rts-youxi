@@ -118,6 +118,8 @@ var _avatar_shake_tween: Tween = null
 @onready var _banner: Control = %PhaseBanner
 @onready var _fx: Control = %FxLayer
 @onready var _anim: Control = %CardAnimationLayer
+@onready var _picker: Control = %HandCardPicker
+@onready var _perm_badges: Control = %PermanentBadges
 ## 底部左右两个"纯卡堆"（无底板无边框，只有图标 + 角标）
 @onready var _draw_stack: Control = %DrawStack
 @onready var _discard_dock: Control = %DiscardDock
@@ -186,6 +188,8 @@ func _ready() -> void:
 	_wire_buttons()
 	_wire_anim()
 	_wire_stacks()
+	if _picker != null and _picker.has_signal("chosen"):
+		_picker.connect("chosen", _on_abolish_chosen)
 	_result_panel.visible = false
 	if _toast != null:
 		_toast.call("clear")
@@ -724,6 +728,8 @@ func refresh(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 		_result_label.text = String(extra.get("status", ""))
 	_refresh_phase_fx(phase)
 	_sync_hand(state, phase, extra)
+	_sync_picker(state)
+	_sync_permanent_badges(state, extra)
 
 
 ## 取某个实体的模板变量（找不到返回空字典：模板里的 {x} 会原样保留，不会崩）。
@@ -1354,6 +1360,8 @@ func _on_play_requested(card: Control, tile: int) -> void:
 	var token := str(card.get("card_id"))
 	if _root == null or not _root.has_method("play_card_at"):
 		return
+	var entry := _hand_entry(token)
+	var permanent := bool(entry.get("permanent", false))
 	var res: Dictionary = _root.call("play_card_at", token, tile)
 	_on_aim_changed(0, false)
 	var play: Dictionary = res.get("play", {})
@@ -1361,12 +1369,117 @@ func _on_play_requested(card: Control, tile: int) -> void:
 		_reject(card, String(play.get("code", "card_unplayable")))
 		return
 	# 手牌同步可能已经把这张牌送去弃牌堆了（Model 状态先变），别重复飞第二遍
-	if _anim.call("cards").has(card):
+	if permanent and bool(play.get("ok", false)):
+		# BATON_12：永久牌「融入棋盘」——流光飞向棋盘中央消融（参数在 juice_config）。
+		var from := (card as Control).get_global_rect().get_center()
+		var to := from
+		if _root != null and _root.has_method("board_screen_rect"):
+			to = (_root.call("board_screen_rect") as Rect2).get_center()
+		_anim.call("play_permanent", from, to)
+	elif _anim.call("cards").has(card):
 		_anim.call("fly_to_discard", card, 0.0)
 	_hand_sig = ""
 	var st: Variant = _root.get("_state")
 	if st is Dictionary:
 		_sync_hand(st, str(_root.get("phase_name")), _last_extra)
+
+
+## 手牌里按 token 找一行（拿 permanent / rarity 这类卡面字段）。
+func _hand_entry(token: String) -> Dictionary:
+	for row in _last_state.get("hand_cards", []):
+		var d: Dictionary = row
+		if String(d.get("token", "")) == token:
+			return d
+	return {}
+
+
+## 指定废除浮层：Model 的 abolish_choice 有 pending 就开，没有就关。
+func _sync_picker(state: Dictionary) -> void:
+	if _picker == null:
+		return
+	var choice: Dictionary = state.get("abolish_choice", {})
+	if not bool(choice.get("pending", false)):
+		_picker.call("close")
+		return
+	var entries := {}
+	for row in state.get("hand_cards", []):
+		var d: Dictionary = row
+		var token := String(d.get("token", ""))
+		var name := String(d.get("display_name", ""))
+		var name_key := String(d.get("name_key", ""))
+		if not name_key.is_empty() and I18n.has(name_key):
+			name = I18n.t(name_key)
+		entries[token] = {"name": name, "cost": int(d.get("cost_cp", 0)),
+			"rarity": String(d.get("rarity", "common"))}
+	_picker.call("open", choice, entries)
+
+
+func _on_abolish_chosen(token: String) -> void:
+	if _root == null or not _root.has_method("abolish_choose"):
+		return
+	_root.call("abolish_choose", token)
+	_hand_sig = ""
+	_sync_hand(_last_state, _last_phase, _last_extra)
+
+
+## 自检/截图读数：指定废除浮层（open=1 chips=n）。
+func picker_probe() -> String:
+	if _picker == null:
+		return "open=0 chips=0"
+	return "open=%d chips=%d" % [
+		1 if bool(_picker.call("is_open")) else 0, int(_picker.call("chip_count"))]
+
+
+## 自检/截图读数：棋盘常驻徽标数（全面动员等永久牌）。
+func permanent_probe() -> String:
+	if _perm_badges == null:
+		return "badges=0"
+	return "badges=%d" % _perm_badges.get_child_count()
+
+
+## 截图/调试：强制手牌在下一帧重画（发牌后新卡要立刻出现在手牌层）。
+func reset_hand_sig() -> void:
+	_hand_sig = ""
+
+
+## 永久牌常驻徽标：棋盘上沿一排，卡 id 顺序 = 打出顺序。
+func _sync_permanent_badges(state: Dictionary, extra: Dictionary) -> void:
+	if _perm_badges == null:
+		return
+	var ids: Array = state.get("permanent_cards", [])
+	var sig := ",".join(ids)
+	if String(_perm_badges.get_meta("sig", "")) == sig:
+		return
+	_perm_badges.set_meta("sig", sig)
+	for child in _perm_badges.get_children():
+		child.queue_free()
+	if ids.is_empty():
+		_perm_badges.visible = false
+		return
+	var cards: Dictionary = extra.get("cards", {})
+	for cid in ids:
+		var id := String(cid)
+		var badge: Control = load("res://Screens/hud/PermanentBadge.tscn").instantiate()
+		_perm_badges.add_child(badge)
+		var icon := badge.get_node_or_null("Row/Icon") as TextureRect
+		var label := badge.get_node_or_null("Row/Name") as Label
+		var def: Dictionary = cards.get(id, {})
+		var icon_path := String(def.get("icon_path", ""))
+		if icon != null and not icon_path.is_empty() and ResourceLoader.exists(icon_path):
+			icon.texture = load(icon_path) as Texture2D
+		var name := String(def.get("display_name", id))
+		if I18n.has("card." + id):
+			name = I18n.t("card." + id)
+		if label != null:
+			label.text = name
+		badge.tooltip_text = I18n.t("battle.hud.permanent")
+	_perm_badges.visible = true
+	_perm_badges.reset_size()
+	var pos := _perm_badges.position
+	if _root != null and _root.has_method("board_screen_rect"):
+		var br: Rect2 = _root.call("board_screen_rect")
+		pos = Vector2(br.get_center().x - _perm_badges.size.x * 0.5, br.position.y - 44.0)
+	_perm_badges.position = pos
 
 
 func _on_play_rejected(card: Control, _reason: String, code: String) -> void:

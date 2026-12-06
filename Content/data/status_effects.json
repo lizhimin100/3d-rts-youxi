@@ -128,9 +128,17 @@
 			"show_stacks": true,
 			"display_on_unit": true,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "strength", "per_stack": 1.0}
+				{
+					"op": "stat_add",
+					"stat": "strength",
+					"per_stack": 1.0
+				}
 			],
 			"note": "力量（StS）：层数 = 攻击力加成，整场战斗常驻。raw_atk = max(0, base + 层数)；可为负，0 层不显示。"
 		},
@@ -146,9 +154,17 @@
 			"show_stacks": true,
 			"display_on_unit": true,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "dexterity", "per_stack": 1.0}
+				{
+					"op": "stat_add",
+					"stat": "dexterity",
+					"per_stack": 1.0
+				}
 			],
 			"note": "敏捷（StS）：层数 = 护甲加成，整场战斗常驻。raw_arm = max(0, base + 层数)；可为负，0 层不显示。"
 		},
@@ -164,9 +180,16 @@
 			"show_stacks": true,
 			"display_on_unit": true,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "attack_interval_div", "value": 0.75}
+				{
+					"op": "attack_interval_div",
+					"value": 0.75
+				}
 			],
 			"note": "虚弱（StS）：层数 = 持续回合数。攻击间隔 = base / 0.75（攻速 -25%，连续值不取整）。回合结束 -1。"
 		},
@@ -182,9 +205,17 @@
 			"show_stacks": true,
 			"display_on_unit": true,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "attack_mult", "value": 0.75, "zero_below": 1.0}
+				{
+					"op": "attack_mult",
+					"value": 0.75,
+					"zero_below": 1.0
+				}
 			],
 			"note": "力竭（StS）：层数 = 持续回合数。eff_atk = Round(raw × 0.75)；**不满 1 严格算 0**（1 攻哨塔彻底哑火）。回合结束 -1。"
 		},
@@ -200,9 +231,17 @@
 			"show_stacks": true,
 			"display_on_unit": true,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "armor_mult", "value": 0.75, "zero_below": 1.0}
+				{
+					"op": "armor_mult",
+					"value": 0.75,
+					"zero_below": 1.0
+				}
 			],
 			"note": "脆弱（StS）：层数 = 持续回合数。eff_arm = Round(raw × 0.75)；不满 1 严格算 0。回合结束 -1。"
 		},
@@ -218,9 +257,16 @@
 			"show_stacks": true,
 			"display_on_unit": true,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "damage_taken_mult", "value": 1.5}
+				{
+					"op": "damage_taken_mult",
+					"value": 1.5
+				}
 			],
 			"note": "易伤（StS）：层数 = 持续回合数。final = max(1, Round(base × 1.5))。回合结束 -1。"
 		},
@@ -236,9 +282,17 @@
 			"show_stacks": true,
 			"display_on_unit": false,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "strength", "per_stack": -1.0}
+				{
+					"op": "stat_add",
+					"stat": "strength",
+					"per_stack": -1.0
+				}
 			],
 			"note": "立即失去 X 层力量（原子效果：stat_add strength -X）。不留在身上。"
 		},
@@ -254,9 +308,17 @@
 			"show_stacks": true,
 			"display_on_unit": false,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "dexterity", "per_stack": -1.0}
+				{
+					"op": "stat_add",
+					"stat": "dexterity",
+					"per_stack": -1.0
+				}
 			],
 			"note": "立即失去 X 层敏捷（原子效果：stat_add dexterity -X）。不留在身上。"
 		},
@@ -272,9 +334,17 @@
 			"show_stacks": true,
 			"display_on_unit": false,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "strength", "per_stack": 1.0}
+				{
+					"op": "stat_add",
+					"stat": "strength",
+					"per_stack": 1.0
+				}
 			],
 			"note": "下回合开始获得 X 层力量（临时爆发）。结算后移除。"
 		},
@@ -290,9 +360,17 @@
 			"show_stacks": true,
 			"display_on_unit": false,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "dexterity", "per_stack": 1.0}
+				{
+					"op": "stat_add",
+					"stat": "dexterity",
+					"per_stack": 1.0
+				}
 			],
 			"note": "下回合开始获得 X 层敏捷。结算后移除。"
 		},
@@ -308,9 +386,17 @@
 			"show_stacks": true,
 			"display_on_unit": false,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "strength", "per_stack": -1.0}
+				{
+					"op": "stat_add",
+					"stat": "strength",
+					"per_stack": -1.0
+				}
 			],
 			"note": "下回合开始失去 X 层力量（临时爆发的代价）。结算后移除。"
 		},
@@ -326,11 +412,181 @@
 			"show_stacks": true,
 			"display_on_unit": false,
 			"enabled": true,
-			"apply": {"trigger": "manual", "sides": "both", "stacks": 1},
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
 			"ops": [
-				{"op": "stat_add", "stat": "dexterity", "per_stack": -1.0}
+				{
+					"op": "stat_add",
+					"stat": "dexterity",
+					"per_stack": -1.0
+				}
 			],
 			"note": "下回合开始失去 X 层敏捷。结算后移除。"
+		},
+		{
+			"id": "iron_wall",
+			"family": "sts",
+			"stack_mode": "round",
+			"i18n_name": "status.iron_wall.name",
+			"icon_path": "res://Content/ui/icons/status_armor_up.svg",
+			"badge_color": "#16384F",
+			"border_color": "#5FB6E8",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "player",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "stat_add",
+					"stat": "dexterity",
+					"per_stack": 1.0
+				}
+			],
+			"note": "铁壁（BATON_12）：层数 = 护甲加成，持续 1 回合（回合结束 -1 归零）。「本回合全军 +X 甲」= 挂 X 层。"
+		},
+		{
+			"id": "rally",
+			"family": "sts",
+			"stack_mode": "round",
+			"i18n_name": "status.rally.name",
+			"icon_path": "res://Content/ui/icons/status_well_fed.svg",
+			"badge_color": "#35591F",
+			"border_color": "#CBE08A",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "player",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "regen_per_sec",
+					"value": 1.0
+				},
+				{
+					"op": "heal_mult",
+					"value": 0.5
+				}
+			],
+			"note": "重振（BATON_12）：每秒回复 1 点生命，所有恢复效果 +50%，持续 1 回合。"
+		},
+		{
+			"id": "rally_greater",
+			"family": "sts",
+			"stack_mode": "round",
+			"i18n_name": "status.rally_greater.name",
+			"icon_path": "res://Content/ui/icons/status_well_fed.svg",
+			"badge_color": "#3E6A24",
+			"border_color": "#D8F0A0",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "player",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "regen_per_sec",
+					"value": 1.5
+				},
+				{
+					"op": "heal_mult",
+					"value": 0.75
+				}
+			],
+			"note": "重振+（BATON_12）：每秒回复 1.5 点生命，所有恢复效果 +75%，持续 1 回合。"
+		},
+		{
+			"id": "plunder",
+			"family": "sts",
+			"stack_mode": "value",
+			"i18n_name": "status.plunder.name",
+			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"badge_color": "#3A2A0E",
+			"border_color": "#F0B24C",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "enemy",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "stat_add",
+					"stat": "strength",
+					"per_stack": 1.0
+				}
+			],
+			"note": "掠夺（BATON_12）：豺狼人掠夺者的战鼓 Buff（+1 力量，整场）。真正的击杀计数由 body 的 plunder 被动负责。"
+		},
+		{
+			"id": "rage",
+			"family": "sts",
+			"stack_mode": "value",
+			"i18n_name": "status.rage.name",
+			"icon_path": "res://Content/ui/icons/status_berserk.svg",
+			"badge_color": "#4A1410",
+			"border_color": "#FF6E4A",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "enemy",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "stat_add",
+					"stat": "strength",
+					"per_stack": 1.0
+				}
+			],
+			"note": "愤怒（BATON_12）：头目之怒的 Buff 标记（+1 力量）；玩家每打 1 张策略牌，持有者再 +1 力量并挂下回合 -1。"
+		},
+		{
+			"id": "black_iron",
+			"family": "sts",
+			"stack_mode": "value",
+			"i18n_name": "status.black_iron.name",
+			"icon_path": "res://Content/ui/icons/status_dexterity.svg",
+			"badge_color": "#1A1A1E",
+			"border_color": "#9AA4B2",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "enemy",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "stat_add",
+					"stat": "dexterity",
+					"per_stack": 1.0
+				}
+			],
+			"note": "黑铁（BATON_12）：敌方全军护甲 +1（整场）；持有者每回合额外自动构筑 1 座黑铁之塔。"
 		}
 	]
 }

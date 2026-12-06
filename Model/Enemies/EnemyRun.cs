@@ -38,6 +38,9 @@ namespace WarIsland.Model
         public bool Alive => Hp > 0;
         public int BlockCap => Def != null ? Def.BlockCap : 99;
         public double HpRatio => MaxHp > 0 ? (double)Hp / MaxHp : 0.0;
+
+        /// <summary>是否持有某条专属被动（plunder / rage / black_iron）。</summary>
+        public bool HasPassive(string id) => Def != null && Def.HasPassive(id);
     }
 
     /// <summary>一条状态挂载（强化/负面都走这个结构）。</summary>
@@ -80,8 +83,12 @@ namespace WarIsland.Model
         public int TowerCount;
         /// <summary>本轮要挂到**敌方部队**上的强化。</summary>
         public readonly List<EnemyStatusApply> Buffs = new List<EnemyStatusApply>();
-        /// <summary>本轮要挂到**玩家部队**上的负面。</summary>
+        /// <summary>本轮要挂到**玩家部队**上的负面（只作展示；真正生效在下一轮规划开始）。</summary>
         public readonly List<EnemyStatusApply> Debuffs = new List<EnemyStatusApply>();
+        /// <summary>本轮要向玩家弃牌堆塞的状态牌（黏液）。</summary>
+        public readonly List<EnemyIntentCardInject> InjectCards = new List<EnemyIntentCardInject>();
+        /// <summary>本轮因「掠夺」额外刷出的豺狼人掠夺者层数（= 上轮掠夺击杀数）。</summary>
+        public int PlunderSpawned;
         /// <summary>
         /// 本轮敌人本体实际获得的格挡合计。**第 6 棒起恒为 0**：
         /// 格挡已经物理化成 <see cref="Towers"/>，本体血条上不再有隐形数字。
@@ -131,6 +138,13 @@ namespace WarIsland.Model
         /// </summary>
         private const int HpSeedSalt = 0x48505EED;
         private readonly List<EnemyStatusApply> _pendingBuffs = new List<EnemyStatusApply>();
+        /// <summary>
+        /// 待生效的玩家 Debuff（BATON_12 铁律）：敌方行动在**本轮战斗结束时**施加的负面，
+        /// 必须等到**下一轮规划开始**才落到玩家本体上 —— 绝不在当前战斗结算里提前白扣 1 层。
+        /// </summary>
+        private readonly List<EnemyStatusApply> _pendingDebuffs = new List<EnemyStatusApply>();
+        /// <summary>上一轮掠夺击杀累计（下回合刷出对应层数的豺狼人掠夺者，刷完清零）。</summary>
+        private int _plunderPending;
         private readonly List<EnemyIntentEvent> _events = new List<EnemyIntentEvent>();
 
         /// <summary>战后的分伤草稿（null = 不在分伤态）。</summary>
@@ -218,11 +232,13 @@ namespace WarIsland.Model
         /// <summary>
         /// 把本轮意图里的状态载荷落到**本体**上（BATON_9 口径）：
         ///   · `enemy_army` → 发源敌人自己的 <see cref="EnemyBodyState.Statuses"/>；
-        ///   · `player_army` → 玩家本体。
+        ///   · `player_army` → **不再在这里生效**（BATON_12：排队到下一轮规划开始，见
+        ///     <see cref="FlushPendingDebuffs"/>）。
         /// 开战部署单位时再由 <see cref="AggregateStatuses"/> 拍给战场实体。
         /// </summary>
         public void ApplyIntentStatuses(PlayerBodyState player, EnemyWavePlan plan)
         {
+            _ = player;
             if (plan == null) return;
             for (int i = 0; i < plan.Buffs.Count; i++)
             {
@@ -230,12 +246,6 @@ namespace WarIsland.Model
                 EnemyBodyState body = FindBody(b.SourceId);
                 if (body == null || body.Statuses == null) continue;
                 body.Statuses.Apply(b.StatusId, Math.Max(b.Stacks, 1));
-            }
-            if (player == null) return;
-            for (int i = 0; i < plan.Debuffs.Count; i++)
-            {
-                EnemyStatusApply d = plan.Debuffs[i];
-                player.Statuses.Apply(d.StatusId, Math.Max(d.Stacks, 1));
             }
         }
 
@@ -314,21 +324,83 @@ namespace WarIsland.Model
             EnemyBodyDef def = body.Def;
             if (def == null || def.Intents.Count == 0) return null;
 
+            // BATON_12：有剧本就先按剧本拿候选（首回合必出 / 4 招循环），没有才走纯权重池。
+            List<string> scripted = def.Script.Present ? def.Script.CandidatesAt(RoundIndex) : null;
+            EnemyIntentDef chosen = null;
+            if (scripted != null && scripted.Count > 0)
+            {
+                chosen = PickFromCandidates(body, def, scripted);
+                if (chosen == null) chosen = PickWeighted(body, def);
+            }
+            else
+            {
+                chosen = PickWeighted(body, def);
+            }
+
+            if (chosen == null) return null;
+            body.IntentUses.TryGetValue(chosen.Id, out int n);
+            body.IntentUses[chosen.Id] = n + 1;
+            body.IntentLastRound[chosen.Id] = RoundIndex;
+            return BuildPlan(body, chosen);
+        }
+
+        /// <summary>剧本候选里挑一条：先过"可用性"（冷却/上限/轮次），再按权重抽。</summary>
+        private EnemyIntentDef PickFromCandidates(EnemyBodyState body, EnemyBodyDef def, List<string> ids)
+        {
+            var pool = new List<EnemyIntentDef>();
+            var weights = new List<double>();
+            for (int i = 0; i < ids.Count; i++)
+            {
+                EnemyIntentDef it = def.Intent(ids[i]);
+                if (it == null || !IsAvailable(body, it)) continue;
+                pool.Add(it);
+                weights.Add(Math.Max(it.Weight, 1.0));
+            }
+            if (pool.Count == 0)
+            {
+                // 剧本候选全被冷却挡住（例如"黏液不连续 + 撞击不连续 3 回合"同时成立）：
+                // 不退化成"永远第一招"，而是挑**距上次最久**的那条 —— 既解开死锁，又尽量满足约束。
+                EnemyIntentDef best = null;
+                int bestGap = -1;
+                for (int i = 0; i < ids.Count; i++)
+                {
+                    EnemyIntentDef it = def.Intent(ids[i]);
+                    if (it == null || it.Weight <= 0.0) continue;
+                    body.IntentUses.TryGetValue(it.Id, out int uses);
+                    int gap = 9999;
+                    if (uses > 0 && body.IntentLastRound.TryGetValue(it.Id, out int last)) gap = RoundIndex - last;
+                    if (gap > bestGap) { bestGap = gap; best = it; }
+                }
+                return best;
+            }
+            int idx = _rng.WeightedIndex(weights.ToArray());
+            return pool[Math.Clamp(idx, 0, pool.Count - 1)];
+        }
+
+        private bool IsAvailable(EnemyBodyState body, EnemyIntentDef it)
+        {
+            if (it.Weight <= 0.0) return false;
+            if (RoundIndex < it.MinRound) return false;
+            body.IntentUses.TryGetValue(it.Id, out int uses);
+            if (it.OncePerBattle && uses > 0) return false;
+            if (it.MaxUses > 0 && uses >= it.MaxUses) return false;
+            if (uses > 0)
+            {
+                body.IntentLastRound.TryGetValue(it.Id, out int last);
+                if (RoundIndex - last < it.CooldownRounds) return false;
+            }
+            return true;
+        }
+
+        /// <summary>纯权重池（无剧本 / 剧本被冷却全挡住时的兜底）。</summary>
+        private EnemyIntentDef PickWeighted(EnemyBodyState body, EnemyBodyDef def)
+        {
             var pool = new List<EnemyIntentDef>();
             var weights = new List<double>();
             for (int i = 0; i < def.Intents.Count; i++)
             {
                 EnemyIntentDef it = def.Intents[i];
-                if (it.Weight <= 0.0) continue;
-                if (RoundIndex < it.MinRound) continue;
-                body.IntentUses.TryGetValue(it.Id, out int uses);
-                if (it.OncePerBattle && uses > 0) continue;
-                if (it.MaxUses > 0 && uses >= it.MaxUses) continue;
-                if (uses > 0)
-                {
-                    body.IntentLastRound.TryGetValue(it.Id, out int last);
-                    if (RoundIndex - last < it.CooldownRounds) continue;
-                }
+                if (!IsAvailable(body, it)) continue;
                 pool.Add(it);
                 weights.Add(it.Weight);
             }
@@ -352,11 +424,7 @@ namespace WarIsland.Model
                 }
                 if (chosen == null) chosen = def.Intents[0];
             }
-
-            body.IntentUses.TryGetValue(chosen.Id, out int n);
-            body.IntentUses[chosen.Id] = n + 1;
-            body.IntentLastRound[chosen.Id] = RoundIndex;
-            return BuildPlan(body, chosen);
+            return chosen;
         }
 
         private EnemyIntentPlan BuildPlan(EnemyBodyState body, EnemyIntentDef def)
@@ -521,13 +589,17 @@ namespace WarIsland.Model
                     EnemyIntentStatus st = it.ApplyStatuses[k];
                     if (st.Target == IntentTypes.TargetPlayerArmy)
                     {
-                        plan.Debuffs.Add(new EnemyStatusApply
+                        // BATON_12 铁律：负面**先排队**，下一轮规划开始才落到玩家本体；
+                        // plan.Debuffs 只作 HUD 明牌展示，ApplyToBattle 不再把它拍给当前战斗。
+                        var deb = new EnemyStatusApply
                         {
                             StatusId = st.StatusId,
                             Stacks = Math.Max(st.Stacks, 1),
                             SourceId = body.Id,
                             IntentId = it.IntentId,
-                        });
+                        };
+                        plan.Debuffs.Add(deb);
+                        _pendingDebuffs.Add(deb);
                         _events.Add(new EnemyIntentEvent
                         {
                             Kind = IntentTypes.Debuff,
@@ -570,10 +642,98 @@ namespace WarIsland.Model
                         });
                     }
                 }
+
+                // BATON_12：塞牌（黏液）—— 敌方行动的一部分，落到玩家弃牌堆。
+                for (int k = 0; k < it.InjectCards.Count; k++)
+                {
+                    EnemyIntentCardInject inj = it.InjectCards[k];
+                    if (string.IsNullOrEmpty(inj.CardId) || inj.Count <= 0) continue;
+                    plan.InjectCards.Add(new EnemyIntentCardInject
+                    {
+                        CardId = inj.CardId,
+                        Count = Math.Max(inj.Count, 1),
+                    });
+                }
             }
+
+            // BATON_12「掠夺」：上轮带掠夺的单位击杀了 N 名非塔单位 → 本轮额外刷 N 名豺狼人掠夺者。
+            if (_plunderPending > 0)
+            {
+                int n = Math.Clamp(_plunderPending, 0, Math.Max(Catalog.SquadCountCap, 1));
+                if (n > 0)
+                {
+                    MergeSquad(plan.Squads, new WaveSquad { Unit = "bandit_plunderer", Count = n, Star = 1 });
+                    plan.TotalUnits += n;
+                    plan.PlunderSpawned = n;
+                    _events.Add(new EnemyIntentEvent
+                    {
+                        Kind = IntentTypes.Buff,
+                        IntentId = "plunder_spawn",
+                        Round = RoundIndex,
+                        Value = n,
+                    });
+                }
+                _plunderPending = 0;
+            }
+
+            // BATON_12「黑铁」：持有者每回合战斗额外自动构筑 1 座黑铁之塔。
+            bool blackIron = false;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                if (Bodies[i].Alive && Bodies[i].HasPassive(EnemyPassives.BlackIron)) { blackIron = true; break; }
+            }
+            if (blackIron)
+            {
+                plan.Towers.Add(new EnemyTowerSpawn
+                {
+                    Unit = "black_iron_tower",
+                    Count = 1,
+                    Star = 1,
+                    OwnerId = "",
+                    IntentId = "black_iron_auto",
+                });
+                plan.TowerCount += 1;
+            }
+
             Recompute();
             return plan;
         }
+
+        /// <summary>
+        /// 下一轮规划开始时调用（BATON_12）：把敌方上一轮战斗里施加的 Debuff 真正挂到玩家本体。
+        /// 返回挂上的条数（0 = 没有排队中的负面）。
+        /// </summary>
+        public int FlushPendingDebuffs(PlayerBodyState player)
+        {
+            if (player == null || _pendingDebuffs.Count == 0) return 0;
+            int n = 0;
+            for (int i = 0; i < _pendingDebuffs.Count; i++)
+            {
+                EnemyStatusApply d = _pendingDebuffs[i];
+                if (string.IsNullOrEmpty(d.StatusId)) continue;
+                if (player.Statuses.Apply(d.StatusId, Math.Max(d.Stacks, 1))) n += 1;
+            }
+            _pendingDebuffs.Clear();
+            return n;
+        }
+
+        /// <summary>排队中的玩家负面条数（HUD「下回合生效」读数）。</summary>
+        public int PendingDebuffCount => _pendingDebuffs.Count;
+
+        /// <summary>掠夺积累：本轮战斗结算时由局层把"带掠夺的单位击杀非塔数"写进来。</summary>
+        public void AddPlunderKills(int n)
+        {
+            if (n > 0) _plunderPending += n;
+        }
+
+        /// <summary>待刷出的掠夺层数（自检/报告读）。</summary>
+        public int PendingPlunder => _plunderPending;
+
+        /// <summary>
+        /// 愤怒（BATON_12）：玩家规划期每打出 1 张 strategy 牌，持有者 +1 力量 + 下回合 -1 力量。
+        /// 返回受影响的本体数。
+        /// </summary>
+        public int OnPlayerStrategyPlayed() => CardEffectRuntime.OnStrategyPlayed(this);
 
         private static void MergeSquad(List<WaveSquad> list, WaveSquad sq)
         {
@@ -719,7 +879,7 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 意图的"非出兵部分"在战斗开始时生效（唯一实现）：
-        /// buff → 敌方全员挂状态；debuff → 我方全员挂状态。
+        /// buff → 敌方全员挂状态；debuff → **不在这里生效**（BATON_12：下一轮规划开始才挂）。
         /// 数值全在 status_effects.json，这里不写第二份。
         /// </summary>
         public static void ApplyToBattle(BattleSim battle, EnemyWavePlan plan)
@@ -732,14 +892,6 @@ namespace WarIsland.Model
                 List<BattleUnit> enemies = battle.Survivors(1);
                 for (int k = 0; k < enemies.Count; k++)
                     battle.ApplyStatus(enemies[k].Id, b.StatusId, Math.Max(b.Stacks, 1));
-            }
-            for (int i = 0; i < plan.Debuffs.Count; i++)
-            {
-                EnemyStatusApply d = plan.Debuffs[i];
-                if (string.IsNullOrEmpty(d.StatusId)) continue;
-                List<BattleUnit> ours = battle.Survivors(0);
-                for (int k = 0; k < ours.Count; k++)
-                    battle.ApplyStatus(ours[k].Id, d.StatusId, Math.Max(d.Stacks, 1));
             }
         }
 

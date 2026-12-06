@@ -1,6 +1,6 @@
 {
 	"version": 1.0,
-	"note": "敌人遭遇卡：阵营 / 基地血量 / 攻防意图池。2026-11-22 单兵制：base_hp 压到 68~72（StS 体量），单轮死斗按幸存 base_damage 结算（占区抽血已删除），不会一回合秒杀。",
+	"note": "敌人遭遇卡：阵营 / 基地血量 / 攻防意图池。2026-11-22 单兵制：base_hp 压到 68~72（StS 体量），单轮死斗按幸存 base_damage 结算（占区抽血已删除），不会一回合秒杀。 2026-12-06 BATON_12：追加第一层 5 场遭遇战（enemies 编组 + 专属剧本在 enemies.json）。",
 	"factions": [
 		{
 			"id": "bandit",
@@ -413,6 +413,1042 @@
 				]
 			},
 			"note": "无甲奴隶海 + 轻甲掠夺者；领主血量高，适合验证前压部署线。"
+		},
+		{
+			"id": "enc_t1_gnoll_sentry",
+			"display_name": "第一层 · 豺狼人哨兵",
+			"faction": "bandit",
+			"faction_display": "豺狼人",
+			"shell": "shell_ridge_01",
+			"base_hp": 62.0,
+			"tile_buildings": [
+				{
+					"tile": 21.0,
+					"building": "keep",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 25.0,
+					"building": "barracks",
+					"star": 3.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 23.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 27.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				}
+			],
+			"unit_roles": {
+				"light": "bandit_scout",
+				"line": "bandit_marauder",
+				"elite": "bandit_chief"
+			},
+			"intent_pool": [
+				{
+					"id": "probe",
+					"display_name": "斥候试探",
+					"weight_attack": 28.0,
+					"weight_defend": 24.0,
+					"note": "小股轻甲压前，逼你交第一轮技能。"
+				},
+				{
+					"id": "press",
+					"display_name": "正面压上",
+					"weight_attack": 34.0,
+					"weight_defend": 30.0,
+					"note": "战士顶前，远程在射程外铺火力。"
+				},
+				{
+					"id": "shaman",
+					"display_name": "萨满火力",
+					"weight_attack": 22.0,
+					"weight_defend": 26.0,
+					"note": "魔法 650 打中甲 0.75，专治重甲阵。"
+				},
+				{
+					"id": "flank",
+					"display_name": "侧翼绕后",
+					"weight_attack": 10.0,
+					"weight_defend": 12.0,
+					"note": "从横道边缘切入远程小队。"
+				},
+				{
+					"id": "allin",
+					"display_name": "全军突击",
+					"weight_attack": 6.0,
+					"weight_defend": 8.0,
+					"note": "最后 20 秒的孤注一掷。"
+				}
+			],
+			"wave_plan": {
+				"attack": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 24.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 48.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 70.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					}
+				],
+				"defend": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 20.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 40.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 60.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 76.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							}
+						]
+					}
+				]
+			},
+			"note": "普通 1：首回合野蛮突袭，之后按剧本循环。",
+			"enemies": [
+				{
+					"id": "gnoll_sentry"
+				}
+			],
+			"generated": false
+		},
+		{
+			"id": "enc_t1_slime_trio",
+			"display_name": "第一层 · 史莱姆群",
+			"faction": "bandit",
+			"faction_display": "豺狼人",
+			"shell": "shell_ridge_01",
+			"base_hp": 84.0,
+			"tile_buildings": [
+				{
+					"tile": 21.0,
+					"building": "keep",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 25.0,
+					"building": "barracks",
+					"star": 3.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 23.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 27.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				}
+			],
+			"unit_roles": {
+				"light": "bandit_scout",
+				"line": "bandit_marauder",
+				"elite": "bandit_chief"
+			},
+			"intent_pool": [
+				{
+					"id": "probe",
+					"display_name": "斥候试探",
+					"weight_attack": 28.0,
+					"weight_defend": 24.0,
+					"note": "小股轻甲压前，逼你交第一轮技能。"
+				},
+				{
+					"id": "press",
+					"display_name": "正面压上",
+					"weight_attack": 34.0,
+					"weight_defend": 30.0,
+					"note": "战士顶前，远程在射程外铺火力。"
+				},
+				{
+					"id": "shaman",
+					"display_name": "萨满火力",
+					"weight_attack": 22.0,
+					"weight_defend": 26.0,
+					"note": "魔法 650 打中甲 0.75，专治重甲阵。"
+				},
+				{
+					"id": "flank",
+					"display_name": "侧翼绕后",
+					"weight_attack": 10.0,
+					"weight_defend": 12.0,
+					"note": "从横道边缘切入远程小队。"
+				},
+				{
+					"id": "allin",
+					"display_name": "全军突击",
+					"weight_attack": 6.0,
+					"weight_defend": 8.0,
+					"note": "最后 20 秒的孤注一掷。"
+				}
+			],
+			"wave_plan": {
+				"attack": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 24.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 48.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 70.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					}
+				],
+				"defend": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 20.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 40.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 60.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 76.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							}
+						]
+					}
+				]
+			},
+			"note": "普通 2：3 敌人同场（1 中 + 2 小）；黏液塞牌。",
+			"enemies": [
+				{
+					"id": "slime_medium"
+				},
+				{
+					"id": "slime_small_left"
+				},
+				{
+					"id": "slime_small_right"
+				}
+			],
+			"generated": false
+		},
+		{
+			"id": "enc_t1_gnoll_plunderer",
+			"display_name": "第一层 · 豺狼人掠夺者",
+			"faction": "bandit",
+			"faction_display": "豺狼人",
+			"shell": "shell_ridge_01",
+			"base_hp": 70.0,
+			"tile_buildings": [
+				{
+					"tile": 21.0,
+					"building": "keep",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 25.0,
+					"building": "barracks",
+					"star": 3.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 23.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 27.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				}
+			],
+			"unit_roles": {
+				"light": "bandit_scout",
+				"line": "bandit_marauder",
+				"elite": "bandit_chief"
+			},
+			"intent_pool": [
+				{
+					"id": "probe",
+					"display_name": "斥候试探",
+					"weight_attack": 28.0,
+					"weight_defend": 24.0,
+					"note": "小股轻甲压前，逼你交第一轮技能。"
+				},
+				{
+					"id": "press",
+					"display_name": "正面压上",
+					"weight_attack": 34.0,
+					"weight_defend": 30.0,
+					"note": "战士顶前，远程在射程外铺火力。"
+				},
+				{
+					"id": "shaman",
+					"display_name": "萨满火力",
+					"weight_attack": 22.0,
+					"weight_defend": 26.0,
+					"note": "魔法 650 打中甲 0.75，专治重甲阵。"
+				},
+				{
+					"id": "flank",
+					"display_name": "侧翼绕后",
+					"weight_attack": 10.0,
+					"weight_defend": 12.0,
+					"note": "从横道边缘切入远程小队。"
+				},
+				{
+					"id": "allin",
+					"display_name": "全军突击",
+					"weight_attack": 6.0,
+					"weight_defend": 8.0,
+					"note": "最后 20 秒的孤注一掷。"
+				}
+			],
+			"wave_plan": {
+				"attack": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 24.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 48.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 70.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					}
+				],
+				"defend": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 20.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 40.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 60.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 76.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							}
+						]
+					}
+				]
+			},
+			"note": "普通 3：掠夺击杀会在下回合变成额外掠夺者。",
+			"enemies": [
+				{
+					"id": "gnoll_plunderer"
+				}
+			],
+			"generated": false
+		},
+		{
+			"id": "enc_t1_gnoll_chieftain",
+			"display_name": "第一层 · 豺狼人头目",
+			"faction": "bandit",
+			"faction_display": "豺狼人",
+			"shell": "shell_ridge_01",
+			"base_hp": 112.0,
+			"tile_buildings": [
+				{
+					"tile": 21.0,
+					"building": "keep",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 25.0,
+					"building": "barracks",
+					"star": 3.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 23.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 27.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				}
+			],
+			"unit_roles": {
+				"light": "bandit_scout",
+				"line": "bandit_marauder",
+				"elite": "bandit_chief"
+			},
+			"intent_pool": [
+				{
+					"id": "probe",
+					"display_name": "斥候试探",
+					"weight_attack": 28.0,
+					"weight_defend": 24.0,
+					"note": "小股轻甲压前，逼你交第一轮技能。"
+				},
+				{
+					"id": "press",
+					"display_name": "正面压上",
+					"weight_attack": 34.0,
+					"weight_defend": 30.0,
+					"note": "战士顶前，远程在射程外铺火力。"
+				},
+				{
+					"id": "shaman",
+					"display_name": "萨满火力",
+					"weight_attack": 22.0,
+					"weight_defend": 26.0,
+					"note": "魔法 650 打中甲 0.75，专治重甲阵。"
+				},
+				{
+					"id": "flank",
+					"display_name": "侧翼绕后",
+					"weight_attack": 10.0,
+					"weight_defend": 12.0,
+					"note": "从横道边缘切入远程小队。"
+				},
+				{
+					"id": "allin",
+					"display_name": "全军突击",
+					"weight_attack": 6.0,
+					"weight_defend": 8.0,
+					"note": "最后 20 秒的孤注一掷。"
+				}
+			],
+			"wave_plan": {
+				"attack": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 24.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 48.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 70.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					}
+				],
+				"defend": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 20.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 40.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 60.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 76.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							}
+						]
+					}
+				]
+			},
+			"note": "精英：掠夺 + 愤怒；每 4 回合重复战吼。",
+			"enemies": [
+				{
+					"id": "gnoll_chieftain"
+				}
+			],
+			"generated": false
+		},
+		{
+			"id": "enc_t1_black_iron_lord",
+			"display_name": "第一层 · 黑铁领主",
+			"faction": "bandit",
+			"faction_display": "豺狼人",
+			"shell": "shell_ridge_01",
+			"base_hp": 210.0,
+			"tile_buildings": [
+				{
+					"tile": 21.0,
+					"building": "keep",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 25.0,
+					"building": "barracks",
+					"star": 3.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 23.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				},
+				{
+					"tile": 27.0,
+					"building": "watchtower",
+					"star": 2.0,
+					"yaw": 180.0
+				}
+			],
+			"unit_roles": {
+				"light": "bandit_scout",
+				"line": "bandit_marauder",
+				"elite": "bandit_chief"
+			},
+			"intent_pool": [
+				{
+					"id": "probe",
+					"display_name": "斥候试探",
+					"weight_attack": 28.0,
+					"weight_defend": 24.0,
+					"note": "小股轻甲压前，逼你交第一轮技能。"
+				},
+				{
+					"id": "press",
+					"display_name": "正面压上",
+					"weight_attack": 34.0,
+					"weight_defend": 30.0,
+					"note": "战士顶前，远程在射程外铺火力。"
+				},
+				{
+					"id": "shaman",
+					"display_name": "萨满火力",
+					"weight_attack": 22.0,
+					"weight_defend": 26.0,
+					"note": "魔法 650 打中甲 0.75，专治重甲阵。"
+				},
+				{
+					"id": "flank",
+					"display_name": "侧翼绕后",
+					"weight_attack": 10.0,
+					"weight_defend": 12.0,
+					"note": "从横道边缘切入远程小队。"
+				},
+				{
+					"id": "allin",
+					"display_name": "全军突击",
+					"weight_attack": 6.0,
+					"weight_defend": 8.0,
+					"note": "最后 20 秒的孤注一掷。"
+				}
+			],
+			"wave_plan": {
+				"attack": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 24.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 48.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 70.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					}
+				],
+				"defend": [
+					{
+						"t": 0.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 20.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 40.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							},
+							{
+								"role": "line",
+								"count": 2.0
+							}
+						]
+					},
+					{
+						"t": 60.0,
+						"squads": [
+							{
+								"role": "line",
+								"count": 2.0
+							},
+							{
+								"role": "elite",
+								"count": 1.0
+							}
+						]
+					},
+					{
+						"t": 76.0,
+						"squads": [
+							{
+								"role": "light",
+								"count": 2.0
+							}
+						]
+					}
+				]
+			},
+			"note": "关底 Boss：黑铁铸甲 → 钢铁之墙 → 黑铁之主 → 铁蹄踏阵 → 黑铁意志。",
+			"enemies": [
+				{
+					"id": "black_iron_lord"
+				}
+			],
+			"generated": false
 		}
 	]
 }

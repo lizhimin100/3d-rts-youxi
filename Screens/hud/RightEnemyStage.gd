@@ -25,6 +25,11 @@ signal enemy_chain_left
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 const CELL_W := 232.0
 const CELL_H := 380.0
+## BATON_12：3 敌人同场用**紧凑格**（头像在左、血条/分配器在右、气泡在下），
+## 高度 192 而不是 380 —— 3 格在 1920x1080 下能保持 1.0 缩放、0 重叠。
+const COMPACT_W := 232.0
+const COMPACT_H := 192.0
+const COMPACT_SCENE := "res://Screens/hud/EnemyStageCellCompact.tscn"
 ## 2~3 名敌人时竖排的呼吸缝（缩格比例按可用高度现算，保证不越出右列）
 const STACK_GAP := 18.0
 
@@ -35,6 +40,11 @@ const STACK_GAP := 18.0
 @onready var _remain: Label = $Shake/ConfirmBar/Remain
 
 var _cells: Array[Control] = []
+var _normal_cells: Array[Control] = []
+var _compact_cells: Array[Control] = []
+var _compact_mode := false
+var _cell_w := CELL_W
+var _cell_h := CELL_H
 var _enemies: Array = []
 var _allocation: Dictionary = {}
 var _phase := ""
@@ -56,20 +66,35 @@ func _ready() -> void:
 		var cell := _shake.get_node_or_null("Cell%d" % i) as Control
 		if cell == null:
 			continue
-		_cells.append(cell)
-		cell.connect("allocate_requested", _on_alloc_step)
-		cell.connect("fill_requested", _on_alloc_fill)
-		cell.connect("bubble_hovered", _on_bubble_hovered)
-		cell.connect("bubble_unhovered", _on_bubble_unhovered)
-		cell.connect("chain_hovered", _on_cell_chain)
-		cell.connect("chain_left", _on_cell_chain_left)
-		cell.connect("avatar_clicked", _on_avatar_clicked)
+		_normal_cells.append(cell)
+		_wire_cell(cell)
+	# 紧凑格（3 敌人同场）：同脚本、同节点名，只是 tscn 里的偏移不同。
+	var packed := load(COMPACT_SCENE) as PackedScene
+	if packed != null:
+		for i in 3:
+			var c := packed.instantiate() as Control
+			c.name = "CompactCell%d" % i
+			c.visible = false
+			_shake.add_child(c)
+			_compact_cells.append(c)
+			_wire_cell(c)
+	_cells = _normal_cells
 	_tip.call("hide_tip")
 	_confirm.pressed.connect(func() -> void: confirm_requested.emit())
 	_confirm.text = I18n.t("alloc.confirm")
 	_confirm.tooltip_text = I18n.t("alloc.confirm_tip")
 	_confirm_bar.visible = false
 	visible = false
+
+
+func _wire_cell(cell: Control) -> void:
+	cell.connect("allocate_requested", _on_alloc_step)
+	cell.connect("fill_requested", _on_alloc_fill)
+	cell.connect("bubble_hovered", _on_bubble_hovered)
+	cell.connect("bubble_unhovered", _on_bubble_unhovered)
+	cell.connect("chain_hovered", _on_cell_chain)
+	cell.connect("chain_left", _on_cell_chain_left)
+	cell.connect("avatar_clicked", _on_avatar_clicked)
 
 
 func _on_alloc_step(index: int, delta: int) -> void:
@@ -161,6 +186,16 @@ func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
 		return
 	visible = true
 	_single = enemies.size() == 1
+	var want_compact := enemies.size() >= 3 and not _compact_cells.is_empty()
+	if want_compact != _compact_mode:
+		_compact_mode = want_compact
+		_cells = _compact_cells if _compact_mode else _normal_cells
+		for c in _normal_cells:
+			c.visible = false
+		for c in _compact_cells:
+			c.visible = false
+	_cell_w = COMPACT_W if _compact_mode else CELL_W
+	_cell_h = COMPACT_H if _compact_mode else CELL_H
 	var pending := bool(allocation.get("pending", false)) and phase == "allocation"
 	_layout(enemies.size())
 	for i in _cells.size():
@@ -190,7 +225,7 @@ func _update_confirm(enemies: Array, allocation: Dictionary, pending: bool) -> v
 		Color(1.0, 0.86, 0.52, 1.0) if remaining > 0 else Color(0.62, 0.58, 0.52, 1.0))
 	var cell := _cells[last]
 	_confirm_bar.scale = Vector2(_cell_scale, _cell_scale)
-	_confirm_bar.position = Vector2(cell.position.x, cell.position.y + CELL_H * _cell_scale + 8.0)
+	_confirm_bar.position = Vector2(cell.position.x, cell.position.y + _cell_h * _cell_scale + 8.0)
 
 
 func _layout(count: int) -> void:
@@ -208,19 +243,22 @@ func _layout(count: int) -> void:
 	# 舞台文字会掉到 9px。按逻辑视口宽度识别矮屏，整体放大 18%（不改变锚点与安全区）。
 	var boost := 1.18 if vp_size.x >= 2200.0 else 1.0
 	# 竖排 n 格 + (n-1) 条呼吸缝必须塞进可用高度：现算等比缩格（矮屏补偿不得突破这个上限）。
-	var max_s := (avail - STACK_GAP * float(n - 1)) / (CELL_H * float(n))
+	var max_s := (avail - STACK_GAP * float(n - 1)) / (_cell_h * float(n))
 	var s := 1.0
-	if n > 1:
+	if _compact_mode:
+		# 紧凑格 192 高：3 格在 1080 下能按 1.0 放满，不再压到 0.78。
+		s = clampf(max_s, 0.42, 1.0)
+	elif n > 1:
 		s = clampf(max_s, 0.34, 0.78)
 	else:
 		s = clampf(max_s, 0.42, 1.0)
 	s = minf(s * boost, max_s)
 	_cell_scale = s
-	var step := CELL_H * s + STACK_GAP
+	var step := _cell_h * s + STACK_GAP
 	for i in _cells.size():
 		var cell := _cells[i]
 		cell.scale = Vector2(s, s)
-		cell.position = Vector2(CELL_W * (1.0 - s), float(i) * step)
+		cell.position = Vector2(_cell_w * (1.0 - s), float(i) * step)
 
 
 func _build_probe(enemies: Array, allocation: Dictionary, phase: String) -> String:
@@ -428,6 +466,9 @@ func rects() -> Dictionary:
 			out["bubble%d" % i] = _cells[i].call("bubble_rect")
 			out["avatar%d" % i] = _cells[i].call("avatar_rect")
 			out["hp%d" % i] = _cells[i].call("hp_rect")
+			out["alloc%d" % i] = _cells[i].call("alloc_rect")
+	if _confirm_bar.visible:
+		out["confirm"] = _confirm_bar.get_global_rect()
 	return out
 
 

@@ -798,6 +798,26 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// **截图/自检专用**：往手牌里发一张**已锻造 +** 的牌（坚毅+ 的指定废除浮层要用）。
+        /// 正式玩法永远不会调它 —— 升级态由第 13 棒营火锻造写入。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugGrantCardPlus(int handle, string cardId)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!session.Board.Cfg.Cards.TryGetValue(cardId ?? "", out CardDef card))
+                return Err("没有这张牌：" + cardId);
+            var inst = new CardInstance { DefId = card.Id, Star = 1, Upgraded = true };
+            session.Match.AddToHand(inst);
+            var dict = InfoDict(session);
+            dict["ok"] = true;
+            dict["token"] = inst.Token;
+            dict["hand_count"] = session.Match.Hand.Count;
+            dict["upgraded"] = true;
+            return dict;
+        }
+
+        /// <summary>
         /// **截图/自检专用**：给玩家本体或敌人本体挂一条 StS 状态（力量/敏捷/虚弱/力竭/脆弱/易伤…），
         /// 并立刻把本体快照拍给战场上的同阵营实体，让头顶图标与数值同时可见。
         /// 正式玩法永远不会调它 —— 状态只由意图/卡牌/遗物赋予。
@@ -898,6 +918,33 @@ namespace WarIsland.Bridge
             if (session == null) return Err("会话已失效");
             AllocationResult res = session.ConfirmAllocation();
             return AllocationResultDict(session, res);
+        }
+
+        /// <summary>
+        /// **截图/自检专用**：直接进入分伤草稿态（不跑战斗），给右侧三格分配器一个真实草稿。
+        /// 正式玩法只从「战斗收场」进入分伤；这里只是省掉一轮战斗的等待。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugAllocation(int handle, int pool)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!session.DebugEnterAllocation(pool))
+                return Err("无法进入分伤：没有存活敌人或草稿创建失败");
+            return InfoDict(session);
+        }
+
+        /// <summary>
+        /// 指定废除（坚毅+）：浮层里点一张手牌 → 移入废牌堆。token 不在待选清单里 → 拒绝。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignAbolishChoose(int handle, string token)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            bool ok = session.ChooseAbolish(token);
+            var dict = InfoDict(session);
+            dict["ok"] = ok;
+            dict["chosen"] = token ?? "";
+            return dict;
         }
 
         /// <summary>
@@ -1082,6 +1129,9 @@ namespace WarIsland.Bridge
                 { "cp", st.Cp },
                 { "cp_start", st.CpStart },
                 { "cp_cap", st.CpCap },
+                { "cp_cap_bonus", st.CpCapBonus },
+                { "cp_cap_effective", st.CpCap + st.CpCapBonus },
+                { "extra_draw", st.ExtraDraw },
                 { "army_pop", st.ArmyPop },
                 { "merge_cards", st.MergeCards },
                 { "army_units", st.ArmyUnits },
@@ -1115,6 +1165,12 @@ namespace WarIsland.Bridge
                 // ---- 2026-12-05 BATON_9：玩家本体 Buff/Debuff（规划/战斗期都可查看）----
                 { "player_statuses", StatusArray(st.PlayerStatuses) },
                 { "player_status_summary", StatusCatalog.Describe(st.PlayerStatuses) },
+                // ---- 2026-12-06 BATON_12：永久牌 / 指定废除 / 下回合负面 ----
+                { "permanent_cards", ToGodotArray(st.PermanentCards) },
+                { "permanent_count", st.PermanentCards.Count },
+                { "abolish_choice", AbolishChoiceDict(st.AbolishChoice) },
+                { "pending_debuffs", session.Enemies != null ? session.Enemies.PendingDebuffCount : 0 },
+                { "plunder_pending", session.Enemies != null ? session.Enemies.PendingPlunder : 0 },
             };
         }
 
@@ -1147,8 +1203,19 @@ namespace WarIsland.Bridge
         /// 敌人本体栏的唯一数据源：名字给 i18n key（`name_key`），头像给 SVG 路径，
         /// 意图给六型 + 图标 + 颜色 + 标题模板 key + 占位参数 —— 界面不推任何规则。
         /// </summary>
-        private static Godot.Collections.Array EnemiesArray(List<EnemyBodyInfo> list)
+        /// <summary>指定废除浮层（null = 没有浮层；界面据此显隐 HandCardPicker）。</summary>
+        private static Godot.Collections.Dictionary AbolishChoiceDict(AbolishChoiceInfo info)
         {
+            var dict = new Godot.Collections.Dictionary();
+            if (info == null) return dict;
+            dict["pending"] = true;
+            dict["source_card_id"] = info.SourceCardId;
+            dict["tokens"] = ToGodotArray(info.Tokens);
+            dict["card_ids"] = ToGodotArray(info.CardIds);
+            return dict;
+        }
+
+        private static Godot.Collections.Array EnemiesArray(List<EnemyBodyInfo> list)        {
             var arr = new Godot.Collections.Array();
             if (list == null) return arr;
             for (int i = 0; i < list.Count; i++)
@@ -1594,6 +1661,12 @@ namespace WarIsland.Bridge
                     { "token", c.Token },
                     { "card_id", c.CardId },
                     { "display_name", c.DisplayName },
+                    { "name_key", c.NameKey },
+                    { "desc_key", c.DescKey },
+                    { "rarity", c.Rarity },
+                    { "permanent", c.Permanent },
+                    { "upgraded", c.Upgraded },
+                    { "abolish", c.Abolish },
                     { "card_type", c.CardType },
                     { "lifecycle", c.Lifecycle },
                     { "unit_id", c.UnitId },
@@ -2583,6 +2656,32 @@ namespace WarIsland.Bridge
                 return ErrorReport(error);
             CheckReport report = StarSumMergeChecks.Run(
                 ToPlainDict(planningDict), ToPlainDict(unitsDict), ToPlainDict(combatDict), shell, layout);
+            return ReportToDict(report);
+        }
+
+        /// <summary>
+        /// BATON_12 专项自检（纯 Model）：8 项新机制 + 18+ 卡牌 + 5 场第一层遭遇战。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton12SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary enemiesDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict)
+        {
+            if (!TryResolveShellLayout(levelsDict, shellsDict, layoutsDict, "level_t1_01_gnoll_sentry",
+                    out IDictionary<string, object> shellDict, out IDictionary<string, object> layoutDict,
+                    out string error))
+            {
+                return ErrorReport(error);
+            }
+            CheckReport report = Baton12Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(statusesDict), ToPlainDict(enemiesDict), ToPlainDict(levelsDict),
+                shellDict, layoutDict);
             return ReportToDict(report);
         }
 

@@ -10,6 +10,14 @@ namespace WarIsland.Model
         public string Token = "";
         public string CardId = "";
         public string DisplayName = "";
+        /// <summary>卡名 i18n key（BATON_12：新卡只写 key，界面走 ui.csv）。</summary>
+        public string NameKey = "";
+        public string DescKey = "";
+        public string Rarity = "common";
+        public bool Permanent;
+        public bool Upgraded;
+        /// <summary>打出自带废除："" / random / choose。</summary>
+        public string Abolish = "";
         /// <summary>strategy / build / general（三类；兵/塔由兵种本身决定）。</summary>
         public string CardType = "";
         /// <summary>normal / exhaust / power / temp_free_this_turn。</summary>
@@ -52,6 +60,10 @@ namespace WarIsland.Model
         public int Cp;
         public int CpStart;
         public int CpCap;
+        /// <summary>指挥所给的 CP 上限加成（BATON_12）；真实上限 = CpCap + CpCapBonus。</summary>
+        public int CpCapBonus;
+        /// <summary>指挥所给的额外抽牌。</summary>
+        public int ExtraDraw;
         /// <summary>战场人口（pop_weight 合计）。**没有上限**，只做读数。</summary>
         public int ArmyPop;
         public int ArmyUnits;
@@ -94,7 +106,19 @@ namespace WarIsland.Model
         public AllocationInfo Allocation;
         public readonly List<string> Hand = new List<string>();
         public readonly List<HandCardEntry> HandCards = new List<HandCardEntry>();
+        /// <summary>永久牌（BATON_12）：打出的卡 id，顺序 = 打出顺序（棋盘常驻徽标读它）。</summary>
+        public readonly List<string> PermanentCards = new List<string>();
+        /// <summary>待选废除（BATON_12）：null = 没有浮层；否则玩家必须点一张。</summary>
+        public AbolishChoiceInfo AbolishChoice;
         public readonly List<string> Log = new List<string>();
+    }
+
+    /// <summary>指定废除浮层的只读快照（token / 卡 id 一一对应）。</summary>
+    public sealed class AbolishChoiceInfo
+    {
+        public string SourceCardId = "";
+        public readonly List<string> Tokens = new List<string>();
+        public readonly List<string> CardIds = new List<string>();
     }
 
     /// <summary>一名敌人本体的只读快照（敌人本体栏的唯一数据源）。</summary>
@@ -192,7 +216,7 @@ namespace WarIsland.Model
     /// 这个类只做三件事：把 UI 的调用翻译成上面三层的调用、维护"每轮开场重建战斗内核"的会话状态、
     /// 组装只读快照。它**不写任何战斗/规划公式**。
     /// </summary>
-    public sealed class CampaignSession
+    public sealed class CampaignSession : ICardEffectSink
     {
         public readonly BattleArena Arena;
         public readonly BoardSession Board;
@@ -263,6 +287,7 @@ namespace WarIsland.Model
 
             var notes = new List<string>();
             Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes);
+            Board.Sink = this;
             _log.AddRange(notes);
 
             _units = units;
@@ -347,6 +372,9 @@ namespace WarIsland.Model
             Player.BeginRound();
             if (Enemies != null)
             {
+                // BATON_12：上一轮战斗结束时敌方施加的负面，**现在**才挂到玩家本体。
+                int flushed = Enemies.FlushPendingDebuffs(Player);
+                if (flushed > 0) _log.Add($"enemy-debuff:applied:{flushed}");
                 Enemies.BeginRoundStatuses();
                 Enemies.RollIntents();
             }
@@ -473,6 +501,8 @@ namespace WarIsland.Model
         /// <summary>结算本轮：扣基地血、清场、给出胜负；下一轮请先 <see cref="BeginPlanning"/>。</summary>
         public void SettleRound()
         {
+            // BATON_12「掠夺」：结算前先把本场击杀流水读走 —— 带掠夺的单位每杀 1 名非塔单位计 1 层。
+            CollectPlunderKills();
             if (!_settled) SettleCurrent(true);
             Battle.PurgeSide(1);
             Battle.PurgeSide(0);
@@ -501,8 +531,97 @@ namespace WarIsland.Model
         // =================================================================
         // 战后分伤（DamageAllocation 子阶段）
         // =================================================================
+        /// <summary>
+        /// 掠夺层数结算（BATON_12）：本场击杀流水里，凶手带 `plunder` 且死者**不是塔**的，
+        /// 每 1 名计 1 层；层数进 EnemyRun，下一轮 BuildBattlePlan 会额外刷出等量豺狼人掠夺者。
+        /// 防御塔明确排除（塔是格挡的物理形态，不是"人"）。
+        /// </summary>
+        private void CollectPlunderKills()
+        {
+            if (!HasEnemies || Battle == null) return;
+            int plunder = CountPlunderKills(Battle.Kills);
+            if (plunder > 0)
+            {
+                Enemies.AddPlunderKills(plunder);
+                _log.Add($"plunder:+{plunder}");
+            }
+        }
+
+        /// <summary>
+        /// 掠夺计数的唯一规则：凶手是敌方（side=1）且带掠夺被动，死者**不是防御塔**，每名计 1 层。
+        /// 抽成静态函数只为让 `--check` 能用构造出来的击杀流水反着验（塔必须被排除）。
+        /// </summary>
+        internal static int CountPlunderKills(IReadOnlyList<BattleKill> kills)
+        {
+            if (kills == null) return 0;
+            int n = 0;
+            for (int i = 0; i < kills.Count; i++)
+            {
+                BattleKill k = kills[i];
+                if (k.KillerSide != 1 || !k.KillerPlunder || k.VictimIsTower) continue;
+                n += 1;
+            }
+            return n;
+        }
+
+        /// <summary>指定废除浮层是否挂着（界面据此弹 HandCardPicker）。</summary>
+        public bool AbolishChoicePending => Match.PendingChoice != null;
+
+        /// <summary>浮层里点一张：移入废牌堆（唯一入口）。</summary>
+        public bool ChooseAbolish(string token) => Match.ChooseAbolish(token);
+
+        // ---- ICardEffectSink：局级卡牌效果（BATON_12）----
+        void ICardEffectSink.OnPlayerHpLost(int amount)
+        {
+            if (amount <= 0) return;
+            _playerHp = Math.Max(0.0, _playerHp - amount);
+            _log.Add($"player-hp:-{amount}→{_playerHp:0.#}");
+        }
+
+        void ICardEffectSink.OnSelfStatus(string statusId, int stacks)
+        {
+            if (string.IsNullOrEmpty(statusId) || stacks == 0) return;
+            Player.Statuses.Apply(statusId, stacks);
+            _log.Add($"self-status:{statusId}x{stacks}");
+        }
+
+        void ICardEffectSink.OnEnemyStatus(string statusId, int stacks)
+        {
+            if (string.IsNullOrEmpty(statusId) || stacks == 0 || Enemies == null) return;
+            int n = 0;
+            for (int i = 0; i < Enemies.Bodies.Count; i++)
+            {
+                EnemyBodyState b = Enemies.Bodies[i];
+                if (!b.Alive || b.Statuses == null) continue;
+                if (b.Statuses.Apply(statusId, stacks)) n += 1;
+            }
+            _log.Add($"enemy-status:{statusId}x{stacks}→{n}");
+        }
+
+        void ICardEffectSink.OnStrategyPlayed()
+        {
+            if (Enemies == null) return;
+            int raged = Enemies.OnPlayerStrategyPlayed();
+            if (raged > 0) _log.Add($"rage:+{raged}");
+        }
         /// <summary>分伤草稿（null = 不在分伤态）。表现层只读这一份。</summary>
         public DamageAllocation AllocationDraft => Enemies != null ? Enemies.Draft : null;
+
+        /// <summary>
+        /// **截图/自检专用**：不经战斗直接挂一张分伤草稿（真实 <see cref="EnemyRun.BeginAllocation"/>），
+        /// 让 3 敌同场的分配器与光团有一个可操作的真实状态。正式玩法只从战斗收场进入分伤。
+        /// </summary>
+        public bool DebugEnterAllocation(int pool)
+        {
+            if (!HasEnemies || Enemies.AliveCount == 0) return false;
+            if (pool <= 0) pool = 8;
+            _lastPool = pool;
+            DamageAllocation draft = Enemies.BeginAllocation(pool);
+            if (draft == null) return false;
+            RoundKind = "allocation";
+            _log.Add($"debug:allocation:pool={pool}:alive={Enemies.AliveCount}");
+            return true;
+        }
 
         public bool AllocateSet(int index, int amount)
         {
@@ -607,6 +726,16 @@ namespace WarIsland.Model
                 // 多敌人本体：敌方本轮出兵 = 所有 attack 意图的汇总（一道波次，t=0）。
                 // defend → 战场立塔；buff/debuff → **落到本体状态栈**（BATON_9）。
                 intentPlan = Enemies.BuildBattlePlan();
+                // BATON_12：敌方行动里的「塞牌」（黏液）落到玩家弃牌堆 —— 不进奖励池，只在本场循环。
+                if (intentPlan.InjectCards.Count > 0)
+                {
+                    for (int i = 0; i < intentPlan.InjectCards.Count; i++)
+                    {
+                        EnemyIntentCardInject inj = intentPlan.InjectCards[i];
+                        int made = Match.AddCardToDiscard(inj.CardId, inj.Count);
+                        if (made > 0) _log.Add($"inject:{inj.CardId}x{made}");
+                    }
+                }
                 Enemies.ApplyIntentStatuses(Player, intentPlan);
                 round = EnemyRun.MakeRound(intentPlan, $"第 {index + 1} 轮");
             }
@@ -809,6 +938,8 @@ namespace WarIsland.Model
                 Cp = Match.Cp,
                 CpStart = Match.CpAtStart,
                 CpCap = Board.Cfg.CpCap,
+                CpCapBonus = Match.CpCapBonus,
+                ExtraDraw = Match.ExtraDraw,
                 ArmyPop = Match.ArmyPop,
                 ArmyUnits = _plan != null && _plan.UnitCount > 0 ? _plan.UnitCount : ArmyCount(),
                 PlannedTowers = Math.Max(_plan != null ? _plan.Towers.Count : 0, Board.TowerSquads.Count),
@@ -852,6 +983,12 @@ namespace WarIsland.Model
                     Token = inst.Token,
                     CardId = card.Id,
                     DisplayName = card.DisplayName,
+                    NameKey = card.NameKeyOf(inst.Upgraded),
+                    DescKey = card.DescKeyOf(inst.Upgraded),
+                    Rarity = card.RarityOf(inst.Upgraded),
+                    Permanent = card.Permanent,
+                    Upgraded = inst.Upgraded,
+                    Abolish = card.AbolishOf(inst.Upgraded),
                     CardType = card.CardType,
                     Lifecycle = card.Lifecycle,
                     UnitId = card.Unit,
@@ -894,6 +1031,13 @@ namespace WarIsland.Model
             CollectEnemyComp(state);
             CollectEnemies(state);
             CollectAllocation(state);
+            state.PermanentCards.AddRange(Match.PermanentPlayed);
+            if (Match.PendingChoice != null)
+            {
+                state.AbolishChoice = new AbolishChoiceInfo { SourceCardId = Match.PendingChoice.SourceCardId };
+                state.AbolishChoice.Tokens.AddRange(Match.PendingChoice.Tokens);
+                state.AbolishChoice.CardIds.AddRange(Match.PendingChoice.CardIds);
+            }
             state.Log.AddRange(_log);
             return state;
         }

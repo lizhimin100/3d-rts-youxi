@@ -1,16 +1,16 @@
 {
-	"version": "6.0",
-	"note": "规划阶段唯一数值源（2026-12-05 BATON_9：统一策略总线 + 星级相加）。口径：① 短局只消耗 CP 出牌，没有人口上限拦截；② 棋盘严格 (col,row) 二维；③ **废除独立加成系统**：建筑只挂 strategies[]，每条策略 = 策略对象(target_scope) + 触发方式(active/passive) + 原子效果(effects)；④ 通用「征募 recruit」由所有产能建筑共享，训练牌不再受兵营/靶场兵种池限制；⑤ 建筑被动策略（粮食给养 / 地面军团 / 箭术专精）在本格训练时按格子建筑星级额外产出；⑥ 建造牌自带 building_star，落同名未满建筑时**星级相加** min(3, 格星 + 卡星)；⑦ 防御塔仍只由立塔策略牌产出。",
+	"version": "7.0",
+	"note": "BATON_12（2026-12-06）：第一层完整卡牌库 + 4 座新建筑 + 8 项新机制钩子。口径：① 短局只消耗 CP，没有人口上限；② 棋盘严格 (col,row) 二维；③ 建筑只挂 strategies[]，每条策略 = 作用域(target_scope) + 触发方式(active/passive) + 原子效果(effects / effects_by_star)；④ 通用「征募 recruit」由所有产能建筑共享；⑤ 被动策略按**建筑星级**读 effects_by_star（1★/2★/3★ 各一份完整清单）；⑥ 建造牌 building_star 与格子星级**相加** min(3, 格星 + 卡星)；⑦ 卡牌带 rarity 与 upgrade（锻造 + 的覆盖字段）；⑧ 通用牌效果是 ops[] 原子操作，不再一牌一段代码。",
 	"cp": {
 		"start": 3,
 		"per_planning": 3,
 		"cap": 3,
-		"note": "【2026-11-27 StS 口径】每轮规划固定 3 CP：不跨轮结余（Cp 每次规划重置，start 必须等于 per_planning），cap 就是 3。strategy 卡全部 1 CP，只有建兵营 2 CP —— 一轮最多三张牌，逼玩家做取舍。"
+		"note": "每轮规划固定 3 CP，不跨轮结余。城镇大厅「指挥所」在规划开始时按星级抬高上限并回 CP（1★ +1 / 2★ +1 且抽 1 / 3★ +2 且抽 1）。"
 	},
 	"hand": {
 		"draw": 5,
 		"max": 10,
-		"note": "每轮开始抽 5 张；首轮用手写起手（3 张训练牌 + 1 张防守牌 + 1 张建造），保证「第 1 回合就有训练牌可打、也有防守牌可选」。规划结束弃光手牌（建造牌已 Exhaust，不回牌堆）。3 CP 下一轮最多打三张牌。",
+		"note": "每轮开始抽 5 张；首轮用手写起手（3 训练 + 1 防守 + 1 兵营）。规划结束弃光手牌。",
 		"opening": [
 			"attack_infantry",
 			"attack_infantry",
@@ -28,10 +28,10 @@
 			2.4
 		],
 		"cost_cap_follows_cp": true,
-		"note": "建造升星 = 星级相加（2026-12-05 BATON_9）：落同名未满建筑时新星级 = min(3, 格子已有星级 + 卡牌 building_star)。1★+1★=2★、2★+1★=3★、1★+2★=3★、2★+2★=3★（封顶）；落已满 3★ 一律拒绝（MAX_STAR_REACHED）。不再要求同星，也不再有棋盘自动合并 / 返免费牌。"
+		"note": "建造升星 = 星级相加：落同名未满建筑时新星级 = min(3, 格子已有星级 + 卡牌 building_star)。"
 	},
 	"star_tiers": {
-		"note": "建筑星级 → 产出单位/塔的星级与数值档位（唯一真源）。倍率是规则内核真正乘的那一份（hp_mult/attack_mult/pop_mult/armor_add），tiers 是给策划/UI/自检读的**字面档位表**（= round(base × mult)，--check 会逐行核对二者一致且严格递增）。曲线：1★ 基准 → 2★ +45% 血/攻 → 3★ +100% 血/攻 且 +1 护甲；塔（BATON_3 重调）单独走 12/17/24 血 + 1/2/3 攻 + 0/0/1 甲（实体化格挡：1★ 0 甲，前期 1 点甲对 3 攻单位等于 33% 减伤，严重失真）。",
+		"note": "建筑星级 → 产出单位/塔的数值档位（唯一真源）。倍率是规则内核真正乘的那一份；tiers 是给策划/UI/自检读的字面档位表（= round(base × mult)），--check 会逐行核对二者一致且严格递增。",
 		"hp_mult": [
 			1.0,
 			1.45,
@@ -59,153 +59,90 @@
 			"crossbowman": "alliance_crossbowman",
 			"archer": "alliance_archer",
 			"ranger": "alliance_ranger",
-			"tower": "watchtower_bolt"
+			"royal_knight": "alliance_royal_knight",
+			"militia": "alliance_militia",
+			"tower": "watchtower_bolt",
+			"arrow_tower": "arrow_tower_bolt"
 		},
 		"tiers": [
 			{
 				"role": "infantry",
 				"unit_id": "alliance_footman",
-				"hp": [
-					13,
-					19,
-					26
-				],
-				"attack": [
-					3,
-					4,
-					6
-				],
-				"armor": [
-					1.0,
-					1.0,
-					2.0
-				]
+				"hp": [15, 22, 30],
+				"attack": [2, 3, 4],
+				"armor": [1.0, 1.0, 2.0]
 			},
 			{
 				"role": "spearman",
 				"unit_id": "alliance_pikeman",
-				"hp": [
-					12,
-					17,
-					24
-				],
-				"attack": [
-					4,
-					6,
-					8
-				],
-				"armor": [
-					1.0,
-					1.0,
-					2.0
-				]
+				"hp": [11, 16, 22],
+				"attack": [3, 4, 6],
+				"armor": [1.0, 1.0, 2.0]
 			},
 			{
 				"role": "cavalry",
 				"unit_id": "alliance_cavalry",
-				"hp": [
-					18,
-					26,
-					36
-				],
-				"attack": [
-					5,
-					7,
-					10
-				],
-				"armor": [
-					1.0,
-					1.0,
-					2.0
-				]
+				"hp": [18, 26, 36],
+				"attack": [5, 7, 10],
+				"armor": [1.0, 1.0, 2.0]
 			},
 			{
 				"role": "crossbowman",
 				"unit_id": "alliance_crossbowman",
-				"hp": [
-					10,
-					15,
-					20
-				],
-				"attack": [
-					5,
-					7,
-					10
-				],
-				"armor": [
-					0.0,
-					0.0,
-					1.0
-				]
+				"hp": [8, 12, 16],
+				"attack": [3, 4, 6],
+				"armor": [0.0, 0.0, 1.0]
 			},
 			{
 				"role": "archer",
 				"unit_id": "alliance_archer",
-				"hp": [
-					9,
-					13,
-					18
-				],
-				"attack": [
-					3,
-					4,
-					6
-				],
-				"armor": [
-					0.0,
-					0.0,
-					1.0
-				]
+				"hp": [9, 13, 18],
+				"attack": [3, 4, 6],
+				"armor": [0.0, 0.0, 1.0]
 			},
 			{
 				"role": "ranger",
 				"unit_id": "alliance_ranger",
-				"hp": [
-					11,
-					16,
-					22
-				],
-				"attack": [
-					4,
-					6,
-					8
-				],
-				"armor": [
-					0.0,
-					0.0,
-					1.0
-				]
+				"hp": [11, 16, 22],
+				"attack": [4, 6, 8],
+				"armor": [0.0, 0.0, 1.0]
+			},
+			{
+				"role": "royal_knight",
+				"unit_id": "alliance_royal_knight",
+				"hp": [32, 46, 64],
+				"attack": [3, 4, 6],
+				"armor": [3.0, 3.0, 4.0]
+			},
+			{
+				"role": "militia",
+				"unit_id": "alliance_militia",
+				"hp": [8, 12, 16],
+				"attack": [1, 2, 3],
+				"attack_mult": [1.0, 2.0, 3.0],
+				"armor": [0.0, 0.0, 1.0]
 			},
 			{
 				"role": "tower",
 				"unit_id": "watchtower_bolt",
-				"hp": [
-					12,
-					17,
-					24
-				],
-				"attack": [
-					1,
-					2,
-					3
-				],
-				"attack_mult": [
-					1.0,
-					2.0,
-					3.0
-				],
-				"armor": [
-					0.0,
-					0.0,
-					1.0
-				]
+				"hp": [20, 29, 40],
+				"attack": [1, 2, 3],
+				"attack_mult": [1.0, 2.0, 3.0],
+				"armor": [3.0, 3.0, 4.0]
+			},
+			{
+				"role": "arrow_tower",
+				"unit_id": "arrow_tower_bolt",
+				"hp": [20, 29, 40],
+				"attack": [3, 4, 6],
+				"armor": [3.0, 3.0, 4.0]
 			}
 		]
 	},
 	"board": {
 		"cols": 6,
 		"rows": 3,
-		"note": "严格二维：col ∈ [0,cols) 由西向东、row ∈ [0,rows) 由北向南。每列固定 3 格，禁止用一维 index±1 推相邻。tile 序号只是底壳数据的物理编号。",
+		"note": "严格二维：col ∈ [0,cols) 由西向东、row ∈ [0,rows) 由北向南。每列固定 3 格。",
 		"start": [
 			{
 				"building": "barracks",
@@ -226,77 +163,47 @@
 				"star": 1
 			}
 		],
-		"start_note": "开局预设（2026-12-02 第 8 棒）：**纯 6×3 棋盘内 1 座 1★ 兵营（col0,row1）+ 1 座 1★ 农场（col0,row0）+ 1 座 1★ 哨塔（col0,row2）**，正好填满第 0 列。兵营给训练牌落点（第 1 回合不存在死手牌），哨塔给防守牌落点，农场纵向夹住兵营 → 每张训练牌 +1 人。棋盘外侧不再有 3D 基地实体。"
+		"start_note": "开局预设：纯 6×3 棋盘内 1 座 1★ 兵营（col0,row1）+ 1 座 1★ 农场（col0,row0）+ 1 座 1★ 哨塔（col0,row2），正好填满第 0 列。"
 	},
 	"axes": {
 		"vertical": [
-			[
-				0,
-				-1
-			],
-			[
-				0,
-				1
-			]
+			[0, -1],
+			[0, 1]
 		],
 		"horizontal": [
-			[
-				-1,
-				0
-			],
-			[
-				1,
-				0
-			]
+			[-1, 0],
+			[1, 0]
 		],
 		"all": [
-			[
-				0,
-				-1
-			],
-			[
-				0,
-				1
-			],
-			[
-				-1,
-				0
-			],
-			[
-				1,
-				0
-			]
+			[0, -1],
+			[0, 1],
+			[-1, 0],
+			[1, 0]
 		],
-		"note": "邻接查询 GetNeighbors(col,row,AxisMask) 的唯一数据源；轴是「同列邻行」= vertical，「同行邻列」= horizontal。建筑效果不写 axis 时代码默认 horizontal（2026-12-02 口径）。"
+		"note": "邻接查询 GetNeighbors(col,row,AxisMask) 的唯一数据源；same_row 作用域由 TriggerBus 直接展开整行（不读这里）。"
 	},
 	"tile_strategies": {
-		"note": "统一策略表（BATON_9）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects 的原子操作只有 bonus_spawn / bonus_spawn_count / grant_unit_buff / range_add 四种。",
+		"note": "统一策略表（BATON_12）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects_by_star = 按建筑星级取的效果清单（空则用 effects）。原子操作：bonus_spawn / bonus_spawn_count / grant_unit_buff / range_add / cp_bonus / draw_bonus。",
 		"entries": [
 			{
 				"id": "recruit",
 				"label": "征募",
 				"trigger_mode": "active",
 				"target_scope": "self",
-				"card_types": [
-					"strategy"
-				],
+				"card_types": ["strategy"],
 				"unit_ids": [],
 				"display_unit": "alliance_footman",
-				"note": "通用准入策略：兵营/靶场等所有产能建筑共同挂载。unit_ids 为空 = 所有训练牌都能落在本格（步兵/枪兵/骑兵/弩手/弓手/游侠）。"
+				"note": "通用准入策略：兵营/靶场等所有产能建筑共同挂载。unit_ids 为空 = 所有训练牌都能落在本格。"
 			},
 			{
 				"id": "fortify",
-				"label": "简易工事",
+				"label": "工事",
 				"trigger_mode": "active",
 				"target_scope": "self",
-				"card_types": [
-					"strategy"
-				],
-				"unit_ids": [
-					"watchtower_bolt"
-				],
+				"card_types": ["strategy"],
+				"unit_ids": ["watchtower_bolt", "arrow_tower_bolt"],
 				"display_unit": "watchtower_bolt",
-				"note": "哨塔挂载：只接受立塔策略牌，在战场立起实体防御塔。"
+				"note": "BATON_12：统一防御塔通用策略名 =「工事」。哨塔挂载；只接受立塔策略牌（哨塔 / 箭塔）。"
 			},
 			{
 				"id": "grain_supply",
@@ -304,14 +211,18 @@
 				"trigger_mode": "passive",
 				"target_scope": "vertical_neighbors",
 				"trigger_event": "on_recruit",
-				"effects": [
-					{
-						"op": "bonus_spawn_count",
-						"count": 1,
-						"layer": "food"
-					}
+				"effects_by_star": [
+					[
+						{ "op": "bonus_spawn_count", "count": 1, "layer": "food" }
+					],
+					[
+						{ "op": "bonus_spawn_count", "count": 2, "layer": "food" }
+					],
+					[
+						{ "op": "bonus_spawn_count", "count": 3, "layer": "food" }
+					]
 				],
-				"note": "农场挂载：正上方/正下方相邻格每次部署单位额外 +1 名（塔不吃）。"
+				"note": "农场挂载：正上方/正下方相邻格每次部署单位额外 +1/+2/+3 名（按农场星级）。"
 			},
 			{
 				"id": "ground_legion",
@@ -320,14 +231,18 @@
 				"trigger_mode": "passive",
 				"target_scope": "self",
 				"trigger_event": "on_recruit",
-				"effects": [
-					{
-						"op": "bonus_spawn",
-						"unit_id": "alliance_footman",
-						"count": 2
-					}
+				"effects_by_star": [
+					[
+						{ "op": "bonus_spawn", "unit_id": "alliance_footman", "count": 2 }
+					],
+					[
+						{ "op": "bonus_spawn", "unit_id": "alliance_footman", "count": 3 }
+					],
+					[
+						{ "op": "bonus_spawn", "unit_id": "alliance_footman", "count": 5 }
+					]
 				],
-				"note": "兵营专属策略：本格每次训练额外生成 2 名步兵，星级 = 本格建筑星级。"
+				"note": "兵营专属策略：本格每次训练额外生成 2/3/5 名步兵（按兵营星级）。"
 			},
 			{
 				"id": "archery_mastery",
@@ -336,19 +251,88 @@
 				"trigger_mode": "passive",
 				"target_scope": "self",
 				"trigger_event": "on_recruit",
-				"effects": [
-					{
-						"op": "bonus_spawn",
-						"unit_id": "alliance_crossbowman",
-						"count": 1
-					}
+				"effects_by_star": [
+					[
+						{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "count": 1 }
+					],
+					[
+						{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "count": 2 }
+					],
+					[
+						{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "count": 3 }
+					]
 				],
-				"note": "靶场专属策略：本格每次训练额外生成 1 名弩手，星级 = 本格建筑星级。"
+				"note": "靶场专属策略：本格每次训练额外生成 1/2/3 名弩手（按靶场星级）。"
+			},
+			{
+				"id": "blacksmith_forge",
+				"label": "精钢锻造",
+				"trigger_mode": "passive",
+				"target_scope": "same_row",
+				"target_units": "troops",
+				"trigger_event": "on_recruit",
+				"effects_by_star": [
+					[
+						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 1 }
+					],
+					[
+						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 2 },
+						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 1 }
+					],
+					[
+						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 2 },
+						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 2 }
+					]
+				],
+				"note": "铁匠铺（BATON_12）：本行全部 6 格，训练出的**兵**获得 1★+1甲 / 2★+2甲+1攻 / 3★+2甲+2攻（护甲走 dexterity，攻击走 strength）。"
+			},
+			{
+				"id": "lumber_gather",
+				"label": "征集木料",
+				"trigger_mode": "passive",
+				"target_scope": "same_row",
+				"target_units": "towers",
+				"trigger_event": "on_recruit",
+				"effects_by_star": [
+					[
+						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 1 }
+					],
+					[
+						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 2 },
+						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 1 }
+					],
+					[
+						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 3 },
+						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 1 }
+					]
+				],
+				"note": "伐木场（BATON_12）：本行全部 6 格，立起的**防御塔**获得 1★+1甲 / 2★+2甲+1攻 / 3★+3甲+1攻。"
+			},
+			{
+				"id": "command_post",
+				"label": "指挥所",
+				"trigger_mode": "passive",
+				"target_scope": "self",
+				"trigger_event": "planning_start",
+				"effects_by_star": [
+					[
+						{ "op": "cp_bonus", "count": 1 }
+					],
+					[
+						{ "op": "cp_bonus", "count": 1 },
+						{ "op": "draw_bonus", "count": 1 }
+					],
+					[
+						{ "op": "cp_bonus", "count": 2 },
+						{ "op": "draw_bonus", "count": 1 }
+					]
+				],
+				"note": "城镇大厅（BATON_12）：每回合规划开始，1★ CP 上限与当前 CP +1 / 2★ CP+1 且额外抽 1 牌 / 3★ CP+2 且额外抽 1 牌。"
 			}
 		]
 	},
 	"strategies": {
-		"note": "通用牌（card_type=general）的 effect 表（BATON_03A）。`train_count_mult` = 产兵人数倍率；power 词条与单轮通用效果共用这张表，区别只在卡面的 lifecycle。",
+		"note": "通用牌遗留效果表（power 词条仍可走这里；BATON_12 新卡一律用 cards[].ops[] 原子效果）。",
 		"war_drum": {
 			"display_name": "战鼓",
 			"train_count_mult": 1.5
@@ -382,11 +366,8 @@
 			"model_path": "res://Content/art/模型/兵营.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"strategies": [
-				"recruit",
-				"ground_legion"
-			],
-			"strategies_note": "通用征募 + 地面军团：任何训练牌都能落在这里；每次训练额外产 2 名步兵（星级=本格星级）。"
+			"strategies": ["recruit", "ground_legion"],
+			"strategies_note": "通用征募 + 地面军团：任何训练牌都能落在这里；每次训练额外产 2/3/5 名步兵（按本格星级）。"
 		},
 		{
 			"id": "farm",
@@ -401,10 +382,8 @@
 			"model_path": "res://Content/art/模型/农场.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"strategies": [
-				"grain_supply"
-			],
-			"strategies_note": "粮食给养（被动，正上/正下格）：相邻格每次部署单位 +1 名。"
+			"strategies": ["grain_supply"],
+			"strategies_note": "粮食给养（被动，正上/正下格）：相邻格每次部署单位 +1/+2/+3 名（按农场星级）。"
 		},
 		{
 			"id": "watchtower",
@@ -418,17 +397,14 @@
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
 			"model_path": "res://Content/art/模型/哨塔.glb",
 			"model_scale": 0.2,
-			"model_scale_note": "BATON_3：哨塔.glb 原始高 17.34 m，1.0 会变成 17 m 巨塔；0.2 ≈ 3.47 m，是**棋盘建筑本体**的尺寸（格子左上角那一座）。战场上的实体塔是另一套缩放：units.json 的 0.18 × juice visual_scale 1.50 ≈ 4.68 m（2026-12-05 BATON_4 再放大）。",
 			"use_placeholder_mesh": false,
-			"note": "哨塔（2026-12-05 BATON_4 被动策略大扫除）：只保留唯一核心能力 —— 本格提供 fortify（防守策略牌的落点）。旧的「视野提升 / 相邻远程 +100 射程」加成已彻底删除：塔不再给任何人加射程，表现层的邻格加成预览也一并清零。",
-			"strategies": [
-				"fortify"
-			],
-			"strategies_note": "简易工事（主动）：立塔策略牌的唯一合法落点。"
+			"note": "哨塔：本格提供 fortify（工事）落点。塔不再给任何人加射程。",
+			"strategies": ["fortify"],
+			"strategies_note": "工事（主动）：立塔策略牌的唯一合法落点。"
 		},
 		{
 			"id": "archery_range",
-			"display_name": "射场",
+			"display_name": "靶场",
 			"kind": "producer",
 			"tag": "ranged",
 			"armor": 5,
@@ -439,63 +415,133 @@
 			"model_path": "res://Content/art/模型/兵营.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"strategies": [
-				"recruit",
-				"archery_mastery"
-			],
-			"strategies_note": "通用征募 + 箭术专精：所有训练牌都能落在这里；每次训练额外产 1 名弩手。"
+			"strategies": ["recruit", "archery_mastery"],
+			"strategies_note": "通用征募 + 箭术专精：所有训练牌都能落在这里；每次训练额外产 1/2/3 名弩手（按本格星级）。"
+		},
+		{
+			"id": "blacksmith",
+			"display_name": "铁匠铺",
+			"kind": "support",
+			"tag": "forge",
+			"armor": 5,
+			"armor_type": "重甲",
+			"hp": 600,
+			"buildable": true,
+			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"model_path": "res://Content/art/模型/铁匠铺.glb",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false,
+			"strategies": ["blacksmith_forge"],
+			"strategies_note": "精钢锻造（被动，整行）：本行训练出的兵按星级 +甲/+攻。"
+		},
+		{
+			"id": "lumber_mill",
+			"display_name": "伐木场",
+			"kind": "support",
+			"tag": "lumber",
+			"armor": 4,
+			"armor_type": "重甲",
+			"hp": 520,
+			"buildable": true,
+			"icon_path": "res://Content/art/图标/建筑/farm.png",
+			"model_path": "res://Content/art/模型/伐木场.glb",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false,
+			"strategies": ["lumber_gather"],
+			"strategies_note": "征集木料（被动，整行）：本行立起的防御塔按星级 +甲/+攻。"
+		},
+		{
+			"id": "town_hall",
+			"display_name": "城镇大厅",
+			"kind": "economy",
+			"tag": "command",
+			"armor": 6,
+			"armor_type": "重甲",
+			"hp": 800,
+			"buildable": true,
+			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"model_path": "res://Content/art/模型/神秘圣地.glb",
+			"model_scale": 0.6,
+			"use_placeholder_mesh": false,
+			"strategies": ["command_post"],
+			"strategies_note": "指挥所（被动，规划开始）：按星级抬高 CP 上限 / 回 CP / 额外抽牌。"
 		}
 	],
 	"cards": [
 		{
 			"id": "attack_infantry",
 			"display_name": "训练",
+			"name_key": "card.attack_infantry",
+			"desc_key": "card.attack_infantry.desc",
+			"rarity": "common",
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "recruit",
 			"spawn_entries": [
-				{
-					"unit_id": "alliance_footman",
-					"count": 4
-				}
+				{ "unit_id": "alliance_footman", "count": 3 }
 			],
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 5,
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"upgrade": {
+				"name_key": "card.attack_infantry.plus",
+				"desc_key": "card.attack_infantry.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "alliance_footman", "count": 5 }
+				]
+			}
 		},
 		{
 			"id": "defense_watchtower",
 			"display_name": "防守",
+			"name_key": "card.defense_watchtower",
+			"desc_key": "card.defense_watchtower.desc",
+			"rarity": "common",
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "fortify",
 			"spawn_entries": [
-				{
-					"unit_id": "watchtower_bolt",
-					"count": 1
-				}
+				{ "unit_id": "watchtower_bolt", "count": 2 }
 			],
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 4,
-			"icon_path": "res://Content/art/图标/建筑/watchtower.png"
+			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
+			"upgrade": {
+				"name_key": "card.defense_watchtower.plus",
+				"desc_key": "card.defense_watchtower.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "watchtower_bolt", "count": 3 }
+				]
+			}
 		},
 		{
 			"id": "build_barracks",
 			"display_name": "兵营",
+			"name_key": "card.build_barracks",
+			"desc_key": "card.build_barracks.desc",
+			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "barracks",
-			"cost_cp": 2,
+			"cost_cp": 1,
 			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
-			"building_star": 1
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_barracks.plus",
+				"desc_key": "card.build_barracks.plus.desc",
+				"building_star": 2
+			}
 		},
 		{
 			"id": "build_farm",
 			"display_name": "农场",
+			"name_key": "card.build_farm",
+			"desc_key": "card.build_farm.desc",
+			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
 			"lifecycle": "exhaust",
@@ -503,11 +549,19 @@
 			"cost_cp": 1,
 			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/farm.png",
-			"building_star": 1
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_farm.plus",
+				"desc_key": "card.build_farm.plus.desc",
+				"building_star": 2
+			}
 		},
 		{
 			"id": "build_watchtower",
 			"display_name": "哨塔",
+			"name_key": "card.build_watchtower",
+			"desc_key": "card.build_watchtower.desc",
+			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
 			"lifecycle": "exhaust",
@@ -515,107 +569,468 @@
 			"cost_cp": 1,
 			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
-			"building_star": 1
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_watchtower.plus",
+				"desc_key": "card.build_watchtower.plus.desc",
+				"building_star": 2
+			}
+		},
+		{
+			"id": "assault",
+			"display_name": "突击",
+			"name_key": "card.assault",
+			"desc_key": "card.assault.desc",
+			"rarity": "common",
+			"card_type": "strategy",
+			"lifecycle": "normal",
+			"required_tile_strategy": "recruit",
+			"spawn_entries": [
+				{ "unit_id": "alliance_pikeman", "count": 3 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"upgrade": {
+				"name_key": "card.assault.plus",
+				"desc_key": "card.assault.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "alliance_pikeman", "count": 5 }
+				]
+			}
+		},
+		{
+			"id": "ambush",
+			"display_name": "埋伏",
+			"name_key": "card.ambush",
+			"desc_key": "card.ambush.desc",
+			"rarity": "common",
+			"card_type": "strategy",
+			"lifecycle": "normal",
+			"required_tile_strategy": "recruit",
+			"spawn_entries": [
+				{ "unit_id": "alliance_crossbowman", "count": 2 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/art/图标/单位/archer.png",
+			"upgrade": {
+				"name_key": "card.ambush.plus",
+				"desc_key": "card.ambush.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "alliance_crossbowman", "count": 4 }
+				]
+			}
+		},
+		{
+			"id": "resolve",
+			"display_name": "坚毅",
+			"name_key": "card.resolve",
+			"desc_key": "card.resolve.desc",
+			"rarity": "common",
+			"card_type": "strategy",
+			"lifecycle": "normal",
+			"required_tile_strategy": "fortify",
+			"spawn_entries": [
+				{ "unit_id": "arrow_tower_bolt", "count": 1 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 1,
+			"count": 0,
+			"abolish": "random",
+			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
+			"upgrade": {
+				"name_key": "card.resolve.plus",
+				"desc_key": "card.resolve.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "arrow_tower_bolt", "count": 2 }
+				],
+				"abolish": "choose"
+			}
+		},
+		{
+			"id": "conscript",
+			"display_name": "征召",
+			"name_key": "card.conscript",
+			"desc_key": "card.conscript.desc",
+			"rarity": "common",
+			"card_type": "strategy",
+			"lifecycle": "exhaust",
+			"required_tile_strategy": "recruit",
+			"spawn_entries": [
+				{ "unit_id": "alliance_footman", "count": 2 },
+				{ "unit_id": "alliance_crossbowman", "count": 2 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 0,
+			"count": 0,
+			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"upgrade": {
+				"name_key": "card.conscript.plus",
+				"desc_key": "card.conscript.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "alliance_footman", "count": 4 },
+					{ "unit_id": "alliance_crossbowman", "count": 2 }
+				]
+			}
+		},
+		{
+			"id": "charge",
+			"display_name": "冲锋",
+			"name_key": "card.charge",
+			"desc_key": "card.charge.desc",
+			"rarity": "uncommon",
+			"card_type": "strategy",
+			"lifecycle": "normal",
+			"required_tile_strategy": "recruit",
+			"spawn_entries": [
+				{ "unit_id": "alliance_royal_knight", "count": 1 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 2,
+			"count": 0,
+			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"upgrade": {
+				"name_key": "card.charge.plus",
+				"desc_key": "card.charge.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "alliance_royal_knight", "count": 2 }
+				]
+			}
+		},
+		{
+			"id": "hold_fast",
+			"display_name": "固守",
+			"name_key": "card.hold_fast",
+			"desc_key": "card.hold_fast.desc",
+			"rarity": "uncommon",
+			"card_type": "strategy",
+			"lifecycle": "normal",
+			"required_tile_strategy": "fortify",
+			"spawn_entries": [
+				{ "unit_id": "arrow_tower_bolt", "count": 3 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 2,
+			"count": 0,
+			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
+			"upgrade": {
+				"name_key": "card.hold_fast.plus",
+				"desc_key": "card.hold_fast.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "arrow_tower_bolt", "count": 4 }
+				]
+			}
 		},
 		{
 			"id": "build_archery_range",
-			"display_name": "射场",
+			"display_name": "靶场",
+			"name_key": "card.build_archery_range",
+			"desc_key": "card.build_archery_range.desc",
+			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
 			"lifecycle": "exhaust",
 			"building": "archery_range",
 			"cost_cp": 2,
 			"count": 0,
-			"reward_only_note": "奖励池解锁卡：count=0 不进初始 12 张，但 Schema 与落子路径完全接通（射场挂征募 + 箭术专精）。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
-			"building_star": 1
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_archery_range.plus",
+				"desc_key": "card.build_archery_range.plus.desc",
+				"building_star": 2
+			}
 		},
 		{
-			"id": "attack_spearman",
-			"display_name": "长枪兵训练",
-			"card_type": "strategy",
-			"lifecycle": "normal",
-			"required_tile_strategy": "recruit",
-			"spawn_entries": [
-				{
-					"unit_id": "alliance_pikeman",
-					"count": 4
-				}
-			],
-			"target_mode": "strategy_tile",
+			"id": "build_blacksmith",
+			"display_name": "铁匠铺",
+			"name_key": "card.build_blacksmith",
+			"desc_key": "card.build_blacksmith.desc",
+			"rarity": "uncommon",
+			"card_type": "build",
+			"target_mode": "empty_build_tile",
+			"lifecycle": "exhaust",
+			"building": "blacksmith",
 			"cost_cp": 1,
 			"count": 0,
-			"reward_only_note": "奖励池样例卡：定义与校验齐全，但 count=0，不进初始 12 张。",
-			"icon_path": "res://Content/art/图标/单位/knight.png"
+			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_blacksmith.plus",
+				"desc_key": "card.build_blacksmith.plus.desc",
+				"building_star": 2
+			}
 		},
 		{
-			"id": "attack_cavalry",
-			"display_name": "骑兵训练",
-			"card_type": "strategy",
-			"lifecycle": "normal",
-			"required_tile_strategy": "recruit",
-			"spawn_entries": [
-				{
-					"unit_id": "alliance_cavalry",
-					"count": 4
-				}
-			],
-			"target_mode": "strategy_tile",
+			"id": "build_lumber_mill",
+			"display_name": "伐木场",
+			"name_key": "card.build_lumber_mill",
+			"desc_key": "card.build_lumber_mill.desc",
+			"rarity": "uncommon",
+			"card_type": "build",
+			"target_mode": "empty_build_tile",
+			"lifecycle": "exhaust",
+			"building": "lumber_mill",
 			"cost_cp": 1,
 			"count": 0,
-			"reward_only_note": "奖励池样例卡：定义与校验齐全，但 count=0，不进初始 12 张。",
-			"icon_path": "res://Content/art/图标/单位/knight.png"
+			"icon_path": "res://Content/art/图标/建筑/farm.png",
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_lumber_mill.plus",
+				"desc_key": "card.build_lumber_mill.plus.desc",
+				"building_star": 2
+			}
 		},
 		{
-			"id": "attack_crossbowman",
-			"display_name": "弩兵训练",
-			"card_type": "strategy",
-			"lifecycle": "normal",
-			"required_tile_strategy": "recruit",
-			"spawn_entries": [
-				{
-					"unit_id": "alliance_crossbowman",
-					"count": 4
-				}
-			],
-			"target_mode": "strategy_tile",
+			"id": "build_town_hall",
+			"display_name": "城镇大厅",
+			"name_key": "card.build_town_hall",
+			"desc_key": "card.build_town_hall.desc",
+			"rarity": "rare",
+			"card_type": "build",
+			"target_mode": "empty_build_tile",
+			"lifecycle": "exhaust",
+			"building": "town_hall",
+			"cost_cp": 2,
+			"count": 0,
+			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"building_star": 1,
+			"upgrade": {
+				"name_key": "card.build_town_hall.plus",
+				"desc_key": "card.build_town_hall.plus.desc",
+				"cost_cp": 1
+			}
+		},
+		{
+			"id": "general_war_cry",
+			"display_name": "战吼",
+			"name_key": "card.general_war_cry",
+			"desc_key": "card.general_war_cry.desc",
+			"rarity": "common",
+			"card_type": "general",
+			"lifecycle": "exhaust",
+			"target_mode": "none_global",
 			"cost_cp": 1,
 			"count": 0,
-			"reward_only_note": "奖励池样例卡：走通用【征募】，兵营与射场都能落。",
-			"icon_path": "res://Content/art/图标/单位/archer.png"
+			"icon_path": "res://Content/ui/icons/intent_buff.svg",
+			"ops": [
+				{ "op": "self_status", "status_id": "strength", "stacks": 1 }
+			],
+			"upgrade": {
+				"name_key": "card.general_war_cry.plus",
+				"desc_key": "card.general_war_cry.plus.desc",
+				"ops": [
+					{ "op": "self_status", "status_id": "strength", "stacks": 2 }
+				]
+			}
+		},
+		{
+			"id": "general_iron_wall",
+			"display_name": "铁壁",
+			"name_key": "card.general_iron_wall",
+			"desc_key": "card.general_iron_wall.desc",
+			"rarity": "common",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/status_armor_up.svg",
+			"ops": [
+				{ "op": "self_status", "status_id": "iron_wall", "stacks": 2 }
+			],
+			"upgrade": {
+				"name_key": "card.general_iron_wall.plus",
+				"desc_key": "card.general_iron_wall.plus.desc",
+				"ops": [
+					{ "op": "self_status", "status_id": "iron_wall", "stacks": 3 }
+				]
+			}
+		},
+		{
+			"id": "general_intimidate",
+			"display_name": "震慑",
+			"name_key": "card.general_intimidate",
+			"desc_key": "card.general_intimidate.desc",
+			"rarity": "common",
+			"card_type": "general",
+			"lifecycle": "exhaust",
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/status_weak.svg",
+			"ops": [
+				{ "op": "enemy_status", "status_id": "weak", "stacks": 2 }
+			],
+			"upgrade": {
+				"name_key": "card.general_intimidate.plus",
+				"desc_key": "card.general_intimidate.plus.desc",
+				"ops": [
+					{ "op": "enemy_status", "status_id": "weak", "stacks": 3 }
+				]
+			}
+		},
+		{
+			"id": "general_fury",
+			"display_name": "狂怒",
+			"name_key": "card.general_fury",
+			"desc_key": "card.general_fury.desc",
+			"rarity": "uncommon",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"ops": [
+				{ "op": "self_status", "status_id": "strength", "stacks": 2 },
+				{ "op": "self_status", "status_id": "next_turn_lose_strength", "stacks": 2 }
+			],
+			"upgrade": {
+				"name_key": "card.general_fury.plus",
+				"desc_key": "card.general_fury.plus.desc",
+				"ops": [
+					{ "op": "self_status", "status_id": "strength", "stacks": 3 },
+					{ "op": "self_status", "status_id": "next_turn_lose_strength", "stacks": 3 }
+				]
+			}
+		},
+		{
+			"id": "general_sacrifice",
+			"display_name": "奉献",
+			"name_key": "card.general_sacrifice",
+			"desc_key": "card.general_sacrifice.desc",
+			"rarity": "uncommon",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 0,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/icon_hp.svg",
+			"ops": [
+				{ "op": "lose_hp", "value": 2 },
+				{ "op": "gain_cp", "value": 2 }
+			],
+			"upgrade": {
+				"name_key": "card.general_sacrifice.plus",
+				"desc_key": "card.general_sacrifice.plus.desc",
+				"ops": [
+					{ "op": "lose_hp", "value": 2 },
+					{ "op": "gain_cp", "value": 3 }
+				]
+			}
+		},
+		{
+			"id": "general_rally",
+			"display_name": "重振精神",
+			"name_key": "card.general_rally",
+			"desc_key": "card.general_rally.desc",
+			"rarity": "uncommon",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/status_well_fed.svg",
+			"ops": [
+				{ "op": "self_status", "status_id": "rally", "stacks": 1 }
+			],
+			"upgrade": {
+				"name_key": "card.general_rally.plus",
+				"desc_key": "card.general_rally.plus.desc",
+				"ops": [
+					{ "op": "self_status", "status_id": "rally_greater", "stacks": 1 }
+				]
+			}
+		},
+		{
+			"id": "general_horn",
+			"display_name": "号角长鸣",
+			"name_key": "card.general_horn",
+			"desc_key": "card.general_horn.desc",
+			"rarity": "uncommon",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/icon_draw_pile.svg",
+			"ops": [
+				{ "op": "draw_cards", "value": 3 }
+			],
+			"upgrade": {
+				"name_key": "card.general_horn.plus",
+				"desc_key": "card.general_horn.plus.desc",
+				"ops": [
+					{ "op": "draw_cards", "value": 4 }
+				]
+			}
+		},
+		{
+			"id": "general_mobilization",
+			"display_name": "全面动员",
+			"name_key": "card.general_mobilization",
+			"desc_key": "card.general_mobilization.desc",
+			"rarity": "rare",
+			"card_type": "general",
+			"lifecycle": "power",
+			"permanent": true,
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/icon_cp_orb.svg",
+			"ops": [
+				{ "op": "permanent_militia", "value": 3 }
+			],
+			"upgrade": {
+				"name_key": "card.general_mobilization.plus",
+				"desc_key": "card.general_mobilization.plus.desc",
+				"ops": [
+					{ "op": "permanent_militia", "value": 4 }
+				]
+			}
+		},
+		{
+			"id": "status_slime",
+			"display_name": "黏液",
+			"name_key": "card.status_slime",
+			"desc_key": "card.status_slime.desc",
+			"rarity": "common",
+			"card_type": "general",
+			"lifecycle": "exhaust",
+			"status_card": true,
+			"target_mode": "none_global",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/status_weak.svg",
+			"ops": [
+				{ "op": "draw_cards", "value": 1 }
+			]
 		},
 		{
 			"id": "general_war_drum",
 			"display_name": "战鼓",
+			"name_key": "card.general_war_drum",
+			"desc_key": "card.general_war_drum.desc",
+			"rarity": "rare",
 			"card_type": "general",
 			"lifecycle": "power",
 			"target_mode": "none_global",
 			"effect": "war_drum",
 			"cost_cp": 1,
 			"count": 0,
-			"power_note": "BATON_03A 的 power 词条样例：打出后整场战役常驻（产兵人数 ×1.5），牌不进弃牌堆 / 消耗堆 / 抽牌堆。count=0 = 只在奖励池，不进初始 12 张。",
 			"icon_path": "res://Content/art/图标/flag.svg"
-		},
-		{
-			"id": "build_barracks_veteran",
-			"display_name": "建造老兵兵营（★2）",
-			"card_type": "build",
-			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
-			"building": "barracks",
-			"building_star": 2,
-			"cost_cp": 2,
-			"count": 0,
-			"reward_only_note": "★2 建造卡样例：落 1★ 兵营直接跳 3★（1+2=3），落空格直接建 2★。",
-			"icon_path": "res://Content/art/图标/建筑/barracks.png"
 		}
 	],
 	"deck": {
 		"size": 12,
-		"note": "初始 12 张（固定）：5 张 attack_infantry + 4 张 defense_watchtower + 3 张建造（兵营/农场/哨塔）。★2 建造卡 build_barracks_veteran 是奖励池样例（count=0），用来验证「1★ 建筑 + 2★ 卡 = 3★」。"
+		"note": "初始 12 张（固定）：5 张训练 + 4 张防守 + 3 张建造（兵营/农场/哨塔）。其余 18+ 张为奖励池（count=0），由第 13 棒爬塔奖励接入。"
 	},
 	"placement": {
-		"note": "战术格子上「建筑落位」的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%；anchor_u/v = 底座中心相对格中心的本地方向偏移（以格边长为单位，负 X / 负 Z = 格子左上象限）；facing_deg = 朝向增量（工程约定模型正面 -Z，玩家侧 +180 让它面向游玩镜头 +Z）。tower_preview_max_slots = 规划期一格最多摆几座迷你防御塔（超出用 ×N 角标兜住，2026-12-05 BATON_4）。",
+		"note": "建筑落位的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%。",
 		"footprint_ratio": 0.41,
 		"anchor_u": -0.26,
 		"anchor_v": -0.26,
@@ -625,18 +1040,7 @@
 		},
 		"tower_preview_max_slots": 3,
 		"max_height_ratio": 0.42,
-		"max_height_note": "2026-12-05 BATON_8：建筑高度上限（占格子短边）。哨塔模型 17.34m 按占地归一化时会被撑到 6.95m（兵营 2.26 / 农场 1.89），与右下角 2m 的迷你防御塔形成倒挂；封顶后按 0.42×7=2.94m 整体缩放，占地随之变窄（≈17%），这是**预期例外**（measure_text 的 capped 计数会放行）。"
+		"max_height_note": "建筑高度上限（占格子短边）：封顶后按 0.42×7=2.94m 整体缩放。"
 	},
-	"mechanics": [
-		{
-			"id": "example_relic_guard",
-			"enabled": false,
-			"trigger": "battle_start",
-			"scope": "army",
-			"effect": {
-				"damage_taken_mult": 0.97
-			},
-			"note": "机制总线示例（默认关闭）：遗物/卡牌将来只填这条数据，不写代码分支。"
-		}
-	]
+	"mechanics": []
 }

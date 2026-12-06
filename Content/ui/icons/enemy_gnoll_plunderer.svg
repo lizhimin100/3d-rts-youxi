@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="plunderBg" cx="0.5" cy="0.34" r="0.78">
+      <stop offset="0" stop-color="#33241A"/>
+      <stop offset="0.62" stop-color="#1C130D"/>
+      <stop offset="1" stop-color="#0D0906"/>
+    </radialGradient>
+    <linearGradient id="plunderFur" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#8A6B46"/>
+      <stop offset="0.55" stop-color="#553D28"/>
+      <stop offset="1" stop-color="#2C1D12"/>
+    </linearGradient>
+    <linearGradient id="plunderGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE9AE"/>
+      <stop offset="0.5" stop-color="#D9B55C"/>
+      <stop offset="1" stop-color="#8A6220"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="31" fill="url(#plunderBg)"/>
+  <path d="M21 24 L13 8 L27 18 Z" fill="url(#plunderFur)" stroke="#1A120C" stroke-width="1.2"/>
+  <path d="M43 24 L51 8 L37 18 Z" fill="url(#plunderFur)" stroke="#1A120C" stroke-width="1.2"/>
+  <path d="M32 14 C22 14 16.5 22 16.5 31 C16.5 40 23 47 32 49 C41 47 47.5 40 47.5 31 C47.5 22 42 14 32 14 Z"
+        fill="url(#plunderFur)" stroke="#1A120C" stroke-width="1.4"/>
+  <path d="M32 32 L26 45 C29 47.4 35 47.4 38 45 Z" fill="#241811" stroke="#120C08" stroke-width="1"/>
+  <path d="M28.4 44 L30 50 L31.4 45 Z" fill="#F3E6C8"/>
+  <path d="M35.6 44 L34 50 L32.6 45 Z" fill="#F3E6C8"/>
+  <path d="M20.6 28 Q25 24.4 29.6 27" fill="none" stroke="#120C08" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M43.4 28 Q39 24.4 34.4 27" fill="none" stroke="#120C08" stroke-width="2.4" stroke-linecap="round"/>
+  <ellipse cx="24.6" cy="30.6" rx="2.6" ry="2" fill="#FF8A4A"/>
+  <ellipse cx="39.4" cy="30.6" rx="2.6" ry="2" fill="#FF8A4A"/>
+  <path d="M14 58 Q18 46 24 58 Z" fill="#5A4326" stroke="#2A1D10" stroke-width="1"/>
+  <path d="M40 58 Q46 46 50 58 Z" fill="#5A4326" stroke="#2A1D10" stroke-width="1"/>
+  <circle cx="47" cy="46" r="5" fill="url(#plunderGold)" stroke="#4A3410" stroke-width="1"/>
+  <path d="M45 43 L49 49 M49 43 L45 49" stroke="#4A3410" stroke-width="1.2"/>
+</svg>

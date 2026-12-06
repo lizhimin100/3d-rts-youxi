@@ -4,6 +4,71 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
+    /// 敌人本体专属被动（`enemies.json › passives[]`，BATON_12 唯一词表）。
+    ///   · plunder    —— 带掠夺的单位每击杀 1 名非塔单位，下回合额外刷 1 名豺狼人掠夺者；
+    ///   · rage       —— 玩家规划期每打出 1 张 strategy 牌，持有者 +1 力量并挂下回合 -1 力量；
+    ///   · black_iron —— 黑铁铸甲（状态）+ 每回合自动多立 1 座黑铁之塔。
+    /// </summary>
+    public static class EnemyPassives
+    {
+        public const string Plunder = "plunder";
+        public const string Rage = "rage";
+        public const string BlackIron = "black_iron";
+
+        public static readonly string[] All = { Plunder, Rage, BlackIron };
+
+        public static bool IsValid(string v)
+        {
+            for (int i = 0; i < All.Length; i++)
+                if (string.Equals(All[i], v, StringComparison.Ordinal)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 意图剧本的一步（BATON_12）：本回合可以从 `any_of` 里按权重挑一条。
+    /// 单元素 = 固定招式；多元素 = 带约束的随机（冷却仍由意图自身的 cooldown_rounds 兜底）。
+    /// </summary>
+    public sealed class EnemyScriptStep
+    {
+        public readonly List<string> AnyOf = new List<string>();
+    }
+
+    /// <summary>
+    /// 敌人意图剧本（`enemies.json › script`）：前 N 回合固定起手，之后按 cycle 循环。
+    ///
+    /// 为什么需要它：制作人给的 5 场遭遇战是**写死的节奏**（首回合必出某招、之后按 4 招循环），
+    /// 纯权重抽取无法保证"首回合必出 / 每 4 回合重复一次战吼"。剧本只负责"这一回合该出哪几条"，
+    /// 具体权重/冷却仍在意图池里，两者不打架。
+    /// </summary>
+    public sealed class EnemyIntentScript
+    {
+        /// <summary>第 1~N 回合的固定起手（顺序 = 回合序）。</summary>
+        public readonly List<string> Opening = new List<string>();
+        /// <summary>起手之后的循环步（空 = 起手打完就回落到权重池）。</summary>
+        public readonly List<EnemyScriptStep> Cycle = new List<EnemyScriptStep>();
+
+        public bool Present => Opening.Count > 0 || Cycle.Count > 0;
+
+        /// <summary>第 roundIndex（0 基）回合的候选意图 id；空 = 不在剧本覆盖范围。</summary>
+        public List<string> CandidatesAt(int roundIndex)
+        {
+            var list = new List<string>();
+            if (roundIndex < 0) return list;
+            if (roundIndex < Opening.Count)
+            {
+                if (!string.IsNullOrEmpty(Opening[roundIndex])) list.Add(Opening[roundIndex]);
+                return list;
+            }
+            if (Cycle.Count == 0) return list;
+            EnemyScriptStep step = Cycle[(roundIndex - Opening.Count) % Cycle.Count];
+            for (int i = 0; i < step.AnyOf.Count; i++)
+                if (!string.IsNullOrEmpty(step.AnyOf[i])) list.Add(step.AnyOf[i]);
+            return list;
+        }
+    }
+
+    /// <summary>
     /// 一名敌人本体的**数据定义**（`enemies.json` 的一行）。运行时血/盾在 <see cref="EnemyBodyState"/>。
     ///
     /// 2026-12-05 BATON_5 起口径：
@@ -36,6 +101,17 @@ namespace WarIsland.Model
         public int Threat = 1;
         /// <summary>这名敌人**专属**的意图池（轮换抽取）。</summary>
         public readonly List<EnemyIntentDef> IntentPool = new List<EnemyIntentDef>();
+        /// <summary>专属被动（掠夺 / 愤怒 / 黑铁）。</summary>
+        public readonly List<string> Passives = new List<string>();
+        /// <summary>意图剧本（首回合必出 + 后续循环）；空 = 纯权重抽取。</summary>
+        public EnemyIntentScript Script = new EnemyIntentScript();
+
+        public bool HasPassive(string id)
+        {
+            for (int i = 0; i < Passives.Count; i++)
+                if (string.Equals(Passives[i], id, StringComparison.Ordinal)) return true;
+            return false;
+        }
 
         /// <summary>旧代码读 `Intents`：同一个池子的只读视图，避免两处维护。</summary>
         public IReadOnlyList<EnemyIntentDef> Intents => IntentPool;
@@ -69,6 +145,13 @@ namespace WarIsland.Model
         public string Scope = "this_round";
     }
 
+    /// <summary>一条"向玩家弃牌堆塞牌"载荷（BATON_12 黏液）。</summary>
+    public sealed class EnemyIntentCardInject
+    {
+        public string CardId = "";
+        public int Count = 1;
+    }
+
     /// <summary>
     /// 一条意图的**数据定义**（轮换池里的一张牌）。
     /// 机制由载荷决定（出兵 / 立塔 / 挂状态），`categories` 只负责"给玩家看的定性图标"。
@@ -94,6 +177,8 @@ namespace WarIsland.Model
         public readonly List<EnemyIntentSpawn> SpawnTowers = new List<EnemyIntentSpawn>();
         /// <summary>状态载荷：状态 id + 层数 + 目标。</summary>
         public readonly List<EnemyIntentStatus> ApplyStatuses = new List<EnemyIntentStatus>();
+        /// <summary>塞牌载荷（BATON_12）：向玩家弃牌堆塞状态牌（黏液）。</summary>
+        public readonly List<EnemyIntentCardInject> InjectCards = new List<EnemyIntentCardInject>();
         /// <summary>气泡里的定性短句 key（纯氛围，**严禁数字/兵种名**）。</summary>
         public string BubbleTextKey = "";
         /// <summary>悬停详细行动 key（支持 {unit_name}/{count}/{tower_name}/{tower_count}）。</summary>
@@ -145,7 +230,7 @@ namespace WarIsland.Model
             bool atk = SpawnUnits.Count > 0;
             bool def = SpawnTowers.Count > 0;
             bool buf = false;
-            bool deb = false;
+            bool deb = InjectCards.Count > 0;
             for (int i = 0; i < ApplyStatuses.Count; i++)
             {
                 if (ApplyStatuses[i].Target == IntentTypes.TargetPlayerArmy) deb = true;
@@ -307,6 +392,9 @@ namespace WarIsland.Model
                         def.IntentPool.Add(ParseIntent(idict));
                     }
                 }
+                var passives = JVal.StringArray(d, "passives");
+                if (passives != null) def.Passives.AddRange(passives);
+                def.Script = ParseScript(JVal.Dict(d, "script"));
                 if (string.IsNullOrEmpty(def.Id)) continue;
                 if (cat._byId.ContainsKey(def.Id))
                 {
@@ -317,6 +405,40 @@ namespace WarIsland.Model
                 cat._ordered.Add(def);
             }
             return cat;
+        }
+
+        private static EnemyIntentScript ParseScript(IDictionary<string, object> d)
+        {
+            var script = new EnemyIntentScript();
+            if (d == null) return script;
+            var opening = JVal.StringArray(d, "opening");
+            if (opening != null) script.Opening.AddRange(opening);
+            var cycle = JVal.List(d, "cycle");
+            if (cycle != null)
+            {
+                foreach (object o in cycle)
+                {
+                    var step = new EnemyScriptStep();
+                    var list = JVal.AsList(o);
+                    if (list != null)
+                    {
+                        // 数组 = 本回合的候选集（按权重挑一条）
+                        foreach (object io in list)
+                        {
+                            string s = io as string ?? "";
+                            if (!string.IsNullOrEmpty(s)) step.AnyOf.Add(s);
+                        }
+                    }
+                    else
+                    {
+                        // 裸字符串 = 固定招式
+                        string s = o as string ?? "";
+                        if (!string.IsNullOrEmpty(s)) step.AnyOf.Add(s);
+                    }
+                    script.Cycle.Add(step);
+                }
+            }
+            return script;
         }
 
         private static EnemyIntentDef ParseIntent(IDictionary<string, object> d)
@@ -362,6 +484,21 @@ namespace WarIsland.Model
                     });
                 }
             }
+            var injects = JVal.List(d, "add_cards_to_discard");
+            if (injects != null)
+            {
+                foreach (object io in injects)
+                {
+                    var id = JVal.AsDict(io);
+                    if (id == null) continue;
+                    it.InjectCards.Add(new EnemyIntentCardInject
+                    {
+                        CardId = JVal.Str(id, "card_id", ""),
+                        Count = Math.Max(JVal.Int(id, "count", 1), 1),
+                    });
+                }
+            }
+            // 六型必须在**全部载荷解析完之后**推导（黏液只有塞牌载荷，先算会退化成 attack）。
             it.Type = it.ResolveType();
             return it;
         }
@@ -465,7 +602,7 @@ namespace WarIsland.Model
                     bool expectAttack = it.SpawnUnits.Count > 0;
                     bool expectDefense = it.SpawnTowers.Count > 0;
                     bool expectBuff = false;
-                    bool expectDebuff = false;
+                    bool expectDebuff = it.InjectCards.Count > 0;
                     for (int s = 0; s < it.ApplyStatuses.Count; s++)
                     {
                         if (it.ApplyStatuses[s].Target == IntentTypes.TargetPlayerArmy) expectDebuff = true;
@@ -476,8 +613,9 @@ namespace WarIsland.Model
                     CheckCategory(it, tag, IntentTypes.CategoryBuff, expectBuff, errors);
                     CheckCategory(it, tag, IntentTypes.CategoryDebuff, expectDebuff, errors);
 
-                    if (it.SpawnUnits.Count == 0 && it.SpawnTowers.Count == 0 && it.ApplyStatuses.Count == 0)
-                        errors.Add($"{tag} 什么载荷都没有（不出兵 / 不立塔 / 不挂状态）");
+                    if (it.SpawnUnits.Count == 0 && it.SpawnTowers.Count == 0 &&
+                        it.ApplyStatuses.Count == 0 && it.InjectCards.Count == 0)
+                        errors.Add($"{tag} 什么载荷都没有（不出兵 / 不立塔 / 不挂状态 / 不塞牌）");
                     if (IntentTypes.HasAttack(it.Type))
                         attackWeight += it.Weight;
 
@@ -540,6 +678,36 @@ namespace WarIsland.Model
                 }
                 if (attackWeight <= 0.0)
                     errors.Add($"敌人 {def.Id} 的意图池里没有任何攻击载荷（永远不出兵，玩家赢不了）");
+
+                // BATON_12：专属被动 + 意图剧本自洽。
+                var seenPassive = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < def.Passives.Count; i++)
+                {
+                    string p = def.Passives[i];
+                    if (!EnemyPassives.IsValid(p))
+                        errors.Add($"敌人 {def.Id} 的 passives[{i}]='{p}' 非法（{string.Join("/", EnemyPassives.All)}）");
+                    else if (!seenPassive.Add(p))
+                        errors.Add($"敌人 {def.Id} 的被动 {p} 重复");
+                }
+                if (def.Script.Present)
+                {
+                    for (int i = 0; i < def.Script.Opening.Count; i++)
+                    {
+                        if (def.Intent(def.Script.Opening[i]) == null)
+                            errors.Add($"敌人 {def.Id} 的 script.opening[{i}]={def.Script.Opening[i]} 不在意图池里");
+                    }
+                    for (int i = 0; i < def.Script.Cycle.Count; i++)
+                    {
+                        EnemyScriptStep step = def.Script.Cycle[i];
+                        if (step.AnyOf.Count == 0)
+                            errors.Add($"敌人 {def.Id} 的 script.cycle[{i}] 是空的");
+                        for (int k = 0; k < step.AnyOf.Count; k++)
+                        {
+                            if (def.Intent(step.AnyOf[k]) == null)
+                                errors.Add($"敌人 {def.Id} 的 script.cycle[{i}] 引用了池外意图 {step.AnyOf[k]}");
+                        }
+                    }
+                }
             }
             return errors;
         }

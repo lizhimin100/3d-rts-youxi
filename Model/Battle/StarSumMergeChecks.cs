@@ -35,16 +35,15 @@ namespace WarIsland.Model
             report.Expect(notes.Count == 0, "星级相加：planning.json 解析 0 错误/警告",
                 notes.Count > 0 ? notes[0] : "");
 
-            // 数据契约：普通建造卡 = 1★，升级建造卡 = 2★（未来营火/锻造沿用同一字段）。
+            // 数据契约：普通建造卡 = 1★；锻造 `+` 覆盖 building_star=2（BATON_12）。
             CardDef basic = cfg.Cards.TryGetValue("build_barracks", out CardDef b1) ? b1 : null;
-            CardDef veteran = cfg.Cards.TryGetValue("build_barracks_veteran", out CardDef b2) ? b2 : null;
             report.Expect(basic != null && basic.BuildingStar == 1 && basic.Building == "barracks",
                 "星级相加：build_barracks = 1★ 兵营建造卡",
                 basic == null ? "missing" : $"star={basic.BuildingStar}");
-            report.Expect(veteran != null && veteran.BuildingStar == 2 && veteran.Building == "barracks",
-                "星级相加：build_barracks_veteran = 2★ 升级建造卡（奖励池，count=0）",
-                veteran == null ? "missing" : $"star={veteran.BuildingStar}");
-            if (basic == null || veteran == null) return report;
+            report.Expect(basic != null && basic.HasUpgrade && basic.Upgrade.BuildingStar == 2,
+                "星级相加：build_barracks 的锻造 + 覆盖 building_star=2（2★ 升级建造）",
+                basic == null || !basic.HasUpgrade ? "missing" : $"upgrade.star={basic.Upgrade.BuildingStar}");
+            if (basic == null || !basic.HasUpgrade) return report;
 
             int maxStar = Math.Max(cfg.MaxStar, 1);
             report.Expect(maxStar == 3 && MergePipeline.StarSum(cfg, 1, 1) == 2
@@ -77,8 +76,8 @@ namespace WarIsland.Model
 
             // ③ 1★ + 2★ = 3★（升级建造卡直接跳满星）
             var p3 = new Probe(cfg, units, shellDict, layoutDict, 9203);
-            TargetCheck c3 = p3.Check("build_barracks_veteran", 1, 2);
-            PlayResult r3 = p3.Play("build_barracks_veteran", p3.BarracksTile, 2);
+            TargetCheck c3 = p3.Check("build_barracks", 1, 2);
+            PlayResult r3 = p3.Play("build_barracks", p3.BarracksTile, 2);
             report.Expect(c3.Ok && c3.CardStar == 2 && c3.UpgradeToStar == 3 && c3.WillMaxStar
                           && r3.Ok && p3.Barracks != null && p3.Barracks.Star == 3,
                 "星级相加：1★ 兵营 + 2★ 升级卡 = 3★（直接跳满星）",
@@ -102,8 +101,8 @@ namespace WarIsland.Model
             // ⑤ 2★ + 2★ = 3★（封顶，不产生 4★）
             var p5 = new Probe(cfg, units, shellDict, layoutDict, 9205);
             p5.SetStar(2);
-            TargetCheck c5 = p5.Check("build_barracks_veteran", 2, 2);
-            PlayResult r5 = p5.Play("build_barracks_veteran", p5.BarracksTile, 2);
+            TargetCheck c5 = p5.Check("build_barracks", 2, 2);
+            PlayResult r5 = p5.Play("build_barracks", p5.BarracksTile, 2);
             report.Expect(c5.Ok && c5.UpgradeToStar == 3 && c5.WillMaxStar
                           && r5.Ok && p5.Barracks != null && p5.Barracks.Star == 3,
                 "星级相加：2★ 兵营 + 2★ 升级卡 = 3★（封顶，不产生 4★）",
@@ -112,7 +111,7 @@ namespace WarIsland.Model
             // ⑥ 2★ 升级卡落空格 = 直接 2★（未来营火/锻造升级的起点）
             var p6 = new Probe(cfg, units, shellDict, layoutDict, 9206);
             int emptyTile = p6.Board.Arena.TileAt(1, 1);
-            CardInstance card6 = p6.Board.Match.NewInstance("build_barracks_veteran", 2, false, false);
+            CardInstance card6 = p6.Board.Match.NewInstance("build_barracks", 2, false, false);
             p6.Board.Match.AddToHand(card6);
             int built6 = p6.Board.PlaceBuild(card6.Token, emptyTile);
             BoardBuilding b6 = p6.Board.BuildingAt(emptyTile);
@@ -123,7 +122,7 @@ namespace WarIsland.Model
             // ⑦ 反向验错：旧「必须同星」规则会拒绝 1★+2★；新规则必须放行。
             var p7 = new Probe(cfg, units, shellDict, layoutDict, 9207);
             bool oldSameStarWouldReject = p7.Barracks.Star != 2;   // 旧规则：tile.star 必须 == card.star
-            TargetCheck c7 = p7.Check("build_barracks_veteran", 1, 2);
+            TargetCheck c7 = p7.Check("build_barracks", 1, 2);
             report.Expect(oldSameStarWouldReject && c7.Ok && c7.UpgradeToStar == 3,
                 "反向验错：旧「同名同星」会拒绝 1★+2★，新「星级相加」放行并升到 3★",
                 $"old_reject={oldSameStarWouldReject} new_ok={c7.Ok}");

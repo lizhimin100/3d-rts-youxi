@@ -77,7 +77,7 @@ func _ready() -> void:
 	_bubble.connect("unhovered", _on_bubble_unhovered)
 	_status_strip = StatusStrip.new()
 	_status_strip.name = "StatusStrip"
-	_status_strip.position = Vector2(16, 186)
+	_status_strip.position = Vector2(16, _ring.position.y + _ring.size.y + 2.0)
 	_status_strip.size = Vector2(0, 20)
 	_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drop_root.add_child(_status_strip)
@@ -347,7 +347,7 @@ func _sync_status_rail(statuses: Array) -> void:
 	if _status_strip == null:
 		return
 	_status_strip.call("apply", statuses, _chain_ctx.get("status_meta", {}))
-	_status_strip.position.x = (232.0 - _status_strip.size.x) * 0.5
+	_status_strip.position.x = (size.x - _status_strip.size.x) * 0.5
 
 
 func status_count() -> int:
@@ -447,7 +447,7 @@ func impact_flash(duration: float, scale_to: float) -> void:
 
 ## 触底那一下的"沉重棋子落纸"：底座整体压扁 5% 再弹回（只动 DropRoot 的 scale）。
 func land_bounce() -> void:
-	_drop_root.pivot_offset = Vector2(size.x * 0.5, 300.0)
+	_drop_root.pivot_offset = Vector2(size.x * 0.5, size.y * 0.78)
 	_drop_root.scale = Vector2(Juice.enemy_land_squash_x(), Juice.enemy_land_squash_y())
 	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -666,7 +666,7 @@ func flash_intent(ev: Dictionary) -> void:
 	var tw := create_tween()
 	tw.tween_property(_bubble, "scale", Vector2(1.06, 1.06), 0.10)
 	tw.tween_property(_bubble, "scale", Vector2.ONE, 0.18)
-	_spawn_float(text, Color(0.851, 0.710, 0.361, 1.0), 300.0, 15)
+	_spawn_float(text, Color(0.851, 0.710, 0.361, 1.0), size.y - 44.0, 15)
 
 
 func bubble_rect() -> Rect2:
