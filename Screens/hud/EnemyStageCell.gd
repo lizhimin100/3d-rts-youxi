@@ -47,6 +47,10 @@ var _status_strip: Control = null
 var _sig := ""
 var _index := 0
 var _drain_tween: Tween = null
+## BATON_11：头像在 DropRoot 里的**固定基准坐标**（_ready 时缓存，永不随震动改写）。
+var _portrait_home := Vector2.ZERO
+## 当前受击震动 Tween：连击时先 kill 旧的，结束强制写回 _portrait_home。
+var _shake_tween: Tween = null
 var _unit_names: Dictionary = {}
 var _text_vars: Dictionary = {}
 ## BATON_7：最近一次 apply 的敌人行（头像悬停时拼连环说明用）
@@ -64,6 +68,8 @@ var _bubble_phase := ""
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 固定基准坐标：场景里 Portrait 的初始位置只在这里读一次，之后震动绝不改它。
+	_portrait_home = _portrait.position
 	_crack.visible = false
 	_alloc.visible = false
 	_bubble.visible = false
@@ -456,16 +462,33 @@ func avatar_rect() -> Rect2:
 	return _ring.get_global_rect()
 
 
+## 受击震动（BATON_11 根治漂移）：
+##   ① 先杀掉上一段 Tween —— 连击时 base 绝不会取到"半路偏移"的位置；
+##   ② 永远以 `_portrait_home` 为原点叠加随机偏移；
+##   ③ 结束回调强制写回基准（误差 == 0.0）。
 func shuffle_avatar(amp: float, duration: float) -> void:
-	var base := _portrait.position
+	if _shake_tween != null and _shake_tween.is_valid():
+		_shake_tween.kill()
+	_portrait.position = _portrait_home
+	if amp <= 0.01 or duration <= 0.0:
+		return
 	var tw := create_tween()
 	var steps := 5
 	for i in steps:
 		var k := 1.0 - float(i) / float(steps)
 		var dx := amp * k * (1.0 if i % 2 == 0 else -1.0)
-		tw.tween_property(_portrait, "position", base + Vector2(dx, -amp * 0.35 * k),
-			duration / float(steps))
-	tw.tween_property(_portrait, "position", base, 0.06)
+		tw.tween_property(_portrait, "position",
+			_portrait_home + Vector2(dx, -amp * 0.35 * k), duration / float(steps))
+	tw.tween_property(_portrait, "position", _portrait_home, 0.06)
+	tw.tween_callback(func() -> void: _portrait.position = _portrait_home)
+	_shake_tween = tw
+
+
+## 头像当前位置与固定基准的像素距离（--check 的归位断言读它）。
+func avatar_offset() -> float:
+	if not is_instance_valid(_portrait):
+		return -1.0
+	return _portrait.position.distance_to(_portrait_home)
 
 
 ## 单颗光团命中：极短的一声"叮"——小幅震位 + 一点白 + 几粒金星。

@@ -2639,6 +2639,103 @@
 			],
 			"wait_after": 0.20,
 			"$note": "debug_enter_battle_units 走真实 train_card + _swap_to_battle + BattleStep；镜头先摆好，再按真实单兵屏幕坐标悬停。"
+		},
+		"battle_orb_morph": {
+			"description": "BATON_11 胜方化身光团：幸存单兵原地冻结 → 周身聚光 + 收缩渐隐 → 原坐标浮出对应人口颗数的金色光团（绝无死亡动画）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_orb_morph_frame",
+					"args": [],
+					"wait": 0.05,
+					"expect_state": [
+						["orb_morph_probe", "phase=morph"],
+						["settle_morph_probe", "morphing="],
+						["phase_name", "battle"]
+					]
+				}
+			],
+			"wait_after": 0.0,
+			"$note": "真跑战斗 → 真结算 → 化光 Tween 同步推进 0.12s 并暂停：截图准备再慢也停在“模型聚光收缩 + 金色光团已浮现”的中间帧。断言读真实状态机探针。"
+		},
+		"battle_loss_raid": {
+			"description": "BATON_11 玩家战败对称反击：敌方幸存者化身暗红光团 → 蓄力 → 错峰拖尾飞撞左上角玩家头像（受击抖动/闪红/大号红字扣血/血条实时下降）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_loss_raid",
+					"args": [],
+					"wait": 1.10,
+					"expect_state": [
+						["loss_raid_probe", "hits="],
+						["phase_name", "battle"]
+					]
+				}
+			],
+			"wait_after": 0.0,
+			"$note": "debug_enter_loss_raid 走真实路径：不拖牌直接开战 → 列阵结束我方 0 实体被清场 → 真结算扣血。1.10s 处至少已有光团命中头像，画面同时保留仍在飞行的暗红光团。"
+		},
+		"battle_avatar_return": {
+			"description": "BATON_11 头像归位验收：敌我头像连续 10 次高频受击后，全部 100% 回到固定槽位（0.01px 内）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_avatar_shake_storm",
+					"args": [],
+					"wait": 1.0,
+					"expect_state": [
+						["avatar_return_probe", "pending"]
+					]
+				},
+				{
+					"call": "debug_avatar_return_check",
+					"args": [],
+					"wait": 0.05,
+					"expect_state": [
+						["avatar_return_probe", "PASS"]
+					]
+				}
+			],
+			"wait_after": 0.0,
+			"$note": "先真播 10 次连击震动，等全部 Tween 结束后再读运行时坐标；PASS 表示敌我头像偏移都 < 0.01px。"
+		},
+		"battle_unit_pop_card": {
+			"description": "BATON_11 迷你情报卡人口：战斗期悬停单兵 → 卡片在「血图标 + 数值」旁新增人口图标与数值（防御塔 / 建筑卡不显示人口）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 6.0,
+			"calls_after_clicks": [
+				{
+					"call": "debug_enter_battle_units",
+					"args": [],
+					"wait": 0.55,
+					"expect_state": [
+						["battle_phase", "combat_active"]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_battle": true,
+				"dist": 16.0,
+				"pitch": 34.0
+			},
+			"defer_camera": true,
+			"hovers": [
+				{
+					"unit": true,
+					"expect": "Focus",
+					"wait": 0.60
+				}
+			],
+			"expect_scene_state": [
+				["tooltip_probe", "mode=focus"],
+				["tooltip_probe", "focus=1"],
+				["tooltip_probe", "clip=0"]
+			],
+			"wait_after": 0.20,
+			"$note": "人口数值来自 units.json 的 pop_weight（按星级取），与工作台「人口权重」列同一份数据。"
 		}
 	}
 }

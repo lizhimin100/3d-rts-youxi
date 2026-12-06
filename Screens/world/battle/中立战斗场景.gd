@@ -102,6 +102,39 @@ func push_hits(events: Array) -> void:
 		units.call("push_hits", events)
 
 
+# ===========================================================================
+# BATON_11：结算过渡（幸存者原地化光团 / 塔原地矗立，严禁死亡动画）
+# ===========================================================================
+func hold_on_settle() -> void:
+	if units != null and is_instance_valid(units):
+		units.call("hold_on_settle")
+
+
+func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
+	if units == null or not is_instance_valid(units):
+		return 0
+	return int(units.call("begin_settle_morph", side, gold, duration))
+
+
+func settle_morph_text() -> String:
+	return String(units.call("settle_report")) if units != null else "morphing=0 held=0 towers=0 deaths_since=0"
+
+
+func debug_pause_morph() -> void:
+	if units != null and is_instance_valid(units):
+		units.call("debug_pause_morph")
+
+
+func debug_resume_morph() -> void:
+	if units != null and is_instance_valid(units):
+		units.call("debug_resume_morph")
+
+
+func debug_step_morph(sec: float) -> void:
+	if units != null and is_instance_valid(units):
+		units.call("debug_step_morph", sec)
+
+
 func set_time_paused(_paused: bool) -> void:
 	# 站位保留：倒计时/结算期由 Model 冻结，场景不自己停动画（表现层仍要播待机）。
 	pass

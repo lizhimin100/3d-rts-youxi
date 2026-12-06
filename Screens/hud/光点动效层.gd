@@ -42,6 +42,11 @@ var _aim_valid := false
 var _t := 0.0
 var _striking := false
 var _probe := "orbs=0"
+## BATON_11：这一批光团的颜色。分配态 = 金色；玩家战败反击 = 暗红。
+var _batch_color := Color(0.949, 0.831, 0.541, 1.0)
+## 反击模式（敌方光团飞撞玩家头像）：charge / fly 两段；由 raid_run 推进。
+var _raid_mode := false
+var _raid_target := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -56,11 +61,13 @@ func _ready() -> void:
 # 生成：幸存单位原地化作光团
 # ===========================================================================
 ## `points` = [{pos: Vector2, count: int}]（每名幸存者一条，count = 它的 pop_weight）。
-func spawn(points: Array) -> void:
+## `tint` = null 时用默认金色（分配态）；玩家战败反击传暗红色。
+func spawn(points: Array, tint: Variant = null) -> void:
 	clear()
+	_batch_color = pool_color if tint == null else (tint as Color)
 	var r := Juice.alloc_orb_spread()
 	var gap := Juice.alloc_orb_ring_gap()
-	var vanish_sec := Juice.alloc_vanish_sec()
+	var vanish_sec := Juice.morph_duration() if tint != null else Juice.alloc_vanish_sec()
 	for p in points:
 		var d: Dictionary = p
 		var at: Vector2 = d.get("pos", Vector2.ZERO)
@@ -80,12 +87,99 @@ func spawn(points: Array) -> void:
 				"t": -0.02 * float(k),
 				"delay": 0.0,
 				"seed": float(_orbs.size()) * 1.37,
+				"color": _batch_color,
 			})
 	set_process(true)
 	queue_redraw()
 
 
-## 从 Model 的 rows 反推每颗光团的归属（界面不维护第二份"已分配数"）。
+# ===========================================================================
+# BATON_11：敌方反击 —— 幸存敌人化作暗红光团飞撞左上角玩家头像
+# ===========================================================================
+## 与分配态共用同一批 `_orbs`；区别只在颜色与推进函数（charge → fly）。
+func spawn_raid(points: Array, target: Vector2, color: Color) -> void:
+	spawn(points, color)
+	_raid_target = target
+	_raid_mode = true
+	set_process(true)
+	queue_redraw()
+
+
+## 蓄力 → 错峰弧线飞撞；每颗命中回调 on_hit（头像抖动/闪红/跳字/扣血由 HUD 演），
+## 全部命中后停顿 `enemy_raid.settle_sec` 再回调 on_done（切规划/战败结算）。
+func raid_run(on_hit: Callable, on_done: Callable) -> void:
+	if _striking:
+		return
+	if _orbs.is_empty():
+		if on_done.is_valid():
+			on_done.call()
+		return
+	_striking = true
+	_aim_active = false
+	_box_active = false
+	var charge := Juice.raid_charge_sec()
+	var stagger := Juice.raid_strike_stagger()
+	var dur := Juice.raid_strike_duration()
+	var order := 0
+	var last := 0.0
+	for o in _orbs:
+		var d: Dictionary = o
+		d["phase"] = "raid_charge"
+		d["t"] = 0.0
+		d["glow"] = 1.0
+		last = maxf(last, float(order) * stagger + dur)
+		order += 1
+	set_process(true)
+	queue_redraw()
+	await get_tree().create_timer(charge, true, false, true).timeout
+	var k := 0
+	for o in _orbs:
+		var d2: Dictionary = o
+		d2["phase"] = "raid_fly"
+		d2["t"] = 0.0
+		d2["from"] = d2.get("home", Vector2.ZERO)
+		d2["delay"] = float(k) * stagger
+		d2["dur"] = dur
+		k += 1
+	queue_redraw()
+	# 逐颗命中回调（与 strike 同一套真实时间等待；不受顿帧影响）
+	var total := order
+	var fired := 0
+	var wait := maxf(last, 0.001)
+	var elapsed := 0.0
+	var step := 0.016
+	while elapsed < wait + 0.02:
+		await get_tree().create_timer(step, true, false, true).timeout
+		elapsed += step
+		while fired < total:
+			var t_hit := float(fired) * stagger + dur
+			if elapsed + 1e-4 < t_hit:
+				break
+			fired += 1
+			if on_hit.is_valid():
+				on_hit.call(fired)
+	var settle := Juice.raid_settle_sec()
+	if settle > 0.0:
+		await get_tree().create_timer(settle, true, false, true).timeout
+	_striking = false
+	_raid_mode = false
+	if on_done.is_valid():
+		on_done.call()
+
+
+## 反击读数（截图/自检）：跟着飞行/命中刷。
+func raid_probe_text() -> String:
+	var flying := 0
+	var charged := 0
+	for o in _orbs:
+		var ph := String((o as Dictionary).get("phase", ""))
+		if ph == "raid_fly":
+			flying += 1
+		elif ph == "raid_charge":
+			charged += 1
+	return "raid=%d charge=%d fly=%d target=%d,%d" % [
+		1 if _raid_mode else 0, charged, flying,
+		int(_raid_target.x), int(_raid_target.y)]
 ## rows = [{index, amount}]。保留原有归属，缺的按顺序补、多的清掉。
 func sync_rows(rows: Array) -> void:
 	if _striking:
@@ -377,6 +471,7 @@ func clear() -> void:
 	_aim_active = false
 	_box_active = false
 	_striking = false
+	_raid_mode = false
 	set_process(false)
 	queue_redraw()
 
@@ -436,7 +531,31 @@ func _process(delta: float) -> void:
 			if k >= 1.0:
 				d["phase"] = "gone"
 				burst(tgt2, pool_color)
-		elif phase == "gone":
+		elif phase == "raid_charge":
+			# 悬停蓄力：原地轻浮 + 越蓄越亮
+			var k2 := clampf(float(d["t"]) / maxf(Juice.raid_charge_sec(), 0.001), 0.0, 1.0)
+			var home3: Vector2 = d.get("home", Vector2.ZERO)
+			var seed2 := float(d.get("seed", 0.0))
+			d["draw_pos"] = home3 + Vector2(0.0, sin(_t * hz * TAU + seed2) * bob * 0.6)
+			d["glow"] = 1.0 + k2 * 0.8
+		elif phase == "raid_fly":
+			var t2 := float(d["t"]) - float(d.get("delay", 0.0))
+			if t2 < 0.0:
+				d["draw_pos"] = d.get("from", d.get("home", Vector2.ZERO))
+				continue
+			var dur2 := maxf(float(d.get("dur", 0.34)), 0.001)
+			var kf := clampf(t2 / dur2, 0.0, 1.0)
+			var ef := kf * kf
+			var from2: Vector2 = d.get("from", d.get("home", Vector2.ZERO))
+			var tgt3 := _raid_target
+			var mid2 := (from2 + tgt3) * 0.5 + Vector2(0.0, -Juice.raid_strike_arc() * (1.0 - 0.22 * ef))
+			d["draw_pos"] = _quad(from2, mid2, tgt3, ef)
+			d["glow"] = 1.0
+			d["trail"] = _quad(from2, mid2, tgt3, maxf(ef - 0.12, 0.0))
+			if kf >= 1.0:
+				d["phase"] = "raid_gone"
+				burst(tgt3, _batch_color)
+		elif phase == "gone" or phase == "raid_gone":
 			continue
 		else:
 			# 待分配：轻浮呼吸 + 待分配脉冲
@@ -466,17 +585,18 @@ func _process(delta: float) -> void:
 # 绘制
 # ===========================================================================
 func _draw() -> void:
-	# ⓪ 原地化光：光柱（自下而上淡出）+ 扩散环
+	# ⓪ 原地化光：光柱（自下而上淡出）+ 扩散环（颜色跟随本批光团）
 	for v in _vanish:
 		var d: Dictionary = v
 		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.42)), 0.001), 0.0, 1.0)
 		var at: Vector2 = d.get("at", Vector2.ZERO)
 		var h := float(d.get("pillar", 96.0)) * k
 		var a := 1.0 - k
-		draw_line(at, at - Vector2(0, h), Color(1.0, 0.93, 0.72, a * 0.55), 2.0, true)
-		draw_circle(at - Vector2(0, h), 3.0 + 6.0 * (1.0 - k), Color(1.0, 0.95, 0.8, a * 0.9))
+		var vc := _batch_color
+		draw_line(at, at - Vector2(0, h), Color(vc.r * 1.15, vc.g * 1.08, vc.b, a * 0.55), 2.0, true)
+		draw_circle(at - Vector2(0, h), 3.0 + 6.0 * (1.0 - k), Color(vc.r * 1.1, vc.g * 1.05, vc.b, a * 0.9))
 		draw_arc(at, 10.0 + Juice.alloc_select_ring_radius() * k, 0.0, TAU, 26,
-			Color(pool_color.r, pool_color.g, pool_color.b, a * 0.55), 2.0, true)
+			Color(vc.r, vc.g, vc.b, a * 0.55), 2.0, true)
 
 	# ① 已分配光团的"指向光丝"（画在光团下面）
 	for o in _orbs:
@@ -494,21 +614,28 @@ func _draw() -> void:
 	# ② 光团本体（未分配的呼吸金团；蓄力时更亮；飞行时带拖尾）
 	for o in _orbs:
 		var d: Dictionary = o
-		if String(d.get("phase", "")) == "gone":
+		if String(d.get("phase", "")) == "gone" or String(d.get("phase", "")) == "raid_gone":
 			continue
 		var p: Vector2 = d.get("draw_pos", d.get("home", Vector2.ZERO))
 		var glow := float(d.get("glow", 1.0))
 		var r := Juice.alloc_orb_radius()
-		if String(d.get("phase", "")) == "strike":
-			r *= Juice.alloc_strike_orb_scale()
+		var c: Color = d.get("color", _batch_color)
+		var ph := String(d.get("phase", ""))
+		if ph == "strike" or ph == "raid_fly":
+			if ph == "strike":
+				r *= Juice.alloc_strike_orb_scale()
+			else:
+				r *= Juice.raid_orb_scale()
 			var trail: Vector2 = d.get("trail", p)
-			draw_line(trail, p, Color(1.0, 0.88, 0.6, 0.5), r * 0.9, true)
+			var ta := 0.5 if ph == "strike" else Juice.raid_trail_alpha()
+			var tw := Juice.raid_trail_width() if ph == "raid_fly" else r * 0.9
+			draw_line(trail, p, Color(c.r * 1.2, c.g, c.b, ta), tw, true)
 		# 选中的光团只"提亮"，不再逐个套大环 —— 32 颗同时套环会糊成一团金环，
 		# 选区的边界交给"选区余晖"那条矩形来表达。
 		if bool(d.get("sel", false)):
 			glow = maxf(glow, 1.0) * 1.35
 			draw_circle(p, r * 1.9, Color(select_color.r, select_color.g, select_color.b, 0.16))
-		_draw_orb(p, pool_color, r, clampf(glow, 0.8, 2.4))
+		_draw_orb(p, c, r, clampf(glow, 0.8, 2.4))
 
 	# ③ 框选矩形（半透明暗金 + 亮边）；松开后保留一圈更淡的"选区余晖"
 	if _box_keep_on and not _box_active and _box_keep.size.x > 0.0:

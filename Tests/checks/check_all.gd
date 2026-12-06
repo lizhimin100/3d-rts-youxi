@@ -198,6 +198,9 @@ func _run() -> void:
 	await _check_runtime_interactions()
 	await _check_alloc_ui()
 	await _check_topbar_zones()
+	await _check_avatar_shake_return()
+	_check_baton11_juice()
+	await _check_baton11_settlement_flow()
 	await _check_enemy_stage_layout()
 	await _check_baton9_bubble()
 	await _check_tile_tooltip()
@@ -3229,7 +3232,9 @@ func _check_screens() -> void:
 			"battle_countdown", "battle_ground_neutral", "battle_tile_detail",
 			"battle_unit_iface", "card_click_aim",
 			"card_fan", "card_draw", "card_drag_global", "card_drag_target",
-			"card_drag_cancel", "card_discard"]:
+			"card_drag_cancel", "card_discard",
+			# BATON_11：结算封板四张验收图 + 人口卡
+			"battle_orb_morph", "battle_loss_raid", "battle_avatar_return", "battle_unit_pop_card"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
 
 
@@ -3612,6 +3617,8 @@ func _check_studio_roundtrip() -> void:
 	# 每条用例跑完立刻还原并重载，保证下一条看到的是**磁盘真值**（不是上一条的残留）
 	_studio_test_a(doc)
 	_restore_one(doc, "units")
+	_studio_test_pop(doc)
+	_restore_one(doc, "units")
 	_studio_test_b(doc)
 	_restore_one(doc, "csv")
 	_studio_test_c(doc)
@@ -3734,6 +3741,40 @@ func _studio_test_a(doc: RefCounted) -> void:
 		i18n.call("load_csv")
 		var rendered := String(i18n.call("tc", "unit.bandit_chief.desc", vars))
 		_ok("Test A：运行时渲染的悬停说明也是新号码", rendered.contains("23"), rendered)
+
+
+## Test A2（BATON_11）：工作台「单位与防御塔」页的人口权重列可编辑 → 保存 → 迷你情报卡实时同步。
+func _studio_test_pop(doc: RefCounted) -> void:
+	var cols: Array = doc.call("Columns", "units")
+	var has_pop := false
+	var pop_kind := ""
+	for raw in cols:
+		var c: Dictionary = raw
+		if String(c.get("id", "")) == "pop":
+			has_pop = String(c.get("label", "")) == "人口权重"
+			pop_kind = String(c.get("type", ""))
+	_ok("工作台：单位页暴露「人口权重」列（可编辑类型 %s）" % pop_kind, has_pop and pop_kind == "NumArray",
+		"columns=%d" % cols.size())
+	if not has_pop:
+		return
+	var unit_id := "alliance_footman"
+	var set_res: Dictionary = doc.call("SetCell", "units", unit_id, "pop", "2/3/5")
+	_ok("工作台：内存里改 %s.pop_weight=2/3/5" % unit_id,
+		bool(set_res.get("ok", false)), String(set_res.get("error", "")))
+	if not bool(set_res.get("ok", false)):
+		return
+	var cell: Dictionary = doc.call("Cell", "units", unit_id, "pop")
+	_ok("工作台：改完立刻回读 2/3/5（不必保存）", String(cell.get("text", "")) == "2/3/5", str(cell))
+	var save_res: Dictionary = doc.call("Save")
+	_ok("工作台：人口权重保存成功", bool(save_res.get("ok", false)), _err_text(save_res.get("errors", [])))
+	if not bool(save_res.get("ok", false)):
+		return
+	var units_now := JsonFile.read_dict(_studio_path("units"), {})
+	var row := _find_unit_row(units_now, unit_id)
+	var pw: Array = row.get("pop_weight", [])
+	_ok("工作台：units.json 写回 [2,3,5]", pw.size() == 3 and int(pw[0]) == 2
+		and int(pw[1]) == 3 and int(pw[2]) == 5, str(pw))
+	# 运行时数据链（units.json → 战斗期 focus card）由 _check_baton11_settlement_flow 真跑战役场景验证。
 
 
 ## Test B：把模板换引用另一个变量 → 保存 → CSV 完整 → 运行时文案跟着换。
@@ -6207,7 +6248,7 @@ func _tt_check_card_modes() -> void:
 	card.call("setup", {
 		"mode": "combat", "id": "alliance_footman", "name_key": "unit.alliance_footman",
 		"icon": "res://Content/art/图标/单位/footman.png", "star": 2, "count": 5,
-		"hp": 19, "hp_max": 19, "atk": 4, "armor": 1,
+		"hp": 19, "hp_max": 19, "atk": 4, "armor": 1, "pop": 2,
 		"desc_key": "unit.alliance_footman.desc",
 	}, false)
 	await process_frame
@@ -6221,6 +6262,9 @@ func _tt_check_card_modes() -> void:
 	_ok("战斗实体模式：血 / 攻 / 甲三行全部渲染（stats=3）", probe.contains("mode=combat")
 		and probe.contains("stats=3") and probe.contains("hp=1") and probe.contains("atk=1")
 		and probe.contains("armor=1"), probe)
+	_ok("迷你情报卡人口：2★ 步兵显示人口 2（图标 + 数值）",
+		probe.contains("pop=2") and String(card.call("pop_probe")).contains("shown=1"),
+		String(card.call("pop_probe")))
 	_ok("战斗实体模式：名字 / 2★ 徽标 / 血攻甲数值（%s %s %s/%s/%s）" % [
 			name_lb.text if name_lb != null else "?",
 			star.text if star != null else "?",
@@ -6231,6 +6275,15 @@ func _tt_check_card_modes() -> void:
 		and hp != null and hp.text == "19" and atk != null and atk.text == "4"
 		and armor != null and armor.text == "1"
 		and art != null and art.texture != null)
+	# 防御塔（pop_weight=0）：不显示多余的 0 人口
+	card.call("setup", {
+		"mode": "combat", "id": "watchtower_bolt", "name_key": "unit.watchtower_bolt",
+		"icon": "", "star": 1, "hp": 12, "hp_max": 12, "atk": 1, "armor": 0,
+		"pop": 0, "is_tower": true, "desc_key": "unit.watchtower_bolt.desc",
+	}, false)
+	await process_frame
+	_ok("迷你情报卡人口：防御塔（pop_weight=0）不显示 0 人口",
+		String(card.call("pop_probe")).contains("shown=0"), String(card.call("pop_probe")))
 	card.call("setup", {
 		"mode": "building", "id": "barracks", "name_key": "building.barracks",
 		"icon": "res://Content/art/图标/建筑/barracks.png", "star": 2,
@@ -6242,11 +6295,13 @@ func _tt_check_card_modes() -> void:
 	var hp_row := card.find_child("HpRow", true, false) as Control
 	var foot := card.find_child("Foot", true, false) as Control
 	var chip := card.find_child("ChipText", true, false) as Label
-	_ok("棋盘建筑模式：绝不渲染血量 / 攻击 / 护甲（stats=0，三节点不可见且文本清空）",
+	_ok("棋盘建筑模式：绝不渲染血量 / 攻击 / 护甲 / 人口（stats=0，节点不可见且文本清空）",
 		probe.contains("mode=building") and probe.contains("stats=0")
 		and probe.contains("hp=0") and probe.contains("atk=0") and probe.contains("armor=0")
 		and not hp_row.visible and not foot.visible
-		and hp.text == "" and atk.text == "" and armor.text == "", probe)
+		and hp.text == "" and atk.text == "" and armor.text == ""
+		and String(card.call("pop_probe")).contains("shown=0")
+		and (card.find_child("PopValue", true, false) as Label).text == "", probe)
 	_ok("棋盘建筑模式：策略签居中可见（%s）" % (chip.text if chip != null else "?"),
 		probe.contains("chip=1") and chip != null and chip.text == _tr("strategy.recruit"))
 	_ok("建筑模式没有攻/甲图标行（Foot 隐藏即整行不画）", not foot.visible)
@@ -6806,5 +6861,191 @@ func _check_tile_tooltip() -> void:
 	_ok("格子悬停浮窗没有任何写操作入口（只读）",
 		not src.contains("play_card_at") and not src.contains("train_card") and not src.contains("PlaceBuild"))
 
+	inst.queue_free()
+	await process_frame
+
+# ===========================================================================
+# BATON_11：敌我头像连续受击后必须 100% 归位（禁止坐标系漂移）
+# ===========================================================================
+func _check_avatar_shake_return() -> void:
+	var bar_scene := load("res://Screens/hud/RightEnemyStage.tscn") as PackedScene
+	_ok("AvatarShakeReturnCheck：敌人舞台可实例化", bar_scene != null)
+	if bar_scene != null:
+		var bar: Control = bar_scene.instantiate() as Control
+		root.add_child(bar)
+		await process_frame
+		await process_frame
+		var enemies := [
+			{"id": "a", "hp": 13, "max_hp": 13, "alive": true, "portrait": "",
+				"name_key": "enemy.gnoll_warlord.name", "intent": {"type": "attack", "towers": 0}},
+			{"id": "b", "hp": 8, "max_hp": 10, "alive": true, "portrait": "",
+				"name_key": "enemy.gnoll_shaman.name", "intent": {"type": "defend", "towers": 0}},
+		]
+		bar.call("apply", enemies, {}, "planning")
+		await process_frame
+		await process_frame
+		for _i in 10:
+			# 高频连击：每次都重新起震（旧实现会把"半路偏移"当基准 → 永久漂移）
+			bar.call("hit", 0, 3, 0, false)
+		await create_timer(0.9).timeout
+		var eoff := float(bar.call("avatar_offset", 0))
+		_ok("AvatarShakeReturnCheck：敌人头像连续 10 次受击后回到固定基准（偏移 %.4f px < 0.01）" % eoff,
+			eoff >= 0.0 and eoff < 0.01, "offset=%.4f" % eoff)
+		bar.queue_free()
+		await process_frame
+
+	var hud_scene := load(HUD_SCENE) as PackedScene
+	_ok("AvatarShakeReturnCheck：战役 HUD 可实例化", hud_scene != null)
+	if hud_scene == null:
+		return
+	var hud: Control = hud_scene.instantiate() as Control
+	root.add_child(hud)
+	await process_frame
+	await process_frame
+	var base_off := float(hud.call("player_avatar_offset"))
+	_ok("AvatarShakeReturnCheck：玩家头像初始基准 = ZERO", base_off >= 0.0 and base_off < 0.001,
+		"offset=%.4f" % base_off)
+	for _i in 10:
+		hud.call("player_avatar_hit_fx", 1)
+	await create_timer(0.9).timeout
+	var poff := float(hud.call("player_avatar_offset"))
+	_ok("AvatarShakeReturnCheck：玩家头像连续 10 次受击后回到基准 ZERO（偏移 %.4f px < 0.01）" % poff,
+		poff >= 0.0 and poff < 0.01, "offset=%.4f" % poff)
+	hud.queue_free()
+	await process_frame
+
+
+# ===========================================================================
+# BATON_11：结算状态机 —— 胜方化身光团 / 玩家战败敌方反击（真跑战役场景）
+# ===========================================================================
+# ===========================================================================
+# BATON_11：新演出参数必须全部在 juice_config.json（代码里不写死）
+# ===========================================================================
+func _check_baton11_juice() -> void:
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var morph: Dictionary = juice.get("orb_morph", {})
+	var raid: Dictionary = juice.get("enemy_raid", {})
+	var need_morph := ["duration", "shrink_scale", "rise_m", "gold_color", "raid_color",
+		"glow_alpha", "ring_radius", "ring_expand", "pillar_height", "pillar_width", "emission_energy"]
+	var need_raid := ["charge_sec", "strike_stagger", "strike_duration", "strike_arc_px",
+		"trail_alpha", "trail_width", "orb_scale", "settle_sec", "avatar_shake_amp",
+		"avatar_shake_sec", "avatar_shake_recover_sec", "avatar_flash_alpha", "avatar_flash_sec",
+		"avatar_hit_particles", "avatar_particle_speed", "avatar_particle_sec",
+		"avatar_float_size", "avatar_float_outline", "avatar_float_rise", "avatar_float_sec",
+		"avatar_float_offset_y"]
+	var miss: Array[String] = []
+	for k in need_morph:
+		if not morph.has(k):
+			miss.append("orb_morph." + String(k))
+	for k in need_raid:
+		if not raid.has(k):
+			miss.append("enemy_raid." + String(k))
+	_ok("BATON_11 演出参数全部收口 juice_config.json（%d 项）" % (need_morph.size() + need_raid.size()),
+		miss.is_empty(), ", ".join(miss))
+	JuiceCfg.reload()
+	_ok("化光时长 / 收缩倍率读 JSON 真值（%.2fs / %.2f）" % [
+			JuiceCfg.morph_duration(), JuiceCfg.morph_shrink_scale()],
+		is_equal_approx(JuiceCfg.morph_duration(), float(morph.get("duration", -1.0)))
+		and is_equal_approx(JuiceCfg.morph_shrink_scale(), float(morph.get("shrink_scale", -1.0))))
+	_ok("敌方反击蓄力 / 散落 / 收尾停顿读 JSON 真值（%.2f / %.2f / %.2fs）" % [
+			JuiceCfg.raid_charge_sec(), JuiceCfg.raid_strike_stagger(), JuiceCfg.raid_settle_sec()],
+		is_equal_approx(JuiceCfg.raid_charge_sec(), float(raid.get("charge_sec", -1.0)))
+		and is_equal_approx(JuiceCfg.raid_strike_stagger(), float(raid.get("strike_stagger", -1.0)))
+		and is_equal_approx(JuiceCfg.raid_settle_sec(), float(raid.get("settle_sec", -1.0))))
+	_ok("光团颜色 / 头像震动幅度读 JSON 真值（金 %s / 暗红 %s / %.1fpx）" % [
+			JuiceCfg.morph_gold_color().to_html(false), JuiceCfg.morph_raid_color().to_html(false),
+			JuiceCfg.raid_avatar_shake_amp()],
+		is_equal_approx(JuiceCfg.raid_avatar_shake_amp(), float(raid.get("avatar_shake_amp", -1.0)))
+		and JuiceCfg.morph_gold_color() != JuiceCfg.morph_raid_color())
+
+
+# ===========================================================================
+# BATON_11：结算时防御塔（pop_weight == 0）必须原地矗立，绝不化光团
+# ===========================================================================
+func _check_settle_tower_hold() -> void:
+	var layer := Node3D.new()
+	layer.set_script(load(UNIT_LAYER) as Script)
+	root.add_child(layer)
+	layer.call("configure", {
+		"footman": {"render": false, "is_tower": false, "pop_weight": [1, 2, 4]},
+		"watchtower": {"render": false, "is_tower": true, "pop_weight": [0, 0, 0]},
+	})
+	layer.call("update_view", {"units": [
+		{"id": 1, "side": 0, "unit_id": "footman", "x": 0.0, "z": 0.0,
+			"hp": 10.0, "max_hp": 10.0, "alive": true, "is_tower": false, "heading": 0.0},
+		{"id": 2, "side": 0, "unit_id": "watchtower", "x": 1.2, "z": 0.0,
+			"hp": 10.0, "max_hp": 10.0, "alive": true, "is_tower": true, "heading": 0.0},
+	]}, [], Vector3.ZERO, false)
+	var before := String(layer.call("settle_report"))
+	layer.call("hold_on_settle")
+	var morphed := int(layer.call("begin_settle_morph", 0, true, 0.1))
+	var after := String(layer.call("settle_report"))
+	_ok("单位变身光团状态机：防御塔原地矗立（towers=1），只有非塔单位化光（morphing=1）",
+		before.contains("towers=1") and morphed == 1
+		and after.contains("morphing=1") and after.contains("towers=1")
+		and after.contains("deaths_since=0"), "%s → %s (morphed=%d)" % [before, after, morphed])
+	layer.queue_free()
+	await process_frame
+
+
+func _check_baton11_settlement_flow() -> void:
+	await _check_settle_tower_hold()
+	var packed := load(BATTLE_SCENE) as PackedScene
+	_ok("结算状态机：战役场景可加载", packed != null, BATTLE_SCENE)
+	if packed == null:
+		return
+	var inst: Node = packed.instantiate()
+	root.add_child(inst)
+	for _i in 6:
+		await process_frame
+	await create_timer(1.2).timeout
+
+	# ① 胜方：幸存单位原地化身金色光团（先 morph，再进分伤）
+	var morph_started := bool(inst.call("debug_enter_orb_morph"))
+	var mp := str(inst.get("orb_morph_probe"))
+	_ok("单位变身光团状态机：进入 morph（orb_morph_probe 含 phase=morph、orbs>0）",
+		morph_started and mp.contains("phase=morph") and not mp.contains("orbs=0"), mp)
+	var sp := str(inst.get("settle_morph_probe"))
+	_ok("单位变身光团状态机：单兵层真的在化光（morphing>0）", sp.contains("morphing=")
+		and not sp.contains("morphing=0"), sp)
+	await create_timer(0.55).timeout
+	_ok("单位变身光团状态机：过渡结束进入分伤态（phase_name=allocation）",
+		str(inst.get("phase_name")) == "allocation", str(inst.get("phase_name")))
+	var sp2 := str(inst.get("settle_morph_probe"))
+	_ok("单位变身光团状态机：结算后再无死亡动画（deaths_since=0）",
+		sp2.contains("deaths_since=0"), sp2)
+
+	# ② 迷你情报卡人口数据链：真开战 + 真悬停单体 → focus 卡的 pop 来自 units.json
+	inst.call("restart")
+	for _i in 4:
+		await process_frame
+	await create_timer(0.4).timeout
+	var enter_ok := bool(inst.call("debug_enter_battle_units"))
+	var hover_ok := bool(inst.call("debug_hover_unit"))
+	var fp := str(inst.get("focus_card_probe"))
+	_ok("迷你情报卡人口数据链：真实单兵 focus 卡读到 pop>0（%s）" % fp,
+		enter_ok and hover_ok and fp.contains("pop=") and not fp.contains("pop=0"), fp)
+
+	# ③ 败方：不拖牌直接开战 → 我方 0 实体 → 敌方幸存者化身暗红光团反击玩家头像
+	inst.call("restart")
+	for _i in 4:
+		await process_frame
+	await create_timer(0.4).timeout
+	var raid_started := bool(inst.call("debug_enter_loss_raid"))
+	var lp := str(inst.get("loss_raid_probe"))
+	_ok("敌方反击结算流：玩家 0 实体 + 敌方幸存者 → 进入暗红光团反击（state=charge）",
+		raid_started and lp.contains("state=charge"), lp)
+	await create_timer(3.2).timeout
+	var lp2 := str(inst.get("loss_raid_probe"))
+	var hits_ok := lp2.contains("state=done") and not lp2.contains("hits=0/")
+	_ok("敌方反击结算流：光团逐颗命中并收尾（state=done、hits>0、血量按真实结算下降）",
+		hits_ok, lp2)
+	var phase := str(inst.get("phase_name"))
+	_ok("敌方反击结算流：演完才回规划 / 进战败结算（绝不静默跳阶段）",
+		phase == "planning" or phase == "result", phase)
+	var hp_now := float(inst.get("player_hp"))
+	var hp_max := float((inst.get("_view") as Dictionary).get("player_hp_max", 0.0))
+	_ok("敌方反击结算流：玩家血量确实被扣减（%.0f / %.0f）" % [hp_now, hp_max],
+		hp_max > 0.0 and hp_now < hp_max, "hp=%.0f max=%.0f" % [hp_now, hp_max])
 	inst.queue_free()
 	await process_frame

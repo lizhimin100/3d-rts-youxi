@@ -404,6 +404,13 @@ func orb_hit(index: int) -> void:
 	_cells[index].call("orb_hit")
 
 
+## BATON_11：某格头像当前偏离固定基准的像素距离（归位断言用）。
+func avatar_offset(index: int = 0) -> float:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return -1.0
+	return float(_cells[index].call("avatar_offset"))
+
+
 func flash_intent(index: int, ev: Dictionary) -> void:
 	if index < 0 or index >= _cells.size():
 		return

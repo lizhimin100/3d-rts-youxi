@@ -77,6 +77,10 @@ var _draw_tick_guard := 0
 var _discard_tick_guard := 0
 ## 重洗演出播过几次（探针给截图/自检读：证明"抽空才洗"的演出真的播了）
 var _reshuffle_shows := 0
+## BATON_11：玩家战败反击期间的血量预览（>=0 时覆盖 view.player_hp，逐颗光团扣减）。
+var _hp_preview := -1.0
+## 玩家头像震动 Tween：连续命中时先杀掉旧的，结束强制回到 ZERO。
+var _avatar_shake_tween: Tween = null
 
 @onready var _hp_value: Label = %HpValue
 @onready var _hp_fill: Control = %Fill
@@ -131,6 +135,10 @@ var _reshuffle_shows := 0
 @onready var _top_zones: HBoxContainer = $TopBar/TopFrame/TopZones
 @onready var _player_block: Control = $TopBar/TopFrame/TopZones/PlayerBlock
 @onready var _player_info: VBoxContainer = $TopBar/TopFrame/TopZones/PlayerBlock/PlayerInfo
+## BATON_11：左上角玩家头像的固定基准（外层 AvatarWrap 由 HBox 排版，内层 ShakeRoot 恒以 ZERO 为家）。
+@onready var _avatar_wrap: Control = %AvatarWrap
+@onready var _avatar_shake: Control = %AvatarShake
+@onready var _avatar_flash: TextureRect = %AvatarFlash
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
@@ -429,6 +437,129 @@ func topbar_center_offset() -> float:
 	return _round_block.get_global_rect().get_center().x - get_viewport_rect().size.x * 0.5
 
 
+# ===========================================================================
+# BATON_11：玩家头像（左上角）的固定槽位 / 反击受击演出
+#   · AvatarWrap 由 HBox 排版、位置不可篡改；
+#   · 内层 AvatarShake 恒以 Vector2.ZERO 为基准，受击结束强制写回；
+#   · 震动幅度 / 闪红时长 / 粒子 / 跳字全部读 juice_config.json。
+# ===========================================================================
+func player_avatar_rect() -> Rect2:
+	if _avatar_wrap == null or not is_instance_valid(_avatar_wrap):
+		return Rect2()
+	return _avatar_wrap.get_global_rect()
+
+
+## 头像震动层当前偏移（--check 的归位断言读它；0 = 精准归位）。
+func player_avatar_offset() -> float:
+	if _avatar_shake == null or not is_instance_valid(_avatar_shake):
+		return -1.0
+	return _avatar_shake.position.length()
+
+
+func player_avatar_probe() -> String:
+	return "off=%.4f shake=%d" % [
+		player_avatar_offset(), 1 if (_avatar_shake_tween != null and _avatar_shake_tween.is_valid()) else 0]
+
+
+## 玩家战败反击：每一颗暗红光团命中玩家头像时调用一次。
+func player_avatar_hit_fx(hp_lost: int = 1) -> void:
+	if _avatar_shake == null or not is_instance_valid(_avatar_shake):
+		return
+	if _avatar_shake_tween != null and _avatar_shake_tween.is_valid():
+		_avatar_shake_tween.kill()
+	_avatar_shake.position = Vector2.ZERO
+	var amp := Juice.raid_avatar_shake_amp()
+	var dur := Juice.raid_avatar_shake_sec()
+	var steps := 5
+	var tw := create_tween()
+	for i in steps:
+		var k := 1.0 - float(i) / float(steps)
+		var dx := amp * k * (1.0 if i % 2 == 0 else -1.0)
+		tw.tween_property(_avatar_shake, "position",
+			Vector2(dx, -amp * 0.32 * k), dur / float(steps))
+	tw.tween_property(_avatar_shake, "position", Vector2.ZERO, Juice.raid_avatar_shake_recover_sec())
+	tw.tween_callback(func() -> void: _avatar_shake.position = Vector2.ZERO)
+	_avatar_shake_tween = tw
+	# 闪白 → 闪红 → 收干净
+	if _avatar_flash != null and is_instance_valid(_avatar_flash):
+		var a := Juice.raid_avatar_flash_alpha()
+		var total := Juice.raid_avatar_flash_sec()
+		_avatar_flash.visible = true
+		_avatar_flash.modulate = Color(1.0, 1.0, 1.0, a)
+		var ft := create_tween()
+		ft.tween_property(_avatar_flash, "modulate", Color(1.0, 0.26, 0.18, a * 0.9), total * 0.30)
+		ft.tween_property(_avatar_flash, "modulate:a", 0.0, total * 0.70)
+		ft.tween_callback(func() -> void: _avatar_flash.visible = false)
+	_spawn_avatar_particles()
+	_spawn_avatar_float(maxi(hp_lost, 1))
+
+
+## 头像周围的暗红/暖白粒子溅射（数量/速度/寿命读 juice）。
+func _spawn_avatar_particles() -> void:
+	var count := Juice.raid_avatar_hit_particles()
+	if count <= 0 or _avatar_wrap == null:
+		return
+	var center := _avatar_wrap.get_global_rect().get_center()
+	var speed := Juice.raid_avatar_particle_speed()
+	var life := Juice.raid_avatar_particle_sec()
+	for i in count:
+		var dot := ColorRect.new()
+		dot.color = Color(1.0, 0.34, 0.24, 0.95) if i % 3 else Color(1.0, 0.92, 0.82, 1.0)
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var s := 3.0 + float(i % 4) * 1.6
+		dot.size = Vector2(s, s)
+		dot.position = center - Vector2(s, s) * 0.5
+		add_child(dot)
+		var ang := TAU * float(i) / float(maxi(count, 1)) + 0.37
+		var dist := speed * (0.45 + float(i % 5) * 0.14)
+		var tw := create_tween().set_parallel(true)
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(dot, "position",
+			dot.position + Vector2(cos(ang), sin(ang)) * dist, life)
+		tw.tween_property(dot, "modulate:a", 0.0, life)
+		tw.chain().tween_callback(dot.queue_free)
+
+
+## 头像旁的大号红字扣血跳字（字号/描边/上升距离/寿命读 juice）。
+func _spawn_avatar_float(amount: int) -> void:
+	if _avatar_wrap == null:
+		return
+	var lbl := Label.new()
+	lbl.text = "-%d" % amount
+	var fs := Juice.raid_avatar_float_size()
+	lbl.add_theme_font_size_override("font_size", fs)
+	lbl.add_theme_color_override("font_color", Color(1.0, 0.28, 0.20, 1.0))
+	lbl.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.03, 0.96))
+	lbl.add_theme_constant_override("outline_size", Juice.raid_avatar_float_outline())
+	lbl.add_theme_color_override("font_shadow_color", Color(0.05, 0.04, 0.03, 0.9))
+	lbl.add_theme_constant_override("shadow_offset_y", 2)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.z_index = 120
+	var rect := _avatar_wrap.get_global_rect()
+	var w := maxf(float(fs) * 3.2, 96.0)
+	# 头像贴着屏幕左缘：扣血跳字必须把左缘夹进安全区，不能只露出一条竖杠。
+	lbl.position = Vector2(maxf(rect.get_center().x - w * 0.5, 6.0),
+		rect.position.y + Juice.raid_avatar_float_offset_y())
+	lbl.size = Vector2(w, float(fs) * 1.6)
+	add_child(lbl)
+	var sec := Juice.raid_avatar_float_sec()
+	var tw := create_tween().set_parallel(true)
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", lbl.position.y - Juice.raid_avatar_float_rise(), sec)
+	tw.tween_property(lbl, "modulate:a", 0.0, sec * 0.5).set_delay(sec * 0.5)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+## 反演出期间逐颗扣减的预览血量（<0 = 回到 view 真值）。
+func set_hp_preview(hp: float) -> void:
+	_hp_preview = maxf(hp, 0.0)
+
+
+func clear_hp_preview() -> void:
+	_hp_preview = -1.0
+
+
 ## 静态文案（场景里写的是中文占位，运行时统一换成 I18n；改语言只改 ui.csv）
 func _localize_static() -> void:
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": 0, "max": 0})
@@ -613,6 +744,10 @@ func _text_or(key: String, fallback: String, vars: Dictionary = {}) -> String:
 func _refresh_top(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 		extra: Dictionary) -> void:
 	var hp := int(round(float(view.get("player_hp", 0.0))))
+	# BATON_11：反演出期间由逐颗光团推进预览血量（血条实时扣减）；
+	# 结算后的真实值早已在 view 里，这里只是"慢一拍让玩家看见撞到才掉"。
+	if _hp_preview >= 0.0:
+		hp = int(round(_hp_preview))
 	var hp_max := int(round(float(view.get("player_hp_max", 0.0))))
 	_hp_value.text = I18n.t("battle.hud.hp", {"hp": hp, "max": hp_max})
 	# 健康 = 暖白大字（读得清）；掉到 35% 以下才转血红（唯一的"危险"色）

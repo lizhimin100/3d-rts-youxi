@@ -79,6 +79,12 @@ var _jump_pool: Array = []
 var _jump_live := 0
 var _jump_total := 0
 var _t := 0.0
+## BATON_11：结算过渡。`deaths_played` 只在真正播了"倒地"时 +1，
+## `_settle_death_mark` 是结算那一刻的快照 —— 战报断言"结算后没有再播死亡动画"。
+var deaths_played := 0
+var _settle_death_mark := -1
+## BATON_11 截图钩子：化光过渡正在跑的 Tween（可整体暂停在中间帧）。
+var _morph_tweens: Array[Tween] = []
 
 
 func _ready() -> void:
@@ -168,6 +174,11 @@ func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_
 			missing.append(sid)
 	var mass := missing.size() > 6
 	for sid in missing:
+		var rec2: Dictionary = _units.get(sid, {})
+		# BATON_11：结算时"幸存者"绝不能再走死亡/淡出分支 —— 它们要么在原地化光团，
+		# 要么作为防御塔原地矗立。被 hold_on_settle 标记的记录保留到场景切换为止。
+		if bool(rec2.get("settle_hold", false)) or bool(rec2.get("morphing", false)):
+			continue
 		_retire(int(sid), mass)
 
 
@@ -179,6 +190,172 @@ func model_instance_count() -> int:
 		if is_instance_valid(node) and (node as Node3D).visible:
 			n += 1
 	return n
+
+
+# ===========================================================================
+# BATON_11：结算过渡 —— 幸存者原地化光团 / 防御塔原地矗立，严禁死亡动画
+# ===========================================================================
+## 结算前调用：把所有当前记录标记为"结算保留"，活着的人冻结动作。
+## 之后 Model 清场时 `update_view` 不会再触发 `_retire`（倒地/淡出）。 
+func hold_on_settle() -> void:
+	_settle_death_mark = deaths_played
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		rec["settle_hold"] = true
+		var sq: Dictionary = rec.get("sq", {})
+		if bool(sq.get("alive", true)) and float(sq.get("hp", 0.0)) > 0.0:
+			rec["frozen"] = true
+
+
+## 胜方 / 败方的非塔幸存者在原地化作光团：模型冻结 + 聚光 + 向中心收缩 + 渐隐。
+## 返回真正开始化光的单位数。光团颜色的白名单只在 juice_config.json。
+func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
+	var dur := duration if duration > 0.0 else Juice.morph_duration()
+	var color := Juice.morph_gold_color() if gold else Juice.morph_raid_color()
+	var n := 0
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if int(rec.get("side", 0)) != side:
+			continue
+		if bool(rec.get("morphing", false)):
+			continue
+		var def: Dictionary = rec.get("def", {})
+		if bool(def.get("is_tower", false)):
+			continue
+		var sq: Dictionary = rec.get("sq", {})
+		if not bool(sq.get("alive", true)) or float(sq.get("hp", 0.0)) <= 0.0:
+			continue
+		# 只有"真正有战斗力权重"的非塔单兵才化光团（pop_weight 0 的塔/装饰实体原地保留）。
+		var pw: Array = def.get("pop_weight", [])
+		if pw.is_empty():
+			continue
+		var star_i := clampi(int(sq.get("star", 1)) - 1, 0, pw.size() - 1)
+		if int(round(float(pw[star_i]))) <= 0:
+			continue
+		rec["morphing"] = true
+		rec["frozen"] = true
+		rec["settle_hold"] = true
+		rec["landed"] = true
+		var root: Node3D = rec.get("root", null)
+		if not is_instance_valid(root):
+			continue
+		n += 1
+		# 模型先对齐快照坐标（逻辑 20Hz 与渲染插值可能差一截；化光必须从"光团升起的位置"开始）。
+		var sx := float(sq.get("x", root.position.x))
+		var sz := float(sq.get("z", root.position.z))
+		root.position = Vector3(sx, _h(sx, sz), sz)
+		root.rotation.y = _yaw(float(sq.get("heading", 0.0)))
+		var anim: Node = rec.get("anim", null)
+		if anim != null:
+			ArtKit.set_anim(anim, "idle", 1.0, true)
+		var at := root.position
+		_spawn_morph_fx(at, color, dur)
+		var base_scale: Vector3 = root.scale
+		var tw := create_tween().set_parallel(true)
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(root, "scale", base_scale * Juice.morph_shrink_scale(), dur)
+		tw.tween_property(root, "position:y", root.position.y + Juice.morph_rise_m(), dur)
+		tw.chain().tween_callback(root.hide)
+		_morph_tweens.append(tw)
+	return n
+
+
+## 3D 聚光：脚下一圈扩散光环 + 一根自下而上的光柱（颜色/尺寸/时长全部读 juice）。
+func _spawn_morph_fx(at: Vector3, color: Color, dur: float) -> void:
+	if _fx_root == null or not is_instance_valid(_fx_root):
+		return
+	var alpha := Juice.morph_glow_alpha()
+	# ① 地面光环
+	var ring := MeshInstance3D.new()
+	ring.mesh = _ring_mesh
+	var rmat := _glow_material(color, alpha)
+	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(at.x, at.y + 0.03, at.z)
+	var r0 := Juice.morph_ring_radius()
+	ring.scale = Vector3(r0 * 0.5, 1.0, r0 * 0.5)
+	_fx_root.add_child(ring)
+	var rt := create_tween().set_parallel(true)
+	rt.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	rt.tween_property(ring, "scale", Vector3(r0 * Juice.morph_ring_expand(), 1.0,
+		r0 * Juice.morph_ring_expand()), dur)
+	rt.tween_property(rmat, "albedo_color:a", 0.0, dur)
+	rt.chain().tween_callback(ring.queue_free)
+	_morph_tweens.append(rt)
+	# ② 竖直光柱（细锥，自下而上亮起再收掉）
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	var h := Juice.morph_pillar_height()
+	cyl.top_radius = 0.03
+	cyl.bottom_radius = Juice.morph_pillar_width()
+	cyl.height = h
+	cyl.radial_segments = 10
+	cyl.rings = 1
+	beam.mesh = cyl
+	var bmat := _glow_material(color, alpha)
+	beam.material_override = bmat
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(at.x, at.y + h * 0.5, at.z)
+	beam.scale = Vector3(0.4, 0.15, 0.4)
+	_fx_root.add_child(beam)
+	var bt := create_tween().set_parallel(true)
+	bt.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	bt.tween_property(beam, "scale", Vector3.ONE, dur * 0.35)
+	bt.tween_property(bmat, "albedo_color:a", 0.0, dur * 0.75).set_delay(dur * 0.25)
+	bt.chain().tween_callback(beam.queue_free)
+	_morph_tweens.append(bt)
+
+
+func _glow_material(color: Color, alpha: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.albedo_color = Color(color.r, color.g, color.b, alpha)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = Juice.morph_emission_energy()
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mat
+
+
+## 截图钩子：把化光过渡的 Tween 停在当前进度（模型保持半透明/收缩中的姿态）。
+func debug_pause_morph() -> void:
+	for tw in _morph_tweens:
+		if tw != null and tw.is_valid() and tw.is_running():
+			tw.pause()
+
+
+func debug_resume_morph() -> void:
+	for tw in _morph_tweens:
+		if tw != null and tw.is_valid() and tw.is_paused():
+			tw.play()
+
+
+## 截图钩子：把化光 Tween **同步推进**到 `sec` 秒并暂停（不依赖真实帧率/截图 IO 耗时）。
+func debug_step_morph(sec: float) -> void:
+	for tw in _morph_tweens:
+		if tw != null and tw.is_valid() and tw.is_running():
+			tw.custom_step(maxf(sec, 0.0))
+			tw.pause()
+
+
+## 结算过渡读数（--check / 截图读取）：化光人数 / 保留人数 / 塔数 / 结算后新播的死亡数。
+func settle_report() -> String:
+	var morphing := 0
+	var held := 0
+	var towers := 0
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if bool(rec.get("morphing", false)):
+			morphing += 1
+		if bool(rec.get("settle_hold", false)):
+			held += 1
+		var def: Dictionary = rec.get("def", {})
+		if bool(def.get("is_tower", false)) and bool((rec.get("sq", {}) as Dictionary).get("alive", true)):
+			towers += 1
+	var deaths := deaths_played - (maxi(_settle_death_mark, 0) if _settle_death_mark >= 0 else deaths_played)
+	return "morphing=%d held=%d towers=%d deaths_since=%d" % [morphing, held, towers, deaths]
 
 
 ## 探针（截图/自检用）：真的在播什么状态、空降了几个人、有没有骨骼动画
@@ -468,6 +645,9 @@ func tower_report() -> String:
 
 
 func _animate(rec: Dictionary, delta: float) -> void:
+	# BATON_11：结算过渡期间，幸存者已被冻结 / 正在化光，帧动画一律让位给 Tween。
+	if bool(rec.get("frozen", false)) or bool(rec.get("morphing", false)):
+		return
 	var root: Node3D = rec["root"]
 	var model: Node3D = rec.get("model", null)
 	var sq: Dictionary = rec.get("sq", {})
@@ -820,6 +1000,7 @@ func _retire(sid: int, mass: bool) -> void:
 		t.tween_callback(root.queue_free)
 		return
 	# 战死：有 death 动作就播完再淡出，没有就向前扑倒
+	deaths_played += 1
 	if anim != null and anim.has_method("has_state") and bool(anim.call("has_state", "death")):
 		ArtKit.set_anim(anim, "death", 1.0, true)
 	var t2 := create_tween()

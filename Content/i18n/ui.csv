@@ -900,6 +900,7 @@ editor.fallback.load_failed,数据工作台脚本加载失败（C# 程序集损�
 editor.fallback.create_failed,数据工作台实例化失败。,Failed to instantiate the studio.,工作台失败态（实例化失败）
 editor.fallback.stale,数据工作台的 C# 程序集是旧版本（当前 %s，需要 %s）：请重新运行 dotnet build。,"The studio assembly is stale (found %s, expected %s); run dotnet build again.",工作台失败态（DLL 过期）
 tooltip.card.hp,血量,HP,迷你情报卡：血量图标与数值
+tooltip.card.pop,人口,Population,迷你情报卡：人口权重图标与数值（BATON_11）
 tooltip.card.atk,攻击,Attack,迷你情报卡：左下红剑数值
 tooltip.card.armor,护甲,Armor,迷你情报卡：右下蓝盾数值
 tooltip.enemy.action_title,本轮行动,This round,敌人连环说明 Level 1 上半块

@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/MiniInfoCard.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/styles/nested_tooltip_theme.tres" id="2_theme"]
@@ -9,6 +9,7 @@
 [ext_resource type="Texture2D" path="res://Content/ui/icons/status_attack_up.svg" id="7_atk"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/status_armor_up.svg" id="8_armor"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/mini_info_card_art_well.tres" id="9_well"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_pop.svg" id="10_pop"]
 
 [node name="MiniInfoCard" type="PanelContainer"]
 custom_minimum_size = Vector2(236, 168)
@@ -83,6 +84,26 @@ expand_mode = 1
 stretch_mode = 5
 
 [node name="Hp" type="Label" parent="Col/HpRow"]
+layout_mode = 2
+mouse_filter = 2
+text = "0"
+theme_type_variation = &"CardHp"
+
+[node name="Pop" type="HBoxContainer" parent="Col/HpRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="PopIcon" type="TextureRect" parent="Col/HpRow/Pop"]
+custom_minimum_size = Vector2(15, 15)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("10_pop")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PopValue" type="Label" parent="Col/HpRow/Pop"]
 layout_mode = 2
 mouse_filter = 2
 text = "0"

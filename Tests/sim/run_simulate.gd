@@ -92,6 +92,26 @@ func _run() -> void:
 	var summary := _squad_summary(res, games, seed_base)
 	print("SIM " + JSON.stringify(summary))
 	_write_out(summary)
+	# 小样本（<100 局）只做**工程冒烟**：崩溃/卡死/叠模必须为 0；
+	# 胜率 / 轮数 / 单轮秒数这些配平区间在 20 局样本里方差过大，不作为硬门禁
+	# （100 局正式读数仍按 Phase3Checks.BalanceBand 判定，见下方）。
+	if games < 100:
+		var smoke_bad: Array[String] = []
+		if not bool(res.get("ok", false)):
+			smoke_bad.append("sim ok=false")
+		if float(res.get("avg_stuck_events", 0.0)) > 0.0:
+			smoke_bad.append("stuck=%.2f" % float(res.get("avg_stuck_events", 0.0)))
+		if float(res.get("avg_overlap_pairs_after_max", 0.0)) > 0.0:
+			smoke_bad.append("overlap_after=%.2f" % float(res.get("avg_overlap_pairs_after_max", 0.0)))
+		if float(res.get("avg_overlap_pairs_max", 0.0)) > 0.0:
+			smoke_bad.append("overlap=%.2f" % float(res.get("avg_overlap_pairs_max", 0.0)))
+		if smoke_bad.is_empty():
+			print("SMOKE PASS（%d 局：0 崩溃 / 0 卡死 / 0 叠模；配平区间只在 100 局正式读数判定）" % games)
+			quit(0)
+		else:
+			print("SMOKE FAIL（%d 局）：%s" % [games, ", ".join(smoke_bad)])
+			quit(1)
+		return
 	# 配平门禁（Phase 3）：四条区间全部成立才算过；否则退出码 1。
 	var fails := _band_check(res)
 	if fails > 0:

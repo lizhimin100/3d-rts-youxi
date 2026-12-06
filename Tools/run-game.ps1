@@ -60,17 +60,80 @@ function Find-Godot {
 $Godot = Find-Godot
 
 # PS 5.1 在 Stop 模式下会把原生程序的 stderr 当成终止错误（Godot 一启动就有一条无害的
-# 证书告警）。包一层：调用期间切到 Continue，退出码仍然按 $LASTEXITCODE 判定。
+# 证书告警）。包一层：调用期间切到 Continue，退出码仍然按进程对象判定。
+#
+# 2026-12-06 BATON_11：**stdout 挂起修复**。
+# 旧实现用 `& $Godot @args` 把子进程输出直接接到 PowerShell 管道：当调用方（CI / 沙箱
+# 采集器）同时截获 stdout+stderr 时，PS 5.1 的同步读取会在管道缓冲区写满后死锁。
+# 现在改为 OS 级重定向到 `.artifacts/logs/*.out.log`，进程结束后再一次性打印；
+# 文件句柄由内核直接写，不存在"读得慢 → 管道满 → Godot 卡住"的链路。
 function Invoke-Godot {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]] $GodotArgs)
+    param([string[]] $GodotArgs = @())
     $prev = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
+    $logDir = Join-Path $Root ".artifacts/logs"
+    if (-not (Test-Path $logDir)) {
+        New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+    }
+    $stamp = Get-Date -Format "yyyyMMdd_HHmmss_fff"
+    $tag = [guid]::NewGuid().ToString("N").Substring(0, 6)
+    $outFile = Join-Path $logDir ("godot_" + $stamp + "_" + $tag + ".out.log")
+    $errFile = Join-Path $logDir ("godot_" + $stamp + "_" + $tag + ".err.log")
+    # 参数里可能含空格 / 引号：逐个按 Windows 命令行规则包一层。
+    $parts = @()
+    foreach ($a in $GodotArgs) {
+        $s = [string]$a
+        if ($s -match '[\s"]') {
+            $parts += ('"' + ($s -replace '"', '\"') + '"')
+        } else {
+            $parts += $s
+        }
+    }
+    $argLine = ($parts -join ' ')
+    Write-Host "[run-game] spawn: $Godot $argLine"
     try {
-        & $Godot @GodotArgs
-        return $LASTEXITCODE
+        $proc = Start-Process -FilePath $Godot -ArgumentList $argLine `
+            -WorkingDirectory $Root -NoNewWindow -Wait -PassThru `
+            -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        # 进程结束后再读日志：写端可能还有一秒半秒没释放（mono 包装器 / 杀进程时），
+        # 用 FileShare.ReadWrite 打开，绝不因为"文件被占用"把 TRUE 的检查结果读成失败。
+        if (Test-Path $outFile) {
+            $text = Read-SharedText $outFile
+            if ($text.Length -gt 0) { [Console]::Out.Write($text) }
+        }
+        if (Test-Path $errFile) {
+            $errText = Read-SharedText $errFile
+            if ($errText.Length -gt 0) { [Console]::Error.Write($errText) }
+        }
+        # PS 5.1：Start-Process -Wait -PassThru 才会把真实退出码写进对象；
+        # 手工 WaitForExit() 在本机组合下会留下 $null（曾把失败误报成 0）。
+        if ($null -eq $proc.ExitCode) { return 1 }
+        return [int]$proc.ExitCode
+    }
+    catch {
+        Write-Host "[run-game] 启动 Godot 失败：$_" -ForegroundColor Red
+        return 1
     }
     finally {
         $ErrorActionPreference = $prev
+    }
+}
+
+# 共享只读打开日志：即使 Godot / mono 包装器还攥着写句柄，也不会抛"文件正由另一进程使用"。
+function Read-SharedText {
+    param([string] $Path)
+    try {
+        $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            $sr = New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)
+            return $sr.ReadToEnd()
+        }
+        finally {
+            $fs.Dispose()
+        }
+    }
+    catch {
+        return ""
     }
 }
 
@@ -91,6 +154,11 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
     if ($a -like "--shot-res=*") {
         $shotRes = $a.Substring("--shot-res=".Length)
         if ($shotRes -notmatch '^\d{3,4}x\d{3,4}$') { throw "--shot-res 格式应为 宽x高，例如 1600x720" }
+        continue
+    }
+    # `--simulate 20` 这种裸数字 = 20 局（验收命令就写这个口径）。
+    if ($mode -eq "simulate" -and $a -match '^\d+$') {
+        $pass += "--games=$a"
         continue
     }
     # -Wildcard 必须显式开：PowerShell 的 switch 默认只做 -eq，
@@ -136,7 +204,7 @@ for ($i = 0; $i -lt $Rest.Count; $i++) {
 $cache = Join-Path $Root ".godot/global_script_class_cache.cfg"
 if (-not (Test-Path $cache)) {
     Write-Host "[run-game] 首次运行，扫描资源（--import）..."
-    $null = Invoke-Godot @("--headless", "--path", $Root, "--import")
+    $null = Invoke-Godot -GodotArgs @("--headless", "--path", $Root, "--import")
 }
 
 Write-Host "[run-game] Godot: $Godot"
@@ -160,31 +228,31 @@ Build-CSharp
 
 switch ($mode) {
     "import" {
-        exit (Invoke-Godot @("--headless", "--path", $Root, "--import"))
+        exit (Invoke-Godot -GodotArgs @("--headless", "--path", $Root, "--import"))
     }
     "check" {
-        $code = Invoke-Godot @("--headless", "--path", $Root, "--script", "Tests/checks/check_all.gd")
+        $code = Invoke-Godot -GodotArgs @("--headless", "--path", $Root, "--script", "Tests/checks/check_all.gd")
         if ($code -ne 0) { Write-Host "[run-game] 体检失败（退出码 $code）" -ForegroundColor Red }
         exit $code
     }
     "round" {
-        exit (Invoke-Godot @("--headless", "--path", $Root, "--", "--round-test"))
+        exit (Invoke-Godot -GodotArgs @("--headless", "--path", $Root, "--", "--round-test"))
     }
     "squad" {
         $squadArgs = @("--path", $Root, "res://Screens/scenes/战役.tscn") + $pass
-        exit (Invoke-Godot @squadArgs)
+        exit (Invoke-Godot -GodotArgs $squadArgs)
     }
     "simulate" {
         # 临时报告统一收口到 .artifacts/sim/（--out 由这里补，用户自带就不覆盖）
         $simOut = ""
-        if ($pass -notmatch '^--out=') {
+        if (-not ($pass | Where-Object { $_ -like '--out=*' })) {
             $simDir = Join-Path $Root ".artifacts/sim"
             if (-not (Test-Path $simDir)) { New-Item -ItemType Directory -Force -Path $simDir | Out-Null }
             $simOut = "--out=res://.artifacts/sim/sim_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".json"
         }
         $simArgs = @("--headless", "--path", $Root, "--script", "Tests/sim/run_simulate.gd", "--") + $pass
         if ($simOut -ne "") { $simArgs += $simOut }
-        exit (Invoke-Godot @simArgs)
+        exit (Invoke-Godot -GodotArgs $simArgs)
     }
     "shot" {
         if ([string]::IsNullOrEmpty($shotOut)) {
@@ -202,7 +270,7 @@ switch ($mode) {
         $shotArgs = @("--path", $Root, "--resolution", $shotRes, "--audio-driver", "Dummy",
             "res://Tests/checks/shot_runner.tscn", "--") + $shotMode + $gameArgs + @(
             "--screen=$shotName", "--shot-out=$abs", "--shot-size=$shotRes", "--offscreen")
-        $code = Invoke-Godot @shotArgs
+        $code = Invoke-Godot -GodotArgs $shotArgs
         if ($code -eq 0 -and (Test-Path $abs)) {
             Write-Host "[run-game] 截图：$abs"
         } else {
@@ -214,8 +282,8 @@ switch ($mode) {
         # 有 --short/--long 时，把开关和剩余参数都放到 `--` 之后；
         # 没有开关时保持原样（正常启动由 Game 默认走短局）。
         if ($userMode -ne "" -or $gameArgs.Count -gt 0) {
-            exit (Invoke-Godot (@("--path", $Root) + $pass + @("--", $userMode) + $gameArgs))
+            exit (Invoke-Godot -GodotArgs (@("--path", $Root) + $pass + @("--", $userMode) + $gameArgs))
         }
-        exit (Invoke-Godot (@("--path", $Root) + $pass))
+        exit (Invoke-Godot -GodotArgs (@("--path", $Root) + $pass))
     }
 }

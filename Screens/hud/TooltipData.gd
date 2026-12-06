@@ -40,6 +40,7 @@ static func unit_card(uid: String, star: int, count: int, defs: Dictionary, tier
 		"hp_max": int(stats.get("hp", 0)),
 		"atk": int(stats.get("atk", 0)),
 		"armor": float(stats.get("armor", 0)),
+		"pop": int(round(_pick(d.get("pop_weight", []), star, 0.0))),
 		"is_tower": bool(stats.get("is_tower", false)),
 		"desc_key": "unit." + uid + ".desc",
 		"detail_lines": lines,

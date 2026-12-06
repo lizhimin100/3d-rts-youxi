@@ -159,6 +159,8 @@ var _hud: Control = null
 var _tooltip: Control = null
 ## 连环说明探针（截图/自检读）：open=1 mode=chain src=tile ...
 var tooltip_probe := ""
+## BATON_11：战斗期单体聚焦卡的真实字段（人口数据链验收用）
+var focus_card_probe := ""
 ## 当前打开了连环说明的棋盘格（0 = 没有）
 var _chain_tile := 0
 ## 战斗期单体聚焦的 unit id（-1 = 没有）
@@ -192,6 +194,24 @@ var _hitstop_token := 0
 var _alloc_auto_armed := false
 ## 光团层运行时读数（截图/自检读它：orbs / assigned / sel / box / striking）
 var alloc_orb_probe := ""
+## BATON_11：结算过渡读数 —— `phase=morph orbs=N` → `phase=allocation ...`
+var orb_morph_probe := ""
+## BATON_11：敌方反击读数 —— `state=charge/raid/done hits=n/total hp=x->y`
+var loss_raid_probe := ""
+## BATON_11：单兵层结算读数（morphing / held / towers / deaths_since）
+var settle_morph_probe := ""
+## BATON_11：头像连击归位读数（截图/自检读）
+var avatar_return_probe := ""
+## 化身光团过渡是否正在播
+var _settling_morph := false
+## 截图钩子：化光过渡停在中间帧（等 debug_release_morph 才进分伤）
+var _debug_morph_hold := false
+## 敌方反击是否正在播
+var _loss_active := false
+var _loss_hits := 0
+var _loss_total := 0
+var _loss_hp_from := 0.0
+var _loss_hp_to := 0.0
 
 ## 战前布阵倒计时的读数（截图/自检直接断言这两个）
 var battle_phase := ""
@@ -371,6 +391,14 @@ func _new_session() -> bool:
 	_alloc_entered = false
 	_alloc_striking = false
 	alloc_confirms = 0
+	_settling_morph = false
+	_loss_active = false
+	_loss_hits = 0
+	_loss_total = 0
+	orb_morph_probe = ""
+	loss_raid_probe = ""
+	settle_morph_probe = ""
+	_debug_morph_hold = false
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("clear")
 	return true
@@ -991,6 +1019,8 @@ func _show_focus_for(unit_id: int) -> bool:
 		"hp_max": hp_max,
 		"atk": atk,
 		"armor": armor,
+		"pop": _unit_pop_weight(row),
+		"is_tower": is_tower,
 		"desc_key": "unit." + uid + ".desc",
 		"detail_lines": [],
 	}
@@ -1019,6 +1049,8 @@ func _show_focus_for(unit_id: int) -> bool:
 		return false
 	_hud.call("show_battle_focus", card, detail, anchor)
 	_focus_unit = unit_id
+	focus_card_probe = "id=%s star=%d pop=%d tower=%d" % [
+		uid, star, int(card.get("pop", 0)), 1 if is_tower else 0]
 	return true
 
 
@@ -1236,30 +1268,196 @@ func _swap_to_battle() -> void:
 	_play_intent_fx()
 	_refresh(true)
 ## 本轮打完：结算 → 胜负就进 result；有分伤草稿就进 DamageAllocation；否则回规划重打。
-func _finish_round() -> void:
+## BATON_11：`animate=true` 时先播"幸存者原地化光团"（胜）或"敌方光团反击玩家头像"（败），
+## 演完才进分伤 / 回规划；`animate=false` 是调试快进路径（不演过渡，直接换态）。
+func _finish_round(animate: bool = true) -> void:
 	if _switching:
 		return
 	_switching = true
-	# 清场之前先把幸存单兵的屏幕位置抓下来 —— 光点要从"他们站的地方"升起来。
+	# 清场之前先把双方的屏幕位置抓下来 —— 光团要从"他们站的地方"升起来。
 	_pending_orb_points = _survivor_screen_points()
+	var loss_points := _enemy_raid_screen_points()
+	var loss_hp_before := float(_view.get("player_hp", 0.0))
+	var player_holds := _alive_entity_count(0) > 0
+	var loss_wave := (not player_holds) and not loss_points.is_empty()
+	# 结算前把现役记录全部标成"结算保留"：Model 清场后不再触发倒地/淡出。
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("hold_on_settle")
 	_mdl.call("CampaignSettleRound", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
 	round_kind = "done"
 	phase_left = 0.0
-	if String(_state.get("outcome", "")) != "":
+	var outcome := String(_state.get("outcome", ""))
+	var alloc: Dictionary = _state.get("allocation", {})
+	if animate and loss_wave:
+		# 我方连人带塔被清光、敌方还有非塔幸存者：先演对称反击，绝不静默扣血。
+		_start_loss_raid(loss_points, loss_hp_before)
+		return
+	if animate and bool(alloc.get("pending", false)) and not _alloc_entered \
+			and not _pending_orb_points.is_empty():
+		_alloc_entered = true
+		_start_win_morph()
+		return
+	if outcome != "":
 		_switching = false
 		_enter_result()
 		return
-	var alloc: Dictionary = _state.get("allocation", {})
 	if bool(alloc.get("pending", false)) and not _alloc_entered:
 		_alloc_entered = true
 		_switching = false
 		_enter_allocation()
 		return
+	_switching = false
 	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
 	_refresh(true)
 	_play_transition(func() -> void: _swap_to_planning())
+
+
+## 胜方：幸存非塔单兵原地化光团（3D 冻结/收缩/渐隐 + UI 光团同步浮现），
+## 过渡结束后才把分伤界面铺开（光团不重新生成，避免"消失再出现"）。
+func _start_win_morph() -> void:
+	_settling_morph = true
+	var points := _pending_orb_points
+	var dur := Juice.morph_duration()
+	if _orb_layer != null and is_instance_valid(_orb_layer) and not points.is_empty():
+		_orb_layer.call("spawn", points, Juice.morph_gold_color())
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("begin_settle_morph", 0, true, dur)
+	_pending_orb_points = []
+	orb_morph_probe = "phase=morph orbs=%d dur=%.2f" % [points.size(), dur]
+	_refresh(true)
+	await get_tree().create_timer(dur, true, false, true).timeout
+	while _debug_morph_hold:
+		await get_tree().create_timer(0.1, true, false, true).timeout
+	_settling_morph = false
+	_switching = false
+	_enter_allocation()
+
+
+## 截图/自检钩子：把化光过渡停在当前帧（模型仍在、光团已浮现），直到 release。
+func debug_hold_morph() -> bool:
+	if not _settling_morph or _battle_scene == null or not is_instance_valid(_battle_scene):
+		return false
+	_debug_morph_hold = true
+	_battle_scene.call("debug_pause_morph")
+	return true
+
+
+func debug_release_morph() -> void:
+	_debug_morph_hold = false
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("debug_resume_morph")
+
+
+## 败方：敌方幸存非塔单位化身暗红光团 → 蓄力 → 错峰拖尾弧线飞撞左上角玩家头像。
+## 每颗命中由 HUD 演（抖动/闪红/粒子/大号红字/血条实时扣减）；全部撞完停顿后
+## 再切下一轮规划（若血量归零则进入战败结算）。
+func _start_loss_raid(points: Array, hp_before: float) -> void:
+	_loss_active = true
+	_loss_hits = 0
+	_loss_total = _sum_counts(points)
+	_loss_hp_from = hp_before
+	_loss_hp_to = float(_view.get("player_hp", 0.0))
+	var dur := Juice.morph_duration()
+	var target := Vector2(96.0, 64.0)
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("player_avatar_rect"):
+		var ar: Rect2 = _hud.call("player_avatar_rect")
+		if ar.size.x > 0.0:
+			target = ar.get_center()
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("spawn_raid", points, target, Juice.morph_raid_color())
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("begin_settle_morph", 1, false, dur)
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("set_hp_preview"):
+		_hud.call("set_hp_preview", hp_before)
+	loss_raid_probe = "state=charge orbs=%d hits=0/%d hp=%.0f->%.0f" % [
+		points.size(), _loss_total, _loss_hp_from, _loss_hp_to]
+	_refresh(true)
+	await get_tree().create_timer(dur, true, false, true).timeout
+	if _orb_layer == null or not is_instance_valid(_orb_layer):
+		_on_loss_raid_done()
+		return
+	loss_raid_probe = "state=raid orbs=%d hits=0/%d hp=%.0f->%.0f" % [
+		points.size(), _loss_total, _loss_hp_from, _loss_hp_to]
+	_orb_layer.call("raid_run", Callable(self, "_on_loss_orb_hit"), Callable(self, "_on_loss_raid_done"))
+
+
+## 一颗暗红光团命中玩家头像：预览血量 -1 + 头像完整受击反馈。
+func _on_loss_orb_hit(n: int) -> void:
+	if not _loss_active:
+		return
+	_loss_hits = n
+	var hp_now := maxf(_loss_hp_from - float(n), _loss_hp_to)
+	if _hud != null and is_instance_valid(_hud):
+		if _hud.has_method("set_hp_preview"):
+			_hud.call("set_hp_preview", hp_now)
+		if _hud.has_method("player_avatar_hit_fx"):
+			_hud.call("player_avatar_hit_fx", 1)
+	loss_raid_probe = "state=raid orbs=%d hits=%d/%d hp=%.0f->%.0f" % [
+		_loss_total, _loss_hits, _loss_total, hp_now, _loss_hp_to]
+	_refresh(true)
+
+
+## 全部暗红光团撞完 + settle 停顿：回到规划，或（血量归零）进入战败结算。
+func _on_loss_raid_done() -> void:
+	_loss_active = false
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("clear")
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
+		_hud.call("clear_hp_preview")
+	_switching = false
+	loss_raid_probe = "state=done hits=%d/%d hp=%.0f->%.0f" % [
+		_loss_hits, _loss_total, _loss_hp_from, _loss_hp_to]
+	if String(_state.get("outcome", "")) != "" or float(_view.get("player_hp", 0.0)) <= 0.0:
+		_enter_result()
+		return
+	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
+	_refresh(true)
+	_play_transition(func() -> void: _swap_to_planning())
+
+
+## 敌方幸存非塔单兵的屏幕坐标 + 它要化成的光团数（玩家战败反击演出用）。
+func _enemy_raid_screen_points() -> Array:
+	var out: Array = []
+	var cam := _active_camera()
+	if cam == null:
+		return out
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("side", 0)) != 1:
+			continue
+		if not bool(u.get("alive", true)):
+			continue
+		if bool(u.get("is_tower", false)):
+			continue
+		var weight := _unit_pop_weight(u)
+		if weight <= 0:
+			continue
+		var wp := Vector3(float(u.get("x", 0.0)), 0.8, float(u.get("z", 0.0)))
+		if cam.is_position_behind(wp):
+			continue
+		out.append({"pos": cam.unproject_position(wp), "count": weight})
+	return out
+
+
+## 某一方还站着的实体数（含防御塔）——"我方场上是否还有人"的唯一判据。
+func _alive_entity_count(side: int) -> int:
+	var n := 0
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("side", 0)) != side:
+			continue
+		if bool(u.get("alive", true)):
+			n += 1
+	return n
+
+
+func _sum_counts(points: Array) -> int:
+	var n := 0
+	for p in points:
+		n += maxi(int((p as Dictionary).get("count", 0)), 1)
+	return n
 
 
 func _enter_result() -> void:
@@ -1267,6 +1465,8 @@ func _enter_result() -> void:
 	phase_name = "result"
 	status_text = _result_text()
 	_alloc_entered = false
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("clear_hp_preview"):
+		_hud.call("clear_hp_preview")
 	_refresh(true)
 
 
@@ -1283,10 +1483,14 @@ func _enter_allocation() -> void:
 	_refresh(true)
 	var alloc: Dictionary = _state.get("allocation", {})
 	# 2026-12-05 BATON_8：幸存单兵**原地**化作悬停金色光团（不再汇总到底部池子）。
+	# BATON_11：胜利过渡已在 morph 开始时 spawn 过同一批光团 —— 这里只在"还没生成"时补，
+	# 绝不能再 spawn 一次（spawn 会先 clear，光团会凭空消失一帧）。
 	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("spawn", _pending_orb_points)
+		if not _pending_orb_points.is_empty():
+			_orb_layer.call("spawn", _pending_orb_points)
 		_pending_orb_points = []
 		_sync_allocation_orbs()
+		orb_morph_probe = "phase=allocation %s" % String(_orb_layer.call("probe_text"))
 	status_text = I18n.t("battle.alloc.begin", {"pool": int(alloc.get("pool", 0))})
 	_refresh(true)
 
@@ -1689,6 +1893,11 @@ func _swap_to_planning() -> void:
 	_selected_tile = 0
 	_alloc_entered = false
 	_alloc_striking = false
+	_loss_active = false
+	_settling_morph = false
+	_debug_morph_hold = false
+	_loss_hits = 0
+	_loss_total = 0
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("clear")
 	_enter_planning_scene()
@@ -1759,6 +1968,7 @@ func _refresh(force: bool) -> void:
 		tracer_peak_y = float(_battle_scene.call("tracer_peak_y"))
 		tower_scale_probe = String(_battle_scene.call("tower_text"))
 		terrain_probe = String(_battle_scene.call("terrain_text"))
+		settle_morph_probe = String(_battle_scene.call("settle_morph_text"))
 		active_camera = _battle_scene.get("camera").get("camera")
 	real_models = 1 if model_instances > 0 else 0
 
@@ -2392,7 +2602,8 @@ func screen_pos_of_enemy() -> Vector2:
 # ===========================================================================
 ## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
 ## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
-func debug_finish_battle(min_survivors: int = 3) -> bool:
+## `animate=true` 时保留 BATON_11 的"化光团"过渡（截图用）；默认快进直接换态（历史配方不变）。
+func debug_finish_battle(min_survivors: int = 3, animate: bool = false) -> bool:
 	if _handle == 0 or phase_name != "battle":
 		return false
 	var guard := 0
@@ -2419,14 +2630,20 @@ func debug_finish_battle(min_survivors: int = 3) -> bool:
 		for i in (min_survivors - alive):
 			_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 1, px + (i + 1) * 1.2, pz)
 		_view = _mdl.call("BattleSnapshot", _handle)
-	_finish_round()
+	if animate and _battle_scene != null and is_instance_valid(_battle_scene):
+		# 化光过渡需要真实 3D 模型：先把"补出来的幸存者"刷进单兵层，
+		# 让模型与 `_survivor_screen_points` 的位置一一对应（否则场上只有敌军模型可化）。
+		_battle_scene.call("refresh", _view, _selected)
+	_finish_round(animate)
+	if animate:
+		return _settling_morph
 	return phase_name == "allocation"
 
 
 ## 截图钩子：规划期 → 打完起手三张征召 → 收规划开战 → 快进到收场 → 进分伤态。
 ## 全走真实接口（train_card / _swap_to_battle / debug_finish_battle），只省掉转场动画与等待
-## （转场是纯表现，跳过它不改变任何规则状态）。
-func debug_enter_allocation() -> bool:
+## （转场是纯表现，跳过它不改变任何规则状态）。`animate=true` 保留胜方化身光团过渡。
+func debug_enter_allocation(animate: bool = false) -> bool:
 	if _handle == 0 or phase_name != "planning":
 		return false
 	for cid in ["recruit_footman", "recruit_footman", "recruit_crossbow"]:
@@ -2443,7 +2660,163 @@ func debug_enter_allocation() -> bool:
 	for i in 8:
 		_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 3, -34.0 + float(i) * 1.2, 0.0)
 	_view = _mdl.call("BattleSnapshot", _handle)
-	return debug_finish_battle(3)
+	return debug_finish_battle(3, animate)
+
+
+## BATON_11 截图钩子：胜方幸存者**原地化身金色光团**的过渡帧（真实状态机，只是不等待）。
+func debug_enter_orb_morph() -> bool:
+	return debug_enter_allocation(true)
+
+
+## BATON_11 截图钩子（同步版）：把真实战斗推进到收场 → 真结算 → 化光 Tween 同步推进到
+## `progress` 秒并暂停。截图准备期间无论 IO 多慢，画面都停在"模型聚光收缩 + 光团浮现"的中间帧。
+func debug_enter_orb_morph_frame(progress: float = 0.12) -> bool:
+	if _handle == 0 or phase_name != "planning":
+		return false
+	for cid in ["recruit_footman", "recruit_footman", "recruit_crossbow"]:
+		train_card(cid)
+	cancel_arm()
+	cancel_selected_card()
+	phase_name = "battle"
+	round_kind = "battle"
+	_swap_to_battle()
+	if phase_name != "battle":
+		return false
+	for i in 8:
+		_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 3, -34.0 + float(i) * 1.2, 0.0)
+	_view = _mdl.call("BattleSnapshot", _handle)
+	var guard := 0
+	while not bool(_view.get("finished", false)) and guard < 900:
+		_mdl.call("BattleStep", _handle, 0.1)
+		_view = _mdl.call("BattleSnapshot", _handle)
+		guard += 1
+	var alive := 0
+	var px := 0.0
+	var pz := 0.0
+	var found := false
+	var cx := 0.0
+	var cz := 0.0
+	var cn := 0
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("side", 0)) != 0 or not bool(u.get("alive", true)):
+			continue
+		alive += 1
+		cx += float(u.get("x", 0.0))
+		cz += float(u.get("z", 0.0))
+		cn += 1
+		if not found:
+			px = float(u.get("x", 0.0))
+			pz = float(u.get("z", 0.0))
+			found = true
+	if alive < 3:
+		for i in (3 - alive):
+			_mdl.call("BattleSpawn", _handle, 0, "alliance_footman", 1, px + (i + 1) * 1.2, pz)
+		_view = _mdl.call("BattleSnapshot", _handle)
+	# 真实 3D 模型先就位，再抓屏幕点 / 结算 / 化光
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("refresh", _view, _selected)
+	_pending_orb_points = _survivor_screen_points()
+	var n := _pending_orb_points.size()
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("hold_on_settle")
+	_mdl.call("CampaignSettleRound", _handle)
+	_state = _mdl.call("CampaignInfo", _handle)
+	_view = _mdl.call("BattleSnapshot", _handle)
+	round_kind = "done"
+	phase_left = 0.0
+	_switching = true
+	_settling_morph = true
+	var dur := Juice.morph_duration()
+	if _orb_layer != null and is_instance_valid(_orb_layer):
+		_orb_layer.call("spawn", _pending_orb_points, Juice.morph_gold_color())
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		_battle_scene.call("begin_settle_morph", 0, true, dur)
+		_battle_scene.call("debug_step_morph", progress)
+		# 截图取景：对准幸存者簇，别让大横幅挡住化光中间帧。
+		if cn > 0:
+			_battle_scene.call("apply_shot_camera",
+				{"focus": [cx / float(cn), cz / float(cn)], "dist": 14.0, "pitch": 30.0}, _view)
+	_pending_orb_points = []
+	orb_morph_probe = "phase=morph orbs=%d dur=%.2f" % [n, dur]
+	_refresh(true)
+	# 刷新会把"开战 / 阶段横幅"重新播出来 —— 截图钩子在刷新之后再收掉它们。
+	if _hud != null and is_instance_valid(_hud):
+		var banner := _hud.find_child("PhaseBanner", true, false) as Control
+		if banner != null:
+			banner.visible = false
+		# 缎带是横幅里独立布局的 PanelContainer：父节点 visible 被重播时，单独再收一次。
+		var ribbon := _hud.find_child("Ribbon", true, false) as Control
+		if ribbon != null:
+			ribbon.visible = false
+	if _countdown != null and is_instance_valid(_countdown):
+		_countdown.visible = false
+	return true
+
+
+## BATON_11 截图/自检钩子：真实"玩家战败反击"流 —— 不拖任何牌直接开战，
+## 我方场上 0 实体 → 列阵结束瞬间被清场 → 敌方幸存者化身暗红光团飞撞左上角头像。
+func debug_enter_loss_raid() -> bool:
+	if _handle == 0 or phase_name != "planning":
+		return false
+	cancel_arm()
+	cancel_selected_card()
+	set_aim_tile(0, "none")
+	_clear_tile_detail()
+	_close_tooltips(true)
+	phase_name = "battle"
+	round_kind = "battle"
+	_swap_to_battle()
+	if phase_name != "battle":
+		return false
+	var guard := 0
+	while not bool(_view.get("finished", false)) and guard < 900:
+		_mdl.call("BattleStep", _handle, 0.1)
+		_view = _mdl.call("BattleSnapshot", _handle)
+		guard += 1
+	if not bool(_view.get("finished", false)):
+		return false
+	_finish_round(true)
+	# 截图/自检时这场战斗是瞬时快进的：把仍在播的入场横幅收掉，画面等价于真实战斗 10 秒后的状态。
+	if _hud != null and is_instance_valid(_hud):
+		var banner := _hud.find_child("PhaseBanner", true, false) as Control
+		if banner != null:
+			banner.visible = false
+		var ribbon := _hud.find_child("Ribbon", true, false) as Control
+		if ribbon != null:
+			ribbon.visible = false
+	if _countdown != null and is_instance_valid(_countdown):
+		_countdown.visible = false
+	return _loss_active
+
+
+## BATON_11 截图/自检钩子：连续 10 次受击后，敌我头像是否 100% 归位。
+## 走真实的 EnemyStageCell.orb_hit 与 HUD.player_avatar_hit_fx；返回归位是否成功。
+func debug_avatar_shake_storm(ticks: int = 10) -> bool:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return false
+	if _hud == null or not is_instance_valid(_hud):
+		return false
+	avatar_return_probe = "pending"
+	for _i in maxi(ticks, 1):
+		_enemy_bar.call("orb_hit", 0)
+		_hud.call("player_avatar_hit_fx", 1)
+	await get_tree().create_timer(0.8, true, false, true).timeout
+	return debug_avatar_return_check()
+
+
+## 同步读取敌我头像当前偏移并写探针（截图第二拍 / --check 用；不做任何动画）。
+func debug_avatar_return_check() -> bool:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return false
+	if _hud == null or not is_instance_valid(_hud):
+		return false
+	var eo := float(_enemy_bar.call("avatar_offset", 0))
+	var po := float(_hud.call("player_avatar_offset"))
+	var ok := eo >= 0.0 and po >= 0.0 and eo < 0.01 and po < 0.01
+	avatar_return_probe = "enemy_off=%.4f player_off=%.4f %s" % [
+		eo, po, "PASS" if ok else "FAIL"]
+	return ok
 
 
 ## 把点数尽量平均地撒给所有存活敌人（截图要看"多目标撞击"，而且必须刚好分完）。

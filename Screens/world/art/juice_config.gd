@@ -864,3 +864,140 @@ static func alloc_select_fill_alpha() -> float:
 
 static func alloc_select_border_alpha() -> float:
 	return clampf(alloc_num("select_rect_border_alpha"), 0.0, 1.0)
+
+
+# ===========================================================================
+# 战后化身光团 / 敌方反击（2026-12-06 BATON_11）
+#   胜方单位原地化光、玩家战败时敌方光团飞撞左上角头像；
+#   时长 / 收缩倍率 / 颜色 / 光柱 / 震动 / 跳字全部读 juice_config.json。
+#   这里只放观感，不碰任何规则数值（谁幸存、扣多少血全在 Model）。
+# ===========================================================================
+static func morph_duration() -> float:
+	return _num("orb_morph", "duration", 0.30, 0.05, 1.5)
+
+
+## 模型向中心收缩到原尺寸的多少倍（0.1 = 只剩一成）。
+static func morph_shrink_scale() -> float:
+	return _num("orb_morph", "shrink_scale", 0.10, 0.01, 1.0)
+
+
+## 化身过程中模型向上浮起的米数（光团从脚下升起）。
+static func morph_rise_m() -> float:
+	return _num("orb_morph", "rise_m", 0.35, 0.0, 2.0)
+
+
+static func morph_gold_color() -> Color:
+	return _color("orb_morph", "gold_color", "#FFD873")
+
+
+static func morph_raid_color() -> Color:
+	return _color("orb_morph", "raid_color", "#8E1F2E")
+
+
+static func morph_glow_alpha() -> float:
+	return _num("orb_morph", "glow_alpha", 0.90, 0.0, 1.0)
+
+
+static func morph_ring_radius() -> float:
+	return _num("orb_morph", "ring_radius", 0.62, 0.1, 3.0)
+
+
+static func morph_ring_expand() -> float:
+	return _num("orb_morph", "ring_expand", 1.90, 1.0, 4.0)
+
+
+static func morph_pillar_height() -> float:
+	return _num("orb_morph", "pillar_height", 2.40, 0.2, 8.0)
+
+
+static func morph_pillar_width() -> float:
+	return _num("orb_morph", "pillar_width", 0.16, 0.02, 1.0)
+
+
+static func morph_emission_energy() -> float:
+	return _num("orb_morph", "emission_energy", 2.20, 0.0, 8.0)
+
+
+static func raid_charge_sec() -> float:
+	return _num("enemy_raid", "charge_sec", 0.25, 0.0, 1.5)
+
+
+static func raid_strike_stagger() -> float:
+	return _num("enemy_raid", "strike_stagger", 0.045, 0.005, 0.3)
+
+
+static func raid_strike_duration() -> float:
+	return _num("enemy_raid", "strike_duration", 0.34, 0.05, 1.5)
+
+
+static func raid_strike_arc() -> float:
+	return _num("enemy_raid", "strike_arc_px", 170.0, 0.0, 500.0)
+
+
+static func raid_trail_alpha() -> float:
+	return _num("enemy_raid", "trail_alpha", 0.55, 0.0, 1.0)
+
+
+static func raid_trail_width() -> float:
+	return _num("enemy_raid", "trail_width", 4.0, 0.5, 12.0)
+
+
+static func raid_orb_scale() -> float:
+	return _num("enemy_raid", "orb_scale", 1.15, 0.5, 3.0)
+
+
+## 所有暗红光团撞完后停顿多久再切回规划（让玩家看清剩余血量）。
+static func raid_settle_sec() -> float:
+	return _num("enemy_raid", "settle_sec", 0.35, 0.0, 2.0)
+
+
+static func raid_avatar_shake_amp() -> float:
+	return _num("enemy_raid", "avatar_shake_amp", 12.0, 0.0, 60.0)
+
+
+static func raid_avatar_shake_sec() -> float:
+	return _num("enemy_raid", "avatar_shake_sec", 0.20, 0.02, 1.0)
+
+
+static func raid_avatar_shake_recover_sec() -> float:
+	return _num("enemy_raid", "avatar_shake_recover_sec", 0.06, 0.0, 0.4)
+
+
+static func raid_avatar_flash_alpha() -> float:
+	return _num("enemy_raid", "avatar_flash_alpha", 0.90, 0.0, 1.0)
+
+
+static func raid_avatar_flash_sec() -> float:
+	return _num("enemy_raid", "avatar_flash_sec", 0.22, 0.03, 1.0)
+
+
+static func raid_avatar_hit_particles() -> int:
+	return clampi(int(_num("enemy_raid", "avatar_hit_particles", 12.0, 0.0, 48.0)), 0, 48)
+
+
+static func raid_avatar_particle_speed() -> float:
+	return _num("enemy_raid", "avatar_particle_speed", 92.0, 0.0, 400.0)
+
+
+static func raid_avatar_particle_sec() -> float:
+	return _num("enemy_raid", "avatar_particle_sec", 0.45, 0.05, 2.0)
+
+
+static func raid_avatar_float_size() -> int:
+	return clampi(int(_num("enemy_raid", "avatar_float_size", 52.0, 12.0, 120.0)), 12, 120)
+
+
+static func raid_avatar_float_outline() -> int:
+	return clampi(int(_num("enemy_raid", "avatar_float_outline", 10.0, 0.0, 24.0)), 0, 24)
+
+
+static func raid_avatar_float_rise() -> float:
+	return _num("enemy_raid", "avatar_float_rise", 46.0, 0.0, 160.0)
+
+
+static func raid_avatar_float_sec() -> float:
+	return _num("enemy_raid", "avatar_float_sec", 0.95, 0.1, 3.0)
+
+
+static func raid_avatar_float_offset_y() -> float:
+	return _num("enemy_raid", "avatar_float_offset_y", 30.0, -40.0, 120.0)

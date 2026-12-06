@@ -26,6 +26,9 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _art: TextureRect = $Col/ArtWell/Art
 @onready var _hp_row: Control = $Col/HpRow
 @onready var _hp: Label = $Col/HpRow/Hp
+## BATON_11：人口权重（与血量并列；防御塔 / 建筑卡一律不显示）。
+@onready var _pop: Control = $Col/HpRow/Pop
+@onready var _pop_value: Label = $Col/HpRow/Pop/PopValue
 @onready var _chip_row: Control = $Col/ChipRow
 @onready var _chip: PanelContainer = $Col/ChipRow/Chip
 @onready var _chip_text: Label = $Col/ChipRow/Chip/ChipText
@@ -71,6 +74,7 @@ func _apply_style() -> void:
 	_atk_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
 	_armor_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
 	_hp.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
+	_pop_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
 	var gap := Juice.tt_panel_gap() * 0.35
 	($Col/Head as HBoxContainer).add_theme_constant_override("separation", int(gap))
 	($Col/Foot as HBoxContainer).add_theme_constant_override("separation", int(gap))
@@ -95,12 +99,14 @@ func _apply_text() -> void:
 		_hp.text = "%d/%d" % [hp, hp_max]
 	else:
 		_hp.text = "%d" % hp
+	_pop_value.text = "%d" % int(_data.get("pop", 0))
 	_atk_value.text = _fmt(_data.get("atk", 0))
 	_armor_value.text = _fmt(_data.get("armor", 0))
 	var chip := _chip_text_of()
 	_chip_text.text = chip
 	_chip.visible = not chip.is_empty()
 	_hp.tooltip_text = I18n.t("tooltip.card.hp")
+	_pop_value.tooltip_text = I18n.t("tooltip.card.pop")
 	_atk_value.tooltip_text = I18n.t("tooltip.card.atk")
 	_armor_value.tooltip_text = I18n.t("tooltip.card.armor")
 	_name.tooltip_text = _name.text
@@ -129,16 +135,19 @@ func _vars() -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-## 战斗实体 vs 棋盘建筑：这里**唯一**决定血/攻/甲节点的可见性。
+## 战斗实体 vs 棋盘建筑：这里**唯一**决定血/攻/甲/人口的可见性。
 func _apply_mode() -> void:
 	var combat := _mode == "combat"
 	_hp_row.visible = combat
 	_foot.visible = combat
+	# 防御塔（pop_weight == 0）不显示"0 人口"；建筑卡同样严守无人口。
+	_pop.visible = combat and int(_data.get("pop", 0)) > 0
 	_chip_row.visible = not combat and not _chip_text.text.is_empty()
 	_art_well.custom_minimum_size = Vector2(0, 52.0 if _narrow else 60.0)
 	if not combat:
 		# 建筑模式连隐藏节点里的旧数值也清掉：截图/自检扫整棵树时不会看到残留数字。
 		_hp.text = ""
+		_pop_value.text = ""
 		_atk_value.text = ""
 		_armor_value.text = ""
 
@@ -153,6 +162,11 @@ func visible_stat_nodes() -> int:
 	if _armor.is_visible_in_tree():
 		n += 1
 	return n
+
+
+## 人口徽标是否真的显示 + 当前数值（--check 读它，避免只看节点存在）。
+func pop_probe() -> String:
+	return "pop=%s shown=%d" % [_pop_value.text, 1 if _pop.is_visible_in_tree() else 0]
 
 
 func detail() -> Dictionary:
@@ -184,12 +198,13 @@ func mode() -> String:
 
 
 func probe_text() -> String:
-	return "mode=%s stats=%d hp=%d atk=%d armor=%d chip=%d chip_text=%s name=%s star=%d" % [
+	return "mode=%s stats=%d hp=%d atk=%d armor=%d chip=%d chip_text=%s name=%s star=%d pop=%s" % [
 		_mode, visible_stat_nodes(),
 		1 if _hp_row.is_visible_in_tree() else 0,
 		1 if _atk.is_visible_in_tree() else 0,
 		1 if _armor.is_visible_in_tree() else 0,
-		1 if _chip.visible else 0, _chip_text.text, _name.text, int(_data.get("star", 0))]
+		1 if _chip.visible else 0, _chip_text.text, _name.text, int(_data.get("star", 0)),
+		_pop_value.text]
 
 
 func _fmt(v: Variant) -> String:

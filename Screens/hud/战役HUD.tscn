@@ -1,4 +1,4 @@
-[gd_scene load_steps=47 format=3]
+[gd_scene load_steps=48 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -43,6 +43,7 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="44_panel"]
 [ext_resource type="PackedScene" path="res://Screens/hud/ActionToast.tscn" id="45_toast"]
 [ext_resource type="PackedScene" path="res://Screens/hud/NestedTooltipManager.tscn" id="46_tooltip"]
+[ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_hit_flash.svg" id="47_avatar_flash"]
 
 [sub_resource type="Gradient" id="grad_depth"]
 offsets = PackedFloat32Array(0, 0.42, 1)
@@ -142,21 +143,61 @@ size_flags_vertical = 4
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="Avatar" type="PanelContainer" parent="TopBar/TopFrame/TopZones/PlayerBlock"]
+[node name="AvatarWrap" type="Control" parent="TopBar/TopFrame/TopZones/PlayerBlock"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(58, 58)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
+
+[node name="Avatar" type="Panel" parent="TopBar/TopFrame/TopZones/PlayerBlock/AvatarWrap"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 theme_override_styles/panel = ExtResource("15_inset")
 
-[node name="AvatarGlyph" type="Label" parent="TopBar/TopFrame/TopZones/PlayerBlock/Avatar"]
-layout_mode = 2
+[node name="AvatarShake" type="Control" parent="TopBar/TopFrame/TopZones/PlayerBlock/AvatarWrap"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="AvatarGlyph" type="Label" parent="TopBar/TopFrame/TopZones/PlayerBlock/AvatarWrap/AvatarShake"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
 theme_type_variation = &"BattleTitle"
 theme_override_font_sizes/font_size = 26
 text = "誓"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="AvatarFlash" type="TextureRect" parent="TopBar/TopFrame/TopZones/PlayerBlock/AvatarWrap"]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 1, 1, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("47_avatar_flash")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="PlayerInfo" type="VBoxContainer" parent="TopBar/TopFrame/TopZones/PlayerBlock"]
 layout_mode = 2
