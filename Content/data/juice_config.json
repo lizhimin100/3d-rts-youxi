@@ -349,6 +349,37 @@
 		"rest_flash_time": 0.55,
 		"forge_flow_time": 0.65,
 		"dim_alpha": 0.78,
-		"note": "BATON_13 长局 UI 观感：金币滚动 / 可选节点脉动 / 弹窗淡入淡出 / 三选一错峰 / 营火回血与锻造流光。经济数值只认 run_config.json。"
+		"note": "BATON_13 长局 UI 观感：金币滚动 / 可选节点脉动 / 弹窗淡入淡出 / 三选一错峰 / 营火回血与锻造流光。经济数值只认 run_config.json。",
+		"reward_modal": {
+			"note": "BATON_A 战后三选一独立弹窗：遮罩浓度 / 悬停放大 / 飞牌入袋 / 牌堆闪烁 / 查看子层。只是观感，奖励与牌组规则只在 Model。",
+			"dim_alpha": 0.82,
+			"open_sec": 0.16,
+			"close_sec": 0.14,
+			"panel_scale_from": 0.94,
+			"card_w": 240.0,
+			"card_h": 400.0,
+			"card_gap": 46.0,
+			"reward_hover_scale": 1.09,
+			"reward_hover_lift": 6.0,
+			"reward_hover_sec": 0.1,
+			"reward_glow_alpha": 0.85,
+			"reward_stagger": 0.07,
+			"reward_fly_duration": 0.46,
+			"reward_fly_arc": 220.0,
+			"reward_fly_end_scale": 0.18,
+			"reward_fly_spin_deg": -14.0,
+			"reward_trail_dots": 10,
+			"reward_trail_alpha": 0.55,
+			"reward_trail_sec": 0.22,
+			"reward_close_delay": 0.25,
+			"reward_deck_flash_scale": 1.18,
+			"reward_deck_shake_px": 7.0,
+			"reward_deck_shake_sec": 0.26,
+			"inspect_open_sec": 0.14,
+			"inspect_card_w": 300.0,
+			"inspect_card_h": 500.0,
+			"inspect_gap": 22.0,
+			"title_color": "#D9B55C"
+		}
 	}
 }

@@ -12,6 +12,8 @@ extends SceneTree
 ## 的断言（那种断言在文件消失后会变成 `_read` 空串假通过），改成**读真实数据 + 真跑内核**。
 
 const JsonFile := preload("res://Engine/util/json_file.gd")
+## BATON_A：交互局随机种子源（唯一实现，跨局不重洗同一副牌）
+const SeedSource := preload("res://Screens/run/seed_source.gd")
 
 const SCREENS := "res://Content/data/screens.json"
 const COMBAT_JSON := "res://Content/data/combat.json"
@@ -162,6 +164,7 @@ func _run() -> void:
 	_check_tower_balance()
 	_check_baton4()
 	_check_baton8()
+	_check_deck_randomness()
 	_check_baton9_model()
 	_check_baton12()
 	_check_run_loop()
@@ -169,6 +172,7 @@ func _run() -> void:
 	_check_scrolls()
 	_check_events()
 	_check_run_ui()
+	await _check_reward_modal()
 	_check_enemies_and_allocation()
 	_check_squad_sim()
 	_check_auto_acquire()
@@ -2906,6 +2910,24 @@ func _push_key(keycode: int, pressed: bool = true) -> void:
 	root.push_input(k, true)
 
 
+## 往指定 SubViewport 里推真实鼠标移动（弹窗自检用：GUI 状态绝不外溢到别的用例）。
+func _vp_motion(vp: SubViewport, at: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = at
+	mm.global_position = at
+	vp.push_input(mm, true)
+
+
+## 往指定 SubViewport 里推真实鼠标键。
+func _vp_button(vp: SubViewport, at: Vector2, button: int, pressed: bool) -> void:
+	var mb := InputEventMouseButton.new()
+	mb.button_index = button
+	mb.pressed = pressed
+	mb.position = at
+	mb.global_position = at
+	vp.push_input(mb, true)
+
+
 func _count_class(root: Node, cls: String) -> int:
 	var n := 0
 	for c in root.get_children():
@@ -5141,6 +5163,76 @@ func _check_baton8() -> void:
 
 
 # ===========================================================================
+# 6o-2. BATON_A 专项（2026-12-07）：牌堆**真随机**（跨局不重洗同一副牌）
+# ===========================================================================
+## 规则在 C# `DeckRandomnessChecks`（唯一实现，含反向验错）；
+## 这里额外验 GDScript 侧的种子源本身：交互局连续取熵必须互不相同。
+func _check_deck_randomness() -> void:
+	# ① 种子源：500 次连续取熵 → 全部互不相同、且恒在 1 .. 0x7FFFFFFF。
+	var seen: Dictionary = {}
+	var out_of_range := 0
+	var dup := 0
+	for _i in 500:
+		var s := int(SeedSource.entropy())
+		if s <= 0 or s > 0x7FFFFFFF:
+			out_of_range += 1
+		if seen.has(s):
+			dup += 1
+		seen[s] = true
+	_ok("种子源：交互局连续 500 次取熵互不相同（unique=%d / dup=%d / 越界=%d）" % [
+			seen.size(), dup, out_of_range],
+		seen.size() == 500 and dup == 0 and out_of_range == 0)
+	_ok("种子源：新局默认种子（test_mode）恒为固定值，显式 --run-seed 优先",
+		SeedSource.resolve("", true) == SeedSource.TEST_SEED
+			and SeedSource.resolve("777", true) == 777
+			and SeedSource.resolve("", false) != SeedSource.resolve("", false))
+	_ok("种子源：同一局的每场战斗种子各不相同（节点 / 场次都参与派生）",
+		SeedSource.battle(13013, 3, 0) != SeedSource.battle(13013, 3, 1)
+			and SeedSource.battle(13013, 3, 0) != SeedSource.battle(13013, 4, 0)
+			and SeedSource.battle(13013, 3, 0) != SeedSource.battle(13014, 3, 0)
+			and SeedSource.battle(13013, 3, 0) == SeedSource.battle(13013, 3, 0),
+		"%d / %d / %d" % [SeedSource.battle(13013, 3, 0), SeedSource.battle(13013, 4, 0),
+			SeedSource.battle(13014, 3, 0)])
+
+	# ② 洗牌本体：规则全部在 C#。
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_A 牌堆真随机自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("DeckRandomnessSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}))
+	var lines := _arr(res.get("lines", []))
+	var seed_lines := 0
+	var seed_fail := 0
+	var shuffle_lines := 0
+	var shuffle_fail := 0
+	var repro_lines := 0
+	var repro_fail := 0
+	for line in lines:
+		var s := String(line)
+		var bad := s.begins_with("FAIL")
+		if s.contains("DeckRandomness") and not s.contains("反向验错"):
+			shuffle_lines += 1
+			if bad: shuffle_fail += 1
+		if s.contains("反向验错"):
+			repro_lines += 1
+			if bad: repro_fail += 1
+		if s.contains("换种子") or s.contains("同种子") or s.contains("重洗"):
+			seed_lines += 1
+		if s.begins_with("OK") or bad:
+			print("  · " + s)
+	_ok("DeckRandomness：换种子换牌序 / 同种子同牌序 / 同场每次重洗都不同（%d 项）" % shuffle_lines,
+		shuffle_lines >= 3 and shuffle_fail == 0, _err_text(res.get("errors", [])))
+	_ok("DeckRandomness 反向验错：常量重新播种的旧路径必然重复，被本检查抓红（%d 项）" % repro_lines,
+		repro_lines >= 2 and repro_fail == 0, _err_text(res.get("errors", [])))
+	_ok("BATON_A 牌堆真随机自检总体 %d 项（种子 %d / 洗牌 %d / 反向 %d）" % [
+			int(res.get("checks", 0)), seed_lines, shuffle_lines, repro_lines],
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 5,
+		_err_text(res.get("errors", [])))
+
+
+# ===========================================================================
 # 6p. BATON_9 专项（2026-12-05）：StS 状态内核 / 统一策略总线 / 星级相加
 # ===========================================================================
 ## 规则全部在 C#（唯一实现，含反向验错）；这里只喂数据，把三份报告的 PASS 行打出来。
@@ -6046,6 +6138,199 @@ func _print_report_lines(res: Dictionary, needles: Array) -> void:
 				break
 
 
+## 文本里有没有中日韩汉字（用来验"文案真的翻成了中文"，而不是裸露 key 或空串）。
+func _has_cjk(text: String) -> bool:
+	for i in text.length():
+		var cp := text.unicode_at(i)
+		if cp >= 0x4E00 and cp <= 0x9FFF:
+			return true
+	return false
+
+
+# ===========================================================================
+# 6n-b. BATON_A：战后三选一**独立弹窗**（遮罩隔离 / 悬停 / 查看子层 / 点卡即选）
+# ===========================================================================
+## 全部走真实场景与真实鼠标事件（不是直接调方法糊一个绿）。
+## 三条硬要求：
+##  ① 遮罩 MouseFilter=STOP —— 底下的战利品面板点不到；
+##  ② 悬停有反馈（放大 > 1 + 金色光晕亮起），参数来自 juice_config；
+##  ③ 点卡体 = 点绿勾 = 入袋（信号带 index、坐标锁定防连点）。
+func _check_reward_modal() -> void:
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var run_juice: Dictionary = juice.get("run", {})
+	var rm: Dictionary = run_juice.get("reward_modal", {})
+	var need := ["dim_alpha", "open_sec", "close_sec", "panel_scale_from", "card_w", "card_h",
+		"card_gap", "reward_hover_scale", "reward_hover_lift", "reward_hover_sec",
+		"reward_glow_alpha", "reward_stagger", "reward_fly_duration", "reward_fly_arc",
+		"reward_fly_end_scale", "reward_fly_spin_deg", "reward_trail_dots", "reward_trail_alpha",
+		"reward_trail_sec", "reward_close_delay", "reward_deck_flash_scale",
+		"reward_deck_shake_px", "reward_deck_shake_sec", "inspect_open_sec",
+		"inspect_card_w", "inspect_card_h", "inspect_gap", "title_color"]
+	var miss: Array[String] = []
+	for k in need:
+		if not rm.has(String(k)):
+			miss.append("run.reward_modal." + String(k))
+	_ok("三选一弹窗手感参数全部收口 juice_config.json › run.reward_modal（%d 项）" % need.size(),
+		miss.is_empty(), ", ".join(miss))
+	JuiceCfg.reload()
+	_ok("悬停放大 / 飞牌时长 / 关窗停顿读 JSON 真值（×%.2f / %.2fs / %.2fs）" % [
+			JuiceCfg.reward_hover_scale(), JuiceCfg.reward_fly_duration(),
+			JuiceCfg.reward_close_delay()],
+		is_equal_approx(JuiceCfg.reward_hover_scale(), float(rm.get("reward_hover_scale", -1.0)))
+		and is_equal_approx(JuiceCfg.reward_fly_duration(), float(rm.get("reward_fly_duration", -1.0)))
+		and is_equal_approx(JuiceCfg.reward_close_delay(), float(rm.get("reward_close_delay", -1.0)))
+		and is_equal_approx(JuiceCfg.reward_dim_alpha(), float(rm.get("dim_alpha", -1.0))))
+
+	# i18n 闭环：标题 / 按钮 / 查看子层 / 跳过 全部有中文，且没有裸露 key
+	var i18n := root.get_node_or_null("I18n")
+	var bad_i18n: Array[String] = []
+	for key in ["run.reward.modal.title", "run.reward.modal.hint", "run.reward.inspect",
+			"run.reward.select", "run.reward.inspect.title", "run.reward.inspect.upgrade",
+			"run.reward.inspect.upgrade_hide", "run.reward.inspect.close",
+			"run.reward.inspect.mini_title", "run.reward.inspect.base",
+			"run.reward.inspect.plus", "run.reward.inspect.strategy_tag",
+			"run.reward.deck_added", "run.reward.skip", "run.top.deck_count_tip"]:
+		if i18n == null:
+			continue
+		var text := String(i18n.call("t", key))
+		if text == key or text.strip_edges().is_empty() or not _has_cjk(text):
+			bad_i18n.append("%s=%s" % [key, text])
+	_ok("三选一弹窗文案闭环（%d 条 key 全部有中文，无裸露 key）" % 15, bad_i18n.is_empty(),
+		" | ".join(bad_i18n.slice(0, 5)))
+
+	# 真实场景：遮罩 STOP + 三张卡 + 点卡体入袋
+	#   用**独立 SubViewport**（1920×1080）承载：弹窗的 GUI 抢焦点状态绝不外溢到后面的战场用例。
+	var packed := load("res://Screens/run/CardRewardModal.tscn") as PackedScene
+	if packed == null:
+		_ok("三选一弹窗场景可加载", false, "load 失败")
+		return
+	var vp := SubViewport.new()
+	vp.name = "RewardModalProbe"
+	vp.size = Vector2i(1920, 1080)
+	vp.gui_disable_input = false
+	root.add_child(vp)
+	var modal: Control = packed.instantiate() as Control
+	vp.add_child(modal)
+	await process_frame
+	await process_frame
+	var dim := modal.find_child("Dim", true, false) as Control
+	var inspect_dim := modal.find_child("InspectDim", true, false) as Control
+	_ok("遮罩层 MouseFilter=STOP（战利品面板绝不接收点击）",
+		dim != null and dim.mouse_filter == Control.MOUSE_FILTER_STOP
+			and inspect_dim != null and inspect_dim.mouse_filter == Control.MOUSE_FILTER_STOP)
+
+	# 用真实 RunState 的三选一候选喂进去（不伪造卡 id）
+	var planning := JsonFile.read_dict(PLANNING_JSON, {})
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var mdl := _mdl()
+	var choices: Array = []
+	var deck_before := -1
+	var run_handle := 0
+	if mdl != null:
+		var run_res: Dictionary = mdl.call("RunNew",
+			JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}), planning,
+			JsonFile.read_dict(LEVELS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+			JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}), 13013)
+		run_handle = int(run_res.get("handle", 0))
+		if run_handle > 0:
+			mdl.call("RunDebugNavigateTo", run_handle, "battle", "")
+			var fin: Dictionary = mdl.call("RunBattleFinished", run_handle, "win", 70)
+			var pending: Variant = fin.get("pending_reward", null)
+			if pending is Dictionary:
+				choices = (pending as Dictionary).get("choices", [])
+				deck_before = int(fin.get("deck_count", 0))
+	_ok("真实 Model 给出 3 张候选卡（%d 张 / 牌组 %d）" % [choices.size(), maxi(deck_before, 0)],
+		choices.size() == 3 and deck_before >= 12, str(choices))
+
+	var chosen: Array = []
+	modal.connect("card_chosen_requested", func(i: int) -> void: chosen.append(i))
+	modal.call("set_deck_anchor", Rect2(Vector2(1500, 20), Vector2(232, 48)))
+	modal.call("open", {"pending_reward": {"node_type": "battle", "choices": choices}},
+		planning, units_doc, {"card": {}})
+	await process_frame
+	await process_frame
+	var probe := String(modal.call("probe_text"))
+	_ok("打开：3 张奖励卡 + 顶栏牌堆终点已注入（%s）" % probe,
+		probe.contains("open=1") and probe.contains("choices=3") and not probe.contains("deck_target=0,0"),
+		probe)
+
+	# 悬停：真实鼠标移动 → 悬停读数 + 黑金高亮
+	var card0 := modal.find_child("RewardCard_0", true, false) as Control
+	var c0: Vector2 = modal.call("debug_card_center", 0)
+	_vp_motion(vp, c0)
+	await process_frame
+	var probe_hover := String(modal.call("probe_text"))
+	_ok("悬停第 1 张：hover=0 号卡被点亮（真实鼠标移动）", probe_hover.contains("hover=0"),
+		probe_hover)
+	var glow: Control = null
+	if card0 != null and card0.get_parent() != null:
+		glow = card0.get_parent().get_node_or_null("Glow") as Control
+	_ok("悬停卡的金色光晕层真的亮起（glow.visible=1）",
+		glow != null and glow.visible, "glow=%s" % str(glow != null))
+
+	# 查看子层：放大卡 + 关联迷你情报卡 + 「升级查看」对照
+	# 先挑一张**确实有关联情报**的卡（产出兵种 / 建筑 / 要求地块策略），避免空子层假通过。
+	var RunCardsRef := load("res://Screens/run/RunCards.gd")
+	var inspect_index := -1
+	for i in range(choices.size()):
+		var def: Dictionary = RunCardsRef.find_card(planning, String(choices[i]))
+		var has_unit := not (def.get("spawn_entries", []) as Array).is_empty()
+		var has_build := not String(def.get("building", "")).is_empty()
+		var has_tile := not String(def.get("required_tile_strategy", "")).is_empty()
+		if has_unit or has_build or has_tile:
+			inspect_index = i
+			break
+	if inspect_index < 0:
+		inspect_index = 0
+	var opened := bool(modal.call("debug_open_inspect", inspect_index))
+	await process_frame
+	var mini_row := modal.find_child("MiniRow", true, false) as Node
+	var mini_n := 0
+	if mini_row != null:
+		mini_n = mini_row.get_child_count()
+	_ok("查看子层：打开第 %d 张 + 至少 1 张关联迷你情报卡（%d 张）" % [inspect_index, mini_n],
+		opened and mini_n >= 1)
+	var up := bool(modal.call("debug_toggle_upgrade"))
+	await process_frame
+	var plus_col := modal.find_child("PlusCol", true, false) as Control
+	var upgraded_card := modal.find_child("InspectCardPlus", true, false) as Control
+	_ok("「升级查看」：点一下长出 + 版本对照卡（可见=%s）" %
+		str(plus_col != null and plus_col.visible),
+		up and plus_col != null and plus_col.visible and upgraded_card != null)
+	var off := bool(modal.call("debug_toggle_upgrade"))
+	await process_frame
+	_ok("再点一下收起对照（+ 版本隐藏）", not off and plus_col != null and not plus_col.visible)
+	modal.call("_close_inspect")
+	await process_frame
+
+	# 点卡体（真实鼠标按下/抬起）→ 入袋信号 + 锁死连点
+	_vp_motion(vp, c0)
+	_vp_button(vp, c0, MOUSE_BUTTON_LEFT, true)
+	_vp_button(vp, c0, MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	await process_frame
+	var probe_after := String(modal.call("probe_text"))
+	_ok("点卡体 = 入袋（信号 index=0，已锁定防连点，飞牌启动）",
+		chosen.size() == 1 and int(chosen[0]) == 0
+			and probe_after.contains("locked=1") and not probe_after.contains("fly=idle"),
+		"%s chosen=%s" % [probe_after, str(chosen)])
+	_vp_button(vp, c0, MOUSE_BUTTON_LEFT, true)
+	_vp_button(vp, c0, MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	_ok("已锁定后再点无效（绝不重复入袋）", chosen.size() == 1, str(chosen))
+
+	vp.queue_free()
+	await process_frame
+
+	# Model 侧：绿勾 / 点卡走的是同一个 `RunRewardChoose` —— 牌组必须 +1
+	if run_handle > 0 and deck_before >= 0:
+		var pick: Dictionary = mdl.call("RunRewardChoose", run_handle, 0)
+		var deck_after := int(pick.get("deck_count", 0))
+		_ok("Model 入袋：三选一选择后牌组 +1（%d → %d）" % [deck_before, deck_after],
+			deck_after == deck_before + 1, "after=%d" % deck_after)
+		mdl.call("RunFree", run_handle)
+
+
 # ===========================================================================
 # 6n-c. BATON_13 长局界面：可编辑 .tscn / 零裸露 key / 零写死中文 / 数据驱动
 # ===========================================================================
@@ -6054,6 +6339,7 @@ func _check_run_ui() -> void:
 		"res://Screens/run/RunRoot.tscn",
 		"res://Screens/run/MapScreen.tscn",
 		"res://Screens/run/BattleRewardOverlay.tscn",
+		"res://Screens/run/CardRewardModal.tscn",
 		"res://Screens/run/ShopScreen.tscn",
 		"res://Screens/run/CampfireScreen.tscn",
 		"res://Screens/run/RunEndOverlay.tscn",
@@ -6084,8 +6370,11 @@ func _check_run_ui() -> void:
 			"ResultPanel", "ResultText", "ContinueButton", "Notice"],
 		"ScrollSlotBar.tscn": ["ScrollSlot_0", "ScrollSlot_1", "ScrollSlot_2",
 			"ScrollUseMenu", "ScrollUseButton", "ScrollDiscardButton"],
-		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton", "CardRow", "SkipButton",
+		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton", "SkipButton",
 			"ContinueButton", "ScrollButton", "Notice"],
+		"CardRewardModal.tscn": ["Dim", "Window", "Title", "Hint", "CardRow", "SkipButton",
+			"InspectLayer", "InspectDim", "InspectWindow", "BaseSlot", "PlusSlot", "MiniRow",
+			"UpgradeButton", "FlyLayer"],
 		"ShopScreen.tscn": ["StockGrid", "ScrollShelf", "RemovePrice", "RemoveButton",
 			"LeaveButton", "Toast"],
 		"CampfireScreen.tscn": ["RestButton", "ForgeButton", "ForgeCompare", "ConfirmForge", "ContinueButton"],
@@ -7614,13 +7903,14 @@ func _check_baton14() -> void:
 		hud.queue_free()
 		await process_frame
 
-	# ⑤ 战利品面板：金币行 / 卷轴槽 / 卡牌三选一竖排，全部可点击
+	# ⑤ 战利品面板：金币行 / 卷轴槽 / 卡牌奖励入口 / 跳过 / 继续，全部可点击
+	#    （三张卡本体已搬进 CardRewardModal：这里只留"请求入口"）
 	var reward_scene := load("res://Screens/run/BattleRewardOverlay.tscn") as PackedScene
 	if reward_scene != null:
 		var overlay: Control = reward_scene.instantiate() as Control
 		root.add_child(overlay)
 		await process_frame
-		var need_nodes := ["GoldButton", "ScrollButton", "RevealButton", "CardRow",
+		var need_nodes := ["GoldButton", "ScrollButton", "RevealButton",
 			"SkipButton", "ContinueButton"]
 		var lack: Array[String] = []
 		for n in need_nodes:

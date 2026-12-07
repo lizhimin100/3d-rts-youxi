@@ -17,6 +17,8 @@ const JsonFile := preload("res://Engine/util/json_file.gd")
 ## 表现调参（顿帧 / 连珠 / 光团手感）：只读观感，不碰规则
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 const TooltipData := preload("res://Screens/hud/TooltipData.gd")
+## BATON_A：真随机种子的唯一来源（交互局取熵；test_mode 走确定值）
+const SeedSource := preload("res://Screens/run/seed_source.gd")
 
 const PLANNING_SCENE := "res://Screens/world/battle/" + "\u89c4\u5212\u68cb\u76d8\u573a\u666f.tscn"
 const BATTLE_SCENE := "res://Screens/world/battle/" + "\u4e2d\u7acb\u6218\u6597\u573a\u666f.tscn"
@@ -290,7 +292,12 @@ var _merge_fx_tile := 0
 func _ready() -> void:
 	set_process(true)
 	_round_seconds = _read_phase_seconds()
-	print("[battle] phase_seconds=%.1f user_args=%s" % [_round_seconds, str(OS.get_cmdline_user_args())])
+	# BATON_A：单场调试入口（--squad / --battle / 直接跑场景）也必须是真随机；
+	# 长局战斗的种子已经在 set_run_context 里定死，这里不覆盖。
+	if not App.test_mode and not _run_active:
+		_seed = SeedSource.entropy()
+	print("[battle] phase_seconds=%.1f seed=%d user_args=%s" % [
+		_round_seconds, _seed, str(OS.get_cmdline_user_args())])
 	if not _load_data():
 		return
 	_build_hud()
@@ -452,6 +459,10 @@ func set_run_context(level_id: String, hp: int, hp_max: int, deck_rows: Array, g
 	_run_layers = maxi(layers, 1)
 	_run_host = host
 	_run_reported = false
+	if battle_seed > 0:
+		_seed = battle_seed
+	elif not App.test_mode:
+		_seed = SeedSource.entropy()
 
 
 func is_run_battle() -> bool:
@@ -3835,7 +3846,8 @@ func restart() -> void:
 	if _handle > 0:
 		_mdl.call("CampaignFree", _handle)
 	_handle = 0
-	_seed += 1
+	# BATON_A：重开必须换一副新牌（交互局取新熵；test_mode 保持确定 +1）。
+	_seed = SeedSource.next(_seed, App.test_mode)
 	if not _new_session():
 		return
 	_enter_planning_scene()

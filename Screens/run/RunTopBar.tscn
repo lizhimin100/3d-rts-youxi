@@ -175,6 +175,17 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
+[node name="DeckCount" type="Label" parent="Frame/Margin/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_type_variation = &"BattleNumberGold"
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 22
+text = "0"
+horizontal_alignment = 2
+
 [node name="DeckButton" type="Button" parent="Frame/Margin/Row"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(232, 48)

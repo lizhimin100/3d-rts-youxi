@@ -2652,6 +2652,28 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// BATON_A 专项自检（纯 Model）：牌堆**真随机**——换种子换牌序、同场重洗不重复、
+        /// 常量重新播种的旧路径会被抓红。数值规则一概不碰。
+        /// </summary>
+        public Godot.Collections.Dictionary DeckRandomnessSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict)
+        {
+            CheckReport report = DeckRandomnessChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict));
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
         /// BATON_9 专项自检（纯 Model）：《杀戮尖塔》式 9 种状态 / 严格数学顺序 /
         /// 1 攻哨塔力竭 = 0 伤 / 3 攻打易伤 = 5 伤 / 虚弱攻速 -25%。
         /// </summary>

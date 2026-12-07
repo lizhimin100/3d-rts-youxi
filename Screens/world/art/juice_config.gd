@@ -1221,6 +1221,168 @@ static func run_dim_alpha() -> float:
 
 
 # ===========================================================================
+# BATON_A：战后三选一独立奖励弹窗（CardRewardModal）
+#   全部读 juice_config.json 的 run.reward_modal 块；缺字段一律回落本文件默认值。
+#   这里只放观感（遮罩 / 悬停 / 飞牌 / 牌堆闪烁 / 查看子层），
+#   奖励池、跳选、入袋与牌组 +1 全部只在 Model 结算。
+# ===========================================================================
+const RM := {
+	"dim_alpha": 0.82,
+	"open_sec": 0.16,
+	"close_sec": 0.14,
+	"panel_scale_from": 0.94,
+	"card_w": 240.0,
+	"card_h": 400.0,
+	"card_gap": 46.0,
+	"reward_hover_scale": 1.09,
+	"reward_hover_lift": 10.0,
+	"reward_hover_sec": 0.10,
+	"reward_glow_alpha": 0.85,
+	"reward_stagger": 0.07,
+	"reward_fly_duration": 0.46,
+	"reward_fly_arc": 220.0,
+	"reward_fly_end_scale": 0.18,
+	"reward_fly_spin_deg": -14.0,
+	"reward_trail_dots": 10.0,
+	"reward_trail_alpha": 0.55,
+	"reward_trail_sec": 0.22,
+	"reward_close_delay": 0.25,
+	"reward_deck_flash_scale": 1.18,
+	"reward_deck_shake_px": 7.0,
+	"reward_deck_shake_sec": 0.26,
+	"inspect_open_sec": 0.14,
+	"inspect_card_w": 300.0,
+	"inspect_card_h": 500.0,
+	"inspect_gap": 22.0,
+}
+
+
+static func _rm() -> Dictionary:
+	var v: Variant = _section("run").get("reward_modal", {})
+	return v if v is Dictionary else {}
+
+
+static func _rm_num(field: String, lo: float, hi: float) -> float:
+	var fallback := float(RM.get(field, 0.0))
+	return clampf(float(_rm().get(field, fallback)), lo, hi)
+
+
+static func reward_dim_alpha() -> float:
+	return _rm_num("dim_alpha", 0.0, 1.0)
+
+
+static func reward_open_sec() -> float:
+	return _rm_num("open_sec", 0.0, 1.2)
+
+
+static func reward_close_sec() -> float:
+	return _rm_num("close_sec", 0.0, 1.2)
+
+
+static func reward_panel_scale_from() -> float:
+	return _rm_num("panel_scale_from", 0.5, 1.0)
+
+
+## 三选一奖励卡的基础尺寸（宽, 高）。
+static func reward_card_size() -> Vector2:
+	return Vector2(_rm_num("card_w", 120.0, 420.0), _rm_num("card_h", 200.0, 720.0))
+
+
+## 三张奖励卡之间的横向间距。
+static func reward_card_gap() -> float:
+	return _rm_num("card_gap", 0.0, 140.0)
+
+
+## 悬停：放大倍率 / 上浮像素 / 过渡时长 / 金色光晕透明度。
+static func reward_hover_scale() -> float:
+	return _rm_num("reward_hover_scale", 1.0, 1.5)
+
+
+static func reward_hover_lift() -> float:
+	return _rm_num("reward_hover_lift", 0.0, 60.0)
+
+
+static func reward_hover_sec() -> float:
+	return _rm_num("reward_hover_sec", 0.0, 0.6)
+
+
+static func reward_glow_alpha() -> float:
+	return _rm_num("reward_glow_alpha", 0.0, 1.0)
+
+
+## 三张卡入场的错峰间隔。
+static func reward_stagger() -> float:
+	return _rm_num("reward_stagger", 0.0, 0.4)
+
+
+## 选中后飞向顶栏牌堆图标的时长 / 弧高 / 落地缩放 / 旋转角度。
+static func reward_fly_duration() -> float:
+	return _rm_num("reward_fly_duration", 0.12, 2.0)
+
+
+static func reward_fly_arc() -> float:
+	return _rm_num("reward_fly_arc", 0.0, 600.0)
+
+
+static func reward_fly_end_scale() -> float:
+	return _rm_num("reward_fly_end_scale", 0.02, 1.0)
+
+
+static func reward_fly_spin_deg() -> float:
+	return _rm_num("reward_fly_spin_deg", -720.0, 720.0)
+
+
+## 飞行拖尾：光点数 / 透明度 / 单颗存活时长。
+static func reward_trail_dots() -> int:
+	return clampi(int(_rm_num("reward_trail_dots", 0.0, 24.0)), 0, 24)
+
+
+static func reward_trail_alpha() -> float:
+	return _rm_num("reward_trail_alpha", 0.0, 1.0)
+
+
+static func reward_trail_sec() -> float:
+	return _rm_num("reward_trail_sec", 0.05, 1.0)
+
+
+## 飞牌落袋后停顿多久再自动关闭弹窗（让玩家看清牌堆 +1）。
+static func reward_close_delay() -> float:
+	return _rm_num("reward_close_delay", 0.0, 1.5)
+
+
+## 牌堆图标落袋反馈：闪烁放大倍率 / 抖动像素 / 抖动时长。
+static func reward_deck_flash_scale() -> float:
+	return _rm_num("reward_deck_flash_scale", 1.0, 1.6)
+
+
+static func reward_deck_shake_px() -> float:
+	return _rm_num("reward_deck_shake_px", 0.0, 24.0)
+
+
+static func reward_deck_shake_sec() -> float:
+	return _rm_num("reward_deck_shake_sec", 0.04, 1.0)
+
+
+## 查看子层：淡入时长 / 放大卡尺寸 / 大卡与迷你情报卡之间的间距。
+static func reward_inspect_open_sec() -> float:
+	return _rm_num("inspect_open_sec", 0.0, 0.6)
+
+
+static func reward_inspect_card_size() -> Vector2:
+	return Vector2(_rm_num("inspect_card_w", 160.0, 480.0), _rm_num("inspect_card_h", 260.0, 820.0))
+
+
+static func reward_inspect_gap() -> float:
+	return _rm_num("inspect_gap", 2.0, 80.0)
+
+
+## 标题暗金（StS2 口径 #D9B55C）。
+static func reward_title_color() -> Color:
+	var v := String(_rm().get("title_color", "#D9B55C"))
+	return Color(v) if v.begins_with("#") else Color("#D9B55C")
+
+
+# ===========================================================================
 # BATON_15B：大地图节点 / 行军虚线对比度（唯一真值 = juice_config.json 的 map_visual 段）
 # 下面这些常量只是"文件缺字段时的兜底"，制作人改 JSON 即可，不需要动代码。
 # ===========================================================================

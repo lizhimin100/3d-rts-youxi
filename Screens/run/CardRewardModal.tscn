@@ -1,0 +1,327 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/CardRewardModal.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/reward_modal_dim.tres" id="3_dim"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel.tres" id="4_panel"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel_soft.tres" id="5_soft"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_normal.tres" id="6_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_hover.tres" id="7_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_pressed.tres" id="8_btn_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_disabled.tres" id="9_btn_d"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="10_gold_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="11_gold_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="12_gold_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_disabled.tres" id="13_gold_d"]
+
+[node name="CardRewardModal" type="Control"]
+visible = false
+z_index = 120
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Dim" type="Panel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("3_dim")
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Window" type="PanelContainer" parent="Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(920, 0)
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="Margin" type="MarginContainer" parent="Center/Window"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 34
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 34
+theme_override_constants/margin_bottom = 24
+
+[node name="VBox" type="VBoxContainer" parent="Center/Window/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 34
+
+[node name="Header" type="VBoxContainer" parent="Center/Window/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="Center/Window/Margin/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 38
+text = ""
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="Center/Window/Margin/VBox/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+horizontal_alignment = 1
+
+[node name="CardRow" type="HBoxContainer" parent="Center/Window/Margin/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 486)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 46
+alignment = 1
+
+[node name="Notice" type="Label" parent="Center/Window/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+horizontal_alignment = 1
+
+[node name="Footer" type="HBoxContainer" parent="Center/Window/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="SkipButton" type="Button" parent="Center/Window/Margin/VBox/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 52)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.973, 0.882, 1)
+theme_override_colors/font_pressed_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
+text = ""
+
+[node name="InspectLayer" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="InspectDim" type="Panel" parent="InspectLayer"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("3_dim")
+
+[node name="InspectCenter" type="CenterContainer" parent="InspectLayer"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InspectWindow" type="PanelContainer" parent="InspectLayer/InspectCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1000, 0)
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = ExtResource("4_panel")
+
+[node name="Margin" type="MarginContainer" parent="InspectLayer/InspectCenter/InspectWindow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 30
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 30
+theme_override_constants/margin_bottom = 20
+
+[node name="VBox" type="VBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+
+[node name="Head" type="HBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="InspectTitle" type="Label" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Head"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 30
+text = ""
+
+[node name="InspectClose" type="Button" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Head"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 17
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
+text = ""
+
+[node name="Body" type="HBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 22
+alignment = 1
+
+[node name="Compare" type="HBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="BaseCol" type="VBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="BaseLabel" type="Label" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare/BaseCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+horizontal_alignment = 1
+
+[node name="BaseSlot" type="Control" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare/BaseCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 500)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="CompareArrow" type="Label" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 30
+text = ">"
+
+[node name="PlusCol" type="VBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="PlusLabel" type="Label" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare/PlusCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_font_sizes/font_size = 16
+text = ""
+horizontal_alignment = 1
+
+[node name="PlusSlot" type="Control" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/Compare/PlusCol"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 500)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MiniCol" type="VBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body"]
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="MiniTitle" type="Label" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/MiniCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+
+[node name="MiniRow" type="HBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Body/MiniCol"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Tools" type="HBoxContainer" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="UpgradeButton" type="Button" parent="InspectLayer/InspectCenter/InspectWindow/Margin/VBox/Tools"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(196, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
+theme_override_colors/font_disabled_color = Color(0.086, 0.071, 0.059, 0.6)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("10_gold_n")
+theme_override_styles/hover = ExtResource("11_gold_h")
+theme_override_styles/pressed = ExtResource("12_gold_p")
+theme_override_styles/disabled = ExtResource("13_gold_d")
+text = ""
+
+[node name="FlyLayer" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

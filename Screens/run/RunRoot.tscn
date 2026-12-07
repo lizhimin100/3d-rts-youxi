@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/RunRoot.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://Screens/run/EventScreen.tscn" id="10_event"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://Screens/run/RunEndOverlay.tscn" id="7_end"]
 [ext_resource type="PackedScene" path="res://Screens/run/RunDeckPicker.tscn" id="8_picker"]
 [ext_resource type="PackedScene" path="res://Screens/hud/DeckPileViewer.tscn" id="9_deck"]
+[ext_resource type="PackedScene" path="res://Screens/run/CardRewardModal.tscn" id="11_cardreward"]
 
 [node name="RunRoot" type="Node"]
 script = ExtResource("1_script")
@@ -78,6 +79,9 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="RewardOverlay" parent="RunLayer/RunUI" instance=ExtResource("6_reward")]
+unique_name_in_owner = true
+
+[node name="CardRewardModal" parent="RunLayer/RunUI" instance=ExtResource("11_cardreward")]
 unique_name_in_owner = true
 
 [node name="RunEndOverlay" parent="RunLayer/RunUI" instance=ExtResource("7_end")]

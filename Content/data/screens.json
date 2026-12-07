@@ -3309,6 +3309,113 @@
 			"wait_after": 0.3,
 			"$note": "BATON_14 尖塔式战利品：真点金币行打勾、真点卡牌奖励行展开三选一；卷轴槽由真实 RunState 掉落数据驱动。"
 		},
+
+		"run_reward_modal": {
+			"description": "BATON_A 战后三选一独立弹窗（1920x1080 居中）：三张大卡 + 每卡放大镜/绿勾 + 跳过；真实鼠标悬停点亮放大与金色光晕",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward_modal",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						["run_probe", "modal=1"],
+						["reward_modal_probe", "open=1"]
+					]
+				}
+			],
+			"hovers": [
+				{
+					"control": "RewardCard_0",
+					"wait": 0.5,
+					"expect_state": [
+						["reward_modal_probe", "hover=0"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "reward=1"],
+				["run_probe", "deck=12"],
+				["reward_modal_probe", "choices=3"],
+				["reward_modal_probe", "hover=0"],
+				["reward_modal_probe", "locked=0"],
+				["reward_probe", "open=1"]
+			],
+			"wait_after": 0.3,
+			"$note": "遮罩 MouseFilter=STOP：战利品面板点不到；悬停参数来自 juice_config.run.reward_modal。"
+		},
+
+		"run_reward_inspect": {
+			"description": "BATON_A 查看子层：放大奖励卡 + 关联迷你情报卡 + 「升级查看」展开 + 锻造前后对照",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward_modal",
+					"args": [],
+					"wait": 0.6
+				},
+				{
+					"call": "debug_reward_inspect_best",
+					"args": [],
+					"wait": 0.35,
+					"expect_state": [
+						["reward_modal_probe", "insp=1"]
+					]
+				},
+				{
+					"call": "debug_reward_upgrade",
+					"args": [],
+					"wait": 0.3,
+					"expect_state": [
+						["reward_modal_probe", "upgrade=1"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "modal=1"],
+				["reward_modal_probe", "insp=1"],
+				["reward_modal_probe", "upgrade=1"]
+			],
+			"wait_after": 0.3,
+			"$note": "两侧对照：左「当前」右「锻造后」；右侧迷你列是产出兵种/建筑/地块策略的翻牌卡。"
+		},
+		"run_reward_pick": {
+			"description": "BATON_A 真点绿勾「选择」：Model 牌组 12→13、卡片沿弧线飞向顶栏牌堆图标、图标闪烁微震后 0 漂移、弹窗自动关闭回战利品面板",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward_modal",
+					"args": [],
+					"wait": 0.6,
+					"expect_state": [
+						["run_probe", "modal=1"],
+						["run_probe", "deck=12"]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "SelectButton_0",
+					"wait": 1.2,
+					"expect_state": [
+						["run_probe", "deck=13"],
+						["reward_modal_probe", "locked=1"],
+						["deck_probe", "count=13"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "deck=13"],
+				["run_probe", "modal=0"],
+				["reward_probe", "resolved=1"],
+				["deck_probe", "drift=0.0000"]
+			],
+			"wait_after": 0.4,
+			"$note": "点击绿勾与点击卡体走同一个 `_choose`：区别只在命中控件（RewardHit / SelectButton）。"
+		},
 		"run_map_click": {
 			"description": "BATON_13 路线图可点：真点第 1 层普通战节点 → 立刻进入战役场景（起手 5 张来自持久牌组）",
 			"scene": "res://Screens/run/RunRoot.tscn",

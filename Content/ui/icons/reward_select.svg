@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="checkGreen" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#9EE7A0"/>
+      <stop offset="0.55" stop-color="#3FA357"/>
+      <stop offset="1" stop-color="#1D6B33"/>
+    </linearGradient>
+  </defs>
+  <!-- 选择（✓）：墨色描边压住绿色曲线，保证在浅木底色上也读得清 -->
+  <path d="M13 34.4 L25.2 46.6 L51 18.2" fill="none" stroke="#12220F"
+        stroke-width="11.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M13 34.4 L25.2 46.6 L51 18.2" fill="none" stroke="url(#checkGreen)"
+        stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M15.6 33.2 L25.4 43.2" fill="none" stroke="#D8FFDA" stroke-width="2.2"
+        opacity="0.7" stroke-linecap="round"/>
+</svg>

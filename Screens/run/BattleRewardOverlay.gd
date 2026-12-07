@@ -9,9 +9,10 @@ signal claim_scroll_requested
 signal card_chosen_requested(index: int)
 signal skip_requested
 signal continue_requested
+## BATON_A：卡牌三选一已搬进独立弹窗 `CardRewardModal.tscn` ——
+## 本面板只负责"发一个请求"，绝不自己画那三张卡（旧实现挤在底栏，点不动）。
+signal card_modal_requested
 
-const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
-const RunCards := preload("res://Screens/run/RunCards.gd")
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 
 @onready var _dim: Panel = %Dim
@@ -21,18 +22,14 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _gold_button: Button = %GoldButton
 @onready var _scroll_button: Button = %ScrollButton
 @onready var _reveal_button: Button = %RevealButton
-@onready var _card_row: HBoxContainer = %CardRow
-@onready var _choose_hint: Label = %ChooseHint
 @onready var _skip_button: Button = %SkipButton
 @onready var _continue_button: Button = %ContinueButton
 @onready var _notice: Label = %Notice
 
 var _pending: Dictionary = {}
-var _cards: Array[Control] = []
-var _card_scene: PackedScene = null
 var _tween: Tween = null
 var _open := false
-## 卡牌奖励是否已展开（点击「卡牌奖励」行切换）。
+## 卡牌三选一是否已请求展开（真正的三张卡在 `CardRewardModal` 里画）。
 var _reveal_open := false
 
 
@@ -95,17 +92,8 @@ func refresh(info: Dictionary) -> void:
 		_reveal_button.text = ("✓ " + (I18n.t("run.reward.skipped") if skipped
 			else I18n.t("run.reward.chosen", {"name": _chosen_name()})))
 		_reveal_button.disabled = true
-		_card_row.visible = _reveal_open
-		_choose_hint.text = I18n.t("run.reward.skipped") if skipped \
-			else I18n.t("run.reward.chosen", {"name": _chosen_name()})
-		for card in _cards:
-			if is_instance_valid(card):
-				card.set("playable", false)
-				card.modulate = Color(0.55, 0.52, 0.47, 0.8) if skipped else Color(1, 0.93, 0.72, 1)
 	else:
 		_reveal_button.disabled = false
-		_card_row.visible = _reveal_open
-		_choose_hint.text = I18n.t("run.reward.choose")
 	_skip_button.disabled = resolved
 	# 金币、卷轴（未掉落算已了结）、卡牌三件都处理完才允许继续。
 	var scroll_done := scroll_id.is_empty() or scroll_claimed
@@ -119,80 +107,19 @@ func _chosen_name() -> String:
 	return I18n.t("card." + chosen)
 
 
-func _rebuild(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
-	_clear_cards()
+func _rebuild(info: Dictionary, _planning: Dictionary, _units_doc: Dictionary,
+		_all_vars: Dictionary) -> void:
 	_pending = info.get("pending_reward", {})
-	_card_row.visible = false
-	if _card_scene == null:
-		_card_scene = load(CARD_SCENE_PATH) as PackedScene
-	var choices: Array = _pending.get("choices", [])
-	for i in range(choices.size()):
-		var card_id := String(choices[i])
-		var card: Control = _card_scene.instantiate()
-		card.name = "RewardCard_%d" % i
-		card.custom_minimum_size = Vector2(188, 312)
-		_card_row.add_child(card)
-		card.call("set_preview", true)
-		card.call("setup", RunCards.meta(_reward_row(card_id, planning), planning, units_doc, all_vars))
-		card.connect("card_pressed", _on_card_pressed)
-		_cards.append(card)
-
-
-func _reward_row(card_id: String, planning: Dictionary) -> Dictionary:
-	var def := RunCards.find_card(planning, card_id)
-	return {
-		"card_id": card_id,
-		"upgraded": false,
-		"rarity": String(def.get("rarity", "common")),
-		"card_type": String(def.get("card_type", "strategy")),
-		"lifecycle": String(def.get("lifecycle", "normal")),
-		"cost_cp": int(def.get("cost_cp", 0)),
-		"building_star": 1,
-		"building_id": String(def.get("building", "")),
-		"unit_id": "",
-		"effect": String(def.get("effect", "")),
-		"target_mode": String(def.get("target_mode", "none_global")),
-	}
-
-
-func _clear_cards() -> void:
-	for card in _cards:
-		if is_instance_valid(card):
-			card.queue_free()
-	_cards.clear()
+	# BATON_A：三张奖励卡由 `CardRewardModal`（独立居中弹窗）负责渲染，
+	# 这里不再往底栏塞卡（旧的"挤在底部、点不动"就是它）。
 
 
 func _on_reveal() -> void:
 	if bool(_pending.get("resolved", false)):
 		return
-	_reveal_open = not _reveal_open
-	_card_row.visible = _reveal_open
-	if _reveal_open:
-		_animate_cards()
-
-
-func _animate_cards() -> void:
-	for i in range(_cards.size()):
-		var card := _cards[i]
-		if not is_instance_valid(card):
-			continue
-		card.scale = Vector2.ONE * Juice.run_reward_card_scale()
-		card.modulate.a = 0.0
-		var t := create_tween()
-		var delay := float(i) * Juice.run_reward_stagger()
-		if delay > 0.0:
-			t.tween_interval(delay)
-		t.tween_property(card, "scale", Vector2.ONE, 0.18)
-		t.parallel().tween_property(card, "modulate:a", 1.0, 0.18)
-
-
-func _on_card_pressed(card: Control) -> void:
-	if bool(_pending.get("resolved", false)):
-		return
-	var index := _cards.find(card)
-	if index < 0:
-		return
-	card_chosen_requested.emit(index)
+	# BATON_A：点这一行 = 打开独立的居中三选一弹窗（卡牌本体与点击都在那边）。
+	_reveal_open = true
+	card_modal_requested.emit()
 
 
 func _play_open() -> void:
@@ -223,15 +150,13 @@ func close() -> void:
 func _finish_close() -> void:
 	visible = false
 	modulate.a = 1.0
-	_card_row.visible = false
-	_clear_cards()
 
 
 func probe_text() -> String:
-	return "open=%d gold=%d claimed=%d scroll=%s scroll_claimed=%d resolved=%d cards=%d revealed=%d" % [
+	return "open=%d gold=%d claimed=%d scroll=%s scroll_claimed=%d resolved=%d revealed=%d" % [
 		1 if _open else 0, int(_pending.get("gold", 0)),
 		1 if bool(_pending.get("gold_claimed", false)) else 0,
 		String(_pending.get("scroll_id", "")),
 		1 if bool(_pending.get("scroll_claimed", false)) else 0,
-		1 if bool(_pending.get("resolved", false)) else 0, _cards.size(),
+		1 if bool(_pending.get("resolved", false)) else 0,
 		1 if _reveal_open else 0]

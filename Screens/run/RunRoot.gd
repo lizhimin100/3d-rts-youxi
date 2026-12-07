@@ -8,6 +8,7 @@ extends Node
 
 const JsonFile := preload("res://Engine/util/json_file.gd")
 const RunCards := preload("res://Screens/run/RunCards.gd")
+const SeedSource := preload("res://Screens/run/seed_source.gd")
 const BATTLE_SCENE_PATH := "res://Screens/scenes/" + "\u6218\u5f79.tscn"
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 
@@ -26,6 +27,8 @@ const EVENTS_JSON := "res://Content/data/events.json"
 @onready var _campfire: Control = %CampfireScreen
 @onready var _event: Control = %EventScreen
 @onready var _reward: Control = %RewardOverlay
+## BATON_A：战后三选一卡牌奖励的独立居中弹窗（本文件只发意图，卡牌入袋规则在 Model）。
+@onready var _card_modal: Control = %CardRewardModal
 @onready var _run_end: Control = %RunEndOverlay
 @onready var _deck_picker: Control = %DeckPicker
 @onready var _deck_viewer: Control = %DeckViewer
@@ -61,10 +64,16 @@ var _data_ok := false
 
 ## 截图 / 自检探针（shot_runner 读场景属性）。
 var run_probe := "hp=0 gold=0 layer=0"
+## BATON_A：本局已开打的第几场（派生每场战斗种子用；重开新局归零）。
+var _battle_index := 0
 ## BATON_15：地图读数（节点 / 边 / 可达 / 已完成 / 滚动位置）。
 var map_probe := ""
 ## BATON_14：战利品面板读数（金币/卷轴/卡牌领取态）。
 var reward_probe := ""
+## BATON_A：三选一弹窗读数（开/锁/悬停/查看/对照/飞牌态）。
+var reward_modal_probe := ""
+## BATON_A：顶栏牌堆图标读数（基准坐标 / 抖动后漂移 / 张数 / 飞牌终点矩形）。
+var deck_probe := ""
 
 
 func _ready() -> void:
@@ -196,6 +205,11 @@ func _wire() -> void:
 	_reward.connect("card_chosen_requested", _on_reward_card)
 	_reward.connect("skip_requested", _on_reward_skip)
 	_reward.connect("continue_requested", _on_reward_continue)
+	_reward.connect("card_modal_requested", _open_card_modal)
+	_card_modal.connect("card_chosen_requested", _on_card_modal_chosen)
+	_card_modal.connect("skip_requested", _on_reward_skip)
+	_card_modal.connect("deck_hit", _on_reward_deck_hit)
+	_card_modal.connect("closed", _on_card_modal_closed)
 	_shop.connect("buy_requested", _on_shop_buy)
 	_shop.connect("scroll_buy_requested", _on_shop_scroll_buy)
 	_shop.connect("remove_requested", _on_shop_remove)
@@ -220,7 +234,10 @@ func _start_new_run(seed_value: Variant = "") -> void:
 		_mdl.call("RunFree", _handle)
 		_handle = 0
 	var text := String(seed_value).strip_edges()
-	_seed = int(text) if not text.is_empty() else int(Time.get_unix_time_from_system())
+	# BATON_A：交互局必须拿**真熵**（时间/进程/计数），否则新局之间地图与牌序完全一样；
+	# 只有 `--run-seed=N` 或 test_mode（--check/--simulate/--shot）才走确定值。
+	_seed = SeedSource.resolve(text, App.test_mode)
+	_battle_index = 0
 	var res: Dictionary = _mdl.call("RunNew", _units, _combat, _planning, _levels, _run_cfg,
 		_scrolls_doc, _events_doc, _seed)
 	if not bool(res.get("ok", false)):
@@ -229,6 +246,8 @@ func _start_new_run(seed_value: Variant = "") -> void:
 	_handle = int(res.get("handle", 0))
 	_info = res
 	_reward.visible = false
+	if _card_modal != null and is_instance_valid(_card_modal):
+		_card_modal.visible = false
 	_run_end.visible = false
 	_deck_picker.visible = false
 	_event.visible = false
@@ -253,6 +272,7 @@ func _refresh_topbar(animate_gold: bool) -> void:
 	_topbar.call("set_state", int(_info.get("hp", 0)), int(_info.get("max_hp", 1)),
 		int(_info.get("gold", 0)), _display_layer(),
 		int(_info.get("layers", 9)), animate_gold)
+	_topbar.call("set_deck_count", int(_info.get("deck_count", 0)))
 	_refresh_scroll_bars()
 
 
@@ -331,9 +351,16 @@ func _probe_update() -> void:
 	var scroll_menu := 1 if _scroll_menu_open else 0
 	if _reward != null and _reward.has_method("probe_text"):
 		reward_probe = String(_reward.call("probe_text"))
+	if _card_modal != null and is_instance_valid(_card_modal) and _card_modal.has_method("probe_text"):
+		reward_modal_probe = String(_card_modal.call("probe_text"))
 	if _map != null and _map.has_method("probe_text"):
 		map_probe = String(_map.call("probe_text"))
-	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d" % [
+	if _topbar != null and _topbar.has_method("deck_shake_probe"):
+		deck_probe = String(_topbar.call("deck_shake_probe"))
+	var modal_open := 0
+	if _card_modal != null and is_instance_valid(_card_modal) and bool(_card_modal.call("is_open")):
+		modal_open = 1
+	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 9)),
 		int(_info.get("deck_count", 0)),
@@ -346,7 +373,7 @@ func _probe_update() -> void:
 		1 if _run_end.visible else 0,
 		1 if _battle != null and is_instance_valid(_battle) else 0,
 		battle_phase, hand_n, picker_sel, event_open, event_resolved, event_id,
-		scroll_menu, scroll_mount, process_probe]
+		scroll_menu, scroll_mount, process_probe, modal_open]
 
 
 func _show_map() -> void:
@@ -431,10 +458,16 @@ func _start_battle(level_id: String) -> void:
 		_free_battle()
 	var scene := (load(BATTLE_SCENE_PATH) as PackedScene).instantiate()
 	_battle = scene
+	# BATON_A：每场战斗各自一个种子（run 种子 ⊕ 节点 ⊕ 场次）。
+	# test_mode 下传 0 = 让战役场景退回既有确定性种子，截图/自检读数保持不变。
+	var battle_seed := 0
+	if not App.test_mode:
+		battle_seed = SeedSource.battle(_seed, int(_info.get("active_node", -1)), _battle_index)
+		_battle_index += 1
 	scene.call("set_run_context", level_id, int(_info.get("hp", 80)),
 		int(_info.get("max_hp", 80)), _info.get("deck", []),
 		int(_info.get("gold", 0)), _display_layer(),
-		int(_info.get("layers", 9)), self)
+		int(_info.get("layers", 9)), self, battle_seed)
 	_run_layer.visible = false
 	_battle_slot.add_child(scene)
 	_mount_scroll_bar_in_battle()
@@ -445,15 +478,17 @@ func _start_battle(level_id: String) -> void:
 func _process(delta: float) -> void:
 	process_probe += 1
 	_probe_wait += delta
+	# 探针必须**永远**在刷新（地图 / 战利品 / 三选一弹窗阶段没有战斗场景）：
+	# 否则 `reward_modal_probe` 会停在开弹窗那一刻，截图断言读到的是旧值。
+	if _probe_wait >= 0.1:
+		_probe_wait = 0.0
+		_refresh_scroll_bars()
+		_probe_update()
 	if _battle == null or not is_instance_valid(_battle):
 		return
 	if _battle_phase() != "planning" and _scroll_bar != null and _scroll_bar.has_method("is_menu_open"):
 		if bool(_scroll_bar.call("is_menu_open")):
 			_scroll_bar.call("close_menu")
-	if _probe_wait >= 0.1:
-		_probe_wait = 0.0
-		_refresh_scroll_bars()
-		_probe_update()
 
 
 ## 由战役场景在进入 result 时回调（真实 outcome + 战后本体血量）。
@@ -469,6 +504,8 @@ func on_battle_finished(outcome: String, player_hp: int) -> void:
 	elif _info.get("pending_reward", null) != null:
 		_show_map()
 		_reward.call("open", _info, _planning, _units, _card_vars)
+		# BATON_A：战后直接把三选一弹到屏幕正中（StS 口径）；跳过 / 选完自然回到战利品面板。
+		_open_card_modal()
 		_probe_update()
 	else:
 		_show_map()
@@ -570,6 +607,45 @@ func _on_reward_card(index: int) -> void:
 	_info = res
 	_refresh_all()
 	_reward.call("refresh", _info)
+
+
+# ===========================================================================
+# 战后三选一独立弹窗（BATON_A）
+# ===========================================================================
+## 打开居中三选一：终点坐标每次现读顶栏牌堆图标（绝不复用上一次的矩形）。
+func _open_card_modal() -> void:
+	if _card_modal == null or not is_instance_valid(_card_modal):
+		return
+	var pending: Variant = _info.get("pending_reward", null)
+	if not (pending is Dictionary):
+		return
+	if bool((pending as Dictionary).get("resolved", false)):
+		return
+	var anchor := Rect2()
+	if _topbar != null and _topbar.has_method("deck_anchor_rect"):
+		anchor = _topbar.call("deck_anchor_rect") as Rect2
+	_card_modal.call("set_deck_anchor", anchor)
+	_card_modal.call("open", _info, _planning, _units, _card_vars)
+	_probe_update()
+
+
+## 选中一张卡：Model 里牌组 +1（唯一结算口），随后由弹窗播飞牌。
+func _on_card_modal_chosen(index: int) -> void:
+	if _handle == 0:
+		return
+	_on_reward_card(index)
+	_probe_update()
+
+
+## 飞牌抵达顶栏牌堆图标：闪烁 + 微震 + 张数读数早已 +1。
+func _on_reward_deck_hit() -> void:
+	if _topbar != null and _topbar.has_method("flash_deck"):
+		_topbar.call("flash_deck")
+	_probe_update()
+
+
+func _on_card_modal_closed() -> void:
+	_probe_update()
 
 
 func _on_reward_skip() -> void:
@@ -823,6 +899,46 @@ func debug_show_reward() -> void:
 	_show_map()
 	_reward.call("open", _info, _planning, _units, _card_vars)
 	_probe_update()
+
+
+## BATON_A 截图钩子：直接停在"独立三选一弹窗"上（不点金币/卷轴行，避免真实输入被遮罩挡住）。
+func debug_show_reward_modal() -> void:
+	debug_show_reward()
+	_open_card_modal()
+
+
+## BATON_A 截图钩子：点亮第 index 张奖励卡的悬停态（放大 + 金色光晕）。
+func debug_reward_hover(index: int) -> void:
+	if _card_modal != null and is_instance_valid(_card_modal):
+		_card_modal.call("debug_hover", index, true)
+		_probe_update()
+
+
+## BATON_A 截图钩子：打开查看子层（放大卡 + 关联迷你情报卡）。
+func debug_reward_inspect(index: int) -> bool:
+	var ok := false
+	if _card_modal != null and is_instance_valid(_card_modal):
+		ok = bool(_card_modal.call("debug_open_inspect", index))
+		_probe_update()
+	return ok
+
+
+## BATON_A 截图钩子：自动挑"有关联情报"的那一张打开查看子层。
+func debug_reward_inspect_best() -> bool:
+	var ok := false
+	if _card_modal != null and is_instance_valid(_card_modal):
+		ok = bool(_card_modal.call("debug_inspect_first_with_intel"))
+		_probe_update()
+	return ok
+
+
+## BATON_A 截图钩子：「升级查看」对照开关。
+func debug_reward_upgrade() -> bool:
+	var on := false
+	if _card_modal != null and is_instance_valid(_card_modal):
+		on = bool(_card_modal.call("debug_toggle_upgrade"))
+		_probe_update()
+	return on
 
 
 ## 真实开一场长局战斗（用于验证 RunRoot → 战役场景的牌组/血量注入）。

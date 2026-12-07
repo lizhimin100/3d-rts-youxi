@@ -1414,3 +1414,18 @@ run.toast.not_enough_hp,生命不足，无法支付代价,Not enough HP to pay t
 run.toast.event_resolved,这个事件已经结算,This event is already resolved,BATON_15 飘字
 run.toast.scroll_slot,这个卷轴槽是空的,That scroll slot is empty,BATON_15 飘字
 run.toast.scroll_unknown,未知卷轴,Unknown scroll,BATON_15 飘字
+run.reward.modal.title,战后奖励 · 三选一,Post-Battle Reward · Pick One of Three,BATON_A 独立三选一弹窗
+run.reward.modal.hint,点卡牌或下方 ✓ 收入牌组 · 放大镜查看详情,Click a card (or its ✓) to add it to your deck · magnifier for details,BATON_A 独立三选一弹窗
+run.reward.modal.empty,本次没有可选卡牌（奖励池为空）,No cards in this reward,BATON_A 空奖励兜底
+run.reward.inspect,查看,Inspect,BATON_A 放大镜按钮
+run.reward.select,选择,Select,BATON_A 绿勾按钮
+run.reward.inspect.title,卡牌详情,Card Details,BATON_A 查看子层标题
+run.reward.inspect.upgrade,升级查看,Upgrade Preview,BATON_A 升级查看开关
+run.reward.inspect.upgrade_hide,收起对比,Hide Comparison,BATON_A 升级查看开关（已展开）
+run.reward.inspect.close,关闭,Close,BATON_A 查看子层关闭
+run.reward.inspect.mini_title,关联情报,Linked Intel,BATON_A 查看子层迷你卡标题
+run.reward.inspect.base,当前,Current,BATON_A 对照左卡标题
+run.reward.inspect.plus,锻造后,Upgraded,BATON_A 对照右卡标题
+run.reward.inspect.strategy_tag,地块策略,Tile Strategy,BATON_A 策略迷你卡标签
+run.reward.deck_added,已收入牌组,Added to Deck,BATON_A 飞牌落袋提示
+run.top.deck_count_tip,当前牌组张数（战后三选一入袋后会 +1）,Cards in your deck (+1 after picking a reward),BATON_A 顶栏牌堆张数

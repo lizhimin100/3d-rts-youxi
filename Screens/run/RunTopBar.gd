@@ -13,10 +13,17 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _gold_value: Label = %GoldValue
 @onready var _layer_value: Label = %LayerValue
 @onready var _deck_btn: Button = %DeckButton
+@onready var _deck_count: Label = %DeckCount
 
 var _gold_display := 0.0
 var _gold_tween: Tween = null
 var _punch_tween: Tween = null
+var _deck_shake: Tween = null
+var _deck_flash: Tween = null
+## 牌堆图标的"基准坐标"：抖动永远回到这一份，绝不允许累积漂移。
+var _deck_base_pos := Vector2.ZERO
+var _deck_base_taken := false
+var _deck_n := 0
 var _hp := 0
 var _hp_max := 0
 var _gold := 0
@@ -41,7 +48,75 @@ func setup_texts() -> void:
 	_deck_btn.text = I18n.t("run.top.deck")
 	_deck_btn.tooltip_text = I18n.t("run.top.deck_tip")
 	_layer_value.tooltip_text = I18n.t("run.top.layer_tip")
+	_deck_count.text = str(_deck_n)
+	_deck_count.tooltip_text = I18n.t("run.top.deck_count_tip")
 	set_state(_hp, _hp_max, _gold, _layer, _layers, false)
+
+
+## 顶栏牌堆张数（BATON_A：三选一入袋后飞牌落点 + "+1" 读数）。
+func set_deck_count(count: int) -> void:
+	_deck_n = maxi(count, 0)
+	if _deck_count != null:
+		_deck_count.text = str(_deck_n)
+
+
+## 顶栏牌堆图标的全局矩形 —— 三选一弹窗的飞牌终点（每次开弹窗现读，绝不复用旧坐标）。
+func deck_anchor_rect() -> Rect2:
+	if _deck_btn == null or not is_instance_valid(_deck_btn):
+		return Rect2()
+	return _deck_btn.get_global_rect()
+
+
+## 飞牌落袋反馈：暖金闪烁 + 微震（固定基准坐标，永远回正、零漂移）。
+func flash_deck() -> void:
+	if _deck_btn == null or not is_instance_valid(_deck_btn):
+		return
+	# 基准坐标在**抖动开始那一刻**取一次；容器若因为文字宽度变化重排过，这里拿到的就是新基准。
+	_deck_base_pos = _deck_btn.position
+	_deck_base_taken = true
+	var amp := Juice.reward_deck_shake_px()
+	var sec := Juice.reward_deck_shake_sec()
+	if _deck_shake != null and _deck_shake.is_valid():
+		_deck_shake.kill()
+	_deck_shake = create_tween()
+	_deck_shake.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	for i in 3:
+		var dx := amp if i % 2 == 0 else -amp
+		_deck_shake.tween_property(_deck_btn, "position", _deck_base_pos + Vector2(dx, 0.0), sec / 6.0)
+	_deck_shake.tween_property(_deck_btn, "position", _deck_base_pos, sec / 3.0)
+	# 闪烁：提亮 + 放大回弹（与位移分开一条 tween，互不抢属性）。
+	if _deck_flash != null and _deck_flash.is_valid():
+		_deck_flash.kill()
+	_deck_btn.pivot_offset = _deck_btn.size * 0.5
+	_deck_flash = create_tween()
+	_deck_flash.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_deck_flash.tween_property(_deck_btn, "modulate", Color(1.35, 1.24, 1.0, 1.0), sec * 0.28)
+	_deck_flash.parallel().tween_property(_deck_btn, "scale",
+		Vector2.ONE * Juice.reward_deck_flash_scale(), sec * 0.28)
+	_deck_flash.tween_property(_deck_btn, "modulate", Color(1, 1, 1, 1), sec * 0.72)
+	_deck_flash.parallel().tween_property(_deck_btn, "scale", Vector2.ONE, sec * 0.72)
+	_deck_flash.tween_callback(_deck_settle)
+
+
+## 收尾：把坐标与缩放**显式写回**基准值（不靠补间收敛，杜绝浮点残差）。
+func _deck_settle() -> void:
+	if _deck_base_taken and _deck_btn != null and is_instance_valid(_deck_btn):
+		_deck_btn.position = _deck_base_pos
+	if _deck_btn != null and is_instance_valid(_deck_btn):
+		_deck_btn.scale = Vector2.ONE
+		_deck_btn.modulate = Color(1, 1, 1, 1)
+
+
+## 自检/截图读数：抖动结束后基准与实际坐标的偏差必须为 0。
+func deck_shake_probe() -> String:
+	var drift := 0.0
+	if _deck_base_taken and _deck_btn != null and is_instance_valid(_deck_btn):
+		drift = _deck_btn.position.distance_to(_deck_base_pos)
+	return "base=%d,%d pos=%d,%d drift=%.4f count=%d anchor=%d,%d,%d,%d" % [
+		int(_deck_base_pos.x), int(_deck_base_pos.y),
+		int(_deck_btn.position.x), int(_deck_btn.position.y), drift, _deck_n,
+		int(deck_anchor_rect().position.x), int(deck_anchor_rect().position.y),
+		int(deck_anchor_rect().size.x), int(deck_anchor_rect().size.y)]
 
 
 func set_state(hp: int, hp_max: int, gold: int, layer: int, layers: int, animate_gold: bool = true) -> void:
