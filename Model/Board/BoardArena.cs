@@ -23,9 +23,9 @@ namespace WarIsland.Model
     /// <summary>
     /// 棋盘拓扑（BoardArena）—— **只管空间，不管规则**。
     ///
-    /// 口径（2026-11-24 冻结）：
-    ///   · 玩家棋盘按**竖列**组织，每列 3 格；列序 = X 从小到大，行序 = Z 从小到大（上→下）；
-    ///   · 新建筑必须按「当前列从上到下填满 → 下一列」的顺序落位（唯一实现在 BoardSession）；
+    /// 口径（2026-12-08 BATON_B 更新）：
+    ///   · 玩家棋盘按**竖列**组织，每列 4 格；列序 = X 从小到大，行序 = Z 从小到大（上→下）；
+    ///   · 新建筑按 (col,row) 自由落位（唯一实现在 BoardSession）；
     ///   · 这里提供标准网格查询：上下左右邻居、跨格偏移、曼哈顿距离、列/行号；
     ///   · 光环/经济建筑靠这些查询算空间关系，不许在战斗代码里再写一套坐标判断。
     ///
@@ -302,8 +302,10 @@ namespace WarIsland.Model
 
             if (RowCount < 1 || ColumnCount < 1)
                 errors.Add("棋盘列/行数为 0");
-            if (RowCount > 3)
-                errors.Add($"棋盘每列 {RowCount} 行，冻结规格是 3 格/列（检查底壳 tiles）");
+            // 2026-12-08 BATON_B：冻结规格 5 列 × 4 行 = 20 格；这里只挡"多到不像棋盘"的底壳，
+            // 精确的 5×4 断言在 Tests/checks（board 配置 + 底壳一致性）里。
+            if (RowCount > 6)
+                errors.Add($"棋盘每列 {RowCount} 行，BATON_B 冻结规格是 4 行/列（检查底壳 tiles）");
 
             var seen = new HashSet<int>();
             foreach (TacticalTile t in Tiles)

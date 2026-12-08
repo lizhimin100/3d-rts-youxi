@@ -196,6 +196,21 @@
 		"gold_color": "#F5D882",
 		"raid_color": "#C93B3B"
 	},
+	"star_flash": {
+		"note": "2026-12-08 BATON_B：升星演出。1★ 无徽；2★ 银金 V 徽；3★ 金五角星徽。白闪 = 非阻塞高频脉冲（模型换成白色自发光覆盖层，按频率闪烁并在结尾平滑淡出），参数名与代码读取口一一对应；unit_stagger 是战斗开场整军齐闪的微错峰。",
+		"star_flash_duration": 2.5,
+		"star_flash_frequency": 16.0,
+		"star_flash_peak_intensity": 0.62,
+		"star_flash_unit_stagger": 0.03,
+		"star_flash_color": "#FFFFFF",
+		"star_flash_emission_energy": 1.8,
+		"star_badge_size_unit": 0.70,
+		"star_badge_size_building": 1.45,
+		"star_badge_lift": 0.02,
+		"star_badge_chevron_color": "#E8DDBE",
+		"star_badge_star_color": "#F5D882",
+		"star_badge_shadow_color": "#241C12"
+	},
 	"hpbar": {
 		"note": "2026-12-06 BATON_14：格斗游戏式白血/金黄缓冲追赶条。主血条立刻收缩，缓冲条先定格再缓出追平；连续命中不重置起点。",
 		"trail_hold_sec": 0.15,

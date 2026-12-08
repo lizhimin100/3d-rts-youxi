@@ -212,30 +212,119 @@ namespace WarIsland.Model
         public double RangeAdd;
         /// <summary>可选：把这次加成同时记进旧 HUD 的「格子层」读数（如粮食给养 → layer=food）。</summary>
         public string Layer = "";
+        /// <summary>
+        /// 2026-12-08 BATON_B：**显式 1★/2★/3★ 三档值**（长度 3）。
+        /// 非空时按建筑星级取值，覆盖 Count / Stacks / RangeAdd 里的标量 ——
+        /// 这就是"独立三档"的唯一真源，代码里不再做任何线性乘法。
+        /// 0 = 该星级不生效（用于"2★ 才多送一条状态"这类阶梯）。
+        /// </summary>
+        public double[] StarValues;
+
+        public bool HasStarValues => StarValues != null && StarValues.Length == 3;
+
+        /// <summary>某星级下这一档的原始值（没有三档表时回落标量）。</summary>
+        public double ValueOf(int star)
+        {
+            if (!HasStarValues) return ScalarValue;
+            int i = Math.Clamp(star, 1, 3) - 1;
+            return StarValues[i];
+        }
+
+        /// <summary>标量字段（按 op 选 Count / Stacks / RangeAdd）。</summary>
+        public double ScalarValue
+        {
+            get
+            {
+                switch (Op)
+                {
+                    case StrategyOps.GrantUnitBuff: return Stacks;
+                    case StrategyOps.RangeAdd: return RangeAdd;
+                    default: return Count;
+                }
+            }
+        }
+
+        /// <summary>该星级是否真的产生效果（三档值为 0 = 这一档不挂这条效果）。</summary>
+        public bool ActiveAt(int star) => !HasStarValues || Math.Abs(ValueOf(star)) > 1e-9;
+
+        /// <summary>把三档值解析成一条"该星级可直接执行"的效果副本（不改原对象）。</summary>
+        public StrategyEffect ResolvedFor(int star)
+        {
+            if (!HasStarValues) return this;
+            var copy = new StrategyEffect
+            {
+                Op = Op,
+                UnitId = UnitId,
+                Count = Count,
+                StatusId = StatusId,
+                Stacks = Stacks,
+                RangeAdd = RangeAdd,
+                Layer = Layer,
+                StarValues = StarValues,
+            };
+            double v = ValueOf(star);
+            switch (Op)
+            {
+                case StrategyOps.GrantUnitBuff:
+                    copy.Stacks = (int)Math.Round(v);
+                    break;
+                case StrategyOps.RangeAdd:
+                    copy.RangeAdd = v;
+                    break;
+                default:
+                    copy.Count = (int)Math.Round(v);
+                    break;
+            }
+            return copy;
+        }
 
         public bool IsValid(out string error)
         {
             error = "";
             if (!StrategyOps.IsValid(Op)) { error = $"op={Op} 非法"; return false; }
+            if (StarValues != null && StarValues.Length != 3)
+            {
+                error = $"star_values 必须是 3 项（1★/2★/3★），现在是 {StarValues.Length} 项";
+                return false;
+            }
+            if (HasStarValues)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    if (StarValues[i] < 0.0) { error = $"star_values[{i + 1}★] 不能为负"; return false; }
+                    if (StarValues[i] > 9999.0) { error = $"star_values[{i + 1}★] 过大"; return false; }
+                }
+            }
             switch (Op)
             {
                 case StrategyOps.BonusSpawn:
                     if (string.IsNullOrEmpty(UnitId)) { error = "bonus_spawn 缺 unit_id"; return false; }
-                    if (Count < 1) { error = "bonus_spawn 的 count 必须 ≥ 1"; return false; }
+                    if (!HasStarValues && Count < 1) { error = "bonus_spawn 的 count 必须 ≥ 1"; return false; }
+                    if (HasStarValues && StarValues[0] < 1.0 && StarValues[1] < 1.0 && StarValues[2] < 1.0)
+                    { error = "bonus_spawn 的 star_values 不能三档全为 0"; return false; }
                     break;
                 case StrategyOps.BonusSpawnCount:
-                    if (Count == 0) { error = "bonus_spawn_count 的 count 不能为 0"; return false; }
+                    if (!HasStarValues && Count == 0) { error = "bonus_spawn_count 的 count 不能为 0"; return false; }
+                    if (HasStarValues && StarValues[0] == 0.0 && StarValues[1] == 0.0 && StarValues[2] == 0.0)
+                    { error = "bonus_spawn_count 的 star_values 不能三档全为 0"; return false; }
                     break;
                 case StrategyOps.GrantUnitBuff:
                     if (string.IsNullOrEmpty(StatusId)) { error = "grant_unit_buff 缺 status_id"; return false; }
-                    if (Stacks < 1) { error = "grant_unit_buff 的 stacks 必须 ≥ 1"; return false; }
+                    if (!HasStarValues && Stacks < 1) { error = "grant_unit_buff 的 stacks 必须 ≥ 1"; return false; }
+                    if (HasStarValues && StarValues[0] < 1.0 && StarValues[1] < 1.0 && StarValues[2] < 1.0)
+                    { error = "grant_unit_buff 的 star_values 不能三档全为 0"; return false; }
                     break;
                 case StrategyOps.RangeAdd:
-                    if (Math.Abs(RangeAdd) < 1e-9) { error = "range_add 不能为 0"; return false; }
+                    if (!HasStarValues && Math.Abs(RangeAdd) < 1e-9) { error = "range_add 不能为 0"; return false; }
+                    if (HasStarValues && Math.Abs(StarValues[0]) < 1e-9 && Math.Abs(StarValues[1]) < 1e-9
+                        && Math.Abs(StarValues[2]) < 1e-9)
+                    { error = "range_add 的 star_values 不能三档全为 0"; return false; }
                     break;
                 case StrategyOps.CpBonus:
                 case StrategyOps.DrawBonus:
-                    if (Count < 1) { error = $"{Op} 的 count 必须 ≥ 1"; return false; }
+                    if (!HasStarValues && Count < 1) { error = $"{Op} 的 count 必须 ≥ 1"; return false; }
+                    if (HasStarValues && StarValues[0] < 1.0 && StarValues[1] < 1.0 && StarValues[2] < 1.0)
+                    { error = $"{Op} 的 star_values 不能三档全为 0"; return false; }
                     break;
             }
             return true;
@@ -526,16 +615,51 @@ namespace WarIsland.Model
         /// <summary>本策略作用到哪些单位：all / troops / towers（BATON_12）。</summary>
         public string TargetUnits = StrategyUnitFilters.All;
 
+        /// <summary>三档解析缓存（1★/2★/3★；配置装载后不可变，缓存安全）。</summary>
+        private readonly List<StrategyEffect>[] _resolvedByStar = new List<StrategyEffect>[3];
+
         public bool IsActive => TriggerMode == StrategyTriggerModes.Active;
         public bool IsPassive => TriggerMode == StrategyTriggerModes.Passive;
 
-        /// <summary>某颗星生效的效果清单（唯一读取口）。</summary>
+        /// <summary>是否用了显式三档（`effects[].star_values`）。</summary>
+        public bool HasStarValues
+        {
+            get
+            {
+                for (int i = 0; i < Effects.Count; i++)
+                    if (Effects[i].HasStarValues) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 某颗星生效的效果清单（唯一读取口）。
+        ///   · `effects_by_star` 非空 → 旧口径，整份替换；
+        ///   · 否则 `effects[]` 里带 `star_values` 的条目按星级解析（0 = 该档不生效）；
+        ///   · 都没有 → 标量 `effects[]`。
+        /// </summary>
         public IReadOnlyList<StrategyEffect> EffectsOf(int star)
         {
-            if (EffectsByStar.Count == 0) return Effects;
-            int i = Math.Clamp(star, 1, 3) - 1;
-            if (i >= EffectsByStar.Count) i = EffectsByStar.Count - 1;
-            return EffectsByStar[i];
+            if (EffectsByStar.Count > 0)
+            {
+                int i0 = Math.Clamp(star, 1, 3) - 1;
+                if (i0 >= EffectsByStar.Count) i0 = EffectsByStar.Count - 1;
+                return EffectsByStar[i0];
+            }
+            if (!HasStarValues) return Effects;
+            int si = Math.Clamp(star, 1, 3) - 1;
+            if (_resolvedByStar[si] == null)
+            {
+                var list = new List<StrategyEffect>();
+                for (int i = 0; i < Effects.Count; i++)
+                {
+                    StrategyEffect e = Effects[i];
+                    if (!e.ActiveAt(star)) continue;
+                    list.Add(e.ResolvedFor(star));
+                }
+                _resolvedByStar[si] = list;
+            }
+            return _resolvedByStar[si];
         }
 
         /// <summary>允许产出某兵种（空 unit_ids = 全部允许）。</summary>
@@ -1114,7 +1238,7 @@ namespace WarIsland.Model
             {
                 var edd = JVal.AsDict(eo);
                 if (edd == null) continue;
-                into.Add(new StrategyEffect
+                var eff = new StrategyEffect
                 {
                     Op = JVal.Str(edd, "op", ""),
                     UnitId = JVal.Str(edd, "unit_id", ""),
@@ -1123,7 +1247,15 @@ namespace WarIsland.Model
                     Stacks = Math.Max(JVal.Int(edd, "stacks", 1), 1),
                     RangeAdd = JVal.Double(edd, "range_add", 0.0),
                     Layer = JVal.Str(edd, "layer", ""),
-                });
+                };
+                // BATON_B：显式三档 [1★, 2★, 3★]（长度不对留给 Validate 报错，这里原样收下）。
+                var sv = JVal.List(edd, "star_values");
+                if (sv != null)
+                {
+                    eff.StarValues = new double[sv.Count];
+                    for (int i = 0; i < sv.Count; i++) eff.StarValues[i] = JVal.ToDouble(sv[i], 0.0);
+                }
+                into.Add(eff);
             }
         }
 
@@ -1278,10 +1410,14 @@ namespace WarIsland.Model
                 errors.Add($"placement.footprint_ratio={FootprintRatio} 越界（0.38..0.44）");
             if (TowerPreviewMaxSlots < 1 || TowerPreviewMaxSlots > PlanningTowerPreview.MaxSlots)
                 errors.Add($"placement.tower_preview_max_slots={TowerPreviewMaxSlots} 越界（1..{PlanningTowerPreview.MaxSlots}）");
-            if (Rows != 3) errors.Add($"board.rows={Rows}，冻结规格是每列 3 格");
+            // 2026-12-08 BATON_B：冻结规格从 6×3 改为 **5×4（20 格）**。
+            if (Rows < 1 || Rows > 6) errors.Add($"board.rows={Rows} 越界（1..6）");
+            if (Cols != 5 || Rows != 4)
+                errors.Add($"board 冻结规格是 5 列 × 4 行（20 格），现在是 {Cols}×{Rows}");
 
-            // 开局预设（2026-12-02 第 8 棒）：**纯 6×3 棋盘内 1 兵营 + 1 农场 + 1 哨塔**。
-            // 兵营给 attack 卡落点、哨塔给 defense 卡落点、农场贴住兵营 → 第 1 回合不存在死手牌。
+            // 开局预设（2026-12-08 BATON_B）：**纯 5×4 棋盘内 L 型 1 农场 + 1 兵营 + 1 哨塔**。
+            // 农场 (0,0)、兵营 (0,1)、哨塔 (1,0)：兵营给 attack 卡落点、哨塔给 defense 卡落点、
+            // 农场贴住兵营（正上方）→ 第 1 回合不存在死手牌。
             int startBases = 0, startFarms = 0, startProducers = 0, startDefense = 0;
             var usedCells = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sb in StartBuildings)
@@ -1305,7 +1441,7 @@ namespace WarIsland.Model
             if (startBases != 0)
                 errors.Add($"开局不该再有 3D 基地（kind=keep）开局建筑，现在是 {startBases}");
             if (startFarms != 1 || startProducers != 1 || startDefense != 1)
-                errors.Add($"开局预设必须是 1 农场 + 1 产兵建筑 + 1 防御建筑（纯 6×3 棋盘内），" +
+                errors.Add($"开局预设必须是 1 农场 + 1 产兵建筑 + 1 防御建筑（纯 5×4 棋盘内），" +
                            $"现在是 农{startFarms}/产{startProducers}/防{startDefense}");
 
             foreach (var kv in Buildings)
@@ -1389,6 +1525,21 @@ namespace WarIsland.Model
                         {
                             if (!bucket[i].IsValid(out string effError))
                                 errors.Add($"被动策略 {kv.Key} 的 effects_by_star[{star + 1}★][{i}]：{effError}");
+                        }
+                    }
+                    // BATON_B：显式三档 —— 每颗星都要有至少一条生效效果，且解析后的值必须合法。
+                    if (s.HasStarValues)
+                    {
+                        for (int star = 1; star <= 3; star++)
+                        {
+                            IReadOnlyList<StrategyEffect> resolved = s.EffectsOf(star);
+                            if (resolved.Count == 0)
+                                errors.Add($"被动策略 {kv.Key} 的 {star}★ 档没有任何生效效果（star_values 全 0？）");
+                            for (int i = 0; i < resolved.Count; i++)
+                            {
+                                if (!resolved[i].IsValid(out string effError))
+                                    errors.Add($"被动策略 {kv.Key} 的 {star}★ 解析后 effects[{i}]：{effError}");
+                            }
                         }
                     }
                     if (s.CardTypes.Count > 0)

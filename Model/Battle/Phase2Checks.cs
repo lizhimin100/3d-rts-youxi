@@ -100,7 +100,7 @@ namespace WarIsland.Model
                 planErrors.Count == 0 ? $"{planning.Cards.Count} 张卡" : string.Join("; ", planErrors.Take(3)));
 
             report.Expect(!ContainsKey(planningDict, "pop"), "planning.json 已删除 pop 段（人口上限拦截取消）");
-            report.Expect(planning.Cols == 6 && planning.Rows == 3, "棋盘是 6 列 × 3 行（(col,row) 二维）",
+            report.Expect(planning.Cols == 5 && planning.Rows == 4, "棋盘是 5 列 × 4 行（(col,row) 二维）",
                 $"{planning.Cols}×{planning.Rows}");
 
             int keepCnt = 0, farmCnt = 0, producerCnt = 0, defenseCnt = 0;
@@ -131,7 +131,7 @@ namespace WarIsland.Model
             board.BeginPlanning();
             var arena = board.Arena;
             report.Expect(arena.ColumnCount == planning.Cols && arena.RowCount == planning.Rows,
-                "(col,row) 拓扑 = 6×3", $"{arena.ColumnCount}×{arena.RowCount}");
+                "(col,row) 拓扑 = 5×4", $"{arena.ColumnCount}×{arena.RowCount}");
 
             int barracksTile = arena.TileAt(0, 1);
             var startDesc = new System.Text.StringBuilder();
@@ -141,13 +141,13 @@ namespace WarIsland.Model
                 "兵营落在 (0,1)",
                 $"tile={barracksTile} log={startDesc}");
             report.Expect(board.BuildingAt(arena.TileAt(0, 0)) != null &&
-                          board.BuildingAt(arena.TileAt(0, 2)) != null,
-                "农场在 (0,0)、哨塔在 (0,2)（第 0 列一站齐三种地块策略）");
+                          board.BuildingAt(arena.TileAt(1, 0)) != null,
+                "农场在 (0,0)、哨塔在 (1,0)（L 型开局：三种地块策略齐备）");
 
             // 粮食层数：纵向相邻的农场 → 兵营格 +1 人
             CellBuff barracksBuff = board.BuffAt(barracksTile);
-            report.Expect(barracksBuff.UnitsAdd == 1,
-                "农场纵向相邻 → 兵营格「粮食给养」×1（每张训练牌 +1 人）",
+            report.Expect(barracksBuff.UnitsAdd == 2,
+                "农场纵向相邻 → 兵营格「粮食给养」×2（1★ 档；每张训练牌 +2 人）",
                 barracksBuff.Describe());
             BuildingDef barracksDef = planning.Buildings["barracks"];
             report.Expect(barracksDef.HasTileStrategy(TileStrategies.Recruit),
@@ -193,14 +193,14 @@ namespace WarIsland.Model
             report.Expect(noTile == 0, "反向验错③：建造牌不给格子（tile=0 空挥）被拒绝", $"ret={noTile}");
             report.Expect(board.Match.Cp == cpBeforeBuild, "被拒绝的落子不扣 CP", $"cp={board.Match.Cp}");
 
-            int farTile = arena.TileAt(5, 2);
+            int farTile = arena.TileAt(4, 3);
             BuildTargets farTargets = board.GetValidBuildTargets(barracksCard);
             report.Expect(farTargets.Empty.Contains(farTile) && farTargets.Empty.Count == board.EmptyTiles().Count,
                 "GetValidBuildTargets：所有已解锁空格都进 EmptyBuildTiles",
                 farTargets.Describe());
 
             int placed = board.PlaceBuild(barracksCard.Token, farTile);
-            report.Expect(placed == farTile, "建造牌指哪建哪（落在最远端的 (5,2)，不再被顺位绑住）",
+            report.Expect(placed == farTile, "建造牌指哪建哪（落在最远端的 (4,3)，不再被顺位绑住）",
                 $"tile={placed} want={farTile}");
 
             // ---- 7. 只吃 CP，没有人口上限 ----
@@ -272,7 +272,7 @@ namespace WarIsland.Model
             freeBoard.BeginPlanning();
             CardInstance f1 = freeBoard.Match.NewInstance("build_barracks", 2, true, true);
             freeBoard.Match.AddToHand(f1);
-            int anywhere = arena.TileAt(5, 2);
+            int anywhere = arena.TileAt(4, 3);
             int freePlaced = freeBoard.PlaceBuild(f1.Token, anywhere);
             report.Expect(freePlaced == anywhere, "免费高星牌带特许落子权（可放任意已解锁空格）",
                 $"tile={freePlaced} star={(freeBoard.BuildingAt(anywhere) != null ? freeBoard.BuildingAt(anywhere).Star : 0)}");
@@ -337,8 +337,8 @@ namespace WarIsland.Model
             var footmen = new List<PlannedSquad>();
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_infantry", 1, false, false));
             imprintBoard.PlayActivate("attack_infantry", imprintBarracksTile, footmen);
-            bool farmBonus = footmen.Count > 0 && footmen[0].Units == 4 && footmen[0].UnitsAdd == 1;
-            report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 3 名变 4 名（地面军团另 +2 见策略检查）",
+            bool farmBonus = footmen.Count > 0 && footmen[0].Units == 5 && footmen[0].UnitsAdd == 2;
+            report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 3 名变 5 名（1★ 档 +2；地面军团另算）",
                 footmen.Count > 0 ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd}" : "no squad");
 
             // ---- 12. 结算封顶 ----

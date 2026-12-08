@@ -462,6 +462,7 @@ namespace WarIsland.EditorStudio
         private static readonly string[] EffectOps =
         {
             "bonus_spawn", "bonus_spawn_count", "grant_unit_buff", "range_add",
+            "cp_bonus", "draw_bonus",
         };
 
         private Control BuildStrategyEffectsEditor(SheetRow row)
@@ -550,15 +551,12 @@ namespace WarIsland.EditorStudio
                 _fieldWires.Wire(unit, OptionButton.SignalName.ItemSelected,
                     new StudioRelay { LongHandler = sel => OnEffectUnitSelected(row, index, sel, unit) }, "FireLong");
                 line.AddChild(unit);
-                line.AddChild(StudioSkin.Caption("数量", StudioSkin.Sub));
-                line.AddChild(EffectSpin("effect_count_" + index, 1, 99, StrOf(e, "count"),
-                    v => OnEffectNumberChanged(row, index, "count", v)));
+                AddStarSpins(line, row, index, e, "count");
             }
             else if (op == "bonus_spawn_count")
             {
                 line.AddChild(StudioSkin.Caption("每次训练额外 +", StudioSkin.Sub));
-                line.AddChild(EffectSpin("effect_count_" + index, 1, 99, StrOf(e, "count"),
-                    v => OnEffectNumberChanged(row, index, "count", v)));
+                AddStarSpins(line, row, index, e, "count");
                 line.AddChild(StudioSkin.Caption("层名（可空）", StudioSkin.Sub));
                 var layer = new LineEdit
                 {
@@ -590,15 +588,18 @@ namespace WarIsland.EditorStudio
                 _fieldWires.Wire(status, OptionButton.SignalName.ItemSelected,
                     new StudioRelay { LongHandler = sel => OnEffectStatusSelected(row, index, sel, status) }, "FireLong");
                 line.AddChild(status);
-                line.AddChild(StudioSkin.Caption("层数", StudioSkin.Sub));
-                line.AddChild(EffectSpin("effect_stacks_" + index, 1, 99, StrOf(e, "stacks"),
-                    v => OnEffectNumberChanged(row, index, "stacks", v)));
+                AddStarSpins(line, row, index, e, "stacks");
             }
             else if (op == "range_add")
             {
                 line.AddChild(StudioSkin.Caption("远程射程 +", StudioSkin.Sub));
-                line.AddChild(EffectSpin("effect_range_" + index, 1, 9999, StrOf(e, "range_add"),
-                    v => OnEffectNumberChanged(row, index, "range_add", v)));
+                AddStarSpins(line, row, index, e, "range_add");
+            }
+            else if (op == "cp_bonus" || op == "draw_bonus")
+            {
+                line.AddChild(StudioSkin.Caption(op == "cp_bonus" ? "额外 CP +" : "额外抽牌 +",
+                    StudioSkin.Sub));
+                AddStarSpins(line, row, index, e, "count");
             }
 
             var del = StudioSkin.Button("移除", StudioSkin.Red, 28);
@@ -627,6 +628,41 @@ namespace WarIsland.EditorStudio
             _fieldWires.Wire(spin, SpinBox.SignalName.ValueChanged,
                 new StudioRelay { DoubleHandler = v => onChanged(v) }, "FireDouble");
             return spin;
+        }
+
+        /// <summary>
+        /// BATON_B：一条效果的 1★/2★/3★ 三个独立数值框。
+        /// 有三档表就逐档读；没有就先用标量把三档填成同一个值（第一次改动会写回 star_values）。
+        /// </summary>
+        private void AddStarSpins(HBoxContainer line, SheetRow row, int index, JNode e, string field)
+        {
+            JNode sv = e.Get("star_values");
+            double scalar = ParseOr(StrOf(e, field), 1.0);
+            double max = field == "range_add" ? 9999.0 : 99.0;
+            for (int star = 0; star < 3; star++)
+            {
+                double v = scalar;
+                if (sv != null && sv.IsArray && sv.Items.Count == 3 && sv.Items[star] != null)
+                    v = ParseOr(sv.Items[star].AsString(), scalar);
+                line.AddChild(StudioSkin.Caption((star + 1) + "★", StudioSkin.Sub));
+                var spin = new SpinBox
+                {
+                    Name = "effect_star_" + index + "_" + star,
+                    MinValue = 0,
+                    MaxValue = max,
+                    Step = 1,
+                    Value = v,
+                    CustomMinimumSize = new Vector2(76, 30),
+                    AllowGreater = false,
+                    AllowLesser = false,
+                    TooltipText = "0 = 该星级不生效",
+                };
+                int si = star;
+                _fieldWires.Wire(spin, SpinBox.SignalName.ValueChanged,
+                    new StudioRelay { DoubleHandler = val => OnEffectStarChanged(row, index, si, val) },
+                    "FireDouble");
+                line.AddChild(spin);
+            }
         }
 
         private static string StrOf(JNode node, string key)
@@ -695,6 +731,22 @@ namespace WarIsland.EditorStudio
         private void OnEffectLayerSubmitted(SheetRow row, int index, string text)
         {
             ApplyEffectEdit(row, index, "layer", text ?? "", false);
+        }
+
+        /// <summary>BATON_B：三档数值的单档写回（0 = 该档不生效）。</summary>
+        private void OnEffectStarChanged(SheetRow row, int index, int starIndex, double value)
+        {
+            if (_bindingEditor) return;
+            string raw = ((int)Math.Round(value)).ToString(CultureInfo.InvariantCulture);
+            string err = _root.Doc.Model.SetStrategyStarValue(row.Id, index, starIndex, raw);
+            if (err != null)
+            {
+                _root.SetStatus("拒绝修改：" + err, StudioSkin.Red);
+                return;
+            }
+            RefreshRowCells(Current, _selectedRow);
+            _root.OnModelEdited();
+            _root.SetStatus("已改 " + (starIndex + 1) + "★ 策略值（未保存）", StudioSkin.Gold);
         }
 
         private void ApplyEffectEdit(SheetRow row, int index, string field, string value, bool rebuild)

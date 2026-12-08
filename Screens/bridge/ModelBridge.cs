@@ -833,6 +833,73 @@ namespace WarIsland.Bridge
         /// **截图/自检专用**：往手牌里发一张**已锻造 +** 的牌（坚毅+ 的指定废除浮层要用）。
         /// 正式玩法永远不会调它 —— 升级态由第 13 棒营火锻造写入。
         /// </summary>
+        /// <summary>**截图/自检专用**：给规划期加 CP（只给静帧验收凑牌，正式玩法没有这个入口）。</summary>
+        public Godot.Collections.Dictionary CampaignDebugAddCp(int handle, int amount)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            session.Match.AddCp(Math.Max(amount, 0), true);
+            return InfoDict(session);
+        }
+
+        /// <summary>
+        /// **截图/自检专用**：直接把一座棋盘建筑设成指定星级（1~3），并同步到 Arena。
+        /// 正式玩法只通过三合一 / 建造牌升星；这个钩子只给"星徽 / 升星白闪"验收拍静帧用。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugSetBuildingStar(int handle, int tile, int star)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (tile <= 0) return Err("tile 必须 > 0");
+            session.Board.SetBuildingStarForCheck(tile, Math.Clamp(star, 1, 3));
+            session.SyncArenaForCheck();
+            return InfoDict(session);
+        }
+
+        /// <summary>
+        /// BATON_B：策略三档探针 —— 解析 planning.json 后直接读 `EffectsOf(1/2/3)`，
+        /// 返回每颗星解析出来的效果（op/count/stacks/range_add/unit_id/status_id）。
+        /// 检查侧只读，不重推"星级该怎么算"。
+        /// </summary>
+        public Godot.Collections.Dictionary StrategyStarProbe(
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            string strategyId)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var cfg = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            if (cfg == null || !cfg.TileStrategyTable.TryGetValue(strategyId ?? "", out TileStrategyDef def))
+                return Err("找不到策略：" + strategyId);
+            var stars = new Godot.Collections.Array();
+            for (int star = 1; star <= 3; star++)
+            {
+                var row = new Godot.Collections.Array();
+                foreach (StrategyEffect e in def.EffectsOf(star))
+                {
+                    row.Add(new Godot.Collections.Dictionary
+                    {
+                        { "op", e.Op },
+                        { "count", e.Count },
+                        { "stacks", e.Stacks },
+                        { "range_add", e.RangeAdd },
+                        { "unit_id", e.UnitId },
+                        { "status_id", e.StatusId },
+                    });
+                }
+                stars.Add(row);
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "strategy", strategyId },
+                { "stars", stars },
+                { "errors", ToGodotArray(notes) },
+            };
+        }
+
         public Godot.Collections.Dictionary CampaignDebugGrantCardPlus(int handle, string cardId)
         {
             var session = Session(handle);
@@ -1122,7 +1189,7 @@ namespace WarIsland.Bridge
 
         /// <summary>
         /// 建筑事件队列（天降落子 / 升星金光的唯一来源）：
-        /// `kind` = placed / upgraded，`col/row` 是 6×3 棋盘逻辑坐标，`id` = 建筑 id，`star` = 星级。
+        /// `kind` = placed / upgraded，`col/row` 是 5×4 棋盘逻辑坐标，`id` = 建筑 id，`star` = 星级。
         /// </summary>
         public Godot.Collections.Dictionary CampaignBoardEvents(int handle)
         {
@@ -2272,7 +2339,8 @@ namespace WarIsland.Bridge
             int files = Math.Max(tuning.MaxFiles, UnitTiers.FrontToBack.Length * 2);
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
                 counts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
-                tuning.TowerFilePitch, tuning.TowerFilesMax);
+                tuning.TowerFilePitch, tuning.TowerFilesMax,
+                tuning.MaxPerRowUnit, tuning.MaxPerRowTower);
 
             var pts = new List<System.Numerics.Vector2>(n);
             for (int i = 0; i < n; i++)
@@ -2300,6 +2368,8 @@ namespace WarIsland.Bridge
                 { "ok", n == 1 || gap >= 0.0 },
                 { "towers", n },
                 { "per_row", layout.TowerFilesMax },
+                { "max_per_row_unit", layout.MaxPerRowUnit },
+                { "max_per_row_tower", layout.MaxPerRowTower },
                 { "ranks", layout.TierRanks[UnitTiers.IndexOf(UnitTier.Tower)] },
                 { "tower_file_pitch", layout.TowerFilePitch },
                 { "footprint_units", fp },
@@ -2307,6 +2377,77 @@ namespace WarIsland.Bridge
                 { "min_edge_gap_units", n == 1 ? 0.0 : gap },
                 { "min_edge_gap_m", n == 1 ? 0.0 : gap * RtsUnits.R1 },
                 { "positions", positions },
+            };
+        }
+
+        /// <summary>100 局纯 Model 小队攻防推演（胜率 + DPS + 阵型/寻路指标）。</summary>
+        /// <summary>
+        /// 2026-12-08 BATON_B：折排探针 —— 直接调 <see cref="FormationPlan.FormationLayout"/>，
+        /// 返回每层单排上限、排数、每排人数、层前/层后纵深，以及相邻层最小净距（游戏数值）。
+        /// 检查侧只读这些数，不重推坐标。
+        /// </summary>
+        public Godot.Collections.Dictionary FormationWrapProbe(
+            int melee, int ranged, int tower, int siege,
+            Godot.Collections.Dictionary tuningDict)
+        {
+            var tuning = BattleTuning.FromDict(ToPlainDict(tuningDict));
+            var counts = new int[4];
+            counts[UnitTiers.IndexOf(UnitTier.Melee)] = Math.Max(melee, 0);
+            counts[UnitTiers.IndexOf(UnitTier.Ranged)] = Math.Max(ranged, 0);
+            counts[UnitTiers.IndexOf(UnitTier.Tower)] = Math.Max(tower, 0);
+            counts[UnitTiers.IndexOf(UnitTier.Siege)] = Math.Max(siege, 0);
+            int files = Math.Max(tuning.MaxFiles, UnitTiers.FrontToBack.Length * 2);
+            FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
+                counts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
+                tuning.TowerFilePitch, tuning.TowerFilesMax,
+                tuning.MaxPerRowUnit, tuning.MaxPerRowTower);
+
+            var ranks = new Godot.Collections.Array();
+            var perRow = new Godot.Collections.Array();
+            var rows = new Godot.Collections.Array();
+            var front = new Godot.Collections.Array();
+            var back = new Godot.Collections.Array();
+            double minGap = double.MaxValue;
+            double prevBack = 0.0;
+            for (int t = 0; t < 4; t++)
+            {
+                UnitTier tier = (UnitTier)(t + 1);
+                int n = counts[t];
+                int pr = Math.Max(layout.TierFiles[t], 1);
+                int rk = layout.TierRanks[t];
+                ranks.Add(rk);
+                perRow.Add(pr);
+                var rowCounts = new Godot.Collections.Array();
+                int left = n;
+                while (left > 0)
+                {
+                    int take = Math.Min(pr, left);
+                    rowCounts.Add(take);
+                    left -= take;
+                }
+                rows.Add(rowCounts);
+                double f = layout.DepthOf(tier);
+                double pitch = t == UnitTiers.IndexOf(UnitTier.Tower)
+                    ? Math.Max(layout.RankPitch, layout.TowerFilePitch)
+                    : layout.RankPitch;
+                double b = f + Math.Max(rk - 1, 0) * pitch;
+                front.Add(f);
+                back.Add(b);
+                if (t > 0) minGap = Math.Min(minGap, f - prevBack);
+                prevBack = b;
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "unit_per_row", layout.MaxPerRowUnit },
+                { "tower_per_row", layout.TowerFilesMax },
+                { "ranks", ranks },
+                { "per_row", perRow },
+                { "rows", rows },
+                { "front", front },
+                { "back", back },
+                { "min_tier_gap_units", minGap == double.MaxValue ? 0.0 : minGap },
+                { "min_tier_gap_m", minGap == double.MaxValue ? 0.0 : minGap * RtsUnits.R1 },
             };
         }
 

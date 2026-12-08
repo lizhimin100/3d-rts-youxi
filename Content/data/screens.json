@@ -364,7 +364,7 @@
 				"pitch": 82.0
 			},
 			"wait_after": 0.6,
-			"$note": "棋盘验收：俯视玩家区 3×6 —— 一眼数得清 18 格、相邻格只有轻微冷暖/明暗差、地面纹理仍透得出来。"
+			"$note": "棋盘验收：俯视玩家区 4 行 × 5 列 —— 一眼数得清 20 格、相邻格只有轻微冷暖/明暗差、地面纹理仍透得出来。"
 		},
 		"battle_sandbox": {
 			"scene": "res://Screens/scenes/战役.tscn",
@@ -395,8 +395,78 @@
 			"wait_after": 0.6,
 			"$note": "沙盘验收：低机位（24°）从战场内侧看出去 —— 近处是平整战术区，远侧是抬起来的土层斜坡与丘陵，能读出这块地是「有厚度的立体沙盘」而不是一张纸。"
 		},
+		"baton_b_board5x4": {
+			"description": "BATON_B 验收①：5×4 棋盘 20 格 + L 型开局（farm(0,0)/barracks(0,1)/watchtower(1,0)）+ 干净边距（20 格全在黄金区、0 压 HUD）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"planning_probe",
+					"all_20=1"
+				],
+				[
+					"planning_probe",
+					"overlap=0"
+				],
+				[
+					"star_badge_probe",
+					"badge2=0 badge3=0"
+				]
+			],
+			"wait_after": 0.6,
+			"$note": "开局三建筑坐标由 check_all 的 farm(0,0)/barracks(0,1)/watchtower(1,0) 断言兜底；这里拍运行时全景。"
+		},
+		"baton_b_star_badges": {
+			"description": "BATON_B 验收②：升星星徽 —— 兵营 2★ 银金 V、农场 3★ 金五角星（1★ 无徽），升星瞬间 2.5s 白闪",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"shot_camera": {
+				"focus": [
+					-87.0,
+					-4.15
+				],
+				"dist": 22.0,
+				"pitch": 58.0
+			},
+			"calls_before": [
+				{
+					"call": "debug_set_building_star",
+					"args": [
+						7,
+						2
+					],
+					"wait": 0.35
+				},
+				{
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"star_badge_probe",
+							"badge2=1 badge3=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"star_badge_probe",
+					"badge2=1 badge3=1"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "tile 7 = 兵营(0,1) 设 2★；tile 2 = 农场(0,0) 设 3★。白闪仍在 2.5s 内，截图能同时看到徽章与白闪。"
+		},
 		"battle_plan": {
-			"description": "规划期全景：纯 6×3 棋盘 18 格单屏全显（无 3D 基地；1 兵营 + 1 农场 + 1 哨塔 = 第 0 列三格）+ 贴边 HUD",
+			"description": "规划期全景：纯 5×4 棋盘 20 格单屏全显（无 3D 基地；农场(0,0) + 兵营(0,1) + 哨塔(1,0) = L 型开局）+ 贴边 HUD",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -406,7 +476,7 @@
 				],
 				[
 					"planning_probe",
-					"all_18=1"
+					"all_20=1"
 				],
 				[
 					"space_probe",
@@ -414,7 +484,7 @@
 				]
 			],
 			"wait_after": 0.8,
-			"$note": "开局建筑数 3（barracks + farm + watchtower，正好填满第 0 列：产兵策略有兵营格、立塔策略有哨塔格，首回合不存在死手牌）；planning_probe 读运行时真值。"
+			"$note": "开局建筑数 3（farm(0,0) + barracks(0,1) + watchtower(1,0) 的 L 型：产兵策略有兵营格、立塔策略有哨塔格，首回合不存在死手牌）；planning_probe 读运行时真值。"
 		},
 		"battle_stack3": {
 			"description": "同一兵营格连打 3 张训练牌（步兵）：12 名单位在安全阵列区内排成紧凑方阵，不出格/不压建筑",
@@ -425,7 +495,7 @@
 				">=9"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 15.5,
 				"pitch": 58.0
 			},
@@ -434,7 +504,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -446,7 +516,7 @@
 				},
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -458,7 +528,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -471,7 +541,7 @@
 			]
 		},
 		"battle_build": {
-			"description": "拖建造牌到 (1,0) 空格松手 → 第 4 座建筑落在玩家指定的那一格（不再按列顺位）",
+			"description": "拖建造牌到 (1,1) 空格松手 → 第 4 座建筑落在玩家指定的那一格（不再按列顺位）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"expect_scene_state": [
@@ -479,16 +549,16 @@
 				"4"
 			],
 			"shot_camera": {
-				"focus_tile": 3,
+				"focus_tile": 8,
 				"dist": 24.0,
 				"pitch": 46.0
 			},
 			"wait_after": 0.9,
-			"$note": "BATON_3：建造牌 = 实体落子，拖到哪格就建在哪格；这一格 (1,0) 不是旧的 next-fill 也能成功。",
+			"$note": "BATON_3：建造牌 = 实体落子，拖到哪格就建在哪格；这一格 (1,1) 不是旧的 next-fill 也能成功。",
 			"drag": [
 				{
 					"card": "BuildCard_build_barracks",
-					"to_tile": 3,
+					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -501,7 +571,7 @@
 			]
 		},
 		"battle_build_aim": {
-			"description": "单击选中建造牌 → 棋盘双色高亮：15 个空格（可新建）/ 1 个同名同星建筑（可叠合）；悬停格没有邻格加成（左右加成已取消）",
+			"description": "单击选中建造牌 → 棋盘双色高亮：17 个空格（可新建）/ 1 个同名同星建筑（可叠合）；悬停格没有邻格加成（左右加成已取消）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"click_card": "BuildCard_build_barracks",
@@ -531,7 +601,7 @@
 				]
 			],
 			"shot_camera": {
-				"focus_tile": 14,
+				"focus_tile": 3,
 				"dist": 17.0,
 				"pitch": 47.0
 			},
@@ -539,7 +609,7 @@
 			"$note": "高亮清单全部来自 Model 的 CampaignBuildTargets（空格 / 同名同星叠合两类）；邻格加成只点亮\"真的给了加成\"的格子（BATON_4：农场仅上下、哨塔无被动加成），悬停 (1,2)=tile15 时不会再有 +100 射程预览。"
 		},
 		"battle_build_targets": {
-			"description": "武装建造牌（无悬浮卡遮挡）→ 棋盘双色高亮全览：15 个空格 = 可新建，1 个同名同星建筑 = 可叠合",
+			"description": "武装建造牌（无悬浮卡遮挡）→ 棋盘双色高亮全览：17 个空格 = 可新建，1 个同名同星建筑 = 可叠合",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"calls": [
@@ -572,12 +642,202 @@
 				]
 			],
 			"shot_camera": {
-				"focus_tile": 9,
+				"focus_tile": 8,
 				"dist": 34.0,
 				"pitch": 48.0
 			},
 			"wait_after": 0.5,
 			"$note": "两条入口（手牌拖拽/单击 与 武装）都走同一份 Model 落点：空格草绿填充 + 同名同星亮金脉动框；probe 读运行时真值，不读源码。"
+		},
+		"baton_b_battle_wrap": {
+			"description": "BATON_B 验收③：战前布阵 —— 20 名 3★ 单兵折成 2 排（10+10）、8 座 3★ 塔折成 2 排（5+3），2★/3★ 星徽与开场白闪可见",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls_before": [
+				{
+					"call": "debug_set_building_star",
+					"args": [
+						7,
+						3
+					],
+					"wait": 0.2
+				},
+				{
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						3
+					],
+					"wait": 0.2
+				},
+				{
+					"call": "debug_add_cp",
+					"args": [
+						6
+					],
+					"wait": 0.2
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"wait": 0.15
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 7,
+					"steps": 8,
+					"hold": 0.2,
+					"action": "release",
+					"wait": 0.35,
+					"expect_after": [
+						"army_units",
+						">=10"
+					]
+				},
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 7,
+					"steps": 8,
+					"hold": 0.2,
+					"action": "release",
+					"wait": 0.35,
+					"expect_after": [
+						"army_units",
+						">=20"
+					]
+				},
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.2,
+					"action": "release",
+					"wait": 0.30,
+					"expect_after": [
+						"planned_towers",
+						">=1"
+					]
+				},
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.2,
+					"action": "release",
+					"wait": 0.30,
+					"expect_after": [
+						"planned_towers",
+						">=2"
+					]
+				},
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.2,
+					"action": "release",
+					"wait": 0.30,
+					"expect_after": [
+						"planned_towers",
+						">=3"
+					]
+				},
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.2,
+					"action": "release",
+					"wait": 0.30,
+					"expect_after": [
+						"planned_towers",
+						">=4"
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "StartButton",
+					"expect_state": [
+						"phase_name",
+						"battle"
+					],
+					"wait": 1.1
+				}
+			],
+			"expect_scene_state": [
+				[
+					"battle_phase",
+					"formation_countdown"
+				],
+				[
+					"army_units",
+					">=20"
+				],
+				[
+					"planned_towers",
+					">=4"
+				],
+				[
+					"star_badge_probe",
+					"badge3="
+				],
+				[
+					"star_badge_probe",
+					"nodes=28"
+				]
+			],
+			"shot_camera": {
+				"pitch": 62.0,
+				"yaw": 90.0,
+				"dist": 20.0,
+				"focus": [
+					-21.0,
+					0.0
+				]
+			},
+			"defer_camera": true,
+			"wait_after": 0.8,
+			"$note": "兵营/哨塔都先设 3★：2 张步兵牌 = 20 名 3★ 单兵（10+10），4 张立塔牌 = 8 座 3★ 塔（5+3）。白闪在 3 秒倒计时内错峰起闪。"
 		},
 		"battle_countdown": {
 			"description": "战前布阵倒计时：敌我双排对称方阵全部列阵待命，屏幕中上方显示 3",
@@ -600,7 +860,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -612,7 +872,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -653,7 +913,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -665,7 +925,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -697,7 +957,7 @@
 				"1"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 9.5,
 				"pitch": 46.0
 			},
@@ -706,7 +966,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -718,7 +978,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -739,7 +999,7 @@
 				">=3"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 17.0,
 				"pitch": 52.0
 			},
@@ -748,7 +1008,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"expect_state": [
@@ -769,7 +1029,7 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 15.0,
 				"pitch": 50.0
 			},
@@ -778,7 +1038,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -800,7 +1060,7 @@
 				">=1"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 13.0,
 				"pitch": 50.0
 			},
@@ -810,7 +1070,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -850,7 +1110,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -862,7 +1122,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -894,7 +1154,7 @@
 				"cards=5"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 40.0,
 				"pitch": 56.0
 			},
@@ -912,7 +1172,7 @@
 				"cards=5"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 40.0,
 				"pitch": 56.0
 			},
@@ -946,11 +1206,11 @@
 				}
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 34.0,
 				"pitch": 52.0
 			},
-			"$note": "松手前（capture）截的是拖拽态；松手后 Model 按列顺位把兵营放到 (1,0)，建筑数 4 → 5。"
+			"$note": "松手前（capture）截的是拖拽态；松手后 Model 把兵营放到 (1,1)，建筑数 4 → 5。"
 		},
 		"card_drag_target": {
 			"description": "轨道 B：指向牌停靠 + 贝塞尔箭节曲线 + 兵营格翠绿高亮（松手空降 3 名）",
@@ -959,7 +1219,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 10,
 					"hold": 0.28,
 					"capture": true,
@@ -976,7 +1236,7 @@
 				}
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 26.0,
 				"pitch": 48.0
 			},
@@ -989,7 +1249,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.22,
 					"expect_state": [
@@ -1005,7 +1265,7 @@
 				}
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 30.0,
 				"pitch": 50.0
 			},
@@ -1051,7 +1311,7 @@
 				"cards=5"
 			],
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 30.0,
 				"pitch": 50.0
 			},
@@ -1117,7 +1377,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1129,7 +1389,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1160,7 +1420,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 10,
 					"hold": 0.3,
 					"capture": true,
@@ -1185,7 +1445,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 19,
+					"to_tile": 29,
 					"steps": 10,
 					"hold": 0.3,
 					"capture": true,
@@ -1232,7 +1492,7 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"shot_camera": {
-				"focus_tile": 8,
+				"focus_tile": 7,
 				"dist": 26.0,
 				"pitch": 48.0
 			},
@@ -1260,7 +1520,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1272,7 +1532,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1368,7 +1628,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1380,7 +1640,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1564,7 +1824,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1573,7 +1833,7 @@
 				},
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1825,7 +2085,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -1837,7 +2097,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2006,7 +2266,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2018,7 +2278,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2093,7 +2353,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2105,7 +2365,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2207,7 +2467,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2241,7 +2501,7 @@
 			"drag": [
 				{
 					"card": "BuildCard_build_barracks",
-					"to_tile": 3,
+					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2297,7 +2557,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2309,7 +2569,7 @@
 				},
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2351,13 +2611,13 @@
 			"$note": "规划期与战斗期共用同一套样式资源（Content/ui/styles），视觉浑然一体。"
 		},
 		"battle_farm_aura": {
-			"description": "规划期：农场只作用上下格 —— 在 (1,0) 建农场后，悬停正下方 (1,1) 才点亮邻格加成（+1 人），左右不亮",
+			"description": "规划期：农场只作用上下格 —— 在 (1,1) 建农场后，悬停正下方 (1,2) 才点亮邻格加成（+2 人），左右不亮",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"drag": [
 				{
 					"card": "BuildCard_build_farm",
-					"to_tile": 3,
+					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2387,7 +2647,7 @@
 				]
 			],
 			"shot_camera": {
-				"focus_tile": 9,
+				"focus_tile": 8,
 				"dist": 14.0,
 				"pitch": 52.0
 			},
@@ -2401,7 +2661,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
@@ -2439,7 +2699,7 @@
 				]
 			],
 			"shot_camera": {
-				"focus_tile": 14,
+				"focus_tile": 3,
 				"dist": 12.0,
 				"pitch": 48.0
 			},
@@ -2453,7 +2713,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_defense_watchtower",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.25,
 					"action": "release",
@@ -2574,7 +2834,7 @@
 			"delay": 8.0,
 			"hovers": [
 				{
-					"tile": 8,
+					"tile": 7,
 					"expect": "Level1",
 					"wait": 0.60
 				}
@@ -2602,7 +2862,7 @@
 			"delay": 8.0,
 			"hovers": [
 				{
-					"tile": 14,
+					"tile": 3,
 					"expect": "Level1",
 					"wait": 0.60
 				}
@@ -2630,7 +2890,7 @@
 			"delay": 8.0,
 			"hovers": [
 				{
-					"tile": 8,
+					"tile": 7,
 					"expect": "Level1",
 					"wait": 0.60
 				},
@@ -2960,7 +3220,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_resolve",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",
@@ -2996,7 +3256,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_resolve",
-					"to_tile": 14,
+					"to_tile": 3,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",
@@ -3050,7 +3310,7 @@
 			"drag": [
 				{
 					"card": "BuildCard_build_blacksmith",
-					"to_tile": 9,
+					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",
@@ -3061,7 +3321,7 @@
 				},
 				{
 					"card": "BuildCard_build_town_hall",
-					"to_tile": 10,
+					"to_tile": 4,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",
@@ -3073,7 +3333,7 @@
 			],
 			"hovers": [
 				{
-					"tile": 9,
+					"tile": 8,
 					"expect": "Level1",
 					"wait": 0.6
 				}
@@ -3084,7 +3344,7 @@
 				["tooltip_probe", "clip=0"]
 			],
 			"shot_camera": {
-				"focus_tile": 9,
+				"focus_tile": 8,
 				"dist": 23.0,
 				"pitch": 42.0
 			},
@@ -3117,7 +3377,7 @@
 			"drag": [
 				{
 					"card": "BuildCard_build_blacksmith",
-					"to_tile": 9,
+					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",
@@ -3128,7 +3388,7 @@
 				},
 				{
 					"card": "BuildCard_build_town_hall",
-					"to_tile": 10,
+					"to_tile": 4,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",
@@ -3140,7 +3400,7 @@
 			],
 			"hovers": [
 				{
-					"tile": 10,
+					"tile": 4,
 					"expect": "Level1",
 					"wait": 0.6
 				}
@@ -3151,7 +3411,7 @@
 				["tooltip_probe", "clip=0"]
 			],
 			"shot_camera": {
-				"focus_tile": 10,
+				"focus_tile": 4,
 				"dist": 23.0,
 				"pitch": 42.0
 			},
@@ -3188,7 +3448,7 @@
 			"drag": [
 				{
 					"card": "StrategyCard_attack_infantry",
-					"to_tile": 8,
+					"to_tile": 7,
 					"steps": 8,
 					"hold": 0.3,
 					"action": "release",

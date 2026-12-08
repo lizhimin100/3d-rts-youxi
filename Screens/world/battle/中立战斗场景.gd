@@ -96,6 +96,18 @@ func refresh(view: Dictionary, selected: Array) -> void:
 		units.call("update_view", view, selected, Vector3.ZERO, false)
 
 
+## BATON_B：战前 3 秒倒计时内，2★/3★ 单位整军齐闪（1★ 不闪）。
+func flash_starred_units(stagger: float = -1.0) -> int:
+	if units == null or not is_instance_valid(units) or not units.has_method("flash_starred_units"):
+		return 0
+	return int(units.call("flash_starred_units", stagger))
+
+
+## 探针：`badge2=3 badge3=1 flash=4`。
+func star_probe() -> String:
+	return String(units.call("star_probe")) if units != null and is_instance_valid(units) else "badge2=0 badge3=0 flash=0"
+
+
 ## 伤害跳字：Model 每帧排空的事件队列原样转给单兵层（颜色由 feedback 决定）。
 func push_hits(events: Array) -> void:
 	if units != null and is_instance_valid(units):

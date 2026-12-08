@@ -4,7 +4,7 @@ extends Node3D
 ## 属于：Screens/world/battle（表现层）
 ##
 ## 与规划镜头（战役镜头.gd）分家的原因：
-##   · 规划镜头解的是"18 格贴满安全区"的固定构图，还带主堡/黄金区分支；
+##   · 规划镜头解的是"20 格贴满安全区"的固定构图，还带主堡/黄金区分支；
 ##   · 战斗镜头只需要"装下这块 60m 演武场 + 跟随打成一团的人"，逻辑少一半，
 ##     而且两张地图的尺寸/中心完全不同 —— 硬塞进一个脚本只会到处 if(phase)。
 
@@ -26,6 +26,7 @@ var _want_focus := Vector3.ZERO
 var _dist := 40.0
 var _want_dist := 40.0
 var _fit := 40.0
+var _yaw := 0.0
 var _pitch := PITCH_DEG
 var _follow := Vector3.ZERO
 var _has_follow := false
@@ -78,6 +79,8 @@ func apply_shot(spec: Dictionary, battle_centroid: Vector3) -> void:
 		_want_dist = clampf(float(spec["dist"]), DIST_MIN, DIST_MAX)
 	if spec.has("pitch"):
 		_pitch = clampf(float(spec["pitch"]), 8.0, 82.0)
+	if spec.has("yaw"):
+		_yaw = deg_to_rad(float(spec["yaw"]))
 	_want_focus = _clamp_focus(Vector3(fx, 0.0, fz))
 	snap()
 
@@ -125,7 +128,7 @@ func _fits(focus: Vector3, probes: Array[Vector3], dist: float) -> bool:
 
 func _place(center: Vector3, dist: float) -> void:
 	var pitch := deg_to_rad(_pitch)
-	camera.global_position = center + Vector3(0.0, sin(pitch), cos(pitch)) * dist
+	camera.global_position = center + Vector3(sin(_yaw) * cos(pitch), sin(pitch), cos(_yaw) * cos(pitch)) * dist
 	camera.look_at(center, Vector3.UP)
 
 

@@ -331,13 +331,13 @@ namespace WarIsland.Model
             int farmTile = board.Arena.TileAt(0, 0);
             int upTile = board.Arena.TileAt(0, 1);      // 农场正下方
             int rightTile = board.Arena.TileAt(1, 0);   // 农场右邻
-            int towerTile = board.Arena.TileAt(0, 2);
-            int besideTower = board.Arena.TileAt(1, 2); // 哨塔右邻
+            int towerTile = board.Arena.TileAt(1, 0);
+            int besideTower = board.Arena.TileAt(2, 0); // 哨塔右邻
 
             CellBuff below = board.BuffAt(upTile);
             CellBuff right = board.BuffAt(rightTile);
-            report.Expect(farmTile > 0 && upTile > 0 && below.UnitsAdd >= 1,
-                "农场仅上下：正下方格吃到「粮食给养」+1 人", below.Describe());
+            report.Expect(farmTile > 0 && upTile > 0 && below.UnitsAdd >= 2,
+                "农场仅上下：正下方格吃到「粮食给养」+2 人（1★ 档）", below.Describe());
             report.Expect(rightTile > 0 && right.UnitsAdd == 0,
                 "农场仅上下：右邻格**不再**吃到任何加成（左右已取消）", right.Describe());
 
@@ -365,9 +365,9 @@ namespace WarIsland.Model
             List<NeighborContribution> onFarmCell = board.NeighborContributions(upTile);
             bool farmListed = false;
             for (int i = 0; i < onFarmCell.Count; i++)
-                if (onFarmCell[i].FromTile == farmTile && onFarmCell[i].UnitsAdd >= 1) farmListed = true;
+                if (onFarmCell[i].FromTile == farmTile && onFarmCell[i].UnitsAdd >= 2) farmListed = true;
             report.Expect(farmListed,
-                "邻格预览：悬停农场正下方格时，农场点亮并给出 +1 人", $"n={onFarmCell.Count}");
+                "邻格预览：悬停农场正下方格时，农场点亮并给出 +2 人", $"n={onFarmCell.Count}");
 
             // 反向验错：把「粮食给养」的 target_scope 改成 cross_neighbors → 右邻必须立刻吃到 +1
             if (planning.TileStrategyTable.TryGetValue(TileStrategies.GrainSupply, out TileStrategyDef grainDef))
@@ -402,23 +402,24 @@ namespace WarIsland.Model
                 $"pitch={tuning.TowerFilePitch:0} fp={fp:0} gap={gapUnits:0}（{(gapUnits * RtsUnits.R1):0.00} m）");
 
             var layout = FormationPlan.FormationLayout.Plan(
-                new[] { 0, 0, 4, 0 }, 24, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
-                tuning.TowerFilePitch, tuning.TowerFilesMax);
-            report.Expect(layout.TierFiles[UnitTiers.IndexOf(UnitTier.Tower)] == tuning.TowerFilesMax &&
+                new[] { 0, 0, 7, 0 }, 24, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
+                tuning.TowerFilePitch, tuning.TowerFilesMax,
+                tuning.MaxPerRowUnit, tuning.MaxPerRowTower);
+            report.Expect(layout.TierFiles[UnitTiers.IndexOf(UnitTier.Tower)] == 5 &&
                           layout.TierRanks[UnitTiers.IndexOf(UnitTier.Tower)] == 2,
-                "塔几何：4 座塔折成 2 排 × 3 座（单排上限来自数据）",
+                "塔几何：7 座塔折成 2 排（5 + 2，单排上限来自数据）",
                 layout.Describe());
 
             // 同排相邻两座的边缘距离 = pitch - 2×fp；逐对算一遍（不重推坐标，只读 FormationPlan）。
             double minEdge = double.MaxValue;
-            for (int i = 1; i < 3; i++)
+            for (int i = 1; i < 5; i++)
             {
                 double a = layout.LateralOf(UnitTier.Tower, i - 1);
                 double b = layout.LateralOf(UnitTier.Tower, i);
                 minEdge = Math.Min(minEdge, Math.Abs(b - a) - fp * 2.0);
             }
             report.Expect(minEdge >= MinTowerGapUnits,
-                "塔几何：同排 3 座塔两两不穿模（最小底座外缘缝 ≥0.9 m）",
+                "塔几何：同排 5 座塔两两不穿模（最小底座外缘缝 ≥0.9 m）",
                 $"min_edge={minEdge:0}（{minEdge * RtsUnits.R1:0.00} m）");
 
             // 反向验错：把占地半径放大到 pitch 的一半以上 → 同一套几何必须报重叠。

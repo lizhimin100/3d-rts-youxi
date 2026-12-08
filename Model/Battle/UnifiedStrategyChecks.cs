@@ -54,8 +54,8 @@ namespace WarIsland.Model
             TileStrategyDef grain = cfg.TileStrategyTable.TryGetValue("grain_supply", out TileStrategyDef g) ? g : null;
             int grainAdd = grain == null ? 0 : SumUnitsAdd(grain, 1);
             report.Expect(grain != null && grain.IsPassive && grain.TargetScope == StrategyScopes.VerticalNeighbors
-                          && grainAdd == 1,
-                "统一策略：粮食给养 = 被动/正上正下/1★ 每次训练 +1 人",
+                          && grainAdd == 2,
+                "统一策略：粮食给养 = 被动/正上正下/1★ 每次训练 +2 人",
                 grain == null ? "missing" : $"scope={grain.TargetScope} add={grainAdd}");
 
             TileStrategyDef legion = cfg.TileStrategyTable.TryGetValue("ground_legion", out TileStrategyDef l) ? l : null;
@@ -107,7 +107,7 @@ namespace WarIsland.Model
             board.BeginPlanning();
             BoardBuilding barracks = board.BuildingAtColRow(0, 1);
             BoardBuilding farm = board.BuildingAtColRow(0, 0);
-            BoardBuilding tower = board.BuildingAtColRow(0, 2);
+            BoardBuilding tower = board.BuildingAtColRow(1, 0);
             report.Expect(barracks != null && farm != null && tower != null,
                 "统一策略：开局棋盘 = 兵营(0,1) + 农场(0,0) + 哨塔(0,2)",
                 $"barracks={(barracks == null ? "null" : barracks.DefId)} farm={(farm == null ? "null" : farm.DefId)} tower={(tower == null ? "null" : tower.DefId)}");
@@ -139,7 +139,7 @@ namespace WarIsland.Model
                 "统一策略：弩兵训练牌可落兵营（招到通用征募），但仍不能落哨塔",
                 $"barracks={cbBarracks.Ok}/{cbBarracks.Reason} tower={cbTower.Ok}/{cbTower.Reason}");
 
-            // 真实训练：卡面 3 步兵 + 粮食 1 + 地面军团 2 = 6 人，全部 ★1，来源=兵营。
+            // 真实训练：卡面 3 步兵 + 粮食 2（1★ 档）+ 地面军团 2 = 7 人，全部 ★1，来源=兵营。
             board.Match.AddCp(20);
             CardInstance inf = board.Match.NewInstance("attack_infantry", 1, false, false);
             board.Match.AddToHand(inf);
@@ -152,10 +152,10 @@ namespace WarIsland.Model
                 if (sq.UnitId == "alliance_crossbowman") crossbowMen += sq.Units;
                 if (sq.SourceBuilding == "barracks" && sq.Units == 2) bonusMen += sq.Units;
             }
-            // 卡面主体 = 总人数 − 被动策略额外产出（3 卡面 + 1 粮食 = 4）。
+            // 卡面主体 = 总人数 − 被动策略额外产出（3 卡面 + 2 粮食 = 5）。
             int baseMen = men - bonusMen - crossbowMen;
-            report.Expect(men == 6 && baseMen == 4 && bonusMen == 2 && crossbowMen == 0 && starBad == 0,
-                "统一策略：兵营打 1 张步兵牌 = 3 卡面 + 1 粮食 + 2 地面军团 = 6 人，全部 ★1",
+            report.Expect(men == 7 && baseMen == 5 && bonusMen == 2 && crossbowMen == 0 && starBad == 0,
+                "统一策略：兵营打 1 张步兵牌 = 3 卡面 + 2 粮食 + 2 地面军团 = 7 人，全部 ★1",
                 $"men={men} base={baseMen} bonus={bonusMen} crossbow={crossbowMen} starBad={starBad}");
 
             // ---- ③ 统一星级继承：把兵营提到 ★3，主体与额外兵种都必须 ★3 ----
@@ -168,13 +168,13 @@ namespace WarIsland.Model
             int star3Bad = 0;
             foreach (PlannedSquad sq in produced3)
                 if (sq.Star != 3) star3Bad += 1;
-            report.Expect(men3 == 9 && produced3.Count == 2 && star3Bad == 0,
+            report.Expect(men3 == 10 && produced3.Count == 2 && star3Bad == 0,
                 "统一策略：★3 兵营产出的主体与地面军团额外兵种，星级一律继承 ★3",
                 $"men={men3} squads={produced3.Count} starBad={star3Bad}");
 
             // ---- ④ 箭术专精：靶场训练弩兵额外 +1，且同样继承建筑星级 ----
             board.Match.AddCp(20);
-            int archTile = board.Arena.TileAt(1, 0);
+            int archTile = board.Arena.TileAt(2, 0);
             CardInstance archCard = board.Match.NewInstance("build_archery_range", 1, false, false);
             board.Match.AddToHand(archCard);
             int built = board.PlaceBuild(archCard.Token, archTile);
@@ -235,9 +235,9 @@ namespace WarIsland.Model
                 foreach (ActiveStatus st in baseSquad.Statuses)
                     if (st.StatusId == "dexterity") dex += st.Stacks;
             }
-            // 3 卡面 + 粮食 1 + bonus_spawn_count 1 = 5；再 + 地面军团 2 = 7。
-            report.Expect(men4 == 7 && baseSquad != null && dex == 2,
-                "统一策略：新增 grant_unit_buff / bonus_spawn_count 只改数据就生效（7 人 / 敏捷 2）",
+            // 3 卡面 + 粮食 2 + bonus_spawn_count 1 = 6；再 + 地面军团 2 = 8。
+            report.Expect(men4 == 8 && baseSquad != null && dex == 2,
+                "统一策略：新增 grant_unit_buff / bonus_spawn_count 只改数据就生效（8 人 / 敏捷 2）",
                 $"men={men4} base={(baseSquad == null ? 0 : baseSquad.Units)} dex={dex}");
 
             // 反向验错：把策略从建筑上摘掉，加成必须立刻消失（证明不是硬编码在兵营里）。
@@ -250,7 +250,7 @@ namespace WarIsland.Model
             board3.Match.AddToHand(inf5);
             var produced5 = new List<PlannedSquad>();
             int men5 = board3.PlayActivate(inf5.Token, barracks3.Tile, produced5);
-            report.Expect(men5 == 6, "反向验错：摘掉 forge_test 后加成立刻消失（回到 6 人）", $"men={men5}");
+            report.Expect(men5 == 7, "反向验错：摘掉 forge_test 后加成立刻消失（回到 7 人）", $"men={men5}");
 
             return report;
         }

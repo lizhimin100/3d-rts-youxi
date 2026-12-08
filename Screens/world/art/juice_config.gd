@@ -1593,3 +1593,63 @@ static func map_parchment_tint() -> Color:
 
 static func map_vignette_strength() -> float:
 	return map_num("vignette_strength", 0.62)
+
+
+# ===========================================================================
+# BATON_B：升星白闪 + 地面星徽（2026-12-08）
+#   白闪：2.5s 非阻塞高频脉冲，参数名与 juice_config.json 的 star_flash 段一一对应。
+#   星徽：1★ 不画、2★ 银金 V、3★ 金五角星；尺寸/颜色/贴地抬升也在这里。
+#   只读表现参数，不碰任何战斗数值。
+# ===========================================================================
+static func _star_flash() -> Dictionary:
+	var d: Variant = config().get("star_flash", {})
+	return d if d is Dictionary else {}
+
+
+static func star_flash_duration() -> float:
+	return clampf(float(_star_flash().get("star_flash_duration", 2.5)), 0.2, 8.0)
+
+
+static func star_flash_frequency() -> float:
+	return clampf(float(_star_flash().get("star_flash_frequency", 16.0)), 1.0, 40.0)
+
+
+## 白闪峰值（透明度 0~1）：封顶 0.85，避免"一片白到看不见模型"。
+static func star_flash_peak_intensity() -> float:
+	return clampf(float(_star_flash().get("star_flash_peak_intensity", 0.62)), 0.10, 0.85)
+
+
+static func star_flash_unit_stagger() -> float:
+	return clampf(float(_star_flash().get("star_flash_unit_stagger", 0.03)), 0.0, 0.20)
+
+
+static func star_flash_color() -> Color:
+	return _color("star_flash", "star_flash_color", "#FFFFFF")
+
+
+static func star_flash_emission_energy() -> float:
+	return clampf(float(_star_flash().get("star_flash_emission_energy", 1.8)), 0.0, 4.0)
+
+
+static func star_badge_size_unit() -> float:
+	return clampf(float(_star_flash().get("star_badge_size_unit", 0.55)), 0.20, 2.0)
+
+
+static func star_badge_size_building() -> float:
+	return clampf(float(_star_flash().get("star_badge_size_building", 0.95)), 0.30, 3.0)
+
+
+static func star_badge_lift() -> float:
+	return clampf(float(_star_flash().get("star_badge_lift", 0.02)), 0.0, 0.20)
+
+
+static func star_badge_chevron_color() -> Color:
+	return _color("star_flash", "star_badge_chevron_color", "#E8DDBE")
+
+
+static func star_badge_star_color() -> Color:
+	return _color("star_flash", "star_badge_star_color", "#F5D882")
+
+
+static func star_badge_shadow_color() -> Color:
+	return _color("star_flash", "star_badge_shadow_color", "#241C12")

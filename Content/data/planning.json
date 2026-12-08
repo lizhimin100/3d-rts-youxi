@@ -1,6 +1,6 @@
 {
 	"version": "7.0",
-	"note": "BATON_12（2026-12-06）：第一层完整卡牌库 + 4 座新建筑 + 8 项新机制钩子。口径：① 短局只消耗 CP，没有人口上限；② 棋盘严格 (col,row) 二维；③ 建筑只挂 strategies[]，每条策略 = 作用域(target_scope) + 触发方式(active/passive) + 原子效果(effects / effects_by_star)；④ 通用「征募 recruit」由所有产能建筑共享；⑤ 被动策略按**建筑星级**读 effects_by_star（1★/2★/3★ 各一份完整清单）；⑥ 建造牌 building_star 与格子星级**相加** min(3, 格星 + 卡星)；⑦ 卡牌带 rarity 与 upgrade（锻造 + 的覆盖字段）；⑧ 通用牌效果是 ops[] 原子操作，不再一牌一段代码。",
+	"note": "BATON_12（2026-12-06）：第一层完整卡牌库 + 4 座新建筑 + 8 项新机制钩子。口径：① 短局只消耗 CP，没有人口上限；② 棋盘严格 (col,row) 二维；③ 建筑只挂 strategies[]，每条策略 = 作用域(target_scope) + 触发方式(active/passive) + 原子效果(effects / effects_by_star)；④ 通用「征募 recruit」由所有产能建筑共享；⑤ 被动策略按**建筑星级**读 effects[].star_values（显式 1★/2★/3★ 三档，0 = 该档不生效）；⑥ 建造牌 building_star 与格子星级**相加** min(3, 格星 + 卡星)；⑦ 卡牌带 rarity 与 upgrade（锻造 + 的覆盖字段）；⑧ 通用牌效果是 ops[] 原子操作，不再一牌一段代码。",
 	"cp": {
 		"start": 3,
 		"per_planning": 3,
@@ -140,16 +140,10 @@
 		]
 	},
 	"board": {
-		"cols": 6,
-		"rows": 3,
-		"note": "严格二维：col ∈ [0,cols) 由西向东、row ∈ [0,rows) 由北向南。每列固定 3 格。",
+		"cols": 5,
+		"rows": 4,
+		"note": "严格二维：col ∈ [0,cols) 由西向东、row ∈ [0,rows) 由北向南。2026-12-08 BATON_B：5 列 × 4 行 = 20 格，格子物理尺寸沿用底壳（7.0m × 7.0m，中心距 8.3m），不缩小。",
 		"start": [
-			{
-				"building": "barracks",
-				"col": 0,
-				"row": 1,
-				"star": 1
-			},
 			{
 				"building": "farm",
 				"col": 0,
@@ -157,13 +151,31 @@
 				"star": 1
 			},
 			{
-				"building": "watchtower",
+				"building": "barracks",
 				"col": 0,
-				"row": 2,
+				"row": 1,
+				"star": 1
+			},
+			{
+				"building": "watchtower",
+				"col": 1,
+				"row": 0,
 				"star": 1
 			}
 		],
-		"start_note": "开局预设：纯 6×3 棋盘内 1 座 1★ 兵营（col0,row1）+ 1 座 1★ 农场（col0,row0）+ 1 座 1★ 哨塔（col0,row2），正好填满第 0 列。"
+		"start_note": "开局预设（L 型）：1★ 农场 (0,0) + 1★ 兵营 (0,1) + 1★ 哨塔 (1,0)。农场与兵营同列上下相邻（粮食给养作用域），哨塔在农场右侧。",
+		"framing": {
+			"note": "规划期取景旋钮（BATON_B 暴露给制作人）：安全区 NDC + 俯角 + 塔顶探针高度 + 浮点余量。缺字段一律回落 战役镜头.gd 的常量。",
+			"pitch_deg": 58.0,
+			"margin_x": 0.57,
+			"margin_top": 0.74,
+			"margin_top_narrow": 0.72,
+			"margin_bottom": -0.40,
+			"margin_bottom_narrow": -0.32,
+			"top_probe_h": 3.35,
+			"focus_iters": 6,
+			"rect_pad": 0.2
+		}
 	},
 	"axes": {
 		"vertical": [
@@ -183,7 +195,7 @@
 		"note": "邻接查询 GetNeighbors(col,row,AxisMask) 的唯一数据源；same_row 作用域由 TriggerBus 直接展开整行（不读这里）。"
 	},
 	"tile_strategies": {
-		"note": "统一策略表（BATON_12）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects_by_star = 按建筑星级取的效果清单（空则用 effects）。原子操作：bonus_spawn / bonus_spawn_count / grant_unit_buff / range_add / cp_bonus / draw_bonus。",
+		"note": "统一策略表（BATON_B）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects[].star_values = 显式 1★/2★/3★ 三档值（0 = 该档不生效），代码里不再做线性乘法；旧 effects_by_star 仍兼容但新数据不用。原子操作：bonus_spawn / bonus_spawn_count / grant_unit_buff / range_add / cp_bonus / draw_bonus。",
 		"entries": [
 			{
 				"id": "recruit",
@@ -211,18 +223,10 @@
 				"trigger_mode": "passive",
 				"target_scope": "vertical_neighbors",
 				"trigger_event": "on_recruit",
-				"effects_by_star": [
-					[
-						{ "op": "bonus_spawn_count", "count": 1, "layer": "food" }
-					],
-					[
-						{ "op": "bonus_spawn_count", "count": 2, "layer": "food" }
-					],
-					[
-						{ "op": "bonus_spawn_count", "count": 3, "layer": "food" }
-					]
+				"effects": [
+					{ "op": "bonus_spawn_count", "star_values": [2, 3, 4], "layer": "food" }
 				],
-				"note": "农场挂载：正上方/正下方相邻格每次部署单位额外 +1/+2/+3 名（按农场星级）。"
+				"note": "农场挂载：正上方/正下方相邻格每次部署单位额外 +2/+3/+4 名（1★/2★/3★ 显式三档；不是线性乘法）。"
 			},
 			{
 				"id": "ground_legion",
@@ -231,18 +235,10 @@
 				"trigger_mode": "passive",
 				"target_scope": "self",
 				"trigger_event": "on_recruit",
-				"effects_by_star": [
-					[
-						{ "op": "bonus_spawn", "unit_id": "alliance_footman", "count": 2 }
-					],
-					[
-						{ "op": "bonus_spawn", "unit_id": "alliance_footman", "count": 3 }
-					],
-					[
-						{ "op": "bonus_spawn", "unit_id": "alliance_footman", "count": 5 }
-					]
+				"effects": [
+					{ "op": "bonus_spawn", "unit_id": "alliance_footman", "star_values": [2, 3, 5] }
 				],
-				"note": "兵营专属策略：本格每次训练额外生成 2/3/5 名步兵（按兵营星级）。"
+				"note": "兵营专属策略：本格每次训练额外生成 2/3/5 名步兵（1★/2★/3★ 显式三档）。"
 			},
 			{
 				"id": "archery_mastery",
@@ -251,16 +247,8 @@
 				"trigger_mode": "passive",
 				"target_scope": "self",
 				"trigger_event": "on_recruit",
-				"effects_by_star": [
-					[
-						{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "count": 1 }
-					],
-					[
-						{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "count": 2 }
-					],
-					[
-						{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "count": 3 }
-					]
+				"effects": [
+					{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "star_values": [1, 2, 3] }
 				],
 				"note": "靶场专属策略：本格每次训练额外生成 1/2/3 名弩手（按靶场星级）。"
 			},
@@ -271,18 +259,9 @@
 				"target_scope": "same_row",
 				"target_units": "troops",
 				"trigger_event": "on_recruit",
-				"effects_by_star": [
-					[
-						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 1 }
-					],
-					[
-						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 2 },
-						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 1 }
-					],
-					[
-						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 2 },
-						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 2 }
-					]
+				"effects": [
+					{ "op": "grant_unit_buff", "status_id": "dexterity", "star_values": [1, 2, 2] },
+					{ "op": "grant_unit_buff", "status_id": "strength", "star_values": [0, 1, 2] }
 				],
 				"note": "铁匠铺（BATON_12）：本行全部 6 格，训练出的**兵**获得 1★+1甲 / 2★+2甲+1攻 / 3★+2甲+2攻（护甲走 dexterity，攻击走 strength）。"
 			},
@@ -293,18 +272,9 @@
 				"target_scope": "same_row",
 				"target_units": "towers",
 				"trigger_event": "on_recruit",
-				"effects_by_star": [
-					[
-						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 1 }
-					],
-					[
-						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 2 },
-						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 1 }
-					],
-					[
-						{ "op": "grant_unit_buff", "status_id": "dexterity", "stacks": 3 },
-						{ "op": "grant_unit_buff", "status_id": "strength", "stacks": 1 }
-					]
+				"effects": [
+					{ "op": "grant_unit_buff", "status_id": "dexterity", "star_values": [1, 2, 3] },
+					{ "op": "grant_unit_buff", "status_id": "strength", "star_values": [0, 1, 1] }
 				],
 				"note": "伐木场（BATON_12）：本行全部 6 格，立起的**防御塔**获得 1★+1甲 / 2★+2甲+1攻 / 3★+3甲+1攻。"
 			},
@@ -314,18 +284,9 @@
 				"trigger_mode": "passive",
 				"target_scope": "self",
 				"trigger_event": "planning_start",
-				"effects_by_star": [
-					[
-						{ "op": "cp_bonus", "count": 1 }
-					],
-					[
-						{ "op": "cp_bonus", "count": 1 },
-						{ "op": "draw_bonus", "count": 1 }
-					],
-					[
-						{ "op": "cp_bonus", "count": 2 },
-						{ "op": "draw_bonus", "count": 1 }
-					]
+				"effects": [
+					{ "op": "cp_bonus", "star_values": [1, 1, 2] },
+					{ "op": "draw_bonus", "star_values": [0, 1, 1] }
 				],
 				"note": "城镇大厅（BATON_12）：每回合规划开始，1★ CP 上限与当前 CP +1 / 2★ CP+1 且额外抽 1 牌 / 3★ CP+2 且额外抽 1 牌。"
 			}

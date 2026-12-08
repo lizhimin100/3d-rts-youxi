@@ -13,12 +13,17 @@ extends Node3D
 ##   · 建筑在战斗期**不参与寻路**，这里也不做任何碰撞体。
 
 const KEEP := &"keep"
+## BATON_B：地面星徽（2★ V / 3★ 五角星）+ 升星白闪。
+const StarBadge := preload("res://Screens/world/art/star_badge.gd")
+const StarFlash := preload("res://Screens/world/art/star_flash.gd")
+const Juice := preload("res://Screens/world/art/juice_config.gd")
 
 var _arena: Dictionary = {}
 var _defs: Dictionary = {}          # def_id -> {model_path, model_scale}
 var _spec: Dictionary = {}          # RtsTileSpec.spec_from(planning) 的产物
 var _built := {}                    # "side:tile" -> Node3D
 var _built_box := {}                # "side:tile" -> 模型在 holder 局部空间的 AABB（屏幕投影用）
+var _badges := {}                   # "side:tile" -> 地面星徽 Node3D（1★ 不建）
 var _measured: Array = []           # 每次 rebuild 的实测值（自检/截图断言读它）
 var _player_color := Color(0.30, 0.62, 1.00)
 var _enemy_color := Color(1.00, 0.32, 0.26)
@@ -49,6 +54,11 @@ func rebuild() -> void:
 			n.queue_free()
 	_built.clear()
 	_built_box.clear()
+	for k in _badges.keys():
+		var b: Node3D = _badges[k]
+		if is_instance_valid(b):
+			b.queue_free()
+	_badges.clear()
 	_measured.clear()
 	for b in _arena.get("player_buildings", []):
 		_add(b as Dictionary, "player", _player_color)
@@ -102,6 +112,43 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	_built["%s:%d" % [side, tile_index]] = holder
 	_built_box["%s:%d" % [side, tile_index]] = box
 	_record(side, def_id, tile, holder, box, k, capped)
+	_add_badge("%s:%d" % [side, tile_index], holder, int(row.get("star", 1)), tile)
+
+
+## BATON_B：给一座建筑铺地面星徽（1★ 不画；2★ V；3★ 五角星）。
+## 星徽挂在**建筑层根节点**上（不挂 holder）—— holder 带归一化缩放，挂进去会把徽章一起缩掉。
+func _add_badge(key: String, holder: Node3D, star: int, tile: Dictionary = {}) -> void:
+	var old: Variant = _badges.get(key, null)
+	if old != null and is_instance_valid(old):
+		(old as Node).queue_free()
+	_badges.erase(key)
+	if star < 2 or holder == null or not is_instance_valid(holder):
+		return
+	var badge := StarBadge.make(star, Juice.star_badge_size_building())
+	# 建筑本体站在格子左上象限，徽章铺在**格子中心**（出兵位）—— 否则会被建筑底座盖住。
+	var bx := float(tile.get("x", holder.position.x))
+	var bz := float(tile.get("z", holder.position.z))
+	var by := float(tile.get("terrain_y", holder.position.y)) + Juice.star_badge_lift()
+	badge.position = Vector3(bx, by, bz)
+	add_child(badge)
+	_badges[key] = badge
+
+
+## 探针：`badge2=2 badge3=1`（1★ 不计）。
+func star_badge_report() -> String:
+	var b2 := 0
+	var b3 := 0
+	for k in _badges.keys():
+		# 只统计玩家侧：敌方遭遇战建筑在棋盘外，不属于"玩家的升星验收"。
+		if not String(k).begins_with("player:"):
+			continue
+		var node: Node3D = _badges[k]
+		if not is_instance_valid(node):
+			continue
+		var star := int(node.get_meta("star", 0))
+		if star == 2: b2 += 1
+		elif star == 3: b3 += 1
+	return "badge2=%d badge3=%d" % [b2, b3]
 
 
 func _tile(index: int) -> Dictionary:
@@ -341,7 +388,8 @@ func _fx_placed(ev: Dictionary) -> void:
 
 
 func _fx_upgraded(ev: Dictionary) -> void:
-	var holder: Node3D = _built.get("player:%d" % int(ev.get("tile", 0)), null)
+	var key := "player:%d" % int(ev.get("tile", 0))
+	var holder: Node3D = _built.get(key, null)
 	if holder == null or not is_instance_valid(holder):
 		return
 	var base := holder.scale
@@ -349,6 +397,9 @@ func _fx_upgraded(ev: Dictionary) -> void:
 	var t := create_tween()
 	t.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	t.tween_property(holder, "scale", base, 0.28)
+	# BATON_B：升星瞬间换徽章 + 2.5s 非阻塞白闪（玩家可以立刻继续打牌）。
+	_add_badge(key, holder, int(ev.get("star", 1)), _tile(int(ev.get("tile", 0))))
+	StarFlash.spawn(holder, holder, 0.0)
 
 
 ## 自检用：当前重建出来的建筑实例数（口径 = 真的有人站在场上）

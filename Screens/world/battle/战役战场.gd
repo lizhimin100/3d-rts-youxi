@@ -1,7 +1,7 @@
 extends Node3D
 ## 职责：**战役垂直切片的会话协调器**（2026-11-28 第 1 棒重构）——
 ##       持有 Model 会话 / HUD / 手牌 / 转场，按阶段实例化**两张独立 3D 场景**：
-##         · 规划期 → `规划棋盘场景.tscn`（草地 + 纯 6×3 沙盘 + 建筑 + 微缩方阵）
+##         · 规划期 → `规划棋盘场景.tscn`（草地 + 纯 5×4 沙盘 + 建筑 + 微缩方阵）
 ##         · 战斗期 → `中立战斗场景.tscn`（紧凑灰褐沙石演武台 + 单兵层 + 战斗镜头）
 ##       规划 ↔ 战斗之间用 `场景转场.tscn` 的黑金幕布遮住换场景的那一帧。
 ## 属于：Screens/world/battle（表现层根节点）
@@ -102,6 +102,8 @@ var board_probe := ""
 var anim_report := ""
 var visual_probe := ""
 var planning_probe := ""
+## BATON_B：星徽探针（规划期读建筑层，战斗期读单位层）。
+var star_badge_probe := "badge2=0 badge3=0"
 ## 头顶接口探针：`talent_chips=0 combat_badges=0`（空态必须全 0）
 var status_chips := 0
 var talent_chips := 0
@@ -305,6 +307,8 @@ var tracer_min_y := 999.0
 var tracer_peak_y := -999.0
 var merge_fx_serial := 0
 var _merge_fx_tile := 0
+## BATON_B：战斗开场整军齐闪的探针（`n=4`）。
+var star_flash_probe := ""
 
 
 func _ready() -> void:
@@ -650,6 +654,13 @@ func _unit_card_vars(uid: String, star: int) -> Dictionary:
 	return v
 
 
+## 规划棋盘应有格子数（唯一真源 = planning.json 的 board.cols × board.rows）。
+## 取景探针用它判断"20 格是否全在画面里"，不在检查里写死 18/20。
+func _board_tile_count() -> int:
+	var b: Dictionary = _planning.get("board", {})
+	return maxi(int(b.get("cols", 0)) * int(b.get("rows", 0)), 1)
+
+
 func _enter_planning_scene() -> void:
 	_free_battle_scene()
 	if _planning_scene != null and is_instance_valid(_planning_scene):
@@ -667,6 +678,8 @@ func _enter_planning_scene() -> void:
 		"look": _look,
 		"board_theme": _board_theme,
 		"tile_spec": _tile_spec,
+		"expected_tiles": _board_tile_count(),
+		"framing": (_planning.get("board", {}) as Dictionary).get("framing", {}),
 		"unit_defs": _unit_defs,
 		"building_defs": _building_defs,
 		"player_color": PLAYER_COLOR,
@@ -1383,6 +1396,19 @@ func _swap_to_battle() -> void:
 	_switching = false
 	_play_intent_fx()
 	_refresh(true)
+	# BATON_B：战前 3 秒冻结里，2★/3★ 单位整军齐闪（不额外等待，1★ 不闪）。
+	_trigger_star_flash_wave()
+
+
+## BATON_B：整军齐闪的触发口。2★/3★ 才闪，1★ 不闪；错峰由 juice_config 给。
+func _trigger_star_flash_wave() -> void:
+	star_flash_probe = "n=0"
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return
+	if not _battle_scene.has_method("flash_starred_units"):
+		return
+	var n := int(_battle_scene.call("flash_starred_units", Juice.star_flash_unit_stagger()))
+	star_flash_probe = "n=%d" % n
 ## 本轮打完：结算 → 胜负就进 result；有分伤草稿就进 DamageAllocation；否则回规划重打。
 ## BATON_11：`animate=true` 时先播"幸存者原地化光团"（胜）或"敌方光团反击玩家头像"（败），
 ## 演完才进分伤 / 回规划；`animate=false` 是调试快进路径（不演过渡，直接换态）。
@@ -2724,11 +2750,14 @@ func _refresh(force: bool) -> void:
 	if phase_name == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
 		var fm: Dictionary = _planning_scene.call("framing_measure", _hud_rects())
 		var fr: Dictionary = fm.get("framing", {})
-		planning_probe = "all_18=%d bad_zone=%d overlap=%d aim=%d corners=%d dist=%.1f dz=%.1f" % [
+		planning_probe = "all_20=%d bad_zone=%d overlap=%d aim=%d corners=%d dist=%.1f dz=%.1f" % [
 			1 if bool(fm.get("ok", false)) else 0, int(fm.get("bad_zone", -1)),
 			int(fm.get("bad_overlap", -1)), int(fm.get("bad_aim", -1)),
 			1 if bool(fm.get("corners_on_ground", false)) else 0,
 			float(fr.get("dist", 0.0)), float(fr.get("dz", 0.0))]
+		star_badge_probe = star_badge_text()
+	elif _battle_scene != null and is_instance_valid(_battle_scene):
+		star_badge_probe = battle_star_probe()
 
 
 ## 纯文本探针（每帧刷，很便宜）：场景/转场/手牌。
@@ -3930,7 +3959,7 @@ func enemy_stage_layout_report() -> String:
 	return String(_enemy_bar.call("layout_report"))
 
 
-## 规划期 18 个可建格的屏幕包围盒（外扩半格），用于"敌人舞台 0 压棋盘"的硬校验。
+## 规划期 20 个可建格的屏幕包围盒（外扩半格），用于"敌人舞台 0 压棋盘"的硬校验。
 func board_screen_rect() -> Rect2:
 	if _active_scene != "planning":
 		return Rect2()
@@ -3970,12 +3999,12 @@ func _battle_centroid() -> Vector3:
 
 
 # ===========================================================================
-# 规划期 6×3 单屏全显探针（--check / 验收报告的唯一入口）
+# 规划期 5×4 单屏全显探针（--check / 验收报告的唯一入口）
 # ===========================================================================
 func planning_framing_probe(w: int, h: int, force: Dictionary = {}) -> Dictionary:
 	if _planning_scene == null or not is_instance_valid(_planning_scene):
 		return {"ok": false, "error": "no_planning_scene"}
-	return await _planning_scene.call("planning_framing_probe", w, h, force, _hud_rects())
+	return await _planning_scene.call("planning_framing_probe", w, h, force, _hud_rects(), self)
 
 
 func _framing_measure() -> Dictionary:
@@ -4033,6 +4062,35 @@ var picker_probe: String:
 var permanent_probe: String:
 	get:
 		return String(_hud.call("permanent_probe")) if _hud != null else "badges=0"
+
+
+## 截图/调试：给规划期加 CP（只给静帧验收凑牌）。
+func debug_add_cp(amount: int) -> bool:
+	if _handle == 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugAddCp", _handle, amount)
+	if not bool(res.get("ok", true)):
+		return false
+	_state = res
+	_refresh(true)
+	text_probes()
+	return true
+
+
+## 截图/调试：把一座建筑直接设成指定星级（1~3），用于星徽 / 升星白闪静帧验收。
+func debug_set_building_star(tile: int, star: int) -> bool:
+	if _handle == 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugSetBuildingStar", _handle, tile, star)
+	if not bool(res.get("ok", true)):
+		return false
+	_state = res
+	_arena = _mdl.call("BattleArenaInfo", _handle)
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("update_arena", _arena)
+	_refresh(true)
+	text_probes()
+	return true
 
 
 ## 截图/调试：塞一张**已锻造 +** 的卡进手牌（坚毅+ 的指定废除浮层要用）。
@@ -4136,6 +4194,20 @@ func build_aim_text() -> String:
 	if _planning_scene == null or not is_instance_valid(_planning_scene):
 		return "aim=0 empty=0 stack=0 hover=0 neighbor=0 add=0+0"
 	return String(_planning_scene.call("build_aim_text"))
+
+
+## BATON_B：规划期建筑星徽探针（`badge2=2 badge3=1`）。
+func star_badge_text() -> String:
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return "badge2=0 badge3=0"
+	return String(_planning_scene.call("star_badge_text"))
+
+
+## BATON_B：战斗期单位星徽/齐闪探针（`badge2=3 badge3=1 flash=4`）。
+func battle_star_probe() -> String:
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return "badge2=0 badge3=0 flash=0"
+	return String(_battle_scene.call("star_probe"))
 
 
 func preview_draw_flight(count: int = 0) -> void:

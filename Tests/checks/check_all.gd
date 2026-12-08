@@ -232,6 +232,7 @@ func _run() -> void:
 	_check_studio_enemy_master()
 	_check_studio_text_closure()
 	_check_studio_strategy_rows()
+	await _check_baton_b()
 	_finish()
 
 
@@ -580,8 +581,8 @@ func _check_planning_data() -> void:
 		"required=%d" % int(merge.get("required", 0)))
 
 	var board: Dictionary = doc.get("board", {})
-	_ok("棋盘 6 列 × 3 行（(col,row) 二维，每列固定 3 格）",
-		int(board.get("cols", 0)) == 6 and int(board.get("rows", 0)) == 3,
+	_ok("棋盘 5 列 × 4 行（(col,row) 二维，20 格）",
+		int(board.get("cols", 0)) == 5 and int(board.get("rows", 0)) == 4,
 		"%dx%d" % [int(board.get("cols", 0)), int(board.get("rows", 0))])
 
 	var build_defs := {}
@@ -610,9 +611,9 @@ func _check_planning_data() -> void:
 			defenses += 1
 		var col := int(row3.get("col", -1))
 		var rw := int(row3.get("row", -1))
-		if col < 0 or col >= 6 or rw < 0 or rw >= 3:
+		if col < 0 or col >= 5 or rw < 0 or rw >= 4:
 			cell_bad.append("%s(%d,%d)" % [bid, col, rw])
-	_ok("开局预设 = 纯 6×3 棋盘内 1 兵营 + 1 农场 + 1 哨塔（**无 3D 基地**，坐标都在 (col,row) 内）",
+	_ok("开局预设 = 纯 5×4 棋盘内 1 农场 + 1 兵营 + 1 哨塔（**无 3D 基地**，坐标都在 (col,row) 内）",
 		keep == 0 and farms == 1 and producers == 1 and defenses == 1 and cell_bad.is_empty(),
 		"基%d 农%d 产%d 防%d %s" % [keep, farms, producers, defenses, ", ".join(cell_bad)])
 
@@ -631,8 +632,12 @@ func _check_planning_data() -> void:
 	var adjacent := false
 	if barracks_cell.size() == 2 and farm_cell.size() == 2:
 		adjacent = absi(barracks_cell[0] - farm_cell[0]) + absi(barracks_cell[1] - farm_cell[1]) == 1
-	_ok("农场与兵营纵向相邻（首回合就能看到「粮食充足 ×1」）", adjacent,
+	_ok("农场与兵营纵向相邻（首回合就能看到「粮食充足 ×2」）", adjacent,
 		"兵营%s 农场%s 哨塔%s" % [str(barracks_cell), str(farm_cell), str(tower_cell)])
+	# BATON_B：L 型开局三格坐标是硬契约（底壳 5×4 与 planning.json 必须同时改对）。
+	_ok("开局三建筑坐标 = farm(0,0) / barracks(0,1) / watchtower(1,0)",
+		farm_cell == [0, 0] and barracks_cell == [0, 1] and tower_cell == [1, 0],
+		"farm%s barracks%s watchtower%s" % [str(farm_cell), str(barracks_cell), str(tower_cell)])
 
 	# ---- 地块策略表（BATON_9 统一策略总线：active = 卡牌准入；passive = 自动记账）----
 	var strat_doc: Dictionary = doc.get("tile_strategies", {})
@@ -1056,11 +1061,11 @@ func _check_shell_data() -> void:
 			player_tiles.append(row)
 			if String(row.get("role", "")) == "keep":
 				keeps += 1
-	_ok("玩家区战术格子 %d 个（3 列 × 每列 6 格 = 18）" % (player_tiles.size() - keeps),
-		player_tiles.size() - keeps == 18, "含主堡共 %d" % player_tiles.size())
+	_ok("玩家区战术格子 %d 个（5 列 × 每列 4 格 = 20）" % (player_tiles.size() - keeps),
+		player_tiles.size() - keeps == 20, "含主堡共 %d" % player_tiles.size())
 	_ok("玩家区恰好 1 个主堡格", keeps == 1, "实际 %d" % keeps)
 
-	# 3 列 × 6 格：按 Z（横向车道）分组，每组必须 6 格；组数必须 3
+	# 5 列 × 4 格：按 Z（横向车道）分组，每组必须 5 格；组数必须 4
 	var lanes := {}
 	for t in player_tiles:
 		var row: Dictionary = t
@@ -1070,8 +1075,8 @@ func _check_shell_data() -> void:
 		lanes[z] = int(lanes.get(z, 0)) + 1
 	var lane_counts: Array = lanes.values()
 	lane_counts.sort()
-	_ok("棋盘是 3 条车道 × 每道 6 格（实测 %d 道 / 每道 %s 格）" % [lanes.size(), str(lane_counts)],
-		lanes.size() == 3 and lane_counts == [6, 6, 6], str(lanes))
+	_ok("棋盘是 4 条车道 × 每道 5 格（实测 %d 道 / 每道 %s 格）" % [lanes.size(), str(lane_counts)],
+		lanes.size() == 4 and lane_counts == [5, 5, 5, 5], str(lanes))
 
 	# 格间必须留缝（TacticalTile.MinGapM = 1.0）
 	var min_gap := 1e9
@@ -1342,7 +1347,7 @@ func _check_round_loop() -> void:
 	st = mdl.call("CampaignInfo", h)
 	# 开局 1 座兵营 + 1 座农场纵向相邻 → 卡面 3 + 粮食给养 1 + 地面军团 2 = 6 名
 	# （BATON_12 定稿：训练 3 名步兵；兵营 1★ 地面军团 +2，数值在 planning.json）。
-	_ok("一张进攻牌产出 %d 名（卡面 3 + 粮食 1 + 地面军团 2）" % produced, produced == 6,
+	_ok("一张进攻牌产出 %d 名（卡面 3 + 粮食 2 + 地面军团 2）" % produced, produced == 7,
 		"army_units=%d" % int(st.get("army_units", 0)))
 	_ok("规划期给出强制顺次填充位 (col,row)",
 		int(st.get("next_fill_col", -1)) >= 0 and int(st.get("next_fill_row", -1)) >= 0,
@@ -1813,24 +1818,54 @@ func _check_tower_formation() -> void:
 		if String((u as Dictionary).get("id", "")) == "watchtower_bolt":
 			fp = float((u as Dictionary).get("footprint_radius", 0.0))
 	_ok("哨塔的占地半径已配置（footprint_radius=%d 游戏数值）" % int(fp), fp > 0.0)
-	_ok("防御塔专属间距已进数据（tower_file_pitch=%d / tower_files_max=%d）" % [
-			int(formation.get("tower_file_pitch", 0)), int(formation.get("tower_files_max", 0))],
+	_ok("防御塔专属间距已进数据（tower_file_pitch=%d / max_per_row_tower=%d / max_per_row_unit=%d）" % [
+			int(formation.get("tower_file_pitch", 0)), int(formation.get("max_per_row_tower", 0)),
+			int(formation.get("max_per_row_unit", 0))],
 		int(formation.get("tower_file_pitch", 0)) >= 96
-			and int(formation.get("tower_files_max", 0)) >= 2)
+			and int(formation.get("max_per_row_tower", 0)) == 5
+			and int(formation.get("max_per_row_unit", 0)) == 10)
 	var p4: Dictionary = mdl.call("FormationTowerProbe", 4, fp, tuning)
-	_ok("4 座塔 = 单排 3 + 副排 1，底座边缘留缝 %.2f 米" % float(p4.get("min_edge_gap_m", 0.0)),
-		bool(p4.get("ok", false)) and int(p4.get("per_row", 0)) == 3
-			and int(p4.get("ranks", 0)) == 2 and float(p4.get("min_edge_gap_units", 0.0)) >= 20.0,
+	_ok("4 座塔 = 单排 4（上限 5），底座边缘留缝 %.2f 米" % float(p4.get("min_edge_gap_m", 0.0)),
+		bool(p4.get("ok", false)) and int(p4.get("per_row", 0)) == 5
+			and int(p4.get("ranks", 0)) == 1 and float(p4.get("min_edge_gap_units", 0.0)) >= 20.0,
 		"per_row=%d ranks=%d gap=%.2f m" % [int(p4.get("per_row", 0)),
 			int(p4.get("ranks", 0)), float(p4.get("min_edge_gap_m", 0.0))])
 	var p6: Dictionary = mdl.call("FormationTowerProbe", 6, fp, tuning)
-	_ok("6 座塔折成 2 排 × 3 座，最近两塔仍不重叠",
-		bool(p6.get("ok", false)) and int(p6.get("ranks", 0)) == 2,
+	_ok("6 座塔折成 2 排（5 + 1），最近两塔仍不重叠",
+		bool(p6.get("ok", false)) and int(p6.get("per_row", 0)) == 5
+			and int(p6.get("ranks", 0)) == 2,
 		"ranks=%d gap=%.2f m" % [int(p6.get("ranks", 0)), float(p6.get("min_edge_gap_m", 0.0))])
+	var p7: Dictionary = mdl.call("FormationTowerProbe", 7, fp, tuning)
+	_ok("7 座塔 = 2 排（5 + 2），底座仍不穿模",
+		bool(p7.get("ok", false)) and int(p7.get("per_row", 0)) == 5
+			and int(p7.get("ranks", 0)) == 2,
+		"per_row=%d ranks=%d gap=%.2f m" % [int(p7.get("per_row", 0)),
+			int(p7.get("ranks", 0)), float(p7.get("min_edge_gap_m", 0.0))])
 	var pbad: Dictionary = mdl.call("FormationTowerProbe", 4, fp * 2.5, tuning)
 	_ok("反向验错：占地半径放大 2.5 倍时探针报重叠（断言真的在验几何）",
 		not bool(pbad.get("ok", true)),
 		"gap=%.2f m" % float(pbad.get("min_edge_gap_m", 0.0)))
+
+	# BATON_B：14 近战 = 10 + 4（折到第二排，仍在远程之前）；7 塔 = 5 + 2（在远程之后）。
+	var wrap: Dictionary = mdl.call("FormationWrapProbe", 14, 3, 7, 0, tuning)
+	var wrows: Array = wrap.get("rows", [])
+	var wranks: Array = wrap.get("ranks", [])
+	var wfront: Array = wrap.get("front", [])
+	var wback: Array = wrap.get("back", [])
+	var melee_rows: Array = wrows[0] if wrows.size() > 0 else []
+	var tower_rows: Array = wrows[2] if wrows.size() > 2 else []
+	_ok("14 近战折成 2 排（10 + 4），且整层排在远程之前",
+		int(wrap.get("unit_per_row", 0)) == 10 and str(melee_rows) == str([10, 4])
+			and wranks.size() == 4 and int(wranks[0]) == 2
+			and wfront.size() == 4 and float(wfront[0]) < float(wfront[1]),
+		"rows=%s ranks=%s front=%s" % [str(wrows), str(wranks), str(wfront)])
+	_ok("7 塔折成 2 排（5 + 2），且整层排在远程之后",
+		int(wrap.get("tower_per_row", 0)) == 5 and str(tower_rows) == str([5, 2])
+			and int(wranks[2]) == 2 and float(wfront[2]) > float(wfront[1]),
+		"tower_rows=%s ranks=%s front=%s" % [str(tower_rows), str(wranks), str(wfront)])
+	_ok("折排后相邻层零重叠（最近层间净距 %.2f 米）" % float(wrap.get("min_tier_gap_m", 0.0)),
+		float(wrap.get("min_tier_gap_units", -1.0)) > 0.0,
+		"back=%s min_gap=%.1f" % [str(wback), float(wrap.get("min_tier_gap_units", 0.0))])
 
 
 func _check_phase1_kinematics() -> void:
@@ -2647,7 +2682,7 @@ func _check_base_removed() -> void:
 	_ok("建筑层显式跳过 keep（数据里留锚点、场景里不实例化）",
 		bl.contains("def_id == \"keep\"") and bl.contains("return"))
 	var brd := _read(BOARD_SCRIPT)
-	_ok("棋盘不再绘制 keep 格（纯 6×3 战术格）",
+	_ok("棋盘不再绘制 keep 格（纯 5×4 战术格）",
 		brd.contains("role == \"keep\"") and brd.contains("continue"))
 	# 运行时：开局只有 1 兵营 + 2 农场（3 座），且没有名字带 keep 的实例
 	var mdl := _mdl()
@@ -2720,7 +2755,7 @@ func _check_runtime_interactions() -> void:
 		await process_frame
 		_push_button(center, MOUSE_BUTTON_LEFT, false)
 		await create_timer(0.30).timeout
-		var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 8)
+		var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 7)
 		_push_motion(tile_pos)
 		await create_timer(0.15).timeout
 		_push_button(tile_pos, MOUSE_BUTTON_LEFT, true)
@@ -2735,24 +2770,24 @@ func _check_runtime_interactions() -> void:
 			str(inst.get("hand_probe")))
 
 	# ④ 格子详情：只读、带实时加成与待命单位
-	inst.call("select_tile", 8)
+	inst.call("select_tile", 7)
 	await create_timer(0.15).timeout
 	await process_frame
 	var tp := str(inst.get("tile_probe"))
-	_ok("点兵营格 → 格子详情（tile=8 / 有建筑 / 待命单位）",
-		tp.contains("tile=8") and tp.contains("empty=0") and tp.contains("units=")
+	_ok("点兵营格 → 格子详情（tile=7 / 有建筑 / 待命单位）",
+		tp.contains("tile=7") and tp.contains("empty=0") and tp.contains("units=")
 		and not tp.contains("units=0"), tp)
 	var detail := _find_ui(inst, "TileDetail")
 	_ok("格子详情浮窗在屏幕上可见（不是只写了个接口）",
 		detail != null and (detail as Control).is_visible_in_tree())
 	var h := int(inst.get("_handle"))
-	var info: Dictionary = _mdl().call("CampaignTileInfo", h, 8)
+	var info: Dictionary = _mdl().call("CampaignTileInfo", h, 7)
 	var layers: Dictionary = info.get("layers", {})
-	_ok("格子详情读 Model 实时求值：地块策略 + 粮食层数 1 + 产兵 +1",
+	_ok("格子详情读 Model 实时求值：地块策略 + 粮食层数 2 + 产兵 +2",
 		String(info.get("building", "")) == "barracks"
 		and String(info.get("tile_strategy", "")) == "recruit"
-		and int(layers.get("food", 0)) == 1
-		and int(info.get("units_add", 0)) == 1,
+		and int(layers.get("food", 0)) == 2
+		and int(info.get("units_add", 0)) == 2,
 		"building=%s strategy=%s layers=%s +%d" % [String(info.get("building", "")),
 			String(info.get("tile_strategy", "")), str(layers), int(info.get("units_add", 0))])
 	var detail_src := _read("res://Screens/hud/格子详情.gd")
@@ -2761,7 +2796,7 @@ func _check_runtime_interactions() -> void:
 		and not detail_src.contains("PlaceBuild"))
 
 	# ⑤ 悬停 0.12s 去抖：不点也弹浮窗；点一下变锁定；Esc 解锁收起
-	var tile8: Vector2 = inst.call("screen_pos_of_tile", 8)
+	var tile8: Vector2 = inst.call("screen_pos_of_tile", 7)
 	_push_motion(Vector2(8, 300))
 	await create_timer(0.05).timeout
 	inst.call("_clear_tile_detail")
@@ -2771,7 +2806,7 @@ func _check_runtime_interactions() -> void:
 	await process_frame
 	var hover := str(inst.get("tile_hover_probe"))
 	_ok("悬停 0.12s 去抖后自动弹格子详情（未点击）",
-		hover.contains("hover=1") and hover.contains("lock=0") and hover.contains("tile=8"), hover)
+		hover.contains("hover=1") and hover.contains("lock=0") and hover.contains("tile=7"), hover)
 	var detail2 := _find_ui(inst, "TileDetail")
 	# BATON_7：悬停改走"连环说明 Level 1"，点击锁定的旧格子详情只在左键点过之后才出现。
 	var tip_mgr := inst.find_child("NestedTooltipManager", true, false)
@@ -2789,12 +2824,12 @@ func _check_runtime_interactions() -> void:
 	_push_button(tile8, MOUSE_BUTTON_LEFT, false)
 	await create_timer(0.12).timeout
 	var locked := str(inst.get("tile_hover_probe"))
-	_ok("左键点格子 → 浮窗锁定（lock=1）", locked.contains("lock=1") and locked.contains("tile=8"), locked)
-	_push_motion(Vector2(960, 620))
+	_ok("左键点格子 → 浮窗锁定（lock=1）", locked.contains("lock=1") and locked.contains("tile=7"), locked)
+	_push_motion(Vector2(10, 10))
 	await create_timer(0.20).timeout
 	var still_open := str(inst.get("tile_hover_probe"))
 	_ok("锁定态指针移开也不收（换格要点一下才换）",
-		still_open.contains("lock=1") and still_open.contains("tile=8"), still_open)
+		still_open.contains("lock=1") and still_open.contains("tile=7"), still_open)
 	_push_key(KEY_ESCAPE)
 	await process_frame
 	await create_timer(0.10).timeout
@@ -3213,7 +3248,7 @@ func _check_no_tutorial_text() -> void:
 
 
 # ===========================================================================
-# 6f. 规划期 6×3 单屏全显探针（18 格四角 + 零遮挡 + Raycast 精准 + 不露虚空）
+# 6f. 规划期 5×4 单屏全显探针（20 格四角 + 零遮挡 + Raycast 精准 + 不露虚空）
 # ===========================================================================
 func _check_planning_framing() -> void:
 	var packed := load(BATTLE_SCENE) as PackedScene
@@ -3229,15 +3264,15 @@ func _check_planning_framing() -> void:
 		var w := int(size[0])
 		var h := int(size[1])
 		var rep: Dictionary = await inst.call("planning_framing_probe", w, h)
-		_ok("%dx%d 规划期 18 个战术格四角 100%% 可见" % [w, h],
-			int(rep.get("tiles", 0)) == 18 and int(rep.get("bad_corner", 99)) == 0,
-			"tiles=%d bad=%d" % [int(rep.get("tiles", 0)), int(rep.get("bad_corner", -1))])
-		_ok("%dx%d 规划期 18 格全落在黄金可视区（横向 ±0.57 / 纵向 -0.40~+0.74）" % [w, h],
+		_ok("%dx%d 规划期 20 个战术格四角 100%% 可见" % [w, h],
+			int(rep.get("tiles", 0)) == int(rep.get("expected_tiles", 20)) and int(rep.get("bad_corner", 99)) == 0,
+			"tiles=%d/%d bad=%d" % [int(rep.get("tiles", 0)), int(rep.get("expected_tiles", -1)), int(rep.get("bad_corner", -1))])
+		_ok("%dx%d 规划期 20 格全落在黄金可视区（横向 ±0.57 / 纵向 -0.40~+0.74）" % [w, h],
 			int(rep.get("bad_zone", 99)) == 0, "bad=%d ndc=%s..%s" % [
 				int(rep.get("bad_zone", -1)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
 		_ok("%dx%d 规划期与 HUD 贴边面板零重叠（手牌 / 顶栏 / 左右控制台）" % [w, h],
 			int(rep.get("bad_overlap", 99)) == 0, "bad=%d" % int(rep.get("bad_overlap", -1)))
-		_ok("%dx%d 规划期 18 格 Raycast 瞄准精准（点哪格 = 哪格）" % [w, h],
+		_ok("%dx%d 规划期 20 格 Raycast 瞄准精准（点哪格 = 哪格）" % [w, h],
 			int(rep.get("bad_aim", 99)) == 0, "bad=%d" % int(rep.get("bad_aim", -1)))
 		_ok("%dx%d 规划期屏幕四角仍压在地表上（不露虚空）" % [w, h],
 			bool(rep.get("corners_on_ground", false)))
@@ -3245,10 +3280,10 @@ func _check_planning_framing() -> void:
 		_ok("%dx%d 机位落在 55°~64° 俯角（实测 %.1f°）" % [w, h, float(fr.get("pitch", 0.0))],
 			float(fr.get("pitch", 0.0)) >= 55.0 and float(fr.get("pitch", 0.0)) <= 64.0)
 		# —— 构图三条量化断言（第 4 棒新增；数值全部来自探针实测，不在检查里重算）——
-		_ok("%dx%d 规划期 18 格左右严格居中（|min_x+max_x| <= 0.06）" % [w, h],
+		_ok("%dx%d 规划期 20 格左右严格居中（|min_x+max_x| <= 0.06）" % [w, h],
 			float(rep.get("sym_x", 9.0)) <= 0.06, "sym=%.4f ndc=%s..%s" % [
 				float(rep.get("sym_x", -1.0)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
-		_ok("%dx%d 规划期 18 格撑满安全区（宽 >= 56%% 或 高 >= 50%%）" % [w, h],
+		_ok("%dx%d 规划期 20 格撑满安全区（宽 >= 56%% 或 高 >= 50%%）" % [w, h],
 			float(rep.get("ratio_w", 0.0)) >= 0.56 or float(rep.get("ratio_h", 0.0)) >= 0.50,
 			"w=%.2f%% h=%.2f%%" % [float(rep.get("ratio_w", 0.0)) * 100.0,
 				float(rep.get("ratio_h", 0.0)) * 100.0])
@@ -3261,22 +3296,22 @@ func _check_planning_framing() -> void:
 	# 反向验错：强行把镜头贴到脸上，探针必须判红（证明不是"永远绿灯"）
 	var bad_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
 		{"dist": 16.0, "x": -60.0, "z": 0.0})
-	_ok("反向验错：贴脸机位下探针必须判红（18 格无法全显）",
+	_ok("反向验错：贴脸机位下探针必须判红（20 格无法全显）",
 		not bool(bad_rep.get("ok", true))
 		and (int(bad_rep.get("bad_corner", 0)) > 0 or int(bad_rep.get("bad_zone", 0)) > 0),
 		"bad_corner=%d bad_zone=%d" % [int(bad_rep.get("bad_corner", -1)),
 			int(bad_rep.get("bad_zone", -1))])
 	# 反向验错②：把注视点退回"含主堡的旧盒中心"（-72.5），居中断言必须判红
 	var skew_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
-		{"dist": 43.0, "x": -72.5, "z": 5.1})
+		{"dist": 43.0, "x": -76.65, "z": 5.1})
 	_ok("反向验错：注视点偏左 6.25m（旧版含主堡的盒中心）时居中断言必须判红",
 		float(skew_rep.get("sym_x", 0.0)) > 0.06,
 		"sym=%.3f ndc=%s..%s" % [float(skew_rep.get("sym_x", -1.0)),
 			str(skew_rep.get("ndc_min")), str(skew_rep.get("ndc_max"))])
-	# 反向验错③：拉远到 130m，18 格占比必须掉到 74% / 50% 以下
+	# 反向验错③：拉远到 130m，20 格占比必须掉到 74% / 50% 以下
 	var far_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
-		{"raw_dist": 130.0, "x": -66.25, "z": 5.1})
-	_ok("反向验错：机位拉到 130m 时「18 格撑满安全区」断言必须判红",
+		{"raw_dist": 130.0, "x": -70.4, "z": 5.1})
+	_ok("反向验错：机位拉到 130m 时「20 格撑满安全区」断言必须判红",
 		not (float(far_rep.get("ratio_w", 1.0)) >= 0.56 or float(far_rep.get("ratio_h", 1.0)) >= 0.50),
 		"w=%.2f%% h=%.2f%%" % [float(far_rep.get("ratio_w", 1.0)) * 100.0,
 			float(far_rep.get("ratio_h", 1.0)) * 100.0])
@@ -3697,6 +3732,103 @@ func _check_studio_strategy_rows() -> void:
 	var refused: Dictionary = doc.call("RemoveStrategy", "recruit")
 	_ok("工作台·策略：被建筑/卡牌引用的策略拒绝删除（%s）" % str(refused.get("error", "")),
 		not bool(refused.get("ok", false)), str(refused.get("error", "")))
+	# BATON_B：三档值可写（只改内存；把 1★ 临时改 9 再改回 2）。
+	var star_write: Dictionary = doc.call("SetStrategyStarValue", "grain_supply", 0, 0, "9")
+	var effects_text := ""
+	for raw_row in (doc.call("Rows", "strategies") as Array):
+		var rr: Dictionary = raw_row
+		if String(rr.get("id", "")) == "grain_supply":
+			effects_text = str((rr.get("cells", {}) as Dictionary).get("effects", ""))
+			break
+	_ok("工作台·策略：1★/2★/3★ 三档值可写（1★ 改 9 → 摘要 9/3/4）",
+		bool(star_write.get("ok", false)) and effects_text.contains("9/3/4"), effects_text)
+	doc.call("SetStrategyStarValue", "grain_supply", 0, 0, "2")
+
+
+# ===========================================================================
+# 6i-e. BATON_B：5×4 / 三档策略 / 折排 / 星徽白闪
+# ===========================================================================
+func _check_baton_b() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_B 探针可用", false, "ModelBridge 不可用")
+		return
+	# ① 运行时棋盘 5×4 + L 型开局（走真实会话，不读源码）
+	var h := _new_session(mdl)
+	if h > 0:
+		var arena: Dictionary = mdl.call("BattleArenaInfo", h)
+		var xs := {}
+		var zs := {}
+		var build_n := 0
+		for raw in arena.get("tiles", []):
+			var t: Dictionary = raw
+			if String(t.get("side", "")) != "player" or String(t.get("role", "")) != "build":
+				continue
+			build_n += 1
+			xs[snappedf(float(t.get("x", 0.0)), 0.01)] = true
+			zs[snappedf(float(t.get("z", 0.0)), 0.01)] = true
+		_ok("运行时棋盘 5 列 × 4 行（20 格）",
+			xs.size() == 5 and zs.size() == 4 and build_n == 20,
+			"x=%d z=%d n=%d" % [xs.size(), zs.size(), build_n])
+		var cells := {}
+		for raw2 in (mdl.call("CampaignBoard", h) as Array):
+			var b: Dictionary = raw2
+			cells["%d,%d" % [int(b.get("col", -1)), int(b.get("row", -1))]] = String(b.get("id", ""))
+		_ok("运行时开局 = farm(0,0) / barracks(0,1) / watchtower(1,0)",
+			String(cells.get("0,0", "")) == "farm" and String(cells.get("0,1", "")) == "barracks"
+			and String(cells.get("1,0", "")) == "watchtower", str(cells))
+		mdl.call("CampaignFree", h)
+	else:
+		_ok("BATON_B：能建一局会话", false)
+
+	# ② 策略三档：Model 解析结果（生产代码，不是读 JSON 数字）
+	var probe: Dictionary = mdl.call("StrategyStarProbe",
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(UNITS_JSON, {}),
+		JsonFile.read_dict(COMBAT_JSON, {}), "grain_supply")
+	var stars: Array = probe.get("stars", [])
+	var got: Array = []
+	for star_row in stars:
+		var row: Array = star_row
+		got.append(int((row[0] as Dictionary).get("count", -1)) if row.size() > 0 else -1)
+	_ok("农场粮食给养 = 独立三档 [2,3,4]（1★+2 / 2★+3 / 3★+4）", str(got) == str([2, 3, 4]), str(got))
+
+	# ③ 星徽几何 + 白闪非阻塞控制器（真实脚本，不是读源码字符串）
+	var badge_script := load("res://Screens/world/art/star_badge.gd") as Script
+	var flash_script := load("res://Screens/world/art/star_flash.gd") as Script
+	_ok("星徽 / 白闪脚本可加载", badge_script != null and flash_script != null)
+	if badge_script != null and flash_script != null:
+		var holder := Node3D.new()
+		root.add_child(holder)
+		var mi := MeshInstance3D.new()
+		mi.mesh = BoxMesh.new()
+		holder.add_child(mi)
+		var b1: Node3D = badge_script.call("make", 1, 0.5)
+		var b2: Node3D = badge_script.call("make", 2, 0.5)
+		var b3: Node3D = badge_script.call("make", 3, 0.5)
+		_ok("星徽几何：1★ 无徽 / 2★ 双层 V / 3★ 双层五角星",
+			b1.get_child_count() == 0 and b2.get_child_count() == 2 and b3.get_child_count() == 2,
+			"%d/%d/%d" % [b1.get_child_count(), b2.get_child_count(), b3.get_child_count()])
+		var flash: Node3D = flash_script.call("spawn", holder, mi, 0.0)
+		_ok("白闪非阻塞挂载（spawn 立即返回、节点已在树里）",
+			flash != null and is_instance_valid(flash) and flash.is_inside_tree()
+			and flash.get_parent() == holder, str(flash))
+		holder.queue_free()
+
+	# ④ 接线：升星 → 白闪；战斗开场 → 只闪 2★/3★
+	var bl := _read("res://Screens/world/battle/战役建筑层.gd")
+	_ok("升星事件接到白闪（建筑层 _fx_upgraded → StarFlash.spawn）",
+		bl.contains("_fx_upgraded") and bl.contains("StarFlash.spawn(holder, holder"))
+	var ul := _read("res://Screens/world/units/单兵层.gd")
+	_ok("战斗开场齐闪只闪 2★/3★（单兵层 flash_starred_units）",
+		ul.contains("func flash_starred_units") and ul.contains("_star_of(rec) < 2"))
+	var jd := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var sf: Dictionary = jd.get("star_flash", {})
+	_ok("juice_config 四个白闪键齐全（duration/frequency/peak_intensity/unit_stagger）",
+		sf.has("star_flash_duration") and sf.has("star_flash_frequency")
+		and sf.has("star_flash_peak_intensity") and sf.has("star_flash_unit_stagger"),
+		"%.2fs @ %.0fHz peak=%.2f stagger=%.3fs" % [float(sf.get("star_flash_duration", 0)),
+			float(sf.get("star_flash_frequency", 0)), float(sf.get("star_flash_peak_intensity", 0)),
+			float(sf.get("star_flash_unit_stagger", 0))])
 
 
 func _check_studio_roundtrip() -> void:
@@ -5474,8 +5606,8 @@ func _check_i18n_concise() -> void:
 	var official := {
 		"card.badge.strategy.desc": "只能在具有对应策略的格子上发动的卡牌。",
 		"card.badge.exhaust.desc": "打出后移入废牌堆，本场战斗不再参与抽牌循环。",
-		"strategy.grain_supply.desc": "上下相邻格每次部署单位 +1。",
-		"strategy.ground_legion.desc": "在此格训练时，额外训练 2 名步兵。",
+		"strategy.grain_supply.desc": "上下相邻格每次部署单位 +2/+3/+4（按农场 1★/2★/3★）。",
+		"strategy.ground_legion.desc": "在此格训练时，额外训练 2/3/5 名步兵（按兵营星级）。",
 		"status.weak.desc": "攻速 -25%（持续 X 回合）。",
 		"status.exhausted.desc": "攻击力 -25%，不满 1 算 0（持续 X 回合）。",
 	}
@@ -7473,7 +7605,7 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 	# --- 规划棋盘：Level 1 策略+农场光环 / Level 2 建筑卡+步兵卡 ---
 	_tt_push(vp, Vector2(6, 6))
 	await create_timer(0.30).timeout
-	var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 8)
+	var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 7)
 	_tt_push(vp, tile_pos)
 	await create_timer(0.40).timeout
 	probe = str(inst.get("tooltip_probe"))
@@ -7481,7 +7613,7 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		probe.contains("src=tile") and probe.contains("l1=1") and probe.contains("l2=1")
 		and probe.contains("cards=2") and int(mgr.call("clipped_panels")) == 0, probe)
 	var l1_board := String(mgr.call("l1_text"))
-	_ok("[%s] L1 读到 strategy.recruit.desc 与 tile.layer.food（+1）" % tag,
+	_ok("[%s] L1 读到 strategy.recruit.desc 与 tile.layer.food（+2）" % tag,
 		l1_board.contains(_tr("strategy.recruit"))
 		and l1_board.contains(_tr("tile.layer.food")), l1_board.left(220))
 	var bcards: Array = mgr.call("card_rects")
@@ -7503,14 +7635,14 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		_ok("[%s] 步兵卡悬停 → Level 3 读 unit.alliance_footman.desc" % tag,
 			flat.contains(want_unit.replace("\n", "")), flat.left(140))
 		# 指着建筑模型（屋顶）也不能跳到背后那格
-		var b_rect: Rect2 = inst.call("building_screen_rect", 8)
+		var b_rect: Rect2 = inst.call("building_screen_rect", 7)
 		if b_rect.size.x > 0.0:
 			var opens_model := int(mgr.call("debug_opens"))
 			_tt_push(vp, b_rect.get_center())
 			await create_timer(0.30).timeout
 			_ok("[%s] 指针压在建筑模型上 → 仍是同一格（不跳到背后格）" % tag,
 				str(inst.get("tooltip_probe")).contains("src=tile")
-				and int(mgr.call("source_tile")) == 8
+				and int(mgr.call("source_tile")) == 7
 				and int(mgr.call("debug_opens")) == opens_model,
 				str(inst.get("tooltip_probe")) + " opens %d→%d" % [
 					opens_model, int(mgr.call("debug_opens"))])

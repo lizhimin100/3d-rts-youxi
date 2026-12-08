@@ -40,18 +40,18 @@ namespace WarIsland.Model
             board.BeginPlanning();
             BoardBuilding startBarracks = board.BuildingAtColRow(0, 1);
             BoardBuilding startFarm = board.BuildingAtColRow(0, 0);
-            BoardBuilding startTower = board.BuildingAtColRow(0, 2);
+            BoardBuilding startTower = board.BuildingAtColRow(1, 0);
             report.Expect(startBarracks != null && startFarm != null && startTower != null,
                 "BATON_12：开局棋盘就位（兵营/农场/哨塔）");
 
-            // 农场按星级 +1/+2/+3
+            // 农场按星级 +2/+3/+4（BATON_B：独立三档，不再是 1/2/3 线性）
             int farm1 = FarmBonus(board, startFarm, 1);
             int farm2 = FarmBonus(board, startFarm, 2);
             int farm3 = FarmBonus(board, startFarm, 3);
-            report.Expect(farm1 == 1 && farm2 == 2 && farm3 == 3,
-                "粮食给养按建筑星级生效（1★+1 / 2★+2 / 3★+3）", $"{farm1}/{farm2}/{farm3}");
+            report.Expect(farm1 == 2 && farm2 == 3 && farm3 == 4,
+                "粮食给养按建筑星级生效（1★+2 / 2★+3 / 3★+4，独立三档）", $"{farm1}/{farm2}/{farm3}");
             report.Expect(FarmBonusReverse(board, startFarm),
-                "反向验错：把农场从 3★ 降回 1★，加成从 +3 回到 +1");
+                "反向验错：把农场从 3★ 降回 1★，加成从 +4 回到 +2");
 
             // 铁匠铺：整行（同一 row 的兵营）训练单位 +甲/+攻；只给兵不给塔
             int smithCell = board.Arena.TileAt(2, 1);
@@ -74,7 +74,7 @@ namespace WarIsland.Model
                 "铁匠铺 3★：整行训练单位 +2 甲 +2 攻（按星级差异化）", $"dex={dex3} str={str3}");
 
             // 伐木场：整行防御塔 +甲；兵不吃
-            int millCell = board.Arena.TileAt(2, 2);
+            int millCell = board.Arena.TileAt(2, 0);
             bool millPlaced = PlaceBuilding(board, "build_lumber_mill", millCell, 1);
             board.Match.AddCp(30);
             var towerSquads = new List<PlannedSquad>();
@@ -93,7 +93,7 @@ namespace WarIsland.Model
             // =============================================================
             var abolishBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12002, new List<string>());
             abolishBoard.BeginPlanning();
-            BoardBuilding abTower = abolishBoard.BuildingAtColRow(0, 2);
+            BoardBuilding abTower = abolishBoard.BuildingAtColRow(1, 0);
             abolishBoard.Match.AddCp(30);
             AddFillerCards(abolishBoard, 4);
             int handBefore = abolishBoard.Match.Hand.Count;
@@ -108,7 +108,7 @@ namespace WarIsland.Model
 
             var chooseBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12003, new List<string>());
             chooseBoard.BeginPlanning();
-            BoardBuilding chTower = chooseBoard.BuildingAtColRow(0, 2);
+            BoardBuilding chTower = chooseBoard.BuildingAtColRow(1, 0);
             chooseBoard.Match.AddCp(30);
             AddFillerCards(chooseBoard, 3);
             CardInstance resolvePlus = chooseBoard.Match.NewInstance("resolve", 1, false, false);
@@ -130,7 +130,7 @@ namespace WarIsland.Model
             var autoBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12004, new List<string>());
             autoBoard.BeginPlanning();
             autoBoard.Match.EndPlanning();   // 先清空起手，构造"只剩 1 张可选"的极端态
-            BoardBuilding auTower = autoBoard.BuildingAtColRow(0, 2);
+            BoardBuilding auTower = autoBoard.BuildingAtColRow(1, 0);
             autoBoard.Match.AddCp(30);
             CardInstance only = autoBoard.Match.NewInstance("attack_infantry", 1, false, false);
             autoBoard.Match.AddToHand(only);
@@ -148,7 +148,7 @@ namespace WarIsland.Model
             var zeroBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12040, new List<string>());
             zeroBoard.BeginPlanning();
             zeroBoard.Match.EndPlanning();
-            BoardBuilding zeroTower = zeroBoard.BuildingAtColRow(0, 2);
+            BoardBuilding zeroTower = zeroBoard.BuildingAtColRow(1, 0);
             zeroBoard.Match.AddCp(30);
             CardInstance resolveOnly = zeroBoard.Match.NewInstance("resolve", 1, false, false);
             resolveOnly.Upgraded = true;
@@ -430,7 +430,7 @@ namespace WarIsland.Model
         {
             int high = FarmBonus(board, farm, 3);
             int low = FarmBonus(board, farm, 1);
-            return high == 3 && low == 1;
+            return high == 4 && low == 2;
         }
 
         private static bool PlaceBuilding(BoardSession board, string cardId, int tile, int star)
@@ -516,7 +516,7 @@ namespace WarIsland.Model
         {
             var board = BoardSession.Create(cfg, units, shell, layout, seed, new List<string>());
             board.BeginPlanning();
-            int tile = board.Arena.TileAt(1, 0);
+            int tile = board.Arena.TileAt(4, 0);
             PlaceBuilding(board, "build_town_hall", tile, 1);
             BoardBuilding hall = board.BuildingAt(tile);
             if (hall != null) board.SetBuildingStarForCheck(tile, star);

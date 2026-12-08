@@ -22,6 +22,10 @@ namespace WarIsland.Model
         public double TowerFilePitch = FormationPlan.TowerFilePitchDefault;
         /// <summary>塔层单排上限：超过就沿纵深折第二排，绝不横向挤成一排。</summary>
         public int TowerFilesMax = FormationPlan.TowerFilesDefault;
+        /// <summary>2026-12-08 BATON_B：普通单位（近战/远程/攻城）单排上限。</summary>
+        public int MaxPerRowUnit = FormationPlan.MaxPerRowUnitDefault;
+        /// <summary>2026-12-08 BATON_B：防御塔单排上限。</summary>
+        public int MaxPerRowTower = FormationPlan.MaxPerRowTowerDefault;
         public int MaxFiles = FormationPlan.MaxFilesDefault;
         public int TileFiles = FormationPlan.TileFilesDefault;
 
@@ -57,6 +61,8 @@ namespace WarIsland.Model
                 t.LineGap = JVal.Double(formation, "line_gap", t.LineGap);
                 t.TowerFilePitch = JVal.Double(formation, "tower_file_pitch", t.TowerFilePitch);
                 t.TowerFilesMax = JVal.Int(formation, "tower_files_max", t.TowerFilesMax);
+                t.MaxPerRowUnit = JVal.Int(formation, "max_per_row_unit", t.MaxPerRowUnit);
+                t.MaxPerRowTower = JVal.Int(formation, "max_per_row_tower", t.MaxPerRowTower);
                 t.MaxFiles = JVal.Int(formation, "max_files", t.MaxFiles);
                 t.TileFiles = JVal.Int(formation, "tile_files", t.TileFiles);
                 t.FormationSeconds = JVal.Double(formation, "countdown_seconds", t.FormationSeconds);
@@ -106,6 +112,12 @@ namespace WarIsland.Model
                 errors.Add($"battle.json：formation.tower_file_pitch={TowerFilePitch} 小于 file_pitch={FilePitch}（塔会挤进步兵间距）");
             if (TowerFilesMax < 1 || TowerFilesMax > 8)
                 errors.Add($"battle.json：formation.tower_files_max={TowerFilesMax} 越界（1..8）");
+            if (MaxPerRowUnit < 2 || MaxPerRowUnit > 24)
+                errors.Add($"battle.json：formation.max_per_row_unit={MaxPerRowUnit} 越界（2..24）");
+            if (MaxPerRowTower < 1 || MaxPerRowTower > 12)
+                errors.Add($"battle.json：formation.max_per_row_tower={MaxPerRowTower} 越界（1..12）");
+            if (MaxPerRowTower > MaxPerRowUnit)
+                errors.Add($"battle.json：max_per_row_tower={MaxPerRowTower} 大于 max_per_row_unit={MaxPerRowUnit}（塔比兵还宽）");
             if (FormationSeconds < 0.0 || FormationSeconds > 8.0)
                 errors.Add($"battle.json：formation.countdown_seconds={FormationSeconds} 越界（0..8）");
             if (HardCoreFactor < 0.80 || HardCoreFactor >= 1.0)

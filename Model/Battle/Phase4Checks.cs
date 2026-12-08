@@ -104,7 +104,7 @@ namespace WarIsland.Model
             report.Expect(!onEmpty.Ok && onEmpty.Reason == TargetReasons.NotStrategyTile,
                 "反向验错：进攻牌指向空位 → 拒绝", onEmpty.Line());
 
-            int towerTile = board.Arena.TileAt(0, 2);
+            int towerTile = board.Arena.TileAt(1, 0);
             TargetCheck onTower = board.CheckTarget(hand.Token, towerTile);
             report.Expect(!onTower.Ok && onTower.Reason == TargetReasons.NotStrategyTile,
                 "反向验错 A：attack 牌打到哨塔格（watchtower_defense）→ 拒绝", onTower.Line());
@@ -160,8 +160,8 @@ namespace WarIsland.Model
             // ---- 5. 合法进攻：只对这一格生效，产出 = 卡面 3 + 粮食给养 1 + 地面军团 2 ----
             PlayResult ok = board.PlayAt(hand.Token, barracksTile);
             int produced = ok.Produced;
-            report.Expect(ok.Ok && produced == 6 && ok.Towers == 0,
-                "进攻牌落到兵营格 → 产出 6 名（卡面 3 + 粮食给养 1 + 地面军团 2）", ok.Line());
+            report.Expect(ok.Ok && produced == 7 && ok.Towers == 0,
+                "进攻牌落到兵营格 → 产出 7 名（卡面 3 + 粮食给养 2 + 地面军团 2）", ok.Line());
 
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);

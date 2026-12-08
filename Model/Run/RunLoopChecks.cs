@@ -287,7 +287,7 @@ namespace WarIsland.Model
                     "战斗牌组里能找到已锻造的 + 牌", forgeId);
                 report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 0,
                     "战斗开局没有临时牌（黏液）");
-                int buildTile = battleBoard.Arena.TileAt(1, 0);
+                int buildTile = battleBoard.Arena.TileAt(4, 0);
                 battleBoard.Match.AddCp(30);
                 CardInstance buildInst = battleBoard.Match.NewInstance("build_barracks", 1, false, false);
                 battleBoard.Match.AddToHand(buildInst);

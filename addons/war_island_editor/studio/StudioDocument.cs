@@ -525,6 +525,16 @@ namespace WarIsland.EditorStudio
                 : Fail(err);
         }
 
+        /// <summary>BATON_B：写一条效果的某一档星级值（starIndex 0..2 = 1★/2★/3★）。</summary>
+        public Godot.Collections.Dictionary SetStrategyStarValue(string strategyId, int index,
+            int starIndex, string value)
+        {
+            string err = Model.SetStrategyStarValue(strategyId, index, starIndex, value);
+            return err == null
+                ? new Godot.Collections.Dictionary { { "ok", true } }
+                : Fail(err);
+        }
+
         /// <summary>气泡编辑写回无损探针（内存）。</summary>
         public string RunBubbleRoundTrip() => Model.RunBubbleRoundTripProbe();
 

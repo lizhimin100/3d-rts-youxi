@@ -618,28 +618,52 @@ namespace WarIsland.EditorStudio
             return parts.Count == 0 ? "—" : string.Join(" / ", parts);
         }
 
-        /// <summary>单条原子效果 → 一句中文（四个 op 全部覆盖，未知 op 原样显示并带警示）。</summary>
+        /// <summary>单条原子效果 → 一句中文（全部 op 覆盖，未知 op 原样显示并带警示）。</summary>
         public string EffectText(JNode e)
         {
             if (e == null) return "—";
             string op = Str(e, "op");
+            string val = StarValueText(e);
             switch (op)
             {
                 case "bonus_spawn":
-                    return "额外训练 " + UnitName(Str(e, "unit_id")) + " ×" + Num(e, "count");
+                    return "额外训练 " + UnitName(Str(e, "unit_id")) + " ×" + val;
                 case "bonus_spawn_count":
                 {
                     string layer = Str(e, "layer");
                     string suffix = layer.Length > 0 ? "（层：" + LayerName(layer) + "）" : "";
-                    return "每次训练额外 +" + Num(e, "count") + " 名" + suffix;
+                    return "每次训练额外 +" + val + " 名" + suffix;
                 }
                 case "grant_unit_buff":
-                    return "产出单位获得 " + StatusName(Str(e, "status_id")) + " ×" + Num(e, "stacks");
+                    return "产出单位获得 " + StatusName(Str(e, "status_id")) + " ×" + val;
                 case "range_add":
-                    return "远程射程 +" + Num(e, "range_add");
+                    return "远程射程 +" + val;
+                case "cp_bonus":
+                    return "规划期额外 +" + val + " CP";
+                case "draw_bonus":
+                    return "规划期额外抽 " + val + " 张";
                 default:
                     return "⚠ 未登记效果：" + op;
             }
+        }
+
+        /// <summary>
+        /// 一条效果的数值展示：有三档表就显示 `v1/v2/v3`（并在前面标注 1★/2★/3★），
+        /// 没有就显示标量。工作台与建筑页摘要共用这一份，不在两个地方各拼一次。
+        /// </summary>
+        public string StarValueText(JNode e)
+        {
+            JNode sv = e == null ? null : e.Get("star_values");
+            if (sv != null && sv.IsArray && sv.Items.Count == 3)
+            {
+                var parts = new List<string>();
+                foreach (JNode it in sv.Items) parts.Add(it == null ? "0" : it.AsString());
+                return string.Join("/", parts) + "（1★/2★/3★）";
+            }
+            string op = Str(e, "op");
+            if (op == "grant_unit_buff") return Num(e, "stacks");
+            if (op == "range_add") return Num(e, "range_add");
+            return Num(e, "count");
         }
 
         /// <summary>格子层名的中文（优先 ui.csv 的 tile.layer.*，没有就原样）。</summary>
@@ -702,6 +726,10 @@ namespace WarIsland.EditorStudio
             else if (op == "range_add")
             {
                 obj.Set("range_add", JNode.NewNumber("100"));
+            }
+            else if (op == "cp_bonus" || op == "draw_bonus")
+            {
+                obj.Set("count", JNode.NewNumber("1"));
             }
             arr.Items.Add(obj);
             MarkPlanningDirty();
@@ -774,10 +802,46 @@ namespace WarIsland.EditorStudio
             return null;
         }
 
+        /// <summary>
+        /// BATON_B：写一条效果的**某一档星级值**（0 = 该档不生效）。
+        /// 首次写入时从标量字段种出三档表（`[v, v, v]`），之后只改对应档 —— 工作台的三颗星就是这么来的。
+        /// </summary>
+        public string SetStrategyStarValue(string strategyId, int index, int starIndex, string text)
+        {
+            JNode entry = StrategyEntry(strategyId);
+            if (entry == null) return "找不到策略：" + strategyId;
+            JNode arr = entry.Get("effects");
+            if (arr == null || !arr.IsArray || index < 0 || index >= arr.Items.Count)
+                return "找不到第 " + (index + 1) + " 条效果";
+            JNode item = arr.Items[index];
+            if (item == null || !item.IsObject) return "效果条目不是对象";
+            if (starIndex < 0 || starIndex > 2) return "星级必须是 1★/2★/3★";
+            string val = (text ?? "").Trim();
+            if (!TryParseNumber(val, out double n) || Math.Abs(n - Math.Round(n)) > 1e-9 || n < 0 || n > 99)
+                return "星级值必须是 0~99 的整数（0 = 该档不生效，当前 " + val + "）";
+
+            JNode sv = item.Get("star_values");
+            if (sv == null || !sv.IsArray || sv.Items.Count != 3)
+            {
+                string op = Str(item, "op");
+                string field = op == "grant_unit_buff" ? "stacks" : (op == "range_add" ? "range_add" : "count");
+                double seed = 1.0;
+                TryParseNumber(Str(item, field), out seed);
+                sv = JNode.NewArray();
+                for (int i = 0; i < 3; i++)
+                    sv.Items.Add(JNode.NewNumber(((int)Math.Round(seed)).ToString(CultureInfo.InvariantCulture)));
+                item.Set("star_values", sv);
+            }
+            sv.Items[starIndex] = JNode.NewNumber(((int)Math.Round(n)).ToString(CultureInfo.InvariantCulture));
+            MarkPlanningDirty();
+            return null;
+        }
+
         private static bool IsKnownOp(string op)
         {
             return op == "bonus_spawn" || op == "bonus_spawn_count"
-                || op == "grant_unit_buff" || op == "range_add";
+                || op == "grant_unit_buff" || op == "range_add"
+                || op == "cp_bonus" || op == "draw_bonus";
         }
 
         private static void EnsureEffectDefaults(JNode item, string op)
@@ -799,6 +863,10 @@ namespace WarIsland.EditorStudio
             else if (op == "range_add")
             {
                 if (item.Get("range_add") == null) item.Set("range_add", JNode.NewNumber("100"));
+            }
+            else if (op == "cp_bonus" || op == "draw_bonus")
+            {
+                if (item.Get("count") == null) item.Set("count", JNode.NewNumber("1"));
             }
         }
 

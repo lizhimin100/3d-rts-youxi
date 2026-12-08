@@ -164,9 +164,9 @@ namespace WarIsland.Model
 
             // ---- ② 策略对撞（真实 CheckTarget） ----
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 0, 1));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 0, 2));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 1, 0));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 0, 1));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 0, 2));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 1, 0));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 0, 1));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 1, 2, "build_archery_range"));
 

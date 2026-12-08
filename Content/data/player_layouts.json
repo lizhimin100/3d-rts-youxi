@@ -21,7 +21,7 @@
 	"layouts": [
 		{
 			"id": "layout_even_four",
-			"display_name": "平势 · 十八格全开",
+			"display_name": "平势 · 二十格全开",
 			"kind": "even",
 			"shell": "shell_ridge_01",
 			"active_tiles": [
@@ -43,7 +43,9 @@
 				16.0,
 				17.0,
 				18.0,
-				19.0
+				19.0,
+				28.0,
+				29.0
 			],
 			"slots": [
 				{
@@ -52,13 +54,13 @@
 					"star": 1.0
 				},
 				{
-					"tile": 14.0,
-					"building": "farm",
+					"tile": 7.0,
+					"building": "barracks",
 					"star": 1.0
 				},
 				{
-					"tile": 8.0,
-					"building": "barracks",
+					"tile": 3.0,
+					"building": "watchtower",
 					"star": 1.0
 				}
 			],
@@ -83,7 +85,10 @@
 				10.0,
 				11.0,
 				12.0,
-				13.0
+				13.0,
+				14.0,
+				15.0,
+				16.0
 			],
 			"slots": [
 				{
@@ -92,7 +97,7 @@
 					"star": 1.0
 				},
 				{
-					"tile": 8.0,
+					"tile": 7.0,
 					"building": "barracks",
 					"star": 1.0
 				}
@@ -124,7 +129,9 @@
 				16.0,
 				17.0,
 				18.0,
-				19.0
+				19.0,
+				28.0,
+				29.0
 			],
 			"slots": [
 				{
@@ -133,17 +140,12 @@
 					"star": 1.0
 				},
 				{
-					"tile": 14.0,
-					"building": "farm",
-					"star": 1.0
-				},
-				{
-					"tile": 8.0,
+					"tile": 7.0,
 					"building": "barracks",
 					"star": 1.0
 				},
 				{
-					"tile": 3.0,
+					"tile": 12.0,
 					"building": "barracks",
 					"star": 1.0
 				}

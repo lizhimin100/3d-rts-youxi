@@ -864,6 +864,12 @@ namespace WarIsland.Model
                    $"致命扣血：{fatal}，扣 {rr.EnemyBaseDamageApplied:0.#} 点。";
         }
 
+        /// <summary>
+        /// 自检/截图钩子：把棋盘建筑（含 SetBuildingStarForCheck 改过的星级）同步进 Arena。
+        /// 正式玩法不需要调它 —— 正常流程在每次规划结束/开局时已经同步。
+        /// </summary>
+        public void SyncArenaForCheck() => SyncArenaBuildings();
+
         /// <summary>把棋盘建筑同步到 BattleArena（3D 表现层按 arena.player_buildings 渲染）。</summary>
         private void SyncArenaBuildings()
         {

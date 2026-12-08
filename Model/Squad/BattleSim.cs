@@ -770,7 +770,8 @@ namespace WarIsland.Model
             int f = Math.Max(files, 2);
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
                 tierCounts, f, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap,
-                _tuning.TowerFilePitch, _tuning.TowerFilesMax);
+                _tuning.TowerFilePitch, _tuning.TowerFilesMax,
+                _tuning.MaxPerRowUnit, _tuning.MaxPerRowTower);
             var cursor = new int[4];
             int n = 0;
             for (int i = 0; i < units.Count; i++)
@@ -2419,7 +2420,8 @@ namespace WarIsland.Model
             }
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
                 tierCounts, files, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap,
-                _tuning.TowerFilePitch, _tuning.TowerFilesMax);
+                _tuning.TowerFilePitch, _tuning.TowerFilesMax,
+                _tuning.MaxPerRowUnit, _tuning.MaxPerRowTower);
             var cursor = new int[4];
 
             foreach (WaveSquad ws in entry.Wave.Squads)

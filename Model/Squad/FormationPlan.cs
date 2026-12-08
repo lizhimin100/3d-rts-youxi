@@ -95,9 +95,13 @@ namespace WarIsland.Model
         /// </summary>
         public const double TowerFilePitchDefault = 156.0;
         /// <summary>塔单排最多几座：超了折到本层第二排（沿纵深展开），保持激活顺序从上到下。</summary>
-        public const int TowerFilesDefault = 3;
+        public const int TowerFilesDefault = 5;
         public const int MaxFilesDefault = 24;
         public const int TileFilesDefault = 4;
+        /// <summary>2026-12-08 BATON_B：普通单位（近战/远程/攻城）单排硬上限。</summary>
+        public const int MaxPerRowUnitDefault = 10;
+        /// <summary>2026-12-08 BATON_B：防御塔单排硬上限（塔更宽，单独一档）。</summary>
+        public const int MaxPerRowTowerDefault = 5;
 
         /// <summary>阵位层级：唯一判据是 units.json 的 `formation_tier`（不在代码里看射程/投射物）。</summary>
         public static UnitTier TierOf(UnitDef def)
@@ -161,6 +165,10 @@ namespace WarIsland.Model
             public double TowerFilePitch = TowerFilePitchDefault;
             /// <summary>塔层单排上限（超了折第二排）。</summary>
             public int TowerFilesMax = TowerFilesDefault;
+            /// <summary>2026-12-08 BATON_B：普通单位单排上限（近战/远程/攻城共用）。</summary>
+            public int MaxPerRowUnit = MaxPerRowUnitDefault;
+            /// <summary>2026-12-08 BATON_B：防御塔单排上限。</summary>
+            public int MaxPerRowTower = MaxPerRowTowerDefault;
             /// <summary>每层实际每排人数（下标 = <see cref="UnitTiers.IndexOf"/>；塔层被 TowerFilesMax 夹过）。</summary>
             public readonly int[] TierFiles = new int[4];
             /// <summary>每层人数（下标 = <see cref="UnitTiers.IndexOf"/>）。</summary>
@@ -175,7 +183,9 @@ namespace WarIsland.Model
                 double rankPitch = RankPitchDefault,
                 double lineGap = LineGapDefault,
                 double towerFilePitch = TowerFilePitchDefault,
-                int towerFilesMax = TowerFilesDefault)
+                int towerFilesMax = TowerFilesDefault,
+                int maxPerRowUnit = MaxPerRowUnitDefault,
+                int maxPerRowTower = MaxPerRowTowerDefault)
             {
                 var layout = new FormationLayout
                 {
@@ -186,12 +196,17 @@ namespace WarIsland.Model
                 };
                 // 塔间距不许比普通排间距更窄（否则数据填错时会把塔挤回穿模）。
                 layout.TowerFilePitch = towerFilePitch >= layout.FilePitch ? towerFilePitch : layout.FilePitch;
-                layout.TowerFilesMax = Math.Clamp(towerFilesMax, 1, layout.Files);
+                // BATON_B：单排硬上限 = min(战场宽度算出的 files, 数据上限, 塔专属上限)。
+                layout.MaxPerRowUnit = Math.Clamp(maxPerRowUnit, 1, layout.Files);
+                layout.MaxPerRowTower = Math.Clamp(maxPerRowTower, 1, layout.Files);
+                layout.TowerFilesMax = Math.Clamp(Math.Min(towerFilesMax, layout.MaxPerRowTower), 1, layout.Files);
                 for (int i = 0; i < 4; i++)
                 {
                     int n = countsPerTier != null && i < countsPerTier.Length ? Math.Max(countsPerTier[i], 0) : 0;
                     // 下标 2 = UnitTier.Tower（melee=1 / ranged=2 / tower=3 / siege=4）。
-                    int perRow = i == UnitTiers.IndexOf(UnitTier.Tower) ? layout.TowerFilesMax : layout.Files;
+                    int perRow = i == UnitTiers.IndexOf(UnitTier.Tower)
+                        ? layout.TowerFilesMax
+                        : layout.MaxPerRowUnit;
                     layout.TierFiles[i] = perRow;
                     layout.TierCounts[i] = n;
                     layout.TierRanks[i] = Ranks(n, perRow);
@@ -209,7 +224,12 @@ namespace WarIsland.Model
                 double depth = 0.0;
                 for (int t = 0; t < ti; t++)
                 {
-                    depth += Math.Max(TierRanks[t], 1) * RankPitch;
+                    // 2026-12-08 BATON_B：塔层折排用的是塔专属间距（≥ TowerFilePitch），
+                    // 计算"下一层从哪开始"时也必须按同一间距累计，否则第二排塔会顶进下一层。
+                    double pitch = t == UnitTiers.IndexOf(UnitTier.Tower)
+                        ? Math.Max(RankPitch, TowerFilePitch)
+                        : RankPitch;
+                    depth += Math.Max(TierRanks[t], 1) * pitch;
                     if (t == 0) depth += LineGap;
                 }
                 return depth;
@@ -263,7 +283,7 @@ namespace WarIsland.Model
 
             public string Describe()
             {
-                return $"files={Files} tower_files={TowerFilesMax} tower_pitch={TowerFilePitch:0} " +
+                return $"files={Files} unit_row={MaxPerRowUnit} tower_row={TowerFilesMax} tower_pitch={TowerFilePitch:0} " +
                        $"ranks=[{TierRanks[0]},{TierRanks[1]},{TierRanks[2]},{TierRanks[3]}] " +
                        $"counts=[{TierCounts[0]},{TierCounts[1]},{TierCounts[2]},{TierCounts[3]}] " +
                        $"depth=[{DepthOf(UnitTier.Melee):0},{DepthOf(UnitTier.Ranged):0}," +
@@ -278,7 +298,8 @@ namespace WarIsland.Model
         public static FormationLayout PlanFor(List<UnitDef> unitOrder, List<int> counts, int files,
             double filePitch = FilePitchDefault, double rankPitch = RankPitchDefault,
             double lineGap = LineGapDefault, double towerFilePitch = TowerFilePitchDefault,
-            int towerFilesMax = TowerFilesDefault)
+            int towerFilesMax = TowerFilesDefault,
+            int maxPerRowUnit = MaxPerRowUnitDefault, int maxPerRowTower = MaxPerRowTowerDefault)
         {
             var perTier = new int[4];
             int n = unitOrder != null ? unitOrder.Count : 0;
@@ -290,7 +311,7 @@ namespace WarIsland.Model
                 perTier[UnitTiers.IndexOf(def.Tier)] += count;
             }
             return FormationLayout.Plan(perTier, files, filePitch, rankPitch, lineGap,
-                towerFilePitch, towerFilesMax);
+                towerFilePitch, towerFilesMax, maxPerRowUnit, maxPerRowTower);
         }
     }
 }

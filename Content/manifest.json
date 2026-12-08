@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 196760
+			"size": 203637
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -679,10 +679,26 @@
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
-			"size": 53916
+			"size": 56117
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/world/art/star_badge.gd",
+			"size": 4273
+		},
+		{
+			"path": "Screens/world/art/star_badge.gd.uid",
+			"size": 19
+		},
+		{
+			"path": "Screens/world/art/star_flash.gd",
+			"size": 3949
+		},
+		{
+			"path": "Screens/world/art/star_flash.gd.uid",
 			"size": 20
 		},
 		{
@@ -823,7 +839,7 @@
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd",
-			"size": 12763
+			"size": 13269
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd.uid",
@@ -843,7 +859,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd",
-			"size": 13969
+			"size": 16250
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd.uid",
@@ -851,7 +867,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 167192
+			"size": 170000
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -875,7 +891,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役镜头.gd",
-			"size": 21867
+			"size": 24255
 		},
 		{
 			"path": "Screens/world/battle/战役镜头.gd.uid",
@@ -891,7 +907,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战斗镜头.gd",
-			"size": 5373
+			"size": 5481
 		},
 		{
 			"path": "Screens/world/battle/战斗镜头.gd.uid",
@@ -907,7 +923,7 @@
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd",
-			"size": 16824
+			"size": 17849
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
@@ -927,7 +943,7 @@
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd",
-			"size": 51848
+			"size": 54760
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd.uid",
@@ -951,7 +967,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton12Checks.cs",
-			"size": 36530
+			"size": 36598
 		},
 		{
 			"path": "Model/Battle/Baton12Checks.cs.uid",
@@ -959,7 +975,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton4Checks.cs",
-			"size": 30411
+			"size": 30466
 		},
 		{
 			"path": "Model/Battle/Baton4Checks.cs.uid",
@@ -975,7 +991,7 @@
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs",
-			"size": 11299
+			"size": 11360
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs.uid",
@@ -999,7 +1015,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs",
-			"size": 26085
+			"size": 26096
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs.uid",
@@ -1055,7 +1071,7 @@
 		},
 		{
 			"path": "Model/Battle/UnifiedStrategyChecks.cs",
-			"size": 17164
+			"size": 17178
 		},
 		{
 			"path": "Model/Battle/UnifiedStrategyChecks.cs.uid",
@@ -1063,7 +1079,7 @@
 		},
 		{
 			"path": "Model/Board/BoardArena.cs",
-			"size": 13547
+			"size": 13733
 		},
 		{
 			"path": "Model/Board/BoardArena.cs.uid",
@@ -1311,7 +1327,7 @@
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs",
-			"size": 88272
+			"size": 95642
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs.uid",
@@ -1427,7 +1443,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 126814
+			"size": 126940
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1451,7 +1467,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs",
-			"size": 8807
+			"size": 9843
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs.uid",
@@ -1459,7 +1475,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 57069
+			"size": 57403
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1467,7 +1483,7 @@
 		},
 		{
 			"path": "Model/Squad/FormationPlan.cs",
-			"size": 14642
+			"size": 16332
 		},
 		{
 			"path": "Model/Squad/FormationPlan.cs.uid",
@@ -1695,7 +1711,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 424657
+			"size": 432150
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2151,7 +2167,7 @@
 		},
 		{
 			"path": "Content/data/battle.json",
-			"size": 4247
+			"size": 4331
 		},
 		{
 			"path": "Content/data/combat.json",
@@ -2171,7 +2187,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 15476
+			"size": 16226
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -2179,15 +2195,15 @@
 		},
 		{
 			"path": "Content/data/map_shells.json",
-			"size": 480748
+			"size": 481220
 		},
 		{
 			"path": "Content/data/planning.json",
-			"size": 30150
+			"size": 29657
 		},
 		{
 			"path": "Content/data/player_layouts.json",
-			"size": 3047
+			"size": 3049
 		},
 		{
 			"path": "Content/data/run_config.json",
@@ -2195,7 +2211,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 99214
+			"size": 104272
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2231,19 +2247,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 132588
+			"size": 132740
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 64536
+			"size": 64572
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 66153
+			"size": 66173
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 73795
+			"size": 73883
 		},
 		{
 			"path": "Content/keys/assets.json",
@@ -2307,7 +2323,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioDocument.cs",
-			"size": 26790
+			"size": 27285
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioDocument.cs.uid",
@@ -2323,7 +2339,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioModel.cs",
-			"size": 88697
+			"size": 89904
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioModel.cs.uid",
@@ -2331,7 +2347,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs",
-			"size": 58008
+			"size": 60199
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs.uid",
@@ -2339,7 +2355,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioPages.cs",
-			"size": 93441
+			"size": 96935
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioPages.cs.uid",

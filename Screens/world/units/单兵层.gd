@@ -43,6 +43,9 @@ const SHOT_COLOR := Color(1.0, 0.86, 0.45, 0.9)
 
 ## 表现调参：塔体型 / 塔血条位置（Content/data/juice_config.json，制作人可实时改）
 const Juice := preload("res://Screens/world/art/juice_config.gd")
+## BATON_B：地面星徽 + 升星白闪（红警风）。1★ 无徽，2★ V，3★ 五角星。
+const StarBadge := preload("res://Screens/world/art/star_badge.gd")
+const StarFlash := preload("res://Screens/world/art/star_flash.gd")
 
 ## 规划期微缩沙盘：展示比例 0.62 → 0.38（人越多越缩），战斗期回到 1.0。
 ## 口径与 Model/Board/TileFormation.cs 的 DisplayScale 一致（那边是规则的唯一实现，
@@ -79,6 +82,8 @@ var _jump_pool: Array = []
 var _jump_live := 0
 var _jump_total := 0
 var _t := 0.0
+## BATON_B：最近一次"整军齐闪"命中的单位数（自检/截图读它）。
+var _last_star_flash_n := 0
 ## BATON_11：结算过渡。`deaths_played` 只在真正播了"倒地"时 +1，
 ## `_settle_death_mark` 是结算那一刻的快照 —— 战报断言"结算后没有再播死亡动画"。
 var deaths_played := 0
@@ -162,6 +167,7 @@ func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_
 		live[sid] = true
 		if _units.has(sid):
 			(_units[sid] as Dictionary)["sq"] = sq
+			_sync_badge(_units[sid] as Dictionary)
 		elif _units.size() < UNIT_CAP:
 			fresh.append(sq)
 	# 空降错峰：同一帧新出现的 N 个人按 0.065 秒依次落地（不是"啪"一下全站好）
@@ -771,6 +777,86 @@ func _make_unit(sq: Dictionary, delay: float) -> void:
 	ring.visible = false
 	root.add_child(ring)
 	rec["ring"] = ring
+
+	# BATON_B：2★/3★ 单位脚下挂星徽（1★ 不画）。模型本身不随星级变化。
+	_attach_badge(rec)
+
+
+## 单位快照的星级（1~3）。
+func _star_of(rec: Dictionary) -> int:
+	var sq: Dictionary = rec.get("sq", {})
+	return clampi(int(sq.get("star", 1)), 1, 3)
+
+
+## 给一条单位记录挂上当前星级的星徽（1★ 不挂）。
+func _attach_badge(rec: Dictionary) -> void:
+	var star := _star_of(rec)
+	rec["badge_star"] = star
+	if star < 2:
+		return
+	var root: Node3D = rec.get("root", null)
+	if not is_instance_valid(root):
+		return
+	var badge := StarBadge.make(star, Juice.star_badge_size_unit())
+	badge.position = Vector3(0.0, Juice.star_badge_lift() + 0.02, 0.42)
+	root.add_child(badge)
+	rec["badge"] = badge
+
+
+## 星级变了才换徽章（战斗中途升星 / 快照刷新）。
+func _sync_badge(rec: Dictionary) -> void:
+	var star := _star_of(rec)
+	if int(rec.get("badge_star", 0)) == star:
+		return
+	var old: Variant = rec.get("badge", null)
+	if old != null and is_instance_valid(old):
+		(old as Node).queue_free()
+	rec["badge"] = null
+	rec["badge_star"] = star
+	if star >= 2:
+		_attach_badge(rec)
+
+
+## BATON_B：战斗开场整军齐闪 —— 只闪 2★/3★（1★ 不闪），按微错峰依次起闪。
+## 返回真正起闪的单位数；总错峰预算 0.45s，保证 2.5s 白闪在 3 秒倒计时内收尾。
+func flash_starred_units(stagger: float = -1.0) -> int:
+	var targets: Array = []
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if int(rec.get("side", 0)) != 0:
+			continue
+		if _star_of(rec) < 2:
+			continue
+		if not is_instance_valid(rec.get("root", null)) or not is_instance_valid(rec.get("model", null)):
+			continue
+		targets.append(rec)
+	_last_star_flash_n = targets.size()
+	var n := targets.size()
+	if n == 0:
+		return 0
+	var st := stagger if stagger >= 0.0 else Juice.star_flash_unit_stagger()
+	if n > 1:
+		st = minf(st, 0.45 / float(n - 1))
+	for i in n:
+		var rec2: Dictionary = targets[i]
+		StarFlash.spawn(rec2.get("root"), rec2.get("model"), float(i) * st)
+	return n
+
+
+## 探针（截图/自检）：`badge2=3 badge3=1 flash=4`。
+func star_probe() -> String:
+	var b2 := 0
+	var b3 := 0
+	var nodes := 0
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		var star := _star_of(rec)
+		if star == 2: b2 += 1
+		elif star == 3: b3 += 1
+		var badge: Variant = rec.get("badge", null)
+		if badge != null and is_instance_valid(badge):
+			nodes += 1
+	return "badge2=%d badge3=%d nodes=%d flash=%d" % [b2, b3, nodes, _last_star_flash_n]
 
 
 ## 造模型：真实 GLB + 阵营色 + 骨骼动画器。找不到模型返回 {}（不硬塞方块）。

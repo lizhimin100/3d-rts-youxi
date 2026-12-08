@@ -1,12 +1,12 @@
 extends Node3D
 ## 职责：**规划棋盘场景**（独立 3D 场景，2026-11-28 第 1 棒）——
-##       草地地形 + 纯 6×3 沙盘 + 建筑 + 待命微缩方阵 + 规划期固定机位。
+##       草地地形 + 纯 5×4 沙盘 + 建筑 + 待命微缩方阵 + 规划期固定机位。
 ## 属于：Screens/battle（表现层；由 战役战场.gd 实例化/释放）
 ##
 ## 纪律：
 ##   · 这个场景**只负责规划期**：不跑战斗、不读回合、不碰 Model 会话；
 ##   · 棋盘外侧不再有 3D 基地实体：开局只有兵营 + 2 农场，主堡格只留在底壳数据里当血量锚点；
-##   · 取景是"18 格几何中心 + 安全区二分"，唯一实现在这里（战役镜头.gd 只管机位数学）；
+##   · 取景是"20 格几何中心 + 安全区二分"，唯一实现在这里（战役镜头.gd 只管机位数学）；
 ##   · 地面/棋盘/建筑/单位全部走既有表现层脚本，不复制第二套画法。
 
 const ENV_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u73af\u5883.gd"
@@ -36,6 +36,10 @@ var _shell: Dictionary = {}
 var _look: Dictionary = {}
 var _board_theme: Dictionary = {}
 var _tile_spec: Dictionary = {}
+## 规划期应有格子数（= planning.json 的 board.cols × rows；20）。取景断言读它，不在检查里写死。
+var _expected_tiles := 20
+## planning.json › board.framing（俯角 / 安全区 / 塔顶探针）。
+var _framing: Dictionary = {}
 
 
 func build(ctx: Dictionary) -> void:
@@ -44,6 +48,8 @@ func build(ctx: Dictionary) -> void:
 	_look = ctx.get("look", {})
 	_board_theme = ctx.get("board_theme", {})
 	_tile_spec = ctx.get("tile_spec", {})
+	_expected_tiles = maxi(int(ctx.get("expected_tiles", 20)), 1)
+	_framing = ctx.get("framing", {})
 	var env: RefCounted = (load(ENV_PATH) as Script).new()
 	env.call("build", self, _look)
 
@@ -267,6 +273,11 @@ func space_text() -> String:
 	return String(buildings.call("measure_text")) if buildings != null else "n=0 space_ok=0"
 
 
+## BATON_B：规划期建筑星徽探针（`badge2=2 badge3=1`）。
+func star_badge_text() -> String:
+	return String(buildings.call("star_badge_report")) if buildings != null else "badge2=0 badge3=0"
+
+
 func terrain_text() -> String:
 	return String(terrain.call("material_report")) if terrain != null else "shader=0 tex=0 atlas=0 matmap=0 contrast=0.00 detail=0.00"
 
@@ -302,12 +313,18 @@ func model_instance_count() -> int:
 # ===========================================================================
 # 取景（唯一实现：18 格几何中心 + 安全区二分 + 与 HUD 零重叠验证）
 # ===========================================================================
-func planning_framing_probe(w: int, h: int, force: Dictionary, hud_rects: Array) -> Dictionary:
+func planning_framing_probe(w: int, h: int, force: Dictionary, hud_rects: Array,
+		hud_source: Object = null) -> Dictionary:
 	var win := get_window()
 	var old := win.size
 	win.size = Vector2i(w, h)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	# BATON_B：HUD 矩形必须在**新分辨率生效后**再取一次。调用方传进来的那份是旧布局
+	#（1600×720 时逻辑视口是 2400×1080，手牌高度和 1920 完全不同），拿旧值验重叠会假红。
+	var rects := hud_rects
+	if hud_source != null and is_instance_valid(hud_source) and hud_source.has_method("_hud_rects"):
+		rects = hud_source.call("_hud_rects")
 	if camera == null:
 		return {"ok": false, "error": "no_camera"}
 	if force.is_empty():
@@ -320,7 +337,7 @@ func planning_framing_probe(w: int, h: int, force: Dictionary, hud_rects: Array)
 			camera.call("set_distance", float(force.get("dist", 30.0)))
 		camera.call("set_focus_world", float(force.get("x", -66.25)), float(force.get("z", 0.0)))
 	camera.call("snap")
-	var report := framing_measure(hud_rects)
+	var report := framing_measure(rects)
 	report["w"] = w
 	report["h"] = h
 	win.size = old
@@ -384,9 +401,10 @@ func framing_measure(hud_rects: Array) -> Dictionary:
 	var fill_x := ratio_w / maxf(zx, 1e-4)
 	var fill_y := ratio_h / maxf(safe_h, 1e-4)
 	return {
-		"ok": tiles == 18 and bad_corner == 0 and bad_zone == 0 and bad_overlap == 0 and bad_aim == 0 and corners_ok,
+		"ok": tiles == _expected_tiles and bad_corner == 0 and bad_zone == 0 and bad_overlap == 0 and bad_aim == 0 and corners_ok,
 		"vp": vp,
 		"tiles": tiles,
+		"expected_tiles": _expected_tiles,
 		"bad_corner": bad_corner,
 		"bad_zone": bad_zone,
 		"bad_overlap": bad_overlap,

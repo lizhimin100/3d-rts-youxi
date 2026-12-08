@@ -972,11 +972,11 @@ strategy.recruit.desc,本格可训练任意兵种。,Train any unit here.,策略
 strategy.fortify,工事,Fieldworks,策略名：哨塔主动（BATON_12 统一为「工事」）
 strategy.fortify.desc,本格可构筑防御塔。,Build towers here.,策略纯机制说明（BATON_9）
 strategy.grain_supply,粮食给养,Grain Supply,策略名：农场被动
-strategy.grain_supply.desc,上下相邻格每次部署单位 +1。,Vertical neighbours gain +1 body per deployment.,策略纯机制说明（BATON_9）
+strategy.grain_supply.desc,上下相邻格每次部署单位 +2/+3/+4（按农场 1★/2★/3★）。,Vertical neighbours gain +2/+3/+4 bodies by farm star.,策略纯机制说明（BATON_B 三档）
 strategy.ground_legion,地面军团,Ground Legion,策略名：兵营专属
-strategy.ground_legion.desc,在此格训练时，额外训练 2 名步兵。,Training here also trains 2 footmen.,策略纯机制说明（BATON_9）
+strategy.ground_legion.desc,在此格训练时，额外训练 2/3/5 名步兵（按兵营星级）。,Training here also trains 2/3/5 footmen by barracks star.,策略纯机制说明（BATON_B 三档）
 strategy.archery_mastery,箭术专精,Archery Mastery,策略名：靶场专属
-strategy.archery_mastery.desc,在此格训练时，额外训练 1 名弩手。,Training here also trains 1 crossbowman.,策略纯机制说明（BATON_9）
+strategy.archery_mastery.desc,在此格训练时，额外训练 1/2/3 名弩手（按靶场星级）。,Training here also trains 1/2/3 crossbowmen by range star.,策略纯机制说明（BATON_B 三档）
 card.build_barracks_veteran,老兵兵营,Veteran Barracks,卡牌显示名（BATON_9 升级建造卡）
 card.build_barracks_veteran.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（星级相加）
 card.build_barracks_veteran.tip,1★ 兵营会升到 3★。,A 1-star barracks becomes 3-star., capped at 3. A maxed tile rejects the card.,卡牌悬停（星级相加）

@@ -1817,22 +1817,47 @@ namespace WarIsland.EditorStudio
                 return errors;
             }
             string op = Str(e, "op");
+            // BATON_B：有显式三档就按三档校验（0 = 该档不生效），没有才看标量字段。
+            JNode sv = e.Get("star_values");
+            bool hasStar = sv != null && sv.IsArray && sv.Items.Count == 3;
+            if (hasStar)
+            {
+                bool any = false;
+                for (int i = 0; i < 3; i++)
+                {
+                    if (!TryParseInt(sv.Items[i] == null ? "" : sv.Items[i].AsString(), out int v)
+                        || v < -99 || v > 99)
+                    {
+                        errors.Add(tag + " 的 " + (i + 1) + "★ 值必须是 -99~99 的整数");
+                        continue;
+                    }
+                    if (v != 0) any = true;
+                    if ((op == "bonus_spawn" || op == "grant_unit_buff") && v < 0)
+                        errors.Add(tag + " 的 " + (i + 1) + "★ 值不能为负");
+                }
+                if (!any) errors.Add(tag + " 的三档值不能全为 0");
+            }
             switch (op)
             {
                 case "bonus_spawn":
                     if (!UnitIdsAll().Contains(Str(e, "unit_id"))) errors.Add(tag + " 的兵种未登记：" + Str(e, "unit_id"));
-                    if (!TryParseInt(Num(e, "count"), out int c) || c < 1 || c > 99) errors.Add(tag + " 的数量必须是 1~99");
+                    if (!hasStar && (!TryParseInt(Num(e, "count"), out int c) || c < 1 || c > 99))
+                        errors.Add(tag + " 的数量必须是 1~99");
                     break;
                 case "bonus_spawn_count":
-                    if (!TryParseInt(Num(e, "count"), out int n) || n == 0 || n < -99 || n > 99)
+                case "cp_bonus":
+                case "draw_bonus":
+                    if (!hasStar && (!TryParseInt(Num(e, "count"), out int n) || n == 0 || n < -99 || n > 99))
                         errors.Add(tag + " 的追加数必须是 -99~99 且不为 0");
                     break;
                 case "grant_unit_buff":
                     if (!AllStatusIds().Contains(Str(e, "status_id"))) errors.Add(tag + " 的状态未登记：" + Str(e, "status_id"));
-                    if (!TryParseInt(Num(e, "stacks"), out int s) || s < 1 || s > 99) errors.Add(tag + " 的层数必须是 1~99");
+                    if (!hasStar && (!TryParseInt(Num(e, "stacks"), out int s) || s < 1 || s > 99))
+                        errors.Add(tag + " 的层数必须是 1~99");
                     break;
                 case "range_add":
-                    if (!TryParseNumber(Num(e, "range_add"), out double r) || Math.Abs(r) < 1e-9 || Math.Abs(r) > 9999)
+                    if (!hasStar && (!TryParseNumber(Num(e, "range_add"), out double r)
+                        || Math.Abs(r) < 1e-9 || Math.Abs(r) > 9999))
                         errors.Add(tag + " 的射程加成必须是 -9999~9999 且不为 0");
                     break;
                 default:
