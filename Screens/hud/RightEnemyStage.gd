@@ -161,6 +161,8 @@ func slot_under(pos: Vector2) -> int:
 		var cell := _cells[i]
 		if not cell.visible or not cell.is_visible_in_tree():
 			continue
+		if _cell_defeated(cell):
+			continue
 		var rect: Rect2 = cell.call("avatar_rect")
 		if rect.grow(4.0).has_point(pos):
 			return i
@@ -394,6 +396,8 @@ func slot_at_screen(pos: Vector2) -> int:
 		var cell := _cells[i]
 		if not cell.visible or not cell.is_visible_in_tree():
 			continue
+		if _cell_defeated(cell):
+			continue
 		var rect: Rect2 = cell.call("avatar_rect")
 		if rect.grow(10.0).has_point(pos):
 			return i
@@ -406,6 +410,8 @@ func slot_under_cell(pos: Vector2) -> int:
 		var cell := _cells[i]
 		if not cell.visible or not cell.is_visible_in_tree():
 			continue
+		if _cell_defeated(cell):
+			continue
 		if cell.get_global_rect().grow(4.0).has_point(pos):
 			return i
 	return -1
@@ -413,6 +419,8 @@ func slot_under_cell(pos: Vector2) -> int:
 
 func slot_center(index: int) -> Vector2:
 	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return Vector2(-1, -1)
+	if _cell_defeated(_cells[index]):
 		return Vector2(-1, -1)
 	var rect: Rect2 = _cells[index].call("avatar_rect")
 	return rect.get_center()
@@ -490,6 +498,31 @@ func shatter_probe() -> String:
 			if bool(cell.call("defeat_bubble_open")):
 				bubbles += 1
 	return "shattered=%d bubble=%d" % [n, bubbles]
+
+
+## BATON_2：0 血退场读数（dx/scale/alpha/占位可见性）——验收"其他存活敌人绝不跳位"。
+func retreat_probe(index: int = 0) -> String:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return "retreat=0 fading=0 done=0 defeated=0 dx=0.00 dy=0.00 scale=1.000 alpha=1.00"
+	return String(_cells[index].call("retreat_probe"))
+
+
+## BATON_2：截图/自检钩子 —— 把某一格的退场 Tween 同步推进 `sec` 秒。
+func debug_step_retreat(index: int, sec: float) -> bool:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return false
+	if not _cells[index].has_method("debug_step_retreat"):
+		return false
+	_cells[index].call("debug_step_retreat", sec)
+	_probe = String(retreat_probe(index))
+	return true
+
+
+## 一格是否已被标记为阵亡（退场中/已退场都算）：选敌与分配器必须立刻剔除它。
+func _cell_defeated(cell: Control) -> bool:
+	if cell != null and cell.has_method("is_defeated"):
+		return bool(cell.call("is_defeated"))
+	return false
 
 
 func hpbar_probe(index: int = 0) -> String:

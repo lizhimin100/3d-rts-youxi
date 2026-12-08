@@ -1748,6 +1748,53 @@
 				]
 			]
 		},
+		"battle_settle_volley": {
+			"description": "BATON_2 结算状态 3+4：确认轰击 → 士兵凭空升空 → 高空化光收缩 → 光团拖尾弧线连珠砸向敌人头像（同时验证升空后模型已消失、光团颗数 = pop_weight）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 1.05,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_confirms",
+					">=1"
+				],
+				[
+					"settle_stage",
+					"volley"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "1.05s 落在「升空 0.32s + 化光 + 蓄力 0.10s + 前几颗已命中」的中间帧：模型已收缩消失、光团在飞，最能看清化光与连珠。"
+		},
 		"battle_phase_banner": {
 			"description": "阶段横幅：屏幕中央暗金缎带「规划阶段 / 第 1 回合」淡入停留（0.8s 后上浮收进顶栏回合位）",
 			"scene": "res://Screens/scenes/战役.tscn",

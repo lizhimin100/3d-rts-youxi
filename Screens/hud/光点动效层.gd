@@ -52,6 +52,20 @@ var _raid_mode := false
 var _raid_target := Vector2.ZERO
 ## BATON_14：本批只发射这些敌人下标的光团（空 = 全部已分配的都发射）。
 var _strike_targets: Array = []
+## BATON_2：本次连珠的错峰（读 settlement.volley_stagger_sec，缺省回落 allocation）。
+var _strike_stagger := -1.0
+## BATON_2：本次蓄力/拉弓时长（读 settlement.orb_launch_delay_sec）。
+var _strike_launch_delay := -1.0
+## BATON_2：敌方反击的蓄力时长（读 settlement 的对称参数）。
+var _raid_charge_override := -1.0
+## BATON_2：TARGET_SELECT 阶段的「待命标记」——**活着的 3D 士兵**，不是光团。
+## 一条 = 一名幸存单兵：{uid, pos, count(pop_weight), assigned(敌人下标), sel, seed, tint}
+## 与 `_orbs` 互斥：marks 阶段不画光团；玩家点「确认轰击」后由 `marks_to_orbs` 一次性转成光团。
+var _marks: Array[Dictionary] = []
+var _marks_on := false
+var _marks_tint := Color(0.961, 0.847, 0.510, 1.0)
+## 瞄准箭头的起点（marks 阶段从"选中的那几名士兵的质心"出发；-1 = 用光团质心）。
+var _aim_from := Vector2(-1.0, -1.0)
 
 
 func _ready() -> void:
@@ -102,6 +116,224 @@ func spawn(points: Array, tint: Variant = null) -> void:
 
 
 # ===========================================================================
+# BATON_2：TARGET_SELECT —— 战场活体士兵的「待命标记」
+#   为什么不是光团：任务契约要求胜利瞬间**保留完整 3D 实体**、原地聚光待命；
+#   光团只能在「确认轰击 → 升空 → 化光」之后才出现。所以这里只画脚底光圈 + pop_weight 小点，
+#   选中/分配状态全部从 Model 的草稿反向同步（界面不维护第二份分配数）。
+# ===========================================================================
+## `units` = [{uid: int, pos: Vector2, count: int}]（战场投影坐标，count = pop_weight）。
+func spawn_marks(units: Array, tint: Variant = null) -> void:
+	clear_marks()
+	_marks_tint = pool_color if tint == null else (tint as Color)
+	for p in units:
+		var d: Dictionary = p
+		var at: Vector2 = d.get("pos", Vector2.ZERO)
+		if at.x < 0.0 or at.y < 0.0:
+			continue
+		_marks.append({
+			"uid": int(d.get("uid", 0)),
+			"pos": at,
+			"count": maxi(int(d.get("count", 1)), 1),
+			"assigned": -1,
+			"sel": false,
+			"seed": float(_marks.size()) * 1.37,
+			"tint": _marks_tint,
+		})
+	_marks_on = not _marks.is_empty()
+	set_process(true)
+	queue_redraw()
+
+
+func has_marks() -> bool:
+	return _marks_on and not _marks.is_empty()
+
+
+func mark_count() -> int:
+	return _marks.size()
+
+
+## 指针下最近的**未分配**待命标记 → 返回 unit uid（-1 = 没有）。
+func pick_mark(pos: Vector2) -> int:
+	if not has_marks():
+		return -1
+	var best := -1
+	# 士兵在密集阵列里屏幕间距可能只有 20~40px：点选半径放宽到 6 倍，避免"点不准"。
+	var best_d := Juice.alloc_orb_radius() * 6.0
+	for m in _marks:
+		var d: Dictionary = m
+		if int(d.get("assigned", -1)) >= 0:
+			continue
+		var dist := (d.get("pos", Vector2.ZERO) as Vector2).distance_to(pos)
+		if dist <= best_d:
+			best_d = dist
+			best = int(d.get("uid", -1))
+	return best
+
+
+func select_mark(uid: int, additive: bool = true) -> void:
+	if not additive:
+		clear_mark_selection()
+	for m in _marks:
+		var d: Dictionary = m
+		if int(d.get("uid", -1)) != uid:
+			continue
+		if int(d.get("assigned", -1)) >= 0:
+			return
+		d["sel"] = true
+		break
+	queue_redraw()
+
+
+func select_rect_marks(rect: Rect2, additive: bool = false) -> int:
+	if not additive:
+		clear_mark_selection()
+	var n := 0
+	for m in _marks:
+		var d: Dictionary = m
+		if int(d.get("assigned", -1)) >= 0:
+			continue
+		if rect.has_point(d.get("pos", Vector2.ZERO)):
+			d["sel"] = true
+			n += 1
+	queue_redraw()
+	return n
+
+
+func select_all_marks() -> int:
+	var n := 0
+	for m in _marks:
+		var d: Dictionary = m
+		if int(d.get("assigned", -1)) < 0:
+			d["sel"] = true
+			n += 1
+	queue_redraw()
+	return n
+
+
+func clear_mark_selection() -> void:
+	for m in _marks:
+		(m as Dictionary)["sel"] = false
+	queue_redraw()
+
+
+## 选中且未分配的**单位 uid 列表**（这次落点会把这几名士兵派给某个敌人）。
+func selected_marks() -> Array:
+	var out: Array = []
+	for m in _marks:
+		var d: Dictionary = m
+		if bool(d.get("sel", false)) and int(d.get("assigned", -1)) < 0:
+			out.append(int(d.get("uid", -1)))
+	return out
+
+
+func selected_mark_count() -> int:
+	return selected_marks().size()
+
+
+## 选中士兵的总 pop_weight（= 这次落点会砸出去几颗光团）。
+func selected_mark_weight() -> int:
+	var n := 0
+	for m in _marks:
+		var d: Dictionary = m
+		if bool(d.get("sel", false)) and int(d.get("assigned", -1)) < 0:
+			n += maxi(int(d.get("count", 1)), 1)
+	return n
+
+
+## 选中士兵的质心（瞄准箭头起点）。
+func mark_centroid() -> Vector2:
+	var sum := Vector2.ZERO
+	var n := 0
+	for m in _marks:
+		var d: Dictionary = m
+		if bool(d.get("sel", false)) and int(d.get("assigned", -1)) < 0:
+			sum += d.get("pos", Vector2.ZERO)
+			n += 1
+	if n == 0:
+		return Vector2(-1.0, -1.0)
+	return sum / float(n)
+
+
+## 反向同步：`map` = {uid: enemy_index}（由战役战场从 Model 草稿推导后传进来）。
+## 界面照它刷"已分配/未分配"，绝不自己维护第二份分配数。
+func sync_maps(map: Dictionary) -> void:
+	if not _marks_on:
+		return
+	for m in _marks:
+		var d: Dictionary = m
+		var uid := int(d.get("uid", -1))
+		var tgt := int(map.get(uid, -1))
+		d["assigned"] = tgt
+		if tgt >= 0:
+			d["sel"] = false
+	queue_redraw()
+
+
+## 确认轰击后：把已分配的待命标记一次性转成光团（每名士兵 `pop_weight` 颗）。
+## `origin_of` = 可选 {uid: Vector2}：升空后的精确屏幕投影点（不给就用标记原坐标）。
+## 返回真正生成的光团数。
+func marks_to_orbs(origin_of: Dictionary = {}, only_targets: Array = [], tint: Variant = null) -> int:
+	if _marks.is_empty():
+		return 0
+	var color := pool_color if tint == null else (tint as Color)
+	_batch_color = color
+	var r := Juice.alloc_orb_spread()
+	var gap := Juice.alloc_orb_ring_gap()
+	_orbs.clear()
+	var keep: Array[Dictionary] = []
+	for m in _marks:
+		var d: Dictionary = m
+		var tgt := int(d.get("assigned", -1))
+		if tgt < 0 or (not only_targets.is_empty() and not only_targets.has(tgt)):
+			# 没分配的、或不属于这批的士兵：**留在原地继续可选**（分批点杀不吞标记）。
+			keep.append(d)
+			continue
+		var uid := int(d.get("uid", -1))
+		var at: Vector2 = origin_of.get(uid, d.get("pos", Vector2.ZERO))
+		var n := maxi(int(d.get("count", 1)), 1)
+		_rings.append({"at": at, "t": 0.0, "dur": 0.3, "color": color})
+		for k in n:
+			var ang := TAU * float(k) / float(maxi(n, 1)) + float(_orbs.size()) * 0.7
+			var rad := r * (0.5 + 0.45 * float(k % 2)) + gap * float(k / 6)
+			_orbs.append({
+				"idx": _orbs.size(),
+				"home": at + Vector2(cos(ang), sin(ang) * 0.62) * rad,
+				"from": at,
+				"assigned": tgt,
+				"sel": false,
+				"phase": "idle",
+				"t": 0.0,
+				"delay": 0.0,
+				"seed": float(_orbs.size()) * 1.37,
+				"color": color,
+			})
+	_marks = keep
+	_marks_on = not _marks.is_empty()
+	_aim_from = Vector2(-1.0, -1.0)
+	set_process(true)
+	queue_redraw()
+	return _orbs.size()
+
+
+func clear_marks() -> void:
+	_marks.clear()
+	_marks_on = false
+	_aim_from = Vector2(-1.0, -1.0)
+	queue_redraw()
+
+
+func marks_probe() -> String:
+	var sel := 0
+	var assigned := 0
+	for m in _marks:
+		var d: Dictionary = m
+		if bool(d.get("sel", false)): sel += 1
+		if int(d.get("assigned", -1)) >= 0: assigned += 1
+	return "marks=%d sel=%d assigned=%d tint=%s" % [
+		_marks.size(), sel, assigned, _marks_tint.to_html(false)]
+
+
+# ===========================================================================
 # BATON_11：敌方反击 —— 幸存敌人化作暗红光团飞撞左上角玩家头像
 # ===========================================================================
 ## 与分配态共用同一批 `_orbs`；区别只在颜色与推进函数（charge → fly）。
@@ -113,9 +345,17 @@ func spawn_raid(points: Array, target: Vector2, color: Color) -> void:
 	queue_redraw()
 
 
+## BATON_2：敌方胜利 —— 光团由 `marks_to_orbs` 生成后，把飞行终点设为左上角玩家头像。
+func set_raid_target(target: Vector2) -> void:
+	_raid_target = target
+	_raid_mode = true
+	queue_redraw()
+
+
 ## 蓄力 → 错峰弧线飞撞；每颗命中回调 on_hit（头像抖动/闪红/跳字/扣血由 HUD 演），
 ## 全部命中后停顿 `enemy_raid.settle_sec` 再回调 on_done（切规划/战败结算）。
-func raid_run(on_hit: Callable, on_done: Callable) -> void:
+func raid_run(on_hit: Callable, on_done: Callable, launch_delay: float = -1.0,
+		stagger_override: float = -1.0) -> void:
 	if _striking:
 		return
 	if _orbs.is_empty():
@@ -125,8 +365,9 @@ func raid_run(on_hit: Callable, on_done: Callable) -> void:
 	_striking = true
 	_aim_active = false
 	_box_active = false
-	var charge := Juice.raid_charge_sec()
-	var stagger := Juice.raid_strike_stagger()
+	var charge := launch_delay if launch_delay >= 0.0 else Juice.raid_charge_sec()
+	_raid_charge_override = charge
+	var stagger := stagger_override if stagger_override >= 0.0 else Juice.raid_strike_stagger()
 	var dur := Juice.raid_strike_duration()
 	var order := 0
 	var last := 0.0
@@ -171,6 +412,7 @@ func raid_run(on_hit: Callable, on_done: Callable) -> void:
 		await get_tree().create_timer(settle, true, false, true).timeout
 	_striking = false
 	_raid_mode = false
+	_raid_charge_override = -1.0
 	if on_done.is_valid():
 		on_done.call()
 
@@ -365,6 +607,14 @@ func aim(active: bool, to: Vector2, valid: bool) -> void:
 	_aim_active = active
 	_aim_to = to
 	_aim_valid = valid
+	if not active:
+		_aim_from = Vector2(-1.0, -1.0)
+	queue_redraw()
+
+
+## BATON_2：marks 阶段的箭头从"选中的那几名士兵的质心"出发（不给就用光团质心）。
+func set_aim_origin(from: Vector2) -> void:
+	_aim_from = from
 	queue_redraw()
 
 
@@ -374,16 +624,20 @@ func aim(active: bool, to: Vector2, valid: bool) -> void:
 ## `on_hit(index)` 每颗光团命中时回调（顿帧/白闪/跳字由敌人格演）；
 ## `on_done()` 全部落定后回调（切下一轮/结算）。
 ## `only_targets` 非空 = 分批点杀：只发射这些敌人头上的光团，其余留在原地。
-func strike(on_hit: Callable, on_done: Callable, only_targets: Array = []) -> void:
+## `launch_delay` / `stagger_override` < 0 = 回落 allocation 段（BATON_2 传入 settlement 段）。
+func strike(on_hit: Callable, on_done: Callable, only_targets: Array = [],
+		launch_delay: float = -1.0, stagger_override: float = -1.0) -> void:
 	if _striking:
 		return
 	_striking = true
 	_strike_targets = only_targets.duplicate()
+	_strike_stagger = stagger_override if stagger_override >= 0.0 else Juice.alloc_strike_stagger()
+	_strike_launch_delay = launch_delay if launch_delay >= 0.0 else Juice.alloc_charge_sec()
 	_aim_active = false
 	_box_active = false
 	var order := 0
 	var last := -1.0
-	var stagger := Juice.alloc_strike_stagger()
+	var stagger := _strike_stagger
 	var dur := Juice.alloc_strike_duration()
 	for o in _orbs:
 		var d: Dictionary = o
@@ -413,7 +667,7 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = []) -> vo
 			on_done.call()
 		return
 	# 蓄力一拍之后再切飞行（每颗的 delay 从"飞行开始"算）
-	await get_tree().create_timer(Juice.alloc_charge_sec()).timeout
+	await get_tree().create_timer(maxf(_strike_launch_delay, 0.001)).timeout
 	for o in _orbs:
 		var d: Dictionary = o
 		if String(d.get("phase", "")) == "charge":
@@ -440,13 +694,15 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = []) -> vo
 				on_hit.call(_nth_target(fired - 1))
 	_striking = false
 	_strike_targets = []
+	_strike_stagger = -1.0
+	_strike_launch_delay = -1.0
 	if on_done.is_valid():
 		on_done.call()
 
 
 ## 第 n 颗（按 delay 排序）的命中时刻 = delay + dur（从飞行开始算）。
 func _nth_hit_time(n: int) -> float:
-	var stagger := Juice.alloc_strike_stagger()
+	var stagger := _strike_stagger if _strike_stagger >= 0.0 else Juice.alloc_strike_stagger()
 	var dur := Juice.alloc_strike_duration()
 	return float(n) * stagger + dur
 
@@ -475,7 +731,13 @@ func burst(at: Vector2, color: Color) -> void:
 ## 所有光团的包围盒（框选钩子用来算一个"刚好罩住全部"的矩形）。
 func bounds() -> Rect2:
 	if _orbs.is_empty():
-		return Rect2()
+		# BATON_2：marks 阶段（还没化光）按士兵位置算包围盒，截图/框选钩子照常可用。
+		if _marks.is_empty():
+			return Rect2()
+		var rm := Rect2(_marks[0].get("pos", Vector2.ZERO), Vector2.ZERO)
+		for m in _marks:
+			rm = rm.expand(m.get("pos", Vector2.ZERO))
+		return rm
 	var r := Rect2(_orbs[0].get("home", Vector2.ZERO), Vector2.ZERO)
 	for o in _orbs:
 		r = r.expand(o.get("home", Vector2.ZERO))
@@ -485,6 +747,9 @@ func bounds() -> Rect2:
 func clear() -> void:
 	_box_keep_on = false
 	_orbs.clear()
+	_marks.clear()
+	_marks_on = false
+	_aim_from = Vector2(-1.0, -1.0)
 	_vanish.clear()
 	_rings.clear()
 	_targets.clear()
@@ -493,6 +758,9 @@ func clear() -> void:
 	_striking = false
 	_raid_mode = false
 	_strike_targets = []
+	_strike_stagger = -1.0
+	_strike_launch_delay = -1.0
+	_raid_charge_override = -1.0
 	set_process(false)
 	queue_redraw()
 
@@ -500,27 +768,34 @@ func clear() -> void:
 func probe_text() -> String:
 	var assigned := 0
 	var sel := 0
-	for o in _orbs:
-		var d: Dictionary = o
-		if int(d.get("assigned", -1)) >= 0: assigned += 1
-		if bool(d.get("sel", false)): sel += 1
-	return "orbs=%d assigned=%d sel=%d box=%d aim=%d striking=%d" % [
+	# BATON_2：marks 阶段要统计"士兵标记"的选中/已分配，否则读数永远是 sel=0（orbs 还没生成）。
+	if _marks_on:
+		for m in _marks:
+			var d: Dictionary = m
+			if bool(d.get("sel", false)): sel += 1
+			if int(d.get("assigned", -1)) >= 0: assigned += 1
+	else:
+		for o in _orbs:
+			var d: Dictionary = o
+			if int(d.get("assigned", -1)) >= 0: assigned += 1
+			if bool(d.get("sel", false)): sel += 1
+	return "orbs=%d assigned=%d sel=%d box=%d aim=%d striking=%d marks=%d" % [
 		_orbs.size(), assigned, sel, 1 if (_box_active or _box_keep_on) else 0,
-		1 if _aim_active else 0, 1 if _striking else 0]
+		1 if _aim_active else 0, 1 if _striking else 0, _marks.size()]
 
 
 # ===========================================================================
 # 每帧：呼吸 / 蓄力 / 飞行 / 化光 / 爆环
 # ===========================================================================
 func _process(delta: float) -> void:
-	if _orbs.is_empty() and _vanish.is_empty() and _rings.is_empty() \
+	if _orbs.is_empty() and _marks.is_empty() and _vanish.is_empty() and _rings.is_empty() \
 			and not _aim_active and not _box_active:
 		set_process(false)
 		return
 	_t += delta
 	var bob := Juice.alloc_orb_bob_px()
 	var hz := Juice.alloc_orb_bob_hz()
-	var charge_sec := Juice.alloc_charge_sec()
+	var charge_sec := _strike_launch_delay if _strike_launch_delay >= 0.0 else Juice.alloc_charge_sec()
 	var pull := Juice.alloc_charge_pull()
 	var arc := Juice.alloc_strike_arc()
 	var to_map := _targets
@@ -570,7 +845,9 @@ func _process(delta: float) -> void:
 				burst(tgt2, pool_color)
 		elif phase == "raid_charge":
 			# 悬停蓄力：原地轻浮 + 越蓄越亮
-			var k2 := clampf(float(d["t"]) / maxf(Juice.raid_charge_sec(), 0.001), 0.0, 1.0)
+			var raid_charge := _raid_charge_override if _raid_charge_override >= 0.0 \
+				else Juice.raid_charge_sec()
+			var k2 := clampf(float(d["t"]) / maxf(raid_charge, 0.001), 0.0, 1.0)
 			var home3: Vector2 = d.get("home", Vector2.ZERO)
 			var seed2 := float(d.get("seed", 0.0))
 			d["draw_pos"] = home3 + Vector2(0.0, sin(_t * hz * TAU + seed2) * bob * 0.6)
@@ -622,6 +899,10 @@ func _process(delta: float) -> void:
 # 绘制
 # ===========================================================================
 func _draw() -> void:
+	# ⓪-b BATON_2：TARGET_SELECT 的待命标记（战场活体士兵，不是光团）
+	if _marks_on:
+		_draw_marks()
+
 	# ⓪ 原地化光：光柱（自下而上淡出）+ 扩散环（颜色跟随本批光团）
 	for v in _vanish:
 		var d: Dictionary = v
@@ -697,7 +978,7 @@ func _draw() -> void:
 
 
 func _draw_aim() -> void:
-	var a := centroid()
+	var a := _aim_from if _aim_from.x >= 0.0 else centroid()
 	var b := _aim_to
 	var c := aim_color if _aim_valid else aim_bad_color
 	var arc := Juice.alloc_arc_px()
@@ -723,6 +1004,42 @@ func _draw_aim() -> void:
 	# 起点：选中的光团圈一层
 	draw_arc(a, Juice.alloc_select_ring_radius(), 0.0, TAU, 26,
 		Color(select_color.r, select_color.g, select_color.b, 0.5), 1.6, true)
+
+
+## BATON_2：待命标记的绘制。
+## 战场是单通道：士兵在屏幕上常排成一列，每人套一个大圈会糊成一条金环带。
+## 所以**只有选中 / 已分配**的士兵才画完整脚底圈；其余只画一个小亮点（仍可点选）。
+func _draw_marks() -> void:
+	var base_r := Juice.alloc_select_ring_radius()
+	for m in _marks:
+		var d: Dictionary = m
+		var p: Vector2 = d.get("pos", Vector2.ZERO)
+		var tint: Color = d.get("tint", _marks_tint)
+		var assigned := int(d.get("assigned", -1))
+		var sel := bool(d.get("sel", false))
+		var seed := float(d.get("seed", 0.0))
+		var pulse := 0.5 + 0.5 * sin(_t * 2.0 + seed)
+		var rr := base_r
+		if assigned >= 0:
+			# 已分配：实心暗金环（一眼看出"已经派出去了"）。
+			draw_arc(p, rr, 0.0, TAU, 30, Color(tint.r, tint.g, tint.b, 0.72), 2.4, true)
+		elif sel:
+			# 选中：亮金加粗环 + 外扩光晕（"现在选中的是这几名"）。
+			rr = base_r * (1.16 + 0.10 * pulse)
+			draw_circle(p, rr * 1.5, Color(tint.r, tint.g, tint.b, 0.12))
+			draw_arc(p, rr, 0.0, TAU, 32, Color(tint.r, tint.g, tint.b, 1.0), 3.2, true)
+			draw_arc(p, rr * 0.62, 0.0, TAU, 24, Color(1.0, 0.96, 0.86, 0.85), 1.6, true)
+		else:
+			# 未选中的待命：只留一个呼吸小点（不占视觉，但鼠标仍能点中）。
+			draw_circle(p, 2.2 + 0.6 * pulse, Color(tint.r, tint.g, tint.b, 0.55))
+		# pop_weight 小点：1 点 = 1 颗，贴在圈外缘（看清"这名士兵值几点"）。
+		var n := maxi(int(d.get("count", 1)), 1)
+		if sel or assigned >= 0:
+			for k in n:
+				var ang := TAU * float(k) / float(n) - PI * 0.5
+				var dot := p + Vector2(cos(ang), sin(ang)) * (rr + 7.0)
+				draw_circle(dot, 2.4, Color(tint.r, tint.g, tint.b, 0.95))
+				draw_circle(dot, 1.1, Color(1, 1, 1, 0.9))
 
 
 func _draw_orb(p: Vector2, color: Color, r: float, glow: float) -> void:

@@ -78,12 +78,22 @@ var _shattered := false
 var _defeated := false
 var _shatter_root: Control = null
 var _shatter_tween: Tween = null
+## BATON_2：0 血两段式退场的运行时状态。`_drop_base` = 场景里的固定基准坐标，
+## 退场位移**只相对它**计算（受击抖动结束后必须 100% 归位）。
+var _drop_base := Vector2.ZERO
+var _retreating := false
+var _retreat_fading := false
+var _retreat_done := false
+var _retreat_tween: Tween = null
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# 固定基准坐标：场景里 Portrait 的初始位置只在这里读一次，之后震动绝不改它。
 	_portrait_home = _portrait.position
+	# BATON_2：整块视觉内容（DropRoot）的固定基准，退场右移只相对它算。
+	_drop_base = _drop_root.position
+	_drop_root.pivot_offset = _drop_root.size * 0.5
 	_hp_trail.offset_right = _hp_fill.offset_right
 	_shatter.visible = false
 	_crack.visible = false
@@ -718,6 +728,65 @@ func shatter(defeat_text: String) -> void:
 	if _bubble.has_method("pop_bubble"):
 		_bubble.call("pop_bubble")
 	_spawn_float(I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0, 30, 4)
+	# BATON_2：裂开演出立刻接第二拍（停顿 → 右移微缩压暗淡出），占位一动不动。
+	retreat_fade()
+
+
+## BATON_2：0 血两段式退场。
+##   第一拍（本函数前半）：裂纹 + 重震由 `shatter` 演完，原地定格 `hold_sec` 让玩家看清击杀。
+##   第二拍：视觉内容相对 `_drop_base` 右移 `retreat_px`、缩到 `end_scale`、压暗并淡出到 0。
+## 铁律：**不 queue_free、不 visible=false、不改外层 cell 的尺寸/锚点** ——
+##   下方仍存活的敌人位置绝对静止，飞行中的光团目标点不会偏。
+func retreat_fade(hold_sec: float = -1.0, fade_sec: float = -1.0,
+		retreat_px: float = -1.0, end_scale: float = -1.0) -> void:
+	if _retreating:
+		return
+	_retreating = true
+	_defeated = true
+	var hold := hold_sec if hold_sec >= 0.0 else Juice.settlement_enemy_death_crack_hold_sec()
+	var fade := fade_sec if fade_sec > 0.0 else Juice.settlement_enemy_death_fade_sec()
+	var px := retreat_px if retreat_px >= 0.0 else Juice.settlement_enemy_death_retreat_px()
+	var sc := end_scale if end_scale > 0.0 else Juice.settlement_enemy_death_end_scale()
+	# 立刻退出选敌/分配交互（鼠标命中改 IGNORE，按钮不再响应）。
+	_alloc.visible = false
+	_alloc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_avatar_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var base := _drop_base
+	var tw := create_tween()
+	tw.tween_interval(maxf(hold, 0.0))
+	tw.tween_callback(func() -> void: _retreat_fading = true)
+	tw.tween_property(_drop_root, "position", base + Vector2(px, 0.0), fade) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(_drop_root, "scale", Vector2.ONE * sc, fade) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(_drop_root, "modulate",
+		Color(0.78, 0.76, 0.74, 0.0), fade) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if _bubble != null and is_instance_valid(_bubble):
+		tw.parallel().tween_property(_bubble, "modulate:a", 0.0, fade)
+	tw.tween_callback(func() -> void: _retreat_done = true)
+	_retreat_tween = tw
+
+
+## 0 血退场读数（--check / 截图）：dx / scale / alpha 相对 `_drop_base` 的真值。
+func retreat_probe() -> String:
+	var dx := _drop_root.position.x - _drop_base.x
+	return "retreat=%d fading=%d done=%d defeated=%d dx=%.2f dy=%.2f scale=%.3f alpha=%.2f" % [
+		1 if _retreating else 0, 1 if _retreat_fading else 0, 1 if _retreat_done else 0,
+		1 if _defeated else 0, dx, _drop_root.position.y - _drop_base.y,
+		_drop_root.scale.x, _drop_root.modulate.a]
+
+
+func is_defeated() -> bool:
+	return _defeated
+
+
+## BATON_2：截图/自检钩子 —— 把退场 Tween 同步推进 `sec` 秒并暂停（不依赖帧率）。
+func debug_step_retreat(sec: float) -> void:
+	if _retreat_tween == null or not _retreat_tween.is_valid():
+		return
+	_retreat_tween.custom_step(maxf(sec, 0.001))
+	_retreat_tween.pause()
 
 
 ## 裂成两半：两个裁切容器各显示原头像的一半，向左右错位并轻微旋转、暗沉失色。
@@ -826,6 +895,8 @@ func _spawn_float(text: String, color: Color, y_off: float = 30.0,
 
 ## 头像点击（不消费事件 → 悬停说明照常工作；点到即把框选光团打给它）。
 func _on_avatar_input(event: InputEvent) -> void:
+	if _defeated:
+		return
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:

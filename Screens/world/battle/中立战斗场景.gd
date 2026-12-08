@@ -130,6 +130,42 @@ func end_settle_hold(fade_sec: float = -1.0) -> void:
 	units.call("end_settle_hold", fade_sec)
 
 
+# ===========================================================================
+# BATON_2：5 段式结算 —— 幸存者名册 / 升空 / 化光收缩 / 升空后投影点 / 聚光色
+#   全部转发给单兵层；防御塔的排除规则在单兵层里（is_tower / pop_weight 0）。
+# ===========================================================================
+func settle_survivors(side: int) -> Array:
+	if units == null or not is_instance_valid(units) or not units.has_method("settle_survivors"):
+		return []
+	var out: Variant = units.call("settle_survivors", side)
+	return out if out is Array else []
+
+
+func begin_settle_ascend(uids: Array, height: float, dur: float, stagger: float) -> int:
+	if units == null or not is_instance_valid(units) or not units.has_method("begin_settle_ascend"):
+		return 0
+	return int(units.call("begin_settle_ascend", uids, height, dur, stagger))
+
+
+func begin_settle_shrink(uids: Array, dur: float = -1.0) -> int:
+	if units == null or not is_instance_valid(units) or not units.has_method("begin_settle_shrink"):
+		return 0
+	return int(units.call("begin_settle_shrink", uids, dur))
+
+
+func settle_ascend_points(uids: Array) -> Array:
+	if units == null or not is_instance_valid(units) or not units.has_method("settle_ascend_points"):
+		return []
+	var out: Variant = units.call("settle_ascend_points", uids)
+	return out if out is Array else []
+
+
+func set_settle_color(side: int, color: Color) -> void:
+	if units == null or not is_instance_valid(units) or not units.has_method("set_settle_color"):
+		return
+	units.call("set_settle_color", side, color)
+
+
 func settle_morph_text() -> String:
 	return String(units.call("settle_report")) if units != null else "morphing=0 held=0 towers=0 deaths_since=0"
 

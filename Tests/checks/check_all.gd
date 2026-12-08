@@ -214,6 +214,7 @@ func _run() -> void:
 	await _check_avatar_shake_return()
 	_check_baton11_juice()
 	await _check_baton14()
+	await _check_baton2()
 	await _check_baton11_settlement_flow()
 	await _check_enemy_stage_layout()
 	await _check_baton9_bubble()
@@ -6357,7 +6358,7 @@ func _check_run_ui() -> void:
 	for path in scenes:
 		if not FileAccess.file_exists(path):
 			missing.append(path)
-	_ok("长局 15 个界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
+	_ok("长局 16 个界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
 
 	var specs := {
 		"RunRoot.tscn": ["RunLayer", "RunTopBar", "MapScreen", "ShopScreen", "CampfireScreen",
@@ -7947,7 +7948,11 @@ func _check_baton14() -> void:
 		_ok("BATON_14 结算状态机：光团发射前幸存模型仍在原地可见（visible=%.0f / deaths_since=0）" % vis_n,
 			enter_ok and vis_n > 0.0 and settle_probe.contains("deaths_since=0"), settle_probe)
 		var kill_ok := bool(battle.call("debug_alloc_kill_lowest"))
-		await create_timer(2.2).timeout
+		# BATON_2：升空 0.32s + 化光 + 蓄力 0.10s + 最多 48 颗 × 0.06s 错峰 + 飞行 0.30s + 余量。
+		var kill_wait := JuiceCfg.settlement_ascend_duration_sec() \
+			+ JuiceCfg.settlement_orb_launch_delay_sec() \
+			+ 48.0 * JuiceCfg.settlement_volley_stagger_sec() + 1.4
+		await create_timer(kill_wait).timeout
 		var sh_probe := str(battle.get("enemy_shatter_probe"))
 		_ok("BATON_14 归零演出：最后一颗光团撞击触发头像裂开 + 失败气泡，且仍在分伤态",
 			kill_ok and sh_probe.contains("shattered=") and not sh_probe.contains("shattered=0")
@@ -7966,6 +7971,187 @@ func _probe_num(text: String, prefix: String) -> float:
 	if stop >= 0:
 		rest = rest.substr(0, stop)
 	return float(rest)
+
+
+# ===========================================================================
+# BATON_2：5 段式结算（原地聚光 → 双模选敌 → 升空化光 → 连珠 → 收尾）
+#         + 多敌人 0 血两段式退场（裂开定格 → 右移微缩淡出，占位不动）
+# ===========================================================================
+func _check_baton2() -> void:
+	# ① 12 项手感参数全部收口 juice_config.json，且 getter 读的是 JSON 真值
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var st: Dictionary = juice.get("settlement", {})
+	var need := ["ascend_height_m", "ascend_duration_sec", "ascend_unit_stagger_sec",
+		"transform_shrink_sec", "orb_launch_delay_sec", "volley_stagger_sec",
+		"enemy_settle_anticipation_sec", "enemy_death_crack_hold_sec",
+		"enemy_death_fade_sec", "enemy_death_retreat_px", "enemy_death_end_scale",
+		"settle_end_pause_sec"]
+	var miss: Array[String] = []
+	for k in need:
+		if not st.has(k):
+			miss.append("settlement." + String(k))
+	_ok("BATON_2 结算手感参数全部收口 juice_config.json（%d 项）" % need.size(),
+		miss.is_empty(), ", ".join(miss))
+	JuiceCfg.reload()
+	_ok("BATON_2 升空高度 / 化光收缩 / 退场位移读 JSON 真值（%.2fm / %.2fs / %.1fpx）" % [
+			JuiceCfg.settlement_ascend_height_m(), JuiceCfg.settlement_transform_shrink_sec(),
+			JuiceCfg.settlement_enemy_death_retreat_px()],
+		is_equal_approx(JuiceCfg.settlement_ascend_height_m(),
+			float(st.get("ascend_height_m", -1.0)))
+		and is_equal_approx(JuiceCfg.settlement_transform_shrink_sec(),
+			float(st.get("transform_shrink_sec", -1.0)))
+		and is_equal_approx(JuiceCfg.settlement_enemy_death_retreat_px(),
+			float(st.get("enemy_death_retreat_px", -1.0))))
+
+	# ② 单兵层：幸存者名册与升空都严格排除防御塔
+	var layer := Node3D.new()
+	layer.set_script(load(UNIT_LAYER) as Script)
+	root.add_child(layer)
+	layer.call("configure", {
+		"footman": {"render": false, "is_tower": false, "pop_weight": [1, 2, 4]},
+		"watchtower": {"render": false, "is_tower": true, "pop_weight": [0, 0, 0]},
+	})
+	layer.call("update_view", {"units": [
+		{"id": 1, "side": 0, "unit_id": "footman", "x": 0.0, "z": 0.0,
+			"hp": 10.0, "max_hp": 10.0, "alive": true, "is_tower": false, "heading": 0.0, "star": 3},
+		{"id": 2, "side": 0, "unit_id": "watchtower", "x": 1.2, "z": 0.0,
+			"hp": 10.0, "max_hp": 10.0, "alive": true, "is_tower": true, "heading": 0.0, "star": 1},
+	]}, [], Vector3.ZERO, false)
+	layer.call("hold_on_settle")
+	layer.call("begin_settle_morph", 0, true, 0.1)
+	var surv: Array = layer.call("settle_survivors", 0)
+	var asc := int(layer.call("begin_settle_ascend", [], 1.15, 0.32, 0.03))
+	_ok("BATON_2 防御塔绝不升空化光：幸存者名册 %d 名（塔被剔除）/ 升空 %d 名" % [
+			surv.size(), asc],
+		surv.size() == 1 and asc == 1 and int((surv[0] as Dictionary).get("count", 0)) == 4,
+		str(surv))
+	layer.queue_free()
+	await process_frame
+
+	# ③ 敌人格：0 血两段式退场 —— 定格 → 右移/微缩/淡出，外层占位寸步不动
+	var cell_scene := load("res://Screens/hud/EnemyStageCell.tscn") as PackedScene
+	if cell_scene != null:
+		var cell: Control = cell_scene.instantiate() as Control
+		root.add_child(cell)
+		await process_frame
+		await process_frame
+		cell.call("apply", 0, {"id": "x", "hp": 12, "max_hp": 12, "alive": true,
+			"name_key": "enemy.gnoll_sentry.name", "portrait": ""}, {}, false, true, "allocation")
+		await process_frame
+		var rect_before := cell.get_global_rect()
+		cell.call("shatter", "裂开了")
+		var hold := JuiceCfg.settlement_enemy_death_crack_hold_sec()
+		await create_timer(maxf(hold * 0.5, 0.02)).timeout
+		var mid := String(cell.call("retreat_probe"))
+		_ok("BATON_2 击杀第一拍：裂开定格期间仍在基准位（dx≈0 / alpha≈1）",
+			absf(_probe_num(mid, "dx=")) < 0.6 and _probe_num(mid, "alpha=") > 0.9, mid)
+		cell.call("debug_step_retreat",
+			hold + JuiceCfg.settlement_enemy_death_fade_sec() + 0.05)
+		await process_frame
+		var endp := String(cell.call("retreat_probe"))
+		var rpx := JuiceCfg.settlement_enemy_death_retreat_px()
+		var esc := JuiceCfg.settlement_enemy_death_end_scale()
+		_ok("BATON_2 击杀第二拍：向右 %.0fpx / 缩到 %.2f / 淡出到 0（%s）" % [rpx, esc, endp],
+			absf(_probe_num(endp, "dx=") - rpx) < 0.6
+			and absf(_probe_num(endp, "scale=") - esc) < 0.015
+			and _probe_num(endp, "alpha=") < 0.05, endp)
+		var rect_after := cell.get_global_rect()
+		_ok("BATON_2 占位铁律：退场后外层 cell 位置/尺寸不变、仍可见（%s → %s）" % [
+				str(rect_before), str(rect_after)],
+			rect_before.position == rect_after.position
+			and rect_before.size == rect_after.size and cell.visible,
+			"visible=%s" % str(cell.visible))
+		cell.queue_free()
+		await process_frame
+
+	# ④ 光点层：待命标记是"活体士兵"；化光颗数 = 选中士兵 pop_weight 之和
+	var orb_scene := load("res://Screens/hud/光点动效层.tscn") as PackedScene
+	if orb_scene != null:
+		var orb: Control = orb_scene.instantiate() as Control
+		root.add_child(orb)
+		await process_frame
+		orb.call("spawn_marks", [
+			{"uid": 1, "pos": Vector2(200, 200), "count": 2},
+			{"uid": 2, "pos": Vector2(260, 200), "count": 4},
+		], Color(0.961, 0.847, 0.510, 1.0))
+		var mk := String(orb.call("marks_probe"))
+		var all_sel := int(orb.call("select_all_marks"))
+		var weight := int(orb.call("selected_mark_weight"))
+		orb.call("sync_maps", {1: 0, 2: 0})
+		var orbs := int(orb.call("marks_to_orbs", {}, [], null))
+		_ok("BATON_2 选敌阶段挂的是士兵标记（marks=2 / 选中 %d 名 / 权重 %d）" % [all_sel, weight],
+			mk.contains("marks=2") and all_sel == 2 and weight == 6, mk)
+		_ok("BATON_2 化光颗数 = 选中士兵 pop_weight 之和（%d 颗，严格 1:1）" % orbs,
+			orbs == weight and orbs == 6, "orbs=%d weight=%d" % [orbs, weight])
+		orb.queue_free()
+		await process_frame
+
+	# ⑤ 真跑一场胜利结算：必须停在 TARGET_SELECT（原地聚光站稳），绝不立刻化光/隐藏
+	var battle_packed := load(BATTLE_SCENE) as PackedScene
+	if battle_packed != null:
+		var b: Node = battle_packed.instantiate()
+		if b.has_method("set_requested_level"):
+			b.call("set_requested_level", "level_t1_02_slime_trio")
+		root.add_child(b)
+		for _i in 6:
+			await process_frame
+		await create_timer(1.0).timeout
+		var enter := bool(b.call("debug_enter_allocation", true))
+		# VICTORY_HOLD 的"站稳"时长（默认 0.32s）之后才开放选敌 → 状态机应已推进到 target_select。
+		await create_timer(0.6).timeout
+		var stg := str(b.get("settle_stage"))
+		var sp := str(b.get("settle_morph_probe"))
+		var op := str(b.get("orb_morph_probe"))
+		_ok("BATON_2 胜利结算停在 TARGET_SELECT：幸存模型完整可见、未播死亡动画（%s）" % stg,
+			enter and stg == "target_select" and sp.contains("deaths_since=0")
+			and sp.contains("visible=") and not sp.contains("visible=0")
+			and op.contains("phase=morph"), "%s / %s / %s" % [stg, sp, op])
+		b.queue_free()
+		await process_frame
+
+	# ⑥ 多敌人：一格 0 血退场后，其余存活格的坐标纹丝不动（光团目标点不会偏）
+	var stage_scene := load("res://Screens/hud/RightEnemyStage.tscn") as PackedScene
+	if stage_scene != null:
+		var stage_node: Control = stage_scene.instantiate() as Control
+		root.add_child(stage_node)
+		await process_frame
+		await process_frame
+		var trio := [
+			{"id": "a", "hp": 10, "max_hp": 10, "alive": true,
+				"name_key": "enemy.gnoll_sentry.name", "portrait": ""},
+			{"id": "b", "hp": 10, "max_hp": 10, "alive": true,
+				"name_key": "enemy.gnoll_sentry.name", "portrait": ""},
+			{"id": "c", "hp": 10, "max_hp": 10, "alive": true,
+				"name_key": "enemy.gnoll_sentry.name", "portrait": ""},
+		]
+		var rows: Array = []
+		for i in 3:
+			rows.append({"index": i, "amount": 0, "alive": true, "cap": 4, "hp": 10})
+		stage_node.call("apply", trio,
+			{"pending": true, "pool": 9, "remaining": 9, "allocated": 0, "rows": rows},
+			"allocation")
+		await process_frame
+		await process_frame
+		var before0 := Rect2()
+		var before2 := Rect2()
+		var c0 := stage_node.get_node_or_null("Shake/Cell0") as Control
+		var c2b := stage_node.get_node_or_null("Shake/Cell2") as Control
+		if c0 != null:
+			before0 = c0.get_global_rect()
+		if c2b != null:
+			before2 = c2b.get_global_rect()
+		stage_node.call("shatter", 1, "裂开了")
+		stage_node.call("debug_step_retreat", 1, 1.0)
+		await process_frame
+		await process_frame
+		var after0 := c0.get_global_rect() if c0 != null else Rect2()
+		var after2 := c2b.get_global_rect() if c2b != null else Rect2()
+		var mid := String(stage_node.call("retreat_probe", 1))
+		_ok("BATON_2 多敌退场：中间一格淡出后，上下两格坐标纹丝不动（%s）" % mid,
+			before0 == after0 and before2 == after2 and mid.contains("dx=18"),
+			"0: %s→%s / 2: %s→%s" % [str(before0), str(after0), str(before2), str(after2)])
+		stage_node.queue_free()
+		await process_frame
 
 
 # ===========================================================================
@@ -8085,7 +8271,14 @@ func _check_baton11_settlement_flow() -> void:
 	var lp := str(inst.get("loss_raid_probe"))
 	_ok("敌方反击结算流：玩家 0 实体 + 敌方幸存者 → 进入暗红光团反击（state=charge）",
 		raid_started and lp.contains("state=charge"), lp)
-	await create_timer(3.2).timeout
+	# BATON_2：敌方反击现在是「暗红聚光 0.55s → 升空 0.32s → 化光 → 蓄力 0.10s →
+	# 24 颗 × 0.06s 错峰（≈1.78s）→ 收尾停顿 0.35s」≈ 3.1s；等待按参数算 + 余量。
+	var raid_wait := JuiceCfg.settlement_enemy_settle_anticipation_sec() \
+		+ JuiceCfg.settlement_ascend_duration_sec() \
+		+ JuiceCfg.settlement_orb_launch_delay_sec() \
+		+ 24.0 * JuiceCfg.settlement_volley_stagger_sec() \
+		+ 0.34 + JuiceCfg.settlement_end_pause_sec() + 2.0
+	await create_timer(raid_wait).timeout
 	var lp2 := str(inst.get("loss_raid_probe"))
 	var hits_ok := lp2.contains("state=done") and not lp2.contains("hits=0/")
 	_ok("敌方反击结算流：光团逐颗命中并收尾（state=done、hits>0、血量按真实结算下降）",

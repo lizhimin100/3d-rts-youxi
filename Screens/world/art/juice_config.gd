@@ -1109,6 +1109,74 @@ static func settle_shatter_flash_alpha() -> float:
 	return _num("settle", "shatter_flash_alpha", 0.9, 0.0, 1.0)
 
 
+# ===========================================================================
+# BATON_2：5 段式结算（VICTORY_HOLD → TARGET_SELECT → ASCEND → VOLLEY → COMPLETE）
+#   全部读 juice_config.json 的 settlement 段；代码里不写死任何观感数值。
+#   注意：这里只放**表现**旋钮，分配点数/上限/伤害仍只认 Model 的 DamageAllocation。
+# ===========================================================================
+static func settlement_ascend_height_m() -> float:
+	return _num("settlement", "ascend_height_m", 1.15, 0.05, 6.0)
+
+
+static func settlement_ascend_duration_sec() -> float:
+	return _num("settlement", "ascend_duration_sec", 0.32, 0.02, 2.0)
+
+
+static func settlement_ascend_unit_stagger_sec() -> float:
+	return _num("settlement", "ascend_unit_stagger_sec", 0.03, 0.0, 0.5)
+
+
+static func settlement_transform_shrink_sec() -> float:
+	return _num("settlement", "transform_shrink_sec", 0.10, 0.01, 1.0)
+
+
+static func settlement_orb_launch_delay_sec() -> float:
+	return _num("settlement", "orb_launch_delay_sec", 0.10, 0.0, 1.5)
+
+
+static func settlement_volley_stagger_sec() -> float:
+	return _num("settlement", "volley_stagger_sec", 0.06, 0.0, 0.5)
+
+
+static func settlement_enemy_settle_anticipation_sec() -> float:
+	return _num("settlement", "enemy_settle_anticipation_sec", 0.55, 0.0, 3.0)
+
+
+static func settlement_enemy_death_crack_hold_sec() -> float:
+	return _num("settlement", "enemy_death_crack_hold_sec", 0.35, 0.0, 3.0)
+
+
+static func settlement_enemy_death_fade_sec() -> float:
+	return _num("settlement", "enemy_death_fade_sec", 0.55, 0.05, 3.0)
+
+
+static func settlement_enemy_death_retreat_px() -> float:
+	return _num("settlement", "enemy_death_retreat_px", 18.0, 0.0, 200.0)
+
+
+static func settlement_enemy_death_end_scale() -> float:
+	return _num("settlement", "enemy_death_end_scale", 0.92, 0.2, 1.0)
+
+
+static func settlement_end_pause_sec() -> float:
+	return _num("settlement", "settle_end_pause_sec", 0.35, 0.0, 3.0)
+
+
+## VICTORY_HOLD 的"站稳"最短时长：战斗结束瞬间到开放选敌之间的呼吸。
+static func settlement_victory_hold_min_sec() -> float:
+	return _num("settlement", "victory_hold_min_sec", 0.20, 0.0, 2.0)
+
+
+## 我方胜利：原地聚光 / 光团的金色（任务单指定 #F5D882）。
+static func settlement_gold_color() -> Color:
+	return _color("settlement", "gold_color", "#F5D882")
+
+
+## 敌方胜利：原地聚光 / 光团的暗红（任务单指定 #C93B3B）。
+static func settlement_raid_color() -> Color:
+	return _color("settlement", "raid_color", "#C93B3B")
+
+
 static func hpbar_trail_hold_sec() -> float:
 	return _num("hpbar", "trail_hold_sec", 0.15, 0.0, 1.5)
 

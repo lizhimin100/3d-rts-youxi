@@ -178,6 +178,24 @@
 		"shatter_shard_sec": 0.55,
 		"shatter_flash_alpha": 0.9
 	},
+	"settlement": {
+		"note": "2026-12-07 BATON_2：战后 5 段式结算（VICTORY_HOLD 原地聚光 → TARGET_SELECT 双模选敌 → ASCEND 升空化光 → VOLLEY 连珠轰击 → COMPLETE 收尾）的**全部**手感旋钮。代码里不写死任何一个数：升空高度/时长/错峰、化光收缩、光团蓄力与连珠错峰、敌方胜利的自动锁定等待、多敌人 0 血碎裂停顿与淡出位移/缩放/时长、收尾停顿、敌我聚光色。只影响表现，不改任何战斗数值；防御塔（pop_weight 0）不参与。",
+		"ascend_height_m": 1.15,
+		"ascend_duration_sec": 0.32,
+		"ascend_unit_stagger_sec": 0.03,
+		"transform_shrink_sec": 0.1,
+		"orb_launch_delay_sec": 0.1,
+		"volley_stagger_sec": 0.06,
+		"enemy_settle_anticipation_sec": 0.55,
+		"enemy_death_crack_hold_sec": 0.35,
+		"enemy_death_fade_sec": 0.55,
+		"enemy_death_retreat_px": 18.0,
+		"enemy_death_end_scale": 0.92,
+		"settle_end_pause_sec": 0.35,
+		"victory_hold_min_sec": 0.2,
+		"gold_color": "#F5D882",
+		"raid_color": "#C93B3B"
+	},
 	"hpbar": {
 		"note": "2026-12-06 BATON_14：格斗游戏式白血/金黄缓冲追赶条。主血条立刻收缩，缓冲条先定格再缓出追平；连续命中不重置起点。",
 		"trail_hold_sec": 0.15,

@@ -238,6 +238,8 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 		rec["frozen"] = true
 		rec["settle_hold"] = true
 		rec["landed"] = true
+		# BATON_2：记录这一批的聚光色（化光闪爆 / 清场时复用同一支颜色）。
+		rec["settle_color"] = color
 		var root: Node3D = rec.get("root", null)
 		if not is_instance_valid(root):
 			continue
@@ -257,6 +259,158 @@ func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 		_spawn_morph_fx(root.position, color, dur)
 		_spawn_settle_glow(rec, root.position, color)
 	return n
+
+
+# ===========================================================================
+# BATON_2：状态 3 —— 确认轰击后「凭空升空 → 高空化光收缩」
+#   只动**已进入凯旋态的非塔幸存者**；防御塔（is_tower / pop_weight 0）一律跳过。
+#   升空用真实 Tween 动 root.position（_animate 在 frozen 时已让位，不会互相抢位置）。
+# ===========================================================================
+## 这一条记录能不能参加结算演出（与 begin_settle_morph 同一套筛选口径）。
+func _settle_eligible(rec: Dictionary, side: int) -> bool:
+	if side >= 0 and int(rec.get("side", -1)) != side:
+		return false
+	var def: Dictionary = rec.get("def", {})
+	if bool(def.get("is_tower", false)):
+		return false
+	var sq: Dictionary = rec.get("sq", {})
+	if not bool(sq.get("alive", true)) or float(sq.get("hp", 0.0)) <= 0.0:
+		return false
+	var pw: Array = def.get("pop_weight", [])
+	if pw.is_empty():
+		return false
+	var star_i := clampi(int(sq.get("star", 1)) - 1, 0, pw.size() - 1)
+	return int(round(float(pw[star_i]))) > 0
+
+
+## 结算幸存者清单（给 UI 层做"待命标记"）：[{uid, world(地面), count, star}]。
+## `side` = 0 我方 / 1 敌方；只返回非塔、活着、pop_weight>0 的单位。
+func settle_survivors(side: int) -> Array:
+	var out: Array = []
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if not _settle_eligible(rec, side):
+			continue
+		var root: Node3D = rec.get("root", null)
+		if not is_instance_valid(root):
+			continue
+		var def: Dictionary = rec.get("def", {})
+		var sq: Dictionary = rec.get("sq", {})
+		var pw: Array = def.get("pop_weight", [])
+		var star_i := clampi(int(sq.get("star", 1)) - 1, 0, pw.size() - 1)
+		out.append({
+			"uid": int(sid),
+			"world": root.position,
+			"count": int(round(float(pw[star_i]))),
+			"star": int(sq.get("star", 1)),
+		})
+	return out
+
+
+## 状态 3 第一拍：把 `uids` 里的单位沿 +Y 柔和升空 `height` 米，用时 `dur`，同批错峰 `stagger`。
+## 返回真正开始升空的单位数；`uids` 为空 = 该方全部合格幸存者。
+func begin_settle_ascend(uids: Array, height: float, dur: float, stagger: float) -> int:
+	var h := height if height > 0.0 else Juice.settlement_ascend_height_m()
+	var d := dur if dur > 0.0 else Juice.settlement_ascend_duration_sec()
+	var st := stagger if stagger > 0.0 else Juice.settlement_ascend_unit_stagger_sec()
+	var n := 0
+	var i := 0
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if not bool(rec.get("settle_hold", false)):
+			continue
+		if not bool(rec.get("settle_glow", false)):
+			continue
+		if bool(rec.get("settle_shrunk", false)):
+			continue
+		if not uids.is_empty() and not uids.has(int(sid)):
+			continue
+		var root: Node3D = rec.get("root", null)
+		if not is_instance_valid(root):
+			continue
+		var from := root.position
+		rec["ascend_from"] = from
+		rec["ascend_to"] = from + Vector3(0.0, h, 0.0)
+		var delay := float(i) * st
+		i += 1
+		n += 1
+		var tw := create_tween()
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if delay > 0.0:
+			tw.tween_interval(delay)
+		tw.tween_property(root, "position", rec["ascend_to"], d)
+		# 升空时聚光提亮：让"蓄能"看得出来（亮度倍数来自 juice 的 light_energy）。
+		for node in rec.get("settle_nodes", []):
+			if node is OmniLight3D and is_instance_valid(node):
+				var lt := create_tween()
+				lt.tween_property(node, "light_energy",
+					Juice.settle_unit_glow_light_energy() * 1.7, d)
+				_morph_tweens.append(lt)
+		_morph_tweens.append(tw)
+	return n
+
+
+## 状态 3 第二拍：最高点触发凝光闪爆 → 模型在 `dur` 内快速收缩淡隐（随后由 UI 光团接管）。
+func begin_settle_shrink(uids: Array, dur: float = -1.0) -> int:
+	var d := dur if dur > 0.0 else Juice.settlement_transform_shrink_sec()
+	var n := 0
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if not bool(rec.get("settle_glow", false)):
+			continue
+		if bool(rec.get("settle_shrunk", false)):
+			continue
+		if not uids.is_empty() and not uids.has(int(sid)):
+			continue
+		var root: Node3D = rec.get("root", null)
+		if not is_instance_valid(root):
+			continue
+		n += 1
+		rec["settle_shrunk"] = true
+		# 循环脉冲先收（否则它会一直驱动已 free 的环）。
+		var pulse_tw: Tween = rec.get("settle_pulse", null)
+		if pulse_tw != null and pulse_tw.is_valid():
+			pulse_tw.kill()
+		rec["settle_pulse"] = null
+		# 聚光节点先收干净（它们留在原地会跟着收缩成一个小亮球，看起来像没过曝）。
+		for node in rec.get("settle_nodes", []):
+			if node != null and is_instance_valid(node):
+				(node as Node3D).queue_free()
+		rec["settle_nodes"] = []
+		# 闪爆：一小圈白光在最高点炸开（纯表现，颜色跟随本批聚光）。
+		var color: Color = rec.get("settle_color", Color.WHITE)
+		_spawn_morph_fx(root.position, color, maxf(d, 0.01))
+		var tw := create_tween().set_parallel(true)
+		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(root, "scale", root.scale * 0.06, d)
+		tw.chain().tween_callback(root.hide)
+		_morph_tweens.append(tw)
+	return n
+
+
+## 升空后的世界坐标（UI 层用它算"光团该从哪里出生"）：[{uid, world}]。
+func settle_ascend_points(uids: Array) -> Array:
+	var out: Array = []
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if not bool(rec.get("settle_glow", false)):
+			continue
+		if not uids.is_empty() and not uids.has(int(sid)):
+			continue
+		var root2: Node3D = rec.get("root", null)
+		var world: Vector3 = rec.get("ascend_to", Vector3.ZERO)
+		if world == Vector3.ZERO and is_instance_valid(root2):
+			world = root2.position
+		out.append({"uid": int(sid), "world": world})
+	return out
+
+
+## 记录这批幸存者的聚光色（清场/化光闪爆时复用同一支颜色）。
+func set_settle_color(side: int, color: Color) -> void:
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if _settle_eligible(rec, side) and bool(rec.get("settle_glow", false)):
+			rec["settle_color"] = color
 
 
 ## 常驻凯旋聚光：脚下光环 + 竖直柔光柱 + 胸口暖点光。全部挂在 _fx_root，清场时一起收。
@@ -282,7 +436,9 @@ func _spawn_settle_glow(rec: Dictionary, at: Vector3, color: Color) -> void:
 	rt.tween_property(ring, "scale", Vector3(r0 * Juice.settle_unit_glow_ring_expand(), 1.0,
 		r0 * Juice.settle_unit_glow_ring_expand()), pulse)
 	rt.tween_property(ring, "scale", Vector3(r0, 1.0, r0), pulse)
-	_morph_tweens.append(rt)
+	# 循环脉冲**不能**进 `_morph_tweens`：那是给 `debug_step_morph` 做 custom_step 的列表，
+	# 无限循环 Tween 被 custom_step 推进会触发引擎 `Infinite loop detected` 并打断同批升空/化光。
+	rec["settle_pulse"] = rt
 	# ② 竖直柔光柱（不是把模型收走，只是"能量在往外冒"）
 	var beam := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
@@ -322,6 +478,10 @@ func end_settle_hold(fade_sec: float = -1.0) -> void:
 		if bool(rec.get("settle_cleared", false)):
 			continue
 		rec["settle_cleared"] = true
+		var pulse2: Tween = rec.get("settle_pulse", null)
+		if pulse2 != null and pulse2.is_valid():
+			pulse2.kill()
+		rec["settle_pulse"] = null
 		for node in rec.get("settle_nodes", []):
 			if node != null and is_instance_valid(node):
 				(node as Node3D).queue_free()
