@@ -1221,7 +1221,10 @@ run.top.layer,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 长�
 run.top.layer_tip,当前爬塔进度,Current climb progress.,BATON_13 长局顶栏
 run.map.title,第一层 · 远征路线,Layer One · Campaign Route,BATON_15 地图
 run.map.progress,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 路线图
-run.map.hint,滚轮查看整张卷轴 · 暗金呼吸 = 可前往 · 蜡封 = 已通过,Scroll to explore · glowing = available · wax seal = cleared,BATON_15 地图
+run.map.hint,滚轮或左键拖拽查看整张卷轴 · 暗金呼吸 = 可前往 · 蜡封 = 已通过,Scroll or left-drag to explore · glowing = available · wax seal = cleared,BATON_15 地图
+run.map.draw.pen_tip,画笔：左键拖拽画联盟蓝笔迹 · 再次点击或右键退出,Pen: left-drag to draw Alliance Blue strokes · click again or right-click to exit,BATON_C 地图画笔
+run.map.draw.eraser_tip,橡皮擦：左键拖拽擦除经过的笔迹,Eraser: left-drag to erase intersecting strokes,BATON_C 地图画笔
+run.map.draw.clear_tip,全部擦除：清空本局地图上的所有笔迹,Clear All: remove every stroke on this run map,BATON_C 地图画笔
 run.map.type.battle,普通战,Normal Battle,BATON_13 路线图
 run.map.type.elite,精英战,Elite Battle,BATON_13 路线图
 run.map.type.shop,营地商店,Camp Shop,BATON_13 路线图

@@ -9,6 +9,8 @@ extends Node
 const JsonFile := preload("res://Engine/util/json_file.gd")
 const RunCards := preload("res://Screens/run/RunCards.gd")
 const SeedSource := preload("res://Screens/run/seed_source.gd")
+## BATON_C：画笔数据是本局 UI 状态，实例由 RunRoot 持有（不进 Model、不随场景切换销毁）。
+const MapDrawState := preload("res://Screens/run/MapDrawState.gd")
 const BATTLE_SCENE_PATH := "res://Screens/scenes/" + "\u6218\u5f79.tscn"
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 
@@ -41,6 +43,7 @@ var _scroll_bar: Control = null
 var scroll_mount := "none"
 
 var _mdl: RefCounted = null
+var _map_draw_state: RefCounted = null
 var _handle := 0
 var _seed := 0
 var _info: Dictionary = {}
@@ -68,6 +71,11 @@ var run_probe := "hp=0 gold=0 layer=0"
 var _battle_index := 0
 ## BATON_15：地图读数（节点 / 边 / 可达 / 已完成 / 滚动位置）。
 var map_probe := ""
+## BATON_C：长画布 / 画笔读数（shot_runner 断言用）。
+var canvas_probe := ""
+var draw_probe := ""
+## 长画布高度（像素，浮点）：截图配方要能直接写 ">=1080" 这种数值断言。
+var canvas_height_px := 0.0
 ## BATON_14：战利品面板读数（金币/卷轴/卡牌领取态）。
 var reward_probe := ""
 ## BATON_A：三选一弹窗读数（开/锁/悬停/查看/对照/飞牌态）。
@@ -82,6 +90,8 @@ func _ready() -> void:
 	_wire()
 	_topbar.call("setup_texts")
 	_map.call("setup_texts")
+	_map_draw_state = MapDrawState.new()
+	_map.call("setup_draw_state", _map_draw_state)
 	var seed_arg := App.arg("--run-seed", "")
 	_start_new_run(seed_arg)
 
@@ -230,6 +240,11 @@ func _start_new_run(seed_value: Variant = "") -> void:
 	if not _data_ok:
 		return
 	_free_battle()
+	# BATON_C：新局 = 新的一张空白卷轴；战斗 / 商店 / 营火 / 地图重开都不清笔画。
+	if _map_draw_state != null:
+		_map_draw_state.call("clear")
+	if is_instance_valid(_map):
+		_map.call("clear_drawings")
 	if _handle != 0:
 		_mdl.call("RunFree", _handle)
 		_handle = 0
@@ -264,7 +279,8 @@ func _refresh_all() -> void:
 	_info = _mdl.call("RunInfo", _handle) as Dictionary
 	_refresh_topbar(true)
 	if _map.visible:
-		_map.call("set_map", _info)
+		# 同层刷新（买牌 / 顶栏变动）不重置视野；只有 _show_map 才把当前层拉回中央。
+		_map.call("set_map", _info, false)
 	_probe_update()
 
 
@@ -355,6 +371,16 @@ func _probe_update() -> void:
 		reward_modal_probe = String(_card_modal.call("probe_text"))
 	if _map != null and _map.has_method("probe_text"):
 		map_probe = String(_map.call("probe_text"))
+	if _map != null and is_instance_valid(_map):
+		var cv: Variant = _map.get("canvas_probe")
+		var dp: Variant = _map.get("draw_probe")
+		var ch: Variant = _map.get("_content_height")
+		if cv is String:
+			canvas_probe = cv as String
+		if dp is String:
+			draw_probe = dp as String
+		if ch is float:
+			canvas_height_px = ch as float
 	if _topbar != null and _topbar.has_method("deck_shake_probe"):
 		deck_probe = String(_topbar.call("deck_shake_probe"))
 	var modal_open := 0
@@ -879,6 +905,41 @@ func _reason_text(reason: String) -> String:
 # ===========================================================================
 func debug_new_run(seed: int = 13013) -> void:
 	_start_new_run(str(seed))
+
+
+## BATON_C 截图 / 自检钩子：开启画笔并走真实笔画通道画一条示例蓝线。
+func debug_map_draw_sample() -> bool:
+	if not is_instance_valid(_map):
+		return false
+	_map.call("debug_set_tool", 1)
+	var ok := bool(_map.call("debug_draw_sample"))
+	_probe_update()
+	return ok
+
+
+func debug_map_draw_clear() -> void:
+	if is_instance_valid(_map):
+		_map.call("clear_drawings")
+	_probe_update()
+
+
+func debug_map_canvas() -> Dictionary:
+	if not is_instance_valid(_map):
+		return {}
+	return _map.call("debug_canvas") as Dictionary
+
+
+func debug_map_draw_probe() -> String:
+	if not is_instance_valid(_map):
+		return ""
+	return String(_map.call("debug_draw_probe"))
+
+
+## BATON_C 截图钩子：把长卷轴滚到某一层（只改取景，不动任何规则状态）。
+func debug_scroll_to_layer(layer: int) -> void:
+	if is_instance_valid(_map):
+		_map.call("debug_scroll_to_layer", layer)
+	_probe_update()
 
 
 func debug_show_reward() -> void:

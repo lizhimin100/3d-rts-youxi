@@ -370,6 +370,34 @@
 		"parchment_tint": "#F2E8D4",
 		"vignette_strength": 0.66
 	},
+	"map_canvas": {
+		"note": "BATON_C 长卷轴画布：画布高度按视口高度倍率放大，层数从 9 扩到 15+ 也只改这里；只影响布局，不改地图规则。",
+		"viewport_height_ratio": 1.85,
+		"min_height_px": 1900.0,
+		"max_height_px": 4200.0,
+		"reference_viewport_height": 1080.0,
+		"layer_spacing": 210.0,
+		"column_spread": 0.92,
+		"auto_center_ratio": 0.5,
+		"scroll_smooth": 11.0
+	},
+	"map_draw": {
+		"note": "BATON_C StS2 风格地图画笔：滚轮速度 / 联盟蓝画笔 / 橡皮擦 / 拖拽阈值全部是观感参数，笔画只存在本局 UI 状态。",
+		"scroll_speed": 320.0,
+		"right_drag_scale": 1.35,
+		"drag_pan_scale": 1.0,
+		"auto_center_ratio": 0.5,
+		"pen_color": "#4DA6FF",
+		"pen_width": 5.0,
+		"pen_edge_alpha": 0.30,
+		"pen_edge_width_add": 5.0,
+		"eraser_radius": 28.0,
+		"min_point_step": 3.0,
+		"drag_deadzone": 4.0,
+		"toolbar_tooltip_pen": "run.map.draw.pen_tip",
+		"toolbar_tooltip_eraser": "run.map.draw.eraser_tip",
+		"toolbar_tooltip_clear": "run.map.draw.clear_tip"
+	},
 	"run": {
 		"gold_roll_time": 0.42,
 		"gold_punch_scale": 1.16,

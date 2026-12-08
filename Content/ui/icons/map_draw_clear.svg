@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Clear all strokes</title>
+  <desc>Sweeping clear-all icon for the run map drawing toolbar.</desc>
+  <g fill="none" stroke="#D9B55C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 20 L50 20"/>
+    <path d="M22 20 L24 14 L40 14 L42 20"/>
+    <path d="M19 20 L22 50 L42 50 L45 20"/>
+    <path d="M27 28 L28 43"/>
+    <path d="M37 28 L36 43"/>
+  </g>
+  <path d="M18 56 L46 56" stroke="#4DA6FF" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+  <circle cx="32" cy="8" r="2" fill="#F0C86A"/>
+</svg>

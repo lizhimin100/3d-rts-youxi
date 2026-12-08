@@ -224,6 +224,7 @@ func _run() -> void:
 	await _check_card_text()
 	await _check_single_scroll_bar()
 	await _check_map_node_contrast()
+	await _check_baton_c_long_map_and_draw()
 	await _check_baton1_hygiene()
 	_check_i18n_concise()
 	await _check_card_badge_tooltips()
@@ -6569,7 +6570,8 @@ func _check_run_ui() -> void:
 		"map_legend_plate", "map_scroll_menu", "map_scroll_slot", "map_scroll_slot_hover",
 		"map_node_base", "map_node_available", "map_node_reachable", "map_node_completed",
 		"map_node_locked", "map_node_boss", "map_node_ring_available", "map_node_ring_boss",
-		"map_node_ring_completed",
+		"map_node_ring_completed", "map_draw_panel", "map_draw_button_normal",
+		"map_draw_button_hover", "map_draw_button_active",
 		"event_panel", "event_art_frame", "event_option_normal", "event_option_hover",
 		"event_option_pressed", "scroll_shop_row_normal", "scroll_shop_row_hover",
 		"scroll_shop_row_pressed"]
@@ -8726,6 +8728,251 @@ func _check_map_node_contrast() -> void:
 		tint_col.r <= 0.99 and tint_col.b <= 0.95 and vig >= 0.60)
 	inst.queue_free()
 	await process_frame
+
+
+## ===========================================================================
+## BATON_C（2026-12-08）：纵向可滚动长地图 + StS2 风格地图画笔
+## ---------------------------------------------------------------------------
+## 全部走活体：真实 RunRoot 场景 / 真实 SubViewport 鼠标事件 / 真实 MapDrawState。
+## 断言分三层：① 配置主权 ② 长画布几何与自动居中 ③ 画笔/橡皮/清空/新局清空的输入闭环。
+## ===========================================================================
+func _check_baton_c_long_map_and_draw() -> void:
+	var juice := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var canvas_cfg: Dictionary = juice.get("map_canvas", {})
+	var draw_cfg: Dictionary = juice.get("map_draw", {})
+	var canvas_keys := ["viewport_height_ratio", "min_height_px", "max_height_px",
+		"layer_spacing", "reference_viewport_height", "auto_center_ratio"]
+	var draw_keys := ["scroll_speed", "pen_color", "pen_width", "pen_edge_alpha",
+		"pen_edge_width_add", "eraser_radius", "min_point_step", "drag_deadzone"]
+	var miss: Array[String] = []
+	for k in canvas_keys:
+		if not canvas_cfg.has(k):
+			miss.append("map_canvas." + String(k))
+	for k in draw_keys:
+		if not draw_cfg.has(k):
+			miss.append("map_draw." + String(k))
+	_ok("BATON_C：长画布与画笔旋钮全部收口 juice_config.json（%d 项）" % [
+			canvas_keys.size() + draw_keys.size()], miss.is_empty(), ", ".join(miss))
+
+	JuiceCfg.reload()
+	var speed := JuiceCfg.map_scroll_speed()
+	var pen := JuiceCfg.map_pen_color()
+	_ok("BATON_C：滚轮速度 / 联盟蓝笔色与笔宽读 JSON 真值（%.0fpx / %s / %.1fpx）" % [
+			speed, "#%02X%02X%02X" % [int(pen.r * 255.0), int(pen.g * 255.0), int(pen.b * 255.0)],
+			JuiceCfg.map_pen_width()],
+		is_equal_approx(speed, float(draw_cfg.get("scroll_speed", -1.0)))
+		and is_equal_approx(JuiceCfg.map_pen_width(), float(draw_cfg.get("pen_width", -1.0)))
+		and pen.b > pen.r and pen.b > pen.g and pen.b >= 0.5)
+
+	var packed := load("res://Screens/run/RunRoot.tscn") as PackedScene
+	if packed == null:
+		_ok("BATON_C：RunRoot 场景可加载", false)
+		return
+	var vp := SubViewport.new()
+	vp.name = "BatonCMapProbe"
+	vp.size = Vector2i(1920, 1080)
+	vp.gui_disable_input = false
+	get_root().add_child(vp)
+	var inst: Node = packed.instantiate()
+	vp.add_child(inst)
+	for _i in 6:
+		await process_frame
+	await create_timer(0.45).timeout
+	var map: Node = inst.get_node_or_null("RunLayer/RunUI/MapScreen")
+	if map == null:
+		_ok("BATON_C：找不到活体 MapScreen", false)
+		vp.queue_free()
+		await process_frame
+		return
+
+	# ① 长画布几何 + 进入即把当前层滚到视口中央
+	var cv: Dictionary = map.call("debug_canvas")
+	var content := float(cv.get("content_height", 0.0))
+	var clip_h := float(cv.get("clip_height", 0.0))
+	var view_h := float(cv.get("viewport_height", 0.0))
+	var max_scroll := float(cv.get("max_scroll", 0.0))
+	var target := float(cv.get("scroll_target", 0.0))
+	_ok("BATON_C：长画布 %.0fpx > 1080px 且 %.2f×视口（裁切区 %.0fpx）" % [
+			content, content / maxf(view_h, 1.0), clip_h],
+		content > 1080.0 and content >= view_h * 1.7 and content > clip_h * 1.5)
+	_ok("BATON_C：画布可滚动（max=%.0fpx）且打开即自动居中当前层（%s）" % [
+			max_scroll, String(cv.get("focus", ""))],
+		max_scroll > 200.0 and target > 0.0 and target <= max_scroll + 1.0
+		and String(cv.get("focus", "")).contains("layer=1"))
+
+	var clip_ctrl := map.get("_clip") as Control
+	if clip_ctrl == null:
+		_ok("BATON_C：找不到 MapClip", false)
+		vp.queue_free()
+		await process_frame
+		return
+	var clip_rect := clip_ctrl.get_global_rect()
+	# 浮动工具栏是 MapClip 的兄弟节点，会盖住左下角那块"看着像空地"的区域。
+	# 挑空地时必须把它一起躲开，否则平移 / 右键会点在工具栏面板上（事件被吃掉）。
+	var tb_rect := Rect2()
+	var toolbar := map.get("_toolbar") as Control
+	if toolbar != null:
+		tb_rect = Rect2(toolbar.get_global_rect().position - clip_rect.position,
+			toolbar.get_global_rect().size)
+	# 平移 / 右键退工具都要落在"真的没有节点"的空地上：按当前滚动位置实测挑点，
+	# 不写死坐标（节点位置会随层数 / 抖动 / 窗口尺寸变）。
+	var empty_at := _baton_c_empty_point(map, clip_rect, tb_rect)
+
+	# 笔迹画布必须真的挂在地图裁切区内、且与长画布等高（否则笔画会滚错位）。
+	var draw_layer := map.get("_draw_layer") as Control
+	_ok("BATON_C：笔迹画布挂在地图裁切区内且与长画布等高（%.0fpx）" %
+			(draw_layer.size.y if draw_layer != null else -1.0),
+		draw_layer != null and draw_layer.get_parent() == clip_ctrl
+		and is_equal_approx(draw_layer.size.y, content) and draw_layer.z_index > 0
+		and draw_layer.mouse_filter == Control.MOUSE_FILTER_IGNORE)
+
+	# ② 滚轮仍可滚；画笔关闭时左键拖空地可平移
+	var wheel_before := float((map.call("debug_canvas") as Dictionary).get("scroll_target", 0.0))
+	_vp_motion(vp, clip_rect.get_center())
+	_vp_button(vp, clip_rect.get_center(), MOUSE_BUTTON_WHEEL_UP, true)
+	# 硬件滚轮是一对（press + release）：只按不抬会让 Viewport 的 mouse_focus 卡在
+	# 地图上，后续点工具栏按钮的事件会被地图吞掉 —— 必须成对发。
+	_vp_button(vp, clip_rect.get_center(), MOUSE_BUTTON_WHEEL_UP, false)
+	await process_frame
+	var wheel_after := float((map.call("debug_canvas") as Dictionary).get("scroll_target", 0.0))
+	_ok("BATON_C：画笔工具关闭时滚轮仍滚地图（%.0f → %.0f）" % [wheel_before, wheel_after],
+		wheel_after < wheel_before - 1.0)
+
+	# 滚轮会启动缓动：等它停稳再挑"空地"并起手拖动，否则节点还在移动，
+	# 按下时可能正好压在滑过来的节点上（平移被节点吃掉）。
+	await create_timer(0.7).timeout
+	empty_at = _baton_c_empty_point(map, clip_rect, tb_rect)
+
+	_vp_motion(vp, empty_at)
+	_vp_button(vp, empty_at, MOUSE_BUTTON_LEFT, true)
+	_vp_motion(vp, empty_at + Vector2(0.0, 64.0))
+	_vp_button(vp, empty_at + Vector2(0.0, 64.0), MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	var pan_after := float((map.call("debug_canvas") as Dictionary).get("scroll_target", 0.0))
+	_ok("BATON_C：画笔关闭时左键拖空地平移（%.0f → %.0f）" % [wheel_after, pan_after],
+		pan_after < wheel_after - 8.0)
+	# 滚动缓动有惯性：等它完全停稳，后面画笔 / 橡皮擦用的才是同一套画布坐标。
+	await create_timer(0.7).timeout
+	# 平移之后节点整体上移，退工具的右键要重新挑一个空地。
+	empty_at = _baton_c_empty_point(map, clip_rect, tb_rect)
+
+	# ③ 真点工具栏 + 真实左键拖：画笔建笔画
+	var pen_btn := inst.find_child("PenButton", true, false) as Control
+	var eraser_btn := inst.find_child("EraserButton", true, false) as Control
+	var clear_btn := inst.find_child("ClearButton", true, false) as Control
+	if pen_btn == null or eraser_btn == null or clear_btn == null:
+		_ok("BATON_C：浮动工具栏三按钮齐全", false)
+		vp.queue_free()
+		await process_frame
+		return
+	_ok("BATON_C：浮动工具栏三按钮齐全且有 tooltip 文案",
+		not pen_btn.tooltip_text.is_empty() and not eraser_btn.tooltip_text.is_empty()
+		and not clear_btn.tooltip_text.is_empty()
+		and pen_btn.tooltip_text != "run.map.draw.pen_tip")
+
+	await _baton_c_click(vp, pen_btn)
+	_ok("BATON_C：点画笔进入绘制态（%s）" % str(map.get("draw_probe")),
+		int(map.call("debug_tool")) == 1 and str(map.get("draw_probe")).contains("tool=1"))
+
+	var draw_at := clip_rect.position + Vector2(150.0, clip_rect.size.y * 0.52)
+	_vp_motion(vp, draw_at)
+	_vp_button(vp, draw_at, MOUSE_BUTTON_LEFT, true)
+	for i in range(1, 9):
+		_vp_motion(vp, draw_at + Vector2(float(i) * 20.0, sin(float(i) * 0.7) * 12.0))
+		await process_frame
+	_vp_button(vp, draw_at + Vector2(160.0, sin(5.6) * 12.0), MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	var pen_probe := str(map.get("draw_probe"))
+	_ok("BATON_C：画笔左键拖出一条折线（%s）" % pen_probe,
+		_probe_num(pen_probe, "strokes=") >= 1.0
+		and _probe_num(pen_probe, "points=") >= 4.0
+		and _probe_num(pen_probe, "strokes=") <= 3.0)
+
+	# ④ 橡皮擦：沿同一路径拖回去，相交段被删
+	await _baton_c_click(vp, eraser_btn)
+	for i in range(8, -1, -1):
+		var p := draw_at + Vector2(float(i) * 20.0, sin(float(i) * 0.7) * 12.0)
+		_vp_motion(vp, p)
+		if i == 8:
+			_vp_button(vp, p, MOUSE_BUTTON_LEFT, true)
+		await process_frame
+	_vp_button(vp, draw_at, MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	var erase_probe := str(map.get("draw_probe"))
+	_ok("BATON_C：橡皮擦拖过相交段后笔迹被擦掉（%s → %s）" % [pen_probe, erase_probe],
+		_probe_num(erase_probe, "points=") < _probe_num(pen_probe, "points=")
+		or _probe_num(erase_probe, "strokes=") < _probe_num(pen_probe, "strokes="))
+
+	# ⑤ 右键单击退出绘制态（右键拖仍滚地图，见上面）
+	_vp_motion(vp, empty_at)
+	_vp_button(vp, empty_at, MOUSE_BUTTON_RIGHT, true)
+	_vp_button(vp, empty_at, MOUSE_BUTTON_RIGHT, false)
+	await process_frame
+	_ok("BATON_C：右键单击回到普通导航（%s）" % str(map.get("draw_probe")),
+		int(map.call("debug_tool")) == 0)
+
+	# ⑥ 全部擦除 + 新 Run 自动清空
+	await _baton_c_click(vp, pen_btn)
+	_ok("BATON_C：再次点画笔可画第二条笔迹", bool(map.call("debug_draw_sample")))
+	await process_frame
+
+	# ⑦ run 级持久化：笔画不能存在地图临时节点里。
+	#    收 RunLayer（等价于进战斗 / 商店）→ 再 _show_map（重排 + 重新居中）后必须还在。
+	var run_layer := inst.get_node_or_null("RunLayer") as CanvasLayer
+	if run_layer != null:
+		run_layer.visible = false
+		await process_frame
+	inst.call("_show_map")
+	for _i in 10:
+		await process_frame
+	_ok("BATON_C：进战斗/商店再回地图后笔画仍在（%s）" % str(map.get("draw_probe")),
+		run_layer != null and _probe_num(str(map.get("draw_probe")), "strokes=") == 1.0)
+
+	await _baton_c_click(vp, clear_btn)
+	_ok("BATON_C：全部擦除立即清空（%s）" % str(map.get("draw_probe")),
+		_probe_num(str(map.get("draw_probe")), "strokes=") == 0.0)
+	_ok("BATON_C：再画一条准备验新局清空", bool(map.call("debug_draw_sample")))
+	await process_frame
+	inst.call("debug_new_run", 13013)
+	for _i in 8:
+		await process_frame
+	_ok("BATON_C：New Run 自动清空所有笔迹（%s）" % str(map.get("draw_probe")),
+		_probe_num(str(map.get("draw_probe")), "strokes=") == 0.0)
+
+	vp.queue_free()
+	await process_frame
+
+
+## SubViewport 内真点一个控件（与 shot_runner._click_control 同一套真实输入）。
+func _baton_c_click(vp: SubViewport, ctrl: Control) -> void:
+	var at := ctrl.get_global_rect().get_center()
+	_vp_motion(vp, at)
+	_vp_button(vp, at, MOUSE_BUTTON_LEFT, true)
+	await process_frame
+	_vp_button(vp, at, MOUSE_BUTTON_LEFT, false)
+	await process_frame
+
+
+## 找一个"当前滚动位置下真的没有节点、也没被工具栏 / 图例盖住"的 MapClip 局部点
+## （局部 → 屏幕）。平移要用它起手，右键退工具也要落在它上面。
+func _baton_c_empty_point(map: Node, clip_rect: Rect2, avoid: Rect2 = Rect2()) -> Vector2:
+	var w := clip_rect.size.x
+	var h := clip_rect.size.y
+	# 先挑远离左下角工具栏的位置（底部中央 / 右缘 / 左中腰 / 顶部），再退回边缘点。
+	var cands := [
+		Vector2(w * 0.5, h - 26.0), Vector2(w - 30.0, h - 26.0),
+		Vector2(24.0, h * 0.52), Vector2(w - 30.0, h * 0.5),
+		Vector2(w * 0.5, 26.0), Vector2(24.0, 26.0),
+		Vector2(w * 0.35, h - 26.0), Vector2(w * 0.65, h - 26.0),
+	]
+	for raw in cands:
+		var c: Vector2 = raw
+		if avoid.has_area() and avoid.has_point(c):
+			continue
+		if bool(map.call("_is_empty_map_space", c)):
+			return clip_rect.position + c
+	# 极端情况（节点铺满）：退回裁切区右上角，仍比越界坐标安全。
+	return clip_rect.position + Vector2(w - 12.0, 12.0)
 
 
 ## ===========================================================================

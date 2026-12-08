@@ -502,6 +502,34 @@
 			"size": 6287
 		},
 		{
+			"path": "Screens/run/MapDrawLayer.gd",
+			"size": 3596
+		},
+		{
+			"path": "Screens/run/MapDrawLayer.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/run/MapDrawState.gd",
+			"size": 3264
+		},
+		{
+			"path": "Screens/run/MapDrawState.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/run/MapDrawToolbar.gd",
+			"size": 2027
+		},
+		{
+			"path": "Screens/run/MapDrawToolbar.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/run/MapDrawToolbar.tscn",
+			"size": 3597
+		},
+		{
 			"path": "Screens/run/MapLines.gd",
 			"size": 10185
 		},
@@ -511,7 +539,7 @@
 		},
 		{
 			"path": "Screens/run/MapScreen.gd",
-			"size": 11730
+			"size": 21804
 		},
 		{
 			"path": "Screens/run/MapScreen.gd.uid",
@@ -519,7 +547,7 @@
 		},
 		{
 			"path": "Screens/run/MapScreen.tscn",
-			"size": 9066
+			"size": 9526
 		},
 		{
 			"path": "Screens/run/RunCards.gd",
@@ -579,7 +607,7 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.gd",
-			"size": 36737
+			"size": 38880
 		},
 		{
 			"path": "Screens/run/RunRoot.gd.uid",
@@ -679,7 +707,7 @@
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
-			"size": 56117
+			"size": 59996
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd.uid",
@@ -1711,7 +1739,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 432150
+			"size": 443611
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2187,7 +2215,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 16226
+			"size": 17257
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -2211,7 +2239,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 104272
+			"size": 105987
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2247,19 +2275,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 132740
+			"size": 133246
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 64572
+			"size": 64772
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 66173
+			"size": 66301
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 73883
+			"size": 74131
 		},
 		{
 			"path": "Content/keys/assets.json",

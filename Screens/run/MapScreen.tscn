@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/MapScreen.gd" id="1_script"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -8,6 +8,8 @@
 [ext_resource type="Texture2D" path="res://Content/ui/textures/map/map_scroll_frame_bottom.png" id="6_bottom"]
 [ext_resource type="Script" path="res://Screens/run/MapLines.gd" id="7_lines"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/map_legend_plate.tres" id="8_legend"]
+[ext_resource type="Script" path="res://Screens/run/MapDrawLayer.gd" id="9_draw"]
+[ext_resource type="PackedScene" path="res://Screens/run/MapDrawToolbar.tscn" id="10_toolbar"]
 
 [node name="MapScreen" type="Control"]
 layout_mode = 3
@@ -130,6 +132,17 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("7_lines")
+
+[node name="DrawLayer" type="Control" parent="MapClip"]
+unique_name_in_owner = true
+z_index = 3
+layout_mode = 0
+offset_right = 1000.0
+offset_bottom = 1900.0
+mouse_filter = 2
+script = ExtResource("9_draw")
+
+[node name="MapDrawToolbar" parent="." instance=ExtResource("10_toolbar")]
 
 [node name="LegendPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true

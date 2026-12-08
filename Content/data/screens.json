@@ -3496,6 +3496,63 @@
 			"wait_after": 0.5,
 			"$note": "真实 RunState 新局（同种子 13013）：9 层 DAG、12 张初始牌、80/80 血、99 金；节点位置/可达/蜡封全部由 Model 快照驱动。"
 		},
+		"run_map_long": {
+			"description": "BATON_C 可滚动长卷轴大地图：画布 ≈ 1.85×视口高，层间留白与横向节点铺开，虚线不拥挤；进入时自动把当前层滚到视口中央",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.6,
+			"calls": [
+				{
+					"call": "debug_scroll_to_layer",
+					"args": [3],
+					"wait": 0.9,
+					"expect_state": [
+						["canvas_height_px", ">=1080"],
+						["canvas_probe", "max="]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "layers=9"],
+				["canvas_height_px", ">=1080"],
+				["canvas_probe", "content_h="],
+				["map_probe", "edges="]
+			],
+			"wait_after": 0.5,
+			"$note": "长画布只改表现布局；层数仍为 run_config 的 9 层，节点可达性仍由 RunState 快照驱动。"
+		},
+		"run_map_drawing": {
+			"description": "BATON_C StS2 风格画笔：左下浮动 3 图标工具栏（画笔/橡皮擦/全部擦除）+ 真点画笔后画出的联盟蓝示例笔迹",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.6,
+			"clicks_after": [
+				{
+					"click": "PenButton",
+					"settle": 0.25,
+					"wait": 0.35,
+					"expect_state": [
+						["draw_probe", "tool=1"]
+					]
+				}
+			],
+			"calls_after_clicks": [
+				{
+					"call": "debug_map_draw_sample",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						["draw_probe", "strokes=1"],
+						["draw_probe", "tool=1"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "layers=9"],
+				["draw_probe", "strokes=1"],
+				["draw_probe", "tool=1"]
+			],
+			"wait_after": 0.4,
+			"$note": "真点 PenButton 后经 MapDrawState 真通道写入折线；橡皮擦/清空/新局清空的输入验收在 check_all.gd。"
+		},
 		"run_map_progress": {
 			"description": "BATON_15B 地图 4 态层级：已通关（暗红蜡封+压暗）→ 当前可选（金双环+呼吸光）→ 后续可达（古铜边 a0.92）→ 已错过分支（a0.48 退二线）；走过的虚线最粗最亮",
 			"scene": "res://Screens/run/RunRoot.tscn",

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Eraser tool</title>
+  <desc>Angled block eraser for the run map drawing toolbar.</desc>
+  <g fill="none" stroke="#D9B55C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 42 L34 20 L52 38 L34 56 L18 56 Z"/>
+    <path d="M25 29 L43 47"/>
+    <path d="M10 60 L54 60"/>
+  </g>
+  <path d="M34 20 L52 38 L43 47 L25 29 Z" fill="#4DA6FF" opacity="0.55"/>
+  <path d="M18 56 L34 56 L28 50" fill="#F0C86A" opacity="0.35"/>
+</svg>

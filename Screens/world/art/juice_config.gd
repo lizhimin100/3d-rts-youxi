@@ -1596,6 +1596,131 @@ static func map_vignette_strength() -> float:
 
 
 # ===========================================================================
+# BATON_C：长卷轴画布 + StS2 风格地图画笔（2026-12-08）
+# 唯一真值 = juice_config.json 的 map_canvas / map_draw 段；缺字段一律回落默认值。
+# 这里只放观感与手感，地图拓扑 / 节点可达 / 层数仍然只认 Model 的 RunState。
+# ===========================================================================
+const DEFAULT_MAP_CANVAS := {
+	"viewport_height_ratio": 1.85,
+	"min_height_px": 1900.0,
+	"max_height_px": 4200.0,
+	"reference_viewport_height": 1080.0,
+	"layer_spacing": 210.0,
+	"column_spread": 0.92,
+	"auto_center_ratio": 0.5,
+	"scroll_smooth": 11.0,
+}
+const DEFAULT_MAP_DRAW := {
+	"scroll_speed": 320.0,
+	"right_drag_scale": 1.35,
+	"drag_pan_scale": 1.0,
+	"auto_center_ratio": 0.5,
+	"pen_width": 5.0,
+	"pen_edge_alpha": 0.30,
+	"pen_edge_width_add": 5.0,
+	"eraser_radius": 28.0,
+	"min_point_step": 3.0,
+	"drag_deadzone": 4.0,
+}
+
+
+static func _map_canvas() -> Dictionary:
+	var d: Variant = config().get("map_canvas", {})
+	return d if d is Dictionary else {}
+
+
+static func _map_draw() -> Dictionary:
+	var d: Variant = config().get("map_draw", {})
+	return d if d is Dictionary else {}
+
+
+static func map_canvas_num(key: String, lo: float, hi: float) -> float:
+	var fallback := float(DEFAULT_MAP_CANVAS.get(key, 0.0))
+	return clampf(float(_map_canvas().get(key, fallback)), lo, hi)
+
+
+static func map_draw_num(key: String, lo: float, hi: float) -> float:
+	var fallback := float(DEFAULT_MAP_DRAW.get(key, 0.0))
+	return clampf(float(_map_draw().get(key, fallback)), lo, hi)
+
+
+## 滚轮每格滚动的像素数（制作人可直接改 JSON）。
+static func map_scroll_speed() -> float:
+	return map_draw_num("scroll_speed", 40.0, 1200.0)
+
+
+static func map_right_drag_scale() -> float:
+	return map_draw_num("right_drag_scale", 0.2, 4.0)
+
+
+static func map_drag_pan_scale() -> float:
+	return map_draw_num("drag_pan_scale", 0.2, 4.0)
+
+
+static func map_auto_center_ratio() -> float:
+	return clampf(float(_map_draw().get("auto_center_ratio",
+		_map_canvas().get("auto_center_ratio", 0.5))), 0.1, 0.9)
+
+
+static func map_canvas_height(viewport_height: float, layers: int) -> float:
+	var ref := map_canvas_num("reference_viewport_height", 480.0, 4320.0)
+	var h := maxf(viewport_height, ref)
+	var ratio := map_canvas_num("viewport_height_ratio", 1.0, 4.0)
+	var by_ratio := h * ratio
+	var by_layers := map_canvas_num("layer_spacing", 40.0, 600.0) * float(maxi(layers - 1, 1)) \
+		+ 142.0
+	var target := maxf(maxf(by_ratio, map_canvas_num("min_height_px", 480.0, 6000.0)), by_layers)
+	return clampf(target, 480.0, map_canvas_num("max_height_px", 600.0, 12000.0))
+
+
+static func map_column_spread() -> float:
+	return map_canvas_num("column_spread", 0.4, 1.0)
+
+
+static func map_scroll_smooth() -> float:
+	return map_canvas_num("scroll_smooth", 1.0, 30.0)
+
+
+## StS2 风格「联盟蓝」画笔色（蓝金配色，默认 #4DA6FF）。
+static func map_pen_color() -> Color:
+	var v := String(_map_draw().get("pen_color", "#4DA6FF"))
+	return Color(v) if v.begins_with("#") else Color("#4DA6FF")
+
+
+static func map_pen_width() -> float:
+	return map_draw_num("pen_width", 1.0, 24.0)
+
+
+static func map_pen_edge_alpha() -> float:
+	return map_draw_num("pen_edge_alpha", 0.0, 1.0)
+
+
+static func map_pen_edge_width_add() -> float:
+	return map_draw_num("pen_edge_width_add", 0.0, 32.0)
+
+
+static func map_eraser_radius() -> float:
+	return map_draw_num("eraser_radius", 4.0, 120.0)
+
+
+static func map_min_point_step() -> float:
+	return map_draw_num("min_point_step", 0.5, 40.0)
+
+
+static func map_drag_deadzone() -> float:
+	return map_draw_num("drag_deadzone", 0.0, 40.0)
+
+
+static func map_draw_style() -> Dictionary:
+	return {
+		"pen_color": map_pen_color(),
+		"pen_width": map_pen_width(),
+		"pen_edge_alpha": map_pen_edge_alpha(),
+		"pen_edge_width_add": map_pen_edge_width_add(),
+	}
+
+
+# ===========================================================================
 # BATON_B：升星白闪 + 地面星徽（2026-12-08）
 #   白闪：2.5s 非阻塞高频脉冲，参数名与 juice_config.json 的 star_flash 段一一对应。
 #   星徽：1★ 不画、2★ 银金 V、3★ 金五角星；尺寸/颜色/贴地抬升也在这里。
