@@ -1,11 +1,33 @@
 # 战争原岛 — AGENTS.md
 
-> 给 AI 与本项目所有协作者：**先读「硬约定」，再动手。** 改完必须自检并提交。
-> 玩法细节不写在这里，写在 `Documents/<专题>.md`；本文件只放"怎么不把工程做坏"。
+> 给 AI 与本项目所有协作者：**先读「阅读协议」，再动手。** 改完必须自检并提交。
+> 本文件是**入口 + 施工手册**；规范正文在 `Documents/spec/`（宪法 / 玩法 / 工程契约），这里只做路由，不复制。
+
+## 阅读协议（V3.1 · 强制）
+
+**第 0 步（不许跳）**：完整读 `Documents/spec/00_CONSTITUTION.md` —— 10 条 P0 硬法（约 6KB）。
+它定义"绝对不能做什么"，优先级高于任何任务清单与任何"这次特殊"。
+
+**第 1 步**：按任务只加载相关章节，不要通读全部文档。
+
+| 任务 | 必读 | 选读 |
+|---|---|---|
+| 任何改动 | 00 全文 + 本文件 | `Documents/spec/02_TECH_CONTRACT.md` §7「会毁文件的坑」 |
+| 卡牌 / 建筑 / 策略 / 敌人 / 战斗 / 结算 / 状态 | `Documents/spec/01_GAMEPLAY_SPEC.md` §3–§9 | 02 §4 |
+| 地图 / 事件 / 奖励 / 商店 / 营火 | 01 §10 | 02 §5 |
+| C# 内核 / GDScript 桥 / 数据 schema | 02 §3–§5 | 01 对应章节 |
+| 验收 / 出报告 | 02 §6、§9 | 本文件「验证命令」 |
+| 编辑器插件 / 数据工作台 | 02 §5 | `Documents/开发者编辑器.md` |
+| 观感 / UI 资源 | 02 §3 | `Documents/美术规范.md`、`Documents/UI风格.md` |
+
+**第 2 步**：写 Task Spec 时把「加载清单」写进任务头（明确哪几节），执行者按清单读，不按"全库通读"扩上下文。
+
+**冲突裁决**：00 > 01 / 02 > 本文件其余章节 > `Documents/` 其它文档。
+**唯一反向优先级**：**数字**永远以 `Content/data/*.json` 为准（见 00 的 P0-1）。
 
 ## 一句话
 
-**单通道 3D 长横道 + 规划阶段打牌/建造/升星三合一 + 60 秒单场自动战斗（单兵 · 零微操）**（Godot 4.7 宿主 + 纯 C# 规则内核）。玩家是**战场指挥官**而不是操作员：**规划阶段**（无限时、世界完全暂停）用手牌部署、建造与升星，按【规划结束】后进入 **60 秒执行阶段**——单兵自动接战，玩家**只观察不下令**（选中单位只显示信息）。目标平台 **Steam + 低中端手机**。
+**单通道 3D 长横道 + 规划阶段打牌/建造/升星三合一 + 60 秒单场自动战斗（单兵 · 零微操）**（Godot 4.7.2 宿主 + 纯 C# 规则内核）。玩家是**战场指挥官**而不是操作员：**规划阶段**（无限时、世界完全暂停）用手牌部署、建造与升星，按【规划结束】后进入 **60 秒执行阶段**——单兵自动接战，玩家**只观察不下令**（选中单位只显示信息）。目标平台 **Steam + 低中端手机**。
 
 > 设计原则：**指挥官不做操作员 · 规划决策 / 执行观察 · 单通道战场 · 单兵是战斗实体 · 打牌=建造=升星 · 短局只认 CP+人口 · 规则只写一份（C#）· 引擎只做表现与适配。**
 
@@ -13,19 +35,22 @@
 
 ```
 Engine/     自研引擎层：启动/存档/多语言/音频/对话/平台/调试接口。共享库，游戏只调用。
-Model/      **纯 C# 规则内核**（net8.0 类库，零 Godot）：R1 换算、伤害、经济、成长、可用性、确定性推演；`Squad/` 是**单兵**战斗内核（名字是历史包袱：一个实体 = 一名单兵，脊线寻路 + 攻击态锁定）。
-Screens/    3D 表现与输入：bridge/（C# 桥）hud/ world/（art/battle/units）scenes/ ui/ editor/（开发工具）。
+Model/      **纯 C# 规则内核**（net8.0 类库，零 Godot）：Battle Board Combat Core Data Enemies Map Mechanics
+            Planning Run Text；`Squad/` 是**单兵**战斗内核（名字是历史包袱：一个实体 = 一名单兵）。
+Screens/    3D 表现与输入：bridge/（C# 桥）hud/ run/ editor/（开发工具）scenes/ ui/ world/（art/battle/units）。
 Game/       过渡层：只剩 `adapters/bridge.gd`（GDScript → C# 的唯一取桥口）。**迁移期资产，新代码不进这里。**
 Content/    内容与资产：data/（JSON 唯一数值源）i18n/ keys/ art/ audio/ ui/ docs/。
 Tests/      无窗口自检：checks/（--check 入口）sim/（--simulate）。
 Tools/      稳定流程脚本：run-game.ps1（唯一入口）gen/ build/ qa/ migrate/。
-Documents/  设计真相与专题：concept.md / combat_formula.md / 战斗与规划.md / architecture.md / 专题与索引。
-addons/     Godot 编辑器插件：war_island_editor=数据工作台；map_shell_editor=3D 地图底壳编辑器。不进发行版。
+Documents/  设计真相：**spec/（00 宪法 · 01 玩法 · 02 工程契约）** + 专题文档 + `决策记录.md`。
+addons/     Godot 编辑器插件：war_island_editor（数据工作台）；map_shell_editor（3D 地图底壳）。不进发行版。
 ```
 
-## 硬约定
+## 硬约定（施工 13 条）
 
-1. **距离铁律 `R1 = 0.015`**：唯一真值在 `Model/Core/RtsUnits.cs`。`Model/` 全层用**游戏数值**（射程 125 / 650 / 870）计算；**只有 `Screens/` 在落到世界坐标时乘 R1 换成米**。GDScript 侧只许经 `Game/adapters/bridge.gd` 的 `r1()` 取常数（内部转发 `ModelBridge.R1()`），**不许写字面量**；`--check` 会扫 `Screens/`（含 `editor/`）。想让某个单位更远，改卡面数值，不动 R1。
+> 十条 P0 硬法在 `Documents/spec/00_CONSTITUTION.md`。下面 13 条是"每天怎么干活"的施工约定；与 P0 冲突时以 P0 为准。
+
+1. **距离铁律 `R1 = 0.015`**：唯一真值在 `Model/Core/RtsUnits.cs`。`Model/` 全层用**游戏数值**（射程 125 / 650 / 870）计算；**只有 `Screens/` 在落到世界坐标时乘 R1 换成米**。GDScript 侧只许经 `Game/adapters/bridge.gd` 的 `r1()` 取常数，**不许写字面量**；`--check` 会扫 `Screens/`（含 `editor/`）。想让某个单位更远，改卡面数值，不动 R1。
 2. **规则只写一份，写在 `Model/`（C#）**：伤害、护甲/克制、扣费/人口/CP、主城门槛、升星、可用性、推演都在 C#。GDScript 只经 `Game/adapters/*.gd` 转发；**不许在 GDScript 里再写第二份公式**。
 3. **`Model/` 零 Godot**：没有 `Godot.NET.Sdk`、没有 `using Godot`、没有 `res://`。宿主用 `ProjectReference` 引用，`Model/**/*.cs` 必须从宿主 csproj 排除（否则编两遍）。
 4. **唯一数值来源 = `Content/data/*.json`**。改数值只改 JSON：单位/建筑/技能/敌人卡由 `Model/Data/*Catalog.cs` 解析（桥的 `DataValidate` 校验），编辑器经 `Screens/editor/dev_data.gd` 读写。旧 `.tres` 卡体系 2026-11-22 已物理删除，不存在第二份卡数据。
@@ -37,113 +62,36 @@ addons/     Godot 编辑器插件：war_island_editor=数据工作台；map_shel
 10. **检查调用真实代码，不在检查里重推公式**；每条检查都要**反着验**（故意改坏 → 看它报错 → 改回）。**修一个 bug = 修复 + 一条新检查**。
 11. **登记自动化**：新增/删除资产跑 `python Tools/gen/gen_asset_keys.py`；新增/删除源文件跑 `python Tools/gen/gen_manifest.py`；不许手改清单。
 12. **编辑器和调试工具不进发行版**：`Tools/build/release_exclude.txt` + `App.release`/`OS.is_debug_build()` 双门禁。
-13. **本文件 ≤ 20KB**；新增玩法说明写 `Documents/<专题>.md`，这里只放链接。**中文优先**：新增文件/注释/UI 文案优先中文；跨语言或引擎 key 用 ASCII；七块砖的结构性目录名保持不变。
+13. **本文件 ≤ 20KB**；新增玩法说明写 `Documents/<专题>.md` 或 `Documents/spec/01_GAMEPLAY_SPEC.md`，这里只放链接。**中文优先**：新增文件/注释/UI 文案优先中文；跨语言或引擎 key 用 ASCII；七块砖的结构性目录名保持不变。
 
-### 会直接毁文件的坑（历史教训，别重犯）
+### 会毁文件的坑
 
-- **新增/改名 `class_name` 后先 `--import`**（`./Tools/run-game.ps1 --import`），否则别的脚本报 "Could not find type"。能不用类名当类型就不用：只通过 `.call()` 调的对象写 `Node`，脚本用 `preload` 常量拿。
-- 编辑器插件脚本新增成员**先写 `var`**；漏一个未声明变量会让整个插件编译失败，报错行往往只是受害者，往上找第一条 Parse Error。
-- `--quit-after` / `--resolution` 是**引擎参数**，必须放在 `--` 之前；用户参数在 `--` 之后。
-- 读大文件分段读，小改用 `edit`，不要整文件 `read` 再 `write` 回去。
-- 无头/沙箱环境可能写不了 `user://`；测试存档因此放项目内 `.test_profile/`（已 gitignore）。
-- `PackedByteArray` 是值类型：从 Dictionary 取出来 append 后**必须写回**，否则数据悄悄丢。
-- **别给 JSON 文件造 `resource_path`**：编辑器会对 JSON 做依赖扫描并报 `No loader found for resource`；数据只走 `JsonFile` 读写，不当资源加载。
-- **别对已释放的实例 id 直接 `instance_from_id(id) as X`**：先 `var raw = instance_from_id(id)`，判 `is_instance_valid(raw)`，再 cast（否则每帧刷 `Trying to cast a freed object`，帧率被吃掉）。
-- **搬目录最容易漏的是 `addons/`**：地图编辑器是 EditorPlugin，一条 `preload("res://旧路径/…")` 会让**整个插件** Parse Error。搬完先跑 `--check`，`硬路径都指向真实文件` 会把 preload / ext_resource / 自动加载逐条对磁盘。
-- **GDScript 静态函数里拿自动加载要按名找**：`--script` 模式下 `Cfg`/`Game` 不是编译期全局名；C# 桥也因此不用自动加载，统一走 `Game/adapters/bridge.gd`（懒建 RefCounted）。
-- **XML 注释里不许出现连续 `--`**（`.csproj` 会直接 MSB4025 加载失败）。
+全表在 `Documents/spec/02_TECH_CONTRACT.md` §7（**每次改动前必读**）。先记住最致命的四条：
+
+- **新增/改名 `class_name` 后先 `--import`**，否则别的脚本报 "Could not find type"。
+- **手写 `.tscn` 的 `instance=` 必须写在 node 头部行**（写成独立属性行会让整个子场景静默消失）。
+- **搬目录最容易漏 `addons/` 的一条 `preload`**：现象是"文件不存在" + 一连串 Cannot infer the type。
+- **截图只证明画出来了**：交互要真点一次并验状态；`--check` 里不许用 `src.contains` 代替运行时探针。
 
 ## 验证命令
 
 ```powershell
 ./Tools/run-game.ps1 --check                  # 无窗口体检（先编译内核）
-./Tools/run-game.ps1 --simulate --games=100   # 单兵 100 局：胜率 / DPS / 运动学 / 狂暴，末行 SIM {json}
+./Tools/run-game.ps1 --simulate --games=100   # 单兵 100 局烟测：运动学 / 崩溃 / 末行 SIM {json}
 ./Tools/run-game.ps1 --squad                  # 试玩：打牌 → 空降 → 开战（选中只读信息，无指令）
 ./Tools/run-game.ps1 --round-test             # 半回合自检：规划/执行/CP/单兵/部署
-./Tools/run-game.ps1 --shot battle_plan  # 真点/真拖一次并验状态
+./Tools/run-game.ps1 --shot battle_plan       # 真点/真拖一次并验状态
 ./Tools/run-game.ps1 --import                 # 新增 class_name / 场景 / 资源后跑一次
 dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 ```
 
-- **通过判据**：`--check` 退出码 0 且输出 `CHECK 通过 N 项 / 失败 0`；`--shot` 退出码 0 且输出 `SHOT PASS`；`--simulate` 退出码 0 且有 `SIM {...}`。**不接受"0 条断言算通过"**。
+- **通过判据**：`--check` 退出码 0 且输出 `CHECK PASS N / FAIL 0`；`--shot` 退出码 0 且输出 `SHOT PASS`；`--simulate` 退出码 0 且有 `SIM {...}`。**不接受"0 条断言算通过"**。
+- `--simulate` 的胜率/狂暴率是**只读观测**，不是调参许可证（00 的 P0-9）。
 
-## 拍板记录
+## 决议台账
 
-> 只记已定 / 未定；被推翻的保留删除线 + 作废日期，提案先放「建议」，试玩后再升「已确认」。
-
-### 已确认
-
-- **2026-12-07 真随机抽牌 + 三选一独立弹窗**：`Documents/真随机抽牌与三选一弹窗_20261207.md`。
-- **2026-12-05 真牌堆循环 + 原地光团双模 + 哨塔比例（BATON_8）**：① `EndPlanning` 只弃手牌、绝不并回，重洗只在下一轮抽空时发生；第 3 堆定名「废牌堆」/「废除」；② 幸存单兵原地化光团，框选/箭头 + `[−] n [+] [全部]` 双模共用一份草稿；③ 建筑封顶（哨塔 2.94m）；战场塔 6.86m / 占 98 / 距 260 / 血条 7.20m；④ 修 `set_parallel` 吞 `tween_interval` bug；⑤ 基地血 18→28（百局 49%/9.5%）。细则 `Documents/牌堆循环与分伤光团_20261205.md`。
-- **2026-12-05 工作台六页分家 + 敌人主从 + 全中文（BATON_6）**：细则 `Documents/开发者编辑器.md`。
-- **2026-12-04 工作台字段扩展 + 全图索敌（BATON_03B/04）**：① 工作台补卡牌/单位/塔字段与下拉，改 hp·atk·armor 自动重算 `star_tiers`；② 待机单位全图索敌（含塔），拆塔读数走 `TowersKilled`；③ 悬停浮窗改大字三层。细则 `Documents/开发者编辑器.md`。
-- **2026-11-28 多敌人本体 + StS 意图 + 战后分伤（第 5 棒）**：敌人从「基地血」换成 1~3 名本体（`enemies.json`，关卡 `enemies[]` 编组，有编组就忽略 `rounds[].enemy_waves`）；意图六型规划期明牌、开战汇总一道波次；赢后进分伤，本体全灭 = 唯一胜利。细则 `Documents/多敌人与意图与分伤.md`。
-- **2026-11-29 防御塔物理化 + 统一顶栏 + 分伤双模式（第 6 棒）**：defend 改为在敌线立 `enemy_defense_tower`（结算无条件跳过塔）；顶栏一条 5 区；分伤光点双模式共用一份草稿。细则同上文档 §7。
-- **2026-11-29 HUD 放大去胶囊 + 横幅落点守卫 + 结束规划两段式（第 7 棒）**：顶栏图标 36~44px / 数字 24~28px，底部 CP/人口/抽弃纯图标；结束规划锁手牌→飞弃牌→回执才压幕布（1.6s 兜底）。细则 `Documents/卡牌交互与动画.md` §2/§7。
-- **2026-11-27 取景/图标/弹道（第 4 棒）**：① 规划取景只算 18 个 `role=build` 格（主堡只作视觉伴随物）、注视点 X = 棋盘几何中心，二分 dist + dz 贴满安全区；② `Content/ui/icons/` 的 64×64 SVG 接管 HUD 与状态栏；③ 远程弹道改**菱形双锥实体箭矢**（抛物线 + 切线定向 + 池化）。见 `Documents/取景与图标与弹道_20261127.md`。
-- **2026-11-27 卡牌拖拽（第 2 棒）**：动画收口 `卡牌动画层.tscn`（手牌区只算锚点）；目标模式 4 枚举进 `planning.json` 的 `target_mode`，松手只走 `CampaignPlayAt`。见 `Documents/卡牌交互与动画.md`。
-- **2026-11-27 冻结版核心**：① 只花 CP、**删人口上限**，唯一权重 `units.json.pop_weight`（兼人口计数与扣血权重，塔 0）；② 棋盘 `(col,row)` 6×3 按列填满，`BoardArena.GetNeighbors` 唯一邻接；③ 建筑只填数据（`grants`/`effects`），`TriggerBus` 征召瞬间烙印；④ 四类卡 + `lifecycle`，12 张初始牌、每轮抽 5；⑤ 三合一收口 `MergePipeline`；⑥ 规划期 `PlanningMode` 冻结推挤 + `TileFormation` 安全阵列区；⑦ 三段状态机 `FormationCountdown(3s) → CombatActive(60s) → Settlement`。**细则见 `Documents/单兵制.md` §7。**
-- **2026-11-24 单场死斗 + 4×4 + 按列 3 格棋盘**：取消攻防轮/占区抽血，每轮 60 秒、34s 狂暴，按幸存 `base_damage` 差值扣血；护甲/攻击各 4 类 + 跳字；每列 3 格填满开下一列。详见 `Documents/单兵制.md`。
-- **2026-11-22 单兵制（推翻「真小队」）**：一张征召牌产 N 名**独立单兵**，`SquadFormation.cs` 物理删除；玩家指令白名单**清空**。详见 `Documents/单兵制.md`。
-- ~~**2026-11-20 正式转型《战争原岛》**~~（2026-11-24 作废"攻防双场/局部微操"）：单通道 3D；规划打牌/建造/升星三合一。
-- **2026-11-20 距离铁律 `R1 = 0.015`**：`Model/` 只认游戏数值，`Screens/` 才乘 R1 换米；真值只在 `Model/Core/RtsUnits.cs`。
-- **2026-11-20 `Model/` 改为纯 C# 内核**（`net8.0` 类库、零 Godot）；GDScript 侧经 `Game/adapters/` 转发；宿主 `战争原岛.csproj` 只留 `Screens/` 的桥与编辑器脚本。
-- **2026-11-20 表现层目录物理更名为 `Screens/`**（旧名 `Views` 已不存在；`res://Views` 全仓库清零）。
-- **2026-11-20 短局是唯一模式**：删除 `--long` 旧即时战略入口；金币/木材只作局外长线账本，不再有局内采集。
-- **2026-11-20 调试接口只监听 127.0.0.1**；发行构建不启动，`Engine/debug` 整目录排除。
-- **2026-11-20 `run-game` 是唯一入口**：先 `dotnet build`，再 `--check/--simulate/--shot`。
-- **2026-11-21 新战斗内核**：6 步伤害唯一实现在 `Model/Combat/CombatCalculator.cs`（命中→暴击→穿透→承伤→6×6 克制→最终），表在 `Content/data/combat.json`；旧的 Damage.cs（旧 GDScript 战斗层专用）已随旧战斗层删除，新代码不许调。
-- **2026-11-21 12 兵种进 `units.json`**：三大阵营各 4；距离全用游戏数值；近战无投射物、远程有；默认命中/闪避/暴击 100/0/0；弩兵 `35%+3` 破甲；`bandit_lord` 暂 `enabled=false`。
-- **2026-11-21 规划与双 60 秒**（2026-11-27 部分被上文取代：人口上限、按 Tag 产兵、两轮波次已作废）：`planning.json` 管 CP/卡牌/3 合 1；轮末清场，定性复盘按 code 聚合。详见 `Documents/战斗与规划.md`。
-- **2026-11-21 地图底壳 × 玩家布局卡 × 敌人遭遇卡 三分离**：编辑器只做地形/区域/格子（`addons/map_shell_editor`）；格子激活与开局建筑在 `player_layouts.json`，敌方阵营/基地血/固定建筑在 `enemy_encounters.json`，`levels.json` 只放 `assembly`；未激活格子局内为 `ruin`。细则见 `Documents/地图底壳与关卡组装.md`。
-- **2026-11-22 3D 战场视觉规格**：观感旋钮全在 `map_shells.json` 的 `look` 块（地表双尺度混贴 / 棋盘半透明纯色漆 / 建筑 41% 归一化 / 深雾 / 5 段布光），代码只读；断言只量运行时探针（`space_probe` / `terrain_probe` / `board_probe` / `visual_probe`），不许 `src.contains`。细则见 `Documents/美术规范.md` §6。
-- **2026-11-22 UI 主题（温润木石风）**：新 UI 用 `Content/ui/main_theme.tres`（浅暖灰 + 深棕墨 + 三档字号 + 面板/按钮变体表），陈列室 `Screens/ui/ThemeShowcase.tscn`（`--shot theme`）；**不动**现役深色 HUD 主题。色板见 `Content/docs/ui_style_guide.md`。
-- **2026-11-14 按「七块砖」重排**：七个结构性目录 Engine/Model/Screens/Game/Content/Tests/Tools + Documents，其中 Game 是迁移期目录。
-- **2026-11-14 数值真源 = JSON**：`Content/data/*.json`；旧 `.tres` 卡体系已于 2026-11-22 物理删除。
-- **2026-11-14 测试模式默认隔离**：静音、无焦点、存档 `res://.test_profile/`；测试不碰玩家真实存档。
-- **2026-11-14 中文优先**：结构性目录名保持英文契约；界面/注释/文档/新脚本优先中文，跨语言 key 用 ASCII。
-- **2026-11-14 升星口径**：击杀 15 经验、击杀者独得；升一星 = 金×2 + 木×3（三星同价）；新兵/老兵/精英/王牌；+15/+30/+80% 攻击，+20/+40/+100% 耐久。
-- ~~**2026-11-14 副官静默执行**（玩家侧脚本 AI：补农/派采集/盖房/带兵推进，玩家下令即接管）~~ —— **2026-11-20 作废**：副官与整套旧 AI 决策链（简单AI / 控制权 / 战区指令 / 目标层 / 战斗模型）已删除，玩家全部手动指挥。
-- ~~**2026-11-14 农民经济采集**（采金 20/趟、木 8/趟、金矿 6000、树 35 次、载位排队）~~ —— **2026-11-20 作废**：短局禁采集，长局已退役，采集不再是玩法。
-- ~~**2026-11-14 全图网格 A\* 寻路**（`GridPathfinder`，绕建筑/不切角/路径平滑）~~ —— **2026-11-20 作废**：重型自由全图寻路删除；单位改为直线转向 + 分离/贴墙滑动/推出，`RtsStandGrid` 只保留占格与净空。
-- ~~**2026-11-14 建筑建造进度条 + 训练读条队列**（工地/农民钻入/进度条/队列取消退款）~~ —— **2026-11-20 作废**：建筑落点即完工，训练不再排队；部署由规划阶段的手牌/CP 决定。
-- ~~**2026-11-14 战争迷雾**（视野点亮/已探索记忆/雾中敌人隐藏/小地图遮罩）~~ —— **2026-11-20 作废**：单通道战场不需要迷雾，模块与开关全部删除。
-- ~~**2026-11-14 `--dept=on` 部门制 AI 为默认主线**~~ —— **2026-11-20 作废**：旧 AI 整体删除，执行阶段敌方由脚本波次生成。
-- ~~**2026-11-15 规划阶段明牌意图 / 战区指令（F5–F8）**~~ —— **2026-11-20 作废**：给 AI 发意图的通道随 AI 一起删除；只保留玩家自己的【进攻/防守/占据】部署（`Game/commands/部署类型.gd`）。
-- ~~**2026-11-14 保留 4 队混战为主场景**~~ —— **2026-11-20 作废**：改为单通道攻防双场（2 队）。
-- ~~**2026-11-14 音效只留一声"叮"**~~ —— **2026-11-20 仍有效**，但不再作为验收重点。
-
-### 实现进度（2026-11-20，别把"规则作废"当成"代码删完"）
-
-| 旧系统 | 规则 | 代码 |
-|---|---|---|
-| 旧自由 AI（简单AI/副官/战区指令/控制权/目标层/战斗模型） | 作废 | **已删**（`Game/ai/` 不再存在） |
-| 战争迷雾 | 作废 | **已删**（模块/挂载/可见性/小地图遮罩/设置开关） |
-| 全图 A\* 寻路 | 作废 | **已删**（`GridPathfinder` → `RtsStandGrid`，只留占格与净空） |
-| 长局（`--long`） | 作废 | **已删**（用户入口；自检台仍不暂停世界） |
-| 采集 | 作废 | **玩家侧入口已删**（点树=走位、命令卡/规划记录零 GATHER）；`单位.gd` 里的历史状态机待整块删除 |
-| 建造进度条 / 训练读条队列 | 作废 | **待替换**：建筑面板仍是旧 L 型队列；新 UI（手牌/CP）落地时整块删除 |
-| 旧地图编辑器（地图上摆兵种/触发器/A* 网格涂抹/经济） | 作废 | **已删**（`addons/map_editor` 整目录下线；改 `addons/map_shell_editor` + 三张卡） |
-
-> `--check` 的「旧系统已移除」只断言**已经删干净**的那几项；上表"待"的两行不许再加新入口，
-> 删的时候同步把断言加进去（修一处 = 加一条检查）。
-
-### 建议（待试玩确认）
-
-- **手牌与 CP 的具体配比**：起手几张、每回合补几张、CP 上限（当前 24）待试玩。
-- **执行阶段 60 秒**（2026-11-21 从 90 收到 60）：唯一真源 `LevelDef.RoundSecondsSpec`；
-  改时长要同步 `Content/data/levels.json` 的 `round_seconds` 与波次时间 `enemy_waves[].t`（越界会被 `--check` 抓）。
-- **升星在局内的作用**：三星封顶是否够、是否要"升星消耗手牌"待定。
-- **手机操作**：默认自动施法 + 面板化指令；低端机降级项（阴影/单位数）待实测。
-- **C# 内核继续下沉**：下一步把布局卡、存档 schema、波次编排搬进 `Model/`，GDScript 只留表现。
-- **底壳格子接入正式战斗场景**：局内状态契约（`tile_state` / `ruin_tiles` / `enemy_tiles`）已就绪，主场景的格子与遗迹渲染还需接线。
-
-### 待决定
-
-- 正式英文名 / 商店名。
-- 肉鸽层数与词条数量。
-- 云存档策略（本地槽位已就绪，云端适配器未接）。
-- Steam / 手机平台 SDK 的接入顺序。
+拍板记录已迁到 **`Documents/决策记录.md`**（已确认 / 被推翻的删除线存根 / 实现进度 / 建议 / 待决定）。
+新决议先进「建议」，试玩后升「已确认」；被推翻的**不要删**，留 `~~删除线~~` + 作废日期。
 
 ## Git 节奏
 
@@ -155,5 +103,6 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 4. `git status --short` 只应剩 `.gitignore` 里的产物
 
 - 大改之前先提交一次，留一个"可以退回来的点"。
-- 不提交：`.godot/`、`_qa/`、`.test_profile/`、`dist`、日志、`NVIDIA Corporation/`、`**/bin/`、`**/obj/`。
+- **禁止 `git rm`**（会清空同级目录工作区）；删除用普通 `rm` + `git add -A`。
+- 不提交：`.godot/`、`_qa/`、`.test_profile/`、`.artifacts/`、`dist`、日志、`NVIDIA Corporation/`、`**/bin/`、`**/obj/`。
 - 被推翻的规则**不要从文档里删**：用 `~~删除线~~` + 作废日期，让后来者知道为什么改。
