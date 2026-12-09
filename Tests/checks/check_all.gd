@@ -3602,8 +3602,8 @@ func _check_studio_enemy_master() -> void:
 	for sid in sts_want:
 		if not sts.has(sid):
 			sts_miss.append(String(sid))
-	_ok("工作台·敌人意图：状态下拉完整覆盖 12 种新 Buff/Debuff（%d 项）" % sts.size(),
-		sts.size() >= 12 and sts_miss.is_empty(), ", ".join(sts_miss))
+	_ok("工作台·敌人意图：状态下拉完整覆盖 14 种新 Buff/Debuff（%d 项）" % sts.size(),
+		sts.size() >= 14 and sts_miss.is_empty(), ", ".join(sts_miss))
 	var bubble_report := str(doc.call("RunBubbleRoundTrip"))
 	_ok("工作台·敌人意图：气泡文本编辑 → 读回 → CSV 重解析 → 恢复，全链路无损",
 		bubble_report.begins_with("PASS"), bubble_report)
