@@ -45,6 +45,8 @@ const SHOT_COLOR := Color(1.0, 0.86, 0.45, 0.9)
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 ## BATON_B：地面星徽 + 升星白闪（红警风）。1★ 无徽，2★ V，3★ 五角星。
 const StarBadge := preload("res://Screens/world/art/star_badge.gd")
+## BATON_D：脚下六色状态环（增益内环 / 负面外环；头顶零图标）。
+const StatusRing := preload("res://Screens/world/art/status_ring.gd")
 const StarFlash := preload("res://Screens/world/art/star_flash.gd")
 
 ## 规划期微缩沙盘：展示比例 0.62 → 0.38（人越多越缩），战斗期回到 1.0。
@@ -63,6 +65,8 @@ var _tile_counts: Dictionary = {}
 var _arena: Dictionary = {}
 var _view: Dictionary = {}
 var _selected: Array = []
+## BATON_D：状态元数据（id → is_debuff / 颜色），由场景帧刷新传进来（不另读 JSON）。
+var _status_meta: Dictionary = {}
 var _ground: Callable = Callable()
 var _warned: Dictionary = {}
 
@@ -156,9 +160,12 @@ func _rebuild_tile_counts() -> void:
 # ===========================================================================
 # 快照 → 实体（只做增删与"最新快照"记录，动画在 _process 里跑）
 # ===========================================================================
-func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_order: bool) -> void:
+func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_order: bool,
+		status_meta: Dictionary = {}) -> void:
 	_view = view
 	_selected = selected
+	if not status_meta.is_empty():
+		_status_meta = status_meta
 	var live := {}
 	var fresh: Array = []
 	for s in view.get("units", []):
@@ -168,6 +175,7 @@ func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_
 		if _units.has(sid):
 			(_units[sid] as Dictionary)["sq"] = sq
 			_sync_badge(_units[sid] as Dictionary)
+			_sync_status_ring(_units[sid] as Dictionary)
 		elif _units.size() < UNIT_CAP:
 			fresh.append(sq)
 	# 空降错峰：同一帧新出现的 N 个人按 0.065 秒依次落地（不是"啪"一下全站好）
@@ -780,6 +788,8 @@ func _make_unit(sq: Dictionary, delay: float) -> void:
 
 	# BATON_B：2★/3★ 单位脚下挂星徽（1★ 不画）。模型本身不随星级变化。
 	_attach_badge(rec)
+	# BATON_D：地面状态环（任何星级都有；无状态时自动隐藏）。
+	_make_status_ring(rec)
 
 
 ## 单位快照的星级（1~3）。
@@ -801,6 +811,56 @@ func _attach_badge(rec: Dictionary) -> void:
 	badge.position = Vector3(0.0, Juice.star_badge_lift() + 0.02, 0.42)
 	root.add_child(badge)
 	rec["badge"] = badge
+
+
+## BATON_D：地面状态环（与星徽并存：星徽在正前方 0.42m，环在脚下 0.62/0.86m）。
+func _make_status_ring(rec: Dictionary) -> void:
+	var root: Node3D = rec.get("root", null)
+	if not is_instance_valid(root):
+		return
+	var ring: Node3D = StatusRing.new()
+	ring.name = "StatusRing"
+	root.add_child(ring)
+	rec["status_ring"] = ring
+
+
+## 状态变了才改环（每帧调用，内部按 id 签名短路）。
+func _sync_status_ring(rec: Dictionary) -> void:
+	var ring: Node3D = rec.get("status_ring", null)
+	if not is_instance_valid(ring):
+		return
+	var sq: Dictionary = rec.get("sq", {})
+	var buffs: Array[String] = []
+	var debuffs: Array[String] = []
+	for raw in sq.get("statuses", []):
+		var st: Dictionary = raw
+		var id := String(st.get("id", ""))
+		if id.is_empty() or int(st.get("stacks", 0)) == 0:
+			continue
+		var meta: Dictionary = _status_meta.get(id, {})
+		if String(meta.get("family", "")) != "sts":
+			continue
+		if not bool(meta.get("display_on_unit", false)):
+			continue
+		if bool(meta.get("is_debuff", false)):
+			debuffs.append(id)
+		else:
+			buffs.append(id)
+	ring.call("setup", buffs, debuffs)
+
+
+## 状态环探针：`units=3 inner=anger outer=weak`（截图/自检读）。
+func status_ring_probe() -> String:
+	var shown := 0
+	var sample := ""
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		var ring: Node3D = rec.get("status_ring", null)
+		if is_instance_valid(ring) and ring.visible:
+			shown += 1
+			if sample.is_empty():
+				sample = String(ring.call("probe_text"))
+	return "units=%d %s" % [shown, sample if not sample.is_empty() else "inner= outer="]
 
 
 ## 星级变了才换徽章（战斗中途升星 / 快照刷新）。

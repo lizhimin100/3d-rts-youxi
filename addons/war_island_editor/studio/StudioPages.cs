@@ -1590,14 +1590,16 @@ namespace WarIsland.EditorStudio
 
         /// <summary>
         /// 新 Buff/Debuff（family=sts）的 id，按设计顺序排：
-        /// 力量 / 敏捷 / 虚弱 / 力竭 / 脆弱 / 易伤 / 失去力量 / 失去敏捷 / 下回合四种。
+        /// 力量 / 敏捷 / 六对称状态（愤怒·坚硬·狂怒 / 胆怯·脆弱·虚弱）
+        /// / 失去力量 / 失去敏捷 / 下回合四种。
         /// 意图「施加状态」下拉只列这一份；旧版战斗简标不进意图池。
         /// </summary>
         public List<string> StsStatusIds()
         {
             string[] preferred =
             {
-                "strength", "dexterity", "weak", "exhausted", "frail", "vulnerable",
+                "strength", "dexterity",
+                "anger", "sturdy", "frenzy", "timid", "fragile", "weak",
                 "lose_strength", "lose_dexterity",
                 "next_turn_gain_strength", "next_turn_gain_dexterity",
                 "next_turn_lose_strength", "next_turn_lose_dexterity",
@@ -1641,16 +1643,18 @@ namespace WarIsland.EditorStudio
             return false;
         }
 
-        /// <summary>状态下拉的中文显示：基础名 + 一句效果提示（仅四个减益需要补）。</summary>
+        /// <summary>状态下拉的中文显示：基础名 + 一句效果提示（六对称状态全部标注百分比）。</summary>
         public string StatusDisplayName(string id)
         {
             string name = StatusName(id);
             switch (id)
             {
-                case "weak": return name + "（攻速 -25%）";
-                case "exhausted": return name + "（攻击 -25%）";
-                case "frail": return name + "（护甲 -25%）";
-                case "vulnerable": return name + "（受伤 +50%）";
+                case "anger": return name + "（攻击 +30%）";
+                case "sturdy": return name + "（护甲 +30%）";
+                case "frenzy": return name + "（攻速 +60%）";
+                case "timid": return name + "（攻击 -25%）";
+                case "fragile": return name + "（护甲 -25%）";
+                case "weak": return name + "（攻速 -50%）";
                 default: return name;
             }
         }

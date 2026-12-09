@@ -157,7 +157,7 @@ var _avatar_shattered := false
 
 var _card_scene: PackedScene = null
 var _stat_bands: RefCounted = null
-## 玩家本体 Buff/Debuff 图标条（BATON_9：力量/敏捷/虚弱/力竭/脆弱/易伤，0 层不画）
+## 玩家本体 Buff/Debuff 徽章栏（BATON_D：横向贴在血条正下方，可悬停看说明）
 var _player_status: Control = null
 ## 建造升星悬停提示（BATON_9：1★卡拍 2★建筑 → “将升至满星 3★”）
 var _ascend_hint: Label = null
@@ -181,13 +181,11 @@ func _ready() -> void:
 		_stat_bands = bands_script.new()
 	_build_info_desc()
 	_localize_static()
-	var strip_script := load("res://Screens/hud/status_strip.gd") as Script
-	if strip_script != null and _player_info != null:
-		_player_status = strip_script.new()
-		_player_status.name = "PlayerStatuses"
-		_player_status.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_player_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_player_info.add_child(_player_status)
+	# BATON_D：玩家状态徽章 = 可编辑场景里的 PlayerStatusRail（横向贴在血条正下方）。
+	_player_status = get_node_or_null("TopBar/TopFrame/TopZones/PlayerBlock/PlayerInfo/PlayerStatusRail")
+	if _player_status != null:
+		_player_status.call("set_fx_anchor", _avatar_wrap)
+		_player_status.connect("badge_hovered", _on_player_badge_hovered)
 	_ascend_hint = Label.new()
 	_ascend_hint.name = "AscendHint"
 	_ascend_hint.visible = false
@@ -1749,9 +1747,25 @@ func probe_text() -> String:
 		_reshuffle_shows, ascend]
 
 
-## BATON_9：玩家本体状态图标个数（截图/自检探针；0 = 不显示）。
+## BATON_D：玩家本体状态徽章个数（截图/自检探针；0 = 不显示）。
 func player_status_count() -> int:
-	return int(_player_status.call("count")) if _player_status != null else 0
+	if _player_status == null:
+		return 0
+	if _player_status.has_method("badge_count"):
+		return int(_player_status.call("badge_count"))
+	return int(_player_status.call("count"))
+
+
+## 徽章悬停 → 连环提示（一级：状态行 + 剩余回合；二级：状态说明卡）。
+func _on_player_badge_hovered(rect: Rect2, payload: Dictionary) -> void:
+	if _tooltip == null or payload.is_empty():
+		return
+	_tooltip.call("open_chain", payload, rect)
+
+
+## 玩家徽章运行时读数（--check 读它，验横向排布与数量）。
+func player_status_probe() -> String:
+	return String(_player_status.call("probe_text")) if _player_status != null else "badges=0"
 
 
 ## 底部 HUD 里出现的**禁用文字标签**数量（必须是 0：只许图标 + 数字）。

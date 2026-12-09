@@ -147,6 +147,15 @@ namespace WarIsland.Model
         public double AttackValue;
         /// <summary>当前护甲（基础 × 倍率 + 光环 + 状态加减）。</summary>
         public double ArmorValue;
+        /// <summary>
+        /// BATON_D：**没有状态加成**时的攻击力（星级/单位倍率已计入，状态与红剑不计）。
+        /// 情报卡用它做"加成绿 / 削减红"的比较基准；规则结算不读它。
+        /// </summary>
+        public double BaseAttackValue;
+        /// <summary>BATON_D：没有状态加成时的护甲（给情报卡上色用）。</summary>
+        public double BaseArmorValue;
+        /// <summary>BATON_D：没有状态加成时的攻击间隔（秒；给攻速读数上色用）。</summary>
+        public double BaseAttackCooldown = 1.0;
         /// <summary>当前射程（**米**，供信息面板映射档位；严禁直接显示三位数原值）。</summary>
         public double AttackRange;
         /// <summary>近战 / 远程（信息面板显示"近战/远程"）。</summary>

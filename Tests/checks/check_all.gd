@@ -39,9 +39,9 @@ const UI_ICON_FILES := [
 	"icon_hp", "icon_gold", "icon_scroll_slot", "icon_map",
 	"icon_cp_orb", "icon_pop", "icon_draw_pile", "icon_discard_pile",
 	"status_berserk", "status_well_fed", "status_keen_vision",
-	# BATON_9：StS 六状态（力量/敏捷/虚弱/力竭/脆弱/易伤）
-	"status_strength", "status_dexterity", "status_weak", "status_exhausted",
-	"status_frail", "status_vulnerable",
+	# BATON_D：StS 六对称状态（力量/敏捷 + 愤怒/坚硬/狂怒/胆怯/脆弱/虚弱）
+	"status_strength", "status_dexterity", "status_weak", "status_anger",
+	"status_sturdy", "status_frenzy", "status_timid", "status_fragile",
 ]
 ## 旧的扁平占位图标：战役 HUD 不许再引用（文件可留给旧界面，但新套件必须全接管）
 const UI_ICON_RETIRED := ["heart.svg", "coin.svg", "pop.svg", "card.svg", "bones.svg", "region.svg"]
@@ -234,6 +234,7 @@ func _run() -> void:
 	_check_studio_text_closure()
 	_check_studio_strategy_rows()
 	await _check_baton_b()
+	await _check_baton_d()
 	_finish()
 
 
@@ -3594,7 +3595,7 @@ func _check_studio_enemy_master() -> void:
 	_ok("工作台·敌人主从：每名敌人都有中文名 / 血量区间 / 意图池，每条意图都有专有名字 + 定性图标 + 无数字气泡 + 可解析的悬停行动",
 		bad.is_empty(), " | ".join(bad.slice(0, 6)))
 	var sts: Array = doc.call("StsStatusIds")
-	var sts_want := ["strength", "dexterity", "weak", "exhausted", "frail", "vulnerable",
+	var sts_want := ["strength", "dexterity", "anger", "sturdy", "frenzy", "timid", "fragile", "weak",
 		"lose_strength", "lose_dexterity", "next_turn_gain_strength", "next_turn_gain_dexterity",
 		"next_turn_lose_strength", "next_turn_lose_dexterity"]
 	var sts_miss: Array[String] = []
@@ -5377,13 +5378,14 @@ func _check_baton9_model() -> void:
 		return
 
 	var st: Dictionary = mdl.call("Baton9StatusSelfCheck",
-		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}))
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(UNITS_JSON, {}))
 	var st_lines := _arr(st.get("lines", []))
 	var st_fail := _count_prefix(st_lines, "FAIL")
 	for line in st_lines:
 		if String(line).begins_with("FAIL"):
 			print("  · " + String(line))
-	_ok("StatusFormulaChecks PASS（9 状态 / 力竭 0 攻 = 0 伤 / 3 攻打易伤 = 5 / 虚弱攻速 -25% / 回合倒计时 / 0 层隐藏，" + str(int(st.get("checks", 0))) + " 项）",
+	_ok("StatusFormulaChecks PASS（六对称状态 / 0 底子守卫 / 1 攻+胆怯=0 伤 / 1 攻+愤怒=2 攻 / 狂怒×1.6 / 虚弱×0.5，" + str(int(st.get("checks", 0))) + " 项）",
 		bool(st.get("ok", false)) and int(st.get("checks", 0)) >= 30 and st_fail == 0,
 		_err_text(st.get("errors", [])))
 
@@ -5593,10 +5595,12 @@ func _check_i18n_concise() -> void:
 		"card.badge.power": "永久",
 		"status.strength.name": "力量",
 		"status.dexterity.name": "敏捷",
+		"status.anger.name": "愤怒",
+		"status.sturdy.name": "坚硬",
+		"status.frenzy.name": "狂怒",
+		"status.timid.name": "胆怯",
+		"status.fragile.name": "脆弱",
 		"status.weak.name": "虚弱",
-		"status.exhausted.name": "力竭",
-		"status.frail.name": "脆弱",
-		"status.vulnerable.name": "易伤",
 	}
 	var exact_bad: Array[String] = []
 	for key in exact.keys():
@@ -5609,8 +5613,8 @@ func _check_i18n_concise() -> void:
 		"card.badge.exhaust.desc": "打出后移入废牌堆，本场战斗不再参与抽牌循环。",
 		"strategy.grain_supply.desc": "上下相邻格每次部署单位 +2/+3/+4（按农场 1★/2★/3★）。",
 		"strategy.ground_legion.desc": "在此格训练时，额外训练 2/3/5 名步兵（按兵营星级）。",
-		"status.weak.desc": "攻速 -25%（持续 X 回合）。",
-		"status.exhausted.desc": "攻击力 -25%，不满 1 算 0（持续 X 回合）。",
+		"status.weak.desc": "攻速 -50%（持续 X 回合）。",
+		"status.anger.desc": "攻击 +30%，增益向上取整（持续 X 回合）。",
 	}
 	var official_bad: Array[String] = []
 	for key in official.keys():
@@ -6719,7 +6723,7 @@ func _check_baton9_bubble() -> void:
 		strip.call("apply", [
 			{"id": "strength", "stacks": 2},
 			{"id": "weak", "stacks": 2},
-			{"id": "frail", "stacks": 0},
+			{"id": "fragile", "stacks": 0},
 			{"id": "attack_up", "stacks": 1},
 		], meta)
 		var cnt := int(strip.call("count"))
@@ -6747,7 +6751,7 @@ func _check_baton9_bubble() -> void:
 		"statuses": [
 			{"id": "strength", "stacks": 2},
 			{"id": "weak", "stacks": 2},
-			{"id": "frail", "stacks": 0},
+			{"id": "fragile", "stacks": 0},
 		],
 		"intent": {
 			"id": "warcry",
@@ -6793,6 +6797,137 @@ func _check_baton9_bubble() -> void:
 	stage.queue_free()
 
 
+## ===========================================================================
+## BATON_D：六对称状态律 / 敌人竖向双列徽章 / Boss 不压结算 / 实时攻速情报卡
+## ===========================================================================
+func _check_baton_d() -> void:
+	var meta := _status_meta_probe()
+	var mdl := _mdl()
+
+	# ① 数值律：全部走 Model 唯一实现（C# StatusFormulaChecks），这里只验"红线断言真的在"。
+	var st: Dictionary = mdl.call("Baton9StatusSelfCheck",
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(UNITS_JSON, {}))
+	var lines: Array = _arr(st.get("lines", []))
+	var text := "\n".join(lines)
+	var needles := [
+		"0 甲民兵在坚硬",
+		"1 攻民兵 + 愤怒 = 2 攻",
+		"1 攻民兵 + 胆怯",
+		"民兵 1.5s 间隔",
+		"1 甲步兵 + 坚硬 = 2 甲",
+	]
+	var miss: Array[String] = []
+	for n in needles:
+		if not text.contains(String(n)):
+			miss.append(String(n))
+	_ok("BATON_D 数值律：0 甲守卫 / 愤怒向上取整 / 胆怯归零 / 狂怒×1.6 / 虚弱×0.5 均有断言且通过",
+		bool(st.get("ok", false)) and miss.is_empty(), "缺：" + ", ".join(miss))
+
+	# ② 敌人竖向徽章：6 个状态 → 2 列（每列 ≤4），零重叠，溢出列在左侧。
+	var cell := (load("res://Screens/hud/EnemyStageCell.tscn") as PackedScene).instantiate() as Control
+	root.add_child(cell)
+	await process_frame
+	cell.call("set_chain_context", {"status_meta": meta})
+	var enemy := {
+		"id": "d_probe", "name_key": "enemy.gnoll_warlord.name",
+		"portrait": "res://Content/ui/icons/enemy_gnoll_warlord.svg",
+		"hp": 40, "max_hp": 40, "alive": true,
+		"statuses": [
+			{"id": "anger", "stacks": 2}, {"id": "sturdy", "stacks": 1},
+			{"id": "frenzy", "stacks": 3}, {"id": "timid", "stacks": 1},
+			{"id": "fragile", "stacks": 2}, {"id": "weak", "stacks": 1},
+		],
+		"intent": {},
+	}
+	cell.call("apply", 0, enemy, {}, false, true, "planning")
+	await process_frame
+	var probe := String(cell.call("status_probe"))
+	_ok("BATON_D 敌人徽章：6 个状态 → 2 列 × 每列最多 4 行（%s）" % probe,
+		probe.contains("badges=6") and probe.contains("cols=2") and probe.contains("rows=4"), probe)
+	var rects: Array = cell.call("status_rects")
+	var overlap := false
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			if (rects[i] as Rect2).intersects((rects[j] as Rect2).grow(-0.5)):
+				overlap = true
+	_ok("BATON_D 敌人徽章：任意两枚零重叠（%d 枚）" % rects.size(),
+		rects.size() == 6 and not overlap)
+	var min_x := 1e9
+	for r in rects:
+		min_x = minf(min_x, (r as Rect2).position.x)
+	var left_col := 0
+	for r in rects:
+		if absf((r as Rect2).position.x - min_x) < 0.5:
+			left_col += 1
+	_ok("BATON_D 敌人徽章：溢出列开在左侧（最左列 %d 枚）" % left_col, left_col == 2)
+	cell.queue_free()
+
+	# ③ Boss 节点绝不压过结算 / 奖励弹窗。
+	var node_scene := load("res://Screens/run/RunMapNode.tscn") as PackedScene
+	var boss := node_scene.instantiate() as Control
+	root.add_child(boss)
+	boss.call("setup", {"id": 1, "type": "boss", "state": "available", "display": "available", "level_id": ""}, "")
+	await process_frame
+	var battle_node := node_scene.instantiate() as Control
+	root.add_child(battle_node)
+	battle_node.call("setup", {"id": 2, "type": "battle", "state": "available", "display": "available", "level_id": ""}, "")
+	await process_frame
+	var overlay := (load("res://Screens/run/BattleRewardOverlay.tscn") as PackedScene).instantiate() as Control
+	root.add_child(overlay)
+	_ok("BATON_D Boss 层级：路线图节点 z_index 恒 0（boss=%d battle=%d）" % [boss.z_index, battle_node.z_index],
+		boss.z_index == 0 and battle_node.z_index == 0)
+	_ok("BATON_D Boss 层级：结算 / 奖励弹窗 z 严格高于地图节点（overlay=%d）" % overlay.z_index,
+		overlay.z_index > boss.z_index and overlay.z_index > battle_node.z_index)
+	_ok("BATON_D Boss 层级：RunMapNode 不再抬头 z_index（反着验：无 `z_index = 2`）",
+		not _read("res://Screens/run/RunMapNode.gd").contains("z_index = 2"))
+	boss.queue_free()
+	battle_node.queue_free()
+	overlay.queue_free()
+
+	# ④ 实时情报卡：攻速 1 位小数 + 状态行 + 加成绿 / 削减红。
+	var card := (load("res://Screens/hud/MiniInfoCard.tscn") as PackedScene).instantiate() as Control
+	root.add_child(card)
+	await process_frame
+	card.call("setup", {
+		"mode": "combat", "id": "alliance_militia", "name_key": "unit.alliance_militia",
+		"icon": "res://Content/ui/icons/icon_hp.svg", "star": 1,
+		"hp": 8, "hp_max": 10, "pop": 1,
+		"atk": 2, "atk_base": 1, "armor": 0, "armor_base": 1,
+		"aspd": 1.6, "aspd_base": 0.6667,
+		"statuses": [{"id": "anger", "stacks": 2}, {"id": "frenzy", "stacks": 1}],
+		"status_meta": meta,
+	})
+	await process_frame
+	_ok("BATON_D 情报卡：攻速读数 1 位小数（%s）" % card.call("aspd_text"),
+		String(card.call("aspd_text")) == "1.6/s")
+	_ok("BATON_D 情报卡：状态行计数正确（%d）" % int(card.call("status_count")),
+		int(card.call("status_count")) == 2)
+	var atk_col: Color = (card.get_node("Col/Foot/Atk/AtkValue") as Label).get_theme_color("font_color")
+	var arm_col: Color = (card.get_node("Col/Foot/Armor/ArmorValue") as Label).get_theme_color("font_color")
+	var aspd_col: Color = (card.get_node("Col/Foot/Aspd/AspdValue") as Label).get_theme_color("font_color")
+	_ok("BATON_D 情报卡：加成绿 / 削减红（atk=%s armor=%s aspd=%s）" % [
+		atk_col.to_html(false), arm_col.to_html(false), aspd_col.to_html(false)],
+		atk_col.g > atk_col.r and arm_col.r > arm_col.g and aspd_col.g > aspd_col.r)
+	var status_row: Control = card.get_node("Col/StatusRow")
+	_ok("BATON_D 情报卡：状态行在属性条上方（StatusRow 排在 HpRow 之前）",
+		status_row.get_index() < (card.get_node("Col/HpRow") as Control).get_index() and status_row.visible)
+	card.queue_free()
+
+	# ⑤ 玩家徽章横向：3 个状态 = 1 行 3 列。
+	var rail := (load("res://Screens/hud/status_rail.tscn") as PackedScene).instantiate() as Control
+	root.add_child(rail)
+	await process_frame
+	rail.call("apply", [{"id": "anger", "stacks": 1}, {"id": "sturdy", "stacks": 2},
+		{"id": "frenzy", "stacks": 3}], meta)
+	await process_frame
+	var rp := String(rail.call("probe_text"))
+	_ok("BATON_D 玩家徽章：横向 1 行 3 列（%s）" % rp,
+		rp.contains("badges=3") and rp.contains("cols=3") and rp.contains("rows=1")
+		and rp.contains("vertical=0"), rp)
+	rail.queue_free()
+
+
 func _status_meta_probe() -> Dictionary:
 	var meta := {}
 	var doc := JsonFile.read_dict(STATUS_JSON, {})
@@ -6802,10 +6937,19 @@ func _status_meta_probe() -> Dictionary:
 		var sid := String(d.get("id", ""))
 		if sid.is_empty():
 			continue
+		var key := String(d.get("i18n_name", ""))
+		var nm := sid
+		var i18n := root.get_node_or_null("I18n")
+		if i18n != null and not key.is_empty():
+			nm = String(i18n.call("t", key))
 		meta[sid] = {
+			"name": nm,
 			"family": String(d.get("family", "combat_state")),
 			"display_on_unit": bool(d.get("display_on_unit", false)),
 			"is_debuff": bool(d.get("is_debuff", false)),
+			"show_stacks": bool(d.get("show_stacks", false)),
+			"badge_color": String(d.get("badge_color", "#3A2E24")),
+			"border_color": String(d.get("border_color", "#C9A75A")),
 			"kind": String(d.get("kind", "")),
 			"combat_slot": String(d.get("combat_slot", "")),
 			"icon_path": String(d.get("icon_path", "")),

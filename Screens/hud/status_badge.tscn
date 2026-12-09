@@ -1,0 +1,38 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/status_badge.gd" id="1_badge"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/status_chip.tres" id="2_chip"]
+
+[node name="StatusBadge" type="Control"]
+custom_minimum_size = Vector2(28, 28)
+offset_right = 28.0
+offset_bottom = 28.0
+mouse_filter = 0
+script = ExtResource("1_badge")
+
+[node name="Base" type="Panel" parent="."]
+layout_mode = 0
+offset_right = 28.0
+offset_bottom = 28.0
+mouse_filter = 2
+theme_override_styles/panel = ExtResource("2_chip")
+
+[node name="Icon" type="TextureRect" parent="."]
+layout_mode = 0
+offset_left = 3.0
+offset_top = 3.0
+offset_right = 25.0
+offset_bottom = 25.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Stacks" type="Label" parent="."]
+layout_mode = 0
+offset_top = 10.0
+offset_right = 26.0
+offset_bottom = 27.0
+mouse_filter = 2
+text = ""
+horizontal_alignment = 2
+vertical_alignment = 2

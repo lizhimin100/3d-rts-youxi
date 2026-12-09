@@ -81,7 +81,12 @@ func _apply_visual() -> void:
 	_glow.visible = st == "available" or boss
 	_glow.modulate = Juice.map_glow_color()
 	_glow.modulate.a = 0.0
-	z_index = 2 if (st == "available" or boss) else 0
+	# BATON_D 修层级：**绝不抬高全局 z_index**。
+	# 同一 CanvasLayer 里 z_index=2 会压过结算 / 奖励弹窗（Boss 节点曾因此盖在结算之上）。
+	# 要在**地图内部**盖住别的节点，只改兄弟顺序（move_to_front），不动画布排序。
+	z_index = 0
+	if (st == "available" or boss) and is_inside_tree():
+		move_to_front()
 	disabled = st != "available"
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if st == "available" \
 		else Control.CURSOR_ARROW

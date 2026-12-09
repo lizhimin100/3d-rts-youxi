@@ -1562,8 +1562,13 @@ namespace WarIsland.Bridge
                     { "tower_owner", u.TowerOwner },
                     { "body_radius", u.BodyRadius },
                     { "attack_cooldown", u.AttackCooldown },
+                    { "attack_speed", StatusMath.AttacksPerSecond(u.AttackCooldown) },
+                    { "base_attack_speed", StatusMath.AttacksPerSecond(u.BaseAttackCooldown) },
                     { "attack_value", u.AttackValue },
                     { "armor_value", u.ArmorValue },
+                    { "base_attack_value", u.BaseAttackValue },
+                    { "base_armor_value", u.BaseArmorValue },
+                    { "base_attack_cooldown", u.BaseAttackCooldown },
                     { "attack_range_m", u.AttackRange },
                     { "projectile", u.Projectile },
                     { "attack_type_name", u.AttackTypeName },
@@ -2815,15 +2820,17 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
-        /// BATON_9 专项自检（纯 Model）：《杀戮尖塔》式 9 种状态 / 严格数学顺序 /
-        /// 1 攻哨塔力竭 = 0 伤 / 3 攻打易伤 = 5 伤 / 虚弱攻速 -25%。
+        /// BATON_D 专项自检（纯 Model）：六对称状态 / 取整律 / 0 底子守卫 /
+        /// 1 攻+胆怯 = 0 伤 / 1 攻+愤怒 = 2 攻 / 狂怒 ×1.6 / 虚弱 ×0.5。
         /// </summary>
         public Godot.Collections.Dictionary Baton9StatusSelfCheck(
             Godot.Collections.Dictionary statusesDict,
-            Godot.Collections.Dictionary combatDict)
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary unitsDict = null)
         {
             CheckReport report = StatusFormulaChecks.Run(
-                ToPlainDict(statusesDict), ToPlainDict(combatDict));
+                ToPlainDict(statusesDict), ToPlainDict(combatDict),
+                unitsDict == null ? null : ToPlainDict(unitsDict));
             return ReportToDict(report);
         }
 

@@ -91,9 +91,9 @@ func _compute_rects() -> void:
 	_battle_rect = Rect2(Vector2(x0, z0), Vector2(x1 - x0, z1 - z0))
 
 
-func refresh(view: Dictionary, selected: Array) -> void:
+func refresh(view: Dictionary, selected: Array, status_meta: Dictionary = {}) -> void:
 	if units != null and is_instance_valid(units):
-		units.call("update_view", view, selected, Vector3.ZERO, false)
+		units.call("update_view", view, selected, Vector3.ZERO, false, status_meta)
 
 
 ## BATON_B：战前 3 秒倒计时内，2★/3★ 单位整军齐闪（1★ 不闪）。

@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Screens/hud/status_rail.gd" id="1_rail"]
+
+[node name="StatusRail" type="Control"]
+custom_minimum_size = Vector2(0, 28)
+offset_right = 28.0
+offset_bottom = 28.0
+mouse_filter = 2
+script = ExtResource("1_rail")

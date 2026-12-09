@@ -120,6 +120,8 @@ var enemy_probe := ""
 var enemy_drop_probe := ""
 ## BATON_9：本体状态图标读数（pstat=玩家本体图标数 / estat=敌人本体图标数），截图与自检共用。
 var sts_probe := "pstat=0 estat=0"
+## BATON_D：地面状态环读数（`units=3 inner=anger,frenzy outer=weak`）。
+var ring_probe := "units=0"
 ## 分伤面板探针：`on pool=9 remain=4 drag=0`
 var alloc_probe := ""
 ## 分伤阶段累计确认次数（截图/自检断言"真点了一次确认"）
@@ -1147,6 +1149,14 @@ func _show_focus_for(unit_id: int) -> bool:
 		"hp_max": hp_max,
 		"atk": atk,
 		"armor": armor,
+		# BATON_D：增益绿 / 削减红的比较基准（裸值；不算任何状态）。
+		"atk_base": float(row.get("base_attack_value", atk)),
+		"armor_base": float(row.get("base_armor_value", armor)),
+		# BATON_D：攻速（次/秒，1 位小数）——Model 的 AttacksPerSecond 唯一实现。
+		"aspd": float(row.get("attack_speed", 0.0)),
+		"aspd_base": float(row.get("base_attack_speed", 0.0)),
+		"statuses": row.get("statuses", []),
+		"status_meta": _status_meta,
 		"pop": _unit_pop_weight(row),
 		"is_tower": is_tower,
 		"desc_key": "unit." + uid + ".desc",
@@ -1154,6 +1164,7 @@ func _show_focus_for(unit_id: int) -> bool:
 	}
 	var lines: Array = []
 	lines.append(I18n.t("tooltip.focus.stats", {"hp": hp, "max": hp_max, "atk": atk, "armor": armor}))
+	lines.append(I18n.t("tooltip.focus.aspd", {"n": "%.1f" % float(card.get("aspd", 0.0))}))
 	lines.append(I18n.t("tooltip.focus.tower") if is_tower else I18n.t("tooltip.focus.unit"))
 	var statuses: Array = row.get("statuses", [])
 	if statuses.is_empty():
@@ -1706,7 +1717,7 @@ func _enter_allocation() -> void:
 	_settle_units.clear()
 	status_text = ""
 	if _battle_scene != null and is_instance_valid(_battle_scene):
-		_battle_scene.call("refresh", _view, _selected)
+		_battle_scene.call("refresh", _view, _selected, _status_meta)
 		_battle_scene.call("begin_settle_morph", 0, true, Juice.settle_orb_emerge_duration())
 		_battle_scene.call("set_settle_color", 0, Juice.settlement_gold_color())
 	_pending_orb_points = []
@@ -2701,7 +2712,7 @@ func _refresh(force: bool) -> void:
 	if _active_scene == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
 		# 迷你防御塔：先同步摆位，再刷新（塔层自己按签名差量增删）。
 		_planning_scene.call("set_tower_marks", _state.get("planned_tower_marks", []))
-		_planning_scene.call("refresh", _view, _selected)
+		_planning_scene.call("refresh", _view, _selected, _status_meta)
 		mini_tower_probe = String(_planning_scene.call("mini_tower_text"))
 		mini_tower_first = String(_planning_scene.call("mini_tower_first"))
 		model_instances = int(_planning_scene.call("model_instance_count"))
@@ -2715,7 +2726,7 @@ func _refresh(force: bool) -> void:
 		tracer_peak_y = float(_planning_scene.call("tracer_peak_y"))
 		active_camera = _planning_scene.get("camera").get("camera")
 	elif _active_scene == "battle" and _battle_scene != null and is_instance_valid(_battle_scene):
-		_battle_scene.call("refresh", _view, _selected)
+		_battle_scene.call("refresh", _view, _selected, _status_meta)
 		model_instances = int(_battle_scene.call("model_instance_count"))
 		anim_report = String(_battle_scene.call("anim_text"))
 		tracer_probe = String(_battle_scene.call("tracer_text"))
@@ -2781,6 +2792,11 @@ func text_probes() -> void:
 	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.has_method("status_count_at"):
 		estat = int(_enemy_bar.call("status_count_at", 0))
 	sts_probe = "pstat=%d estat=%d" % [pstat, estat]
+	# BATON_D：地面状态环（战斗场景才有单兵层）。
+	if _battle_scene != null and is_instance_valid(_battle_scene):
+		var units_layer: Variant = _battle_scene.get("units")
+		if units_layer != null and is_instance_valid(units_layer):
+			ring_probe = String(units_layer.call("status_ring_probe"))
 
 
 ## 右侧敌人舞台的"安全底边"：右下角按钮群（结束规划/弃牌堆/倍速）真实顶边 - 8px。
@@ -3401,7 +3417,7 @@ func debug_finish_battle(min_survivors: int = 3, animate: bool = false,
 	if animate and _battle_scene != null and is_instance_valid(_battle_scene):
 		# 化光过渡需要真实 3D 模型：先把"补出来的幸存者"刷进单兵层，
 		# 让模型与 `_survivor_screen_points` 的位置一一对应（否则场上只有敌军模型可化）。
-		_battle_scene.call("refresh", _view, _selected)
+		_battle_scene.call("refresh", _view, _selected, _status_meta)
 		if cam_dist > 0.0:
 			# 机位必须在抓屏幕点之前落定，否则光团会用旧机位投影、与模型错位。
 			_battle_scene.call("apply_shot_camera",
@@ -3480,7 +3496,7 @@ func debug_enter_settle_few(_cam_dist: float = 10.0, _cam_pitch: float = 28.0) -
 				mid_x + float(i) * 1.4, 0.0)
 		_view = _mdl.call("BattleSnapshot", _handle)
 	if _battle_scene != null and is_instance_valid(_battle_scene):
-		_battle_scene.call("refresh", _view, _selected)
+		_battle_scene.call("refresh", _view, _selected, _status_meta)
 	_finish_round(true)
 	return _settling_morph
 
@@ -3532,7 +3548,7 @@ func debug_enter_orb_morph_frame(progress: float = 0.12) -> bool:
 		_view = _mdl.call("BattleSnapshot", _handle)
 	# 真实 3D 模型先就位，再抓屏幕点 / 结算 / 化光
 	if _battle_scene != null and is_instance_valid(_battle_scene):
-		_battle_scene.call("refresh", _view, _selected)
+		_battle_scene.call("refresh", _view, _selected, _status_meta)
 	_pending_orb_points = _survivor_screen_points()
 	var n := _pending_orb_points.size()
 	if _battle_scene != null and is_instance_valid(_battle_scene):
@@ -3865,6 +3881,30 @@ func debug_hover_unit() -> bool:
 		var row: Dictionary = raw
 		if int(row.get("side", 0)) == 0 and bool(row.get("alive", true)):
 			return _show_focus_for(int(row.get("id", -1)))
+	return false
+
+
+## BATON_D 截图钩子：打开单体聚焦并**钉住**（指针不在场也能截到卡 + 卡内状态行）。
+func debug_pin_focus_unit() -> bool:
+	var ok := debug_hover_unit()
+	if ok and _hud != null and is_instance_valid(_hud):
+		var tip: Variant = _hud.call("tooltip_manager")
+		if tip != null and is_instance_valid(tip):
+			tip.call("set_pin", true)
+	return ok
+
+
+## BATON_D 截图钩子：镜头贴到第一名我方单兵的脚下（看地面状态环与星徽共存）。
+func debug_camera_on_first_unit(dist: float = 7.0, pitch: float = 40.0) -> bool:
+	for raw in _view.get("units", []):
+		var row: Dictionary = raw
+		if int(row.get("side", 0)) == 0 and bool(row.get("alive", true)):
+			apply_shot_camera({
+				"focus": [float(row.get("x", 0.0)), float(row.get("z", 0.0))],
+				"dist": dist,
+				"pitch": pitch,
+			})
+			return true
 	return false
 
 

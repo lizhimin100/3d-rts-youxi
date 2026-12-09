@@ -102,9 +102,9 @@ func build(ctx: Dictionary) -> void:
 # ===========================================================================
 # 每帧 / 外部刷新
 # ===========================================================================
-func refresh(view: Dictionary, selected: Array) -> void:
+func refresh(view: Dictionary, selected: Array, status_meta: Dictionary = {}) -> void:
 	if units != null and is_instance_valid(units):
-		units.call("update_view", view, selected, Vector3.ZERO, false)
+		units.call("update_view", view, selected, Vector3.ZERO, false, status_meta)
 
 
 func update_arena(arena: Dictionary) -> void:

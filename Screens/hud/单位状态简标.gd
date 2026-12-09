@@ -3,7 +3,7 @@ extends Control
 ## 属于：Screens/hud（挂在单位血条右侧，池化复用）
 ##
 ## 两套符号语言共存，但画在同一个横排：
-##   · BATON_9 的 StS 状态（力量/敏捷/虚弱/力竭/脆弱/易伤）：16px 图标 + 层数，
+##   · BATON_D 的 StS 状态（力量/敏捷 + 愤怒/坚硬/狂怒/胆怯/脆弱/虚弱）：16px 图标 + 层数，
 ##     0 层不画、1 层不画数字、负层数照实显示；图标/顺序/family 全来自 status_effects.json；
 ##   · 旧战斗状态（红剑 / 蓝盾）：attack+up/down、armor+up/down 两槽。
 ##

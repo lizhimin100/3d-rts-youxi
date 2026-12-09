@@ -1,6 +1,6 @@
 {
-	"version": 2.0,
-	"note": "单位状态注册表（2026-11-27 新增，2026-11-28 第 1 棒拆成两类展示）。口径：① kind='' 的条目只进信息面板（粮食/狂暴这些出生烙印与阶段状态；「视野」层已随哨塔加成删除），**不再画在血条正下方**；② kind='combat_state' 的条目是血条侧边的「红剑/蓝盾」简标：combat_slot=attack/armor + polarity=up/down 决定图标，apply.trigger 必须是 manual（只由 Model 显式赋予，求值阶段永不自作主张亮）；③ attack_add / armor_add 是真实数值修正（红剑 +1 攻、破剑 -1 攻、蓝盾 +1 甲、裂盾 -1 甲），在 BattleSim 出手时结算；④ 表现层不许硬编码任何状态逻辑，图标/颜色/是否负面全读这张表；⑤ 非法 status_id 在 StatusCatalog 与 ApplyStatus 被拦截。",
+	"version": 2.1,
+	"note": "单位状态注册表（2026-12-09 BATON_D：六对称状态内核）。口径：① kind='' 的条目只进信息面板（粮食/狂暴这些出生烙印与阶段状态），**不再画在血条正下方**；② kind='combat_state' 的条目是血条侧边的「红剑/蓝盾」简标：combat_slot=attack/armor + polarity=up/down 决定图标，apply.trigger 必须是 manual（只由 Model 显式赋予，求值阶段永不自作主张亮）；③ attack_add / armor_add 是真实数值修正（红剑 +1 攻、破剑 -1 攻、蓝盾 +1 甲、裂盾 -1 甲），在 BattleSim 出手时结算；④ 表现层不许硬编码任何状态逻辑，图标/颜色/是否负面全读这张表；⑤ 非法 status_id 在 StatusCatalog 与 ApplyStatus 被拦截。⑥ BATON_D 数学律：百分比只作用在**基础值**上（base=0 → 严格 0；增益向上取整、削减向下取整），平铺力量/敏捷最后加；攻速是纯浮点倍率。",
 	"statuses": [
 		{
 			"id": "berserk",
@@ -140,7 +140,7 @@
 					"per_stack": 1.0
 				}
 			],
-			"note": "力量（StS）：层数 = 攻击力加成，整场战斗常驻。raw_atk = max(0, base + 层数)；可为负，0 层不显示。"
+			"note": "力量（StS）：层数 = 攻击力加成，整场战斗常驻。eff_atk = max(0, 基础攻击经百分比修正 + 层数)；可为负，0 层不显示。"
 		},
 		{
 			"id": "dexterity",
@@ -166,7 +166,132 @@
 					"per_stack": 1.0
 				}
 			],
-			"note": "敏捷（StS）：层数 = 护甲加成，整场战斗常驻。raw_arm = max(0, base + 层数)；可为负，0 层不显示。"
+			"note": "敏捷（StS）：层数 = 护甲加成，整场战斗常驻。eff_arm = max(0, 基础护甲经百分比修正 + 层数)；可为负，0 层不显示。"
+		},
+		{
+			"id": "anger",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.anger.name",
+			"icon_path": "res://Content/ui/icons/status_anger.svg",
+			"badge_color": "#3A1512",
+			"border_color": "#FF5242",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "attack_pct",
+					"value": 1.3
+				}
+			],
+			"note": "愤怒（六对称 · 正面）：层数 = 持续回合数。攻击 +30% 作用在基础值上且向上取整（1 攻 → +1 = 2 攻）；0 攻仍是 0。回合结束 -1。"
+		},
+		{
+			"id": "sturdy",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.sturdy.name",
+			"icon_path": "res://Content/ui/icons/status_sturdy.svg",
+			"badge_color": "#3A2413",
+			"border_color": "#F0A24C",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "armor_pct",
+					"value": 1.3
+				}
+			],
+			"note": "坚硬（六对称 · 正面）：层数 = 持续回合数。护甲 +30% 作用在基础值上且向上取整（2 甲 → +1 = 3 甲）；**0 甲杂兵仍然是 0**。回合结束 -1。"
+		},
+		{
+			"id": "frenzy",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.frenzy.name",
+			"icon_path": "res://Content/ui/icons/status_frenzy.svg",
+			"badge_color": "#33260B",
+			"border_color": "#F5D882",
+			"is_debuff": false,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "attack_speed_mult",
+					"value": 1.6
+				}
+			],
+			"note": "狂怒（六对称 · 正面）：层数 = 持续回合数。攻速（次/秒）×1.60 纯浮点乘算，只夹安全下限。回合结束 -1。"
+		},
+		{
+			"id": "timid",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.timid.name",
+			"icon_path": "res://Content/ui/icons/status_timid.svg",
+			"badge_color": "#1A1A1E",
+			"border_color": "#8A8A96",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "attack_pct",
+					"value": 0.75
+				}
+			],
+			"note": "胆怯（六对称 · 负面）：层数 = 持续回合数。攻击 -25% 作用在基础值上且向下取整（1 攻 → -1 = 0 攻，彻底哑火；3 攻 → 2 攻）。回合结束 -1。"
+		},
+		{
+			"id": "fragile",
+			"family": "sts",
+			"stack_mode": "rounds",
+			"i18n_name": "status.fragile.name",
+			"icon_path": "res://Content/ui/icons/status_fragile.svg",
+			"badge_color": "#14303F",
+			"border_color": "#5FB6E8",
+			"is_debuff": true,
+			"show_stacks": true,
+			"display_on_unit": true,
+			"enabled": true,
+			"apply": {
+				"trigger": "manual",
+				"sides": "both",
+				"stacks": 1
+			},
+			"ops": [
+				{
+					"op": "armor_pct",
+					"value": 0.75
+				}
+			],
+			"note": "脆弱（六对称 · 负面）：层数 = 持续回合数。护甲 -25% 作用在基础值上且向下取整（1 甲 → -1 = 0 甲；4 甲 → 3 甲）；**0 甲仍然是 0**。回合结束 -1。"
 		},
 		{
 			"id": "weak",
@@ -187,88 +312,11 @@
 			},
 			"ops": [
 				{
-					"op": "attack_interval_div",
-					"value": 0.75
+					"op": "attack_speed_mult",
+					"value": 0.5
 				}
 			],
-			"note": "虚弱（StS）：层数 = 持续回合数。攻击间隔 = base / 0.75（攻速 -25%，连续值不取整）。回合结束 -1。"
-		},
-		{
-			"id": "exhausted",
-			"family": "sts",
-			"stack_mode": "rounds",
-			"i18n_name": "status.exhausted.name",
-			"icon_path": "res://Content/ui/icons/status_exhausted.svg",
-			"badge_color": "#241F1A",
-			"border_color": "#B7AE9F",
-			"is_debuff": true,
-			"show_stacks": true,
-			"display_on_unit": true,
-			"enabled": true,
-			"apply": {
-				"trigger": "manual",
-				"sides": "both",
-				"stacks": 1
-			},
-			"ops": [
-				{
-					"op": "attack_mult",
-					"value": 0.75,
-					"zero_below": 1.0
-				}
-			],
-			"note": "力竭（StS）：层数 = 持续回合数。eff_atk = Round(raw × 0.75)；**不满 1 严格算 0**（1 攻哨塔彻底哑火）。回合结束 -1。"
-		},
-		{
-			"id": "frail",
-			"family": "sts",
-			"stack_mode": "rounds",
-			"i18n_name": "status.frail.name",
-			"icon_path": "res://Content/ui/icons/status_frail.svg",
-			"badge_color": "#2A2018",
-			"border_color": "#A9825A",
-			"is_debuff": true,
-			"show_stacks": true,
-			"display_on_unit": true,
-			"enabled": true,
-			"apply": {
-				"trigger": "manual",
-				"sides": "both",
-				"stacks": 1
-			},
-			"ops": [
-				{
-					"op": "armor_mult",
-					"value": 0.75,
-					"zero_below": 1.0
-				}
-			],
-			"note": "脆弱（StS）：层数 = 持续回合数。eff_arm = Round(raw × 0.75)；不满 1 严格算 0。回合结束 -1。"
-		},
-		{
-			"id": "vulnerable",
-			"family": "sts",
-			"stack_mode": "rounds",
-			"i18n_name": "status.vulnerable.name",
-			"icon_path": "res://Content/ui/icons/status_vulnerable.svg",
-			"badge_color": "#3A0F0C",
-			"border_color": "#FF5242",
-			"is_debuff": true,
-			"show_stacks": true,
-			"display_on_unit": true,
-			"enabled": true,
-			"apply": {
-				"trigger": "manual",
-				"sides": "both",
-				"stacks": 1
-			},
-			"ops": [
-				{
-					"op": "damage_taken_mult",
-					"value": 1.5
-				}
-			],
-			"note": "易伤（StS）：层数 = 持续回合数。final = max(1, Round(base × 1.5))。回合结束 -1。"
+			"note": "虚弱（六对称 · 负面）：层数 = 持续回合数。攻速（次/秒）×0.50 纯浮点乘算（攻击间隔翻倍）。回合结束 -1。"
 		},
 		{
 			"id": "lose_strength",
@@ -560,7 +608,7 @@
 					"per_stack": 1.0
 				}
 			],
-			"note": "愤怒（BATON_12）：头目之怒的 Buff 标记（+1 力量）；玩家每打 1 张策略牌，持有者再 +1 力量并挂下回合 -1。"
+			"note": "头目之怒（BATON_12；BATON_D 改名，把「愤怒」让给六对称状态 anger）：头目之怒意图的 Buff 标记（+1 力量）；玩家每打 1 张策略牌，持有者再 +1 力量并挂下回合 -1。"
 		},
 		{
 			"id": "black_iron",

@@ -169,7 +169,6 @@ namespace WarIsland.Model
                             Stat = JVal.Str(od, "stat", ""),
                             PerStack = JVal.Double(od, "per_stack", 1.0),
                             Value = JVal.Double(od, "value", 0.0),
-                            ZeroBelow = JVal.Double(od, "zero_below", 0.0),
                         });
                     }
                 }

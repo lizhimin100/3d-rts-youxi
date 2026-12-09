@@ -16,6 +16,7 @@
 
 [node name="BattleRewardOverlay" type="Control"]
 visible = false
+z_index = 110
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

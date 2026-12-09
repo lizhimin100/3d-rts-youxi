@@ -516,9 +516,17 @@ func _update_probe() -> void:
 		if bool(row.get("completed", false)):
 			completed += 1
 		edges += int((row.get("next", []) as Array).size())
-	map_probe = "nodes=%d edges=%d available=%d completed=%d layer=%d layers=%d scroll=%.0f" % [
+	# BATON_D：Boss 节点的 z_index 必须恒 0（曾经抬头到 2，压过结算 / 奖励弹窗）。
+	var boss_z := -1
+	for n in _nodes:
+		if not is_instance_valid(n):
+			continue
+		var raw_type: Variant = (n as Node).get("node_type")
+		if raw_type != null and str(raw_type) == "boss":
+			boss_z = (n as Control).z_index
+	map_probe = "nodes=%d edges=%d available=%d completed=%d layer=%d layers=%d scroll=%.0f boss_z=%d" % [
 		int((_info.get("nodes", []) as Array).size()), edges, available, completed,
-		int(_info.get("layer", 0)), int(_info.get("layers", 9)), _scroll]
+		int(_info.get("layer", 0)), int(_info.get("layers", 9)), _scroll, boss_z]
 	scroll_probe = "scroll=%.1f target=%.1f max=%.1f" % [_scroll, _scroll_target, _max_scroll()]
 	canvas_probe = "content_h=%.0f clip_h=%.0f ratio=%.2f speed=%.0f max=%.0f" % [
 		_content_height, _clip_size().y,
@@ -567,6 +575,13 @@ func debug_scroll_to_layer(layer: int) -> void:
 	var y := _content_height - bottom_padding - t * (_content_height - top_padding - bottom_padding)
 	_scroll_target = clampf(y - _clip_size().y * Juice.map_auto_center_ratio(), 0.0, _max_scroll())
 	set_process(true)
+
+
+## BATON_D 截图专用：滚到指定层并**锁住**（重排不再把镜头拉回当前层）。
+func debug_pin_scroll_to_layer(layer: int) -> void:
+	_user_moved = true
+	_focus_pending = false
+	debug_scroll_to_layer(layer)
 
 
 # ===========================================================================

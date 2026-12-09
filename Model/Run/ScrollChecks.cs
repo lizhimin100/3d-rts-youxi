@@ -37,7 +37,7 @@ namespace WarIsland.Model
                 { "scroll_iron_wall", (ScrollEffects.IronWall, 3) },
                 { "scroll_haste", (ScrollEffects.Cp, 2) },
                 { "scroll_draw", (ScrollEffects.Draw, 3) },
-                { "scroll_vulnerable", (ScrollEffects.Vulnerable, 3) },
+                { "scroll_vulnerable", (ScrollEffects.Fragile, 3) },
             };
             foreach (var pair in expected)
             {
@@ -101,17 +101,17 @@ namespace WarIsland.Model
                 "卷轴：灵感卷轴 → 立刻抽 3 张",
                 $"hand={handBefore}->{board.Match.Hand.Count}");
 
-            // ---- 破甲：全体敌人 3 回合易伤 ----
+            // ---- 破甲：全体敌人 3 回合脆弱 ----
             run.GrantScroll("scroll_vulnerable");
             var vulRes = run.UseScroll(0, board.Match, player, enemyRun, true);
             bool allVulnerable = enemyRun != null && enemyRun.Bodies.Count > 0;
             if (enemyRun != null)
             {
                 foreach (EnemyBodyState body in enemyRun.Bodies)
-                    if (body.Statuses == null || body.Statuses.Get("vulnerable") != 3) allVulnerable = false;
+                    if (body.Statuses == null || body.Statuses.Get("fragile") != 3) allVulnerable = false;
             }
             report.Expect(vulRes.Ok && allVulnerable,
-                "卷轴：破甲卷轴 → 所有敌人本体 3 回合易伤",
+                "卷轴：破甲卷轴 → 所有敌人本体 3 回合脆弱",
                 $"ok={vulRes.Ok} bodies={enemyRun?.Bodies.Count ?? 0}");
 
             // ---- 非规划期禁用 + 不吞卷轴 ----

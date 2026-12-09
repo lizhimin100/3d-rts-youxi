@@ -903,6 +903,11 @@ tooltip.card.hp,血量,HP,迷你情报卡：血量图标与数值
 tooltip.card.pop,人口,Population,迷你情报卡：人口权重图标与数值（BATON_11）
 tooltip.card.atk,攻击,Attack,迷你情报卡：左下红剑数值
 tooltip.card.armor,护甲,Armor,迷你情报卡：右下蓝盾数值
+tooltip.card.aspd,攻速,Attack speed,迷你情报卡：攻速（次/秒，BATON_D）
+tooltip.status.title,状态,Status,状态徽章悬停：一级标题
+tooltip.status.stacks,剩余 {n} 回合,{n} rounds left,状态徽章悬停：持续回合读数
+tooltip.status.now,当前生效,Active now,状态徽章悬停：一级段落头
+tooltip.status.detail_title,状态详解,Status details,状态徽章悬停：二级说明标题
 tooltip.enemy.action_title,本轮行动,This round,敌人连环说明 Level 1 上半块
 tooltip.enemy.status_title,自身状态,Self status,敌人连环说明 Level 1 下半块
 tooltip.enemy.no_status,无状态,No status.,敌人没有任何强化/格挡时的极简提示
@@ -928,6 +933,7 @@ tooltip.unit.range,射程 {n},Range {n},单位详述行（游戏数值）
 tooltip.unit.speed,移速 {n},Speed {n},单位详述行（游戏数值）
 tooltip.unit.cd,攻击间隔 {n},Attack interval {n},单位详述行（秒）
 tooltip.focus.stats,血 {hp}/{max} · 攻 {atk} · 甲 {armor},HP {hp}/{max} · ATK {atk} · armor {armor},战斗单体聚焦：数值行
+tooltip.focus.aspd,攻速 {n}/秒,Attack speed {n}/s,战斗单体聚焦：攻速行（BATON_D）
 tooltip.focus.status_title,当前状态,Status now,战斗单体聚焦：状态段
 tooltip.focus.tower,防御塔,Defense tower,战斗单体聚焦：实体类型
 tooltip.focus.unit,单兵,Single unit,战斗单体聚焦：实体类型
@@ -937,10 +943,12 @@ tooltip.focus.no_status,无状态,No status,战斗单体聚焦：没有任何状
 tooltip.focus.unit_hint,悬停单兵 / 防御塔看它的情报卡,Hover a unit or tower for its info card,战斗期操作提示（暂无入口，保留给帮助）
 status.strength.name,力量,Strength,状态栏：StS 力量（层数=攻击加成，整场）
 status.dexterity.name,敏捷,Dexterity,状态栏：StS 敏捷（层数=护甲加成，整场）
-status.weak.name,虚弱,Weak,状态栏：StS 虚弱（攻速 -25%，按回合倒计时）
-status.exhausted.name,力竭,Exhausted,状态栏：StS 力竭（攻击 -25%，不满 1 算 0）
-status.frail.name,脆弱,Frail,状态栏：StS 脆弱（护甲 -25%，不满 1 算 0）
-status.vulnerable.name,易伤,Vulnerable,状态栏：StS 易伤（受到伤害 +50%）
+status.anger.name,愤怒,Anger,状态栏：六对称状态（攻击 +30%，按回合倒计时）
+status.sturdy.name,坚硬,Sturdy,状态栏：六对称状态（护甲 +30%，按回合倒计时）
+status.frenzy.name,狂怒,Frenzy,状态栏：六对称状态（攻速 +60%，按回合倒计时）
+status.timid.name,胆怯,Timid,状态栏：六对称状态（攻击 -25%，按回合倒计时）
+status.fragile.name,脆弱,Fragile,状态栏：六对称状态（护甲 -25%，按回合倒计时）
+status.weak.name,虚弱,Weak,状态栏：六对称状态（攻速 -50%，按回合倒计时）
 status.lose_strength.name,失去力量,Lose Strength,状态栏：立即失去 X 层力量
 status.lose_dexterity.name,失去敏捷,Lose Dexterity,状态栏：立即失去 X 层敏捷
 status.next_turn_gain_strength.name,下回合获得力量,Gain Strength next turn,状态栏：下回合开始获得 X 层力量
@@ -949,10 +957,12 @@ status.next_turn_lose_strength.name,下回合失去力量,Lose Strength next tur
 status.next_turn_lose_dexterity.name,下回合失去敏捷,Lose Dexterity next turn,状态栏：下回合开始失去 X 层敏捷
 status.strength.desc,攻击力 +X。,Attack +X.,状态详细说明（BATON_9）
 status.dexterity.desc,护甲 +X。,Armor +X.,状态详细说明（BATON_9）
-status.weak.desc,攻速 -25%（持续 X 回合）。,Attack speed -25% for X rounds.,状态详细说明（BATON_9）
-status.exhausted.desc,攻击力 -25%，不满 1 算 0（持续 X 回合）。,Attack -25%; below 1 becomes 0 (X rounds).,状态详细说明（BATON_9）
-status.frail.desc,护甲 -25%，不满 1 算 0（持续 X 回合）。,Armor -25%; below 1 becomes 0 (X rounds).,状态详细说明（BATON_9）
-status.vulnerable.desc,受到的伤害 +50%（持续 X 回合）。,Damage taken +50% (X rounds).,状态详细说明（BATON_9）
+status.anger.desc,攻击 +30%，增益向上取整（持续 X 回合）。,Attack +30%, rounded up for buffs (X rounds).,状态详细说明（BATON_D）
+status.sturdy.desc,护甲 +30%，增益向上取整；0 甲仍是 0（持续 X 回合）。,Armor +30%, rounded up; 0 armor stays 0 (X rounds).,状态详细说明（BATON_D）
+status.frenzy.desc,攻速 +60%（持续 X 回合）。,Attack speed +60% (X rounds).,状态详细说明（BATON_D）
+status.timid.desc,攻击 -25%，削减向下取整；不足 1 严格算 0（持续 X 回合）。,Attack -25%, rounded down; below 1 becomes 0 (X rounds).,状态详细说明（BATON_D）
+status.fragile.desc,护甲 -25%，削减向下取整；0 甲仍是 0（持续 X 回合）。,Armor -25%, rounded down; 0 armor stays 0 (X rounds).,状态详细说明（BATON_D）
+status.weak.desc,攻速 -50%（持续 X 回合）。,Attack speed -50% (X rounds).,状态详细说明（BATON_D）
 status.lose_strength.desc,失去 X 层力量。,Lose X Strength.,状态详细说明（BATON_9）
 status.lose_dexterity.desc,失去 X 层敏捷。,Lose X Dexterity.,状态详细说明（BATON_9）
 status.next_turn_gain_strength.desc,下回合获得 X 层力量。,Gain X Strength next round.,状态详细说明（BATON_9）
@@ -988,13 +998,13 @@ status.iron_wall.name,铁壁,Iron Wall,BATON_12 状态名
 status.rally.name,重振,Rally,BATON_12 状态名
 status.rally_greater.name,重振+,Greater Rally,BATON_12 状态名
 status.plunder.name,掠夺,Plunder,BATON_12 状态名
-status.rage.name,愤怒,Rage,BATON_12 状态名
+status.rage.name,头目之怒,Rage,BATON_12 状态名（BATON_D：名字让给六对称状态「愤怒」）
 status.black_iron.name,黑铁,Black Iron,BATON_12 状态名
 status.iron_wall.desc,本回合全军护甲 +X；回合结束清除。,All your units gain X armor this round; clears at round end.,BATON_12 状态说明
 status.rally.desc,每秒回复 1 点生命，所有恢复效果 +50%；持续 1 回合。,Heal 1 HP per second; healing effects +50%. Lasts 1 round.,BATON_12 状态说明
 status.rally_greater.desc,每秒回复 1.5 点生命，所有恢复效果 +75%；持续 1 回合。,Heal 1.5 HP per second; healing effects +75%. Lasts 1 round.,BATON_12 状态说明
 status.plunder.desc,掠夺战鼓：+1 力量；带掠夺的单位每击杀 1 名非塔单位，下回合额外召来 1 名掠夺者。,Plunder drum: +1 Strength. Plunderers that kill a non-tower unit call another raider next round.,BATON_12 状态说明
-status.rage.desc,愤怒：玩家每打出 1 张策略牌，持有者 +1 力量并挂下回合 -1 力量。,Rage: each strategy card you play gives the holder +1 Strength and -1 next round.,BATON_12 状态说明
+status.rage.desc,头目之怒：玩家每打出 1 张策略牌，持有者 +1 力量并挂下回合 -1 力量。,Rage: each strategy card you play gives the holder +1 Strength and -1 next round.,BATON_12 状态说明
 status.black_iron.desc,黑铁：敌方全军护甲 +1；持有者每回合额外自动构筑 1 座黑铁之塔。,Black Iron: enemy army gains +1 armor; the holder raises an extra Black Iron Tower each round.,BATON_12 状态说明
 unit.alliance_royal_knight,皇家骑士,Royal Knight,BATON_12 兵种名
 unit.alliance_royal_knight.desc,血 {hp} / 攻 {atk} / 甲 {armor}。重甲前排，一刀一刀磨。,HP {hp} / ATK {atk} / armor {armor}. An armored front-liner.,单位图鉴
@@ -1348,7 +1358,7 @@ scroll.scroll_haste.desc,本回合立刻获得 2 点 CP。,Gain 2 CP immediately
 scroll.scroll_draw.name,灵感卷轴,Scroll of Insight,BATON_15 卷轴
 scroll.scroll_draw.desc,立刻抽 3 张牌。,Draw 3 cards immediately.,BATON_15 卷轴
 scroll.scroll_vulnerable.name,破甲卷轴,Scroll of Vulnerability,BATON_15 卷轴
-scroll.scroll_vulnerable.desc,给予所有敌方 3 回合易伤。,Apply 3 turns of Vulnerable to all enemies.,BATON_15 卷轴
+scroll.scroll_vulnerable.desc,给予所有敌方 3 回合脆弱（护甲 -25%）。,Apply 3 turns of Fragile to all enemies.,BATON_15 卷轴
 scroll.slot.empty,空卷轴槽,Empty Scroll Slot,BATON_15 卷轴槽
 scroll.slot.tip,{name} · {desc},{name} · {desc},BATON_15 卷轴槽
 scroll.slot.full_toast,卷轴槽已满，可先丢弃一卷,Scroll slots are full — discard one first,BATON_15 卷轴槽

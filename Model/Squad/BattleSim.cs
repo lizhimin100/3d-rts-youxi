@@ -2033,7 +2033,7 @@ namespace WarIsland.Model
 
                 // 红剑/蓝盾（以及任何 attack_add / armor_add 状态）在出手这一帧求值：
                 // 状态数据只有 status_effects.json 一份，数值修正只有这一处加。
-                // BATON_9：本体级 StS 状态（力量/敏捷/力竭/脆弱/易伤/虚弱）也在这里一次性投影成数值。
+                // BATON_D：本体级 StS 状态（力量/敏捷 + 六对称百分比状态）也在这里一次性投影成数值。
                 var listA = StatusesOf(s.Id);
                 var listD = StatusesOf(ts.Id);
                 StatusAggregate aggA = StatusMath.Aggregate(_statuses, listA);
@@ -2053,7 +2053,7 @@ namespace WarIsland.Model
                 if (_berserk && _tuning.BerserkAttackSpeedMult > 0.0)
                     cooldown /= _tuning.BerserkAttackSpeedMult;
 
-                // 力竭把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却。
+                // 胆怯把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却。
                 if (effAttack <= 0.0)
                 {
                     CountFeedback(DamageFeedback.Normal, 0.0);
@@ -2082,7 +2082,6 @@ namespace WarIsland.Model
                     Dodge = ts.Def.Dodge,
                     ArmorMult = 1.0,
                     DamageTakenMult = ts.DamageTakenMult,
-                    Vulnerable = aggD.Vulnerable,
                 };
 
                 double rollHit = _rng.NextFloat();
@@ -2642,6 +2641,10 @@ namespace WarIsland.Model
                     }),
                     s.Statuses);
                 var statusAgg = StatusMath.Aggregate(_statuses, statuses);
+                // BATON_D：情报卡上色基准 = 不带任何状态加成的裸值（星级/单位倍率仍计入）。
+                double baseAttack = s.Def.AttackDamage *
+                                    (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult;
+                double baseArmor = s.Def.Armor * s.ArmorMult + s.ArmorAdd;
                 list.Add(new UnitView
                 {
                     Statuses = statuses,
@@ -2674,12 +2677,13 @@ namespace WarIsland.Model
                     IsTower = s.Def.IsTower,
                     TowerOwner = s.TowerOwner,
                     BodyRadius = UnitBody.BodyMeters(s.Def),
-                    AttackValue = StatusMath.EffectiveAttack(
-                        s.Def.AttackDamage * (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult,
-                        statusAgg) + _statuses.SumAttackAdd(statuses),
+                    AttackValue = StatusMath.EffectiveAttack(baseAttack, statusAgg) + _statuses.SumAttackAdd(statuses),
                     ArmorValue = StatusMath.EffectiveArmor(
-                        s.Def.Armor * s.ArmorMult + s.ArmorAdd + _statuses.SumArmorAdd(statuses), statusAgg),
+                        baseArmor + _statuses.SumArmorAdd(statuses), statusAgg),
                     AttackCooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, statusAgg),
+                    BaseAttackValue = baseAttack,
+                    BaseArmorValue = baseArmor,
+                    BaseAttackCooldown = s.Def.AttackCooldown,
                     AttackRange = RtsUnits.ToMeters(s.MaxRange),
                     Projectile = s.Def.Projectile,
                     AttackTypeName = CombatTypes.AttackName(s.Def.AttackType),

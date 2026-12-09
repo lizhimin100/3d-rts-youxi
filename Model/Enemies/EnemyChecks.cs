@@ -98,7 +98,8 @@ namespace WarIsland.Model
                     foreach (EnemyIntentStatus st in it.ApplyStatuses)
                     {
                         if (st.StatusId == "strength" || st.StatusId == "weak" ||
-                            st.StatusId == "vulnerable" || st.StatusId == "frail" || st.StatusId == "exhausted")
+                            st.StatusId == "fragile" || st.StatusId == "timid" ||
+                            st.StatusId == "anger" || st.StatusId == "sturdy" || st.StatusId == "frenzy")
                             statusIntents = true;
                         if ((st.Scope == "next_round" || st.StatusId.StartsWith("next_turn_", StringComparison.Ordinal))
                             && (st.StatusId == "next_turn_gain_strength"
@@ -126,7 +127,7 @@ namespace WarIsland.Model
             }
             report.Expect(defeatKeysOk, "敌人失败气泡：每名敌人都配了 defeat_bubble_key（裂开瞬间的遗言）",
                 defeatDetail);
-            report.Expect(statusIntents, "意图解耦：当前敌人已配置使用力量/虚弱/易伤等真实 Buff/Debuff 意图");
+            report.Expect(statusIntents, "意图解耦：当前敌人已配置使用力量/虚弱/脆弱等真实 Buff/Debuff 意图");
             report.Expect(nextRoundDemo, "意图解耦：至少一条意图演示「下回合获得力量」（next_round 载荷）");
 
             LevelDef level = levels.Get(levelId);

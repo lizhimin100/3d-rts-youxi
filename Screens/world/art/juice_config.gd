@@ -1778,3 +1778,165 @@ static func star_badge_star_color() -> Color:
 
 static func star_badge_shadow_color() -> Color:
 	return _color("star_flash", "star_badge_shadow_color", "#241C12")
+
+
+# ===========================================================================
+# BATON_D：状态徽章 / 施加迸发 / 地面状态环（全部读 juice_config.json）
+# ===========================================================================
+static func status_badge_px() -> float:
+	return _num("status_ui", "badge_px", 28.0, 18.0, 40.0)
+
+
+static func status_badge_gap() -> float:
+	return _num("status_ui", "badge_gap", 4.0, 0.0, 16.0)
+
+
+static func status_badge_max_per_column() -> int:
+	return int(clampf(_num("status_ui", "badge_max_per_column", 4.0, 1.0, 8.0), 1.0, 8.0))
+
+
+static func status_badge_base_color() -> Color:
+	return _color("status_ui", "badge_base_color", "#16120F")
+
+
+static func status_badge_rim_color(debuff: bool) -> Color:
+	return _color("status_ui", "debuff_rim_color" if debuff else "buff_rim_color",
+		"#E2564A" if debuff else "#7ED957")
+
+
+static func status_badge_rim_width() -> int:
+	return int(clampf(_num("status_ui", "badge_rim_width", 2.0, 1.0, 4.0), 1.0, 4.0))
+
+
+static func status_badge_count_ratio() -> float:
+	return _num("status_ui", "badge_count_size_ratio", 0.54, 0.3, 0.9)
+
+
+static func status_badge_count_color() -> Color:
+	return _color("status_ui", "badge_count_color", "#FFF3C4")
+
+
+static func status_pop_from_scale() -> float:
+	return _num("status_ui", "pop_from_scale", 1.6, 1.0, 2.4)
+
+
+static func status_pop_in_sec() -> float:
+	return _num("status_ui", "pop_in_sec", 0.18, 0.02, 1.0)
+
+
+static func status_float_rise_px() -> float:
+	return _num("status_ui", "float_rise_px", 26.0, 0.0, 120.0)
+
+
+static func status_float_sec() -> float:
+	return _num("status_ui", "float_sec", 0.72, 0.1, 2.0)
+
+
+static func status_float_size() -> int:
+	return int(clampf(_num("status_ui", "float_size", 17.0, 10.0, 40.0), 10.0, 40.0))
+
+
+static func status_float_outline() -> int:
+	return int(clampf(_num("status_ui", "float_outline", 4.0, 0.0, 10.0), 0.0, 10.0))
+
+
+static func status_enemy_rail_gap() -> float:
+	return _num("status_ui", "enemy_rail_gap", 6.0, 0.0, 40.0)
+
+
+static func status_player_rail_gap() -> float:
+	return _num("status_ui", "player_rail_top_gap", 2.0, 0.0, 20.0)
+
+
+static func status_card_badge_px() -> float:
+	return _num("status_ui", "card_badge_px", 22.0, 14.0, 34.0)
+
+
+static func status_stat_color(value: float, base: float) -> Color:
+	if value > base + 1e-6:
+		return _color("status_ui", "stat_boost_color", "#7ED957")
+	if value < base - 1e-6:
+		return _color("status_ui", "stat_drop_color", "#E2564A")
+	return _color("status_ui", "stat_neutral_color", "#F0E6D2")
+
+
+static func status_fx_duration() -> float:
+	return _num("status_fx", "duration", 0.5, 0.1, 2.0)
+
+
+static func status_fx_radius() -> float:
+	return _num("status_fx", "radius", 46.0, 10.0, 160.0)
+
+
+static func status_fx_particles() -> int:
+	return int(clampf(_num("status_fx", "particles", 10.0, 0.0, 40.0), 0.0, 40.0))
+
+
+static func status_fx_particle_size() -> float:
+	return _num("status_fx", "particle_size", 3.2, 1.0, 10.0)
+
+
+static func status_fx_ring_width() -> float:
+	return _num("status_fx", "ring_width", 2.0, 0.5, 6.0)
+
+
+static func status_fx_ring_alpha() -> float:
+	return _num("status_fx", "ring_alpha", 0.85, 0.0, 1.0)
+
+
+static func status_fx_shards() -> int:
+	return int(clampf(_num("status_fx", "shard_count", 7.0, 0.0, 24.0), 0.0, 24.0))
+
+
+static func status_fx_shard_speed() -> float:
+	return _num("status_fx", "shard_speed", 92.0, 10.0, 300.0)
+
+
+static func status_fx_bolts() -> int:
+	return int(clampf(_num("status_fx", "bolt_count", 5.0, 0.0, 16.0), 0.0, 16.0))
+
+
+static func status_fx_bolt_span() -> float:
+	return _num("status_fx", "bolt_span", 34.0, 4.0, 120.0)
+
+
+static func status_fx_coil_turns() -> float:
+	return _num("status_fx", "coil_turns", 2.2, 0.5, 6.0)
+
+
+static func status_fx_mist() -> int:
+	return int(clampf(_num("status_fx", "mist_puffs", 8.0, 0.0, 24.0), 0.0, 24.0))
+
+
+static func status_color(kind: String, fallback: String = "#FFFFFF") -> Color:
+	return _color("status_fx", kind + "_color", fallback)
+
+
+static func status_ring_cycle_seconds() -> float:
+	return _num("status_ring", "status_ring_cycle_seconds", 1.2, 0.2, 10.0)
+
+
+static func status_ring_radius(outer: bool) -> float:
+	return _num("status_ring", "outer_radius_m" if outer else "inner_radius_m",
+		0.74 if outer else 0.40, 0.1, 4.0)
+
+
+static func status_ring_width() -> float:
+	return _num("status_ring", "ring_width_m", 0.05, 0.01, 0.4)
+
+
+static func status_ring_alpha(outer: bool) -> float:
+	return _num("status_ring", "outer_alpha" if outer else "inner_alpha",
+		0.75 if outer else 0.85, 0.0, 1.0)
+
+
+static func status_ring_pulse_hz() -> float:
+	return _num("status_ring", "pulse_hz", 1.6, 0.0, 8.0)
+
+
+static func status_ring_pulse_min() -> float:
+	return _num("status_ring", "pulse_min", 0.55, 0.0, 1.0)
+
+
+static func status_ring_color(kind: String, fallback: String = "#FFFFFF") -> Color:
+	return _color("status_ring", kind + "_color", fallback)

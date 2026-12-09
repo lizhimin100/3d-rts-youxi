@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 203637
+			"size": 204135
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -127,7 +127,7 @@
 		},
 		{
 			"path": "Screens/hud/EnemyStageCell.gd",
-			"size": 38562
+			"size": 39713
 		},
 		{
 			"path": "Screens/hud/EnemyStageCell.gd.uid",
@@ -155,7 +155,7 @@
 		},
 		{
 			"path": "Screens/hud/MiniInfoCard.gd",
-			"size": 8019
+			"size": 10221
 		},
 		{
 			"path": "Screens/hud/MiniInfoCard.gd.uid",
@@ -163,11 +163,11 @@
 		},
 		{
 			"path": "Screens/hud/MiniInfoCard.tscn",
-			"size": 5020
+			"size": 6148
 		},
 		{
 			"path": "Screens/hud/NestedTooltipManager.gd",
-			"size": 30923
+			"size": 34305
 		},
 		{
 			"path": "Screens/hud/NestedTooltipManager.gd.uid",
@@ -198,8 +198,44 @@
 			"size": 5043
 		},
 		{
+			"path": "Screens/hud/status_badge.gd",
+			"size": 3843
+		},
+		{
+			"path": "Screens/hud/status_badge.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/status_badge.tscn",
+			"size": 936
+		},
+		{
+			"path": "Screens/hud/status_burst.tscn",
+			"size": 278
+		},
+		{
+			"path": "Screens/hud/status_fx.gd",
+			"size": 7591
+		},
+		{
+			"path": "Screens/hud/status_fx.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/status_rail.gd",
+			"size": 8914
+		},
+		{
+			"path": "Screens/hud/status_rail.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/status_rail.tscn",
+			"size": 282
+		},
+		{
 			"path": "Screens/hud/status_strip.gd",
-			"size": 2353
+			"size": 2620
 		},
 		{
 			"path": "Screens/hud/status_strip.gd.uid",
@@ -263,7 +299,7 @@
 		},
 		{
 			"path": "Screens/hud/单位状态简标.gd",
-			"size": 2212
+			"size": 2228
 		},
 		{
 			"path": "Screens/hud/单位状态简标.gd.uid",
@@ -335,7 +371,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 81925
+			"size": 82496
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -343,7 +379,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.tscn",
-			"size": 30294
+			"size": 30586
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.gd",
@@ -451,7 +487,7 @@
 		},
 		{
 			"path": "Screens/run/BattleRewardOverlay.tscn",
-			"size": 7064
+			"size": 7078
 		},
 		{
 			"path": "Screens/run/CampfireScreen.gd",
@@ -539,7 +575,7 @@
 		},
 		{
 			"path": "Screens/run/MapScreen.gd",
-			"size": 21804
+			"size": 22374
 		},
 		{
 			"path": "Screens/run/MapScreen.gd.uid",
@@ -579,11 +615,11 @@
 		},
 		{
 			"path": "Screens/run/RunEndOverlay.tscn",
-			"size": 5918
+			"size": 5932
 		},
 		{
 			"path": "Screens/run/RunMapNode.gd",
-			"size": 6970
+			"size": 7283
 		},
 		{
 			"path": "Screens/run/RunMapNode.gd.uid",
@@ -607,7 +643,7 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.gd",
-			"size": 38880
+			"size": 39131
 		},
 		{
 			"path": "Screens/run/RunRoot.gd.uid",
@@ -707,7 +743,7 @@
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
-			"size": 59996
+			"size": 64880
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd.uid",
@@ -728,6 +764,10 @@
 		{
 			"path": "Screens/world/art/star_flash.gd.uid",
 			"size": 20
+		},
+		{
+			"path": "Screens/world/art/status_ring.gd",
+			"size": 5123
 		},
 		{
 			"path": "Screens/world/art/地表资源.gd",
@@ -867,7 +907,7 @@
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd",
-			"size": 13269
+			"size": 13312
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd.uid",
@@ -895,7 +935,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 170000
+			"size": 171926
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -951,7 +991,7 @@
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd",
-			"size": 17849
+			"size": 17892
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
@@ -971,7 +1011,7 @@
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd",
-			"size": 54760
+			"size": 56931
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd.uid",
@@ -995,7 +1035,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton12Checks.cs",
-			"size": 36598
+			"size": 36589
 		},
 		{
 			"path": "Model/Battle/Baton12Checks.cs.uid",
@@ -1083,7 +1123,7 @@
 		},
 		{
 			"path": "Model/Battle/StatusFormulaChecks.cs",
-			"size": 16411
+			"size": 28631
 		},
 		{
 			"path": "Model/Battle/StatusFormulaChecks.cs.uid",
@@ -1147,7 +1187,7 @@
 		},
 		{
 			"path": "Model/Combat/CombatCalculator.cs",
-			"size": 16158
+			"size": 15593
 		},
 		{
 			"path": "Model/Combat/CombatCalculator.cs.uid",
@@ -1171,7 +1211,7 @@
 		},
 		{
 			"path": "Model/Combat/StatusEffects.cs",
-			"size": 20547
+			"size": 20471
 		},
 		{
 			"path": "Model/Combat/StatusEffects.cs.uid",
@@ -1179,7 +1219,7 @@
 		},
 		{
 			"path": "Model/Combat/StatusKernel.cs",
-			"size": 20044
+			"size": 20677
 		},
 		{
 			"path": "Model/Combat/StatusKernel.cs.uid",
@@ -1251,7 +1291,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyChecks.cs",
-			"size": 27651
+			"size": 27726
 		},
 		{
 			"path": "Model/Enemies/EnemyChecks.cs.uid",
@@ -1439,7 +1479,7 @@
 		},
 		{
 			"path": "Model/Run/RunState.cs",
-			"size": 44560
+			"size": 44554
 		},
 		{
 			"path": "Model/Run/RunState.cs.uid",
@@ -1447,7 +1487,7 @@
 		},
 		{
 			"path": "Model/Run/ScrollCatalog.cs",
-			"size": 5703
+			"size": 5691
 		},
 		{
 			"path": "Model/Run/ScrollCatalog.cs.uid",
@@ -1455,7 +1495,7 @@
 		},
 		{
 			"path": "Model/Run/ScrollChecks.cs",
-			"size": 9755
+			"size": 9749
 		},
 		{
 			"path": "Model/Run/ScrollChecks.cs.uid",
@@ -1471,7 +1511,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 126940
+			"size": 127255
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1487,7 +1527,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleState.cs",
-			"size": 14476
+			"size": 15082
 		},
 		{
 			"path": "Model/Squad/BattleState.cs.uid",
@@ -1739,7 +1779,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 444179
+			"size": 451194
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2203,7 +2243,7 @@
 		},
 		{
 			"path": "Content/data/enemies.json",
-			"size": 18787
+			"size": 18778
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
@@ -2215,7 +2255,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 17257
+			"size": 19592
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -2239,11 +2279,11 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 105987
+			"size": 110309
 		},
 		{
 			"path": "Content/data/scrolls.json",
-			"size": 2036
+			"size": 2047
 		},
 		{
 			"path": "Content/data/shell_board.json",
@@ -2259,7 +2299,7 @@
 		},
 		{
 			"path": "Content/data/status_effects.json",
-			"size": 15659
+			"size": 17372
 		},
 		{
 			"path": "Content/data/talents.json",
@@ -2275,19 +2315,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 133246
+			"size": 134460
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 64772
+			"size": 64928
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 66301
+			"size": 66929
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 74131
+			"size": 74523
 		},
 		{
 			"path": "Content/keys/assets.json",
@@ -2383,7 +2423,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioPages.cs",
-			"size": 96935
+			"size": 97148
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioPages.cs.uid",

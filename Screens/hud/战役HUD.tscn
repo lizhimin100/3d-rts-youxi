@@ -1,4 +1,4 @@
-[gd_scene load_steps=50 format=3]
+[gd_scene load_steps=51 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/战役HUD.gd" id="1_hud"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://Screens/hud/手牌区.gd" id="10_hand"]
 [ext_resource type="PackedScene" path="res://Screens/hud/卡牌动画层.tscn" id="11_anim"]
 [ext_resource type="PackedScene" path="res://Screens/hud/单位状态栏.tscn" id="12_status"]
+[ext_resource type="PackedScene" path="res://Screens/hud/status_rail.tscn" id="50_statusrail"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_top_frame.tres" id="13_top"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_inset.tres" id="15_inset"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hud_plate.tres" id="18_plate"]
@@ -288,6 +289,11 @@ offset_right = 240.0
 grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("34_hp_fill")
+
+[node name="PlayerStatusRail" parent="TopBar/TopFrame/TopZones/PlayerBlock/PlayerInfo" instance=ExtResource("50_statusrail")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
 
 [node name="ZoneSep1" type="Panel" parent="TopBar/TopFrame/TopZones"]
 custom_minimum_size = Vector2(1, 0)

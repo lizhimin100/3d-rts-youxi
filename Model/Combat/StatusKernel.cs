@@ -4,24 +4,29 @@ using System.Collections.Generic;
 namespace WarIsland.Model
 {
     /// <summary>
-    /// 《杀戮尖塔》式 Buff / Debuff 内核（2026-12-05 BATON_9 终版）。
+    /// 《杀戮尖塔》式 Buff / Debuff 内核（2026-12-09 BATON_D 终版）。
     ///
     /// 与旧 `combat_state` 的分工：
     ///   · 旧条目（attack_up / armor_down …）只是**血条侧的红剑蓝盾简标**，数值修正 ±1；
-    ///   · 本内核的 `family = "sts"` 条目是**本体级状态**：力量/敏捷按层数加算、虚弱/力竭/脆弱/易伤
-    ///     按"持续回合数"倒计时，战斗里实时作用于**己方全部单兵与防御塔**。
+    ///   · 本内核的 `family = "sts"` 条目是**本体级状态**：力量/敏捷按层数加算；
+    ///     六个对称持续状态（愤怒/坚硬/狂怒 · 胆怯/脆弱/虚弱）按"持续回合数"倒计时，
+    ///     战斗里实时作用于**己方全部单兵与防御塔**。
     ///
     /// 数据纪律：
-    ///   · 效果全部由 `status_effects.json` 的 `ops[]` 描述（stat_add / attack_mult / armor_mult /
-    ///     damage_taken_mult / attack_interval_div），C# 只实现这几个**原子操作**；
+    ///   · 效果全部由 `status_effects.json` 的 `ops[]` 描述
+    ///     （stat_add / attack_pct / armor_pct / attack_speed_mult / regen_per_sec / heal_mult），
+    ///     C# 只实现这几个**原子操作**；
     ///   · 新增一个状态 = 加一行 JSON + 组合已有 ops，不改任何战斗代码。
     ///
     /// 数学顺序（焊死，唯一实现）：
-    ///   攻击：raw = max(0, base + strength)；力竭 → v = raw × 0.75，v &lt; 1 严格 0，否则四舍五入；
-    ///   护甲：raw = max(0, base + dexterity)；脆弱 → v = raw × 0.75，v &lt; 1 严格 0，否则四舍五入；
-    ///   伤害：eff_atk &lt;= 0 → 0；否则 max(1, eff_atk − eff_arm)；
-    ///         易伤 → max(1, Round(base × 1.5))；
-    ///   攻速：虚弱 → 攻击间隔 = base_interval / 0.75（连续值，不做取整）。
+    ///   ① 百分比只作用在**基础值**上，且必须在加平铺力量/敏捷**之前**：
+    ///      delta = base × (pct − 1)；
+    ///      base == 0 → delta 严格 0（0 甲民兵/奴隶在坚硬与脆弱下都还是 0）；
+    ///      delta ≥ 0（增益）向上取整，delta &lt; 0（削减）向下取整；
+    ///   ② 攻击：eff = max(0, base + delta_atk + 力量)；
+    ///   ③ 护甲：eff = max(0, base + delta_arm + 敏捷)；
+    ///   ④ 伤害：eff_atk &lt;= 0 → 严格 0；否则 max(1, eff_atk − eff_arm)；
+    ///   ⑤ 攻速：attacks_per_second 直接乘倍率（×1.6 / ×0.5），再换算回间隔并夹到安全下限。
     /// </summary>
     public static class StatusFamilies
     {
@@ -34,7 +39,7 @@ namespace WarIsland.Model
     {
         /// <summary>层数 = 数值加成，整场战斗常驻（力量 / 敏捷）。</summary>
         public const string Value = "value";
-        /// <summary>层数 = 剩余回合数；每回合结束 -1，归零移除（虚弱 / 力竭 / 脆弱 / 易伤）。</summary>
+        /// <summary>层数 = 剩余回合数；每回合结束 -1，归零移除（六对称状态）。</summary>
         public const string Rounds = "rounds";
         /// <summary>
         /// 层数 = 数值加成，但**回合结束整条移除**（BATON_12 铁壁 / 重振）：
@@ -58,14 +63,12 @@ namespace WarIsland.Model
     {
         /// <summary>stat_add：给 stat（strength / dexterity）加 per_stack × 层数（可为负）。</summary>
         public const string StatAdd = "stat_add";
-        /// <summary>attack_mult：攻击力乘 value（力竭 = 0.75，zero_below=1 时"不满 1 算 0"）。</summary>
-        public const string AttackMult = "attack_mult";
-        /// <summary>armor_mult：护甲乘 value（脆弱 = 0.75）。</summary>
-        public const string ArmorMult = "armor_mult";
-        /// <summary>damage_taken_mult：受到伤害乘 value（易伤 = 1.5）。</summary>
-        public const string DamageTakenMult = "damage_taken_mult";
-        /// <summary>attack_interval_div：攻击间隔 = base / value（虚弱 = 0.75 → 间隔 ×1.333）。</summary>
-        public const string AttackIntervalDiv = "attack_interval_div";
+        /// <summary>attack_pct：攻击力乘 value（愤怒 = 1.3，胆怯 = 0.75）；取整律见 StatusMath.PercentDelta。</summary>
+        public const string AttackPct = "attack_pct";
+        /// <summary>armor_pct：护甲乘 value（坚硬 = 1.3，脆弱 = 0.75）。</summary>
+        public const string ArmorPct = "armor_pct";
+        /// <summary>attack_speed_mult：攻速（次/秒）乘 value（狂怒 = 1.6，虚弱 = 0.5）。</summary>
+        public const string AttackSpeedMult = "attack_speed_mult";
         /// <summary>regen_per_sec：每秒回复 value × 层数 点生命（重振）。</summary>
         public const string RegenPerSec = "regen_per_sec";
         /// <summary>heal_mult：所有恢复效果额外 +value（重振 +50% = 0.5）。</summary>
@@ -73,9 +76,8 @@ namespace WarIsland.Model
 
         public static bool IsValid(string op)
         {
-            return op == StatAdd || op == AttackMult || op == ArmorMult ||
-                   op == DamageTakenMult || op == AttackIntervalDiv ||
-                   op == RegenPerSec || op == HealMult;
+            return op == StatAdd || op == AttackPct || op == ArmorPct ||
+                   op == AttackSpeedMult || op == RegenPerSec || op == HealMult;
         }
     }
 
@@ -87,8 +89,6 @@ namespace WarIsland.Model
         public string Stat = "";
         public double PerStack = 1.0;
         public double Value;
-        /// <summary>&gt; 0 时启用"乘完低于该值严格算 0"（力竭/脆弱 = 1）。</summary>
-        public double ZeroBelow;
 
         public bool IsValid(out string error)
         {
@@ -106,7 +106,6 @@ namespace WarIsland.Model
             else
             {
                 if (Value <= 0.0) { error = $"{Op} 的 value 必须 > 0"; return false; }
-                if (ZeroBelow < 0.0) { error = "zero_below 不能为负"; return false; }
             }
             return true;
         }
@@ -318,26 +317,27 @@ namespace WarIsland.Model
     /// </summary>
     public struct StatusAggregate
     {
+        /// <summary>平铺攻击加成（力量）。</summary>
         public double Strength;
+        /// <summary>平铺护甲加成（敏捷）。</summary>
         public double Dexterity;
-        /// <summary>是否带力竭（攻击 ×0.75）。</summary>
-        public bool Exhausted;
-        /// <summary>是否带脆弱（护甲 ×0.75）。</summary>
-        public bool Frail;
-        /// <summary>是否带易伤（受伤 ×1.5）。</summary>
-        public bool Vulnerable;
-        /// <summary>是否带虚弱（攻击间隔 ÷0.75）。</summary>
-        public bool Weak;
-        public double AttackMult;
-        public double ArmorMult;
-        public double DamageTakenMult;
-        public double AttackIntervalDiv;
-        public double AttackZeroBelow;
-        public double ArmorZeroBelow;
+        /// <summary>攻击百分比倍率（1.0 = 无修正；愤怒 1.3 / 胆怯 0.75）。</summary>
+        public double AttackPct;
+        /// <summary>护甲百分比倍率（1.0 = 无修正；坚硬 1.3 / 脆弱 0.75）。</summary>
+        public double ArmorPct;
+        /// <summary>攻速倍率（1.0 = 无修正；狂怒 1.6 / 虚弱 0.5）。</summary>
+        public double AttackSpeedMult;
         /// <summary>每秒回复（重振）；0 = 不回血。</summary>
         public double RegenPerSec;
         /// <summary>恢复效果加成（0.5 = +50%）；0 = 无加成。</summary>
         public double HealMult;
+
+        /// <summary>攻击被百分比修正过（给情报卡上色用）。</summary>
+        public bool AttackPctActive => Math.Abs(AttackPct - 1.0) > 1e-9;
+        /// <summary>护甲被百分比修正过（给情报卡上色用）。</summary>
+        public bool ArmorPctActive => Math.Abs(ArmorPct - 1.0) > 1e-9;
+        /// <summary>攻速被百分比修正过（给情报卡上色用）。</summary>
+        public bool AttackSpeedActive => Math.Abs(AttackSpeedMult - 1.0) > 1e-9;
     }
 
     /// <summary>
@@ -345,12 +345,14 @@ namespace WarIsland.Model
     /// </summary>
     public static class StatusMath
     {
+        /// <summary>攻速下限（次/秒）：再低的倍率也不许把单位冻成永不攻击。</summary>
+        public const double MinAttacksPerSecond = 0.05;
+
         public static readonly StatusAggregate Empty = new StatusAggregate
         {
-            AttackMult = 1.0,
-            ArmorMult = 1.0,
-            DamageTakenMult = 1.0,
-            AttackIntervalDiv = 1.0,
+            AttackPct = 1.0,
+            ArmorPct = 1.0,
+            AttackSpeedMult = 1.0,
         };
 
         /// <summary>把一份状态快照投影成数值。</summary>
@@ -376,23 +378,14 @@ namespace WarIsland.Model
                             else if (op.Stat == StatusStats.Dexterity)
                                 a.Dexterity += op.PerStack * stacks;
                             break;
-                        case StatusOps.AttackMult:
-                            a.Exhausted = true;
-                            a.AttackMult *= op.Value;
-                            if (op.ZeroBelow > 0.0) a.AttackZeroBelow = op.ZeroBelow;
+                        case StatusOps.AttackPct:
+                            a.AttackPct *= op.Value;
                             break;
-                        case StatusOps.ArmorMult:
-                            a.Frail = true;
-                            a.ArmorMult *= op.Value;
-                            if (op.ZeroBelow > 0.0) a.ArmorZeroBelow = op.ZeroBelow;
+                        case StatusOps.ArmorPct:
+                            a.ArmorPct *= op.Value;
                             break;
-                        case StatusOps.DamageTakenMult:
-                            a.Vulnerable = true;
-                            a.DamageTakenMult *= op.Value;
-                            break;
-                        case StatusOps.AttackIntervalDiv:
-                            a.Weak = true;
-                            a.AttackIntervalDiv *= op.Value;
+                        case StatusOps.AttackSpeedMult:
+                            a.AttackSpeedMult *= op.Value;
                             break;
                         case StatusOps.RegenPerSec:
                             a.RegenPerSec += op.Value * stacks;
@@ -406,57 +399,72 @@ namespace WarIsland.Model
             return a;
         }
 
-        /// <summary>攻击力：`raw = max(0, base + strength)`；力竭 → ×0.75，不满 1 严格 0。</summary>
-        public static double EffectiveAttack(double baseAttack, in StatusAggregate a)
+        /// <summary>
+        /// 百分比修正量（唯一取整律）：
+        ///   base &lt;= 0 → 严格 0（0 甲杂兵在坚硬/脆弱下都不动）；
+        ///   delta = base × (pct − 1)；delta ≥ 0 向上取整（增益），delta &lt; 0 向下取整（削减）。
+        /// </summary>
+        public static double PercentDelta(double baseValue, double pct)
         {
-            double raw = Math.Max(0.0, baseAttack + a.Strength);
-            if (!a.Exhausted) return raw;
-            double v = raw * (a.AttackMult > 0.0 ? a.AttackMult : 0.75);
-            double floor = a.AttackZeroBelow > 0.0 ? a.AttackZeroBelow : 1.0;
-            if (v < floor) return 0.0;
-            return RoundToInt(v);
+            if (baseValue <= 0.0) return 0.0;
+            double mult = pct > 0.0 ? pct : 1.0;
+            double delta = baseValue * (mult - 1.0);
+            if (Math.Abs(delta) < 1e-9) return 0.0;
+            return delta >= 0.0 ? Math.Ceiling(delta) : Math.Floor(delta);
         }
 
-        /// <summary>护甲：`raw = max(0, base + dexterity)`；脆弱 → ×0.75，不满 1 严格 0。</summary>
+        /// <summary>
+        /// 攻击力：`eff = max(0, base + PercentDelta(base, attack_pct) + 力量)`。
+        /// 百分比先落在**基础值**上，平铺力量永远最后加。
+        /// </summary>
+        public static double EffectiveAttack(double baseAttack, in StatusAggregate a)
+        {
+            if (baseAttack < 0.0) baseAttack = 0.0;
+            double v = baseAttack + PercentDelta(baseAttack, a.AttackPct) + a.Strength;
+            return v > 0.0 ? v : 0.0;
+        }
+
+        /// <summary>护甲：`eff = max(0, base + PercentDelta(base, armor_pct) + 敏捷)`。</summary>
         public static double EffectiveArmor(double baseArmor, in StatusAggregate a)
         {
-            double raw = Math.Max(0.0, baseArmor + a.Dexterity);
-            if (!a.Frail) return raw;
-            double v = raw * (a.ArmorMult > 0.0 ? a.ArmorMult : 0.75);
-            double floor = a.ArmorZeroBelow > 0.0 ? a.ArmorZeroBelow : 1.0;
-            if (v < floor) return 0.0;
-            return RoundToInt(v);
+            if (baseArmor < 0.0) baseArmor = 0.0;
+            double v = baseArmor + PercentDelta(baseArmor, a.ArmorPct) + a.Dexterity;
+            return v > 0.0 ? v : 0.0;
         }
 
         /// <summary>
         /// 最终伤害（唯一公式）：
-        ///   eff_atk &lt;= 0 → 0（1 攻哨塔力竭后彻底哑火，绝不触发保底 1 伤）；
-        ///   base = max(1, eff_atk − eff_arm)；
-        ///   易伤 → max(1, Round(base × 1.5))。
+        ///   eff_atk &lt;= 0 → 严格 0（胆怯把 1 攻打成 0 后绝不触发保底 1 伤）；
+        ///   否则 max(1, eff_atk − eff_arm)。
         /// </summary>
-        public static double FinalDamage(double effectiveAttack, double effectiveArmor,
-            bool vulnerable, double vulnerableMult = 1.5)
+        public static double FinalDamage(double effectiveAttack, double effectiveArmor)
         {
             if (effectiveAttack <= 0.0) return 0.0;
-            double baseDamage = Math.Max(1.0, effectiveAttack - effectiveArmor);
-            if (!vulnerable) return baseDamage;
-            double mult = vulnerableMult > 1.0 ? vulnerableMult : 1.5;
-            return Math.Max(1.0, RoundToInt(baseDamage * mult));
+            double armor = effectiveArmor > 0.0 ? effectiveArmor : 0.0;
+            return Math.Max(1.0, effectiveAttack - armor);
         }
 
-        /// <summary>攻击间隔：虚弱 → base / 0.75（连续值，不取整）。</summary>
+        /// <summary>
+        /// 攻击间隔（秒）：攻速（次/秒）先乘倍率，再换算回间隔；
+        /// 倍率是纯浮点乘算（狂怒 ×1.6 / 虚弱 ×0.5），只夹安全下限。
+        /// </summary>
         public static double AttackInterval(double baseInterval, in StatusAggregate a)
         {
-            double baseValue = Math.Max(baseInterval, 0.05);
-            if (!a.Weak) return baseValue;
-            double div = a.AttackIntervalDiv > 0.0 ? a.AttackIntervalDiv : 0.75;
-            return Math.Max(baseValue / div, 0.05);
+            // 攻速（次/秒）× 倍率；先夹攻速下限，再换算回间隔。
+            // 注意：MinAttacksPerSecond 是"次/秒"的下限（0.05 → 间隔上限 20s），
+            // 不能拿 1/0.05 当间隔下限用（那会把所有单位冻成 20 秒一刀）。
+            double baseValue = baseInterval > 0.0 ? baseInterval : 1.0;
+            double mult = a.AttackSpeedMult > 0.0 ? a.AttackSpeedMult : 1.0;
+            double aps = (1.0 / baseValue) * mult;
+            if (aps < MinAttacksPerSecond) aps = MinAttacksPerSecond;
+            return 1.0 / aps;
         }
 
-        /// <summary>四舍五入（AwayFromZero，与策划口径一致）。</summary>
-        public static double RoundToInt(double v)
+        /// <summary>攻速（次/秒）：情报卡读它；与 <see cref="AttackInterval"/> 严格互逆。</summary>
+        public static double AttacksPerSecond(double interval)
         {
-            return Math.Round(v, MidpointRounding.AwayFromZero);
+            double v = interval > 0.0 ? interval : 1.0;
+            return 1.0 / v;
         }
     }
 }

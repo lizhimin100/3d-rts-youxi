@@ -326,7 +326,7 @@
 					],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{ "status_id": "vulnerable", "stacks": 1, "target": "player_army" }
+						{ "status_id": "fragile", "stacks": 1, "target": "player_army" }
 					],
 					"bubble_text_key": "enemy.gnoll_plunderer.bubble.heavy",
 					"action_desc_key": "enemy.gnoll_plunderer.action.heavy"
@@ -390,7 +390,7 @@
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{ "status_id": "vulnerable", "stacks": 2, "target": "player_army" },
+						{ "status_id": "fragile", "stacks": 2, "target": "player_army" },
 						{ "status_id": "strength", "stacks": 1, "target": "enemy_army", "scope": "this_round" }
 					],
 					"bubble_text_key": "enemy.gnoll_chieftain.bubble.warcry",
@@ -596,7 +596,7 @@
 					"spawn_units": [],
 					"spawn_towers": [],
 					"apply_statuses": [
-						{ "status_id": "vulnerable", "stacks": 2, "target": "player_army" }
+						{ "status_id": "fragile", "stacks": 2, "target": "player_army" }
 					],
 					"bubble_text_key": "enemy.gnoll_warlord.bubble.sunder",
 					"action_desc_key": "enemy.gnoll_warlord.action.sunder"

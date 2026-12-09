@@ -249,9 +249,9 @@ namespace WarIsland.Model
             var player = new PlayerBodyState(statuses);
             debuffRun.RollIntents();
             EnemyWavePlan debuffPlan = debuffRun.BuildBattlePlan();
-            bool queued = debuffPlan.Debuffs.Count == 1 && !player.Statuses.Has("vulnerable");
+            bool queued = debuffPlan.Debuffs.Count == 1 && !player.Statuses.Has("fragile");
             int flushed = debuffRun.FlushPendingDebuffs(player);
-            bool applied = flushed == 1 && player.Statuses.Get("vulnerable") == 1;
+            bool applied = flushed == 1 && player.Statuses.Get("fragile") == 1;
             int flushedAgain = debuffRun.FlushPendingDebuffs(player);
             report.Expect(queued && applied && flushedAgain == 0,
                 "敌方 Debuff：本轮只排队，下一轮规划开始才生效（不提前扣层）",
@@ -581,7 +581,7 @@ namespace WarIsland.Model
                     {
                         new Dictionary<string, object>
                         {
-                            { "status_id", "vulnerable" }, { "stacks", 1 }, { "target", "player_army" },
+                            { "status_id", "fragile" }, { "stacks", 1 }, { "target", "player_army" },
                         },
                     }
                 },

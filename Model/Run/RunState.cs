@@ -540,13 +540,13 @@ namespace WarIsland.Model
                     applied = match.DrawCards(def.Amount);
                     if (applied <= 0) return RunActionResult.Fail("no_cards");
                     break;
-                case ScrollEffects.Vulnerable:
+                case ScrollEffects.Fragile:
                     if (enemies == null) return RunActionResult.Fail("no_enemies");
                     int hit = 0;
                     foreach (EnemyBodyState body in enemies.Bodies)
                     {
                         if (body == null || !body.Alive || body.Statuses == null) continue;
-                        if (body.Statuses.Apply("vulnerable", def.Amount)) hit += 1;
+                        if (body.Statuses.Apply("fragile", def.Amount)) hit += 1;
                     }
                     if (hit == 0) return RunActionResult.Fail("no_enemies");
                     break;

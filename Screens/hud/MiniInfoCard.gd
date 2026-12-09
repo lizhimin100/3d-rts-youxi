@@ -14,6 +14,9 @@ extends PanelContainer
 
 signal card_hovered(card: Control)
 signal card_unhovered(card: Control)
+## BATON_D：卡内状态行 hover → 上层用「保留卡片」的方式打开连环说明。
+signal status_hovered(rect: Rect2, payload: Dictionary)
+signal status_unhovered
 
 const STYLE_COMBAT := preload("res://Content/ui/styles/mini_info_card_combat.tres")
 const STYLE_BUILDING := preload("res://Content/ui/styles/mini_info_card_building.tres")
@@ -37,6 +40,11 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _atk_value: Label = $Col/Foot/Atk/AtkValue
 @onready var _armor: Control = $Col/Foot/Armor
 @onready var _armor_value: Label = $Col/Foot/Armor/ArmorValue
+## BATON_D：攻速（次/秒，1 位小数）与状态图标行。
+@onready var _aspd: Control = $Col/Foot/Aspd
+@onready var _aspd_value: Label = $Col/Foot/Aspd/AspdValue
+@onready var _status_row: Control = $Col/StatusRow
+@onready var _status_rail: Control = $Col/StatusRow/StatusRail
 
 var _data: Dictionary = {}
 var _mode := "combat"
@@ -50,6 +58,9 @@ func _ready() -> void:
 	mouse_exited.connect(func() -> void: card_unhovered.emit(self))
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if _status_rail != null:
+		_status_rail.connect("badge_hovered", _on_status_badge_hovered)
+		_status_rail.connect("badge_unhovered", _on_status_badge_unhovered)
 	_apply_style()
 	_apply_mode()
 
@@ -73,6 +84,7 @@ func _apply_style() -> void:
 	_chip_text.add_theme_font_size_override("font_size", Juice.tt_font("card_chip", _narrow))
 	_atk_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
 	_armor_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
+	_aspd_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow) - 1)
 	_hp.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
 	_pop_value.add_theme_font_size_override("font_size", Juice.tt_font("card_stat", _narrow))
 	var gap := Juice.tt_panel_gap() * 0.35
@@ -100,8 +112,20 @@ func _apply_text() -> void:
 	else:
 		_hp.text = "%d" % hp
 	_pop_value.text = "%d" % int(_data.get("pop", 0))
-	_atk_value.text = _fmt(_data.get("atk", 0))
-	_armor_value.text = _fmt(_data.get("armor", 0))
+	var atk := float(_data.get("atk", 0))
+	var atk_base := float(_data.get("atk_base", atk))
+	var armor := float(_data.get("armor", 0))
+	var armor_base := float(_data.get("armor_base", armor))
+	var aspd := float(_data.get("aspd", 0))
+	var aspd_base := float(_data.get("aspd_base", aspd))
+	_atk_value.text = _fmt(atk)
+	_atk_value.add_theme_color_override("font_color", Juice.status_stat_color(atk, atk_base))
+	_armor_value.text = _fmt(armor)
+	_armor_value.add_theme_color_override("font_color", Juice.status_stat_color(armor, armor_base))
+	_aspd_value.text = "%.1f/s" % aspd
+	_aspd_value.add_theme_color_override("font_color", Juice.status_stat_color(aspd, aspd_base))
+	if _status_rail != null:
+		_status_rail.call("apply", _data.get("statuses", []), _data.get("status_meta", {}))
 	var chip := _chip_text_of()
 	_chip_text.text = chip
 	_chip.visible = not chip.is_empty()
@@ -109,6 +133,7 @@ func _apply_text() -> void:
 	_pop_value.tooltip_text = I18n.t("tooltip.card.pop")
 	_atk_value.tooltip_text = I18n.t("tooltip.card.atk")
 	_armor_value.tooltip_text = I18n.t("tooltip.card.armor")
+	_aspd_value.tooltip_text = I18n.t("tooltip.card.aspd")
 	_name.tooltip_text = _name.text
 
 
@@ -140,6 +165,9 @@ func _apply_mode() -> void:
 	var combat := _mode == "combat"
 	_hp_row.visible = combat
 	_foot.visible = combat
+	_aspd.visible = combat
+	var badges := int(_status_rail.call("badge_count")) if _status_rail != null else 0
+	_status_row.visible = combat and badges > 0
 	# 防御塔（pop_weight == 0）不显示"0 人口"；建筑卡同样严守无人口。
 	_pop.visible = combat and int(_data.get("pop", 0)) > 0
 	_chip_row.visible = not combat and not _chip_text.text.is_empty()
@@ -150,6 +178,7 @@ func _apply_mode() -> void:
 		_pop_value.text = ""
 		_atk_value.text = ""
 		_armor_value.text = ""
+		_aspd_value.text = ""
 
 
 ## 建筑模式绝不渲染血/攻/甲：给自检/截图读的运行时读数（数可见的统计节点，不读源码）。
@@ -198,13 +227,32 @@ func mode() -> String:
 
 
 func probe_text() -> String:
-	return "mode=%s stats=%d hp=%d atk=%d armor=%d chip=%d chip_text=%s name=%s star=%d pop=%s" % [
+	return "mode=%s stats=%d hp=%d atk=%d armor=%d aspd=%s chip=%d chip_text=%s name=%s star=%d pop=%s status=%d" % [
 		_mode, visible_stat_nodes(),
 		1 if _hp_row.is_visible_in_tree() else 0,
 		1 if _atk.is_visible_in_tree() else 0,
 		1 if _armor.is_visible_in_tree() else 0,
+		_aspd_value.text,
 		1 if _chip.visible else 0, _chip_text.text, _name.text, int(_data.get("star", 0)),
-		_pop_value.text]
+		_pop_value.text, int(_status_rail.call("badge_count")) if _status_rail != null else 0]
+
+
+## 卡内状态徽章数（--check 读它）。
+func status_count() -> int:
+	return int(_status_rail.call("badge_count")) if _status_rail != null else 0
+
+
+## 卡内攻速读数（--check 直接比对格式化结果）。
+func aspd_text() -> String:
+	return _aspd_value.text
+
+
+func _on_status_badge_hovered(rect: Rect2, payload: Dictionary) -> void:
+	status_hovered.emit(rect, payload)
+
+
+func _on_status_badge_unhovered() -> void:
+	status_unhovered.emit()
 
 
 func _fmt(v: Variant) -> String:

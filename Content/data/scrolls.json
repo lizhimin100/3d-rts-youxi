@@ -51,9 +51,9 @@
 			"name_key": "scroll.scroll_vulnerable.name",
 			"desc_key": "scroll.scroll_vulnerable.desc",
 			"icon": "res://Content/ui/textures/scrolls/scroll_vulnerable.png",
-			"effect": "vulnerable",
+			"effect": "fragile",
 			"amount": 3,
-			"note": "所有存活敌人本体挂 3 回合易伤（回合结束 -1）。"
+			"note": "所有存活敌人本体挂 3 回合脆弱（护甲 -25%，回合结束 -1）。"
 		}
 	]
 }

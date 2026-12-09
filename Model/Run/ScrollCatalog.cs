@@ -10,7 +10,7 @@ namespace WarIsland.Model
         public string NameKey = "";
         public string DescKey = "";
         public string Icon = "";
-        /// <summary>strength / iron_wall / cp / draw / vulnerable（见 <see cref="ScrollEffects"/>）。</summary>
+        /// <summary>strength / iron_wall / cp / draw / fragile（见 <see cref="ScrollEffects"/>）。</summary>
         public string Effect = "";
         public int Amount;
     }
@@ -21,12 +21,12 @@ namespace WarIsland.Model
         public const string IronWall = "iron_wall";
         public const string Cp = "cp";
         public const string Draw = "draw";
-        public const string Vulnerable = "vulnerable";
+        public const string Fragile = "fragile";
 
         public static bool IsKnown(string effect)
         {
             return effect == Strength || effect == IronWall || effect == Cp ||
-                   effect == Draw || effect == Vulnerable;
+                   effect == Draw || effect == Fragile;
         }
     }
 

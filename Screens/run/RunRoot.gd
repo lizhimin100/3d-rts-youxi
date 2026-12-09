@@ -942,6 +942,13 @@ func debug_scroll_to_layer(layer: int) -> void:
 	_probe_update()
 
 
+## BATON_D 截图钩子：滚到 Boss 层并锁住（验证结算弹窗压在地图之上）。
+func debug_scroll_to_boss() -> void:
+	if is_instance_valid(_map):
+		_map.call("debug_pin_scroll_to_layer", int(_info.get("layers", 9)))
+	_probe_update()
+
+
 func debug_show_reward() -> void:
 	# 截图要同时看到金币 / 卷轴槽 / 三选一：换几个种子直到真的掉一卷（只影响截图）。
 	for i in 48:

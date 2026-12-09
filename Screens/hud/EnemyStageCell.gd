@@ -27,7 +27,7 @@ const HIT_FLASH := preload("res://Content/ui/fx/enemy_hit_flash.svg")
 ## 砸落/回弹/气泡弹出的所有时长与倍率都在这里取，脚本里不写死动效数。
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 const TooltipData := preload("res://Screens/hud/TooltipData.gd")
-const StatusStrip := preload("res://Screens/hud/status_strip.gd")
+const RAIL_SCENE := preload("res://Screens/hud/status_rail.tscn")
 
 @onready var _drop_root: Control = $DropRoot
 @onready var _crack: TextureRect = $DropRoot/Crack
@@ -101,12 +101,15 @@ func _ready() -> void:
 	_bubble.visible = false
 	_bubble.connect("hovered", _on_bubble_hovered)
 	_bubble.connect("unhovered", _on_bubble_unhovered)
-	_status_strip = StatusStrip.new()
-	_status_strip.name = "StatusStrip"
-	_status_strip.position = Vector2(16, _ring.position.y + _ring.size.y + 2.0)
-	_status_strip.size = Vector2(0, 20)
+	# BATON_D：状态徽章 = 竖向列，贴在头像**左侧**；每列最多 4 个，超出向左开第二列。
+	_status_strip = RAIL_SCENE.instantiate() as Control
+	_status_strip.name = "StatusRail"
+	_status_strip.set("vertical", true)
 	_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drop_root.add_child(_status_strip)
+	_status_strip.call("set_fx_anchor", _ring)
+	_status_strip.connect("badge_hovered", _on_status_badge_hovered)
+	_status_strip.connect("badge_unhovered", _on_status_badge_unhovered)
 	_status_strip.visible = false
 	_avatar_hover.mouse_filter = Control.MOUSE_FILTER_STOP
 	_avatar_hover.mouse_entered.connect(_on_avatar_enter)
@@ -371,16 +374,45 @@ func _vars(kind: String, id: String) -> Dictionary:
 	return bucket.get(id, {})
 
 
-## 本体 Buff / Debuff 图标（力量/敏捷/虚弱/力竭/脆弱/易伤）：血条上沿一排，0 层不画。
+## 本体 Buff / Debuff 徽章（六对称 + 力量/敏捷）：竖向贴在头像左侧，0 层不画。
 func _sync_status_rail(statuses: Array) -> void:
 	if _status_strip == null:
 		return
 	_status_strip.call("apply", statuses, _chain_ctx.get("status_meta", {}))
-	_status_strip.position.x = (size.x - _status_strip.size.x) * 0.5
+	if not _status_strip.visible:
+		return
+	# 右缘贴住「头像外环左边缘 − 间隙」；竖向居中对齐头像环。
+	_status_strip.position = Vector2(
+		_ring.position.x - Juice.status_enemy_rail_gap() - _status_strip.size.x,
+		_ring.position.y + (_ring.size.y - _status_strip.size.y) * 0.5)
 
 
 func status_count() -> int:
-	return int(_status_strip.call("count")) if _status_strip != null else 0
+	return int(_status_strip.call("badge_count")) if _status_strip != null else 0
+
+
+## 徽章悬停 → 复用头像的连环提示通道（一级状态行 + 二级说明卡）。
+func _on_status_badge_hovered(rect: Rect2, payload: Dictionary) -> void:
+	if payload.is_empty():
+		return
+	chain_hovered.emit(rect, payload)
+
+
+func _on_status_badge_unhovered() -> void:
+	chain_left.emit()
+
+
+## 状态栏运行时读数（截图/自检：竖向列数 / 行数 / 徽章矩形）。
+func status_probe() -> String:
+	return String(_status_strip.call("probe_text")) if _status_strip != null else "badges=0"
+
+
+func status_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _status_strip != null:
+		for r in _status_strip.call("badge_rects"):
+			out.append(r)
+	return out
 
 
 # ===========================================================================

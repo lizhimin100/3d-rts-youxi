@@ -74,7 +74,7 @@
 			"wait_after": 0.3
 		},
 		"editor_enemy_status": {
-			"description": "数据工作台 · 敌人与意图：滚到状态载荷区，12 种新 Buff/Debuff 中文下拉（力量 / 敏捷 / 虚弱 / 力竭 / 脆弱 / 易伤 + 临时得失）",
+			"description": "数据工作台 · 敌人与意图：滚到状态载荷区，14 种新 Buff/Debuff 中文下拉（力量 / 敏捷 / 六对称状态 + 临时得失）",
 			"scene": "res://addons/war_island_editor/studio/studio_host.tscn",
 			"delay": 1.0,
 			"click": "subtab_enemies",
@@ -1818,7 +1818,7 @@
 			"$note": "tile 2 = 农场 (0,0)。第一张牌真的把农场升到 ★2；第二张悬停时 Model 判定 2+1→3★，HUD 探针 ascend=1。"
 		},
 		"battle_sts_combat": {
-			"description": "战斗期：真实交火中我方单兵带虚弱/力竭/易伤、敌方带力量，头顶状态图标可见",
+			"description": "战斗期：真实交火中我方单兵带虚弱/脆弱/胆怯、敌方带力量，头顶零状态图标（状态只在地面环 + 情报卡）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"drag": [
@@ -1863,13 +1863,13 @@
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "exhausted", 2],
+					"args": ["player", "fragile", 2],
 					"wait": 0.1,
 					"expect_state": [["sts_probe", "pstat=2"]]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "vulnerable", 2],
+					"args": ["player", "timid", 2],
 					"wait": 0.1,
 					"expect_state": [["sts_probe", "pstat=3"]]
 				},
@@ -1882,7 +1882,7 @@
 			],
 			"expect_scene_state": [["phase_name", "battle"]],
 			"wait_after": 0.6,
-			"$note": "状态由 Model 真挂载并拍给场上实体；3 个 Debuff 会实际参与攻速/攻击/承伤计算。"
+			"$note": "状态由 Model 真挂载并拍给场上实体；3 个 Debuff 会实际参与攻速/攻击/护甲计算。"
 		},
 		"battle_damage_alloc": {
 			"description": "战后分伤态（单敌）：幸存单兵**原地**化作悬停金色光团（不再汇聚到底部池子）+ 顶部「剩余点数」读数条 + 敌人下方常驻 [-][n][+][全部] 与「确认轰击」",
@@ -4130,6 +4130,66 @@
 			"expect_scene_state": [["run_probe", "victory=0"]],
 			"wait_after": 0.4,
 			"$note": "真实战败：进入第 1 层后以 hp=0 结算，RunState 标记 finished / victory=false。"
+		},
+		"baton_d_status_bars": {
+			"description": "BATON_D 验收①：玩家状态徽章**横向**贴在血条正下方（愤怒/狂怒/坚硬）；敌人徽章**竖向**贴在头像左侧，5 个状态自动开第 2 列（每列最多 4 个）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{ "call": "debug_sts_preview", "args": ["player", "anger", 2], "wait": 0.3, "expect_state": [["sts_probe", "pstat=1"]] },
+				{ "call": "debug_sts_preview", "args": ["player", "frenzy", 3], "wait": 0.3, "expect_state": [["sts_probe", "pstat=2"]] },
+				{ "call": "debug_sts_preview", "args": ["player", "sturdy", 1], "wait": 0.3, "expect_state": [["sts_probe", "pstat=3"]] },
+				{ "call": "debug_sts_preview", "args": ["enemy", "weak", 2], "wait": 0.25, "expect_state": [["sts_probe", "estat=1"]] },
+				{ "call": "debug_sts_preview", "args": ["enemy", "fragile", 1], "wait": 0.25, "expect_state": [["sts_probe", "estat=2"]] },
+				{ "call": "debug_sts_preview", "args": ["enemy", "timid", 3], "wait": 0.25, "expect_state": [["sts_probe", "estat=3"]] },
+				{ "call": "debug_sts_preview", "args": ["enemy", "strength", 2], "wait": 0.25, "expect_state": [["sts_probe", "estat=4"]] },
+				{ "call": "debug_sts_preview", "args": ["enemy", "anger", 1], "wait": 0.45, "expect_state": [["sts_probe", "estat=5"]] }
+			],
+			"expect_scene_state": [["sts_probe", "pstat=3 estat=5"]],
+			"wait_after": 0.4,
+			"$note": "玩家 3 枚 = 一行；敌人 5 枚 = 2 列（右列 4 + 左列 1）。徽章 28px、暖曜石底 + 绿/红描边，全部读 juice_config.status_ui。"
+		},
+		"baton_d_ground_rings": {
+			"description": "BATON_D 验收④：战斗单位地面六色状态环 —— 增益内环（愤怒/狂怒）/ 负面外环（虚弱），与 2★/3★ 星徽同场共存，头顶零状态图标",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{ "call": "debug_enter_battle_units", "args": [], "wait": 0.9, "expect_state": [["battle_phase", "combat_active"]] },
+				{ "call": "debug_sts_preview", "args": ["player", "frenzy", 3], "wait": 0.25 },
+				{ "call": "debug_sts_preview", "args": ["player", "weak", 2], "wait": 0.25 },
+				{ "call": "debug_sts_preview", "args": ["player", "anger", 2], "wait": 0.35, "expect_state": [["ring_probe", "units="]] },
+				{ "call": "debug_camera_on_first_unit", "args": [7.0, 38.0], "wait": 0.6 }
+			],
+			"defer_camera": true,
+			"expect_scene_state": [["ring_probe", "inner="], ["ring_probe", "outer=weak"]],
+			"wait_after": 0.4,
+			"$note": "状态环挂在单位 root（不挂缩放模型），星徽在正前方 0.42m；同侧多状态按 status_ring_cycle_seconds 呼吸轮换颜色，不混色。"
+		},
+		"baton_d_info_card": {
+			"description": "BATON_D 验收②：战斗期钉住单体情报卡 —— 属性条上方状态图标行 + 攻速读数（1 位小数，×1.6 后绿色）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{ "call": "debug_enter_battle_units", "args": [], "wait": 0.9, "expect_state": [["battle_phase", "combat_active"]] },
+				{ "call": "debug_sts_preview", "args": ["player", "frenzy", 2], "wait": 0.25 },
+				{ "call": "debug_sts_preview", "args": ["player", "anger", 2], "wait": 0.25 },
+				{ "call": "debug_pin_focus_unit", "args": [], "wait": 0.35, "expect_state": [["focus_card_probe", "id="]] }
+			],
+			"expect_scene_state": [["focus_card_probe", "tower=0"]],
+			"wait_after": 0.3,
+			"$note": "卡片被钉住（tooltip pin），指针不在场也能截到；状态行在 HP 行上方，攻速 1 位小数。"
+		},
+		"baton_d_settlement_clean": {
+			"description": "BATON_D 验收③：战后结算 / 战利品弹窗压在地图之上 —— 滚到 Boss 层，Boss 节点 z_index=0，绝不穿透弹窗",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.2,
+			"calls": [
+				{ "call": "debug_show_reward", "args": [], "wait": 0.8, "expect_state": [["run_probe", "reward=1"]] },
+				{ "call": "debug_scroll_to_boss", "args": [], "wait": 1.2, "expect_state": [["map_probe", "boss_z=0"]] }
+			],
+			"expect_scene_state": [["run_probe", "reward=1"], ["map_probe", "boss_z=0"]],
+			"wait_after": 0.4,
+			"$note": "Boss 节点曾经 z_index=2 压过结算弹窗；现在恒为 0，弹窗 z=110/120/130 严格在上。"
 		}
 	}
 }

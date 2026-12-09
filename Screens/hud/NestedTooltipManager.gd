@@ -150,6 +150,11 @@ func open_focus(card: Dictionary, detail: Dictionary, anchor: Rect2) -> void:
 	var node := MiniCardScene.instantiate() as Control
 	_focus_slot.add_child(node)
 	node.call("setup", card, _narrow)
+	# BATON_D：卡内状态行 hover → 保留卡片的连环说明（不关聚焦卡）。
+	if node.has_signal("status_hovered"):
+		node.connect("status_hovered", _on_focus_status_hovered)
+	if node.has_signal("status_unhovered"):
+		node.connect("status_unhovered", _on_focus_status_unhovered)
 	node.set("size", Juice.tt_card_size(_narrow))
 	_focus_slot.custom_minimum_size = Juice.tt_card_size(_narrow)
 	var dw := Juice.tt_focus_detail_width()
@@ -169,6 +174,77 @@ func open_focus(card: Dictionary, detail: Dictionary, anchor: Rect2) -> void:
 	_grace_left = Juice.tt_grace()
 	set_process(true)
 	_show_panel(_focus)
+
+
+# ===========================================================================
+# BATON_D：聚焦卡 + 状态说明（focus_chain）
+#   卡片不消失，状态的一级/二级说明贴在卡片旁边；指针回到卡片本体只收起说明。
+# ===========================================================================
+func open_status_beside(payload: Dictionary, anchor: Rect2) -> void:
+	if not _open or _mode != "focus":
+		open_chain(payload, anchor)
+		return
+	_refresh_viewport()
+	_cancel_close()
+	_hide_level3(true)
+	_clear_chain_nodes()
+	_payload = payload
+	_source = "status"
+	_sig = payload.hash()
+	_dir = 0
+	_anchor = anchor
+	_mode = "focus_chain"
+	_rebuild_l1()
+	_rebuild_l2()
+	_rebuild_l3_empty()
+	_place_focus_chain()
+	_open = true
+	_opens += 1
+	_grace_left = Juice.tt_grace()
+	set_process(true)
+	_show_panel(_l1)
+	if _l2.visible:
+		_show_panel(_l2)
+
+
+## 说明面板贴着聚焦卡：优先放左边，放不下换右边；二级再往外排一层。
+func _place_focus_chain() -> void:
+	var vp := _viewport()
+	var m := Juice.tt_safe_margin()
+	var gap := Juice.tt_panel_gap()
+	var fr := _focus.get_global_rect()
+	var l1_size := _l1.size
+	var x := fr.position.x - gap - l1_size.x
+	if x < m:
+		x = fr.end.x + gap
+	x = clampf(x, m, maxf(m, vp.x - m - l1_size.x))
+	var y := clampf(fr.position.y, m, maxf(m, vp.y - m - l1_size.y))
+	_l1.position = Vector2(x, y)
+	if not _l2.visible:
+		return
+	var l2_size := _l2.size
+	var l2_x := x - gap - l2_size.x if x < fr.position.x else x + l1_size.x + gap
+	l2_x = clampf(l2_x, m, maxf(m, vp.x - m - l2_size.x))
+	var l2_y := clampf(y, m, maxf(m, vp.y - m - l2_size.y))
+	_l2.position = Vector2(l2_x, l2_y)
+
+
+func _on_focus_status_hovered(rect: Rect2, payload: Dictionary) -> void:
+	open_status_beside(payload, rect)
+
+
+func _on_focus_status_unhovered() -> void:
+	# 关闭交给 tick 的宽限：指针还在卡片上就保留卡片，只收说明。
+	pass
+
+
+## 收掉说明、保留聚焦卡（指针回到卡片本体）。
+func _back_to_focus() -> void:
+	_hide_level3(true)
+	_clear_chain_nodes()
+	_l1.visible = false
+	_mode = "focus"
+	_grace_left = Juice.tt_grace()
 
 
 func close_all(immediate: bool = false) -> void:
@@ -250,6 +326,24 @@ func tick(delta: float) -> void:
 	if _pin:
 		_grace_left = Juice.tt_grace()
 		_sync_level3(p)
+		return
+	# BATON_D：聚焦卡 + 状态说明 —— 说明面板吃掉宽限；回到卡片本体只收说明。
+	if _mode == "focus_chain":
+		var on_chain := (_l1.visible and _l1.get_global_rect().has_point(p)) \
+			or (_l2.visible and _l2.get_global_rect().has_point(p)) \
+			or (_l3.visible and _l3.get_global_rect().has_point(p)) \
+			or _l3_bridge.has_point(p)
+		if on_chain:
+			_grace_left = Juice.tt_grace()
+			_sync_level3(p)
+			return
+		_grace_left -= maxf(delta, 0.0)
+		if _grace_left > 0.0:
+			return
+		if _focus.visible and _focus.get_global_rect().has_point(p):
+			_back_to_focus()
+		else:
+			close_all(false)
 		return
 	if _in_hot(p):
 		_grace_left = Juice.tt_grace()
@@ -580,6 +674,17 @@ func _hot_rects() -> Array[Rect2]:
 		if _focus.visible:
 			out.append(_focus.get_global_rect())
 			out.append(_anchor.merge(_focus.get_global_rect()).grow(bridge))
+		return out
+	if _mode == "focus_chain":
+		# 卡片本身也是热区：指针回到卡上时不能把卡一起关掉。
+		if _focus.visible:
+			out.append(_focus.get_global_rect())
+		if _l1.visible:
+			out.append(_l1.get_global_rect())
+		if _l2.visible:
+			out.append(_l2.get_global_rect())
+		if _l3.visible:
+			out.append(_l3.get_global_rect())
 		return out
 	if _l1.visible:
 		out.append(_l1.get_global_rect())

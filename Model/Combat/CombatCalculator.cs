@@ -53,13 +53,6 @@ namespace WarIsland.Model
 
         /// <summary>最终承伤倍率（遗物/减法光环）；&lt;=0 视为 1。</summary>
         public double DamageTakenMult;
-
-        /// <summary>
-        /// 易伤（BATON_9）：`final = max(1, Round(base × 1.5))`。
-        /// 与 <see cref="DamageTakenMult"/> 分开：易伤走"四舍五入 + 保底 1"的 StS 口径，
-        /// 遗物乘区仍然是连续值。
-        /// </summary>
-        public bool Vulnerable;
     }
 
     /// <summary>一次结算的完整拆解（给 UI / 检查 / 复盘看，不用再反推）。</summary>
@@ -221,8 +214,8 @@ namespace WarIsland.Model
                 }
                 if (baseDamage <= 0.0)
                 {
-                    // BATON_9：eff_atk = 0（力竭把 1 攻打成 0）→ 本次攻击**严格 0 伤害**，
-                    // 绝不走 max(1, …) 的保底。这是「1 攻哨塔吃力竭彻底哑火」的红线。
+                    // BATON_D：eff_atk = 0（胆怯把 1 攻打成 0）→ 本次攻击**严格 0 伤害**，
+                    // 绝不走 max(1, …) 的保底。这是「1 攻哨塔被胆怯彻底哑火」的红线。
                     br.Damage = 0.0;
                     return br;
                 }
@@ -232,8 +225,6 @@ namespace WarIsland.Model
                 // BATON_9 只焊状态运算顺序（力量/力竭/脆弱/易伤），不废除克制。
                 double raw = baseDamage + attacker.AttackAdd - br.EffectiveArmor + br.CounterBonus;
                 double baseDmg = Math.Max(minDamage, raw);
-                if (defender.Vulnerable)
-                    baseDmg = Math.Max(minDamage, StatusMath.RoundToInt(baseDmg * 1.5));
                 double dmg = baseDmg * critMult * attackMult * takenMult;
                 if (double.IsNaN(dmg) || dmg < 0.0) dmg = 0.0;
                 // 保底：任何倍率都不许把"打中了"变成 0
@@ -291,8 +282,6 @@ namespace WarIsland.Model
                 double raw = baseDamage + attacker.AttackAdd - effectiveArmor
                     + CounterBonus(rules, attacker.AttackType, defender.ArmorType);
                 double baseDmg = Math.Max(minDamage, raw);
-                if (defender.Vulnerable)
-                    baseDmg = Math.Max(minDamage, StatusMath.RoundToInt(baseDmg * 1.5));
                 double dmg = baseDmg * critFactor * attackMult * takenMult;
                 if (double.IsNaN(dmg) || dmg < 0.0) return 0.0;
                 return Math.Max(dmg, minDamage);
