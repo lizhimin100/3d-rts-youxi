@@ -1,6 +1,6 @@
 {
 	"version": 4.0,
-	"note": "战斗场景全局口味（2026-11-25 Phase 3 由 squad.json 迁名而来）。formation：自动布阵间距（全游戏数值）；combat：硬核/停火线/转向；berserk：狂暴段（当前 34 秒触发；攻速×2、护甲归零），防止纯肉盾互刮拖满 60 秒；settle：幸存单位 base_damage 单轮上限。旧的 outpost / free_defend / zone_dps_per_unit 已删除（占区抽血不再存在）。 2026-11-28 第 1 棒：新增 map 块 —— 独立战斗地图（灰褐沙石演武台 + 石栏 + 战旗）的全部观感参数；代码里不写死颜色/尺寸。战场地图与规划草地是两张独立场景，不再共用一张地图挪镜头。",
+	"note": "战斗场景全局口味（2026-11-25 Phase 3 由 squad.json 迁名而来）。formation：自动布阵间距（全游戏数值）；combat：硬核/停火线/转向；settle：幸存单位 base_damage 单轮上限。旧的 outpost / free_defend / zone_dps_per_unit 已删除（占区抽血不再存在）。 2026-11-28 第 1 棒：新增 map 块 —— 独立战斗地图（灰褐沙石演武台 + 石栏 + 战旗）的全部观感参数；代码里不写死颜色/尺寸。战场地图与规划草地是两张独立场景，不再共用一张地图挪镜头。 2026-12-11 BATON_E：**狂暴段（berserk 块）已物理删除** —— 60 秒上限到点、双方仍有活着的单位或塔 = 僵持平局（0 光点 / 0 本体血 / 平局横幅 / 回规划）。",
 	"formation": {
 		"file_pitch": 96,
 		"rank_pitch": 144,
@@ -19,12 +19,6 @@
 		"stand_off_ratio": 0.92,
 		"turn_rate_deg": 540.0,
 		"facing_deadzone_deg": 6.0
-	},
-	"berserk": {
-		"start_seconds": 19.0,
-		"attack_speed_mult": 2.0,
-		"armor_zero": true,
-		"note": "倒计时进入第 21 秒触发（2026-12-05 BATON_5 重新标定：默认遭遇战收敛为 1 名敌人，单轮更短）：五类 12 张牌的新牌组每轮双方各 14~16 个实体，单轮中位数 15s、尾部更长，20s 线会让 ~31% 的轮次进狂暴（超出 5~30% 健康区间）；21s 把它拉回 5~30% 健康带，仍然是「最后 38 秒」的兜底段而不是必经段。全员攻速×2、护甲按 0 结算；到 60 秒仍按幸存 base_damage 结算。"
 	},
 	"settle": {
 		"base_damage_cap": 48,

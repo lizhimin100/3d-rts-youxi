@@ -629,6 +629,8 @@ battle.phase.planning,规划阶段,Planning,阶段横幅标题（规划）
 battle.phase.battle,第 {n} 轮 · 交战,Round {n} · Battle,战役 HUD 阶段
 battle.phase.combat,战斗阶段,Combat,阶段横幅标题（战斗）
 battle.phase.round,第 {n} 回合,Turn {n},阶段横幅副标题
+battle.phase.draw,平局 · 僵持,Draw · Stalemate,阶段横幅标题（BATON_E 60 秒僵持平局）
+battle.phase.draw_tip,60 秒僵持：0 光点 / 0 本体血，回规划继续下一轮。,Stalemate at 60s: no orbs, no hero HP loss; back to planning.,平局横幅副标题
 battle.phase.battle_tip,交战开始：单兵自动接战，你只观察。,Battle begins: units fight automatically; you only watch.,战役 HUD 提示
 battle.intent.round,第 {round} 轮 · {name} 来犯：{comp},Round {round} · {name}: {comp},战役 HUD 意图栏（明牌：兵种+人数+定位，不显战力）
 battle.round.next,第 {n} 轮规划：重新打牌 / 建造 / 升星,"Round {n} planning: redraw, build, upgrade",战役 HUD 提示

@@ -1813,6 +1813,21 @@ func round_anchor() -> Vector2:
 	return _round_label.get_global_rect().get_center()
 
 
+## BATON_E（2026-12-11）：60 秒僵持平局横幅。
+## 与阶段横幅同一个组件，但标题/副标题走 `battle.phase.draw*`；回合号取当前轮。
+## 纯表现：不改任何规则状态（平局判定在 Model 的 BattleSim.CheckTimeLimit）。
+func show_draw_banner(round_no: int = 0) -> bool:
+	if _banner == null or not is_instance_valid(_banner):
+		return false
+	_announced_phase = ""
+	var n := round_no if round_no > 0 else maxi(int(_last_state.get("planning_index", 1)), 1)
+	if not _banner.recycled.is_connected(_on_banner_recycled):
+		_banner.recycled.connect(_on_banner_recycled)
+	_banner.call("play", I18n.t("battle.phase.draw"),
+		I18n.t("battle.phase.draw_tip"), Callable(self, "banner_target"))
+	return true
+
+
 ## 截图钩子：强制重播一次阶段横幅（纯表现，不改任何规则状态）。
 ## 与 `_announce_phase` 不同：这里**不延迟一帧**，因为截图要精确卡在"砸落中段 / 收尾途中"。
 func replay_banner(phase: String) -> bool:

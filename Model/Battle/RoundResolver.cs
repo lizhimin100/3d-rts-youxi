@@ -28,6 +28,11 @@ namespace WarIsland.Model
         public double BerserkSecond = -1.0;
         /// <summary>60 秒到点时双方都还有幸存者 → 走差值结算。</summary>
         public bool TieDiffUsed;
+        /// <summary>
+        /// **僵持平局**（BATON_E 2026-12-11）：60 秒上限到点、双方都还有活着的实体（含塔）。
+        /// 平局轮次 0 光点、0 本体血、0 结算伤害，回规划继续下一轮 —— 不结束远征。
+        /// </summary>
+        public bool Draw;
         public bool PlayerWiped;
         public bool EnemyWiped;
         public BattleStats Stats;
@@ -136,6 +141,27 @@ namespace WarIsland.Model
             r.EnemyWiped = r.EnemySurvivors == 0;
             r.BerserkTriggered = battle.Berserk;
             r.BerserkSecond = battle.BerserkAt;
+
+            // BATON_E：僵持平局是**独立分支**，绝不落进"差值结算"。
+            // 平局 = 0 光点 / 0 本体血 / 0 结算伤害；塔与幸存者都照旧算"这一方还站着"。
+            if (battle.Draw)
+            {
+                r.Draw = true;
+                r.PlayerSurvivors = battle.Survivors(0).Count;
+                r.EnemySurvivors = battle.Survivors(1).Count;
+                r.PlayerBaseDamage = 0.0;
+                r.EnemyBaseDamage = 0.0;
+                r.PlayerBaseDamageApplied = 0.0;
+                r.EnemyBaseDamageApplied = 0.0;
+                r.TieDiffUsed = false;
+                r.DamagePool = 0;
+                r.Notes.Add($"60 秒僵持平局：双方各剩 {r.PlayerSurvivors}/{r.EnemySurvivors} 个实体" +
+                            $"（含塔），0 光点 / 0 本体血");
+                r.EnemyBaseHpAfter = Math.Max(enemyBaseHpBefore, 0.0);
+                r.PlayerBaseHpAfter = Math.Max(playerBaseHpBefore, 0.0);
+                return r;
+            }
+
 
             double pRaw = battle.SurvivorBaseDamage(0, cap);
             double eRaw = battle.SurvivorBaseDamage(1, cap);

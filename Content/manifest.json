@@ -103,7 +103,7 @@
 		},
 		{
 			"path": "Screens/hud/DeckPileViewer.gd",
-			"size": 9095
+			"size": 9356
 		},
 		{
 			"path": "Screens/hud/DeckPileViewer.gd.uid",
@@ -319,7 +319,7 @@
 		},
 		{
 			"path": "Screens/hud/卡牌.tscn",
-			"size": 9480
+			"size": 9783
 		},
 		{
 			"path": "Screens/hud/卡牌动画层.gd",
@@ -339,7 +339,7 @@
 		},
 		{
 			"path": "Screens/hud/场景转场.gd",
-			"size": 3715
+			"size": 3818
 		},
 		{
 			"path": "Screens/hud/场景转场.gd.uid",
@@ -351,7 +351,7 @@
 		},
 		{
 			"path": "Screens/hud/属性档位.gd",
-			"size": 2172
+			"size": 2244
 		},
 		{
 			"path": "Screens/hud/属性档位.gd.uid",
@@ -367,11 +367,11 @@
 		},
 		{
 			"path": "Screens/hud/意图提示.tscn",
-			"size": 2040
+			"size": 2108
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 82496
+			"size": 83235
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -391,11 +391,11 @@
 		},
 		{
 			"path": "Screens/hud/战斗倒计时.tscn",
-			"size": 1510
+			"size": 1559
 		},
 		{
 			"path": "Screens/hud/手牌区.gd",
-			"size": 3686
+			"size": 3770
 		},
 		{
 			"path": "Screens/hud/手牌区.gd.uid",
@@ -451,7 +451,7 @@
 		},
 		{
 			"path": "Screens/hud/结算分伤面板.tscn",
-			"size": 2229
+			"size": 2305
 		},
 		{
 			"path": "Screens/hud/闪光迸发.gd",
@@ -467,7 +467,7 @@
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd",
-			"size": 8465
+			"size": 8687
 		},
 		{
 			"path": "Screens/hud/阶段横幅.gd.uid",
@@ -739,7 +739,7 @@
 		},
 		{
 			"path": "Screens/ui/ThemeShowcase.tscn",
-			"size": 33959
+			"size": 34956
 		},
 		{
 			"path": "Screens/world/art/juice_config.gd",
@@ -771,7 +771,7 @@
 		},
 		{
 			"path": "Screens/world/art/地表资源.gd",
-			"size": 11979
+			"size": 12264
 		},
 		{
 			"path": "Screens/world/art/地表资源.gd.uid",
@@ -919,7 +919,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役地形.gd",
-			"size": 15743
+			"size": 16130
 		},
 		{
 			"path": "Screens/world/battle/战役地形.gd.uid",
@@ -935,7 +935,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 171926
+			"size": 172533
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -967,7 +967,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战斗地形.gd",
-			"size": 15101
+			"size": 15483
 		},
 		{
 			"path": "Screens/world/battle/战斗地形.gd.uid",
@@ -1091,7 +1091,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs",
-			"size": 22774
+			"size": 23072
 		},
 		{
 			"path": "Model/Battle/Phase3Checks.cs.uid",
@@ -1107,7 +1107,7 @@
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs",
-			"size": 10320
+			"size": 11916
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs.uid",
@@ -1511,7 +1511,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 127255
+			"size": 129513
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1527,7 +1527,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleState.cs",
-			"size": 15082
+			"size": 15666
 		},
 		{
 			"path": "Model/Squad/BattleState.cs.uid",
@@ -1535,7 +1535,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs",
-			"size": 9843
+			"size": 8810
 		},
 		{
 			"path": "Model/Squad/BattleTuning.cs.uid",
@@ -1543,7 +1543,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 57403
+			"size": 58126
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1611,7 +1611,7 @@
 		},
 		{
 			"path": "Engine/audio/synth_bank.gd",
-			"size": 9224
+			"size": 9465
 		},
 		{
 			"path": "Engine/audio/synth_bank.gd.uid",
@@ -1627,7 +1627,7 @@
 		},
 		{
 			"path": "Engine/boot/app.gd",
-			"size": 4034
+			"size": 4166
 		},
 		{
 			"path": "Engine/boot/app.gd.uid",
@@ -1799,7 +1799,7 @@
 		},
 		{
 			"path": "Tests/checks/synth_probe.gd",
-			"size": 10672
+			"size": 10928
 		},
 		{
 			"path": "Tests/checks/synth_probe.gd.uid",
@@ -1807,7 +1807,7 @@
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd",
-			"size": 24119
+			"size": 24065
 		},
 		{
 			"path": "Tests/sim/run_simulate.gd.uid",
@@ -1871,7 +1871,7 @@
 		},
 		{
 			"path": "Tools/gen/gen_shell_board.py",
-			"size": 14231
+			"size": 14586
 		},
 		{
 			"path": "Tools/migrate/purge_legacy_units.py",
@@ -1883,7 +1883,7 @@
 		},
 		{
 			"path": "Tools/migrate/v1_report.json",
-			"size": 85553
+			"size": 91711
 		},
 		{
 			"path": "Tools/qa/bridge_probe.ps1",
@@ -1903,7 +1903,7 @@
 		},
 		{
 			"path": "Tools/做左右看待机.py",
-			"size": 9348
+			"size": 9597
 		},
 		{
 			"path": "Tools/动画帧图.gd",
@@ -1951,7 +1951,7 @@
 		},
 		{
 			"path": "Tools/地形生成/模板文件/cell_lut_样例.txt",
-			"size": 1351
+			"size": 1381
 		},
 		{
 			"path": "Tools/地形生成/模板文件/terrain_blend.gdshader",
@@ -1995,19 +1995,23 @@
 		},
 		{
 			"path": "Tools/建模/rig_human.py",
-			"size": 21537
+			"size": 21965
 		},
 		{
 			"path": "Tools/建模/rts_kit.py",
-			"size": 43909
+			"size": 45031
 		},
 		{
 			"path": "Tools/建模/run_v2.py",
-			"size": 9070
+			"size": 9310
 		},
 		{
 			"path": "Tools/建模/style_v2.py",
-			"size": 23978
+			"size": 24563
+		},
+		{
+			"path": "Tools/建模/v3/_anim_test.glb",
+			"size": 5172
 		},
 		{
 			"path": "Tools/建模/v3/_anim_test.py",
@@ -2047,7 +2051,7 @@
 		},
 		{
 			"path": "Tools/建模/v3/kit3.py",
-			"size": 32955
+			"size": 33765
 		},
 		{
 			"path": "Tools/建模/v3/props.py",
@@ -2063,7 +2067,7 @@
 		},
 		{
 			"path": "Tools/建模/v5/texgen.py",
-			"size": 19131
+			"size": 19642
 		},
 		{
 			"path": "Tools/建模/v5/textured.py",
@@ -2235,7 +2239,7 @@
 		},
 		{
 			"path": "Content/data/battle.json",
-			"size": 4331
+			"size": 3842
 		},
 		{
 			"path": "Content/data/combat.json",
@@ -2247,7 +2251,7 @@
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
-			"size": 25522
+			"size": 26975
 		},
 		{
 			"path": "Content/data/events.json",
@@ -2259,7 +2263,7 @@
 		},
 		{
 			"path": "Content/data/levels.json",
-			"size": 71735
+			"size": 74737
 		},
 		{
 			"path": "Content/data/map_shells.json",
@@ -2303,7 +2307,7 @@
 		},
 		{
 			"path": "Content/data/talents.json",
-			"size": 1070
+			"size": 1085
 		},
 		{
 			"path": "Content/data/units.json",
@@ -2315,7 +2319,7 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 134460
+			"size": 134738
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
@@ -2331,7 +2335,7 @@
 		},
 		{
 			"path": "Content/keys/assets.json",
-			"size": 11669
+			"size": 11881
 		},
 		{
 			"path": "addons/map_shell_editor/plugin.cfg",

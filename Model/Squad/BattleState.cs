@@ -96,7 +96,22 @@ namespace WarIsland.Model
         }
     }
 
-    /// <summary>一名独立单兵的快照（世界坐标，米）。</summary>
+    /// <summary>
+    /// 一场战斗的结局词表（跨语言契约：`BattleView.Outcome` / `RoundResult` / HUD 横幅共用）。
+    /// `Draw` = **僵持平局**（BATON_E 2026-12-11）：60 秒到点、双方都还有活着的单位或塔，
+    /// 0 光点、0 本体血、0 结算伤害，回规划继续下一轮。
+    /// </summary>
+    public static class BattleOutcomes
+    {
+        public const string None = "";
+        public const string Win = "win";
+        public const string Lose = "lose";
+        public const string Draw = "draw";
+    }
+
+    /// <summary>
+    /// 一名独立单兵的快照（世界坐标，米）。
+    /// </summary>
     public sealed class UnitView
     {
         public int Id;

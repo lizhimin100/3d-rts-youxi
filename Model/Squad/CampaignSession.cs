@@ -89,6 +89,11 @@ namespace WarIsland.Model
         /// <summary>每张手牌的来源（opening / draw / reshuffle），与 <see cref="Hand"/> 一一对应。</summary>
         public readonly List<string> HandSources = new List<string>();
         public int RoundsPlayed;
+        /// <summary>
+        /// 最近一轮是否是**僵持平局**（BATON_E）：60 秒到点、双方仍有活着的单位或塔。
+        /// 表现层读到它在结算后播「平局」横幅，然后照常回规划继续下一轮。
+        /// </summary>
+        public bool LastRoundDraw;
         public string Outcome = "";
         public double PlayerBaseHp;
         public double EnemyBaseHp;
@@ -263,6 +268,11 @@ namespace WarIsland.Model
         private string _outcome = "";
         /// <summary>上一轮结算打出的分伤点数（0 = 这轮没打出去）。</summary>
         private int _lastPool;
+        /// <summary>
+        /// 上一轮是否**僵持平局**（BATON_E）：60 秒到点、双方都还有活着的单位或塔。
+        /// 平局轮次不改基地血、不产生光点、也不结束远征 —— 表现层据此播「平局」横幅后回规划。
+        /// </summary>
+        private bool _lastRoundDraw;
         /// <summary>最近一次确认分伤的战报摘要（表现层跳字用）。</summary>
         private string _allocSummary = "";
 
@@ -824,6 +834,7 @@ namespace WarIsland.Model
                 _enemyHp = rr.EnemyBaseHpAfter;
             }
             _roundResults.Add(rr);
+            _lastRoundDraw = rr.Draw;
             Battle.SetBaseHp(_playerHp, _enemyHp, _playerHpMax, _enemyHpMax);
             Battle.Finish(up ? "time" : "wipe");
             _settled = true;
@@ -989,6 +1000,7 @@ namespace WarIsland.Model
                 HandCount = Match.Hand.Count,
                 ReshuffleThisRound = Match.ReshuffleThisRound,
                 RoundsPlayed = _roundResults.Count,
+                LastRoundDraw = _lastRoundDraw,
                 Outcome = _outcome,
                 PlayerBaseHp = _playerHp,
                 EnemyBaseHp = _enemyHp,

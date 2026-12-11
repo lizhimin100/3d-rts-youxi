@@ -291,6 +291,8 @@ var hand_count := 0
 ## 规划期已立起来的塔座数（defense 卡产出；screens.json 的断言读它）
 var planned_towers := 0
 var draw_count := 0
+## BATON_E：本局累计**平局轮数**（60 秒僵持，0 光点 / 0 本体血）；截图/自检读它。
+var draw_rounds := 0
 var discard_count := 0
 var hand_probe := ""
 var aim_probe := ""
@@ -1464,6 +1466,15 @@ func _finish_round(animate: bool = true) -> void:
 		_enter_allocation()
 		return
 	_switching = false
+	if bool(_state.get("last_round_draw", false)):
+		# BATON_E：60 秒僵持平局 —— 0 光点 / 0 本体血，不结束远征；播清晰平局横幅后回规划。
+		status_text = I18n.t("battle.phase.draw_tip")
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("show_draw_banner"):
+			_hud.call("show_draw_banner", int(_state.get("round_index", 0)) + 1)
+		draw_rounds += 1
+		_refresh(true)
+		_play_transition(func() -> void: _swap_to_planning())
+		return
 	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
 	_refresh(true)
 	_play_transition(func() -> void: _swap_to_planning())

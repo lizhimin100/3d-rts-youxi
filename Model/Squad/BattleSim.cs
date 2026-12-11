@@ -258,8 +258,13 @@ namespace WarIsland.Model
         private readonly RoundModifiers _playerMods = new RoundModifiers();
         private readonly RoundModifiers _enemyMods = new RoundModifiers();
         private ArmyModifiers _playerArmyMods = new ArmyModifiers();
-        private bool _berserk;
-        private double _berserkAt = -1.0;
+        /// <summary>
+        /// 60 秒硬上限（BATON_E）：来自关卡 <see cref="LevelDef.RoundSeconds"/>，缺省
+        /// <see cref="LevelDef.RoundSecondsSpec"/>。到点后的收场规则见 <see cref="CheckTimeLimit"/>。
+        /// </summary>
+        private double _timeLimit = LevelDef.RoundSecondsSpec;
+        /// <summary>本场是否以"僵持"收场（到点时双方都还有活着的单位/塔）。</summary>
+        private bool _draw;
 
         public BattleSim(UnitCatalog units, CombatRules rules, BattleArena arena, PlanningConfig planning, int seed,
             BattleTuning tuning = null, StatusCatalog statuses = null, TalentCatalog talents = null)
@@ -277,6 +282,8 @@ namespace WarIsland.Model
             _enemyBaseHp = Math.Max(arena.EnemyBaseHp, 0.0);
             _playerBaseHpMax = _playerBaseHp;
             _enemyBaseHpMax = _enemyBaseHp;
+            if (arena.Level != null && arena.Level.RoundSeconds > 0.0)
+                _timeLimit = arena.Level.RoundSeconds;
         }
 
         public BattleArena Arena => _arena;
@@ -443,9 +450,20 @@ namespace WarIsland.Model
             _playerArmyMods = mods ?? new ArmyModifiers();
         }
 
-        /// <summary>45 秒狂暴是否已触发（结算/报告用）。</summary>
-        public bool Berserk => _berserk;
-        public double BerserkAt => _berserkAt;
+        /// <summary>
+        /// 本场是否以**僵持平局**收场（BATON_E，2026-12-11）：60 秒上限到点、双方都还有活着的实体
+        /// （含 `is_tower` 的塔）。平局 = 0 光点、0 本体血、0 结算伤害。
+        /// </summary>
+        public bool Draw => _draw;
+        /// <summary>本场时间上限（秒）—— 60 秒硬上限的唯一读数口。</summary>
+        public double TimeLimit => _timeLimit;
+
+        /// <summary>
+        /// **狂暴已物理下线**（BATON_E 2026-12-11）。字段保留只为旧报告/旧存档字段兼容，
+        /// 永远返回 false / -1 —— 60 秒到点不再是"狂暴加速"，而是僵持平局。
+        /// </summary>
+        public bool Berserk => false;
+        public double BerserkAt => -1.0;
 
         /// <summary>
         /// 把当前策略加成重新灌到已经落地的小队上（即时出兵模式下，
@@ -1253,7 +1271,6 @@ namespace WarIsland.Model
             if (_phase == BattlePhases.CombatSettlement) return;
 
             _time += dt;
-            UpdateBerserk();
             SpawnDueWaves(_time);
 
             UpdateOrders(dt);
@@ -1267,8 +1284,10 @@ namespace WarIsland.Model
             UpdateStats(dt);
             UpdateStates(dt);
             CheckAnnihilation();
+            CheckTimeLimit();
             // 2026-11-24：基地血量不再由战场逐 tick 抽取；
             // 60 秒后由 RoundResolver 按幸存者 pop_weight 一次性结算。
+            // 2026-12-11 BATON_E：60 秒到点且双方都还有人 → 僵持平局（见 CheckTimeLimit）。
         }
 
         /// <summary>
@@ -1360,19 +1379,40 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 45 秒狂暴：全员攻速 ×N、护甲按 0 结算。
-        /// 只改"出手频率/承伤"，不改伤害数值本身 —— 配平仍看 combat.json。
+        /// 60 秒硬上限（BATON_E 2026-12-11：狂暴段下线后的唯一时间收场）。
+        ///
+        /// 规则（唯一实现）：
+        ///   · 到点时**双方都还有活着的实体（含塔）** → 僵持平局 `Draw`：
+        ///     0 光点、0 本体血、0 结算伤害，回规划继续下一轮；
+        ///   · 到点时只有一方还有实体（另一方连塔都没了）→ 按常规清场判胜负
+        ///     （`CheckAnnihilation` 会先一步收场，这里只兜"波次未出完"的边角）。
+        /// 这里**不改任何数值**，只是把"时间到"翻译成规则结论。
         /// </summary>
-        private void UpdateBerserk()
+        private void CheckTimeLimit()
         {
-            if (_berserk) return;
-            if (_tuning.BerserkStartSeconds <= 0.0) return;
-            if (_time + Eps < _tuning.BerserkStartSeconds) return;
-            _berserk = true;
-            _berserkAt = Round2(_time);
-            _stats.BerserkTriggered = true;
-            _stats.BerserkSecond = _berserkAt;
+            if (_finished) return;
+            if (_phase != BattlePhases.CombatActive) return;
+            if (_timeLimit <= 0.0) return;
+            if (_time + Eps < _timeLimit) return;
+
+            bool playerHolds = AliveEntities(0) > 0;
+            bool enemyHolds = AliveEntities(1) > 0;
+            if (playerHolds && enemyHolds)
+            {
+                _draw = true;
+                _outcome = BattleOutcomes.Draw;
+                _finished = true;
+                return;
+            }
+            // 一方已经空了：仍然走清场口径，不制造"空局平局"。
+            _outcome = playerHolds ? BattleOutcomes.Win : BattleOutcomes.Lose;
+            _finished = true;
         }
+
+        /// <summary>
+        /// 45 秒狂暴：**已于 2026-12-11 BATON_E 物理下线**。
+        /// 运行期不再有任何"攻速×N / 护甲归零"的加速段；60 秒到点走 <see cref="CheckTimeLimit"/>。
+        /// </summary>
 
         // =================================================================
         // 指令 → 移动
@@ -2047,11 +2087,9 @@ namespace WarIsland.Model
                 double effAttack = StatusMath.EffectiveAttack(baseAttack, aggA);
                 double baseArmor = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
                 double effArmor = StatusMath.EffectiveArmor(baseArmor, aggD);
-                if (_berserk && _tuning.BerserkArmorZero) effArmor = 0.0;
 
+                // BATON_E：狂暴段的"护甲归零 / 攻速×2"随机制一起删除，这里只保留纯状态修正。
                 double cooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, aggA);
-                if (_berserk && _tuning.BerserkAttackSpeedMult > 0.0)
-                    cooldown /= _tuning.BerserkAttackSpeedMult;
 
                 // 胆怯把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却。
                 if (effAttack <= 0.0)
@@ -2570,7 +2608,7 @@ namespace WarIsland.Model
                 _statuses.Evaluate(new StatusQuery
                 {
                     Time = _time,
-                    Berserk = _berserk,
+                    Berserk = false,
                     Side = unit.Side,
                     SpawnUnitsAdd = unit.SpawnUnitsAdd,
                     SpawnRangeAdd = unit.SpawnRangeAdd,
@@ -2634,7 +2672,7 @@ namespace WarIsland.Model
                     _statuses.Evaluate(new StatusQuery
                     {
                         Time = _time,
-                        Berserk = _berserk,
+                        Berserk = false,
                         Side = s.Side,
                         SpawnUnitsAdd = s.SpawnUnitsAdd,
                         SpawnRangeAdd = s.SpawnRangeAdd,

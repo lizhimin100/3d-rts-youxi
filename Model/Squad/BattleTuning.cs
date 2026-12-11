@@ -9,8 +9,10 @@ namespace WarIsland.Model
     /// 2026-11-24 冻结后只剩三块：
     ///   · formation：自动布阵间距（全游戏数值）；
     ///   · combat：硬核/停火线/转向；
-    ///   · berserk / settle：狂暴段（默认 45s，当前数据 34s）与 60 秒结算。
+    ///   · settle：60 秒到点 / 平局的结算上限。
     /// 旧的 outpost / free_defend / zone_dps 已物理删除（占区抽血不再存在）。
+    /// **2026-12-11 BATON_E：berserk 段整块物理删除** —— 60 秒上限就是唯一的时间收场，
+    /// 双方还有活着的单位/塔 → 僵持平局（0 光点 / 0 本体血），不再有攻速×2 / 护甲归零。
     /// </summary>
     public sealed class BattleTuning
     {
@@ -34,11 +36,6 @@ namespace WarIsland.Model
         public double StandOffRatio = 0.92;
         public double TurnRateDeg = 540.0;
         public double FacingDeadzoneDeg = 6.0;
-
-        // ---- 狂暴段（防纯肉盾互刮拖满 60 秒；触发秒数由 battle.json 给） ----
-        public double BerserkStartSeconds = 45.0;
-        public double BerserkAttackSpeedMult = 2.0;
-        public bool BerserkArmorZero = true;
 
         // ---- 战前布阵（三段状态机的第一段）----
         /// <summary>战前布阵倒计时默认 3 秒（battle.json 的 formation.countdown_seconds）。</summary>
@@ -75,14 +72,6 @@ namespace WarIsland.Model
                 t.StandOffRatio = JVal.Double(combat, "stand_off_ratio", t.StandOffRatio);
                 t.TurnRateDeg = JVal.Double(combat, "turn_rate_deg", t.TurnRateDeg);
                 t.FacingDeadzoneDeg = JVal.Double(combat, "facing_deadzone_deg", t.FacingDeadzoneDeg);
-            }
-
-            var berserk = JVal.Dict(d, "berserk");
-            if (berserk != null)
-            {
-                t.BerserkStartSeconds = JVal.Double(berserk, "start_seconds", t.BerserkStartSeconds);
-                t.BerserkAttackSpeedMult = JVal.Double(berserk, "attack_speed_mult", t.BerserkAttackSpeedMult);
-                t.BerserkArmorZero = JVal.Bool(berserk, "armor_zero", t.BerserkArmorZero);
             }
 
             var settle = JVal.Dict(d, "settle");
@@ -131,13 +120,8 @@ namespace WarIsland.Model
             if (FilePitch < RankPitch * 0.5)
                 errors.Add($"battle.json：file_pitch={FilePitch} 小于 rank_pitch 的一半，排内会挤成一列");
 
-            // 2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，单轮中位数掉到 ~13 秒，
-            // 34 秒的狂暴永远触发不了（等于死机制）。下限放到 12 秒，让数据能配出
-            // "只在最长的僵持局触发"的兜底点；上限仍是 round_seconds - 5。
-            if (BerserkStartSeconds < 12.0 || BerserkStartSeconds > LevelDef.RoundSecondsSpec - 5.0)
-                errors.Add($"battle.json：berserk.start_seconds={BerserkStartSeconds} 越界（12..{LevelDef.RoundSecondsSpec - 5:0}）");
-            if (BerserkAttackSpeedMult < 1.0 || BerserkAttackSpeedMult > 4.0)
-                errors.Add($"battle.json：berserk.attack_speed_mult={BerserkAttackSpeedMult} 越界（1..4）");
+            // 2026-12-11 BATON_E：狂暴段已下线 —— 这条校验随机制一起删除。
+            // 60 秒到点 = 僵持平局，不再需要"狂暴兜底点"的区间判定。
             if (BaseDamageCap < 1 || BaseDamageCap > 200)
                 errors.Add($"battle.json：settle.base_damage_cap={BaseDamageCap} 越界（1..200）");
 

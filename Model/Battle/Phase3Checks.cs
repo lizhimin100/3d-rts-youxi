@@ -16,14 +16,11 @@ namespace WarIsland.Model
     public static class BalanceBand
     {
         /// <summary>
-        /// 狂暴率区间（2026-11-27 StS 3 CP 经济重标定：0.05 下限保留）。
-        ///
-        /// 为什么还是 5% 下限：狂暴触发点由 battle.json 给（2026-11-28 低数值迭代 34s）。3 CP 经济把每轮
-        /// 规模压到 18 人上下，绝大多数轮次在 20~25 秒分胜负，只有"双方都是肉"的僵持局
-        /// 才拖到狂暴段 —— 实测 5% 是健康读数，说明狂暴不是死机制。
+        /// 狂暴率区间：**2026-12-11 BATON_E 起作废**（狂暴段整块下线，读数恒 0）。
+        /// 保留常量只为旧报告字段兼容，<see cref="Violations"/> 不再判它。
         /// </summary>
-        public const double BerserkRateMin = 0.05;
-        public const double BerserkRateMax = 0.30;
+        public const double BerserkRateMin = 0.0;
+        public const double BerserkRateMax = 1.0;
         public const double WinRateMin = 0.45;
         public const double WinRateMax = 0.55;
         /// <summary>
@@ -69,13 +66,16 @@ namespace WarIsland.Model
         }
 
         /// <summary>返回违例描述（空 = 全部在区间内）。</summary>
+        /// <remarks>
+        /// <paramref name="berserkRate"/> **不再参与判定**（BATON_E 2026-12-11：狂暴段下线，
+        /// 60 秒到点改为僵持平局）。参数保留只为旧调用点与旧报告字段不用改签名。
+        /// </remarks>
         public static List<string> Violations(double berserkRate, double winRate,
             double avgRounds, double avgRoundSeconds, string mode = "base")
         {
+            _ = berserkRate;
             RoundSecondsBand(mode, out double secMin, out double secMax);
             var list = new List<string>();
-            if (berserkRate < BerserkRateMin || berserkRate > BerserkRateMax)
-                list.Add($"狂暴率 {berserkRate:0.###} 不在 {BerserkRateMin}..{BerserkRateMax}");
             if (winRate < WinRateMin || winRate > WinRateMax)
                 list.Add($"胜率 {winRate:0.###} 不在 {WinRateMin}..{WinRateMax}");
             if (avgRounds < AvgRoundsMin || avgRounds > AvgRoundsMax)
