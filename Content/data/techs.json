@@ -1,0 +1,171 @@
+{
+	"version": 1.0,
+	"note": "BATON_E（2026-12-11）：付费科技表。**所有科技共用四维 target_filter**（relation + roles/natures/planes），不许在代码里写 melee/ranged 分支。12 条通用叠层链（common → uncommon → rare，近战攻/甲 + 远程攻/甲）+ 3 条单位科技（步兵顶盾 / 民兵训练 / 箭术训练）。**cost 与 stat_mods 的数值为占位**（制作人尚未给出价格表），只有形状与链路是本棒定稿；改数值只改这里。unit 类科技的 id 同时是单位的技能 id —— 没研究就不启用那条技能。",
+	"techs": [
+		{
+			"id": "iron_sword",
+			"name_key": "tech.iron_sword.name",
+			"desc_key": "tech.iron_sword.desc",
+			"rarity": "common",
+			"category": "generic",
+			"cost": 40,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": [ { "stat": "atk", "flat": 1 } ]
+		},
+		{
+			"id": "steel_sword",
+			"name_key": "tech.steel_sword.name",
+			"desc_key": "tech.steel_sword.desc",
+			"rarity": "uncommon",
+			"category": "generic",
+			"cost": 70,
+			"prereq": "iron_sword",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": [ { "stat": "atk", "flat": 1 } ]
+		},
+		{
+			"id": "mithril_sword",
+			"name_key": "tech.mithril_sword.name",
+			"desc_key": "tech.mithril_sword.desc",
+			"rarity": "rare",
+			"category": "generic",
+			"cost": 110,
+			"prereq": "steel_sword",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": [ { "stat": "atk", "flat": 2 } ]
+		},
+		{
+			"id": "iron_armor",
+			"name_key": "tech.iron_armor.name",
+			"desc_key": "tech.iron_armor.desc",
+			"rarity": "common",
+			"category": "generic",
+			"cost": 40,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": [ { "stat": "armor", "flat": 1 } ]
+		},
+		{
+			"id": "steel_armor",
+			"name_key": "tech.steel_armor.name",
+			"desc_key": "tech.steel_armor.desc",
+			"rarity": "uncommon",
+			"category": "generic",
+			"cost": 70,
+			"prereq": "iron_armor",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": [ { "stat": "armor", "flat": 1 } ]
+		},
+		{
+			"id": "mithril_armor",
+			"name_key": "tech.mithril_armor.name",
+			"desc_key": "tech.mithril_armor.desc",
+			"rarity": "rare",
+			"category": "generic",
+			"cost": 110,
+			"prereq": "steel_armor",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": [ { "stat": "armor", "flat": 1 } ]
+		},
+		{
+			"id": "iron_arrows",
+			"name_key": "tech.iron_arrows.name",
+			"desc_key": "tech.iron_arrows.desc",
+			"rarity": "common",
+			"category": "generic",
+			"cost": 40,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": [ { "stat": "atk", "flat": 1 } ]
+		},
+		{
+			"id": "steel_arrows",
+			"name_key": "tech.steel_arrows.name",
+			"desc_key": "tech.steel_arrows.desc",
+			"rarity": "uncommon",
+			"category": "generic",
+			"cost": 70,
+			"prereq": "iron_arrows",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": [ { "stat": "atk", "flat": 1 } ]
+		},
+		{
+			"id": "mithril_arrows",
+			"name_key": "tech.mithril_arrows.name",
+			"desc_key": "tech.mithril_arrows.desc",
+			"rarity": "rare",
+			"category": "generic",
+			"cost": 110,
+			"prereq": "steel_arrows",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": [ { "stat": "atk", "flat": 2 } ]
+		},
+		{
+			"id": "leather_armor",
+			"name_key": "tech.leather_armor.name",
+			"desc_key": "tech.leather_armor.desc",
+			"rarity": "common",
+			"category": "generic",
+			"cost": 40,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": [ { "stat": "armor", "flat": 1 } ]
+		},
+		{
+			"id": "chain_armor",
+			"name_key": "tech.chain_armor.name",
+			"desc_key": "tech.chain_armor.desc",
+			"rarity": "uncommon",
+			"category": "generic",
+			"cost": 70,
+			"prereq": "leather_armor",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": [ { "stat": "armor", "flat": 1 } ]
+		},
+		{
+			"id": "mithril_light_armor",
+			"name_key": "tech.mithril_light_armor.name",
+			"desc_key": "tech.mithril_light_armor.desc",
+			"rarity": "rare",
+			"category": "generic",
+			"cost": 110,
+			"prereq": "chain_armor",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": [ { "stat": "armor", "flat": 1 } ]
+		},
+		{
+			"id": "tech_infantry_shield",
+			"name_key": "tech.tech_infantry_shield.name",
+			"desc_key": "tech.tech_infantry_shield.desc",
+			"rarity": "common",
+			"category": "unit",
+			"cost": 45,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": []
+		},
+		{
+			"id": "tech_militia_training",
+			"name_key": "tech.tech_militia_training.name",
+			"desc_key": "tech.tech_militia_training.desc",
+			"rarity": "common",
+			"category": "unit",
+			"cost": 45,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["melee"] },
+			"stat_mods": []
+		},
+		{
+			"id": "tech_archer_training",
+			"name_key": "tech.tech_archer_training.name",
+			"desc_key": "tech.tech_archer_training.desc",
+			"rarity": "uncommon",
+			"category": "unit",
+			"cost": 70,
+			"prereq": "",
+			"target_filter": { "relation": "ally", "roles": ["ranged"] },
+			"stat_mods": []
+		}
+	]
+}

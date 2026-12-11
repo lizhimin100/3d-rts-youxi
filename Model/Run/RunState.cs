@@ -58,11 +58,25 @@ namespace WarIsland.Model
         public bool Sold;
     }
 
+    /// <summary>
+    /// 商店里的一格**付费科技**（BATON_E）：槽 1 = 随机 `generic`，槽 2 = 随机 `unit`。
+    /// 价格直接读 `techs.json` 的 `cost`（不在代码里另定一份价格表）。
+    /// </summary>
+    public sealed class RunShopTech
+    {
+        public string TechId = "";
+        public string Rarity = TechRarities.Common;
+        public int Price;
+        public bool Sold;
+    }
+
     public sealed class RunShopState
     {
         public int NodeId = -1;
         public readonly List<RunShopCard> Cards = new List<RunShopCard>();
         public readonly List<RunShopScroll> Scrolls = new List<RunShopScroll>();
+        /// <summary>**2 个固定科技位**：槽 1 通用 / 槽 2 单位（各用一次独立随机，不吃牌组筛选）。</summary>
+        public readonly List<RunShopTech> Techs = new List<RunShopTech>();
         public int RemovalsUsed;
     }
 
@@ -71,6 +85,9 @@ namespace WarIsland.Model
         public int NodeId = -1;
         public bool Rested;
         public bool Forged;
+        /// <summary>第三选：**付费研究**（BATON_E）。与休整/锻造三选一。</summary>
+        public bool Researched;
+        public string ResearchedTechId = "";
         /// <summary>最近一次休整真正恢复的血量（封顶后可能小于 heal_amount，0 = 满血时休整）。</summary>
         public int Healed;
         public string ForgedCardId = "";
@@ -193,6 +210,26 @@ namespace WarIsland.Model
 
         public readonly List<RunCard> Deck = new List<RunCard>();
         public readonly List<RunNode> Nodes = new List<RunNode>();
+
+        // ---- BATON_E：付费科技（本局已研究 + 注册表）----
+        /// <summary>科技注册表（桥在长局开局时挂上；空表 = 本局无科技）。</summary>
+        public TechCatalog Techs { get; set; } = TechCatalog.Empty;
+        /// <summary>本局已研究的科技 id（**只增不减**，跨节点保留）。</summary>
+        public readonly List<string> ResearchedTechs = new List<string>();
+
+        public bool HasTech(string techId)
+        {
+            return !string.IsNullOrEmpty(techId) && ResearchedTechs.Contains(techId);
+        }
+
+        /// <summary>当前可研究科技（营火付费研究的候选表）。</summary>
+        public List<TechDef> EligibleTechs() => Techs.Eligible(ResearchedTechs);
+
+        public TechDef EligibleTech(string techId)
+        {
+            TechDef def = Techs.Get(techId);
+            return def != null && Techs.IsEligible(def, ResearchedTechs) ? def : null;
+        }
 
         private readonly Rng _rng;
 
@@ -596,6 +633,7 @@ namespace WarIsland.Model
                 });
             }
             BuildShopScrolls(state);
+            BuildShopTechs(state);
             return state;
         }
 
@@ -621,6 +659,54 @@ namespace WarIsland.Model
                     Price = RoundPrice(basePrice, factor),
                 });
             }
+        }
+
+        /// <summary>
+        /// **商店 2 个固定科技位**（BATON_E）：
+        ///   · 槽 1 = 随机 `generic` 科技；槽 2 = 随机 `unit` 科技；
+        ///   · 每槽各自一次独立随机（同一店两槽不会互相顶掉）；
+        ///   · 只按"本局可研究"过滤，**不吃牌组筛选**；
+        ///   · 该槽没有候选（例如整条链都研究完了）就留空，不硬塞。
+        /// </summary>
+        private void BuildShopTechs(RunShopState state)
+        {
+            if (Techs == null || Techs.Count == 0) return;
+            var eligible = Techs.Eligible(ResearchedTechs);
+            AddShopTech(state, eligible, TechCategories.Generic);
+            AddShopTech(state, eligible, TechCategories.Unit);
+        }
+
+        private void AddShopTech(RunShopState state, List<TechDef> eligible, string category)
+        {
+            var pool = new List<TechDef>();
+            for (int i = 0; i < eligible.Count; i++)
+            {
+                if (eligible[i].Category == category) pool.Add(eligible[i]);
+            }
+            if (pool.Count == 0) return;
+            TechDef pick = pool[_rng.RangeInt(0, pool.Count - 1)];
+            state.Techs.Add(new RunShopTech
+            {
+                TechId = pick.Id,
+                Rarity = pick.Rarity,
+                Price = Math.Max(pick.Cost, 0),
+            });
+        }
+
+        /// <summary>买一格科技：先查资格（不重复研究），再扣金 —— 失败一个铜板都不扣。</summary>
+        public RunActionResult BuyShopTech(int slot)
+        {
+            if (Shop == null) return RunActionResult.Fail("no_shop");
+            if (slot < 0 || slot >= Shop.Techs.Count) return RunActionResult.Fail("slot");
+            RunShopTech row = Shop.Techs[slot];
+            if (row.Sold) return RunActionResult.Fail("sold");
+            TechDef def = EligibleTech(row.TechId);
+            if (def == null) return RunActionResult.Fail("tech_unavailable");
+            if (Gold < row.Price) return RunActionResult.Fail("no_gold");
+            Gold -= row.Price;
+            row.Sold = true;
+            ResearchedTechs.Add(def.Id);
+            return RunActionResult.Success(def.Id, 0, row.Price);
         }
 
         private CardDef PickShopCard(List<CardDef> pool, List<CardDef> chosen, Dictionary<string, int> typeCounts)
@@ -893,10 +979,13 @@ namespace WarIsland.Model
         public int CampfireHealAmount =>
             (int)Math.Round(MaxHp * Config.RestRatio, MidpointRounding.AwayFromZero);
 
+        /// <summary>营火是否已经用掉了这一次选择（休整 / 锻造 / 付费研究 三选一）。</summary>
+        public bool CampfireActed => Campfire != null && (Campfire.Rested || Campfire.Forged || Campfire.Researched);
+
         public RunActionResult RestAtCampfire()
         {
             if (Campfire == null) return RunActionResult.Fail("no_campfire");
-            if (Campfire.Rested || Campfire.Forged) return RunActionResult.Fail("campfire_done");
+            if (CampfireActed) return RunActionResult.Fail("campfire_done");
             int healed = Math.Min(CampfireHealAmount, Math.Max(MaxHp - Hp, 0));
             Hp += healed;
             Campfire.Rested = true;
@@ -907,7 +996,7 @@ namespace WarIsland.Model
         public RunActionResult ForgeAtCampfire(int deckIndex)
         {
             if (Campfire == null) return RunActionResult.Fail("no_campfire");
-            if (Campfire.Rested || Campfire.Forged) return RunActionResult.Fail("campfire_done");
+            if (CampfireActed) return RunActionResult.Fail("campfire_done");
             if (deckIndex < 0 || deckIndex >= Deck.Count) return RunActionResult.Fail("deck_index");
             RunCard card = Deck[deckIndex];
             if (card.Upgraded) return RunActionResult.Fail("already_upgraded");
@@ -917,6 +1006,25 @@ namespace WarIsland.Model
             Campfire.Forged = true;
             Campfire.ForgedCardId = card.CardId;
             return RunActionResult.Success(card.CardId);
+        }
+
+        /// <summary>
+        /// **营火第三选：付费研究**（BATON_E）：花金币研究一条当前可研究的科技。
+        /// 与休整 / 锻造严格三选一（研究完这一段营火就结束），且前置链必须已满足。
+        /// </summary>
+        public RunActionResult ResearchAtCampfire(string techId)
+        {
+            if (Campfire == null) return RunActionResult.Fail("no_campfire");
+            if (CampfireActed) return RunActionResult.Fail("campfire_done");
+            TechDef def = EligibleTech(techId);
+            if (def == null) return RunActionResult.Fail("tech_unavailable");
+            int price = Math.Max(def.Cost, 0);
+            if (Gold < price) return RunActionResult.Fail("no_gold");
+            Gold -= price;
+            ResearchedTechs.Add(def.Id);
+            Campfire.Researched = true;
+            Campfire.ResearchedTechId = def.Id;
+            return RunActionResult.Success(def.Id, 0, price);
         }
 
         public void LeaveCampfire()

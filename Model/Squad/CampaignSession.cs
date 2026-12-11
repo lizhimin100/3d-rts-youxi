@@ -275,6 +275,9 @@ namespace WarIsland.Model
         private bool _lastRoundDraw;
         /// <summary>最近一次确认分伤的战报摘要（表现层跳字用）。</summary>
         private string _allocSummary = "";
+        /// <summary>BATON_E：本局已研究的付费科技（每轮开战前灌给新的 BattleSim）。</summary>
+        private TechCatalog _techs = TechCatalog.Empty;
+        private readonly List<string> _researchedTechs = new List<string>();
 
         public CampaignSession(
             UnitCatalog units,
@@ -506,6 +509,25 @@ namespace WarIsland.Model
             bool ok = Board.Demolish(tile);
             if (ok) SyncArenaBuildings();
             return ok;
+        }
+
+        /// <summary>
+        /// **把本局已研究的科技灌进战役**（BATON_E）：长局每进一场战斗前调一次；
+        /// 科技只影响**己方**单位（`side == 0`），敌我数值不对称由 tag 过滤天然保证。
+        /// </summary>
+        public void SetTechs(TechCatalog catalog, IEnumerable<string> researched)
+        {
+            _techs = catalog ?? TechCatalog.Empty;
+            _researchedTechs.Clear();
+            if (researched != null)
+            {
+                foreach (string id in researched)
+                {
+                    if (!string.IsNullOrEmpty(id)) _researchedTechs.Add(id);
+                }
+            }
+            // 已经建好的 Battle（同轮重开）也要立刻同步。
+            if (Battle != null) Battle.SetTechs(_techs, _researchedTechs);
         }
 
         /// <summary>收规划：把 Army 固化成 ArmyPlan（军队在每轮开场统一落地）。</summary>
@@ -750,6 +772,8 @@ namespace WarIsland.Model
             // 每轮开场：新建一份战斗内核（不继承上一场的 finished/time/stats），
             // 棋盘建筑与基地血保留；部队由 ArmyPlan 重新落地。
             Battle = new BattleSim(_units, _rules, Arena, _planning, _seed ^ (0x5F3759DF + index * 7919), Tuning, Statuses, Talents);
+            // BATON_E：科技必须在出兵之前挂上（部队在本函数之后才落场）。
+            Battle.SetTechs(_techs, _researchedTechs);
             Battle.PlanningMode = false;
             _plan = Board.BuildArmyPlan();
             Battle.SetModifiers(Match.Mods, null);

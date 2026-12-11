@@ -112,6 +112,26 @@ namespace WarIsland.Model
     /// <summary>
     /// 一名独立单兵的快照（世界坐标，米）。
     /// </summary>
+    /// <summary>
+    /// 情报卡上的一条**控制/皮相状态**（BATON_E）：和本体 Buff/Debuff 分开两段画（中间一道金线）。
+    /// 只带展示元数据，不带规则；规则在 <see cref="ControlState"/>。
+    /// </summary>
+    public sealed class UnitCcView
+    {
+        /// <summary>展示 key（皮相优先：skin_id；否则控制类型 stun/slow…）。</summary>
+        public string Key = "";
+        /// <summary>控制类型（stun/slow/root/suppression…）—— 界面据此分「硬控/软控」配色。</summary>
+        public string CcType = "";
+        /// <summary>图标 key（空 = 用类型默认图标）。</summary>
+        public string IconKey = "";
+        /// <summary>剩余秒数（悬停提示显示）。</summary>
+        public double Remaining;
+        /// <summary>是不是皮相状态（`true` = 包装过的减速，例如「雷霆一击」）。</summary>
+        public bool IsSkin;
+        /// <summary>减速倍率读数（非减速 = 1.0）。</summary>
+        public double Factor = 1.0;
+    }
+
     public sealed class UnitView
     {
         public int Id;
@@ -193,6 +213,21 @@ namespace WarIsland.Model
         public List<ActiveTalent> Talents = new List<ActiveTalent>();
         /// <summary>调试用：`id×n,id×n`（空 = "-"）。</summary>
         public string TalentText = "-";
+
+        // ---- BATON_E（2026-12-11）：控制矩阵与全免疫 ----
+        /// <summary>
+        /// 单位专属的控制/皮相状态（情报卡第二段：本体状态之后，中间一道金线）。
+        /// 顺序 = 施加顺序；皮相状态**同来源刷新只留 1 个图标**（由 ControlState 保证）。
+        /// </summary>
+        public List<UnitCcView> ControlStatuses = new List<UnitCcView>();
+        /// <summary>禁魔领域（全免疫）：情报卡**整段隐藏**本体状态，不画灰色图标。</summary>
+        public bool StatusImmune;
+        /// <summary>控制态读数（调试/截图断言用）。</summary>
+        public string ControlText = "-";
+        /// <summary>当前移动倍率（≤ 0 = 定身）。</summary>
+        public double MoveSpeedMult = 1.0;
+        /// <summary>当前攻击倍率（≤ 0 = 缴械）。</summary>
+        public double AttackSpeedMult = 1.0;
     }
 
     /// <summary>单个兵种在本次战斗里的统计（一名单兵 = 一个实体，不再有 Models/Squads 两级）。</summary>

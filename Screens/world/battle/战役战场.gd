@@ -43,6 +43,8 @@ const BATTLE_JSON := "res://Content/data/battle.json"
 const STATUS_JSON := "res://Content/data/status_effects.json"
 const TALENTS_JSON := "res://Content/data/talents.json"
 const ENEMIES_JSON := "res://Content/data/enemies.json"
+## BATON_E：付费科技表（长局研究 → 战役加成 / 单位科技解锁技能）
+const TECHS_JSON := "res://Content/data/techs.json"
 
 const DEFAULT_LEVEL := "level_asm_even_four__gnoll_press"
 
@@ -56,6 +58,9 @@ var _run_gold := 0
 var _run_layer := 1
 var _run_layers := 9
 var _run_deck_rows: Array = []
+## BATON_E：本局已研究的付费科技（随 run 上下文传入；每场开战前灌进战役）。
+var _run_techs: Array = []
+var _techs_doc: Dictionary = {}
 var _run_host: Node = null
 var _run_reported := false
 const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
@@ -293,6 +298,8 @@ var planned_towers := 0
 var draw_count := 0
 ## BATON_E：本局累计**平局轮数**（60 秒僵持，0 光点 / 0 本体血）；截图/自检读它。
 var draw_rounds := 0
+## BATON_E：最近一次控制预览的读数（截图/自检断言用）
+var cc_probe := ""
 var discard_count := 0
 var hand_probe := ""
 var aim_probe := ""
@@ -379,6 +386,7 @@ func _load_data() -> bool:
 	_talent_doc = JsonFile.read_dict(TALENTS_JSON, {})
 	_talent_meta = _build_talent_meta(_talent_doc)
 	_enemies_doc = JsonFile.read_dict(ENEMIES_JSON, {})
+	_techs_doc = JsonFile.read_dict(TECHS_JSON, {})
 	for u in _units_doc.get("units", []):
 		var row: Dictionary = u
 		_unit_defs[String(row.get("id", ""))] = row
@@ -438,6 +446,10 @@ func _new_session() -> bool:
 		if not bool(loadout.get("ok", false)):
 			_fatal("run loadout failed")
 			return false
+	# BATON_E：科技必须在 BeginPlanning 之前绑定 —— 首轮部队在规划结束才落地，
+	# 但「单位科技解锁技能」与四维加成都要在出兵那一刻已经生效。
+	if _run_active:
+		_mdl.call("CampaignBindTechs", _handle, _techs_doc, _run_techs)
 	_mdl.call("CampaignBeginPlanning", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
@@ -476,9 +488,10 @@ func set_requested_level(level_id: String) -> void:
 ## `battle_seed` = 本场专属种子（由 RunRoot 按 run 种子 ⊕ 节点 ⊕ 场次派生）；
 ## <= 0 时交互局取真熵、test_mode 退回固定种子 —— 绝不"每场都洗同一副牌"。
 func set_run_context(level_id: String, hp: int, hp_max: int, deck_rows: Array, gold: int,
-		layer: int, layers: int, host: Node, battle_seed: int = 0) -> void:
+		layer: int, layers: int, host: Node, battle_seed: int = 0, techs: Array = []) -> void:
 	_requested_level = level_id
 	_run_active = true
+	_run_techs = techs.duplicate(true)
 	_run_hp = hp
 	_run_hp_max = maxi(hp_max, 1)
 	_run_deck_rows = deck_rows.duplicate(true)
@@ -1159,6 +1172,10 @@ func _show_focus_for(unit_id: int) -> bool:
 		"aspd_base": float(row.get("base_attack_speed", 0.0)),
 		"statuses": row.get("statuses", []),
 		"status_meta": _status_meta,
+		# BATON_E：单位专属控制/皮相状态 + 禁魔领域（情报卡第二段 / 隐藏本体段）
+		"control_statuses": row.get("control_statuses", []),
+		"status_immune": bool(row.get("status_immune", false)),
+		"control_text": String(row.get("control_text", "-")),
 		"pop": _unit_pop_weight(row),
 		"is_tower": is_tower,
 		"desc_key": "unit." + uid + ".desc",
@@ -3883,6 +3900,28 @@ func debug_hover_tower() -> bool:
 		var row: Dictionary = raw
 		if bool(row.get("is_tower", false)) and bool(row.get("alive", true)):
 			return _show_focus_for(int(row.get("id", -1)))
+	return false
+
+
+## BATON_E 截图钩子：给场上第一名我方单兵挂一条控制（slow/stun/root/silence/suppression），
+## 然后钉住它的情报卡 —— 验收「本体状态 → 金线 → 单位控制状态」两段网格。
+## 返回 true = 真的挂上了；被禁魔领域挡下时返回 false（golem 的免疫是可验证的）。
+func debug_cc_preview(cc: String, seconds: float = 6.0, factor: float = 0.6,
+		channel: String = "dual_speed", skin_id: String = "") -> bool:
+	if _handle == 0:
+		return false
+	for row in _view.get("units", []):
+		var u: Dictionary = row
+		if int(u.get("side", 0)) != 0 or not bool(u.get("alive", true)):
+			continue
+		var res: Dictionary = _mdl.call("BattleApplyControl", _handle, int(u.get("id", 0)),
+			cc, "debug_cc", seconds, factor, channel, skin_id)
+		_view = _mdl.call("BattleSnapshot", _handle)
+		cc_probe = "id=%d cc=%s ok=%d probe=%s" % [
+			int(u.get("id", 0)), cc, 1 if bool(res.get("applied", false)) else 0,
+			String(res.get("probe", "-"))]
+		_refresh(true)
+		return bool(res.get("applied", false))
 	return false
 
 

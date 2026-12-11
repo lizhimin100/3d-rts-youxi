@@ -101,7 +101,106 @@ namespace WarIsland.Model
 
         public bool IsMelee => AttackRange < MeleeMaxRange;
 
-        public string Role => IsMelee ? "melee" : "ranged";
+        /// <summary>
+        /// **战斗职能（四维标签的第 4 维）**：`tower` / `melee` / `ranged`。
+        /// 由 `is_tower` + 射程推导，不单独存数据 —— 塔永远是 tower，近战/远程按射程分。
+        /// </summary>
+        public string Role => IsTower ? CombatRoles.Tower : (IsMelee ? CombatRoles.Melee : CombatRoles.Ranged);
+
+        // =================================================================
+        // BATON_E（2026-12-11）：统一四维标签 + 魔法底子
+        // =================================================================
+        /// <summary>
+        /// **性质（第 1 维，多选）**：biological / summon / mechanical / structure / ward。
+        /// 数据里由 `tags[]` 直接给；没写时按规则派生（塔 → structure，其余 → biological）。
+        /// 召唤物在基性质之外**额外**叠 `summon`（例如 `["biological","summon"]`）。
+        /// </summary>
+        public readonly List<string> Tags = new List<string>();
+
+        /// <summary>**自身占据的战斗面（第 3 维）**：默认 `ground`，可配 `air` / `ethereal`。</summary>
+        public readonly List<string> Planes = new List<string>();
+
+        /// <summary>
+        /// **这具实体能打到哪几个面**：近战只打 `ground`；远程 / 塔打 `ground|air`；
+        /// `attack_plane_override` 一旦写了就按它写死（例：联盟攻城车只打 ground）。
+        /// </summary>
+        public readonly List<string> AttackPlanes = new List<string>();
+
+        /// <summary>
+        /// **魔法上限**（BATON_E）：0 = 无魔法池；&gt; 0 = 有魔法池（`HasMana`）。
+        /// 目前只作为「破法者」的 `HasMana` 判定与情报卡读数，魔法消耗留到技能接线时启用。
+        /// </summary>
+        public int MaxMana;
+
+        /// <summary>是否有魔法池（破法者「窃魔法刃」的判定条件之一）。</summary>
+        public bool HasMana => MaxMana > 0;
+
+        /// <summary>
+        /// **六段技能原子**（BATON_E）：`units.json › skills[]`。
+        /// 被动（always）出生即折算成修正；主动（on_first_hit / active_auto）由
+        /// `SkillRuntime` 按冷却与打出时机驱动。`Model/` 不认识任何单位 id。
+        /// </summary>
+        public readonly List<SkillAtom> Skills = new List<SkillAtom>();
+
+        public SkillAtom SkillById(string id)
+        {
+            for (int i = 0; i < Skills.Count; i++)
+            {
+                if (string.Equals(Skills[i].Id, id, StringComparison.Ordinal)) return Skills[i];
+            }
+            return null;
+        }
+
+        /// <summary>是不是召唤物（性质里带 summon）。</summary>
+        public bool IsSummon => HasNature(UnitNatures.Summon);
+
+        /// <summary>有没有某个性质（唯一查法）。</summary>
+        public bool HasNature(string nature)
+        {
+            for (int i = 0; i < Tags.Count; i++)
+            {
+                if (string.Equals(Tags[i], nature, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>占不占某个战斗面。</summary>
+        public bool HasPlane(string plane)
+        {
+            for (int i = 0; i < Planes.Count; i++)
+            {
+                if (string.Equals(Planes[i], plane, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>能不能打到某个战斗面（`attack_plane_override` / 默认规则的落点）。</summary>
+        public bool CanHitPlane(string plane)
+        {
+            for (int i = 0; i < AttackPlanes.Count; i++)
+            {
+                if (string.Equals(AttackPlanes[i], plane, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 按角色填默认攻击面（**唯一实现**）：
+        ///   · melee → ground；
+        ///   · ranged / tower → ground + air。
+        /// `attack_plane_override` 存在时不再调用它（由数据写死）。
+        /// </summary>
+        public static void FillDefaultAttackPlanes(UnitDef u)
+        {
+            u.AttackPlanes.Clear();
+            if (string.Equals(u.Role, CombatRoles.Melee, StringComparison.Ordinal))
+            {
+                u.AttackPlanes.Add(CombatPlanes.Ground);
+                return;
+            }
+            u.AttackPlanes.Add(CombatPlanes.Ground);
+            u.AttackPlanes.Add(CombatPlanes.Air);
+        }
 
         /// <summary>
         /// **阵型层级（2026-12-03 BATON_03A）**：`units.json` 的 `formation_tier` 驱动。
@@ -349,6 +448,54 @@ namespace WarIsland.Model
                 if (u.Projectile && u.ProjectileSpeed <= 0.0)
                     errors.Add($"{tag}：远程投射物速度必须 > 0");
 
+                // ---- BATON_E 四维标签：性质 / 战斗面 / 攻击面 / 魔法 ----
+                if (u.Tags.Count == 0)
+                    errors.Add($"{tag}：tags 为空（塔必须是 structure，其余至少 biological）");
+                for (int i = 0; i < u.Tags.Count; i++)
+                {
+                    if (!UnitNatures.IsValid(u.Tags[i]))
+                        errors.Add($"{tag}：tags[{i}]='{u.Tags[i]}' 非法（{UnitNatures.List()}）");
+                }
+                if (u.IsTower)
+                {
+                    if (!u.HasNature(UnitNatures.Structure))
+                        errors.Add($"{tag}：防御塔必须带 structure（现在 tags=[{string.Join(",", u.Tags)}]）");
+                    if (u.HasNature(UnitNatures.Ward))
+                        errors.Add($"{tag}：防御塔不许带 ward（塔是工事，不是守卫）");
+                }
+                if (u.Planes.Count != 1)
+                    errors.Add($"{tag}：combat_plane 必须恰好一个（现在是 {u.Planes.Count} 个）");
+                for (int i = 0; i < u.Planes.Count; i++)
+                {
+                    if (!CombatPlanes.IsValid(u.Planes[i]))
+                        errors.Add($"{tag}：combat_plane='{u.Planes[i]}' 非法（{CombatPlanes.List()}）");
+                }
+                if (u.AttackPlanes.Count == 0)
+                    errors.Add($"{tag}：攻击面为空（近战 ground / 远程与塔 ground+air）");
+                for (int i = 0; i < u.AttackPlanes.Count; i++)
+                {
+                    if (!CombatPlanes.IsValid(u.AttackPlanes[i]))
+                        errors.Add($"{tag}：attack_plane_override[{i}]='{u.AttackPlanes[i]}' 非法（{CombatPlanes.List()}）");
+                }
+                if (u.MaxMana < 0 || u.MaxMana > 999)
+                    errors.Add($"{tag}：max_mana={u.MaxMana} 越界（0..999）");
+
+                // ---- BATON_E 六段技能原子 ----
+                var skillIds = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < u.Skills.Count; i++)
+                {
+                    SkillAtom a = u.Skills[i];
+                    if (!a.Validate(out string serr))
+                    {
+                        errors.Add($"{tag}：skills[{i}]（{a.Id}）{serr}");
+                        continue;
+                    }
+                    if (!skillIds.Add(a.Id))
+                        errors.Add($"{tag}：技能 id 重复（{a.Id}）");
+                    if (a.ManaCost > 0 && !u.HasMana)
+                        errors.Add($"{tag}：技能 {a.Id} 有 mana_cost 但单位没有魔法池（max_mana=0）");
+                }
+
                 // 2026-11-27：人口上限拦截已取消 —— 征召牌只吃 CP；pop_weight 只做战场计数与扣血权重。
                 // 2026-12-06 BATON_12：唯一允许的被动是「掠夺」（击杀计数），其余一律报错。
                 if (!UnitPassives.IsValid(u.PassiveTrait))
@@ -504,6 +651,51 @@ namespace WarIsland.Model
                 FactionDef faction = cat.GetFaction(u.Faction);
                 u.UsePlaceholderMesh = JVal.Bool(ud, "use_placeholder_mesh",
                     faction != null && faction.UsePlaceholderMesh);
+
+                // ---- BATON_E 四维标签：性质 / 战斗面 / 攻击面 / 魔法 ----
+                string[] tags = JVal.StringArray(ud, "tags");
+                if (tags != null)
+                {
+                    for (int i = 0; i < tags.Length; i++)
+                    {
+                        string t = (tags[i] ?? "").Trim();
+                        if (t.Length > 0) u.Tags.Add(t);
+                    }
+                }
+                if (u.Tags.Count == 0)
+                {
+                    // 派生：塔是 structure（绝不能是空、也不能是 ward），其余是 biological。
+                    u.Tags.Add(u.IsTower ? UnitNatures.Structure : UnitNatures.Biological);
+                }
+
+                string plane = JVal.Str(ud, "combat_plane", CombatPlanes.Ground);
+                if (string.IsNullOrWhiteSpace(plane)) plane = CombatPlanes.Ground;
+                u.Planes.Add(plane.Trim());
+
+                string[] overridePlanes = JVal.StringArray(ud, "attack_plane_override");
+                if (overridePlanes != null && overridePlanes.Length > 0)
+                {
+                    for (int i = 0; i < overridePlanes.Length; i++)
+                    {
+                        string p = (overridePlanes[i] ?? "").Trim();
+                        if (p.Length > 0) u.AttackPlanes.Add(p);
+                    }
+                }
+                if (u.AttackPlanes.Count == 0) UnitDef.FillDefaultAttackPlanes(u);
+
+                u.MaxMana = JVal.Int(ud, "max_mana", 0);
+
+                var skills = JVal.List(ud, "skills");
+                if (skills != null)
+                {
+                    foreach (object so in skills)
+                    {
+                        var sd = JVal.AsDict(so);
+                        if (sd == null) continue;
+                        SkillAtom atom = SkillAtomParser.Parse(sd);
+                        if (atom != null) u.Skills.Add(atom);
+                    }
+                }
 
                 cat._units[u.Id] = u;
                 cat._all.Add(u);

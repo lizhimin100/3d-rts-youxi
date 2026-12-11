@@ -751,7 +751,7 @@
 					"steps": 8,
 					"hold": 0.2,
 					"action": "release",
-					"wait": 0.30,
+					"wait": 0.3,
 					"expect_after": [
 						"planned_towers",
 						">=1"
@@ -763,7 +763,7 @@
 					"steps": 8,
 					"hold": 0.2,
 					"action": "release",
-					"wait": 0.30,
+					"wait": 0.3,
 					"expect_after": [
 						"planned_towers",
 						">=2"
@@ -775,7 +775,7 @@
 					"steps": 8,
 					"hold": 0.2,
 					"action": "release",
-					"wait": 0.30,
+					"wait": 0.3,
 					"expect_after": [
 						"planned_towers",
 						">=3"
@@ -787,7 +787,7 @@
 					"steps": 8,
 					"hold": 0.2,
 					"action": "release",
-					"wait": 0.30,
+					"wait": 0.3,
 					"expect_after": [
 						"planned_towers",
 						">=4"
@@ -1325,7 +1325,7 @@
 				{
 					"call": "debug_reshuffle_show",
 					"args": [],
-					"wait": 0.30,
+					"wait": 0.3,
 					"expect_state": [
 						"hand_probe",
 						"reshuffle=1"
@@ -1743,35 +1743,78 @@
 			"calls": [
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "strength", 2],
+					"args": [
+						"player",
+						"strength",
+						2
+					],
 					"wait": 0.15,
-					"expect_state": [["sts_probe", "pstat=1"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=1"
+						]
+					]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "weak", 2],
+					"args": [
+						"player",
+						"weak",
+						2
+					],
 					"wait": 0.15,
-					"expect_state": [["sts_probe", "pstat=2"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=2"
+						]
+					]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["enemy", "strength", 2],
+					"args": [
+						"enemy",
+						"strength",
+						2
+					],
 					"wait": 0.15,
-					"expect_state": [["sts_probe", "pstat=2 estat=1"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=2 estat=1"
+						]
+					]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "weak", 1],
+					"args": [
+						"player",
+						"weak",
+						1
+					],
 					"wait": 5.2,
 					"expect_state": [
-						["enemy_drop_probe", "bubble=1"],
-						["sts_probe", "pstat=2 estat=1"]
+						[
+							"enemy_drop_probe",
+							"bubble=1"
+						],
+						[
+							"sts_probe",
+							"pstat=2 estat=1"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["enemy_probe", "n=1"],
-				["sts_probe", "pstat=2 estat=1"]
+				[
+					"enemy_probe",
+					"n=1"
+				],
+				[
+					"sts_probe",
+					"pstat=2 estat=1"
+				]
 			],
 			"wait_after": 0.2,
 			"$note": "最后一次 call 先等 5.2 秒再断言 bubble=1 —— 证明气泡不会定时淡出；状态图标由 Model 真状态驱动。"
@@ -1783,15 +1826,29 @@
 			"calls_before": [
 				{
 					"call": "debug_grant_card",
-					"args": ["build_farm"],
+					"args": [
+						"build_farm"
+					],
 					"wait": 0.2,
-					"expect_state": [["hand_count", ">=6"]]
+					"expect_state": [
+						[
+							"hand_count",
+							">=6"
+						]
+					]
 				},
 				{
 					"call": "debug_grant_card",
-					"args": ["build_farm"],
+					"args": [
+						"build_farm"
+					],
 					"wait": 0.2,
-					"expect_state": [["hand_count", ">=7"]]
+					"expect_state": [
+						[
+							"hand_count",
+							">=7"
+						]
+					]
 				}
 			],
 			"drag": [
@@ -1802,7 +1859,12 @@
 					"hold": 0.3,
 					"action": "release",
 					"wait": 0.5,
-					"expect_after": [["hand_probe", "cp=2/3"]]
+					"expect_after": [
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
 				},
 				{
 					"card": "BuildCard_build_farm",
@@ -1812,7 +1874,12 @@
 					"capture": true,
 					"action": "cancel",
 					"wait": 0.3,
-					"expect_state": [["hand_probe", "ascend=1"]]
+					"expect_state": [
+						[
+							"hand_probe",
+							"ascend=1"
+						]
+					]
 				}
 			],
 			"$note": "tile 2 = 农场 (0,0)。第一张牌真的把农场升到 ★2；第二张悬停时 Model 判定 2+1→3★，HUD 探针 ascend=1。"
@@ -1828,7 +1895,12 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": [["army_units", ">=5"]],
+					"expect_after": [
+						[
+							"army_units",
+							">=5"
+						]
+					],
 					"wait": 0.4
 				},
 				{
@@ -1837,14 +1909,24 @@
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"expect_after": [["army_units", ">=10"]],
+					"expect_after": [
+						[
+							"army_units",
+							">=10"
+						]
+					],
 					"wait": 0.4
 				}
 			],
 			"clicks_after": [
 				{
 					"click": "StartButton",
-					"expect_state": [["phase_name", "battle"]],
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						]
+					],
 					"wait": 11.0
 				}
 			],
@@ -1857,30 +1939,71 @@
 			"calls_after_clicks": [
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "weak", 2],
+					"args": [
+						"player",
+						"weak",
+						2
+					],
 					"wait": 0.1,
-					"expect_state": [["sts_probe", "pstat=1"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=1"
+						]
+					]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "fragile", 2],
+					"args": [
+						"player",
+						"fragile",
+						2
+					],
 					"wait": 0.1,
-					"expect_state": [["sts_probe", "pstat=2"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=2"
+						]
+					]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["player", "timid", 2],
+					"args": [
+						"player",
+						"timid",
+						2
+					],
 					"wait": 0.1,
-					"expect_state": [["sts_probe", "pstat=3"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=3"
+						]
+					]
 				},
 				{
 					"call": "debug_sts_preview",
-					"args": ["enemy", "strength", 2],
+					"args": [
+						"enemy",
+						"strength",
+						2
+					],
 					"wait": 2.4,
-					"expect_state": [["sts_probe", "pstat=3 estat=1"]]
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=3 estat=1"
+						]
+					]
 				}
 			],
-			"expect_scene_state": [["phase_name", "battle"]],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				]
+			],
 			"wait_after": 0.6,
 			"$note": "状态由 Model 真挂载并拍给场上实体；3 个 Debuff 会实际参与攻速/攻击/护甲计算。"
 		},
@@ -2812,7 +2935,7 @@
 				{
 					"control": "MiniInfoCard0",
 					"expect": "Level3",
-					"wait": 0.50
+					"wait": 0.5
 				}
 			],
 			"expect_scene_state": [
@@ -2836,7 +2959,7 @@
 				{
 					"tile": 7,
 					"expect": "Level1",
-					"wait": 0.60
+					"wait": 0.6
 				}
 			],
 			"expect_scene_state": [
@@ -2864,7 +2987,7 @@
 				{
 					"tile": 3,
 					"expect": "Level1",
-					"wait": 0.60
+					"wait": 0.6
 				}
 			],
 			"expect_scene_state": [
@@ -2892,12 +3015,12 @@
 				{
 					"tile": 7,
 					"expect": "Level1",
-					"wait": 0.60
+					"wait": 0.6
 				},
 				{
 					"control": "MiniInfoCard1",
 					"expect": "Level3",
-					"wait": 0.50
+					"wait": 0.5
 				}
 			],
 			"expect_scene_state": [
@@ -2938,7 +3061,7 @@
 				{
 					"unit": true,
 					"expect": "Focus",
-					"wait": 0.60
+					"wait": 0.6
 				}
 			],
 			"expect_scene_state": [
@@ -2955,7 +3078,7 @@
 					"clip=0"
 				]
 			],
-			"wait_after": 0.20,
+			"wait_after": 0.2,
 			"$note": "debug_enter_battle_units 走真实 train_card + _swap_to_battle + BattleStep；镜头先摆好，再按真实单兵屏幕坐标悬停。"
 		},
 		"battle_orb_morph": {
@@ -2968,9 +3091,18 @@
 					"args": [],
 					"wait": 0.05,
 					"expect_state": [
-						["orb_morph_probe", "phase=morph"],
-						["settle_morph_probe", "morphing="],
-						["phase_name", "battle"]
+						[
+							"orb_morph_probe",
+							"phase=morph"
+						],
+						[
+							"settle_morph_probe",
+							"morphing="
+						],
+						[
+							"phase_name",
+							"battle"
+						]
 					]
 				}
 			],
@@ -2985,10 +3117,16 @@
 				{
 					"call": "debug_enter_loss_raid",
 					"args": [],
-					"wait": 1.10,
+					"wait": 1.1,
 					"expect_state": [
-						["loss_raid_probe", "hits="],
-						["phase_name", "battle"]
+						[
+							"loss_raid_probe",
+							"hits="
+						],
+						[
+							"phase_name",
+							"battle"
+						]
 					]
 				}
 			],
@@ -3005,7 +3143,10 @@
 					"args": [],
 					"wait": 1.0,
 					"expect_state": [
-						["avatar_return_probe", "pending"]
+						[
+							"avatar_return_probe",
+							"pending"
+						]
 					]
 				},
 				{
@@ -3013,7 +3154,10 @@
 					"args": [],
 					"wait": 0.05,
 					"expect_state": [
-						["avatar_return_probe", "PASS"]
+						[
+							"avatar_return_probe",
+							"PASS"
+						]
 					]
 				}
 			],
@@ -3030,7 +3174,10 @@
 					"args": [],
 					"wait": 0.55,
 					"expect_state": [
-						["battle_phase", "combat_active"]
+						[
+							"battle_phase",
+							"combat_active"
+						]
 					]
 				}
 			],
@@ -3044,15 +3191,24 @@
 				{
 					"unit": true,
 					"expect": "Focus",
-					"wait": 0.60
+					"wait": 0.6
 				}
 			],
 			"expect_scene_state": [
-				["tooltip_probe", "mode=focus"],
-				["tooltip_probe", "focus=1"],
-				["tooltip_probe", "clip=0"]
+				[
+					"tooltip_probe",
+					"mode=focus"
+				],
+				[
+					"tooltip_probe",
+					"focus=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
 			],
-			"wait_after": 0.20,
+			"wait_after": 0.2,
 			"$note": "人口数值来自 units.json 的 pop_weight（按星级取），与工作台「人口权重」列同一份数据。"
 		},
 		"baton12_slime_trio_plan": {
@@ -3061,10 +3217,22 @@
 			"level": "level_t1_02_slime_trio",
 			"delay": 9.0,
 			"expect_scene_state": [
-				["phase_name", "planning"],
-				["enemy_probe", "n=3"],
-				["enemy_probe", "single=0"],
-				["enemy_drop_probe", "bubble=1"]
+				[
+					"phase_name",
+					"planning"
+				],
+				[
+					"enemy_probe",
+					"n=3"
+				],
+				[
+					"enemy_probe",
+					"single=0"
+				],
+				[
+					"enemy_drop_probe",
+					"bubble=1"
+				]
 			],
 			"wait_after": 0.35,
 			"$note": "真实关卡加载（shot_runner 在 _ready 前注入 level）；3 格紧凑排版与气泡由真实 EnemyStageCell 渲染。"
@@ -3080,7 +3248,10 @@
 					"args": [],
 					"wait": 0.9,
 					"expect_state": [
-						["phase_name", "allocation"]
+						[
+							"phase_name",
+							"allocation"
+						]
 					]
 				},
 				{
@@ -3088,14 +3259,26 @@
 					"args": [],
 					"wait": 0.6,
 					"expect_state": [
-						["alloc_probe", "on"]
+						[
+							"alloc_probe",
+							"on"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["enemy_probe", "n=3"],
-				["enemy_probe", "alloc=on"],
-				["alloc_probe", "on"]
+				[
+					"enemy_probe",
+					"n=3"
+				],
+				[
+					"enemy_probe",
+					"alloc=on"
+				],
+				[
+					"alloc_probe",
+					"on"
+				]
 			],
 			"wait_after": 0.3,
 			"$note": "真实战斗收场 → Enemies.BeginAllocation 的真实草稿；部分点数已分配，池子里仍有余量。"
@@ -3108,20 +3291,41 @@
 			"calls": [
 				{
 					"call": "debug_enter_settle_few",
-					"args": [10.0, 28.0],
+					"args": [
+						10.0,
+						28.0
+					],
 					"wait": 0.95
 				},
 				{
 					"call": "debug_alloc_box_select",
 					"args": [],
 					"wait": 0.25,
-					"expect_state": [["phase_name", "allocation"], ["alloc_orb_probe", "aim=1"]]
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						],
+						[
+							"alloc_orb_probe",
+							"aim=1"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
-				["alloc_orb_probe", "aim=1"],
-				["settle_morph_probe", "visible="],
-				["enemy_probe", "alloc=on"]
+				[
+					"alloc_orb_probe",
+					"aim=1"
+				],
+				[
+					"settle_morph_probe",
+					"visible="
+				],
+				[
+					"enemy_probe",
+					"alloc=on"
+				]
 			],
 			"wait_after": 0.15,
 			"$note": "真实战斗收场 → 幸存模型保留发光 → 光团升腾 → 分伤框选/箭头。断言读运行时探针，不看源码字符串。"
@@ -3141,12 +3345,27 @@
 					"call": "debug_alloc_strike_trail_frame",
 					"args": [],
 					"wait": 0.55,
-					"expect_state": [["phase_name", "allocation"], ["alloc_confirms", ">=1"]]
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						],
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
-				["alloc_confirms", ">=1"],
-				["enemy_probe", "alloc="]
+				[
+					"alloc_confirms",
+					">=1"
+				],
+				[
+					"enemy_probe",
+					"alloc="
+				]
 			],
 			"wait_after": 0.0,
 			"$note": "真实 AllocConfirm 齐射；debug_hold_trail 只定格已经被真实 orb_damage 扣过的血条，不伪造血量。"
@@ -3165,10 +3384,20 @@
 					"call": "debug_raid_probe",
 					"args": [],
 					"wait": 0.0,
-					"expect_state": [["loss_raid_probe", "state=raid"]]
+					"expect_state": [
+						[
+							"loss_raid_probe",
+							"state=raid"
+						]
+					]
 				}
 			],
-			"expect_scene_state": [["loss_raid_probe", "hits="]],
+			"expect_scene_state": [
+				[
+					"loss_raid_probe",
+					"hits="
+				]
+			],
 			"wait_after": 0.0,
 			"$note": "真实战败反击路径；玩家血条由 set_hp_preview 逐颗推进，debug_hold_hp_trail 只定格残条。"
 		},
@@ -3180,7 +3409,9 @@
 			"calls": [
 				{
 					"call": "debug_enter_allocation",
-					"args": [true],
+					"args": [
+						true
+					],
 					"wait": 0.95
 				},
 				{
@@ -3192,12 +3423,27 @@
 					"call": "debug_shatter_probe",
 					"args": [],
 					"wait": 0.0,
-					"expect_state": [["phase_name", "allocation"], ["enemy_shatter_probe", "shattered=1"]]
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						],
+						[
+							"enemy_shatter_probe",
+							"shattered=1"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
-				["enemy_shatter_probe", "bubble=1"],
-				["phase_name", "allocation"]
+				[
+					"enemy_shatter_probe",
+					"bubble=1"
+				],
+				[
+					"phase_name",
+					"allocation"
+				]
 			],
 			"wait_after": 0.1,
 			"$note": "把最低血量史莱姆用真实分批点杀灌满并发射；最后一颗撞击触发裂开与 defeat_bubble_key 遗言。"
@@ -3210,10 +3456,15 @@
 			"calls_before": [
 				{
 					"call": "debug_grant_card_plus",
-					"args": ["resolve"],
+					"args": [
+						"resolve"
+					],
 					"wait": 0.4,
 					"expect_state": [
-						["hand_count", ">=6"]
+						[
+							"hand_count",
+							">=6"
+						]
 					]
 				}
 			],
@@ -3225,15 +3476,27 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["picker_probe", "open=1"],
-						["picker_probe", "chips=5"]
+						[
+							"picker_probe",
+							"open=1"
+						],
+						[
+							"picker_probe",
+							"chips=5"
+						]
 					],
 					"wait": 0.85
 				}
 			],
 			"expect_scene_state": [
-				["picker_probe", "open=1"],
-				["picker_probe", "chips=5"]
+				[
+					"picker_probe",
+					"open=1"
+				],
+				[
+					"picker_probe",
+					"chips=5"
+				]
 			],
 			"wait_after": 0.25,
 			"$note": "拖拽是真实鼠标事件；浮层由 Model 的 abolish_choice 驱动，不是脚本摆样子。"
@@ -3246,10 +3509,15 @@
 			"calls_before": [
 				{
 					"call": "debug_grant_card_plus",
-					"args": ["resolve"],
+					"args": [
+						"resolve"
+					],
 					"wait": 0.4,
 					"expect_state": [
-						["hand_count", ">=6"]
+						[
+							"hand_count",
+							">=6"
+						]
 					]
 				}
 			],
@@ -3261,8 +3529,14 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["picker_probe", "open=1"],
-						["picker_probe", "chips=5"]
+						[
+							"picker_probe",
+							"open=1"
+						],
+						[
+							"picker_probe",
+							"chips=5"
+						]
 					],
 					"wait": 0.85
 				}
@@ -3272,14 +3546,26 @@
 					"click": "PickerChip0",
 					"wait": 0.55,
 					"expect_state": [
-						["picker_probe", "open=0"],
-						["hand_count", "4"]
+						[
+							"picker_probe",
+							"open=0"
+						],
+						[
+							"hand_count",
+							"4"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["picker_probe", "open=0"],
-				["hand_count", "4"]
+				[
+					"picker_probe",
+					"open=0"
+				],
+				[
+					"hand_count",
+					"4"
+				]
 			],
 			"wait_after": 0.25,
 			"$note": "点击落在真实 PickerChip0 按钮上；手牌从 5 → 4 证明 Model 真的把那张牌移入了废牌堆。"
@@ -3292,18 +3578,28 @@
 			"calls_before": [
 				{
 					"call": "debug_grant_card",
-					"args": ["build_blacksmith"],
+					"args": [
+						"build_blacksmith"
+					],
 					"wait": 0.3,
 					"expect_state": [
-						["hand_count", ">=6"]
+						[
+							"hand_count",
+							">=6"
+						]
 					]
 				},
 				{
 					"call": "debug_grant_card",
-					"args": ["build_town_hall"],
+					"args": [
+						"build_town_hall"
+					],
 					"wait": 0.3,
 					"expect_state": [
-						["hand_count", ">=7"]
+						[
+							"hand_count",
+							">=7"
+						]
 					]
 				}
 			],
@@ -3315,7 +3611,10 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["built_count", ">=4"]
+						[
+							"built_count",
+							">=4"
+						]
 					],
 					"wait": 0.6
 				},
@@ -3326,7 +3625,10 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["built_count", ">=5"]
+						[
+							"built_count",
+							">=5"
+						]
 					],
 					"wait": 0.6
 				}
@@ -3339,9 +3641,18 @@
 				}
 			],
 			"expect_scene_state": [
-				["built_count", ">=5"],
-				["tooltip_probe", "l1=1"],
-				["tooltip_probe", "clip=0"]
+				[
+					"built_count",
+					">=5"
+				],
+				[
+					"tooltip_probe",
+					"l1=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
 			],
 			"shot_camera": {
 				"focus_tile": 8,
@@ -3359,18 +3670,28 @@
 			"calls_before": [
 				{
 					"call": "debug_grant_card",
-					"args": ["build_blacksmith"],
+					"args": [
+						"build_blacksmith"
+					],
 					"wait": 0.3,
 					"expect_state": [
-						["hand_count", ">=6"]
+						[
+							"hand_count",
+							">=6"
+						]
 					]
 				},
 				{
 					"call": "debug_grant_card",
-					"args": ["build_town_hall"],
+					"args": [
+						"build_town_hall"
+					],
 					"wait": 0.3,
 					"expect_state": [
-						["hand_count", ">=7"]
+						[
+							"hand_count",
+							">=7"
+						]
 					]
 				}
 			],
@@ -3382,7 +3703,10 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["built_count", ">=4"]
+						[
+							"built_count",
+							">=4"
+						]
 					],
 					"wait": 0.6
 				},
@@ -3393,7 +3717,10 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["built_count", ">=5"]
+						[
+							"built_count",
+							">=5"
+						]
 					],
 					"wait": 0.6
 				}
@@ -3406,9 +3733,18 @@
 				}
 			],
 			"expect_scene_state": [
-				["built_count", ">=5"],
-				["tooltip_probe", "l1=1"],
-				["tooltip_probe", "clip=0"]
+				[
+					"built_count",
+					">=5"
+				],
+				[
+					"tooltip_probe",
+					"l1=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
 			],
 			"shot_camera": {
 				"focus_tile": 4,
@@ -3431,11 +3767,26 @@
 				}
 			],
 			"expect_scene_state": [
-				["phase_name", "planning"],
-				["enemy_probe", "n=1"],
-				["enemy_drop_probe", "bubble=1"],
-				["tooltip_probe", "l2=1"],
-				["tooltip_probe", "clip=0"]
+				[
+					"phase_name",
+					"planning"
+				],
+				[
+					"enemy_probe",
+					"n=1"
+				],
+				[
+					"enemy_drop_probe",
+					"bubble=1"
+				],
+				[
+					"tooltip_probe",
+					"l2=1"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
 			],
 			"wait_after": 0.35,
 			"$note": "悬停 Level 1 后滑入 Level 2 迷你卡，验证 L3 详述；敌人图标与数值来自 enemies.json / units.json。"
@@ -3453,7 +3804,10 @@
 					"hold": 0.3,
 					"action": "release",
 					"expect_after": [
-						["army_units", ">=5"]
+						[
+							"army_units",
+							">=5"
+						]
 					],
 					"wait": 0.5
 				}
@@ -3462,14 +3816,23 @@
 				{
 					"click": "StartButton",
 					"expect_state": [
-						["phase_name", "battle"]
+						[
+							"phase_name",
+							"battle"
+						]
 					],
 					"wait": 9.0
 				}
 			],
 			"expect_scene_state": [
-				["battle_phase", "combat_active"],
-				["tower_units_enemy", ">=1"]
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"tower_units_enemy",
+					">=1"
+				]
 			],
 			"shot_camera": {
 				"focus_battle": true,
@@ -3485,13 +3848,34 @@
 			"scene": "res://Screens/run/RunRoot.tscn",
 			"delay": 1.6,
 			"expect_scene_state": [
-				["run_probe", "layers=9"],
-				["run_probe", "hp=80"],
-				["run_probe", "gold=99"],
-				["run_probe", "deck=12"],
-				["run_probe", "finished=0"],
-				["map_probe", "nodes="],
-				["map_probe", "edges="]
+				[
+					"run_probe",
+					"layers=9"
+				],
+				[
+					"run_probe",
+					"hp=80"
+				],
+				[
+					"run_probe",
+					"gold=99"
+				],
+				[
+					"run_probe",
+					"deck=12"
+				],
+				[
+					"run_probe",
+					"finished=0"
+				],
+				[
+					"map_probe",
+					"nodes="
+				],
+				[
+					"map_probe",
+					"edges="
+				]
 			],
 			"wait_after": 0.5,
 			"$note": "真实 RunState 新局（同种子 13013）：9 层 DAG、12 张初始牌、80/80 血、99 金；节点位置/可达/蜡封全部由 Model 快照驱动。"
@@ -3503,19 +3887,39 @@
 			"calls": [
 				{
 					"call": "debug_scroll_to_layer",
-					"args": [3],
+					"args": [
+						3
+					],
 					"wait": 0.9,
 					"expect_state": [
-						["canvas_height_px", ">=1080"],
-						["canvas_probe", "max="]
+						[
+							"canvas_height_px",
+							">=1080"
+						],
+						[
+							"canvas_probe",
+							"max="
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "layers=9"],
-				["canvas_height_px", ">=1080"],
-				["canvas_probe", "content_h="],
-				["map_probe", "edges="]
+				[
+					"run_probe",
+					"layers=9"
+				],
+				[
+					"canvas_height_px",
+					">=1080"
+				],
+				[
+					"canvas_probe",
+					"content_h="
+				],
+				[
+					"map_probe",
+					"edges="
+				]
 			],
 			"wait_after": 0.5,
 			"$note": "长画布只改表现布局；层数仍为 run_config 的 9 层，节点可达性仍由 RunState 快照驱动。"
@@ -3530,7 +3934,10 @@
 					"settle": 0.25,
 					"wait": 0.35,
 					"expect_state": [
-						["draw_probe", "tool=1"]
+						[
+							"draw_probe",
+							"tool=1"
+						]
 					]
 				}
 			],
@@ -3540,15 +3947,30 @@
 					"args": [],
 					"wait": 0.5,
 					"expect_state": [
-						["draw_probe", "strokes=1"],
-						["draw_probe", "tool=1"]
+						[
+							"draw_probe",
+							"strokes=1"
+						],
+						[
+							"draw_probe",
+							"tool=1"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "layers=9"],
-				["draw_probe", "strokes=1"],
-				["draw_probe", "tool=1"]
+				[
+					"run_probe",
+					"layers=9"
+				],
+				[
+					"draw_probe",
+					"strokes=1"
+				],
+				[
+					"draw_probe",
+					"tool=1"
+				]
 			],
 			"wait_after": 0.4,
 			"$note": "真点 PenButton 后经 MapDrawState 真通道写入折线；橡皮擦/清空/新局清空的输入验收在 check_all.gd。"
@@ -3563,15 +3985,30 @@
 					"args": [],
 					"wait": 0.9,
 					"expect_state": [
-						["map_probe", "completed=1"],
-						["run_probe", "layer=2"],
-						["run_probe", "gold="]
+						[
+							"map_probe",
+							"completed=1"
+						],
+						[
+							"run_probe",
+							"layer=2"
+						],
+						[
+							"run_probe",
+							"gold="
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["map_probe", "completed=1"],
-				["map_probe", "available="]
+				[
+					"map_probe",
+					"completed=1"
+				],
+				[
+					"map_probe",
+					"available="
+				]
 			],
 			"wait_after": 0.35,
 			"$note": "真实 RunEnterNode + RunBattleFinished + 领奖；地图从 RunState 快照读 completed/available，蜡封与路径样式由 MapScreen/MapLines 渲染。"
@@ -3586,8 +4023,14 @@
 					"args": [],
 					"wait": 0.8,
 					"expect_state": [
-						["run_probe", "scrolls=3"],
-						["run_probe", "battle=0"]
+						[
+							"run_probe",
+							"scrolls=3"
+						],
+						[
+							"run_probe",
+							"battle=0"
+						]
 					]
 				}
 			],
@@ -3596,10 +4039,20 @@
 					"click": "ScrollSlot_0",
 					"expect": "ScrollUseMenu",
 					"wait": 0.4,
-					"expect_state": [["run_probe", "scroll_menu=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"scroll_menu=1"
+						]
+					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "scrolls=3"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"scrolls=3"
+				]
+			],
 			"wait_after": 0.3,
 			"$note": "BATON_15B：全树只有这一组卷轴栏（金币旁 3 槽）；地图页没有战斗会话，使用按钮按规则置灰，丢弃仍可用。"
 		},
@@ -3613,9 +4066,18 @@
 					"args": [],
 					"wait": 2.2,
 					"expect_state": [
-						["run_probe", "scrolls=3"],
-						["run_probe", "mount=battle"],
-						["run_probe", "phase=planning"]
+						[
+							"run_probe",
+							"scrolls=3"
+						],
+						[
+							"run_probe",
+							"mount=battle"
+						],
+						[
+							"run_probe",
+							"phase=planning"
+						]
 					]
 				}
 			],
@@ -3625,13 +4087,22 @@
 					"expect": "ScrollUseMenu",
 					"wait": 0.4,
 					"expect_state": [
-						["run_probe", "scroll_menu=1"]
+						[
+							"run_probe",
+							"scroll_menu=1"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "scrolls=3"],
-				["run_probe", "scroll_menu=1"]
+				[
+					"run_probe",
+					"scrolls=3"
+				],
+				[
+					"run_probe",
+					"scroll_menu=1"
+				]
 			],
 			"wait_after": 0.3,
 			"$note": "BATON_15B：卷轴栏是同一个节点 reparent 进战斗 HUD 的 ScrollSlotHost；点的是真实鼠标事件，菜单只在 planning 可用。"
@@ -3645,19 +4116,34 @@
 					"call": "debug_show_reward",
 					"args": [],
 					"wait": 0.7,
-					"expect_state": [["run_probe", "reward=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
 				{
 					"click": "GoldButton",
 					"wait": 0.25,
-					"expect_state": [["reward_probe", "claimed=1"]]
+					"expect_state": [
+						[
+							"reward_probe",
+							"claimed=1"
+						]
+					]
 				},
 				{
 					"click": "ScrollButton",
 					"wait": 0.25,
-					"expect_state": [["reward_probe", "scroll_claimed=1"]]
+					"expect_state": [
+						[
+							"reward_probe",
+							"scroll_claimed=1"
+						]
+					]
 				},
 				{
 					"click": "RevealButton",
@@ -3666,14 +4152,22 @@
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "reward=1"],
-				["run_probe", "hp=70"],
-				["reward_probe", "claimed=1"]
+				[
+					"run_probe",
+					"reward=1"
+				],
+				[
+					"run_probe",
+					"hp=70"
+				],
+				[
+					"reward_probe",
+					"claimed=1"
+				]
 			],
 			"wait_after": 0.3,
 			"$note": "BATON_14 尖塔式战利品：真点金币行打勾、真点卡牌奖励行展开三选一；卷轴槽由真实 RunState 掉落数据驱动。"
 		},
-
 		"run_reward_modal": {
 			"description": "BATON_A 战后三选一独立弹窗（1920x1080 居中）：三张大卡 + 每卡放大镜/绿勾 + 跳过；真实鼠标悬停点亮放大与金色光晕",
 			"scene": "res://Screens/run/RunRoot.tscn",
@@ -3684,8 +4178,14 @@
 					"args": [],
 					"wait": 0.7,
 					"expect_state": [
-						["run_probe", "modal=1"],
-						["reward_modal_probe", "open=1"]
+						[
+							"run_probe",
+							"modal=1"
+						],
+						[
+							"reward_modal_probe",
+							"open=1"
+						]
 					]
 				}
 			],
@@ -3694,22 +4194,42 @@
 					"control": "RewardCard_0",
 					"wait": 0.5,
 					"expect_state": [
-						["reward_modal_probe", "hover=0"]
+						[
+							"reward_modal_probe",
+							"hover=0"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "reward=1"],
-				["run_probe", "deck=12"],
-				["reward_modal_probe", "choices=3"],
-				["reward_modal_probe", "hover=0"],
-				["reward_modal_probe", "locked=0"],
-				["reward_probe", "open=1"]
+				[
+					"run_probe",
+					"reward=1"
+				],
+				[
+					"run_probe",
+					"deck=12"
+				],
+				[
+					"reward_modal_probe",
+					"choices=3"
+				],
+				[
+					"reward_modal_probe",
+					"hover=0"
+				],
+				[
+					"reward_modal_probe",
+					"locked=0"
+				],
+				[
+					"reward_probe",
+					"open=1"
+				]
 			],
 			"wait_after": 0.3,
 			"$note": "遮罩 MouseFilter=STOP：战利品面板点不到；悬停参数来自 juice_config.run.reward_modal。"
 		},
-
 		"run_reward_inspect": {
 			"description": "BATON_A 查看子层：放大奖励卡 + 关联迷你情报卡 + 「升级查看」展开 + 锻造前后对照",
 			"scene": "res://Screens/run/RunRoot.tscn",
@@ -3725,7 +4245,10 @@
 					"args": [],
 					"wait": 0.35,
 					"expect_state": [
-						["reward_modal_probe", "insp=1"]
+						[
+							"reward_modal_probe",
+							"insp=1"
+						]
 					]
 				},
 				{
@@ -3733,14 +4256,26 @@
 					"args": [],
 					"wait": 0.3,
 					"expect_state": [
-						["reward_modal_probe", "upgrade=1"]
+						[
+							"reward_modal_probe",
+							"upgrade=1"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "modal=1"],
-				["reward_modal_probe", "insp=1"],
-				["reward_modal_probe", "upgrade=1"]
+				[
+					"run_probe",
+					"modal=1"
+				],
+				[
+					"reward_modal_probe",
+					"insp=1"
+				],
+				[
+					"reward_modal_probe",
+					"upgrade=1"
+				]
 			],
 			"wait_after": 0.3,
 			"$note": "两侧对照：左「当前」右「锻造后」；右侧迷你列是产出兵种/建筑/地块策略的翻牌卡。"
@@ -3755,8 +4290,14 @@
 					"args": [],
 					"wait": 0.6,
 					"expect_state": [
-						["run_probe", "modal=1"],
-						["run_probe", "deck=12"]
+						[
+							"run_probe",
+							"modal=1"
+						],
+						[
+							"run_probe",
+							"deck=12"
+						]
 					]
 				}
 			],
@@ -3765,17 +4306,38 @@
 					"click": "SelectButton_0",
 					"wait": 1.2,
 					"expect_state": [
-						["run_probe", "deck=13"],
-						["reward_modal_probe", "locked=1"],
-						["deck_probe", "count=13"]
+						[
+							"run_probe",
+							"deck=13"
+						],
+						[
+							"reward_modal_probe",
+							"locked=1"
+						],
+						[
+							"deck_probe",
+							"count=13"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "deck=13"],
-				["run_probe", "modal=0"],
-				["reward_probe", "resolved=1"],
-				["deck_probe", "drift=0.0000"]
+				[
+					"run_probe",
+					"deck=13"
+				],
+				[
+					"run_probe",
+					"modal=0"
+				],
+				[
+					"reward_probe",
+					"resolved=1"
+				],
+				[
+					"deck_probe",
+					"drift=0.0000"
+				]
 			],
 			"wait_after": 0.4,
 			"$note": "点击绿勾与点击卡体走同一个 `_choose`：区别只在命中控件（RewardHit / SelectButton）。"
@@ -3786,9 +4348,18 @@
 			"delay": 1.2,
 			"click": "RunNode_0",
 			"expect_scene_state": [
-				["run_probe", "battle=1"],
-				["run_probe", "phase=planning"],
-				["run_probe", "hand=5"]
+				[
+					"run_probe",
+					"battle=1"
+				],
+				[
+					"run_probe",
+					"phase=planning"
+				],
+				[
+					"run_probe",
+					"hand=5"
+				]
 			],
 			"wait_after": 0.8,
 			"$note": "节点是真实 Button，点击事件经 MapScreen.node_selected → RunRoot._on_node_selected → RunEnterNode → 战役场景。"
@@ -3803,15 +4374,30 @@
 					"args": [],
 					"wait": 1.6,
 					"expect_state": [
-						["run_probe", "battle=1"],
-						["run_probe", "phase=planning"],
-						["run_probe", "hand=5"]
+						[
+							"run_probe",
+							"battle=1"
+						],
+						[
+							"run_probe",
+							"phase=planning"
+						],
+						[
+							"run_probe",
+							"hand=5"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "battle=1"],
-				["run_probe", "hand=5"]
+				[
+					"run_probe",
+					"battle=1"
+				],
+				[
+					"run_probe",
+					"hand=5"
+				]
 			],
 			"wait_after": 0.6,
 			"$note": "真实 RunEnterNode → _start_battle → CampaignNew + CampaignApplyRunLoadout；起手 5 张来自持久牌组副本。"
@@ -3825,7 +4411,12 @@
 					"call": "debug_start_battle",
 					"args": [],
 					"wait": 1.6,
-					"expect_state": [["run_probe", "battle=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"battle=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
@@ -3835,7 +4426,12 @@
 					"wait": 0.5
 				}
 			],
-			"expect_scene_state": [["run_probe", "battle=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"battle=1"
+				]
+			],
 			"wait_after": 0.3,
 			"$note": "RunDeckButton 只在长局战斗里可见；弹窗复用 DeckPileViewer.tscn（只读，12 张初始牌）。"
 		},
@@ -3848,7 +4444,16 @@
 					"call": "debug_scroll_battle",
 					"args": [],
 					"wait": 2.2,
-					"expect_state": [["run_probe", "scrolls=3"], ["run_probe", "mount=battle"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"scrolls=3"
+						],
+						[
+							"run_probe",
+							"mount=battle"
+						]
+					]
 				}
 			],
 			"clicks_after": [
@@ -3856,18 +4461,34 @@
 					"click": "ScrollSlot_0",
 					"expect": "ScrollUseMenu",
 					"wait": 0.25,
-					"expect_state": [["run_probe", "scroll_menu=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"scroll_menu=1"
+						]
+					]
 				},
 				{
 					"click": "ScrollUseButton",
 					"wait": 0.5,
 					"expect_state": [
-						["run_probe", "scrolls=2"],
-						["run_probe", "phase=planning"]
+						[
+							"run_probe",
+							"scrolls=2"
+						],
+						[
+							"run_probe",
+							"phase=planning"
+						]
 					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "scrolls=2"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"scrolls=2"
+				]
+			],
 			"wait_after": 0.35,
 			"$note": "RunUseScroll 走 CampaignSession 的 PlanningMatch / Player / EnemyRun；力量卷轴已挂到玩家本体，槽位立即腾出。"
 		},
@@ -3881,12 +4502,23 @@
 					"args": [],
 					"wait": 0.9,
 					"expect_state": [
-						["run_probe", "shop=1"],
-						["run_probe", "scrolls="]
+						[
+							"run_probe",
+							"shop=1"
+						],
+						[
+							"run_probe",
+							"scrolls="
+						]
 					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "shop=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"shop=1"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "沿真实出边导航到本 seed 的商店节点：卡牌货架 6 张、卷轴货架 2~3 卷、删牌价 50。"
 		},
@@ -3899,7 +4531,12 @@
 					"call": "debug_show_shop",
 					"args": [],
 					"wait": 0.9,
-					"expect_state": [["run_probe", "shop=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"shop=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
@@ -3907,12 +4544,23 @@
 					"click": "ShopScroll_0",
 					"wait": 0.5,
 					"expect_state": [
-						["run_probe", "scrolls=1"],
-						["run_probe", "shop=1"]
+						[
+							"run_probe",
+							"scrolls=1"
+						],
+						[
+							"run_probe",
+							"shop=1"
+						]
 					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "scrolls=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"scrolls=1"
+				]
+			],
 			"wait_after": 0.35,
 			"$note": "真实点击卷轴行 → RunShopBuyScroll；满槽时一个铜板都不扣（ScrollChecks 另验）。"
 		},
@@ -3923,18 +4571,35 @@
 			"calls": [
 				{
 					"call": "debug_show_event",
-					"args": ["event_blacksmith"],
+					"args": [
+						"event_blacksmith"
+					],
 					"wait": 1.1,
 					"expect_state": [
-						["run_probe", "event=1"],
-						["run_probe", "event_id=event_blacksmith"],
-						["run_probe", "resolved=0"]
+						[
+							"run_probe",
+							"event=1"
+						],
+						[
+							"run_probe",
+							"event_id=event_blacksmith"
+						],
+						[
+							"run_probe",
+							"resolved=0"
+						]
 					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "event=1"],
-				["run_probe", "resolved=0"]
+				[
+					"run_probe",
+					"event=1"
+				],
+				[
+					"run_probe",
+					"resolved=0"
+				]
 			],
 			"wait_after": 0.35,
 			"$note": "debug_show_event 沿真实出边走到带该事件 id 的 ? 节点；插图与文案全部来自 events.json + ui.csv。"
@@ -3946,9 +4611,16 @@
 			"calls": [
 				{
 					"call": "debug_show_event",
-					"args": ["event_blacksmith"],
+					"args": [
+						"event_blacksmith"
+					],
 					"wait": 1.1,
-					"expect_state": [["run_probe", "event=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"event=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
@@ -3957,12 +4629,23 @@
 					"expect": "ResultPanel",
 					"wait": 0.5,
 					"expect_state": [
-						["run_probe", "resolved=1"],
-						["run_probe", "gold="]
+						[
+							"run_probe",
+							"resolved=1"
+						],
+						[
+							"run_probe",
+							"gold="
+						]
 					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "resolved=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"resolved=1"
+				]
+			],
 			"wait_after": 0.35,
 			"$note": "真点第二个选项（搜刮废料 +35 金）→ RunEventChoose 结算 → ResultPanel 显示结果文案与继续前进。"
 		},
@@ -3975,14 +4658,24 @@
 					"call": "debug_show_shop",
 					"args": [],
 					"wait": 0.7,
-					"expect_state": [["run_probe", "shop=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"shop=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
 				{
 					"click": "ShopCard_4",
 					"wait": 0.45,
-					"expect_state": [["run_probe", "sold=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"sold=1"
+						]
+					]
 				},
 				{
 					"click": "RemoveButton",
@@ -3992,17 +4685,33 @@
 				{
 					"click": "PickerCard_0",
 					"wait": 0.3,
-					"expect_state": [["run_probe", "picker_sel=0"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"picker_sel=0"
+						]
+					]
 				},
 				{
 					"click": "ConfirmButton",
 					"wait": 0.5,
-					"expect_state": [["run_probe", "removed=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"removed=1"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
-				["run_probe", "shop=1"],
-				["run_probe", "removed=1"]
+				[
+					"run_probe",
+					"shop=1"
+				],
+				[
+					"run_probe",
+					"removed=1"
+				]
 			],
 			"wait_after": 0.35,
 			"$note": "全部真实鼠标事件：买牌扣 47 金 → 删牌扣 50 金 → RunState.RemovedCards=1；不绕过任何规则。"
@@ -4016,7 +4725,12 @@
 					"call": "debug_show_campfire",
 					"args": [],
 					"wait": 0.7,
-					"expect_state": [["run_probe", "campfire=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"campfire=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
@@ -4031,7 +4745,12 @@
 					"wait": 0.55
 				}
 			],
-			"expect_scene_state": [["run_probe", "campfire=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"campfire=1"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "两张卡都是 卡牌.tscn；点选后立刻弹出对比窗（确认按钮在窗内）。"
 		},
@@ -4044,7 +4763,12 @@
 					"call": "debug_show_campfire",
 					"args": [],
 					"wait": 0.7,
-					"expect_state": [["run_probe", "campfire=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"campfire=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
@@ -4061,10 +4785,20 @@
 				{
 					"click": "ConfirmForge",
 					"wait": 0.6,
-					"expect_state": [["run_probe", "forged=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"forged=1"
+						]
+					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "forged=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"forged=1"
+				]
+			],
 			"wait_after": 0.35,
 			"$note": "确认后 RunState.Campfire.Forged=true，牌组里的 Upgraded=true；下一场战斗会带上 +。"
 		},
@@ -4077,17 +4811,32 @@
 					"call": "debug_show_campfire",
 					"args": [],
 					"wait": 0.7,
-					"expect_state": [["run_probe", "campfire=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"campfire=1"
+						]
+					]
 				}
 			],
 			"clicks_after": [
 				{
 					"click": "RestButton",
 					"wait": 0.5,
-					"expect_state": [["run_probe", "rested=1"]]
+					"expect_state": [
+						[
+							"run_probe",
+							"rested=1"
+						]
+					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "rested=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"rested=1"
+				]
+			],
 			"wait_after": 0.3,
 			"$note": "同一营火只能休整或锻造一次；按钮在行动后禁用，继续前进才可用。"
 		},
@@ -4098,16 +4847,32 @@
 			"calls": [
 				{
 					"call": "debug_show_end",
-					"args": [true],
+					"args": [
+						true
+					],
 					"wait": 0.9,
 					"expect_state": [
-						["run_probe", "finished=1"],
-						["run_probe", "victory=1"],
-						["run_probe", "end=1"]
+						[
+							"run_probe",
+							"finished=1"
+						],
+						[
+							"run_probe",
+							"victory=1"
+						],
+						[
+							"run_probe",
+							"end=1"
+						]
 					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "victory=1"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"victory=1"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "真实快进：每一层都走 RunEnterNode / RunBattleFinished / 商店营火离场，最后击败黑铁领主。"
 		},
@@ -4118,16 +4883,32 @@
 			"calls": [
 				{
 					"call": "debug_show_end",
-					"args": [false],
+					"args": [
+						false
+					],
 					"wait": 0.7,
 					"expect_state": [
-						["run_probe", "finished=1"],
-						["run_probe", "victory=0"],
-						["run_probe", "end=1"]
+						[
+							"run_probe",
+							"finished=1"
+						],
+						[
+							"run_probe",
+							"victory=0"
+						],
+						[
+							"run_probe",
+							"end=1"
+						]
 					]
 				}
 			],
-			"expect_scene_state": [["run_probe", "victory=0"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"victory=0"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "真实战败：进入第 1 层后以 hp=0 结算，RunState 标记 finished / victory=false。"
 		},
@@ -4136,16 +4917,133 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [
-				{ "call": "debug_sts_preview", "args": ["player", "anger", 2], "wait": 0.3, "expect_state": [["sts_probe", "pstat=1"]] },
-				{ "call": "debug_sts_preview", "args": ["player", "frenzy", 3], "wait": 0.3, "expect_state": [["sts_probe", "pstat=2"]] },
-				{ "call": "debug_sts_preview", "args": ["player", "sturdy", 1], "wait": 0.3, "expect_state": [["sts_probe", "pstat=3"]] },
-				{ "call": "debug_sts_preview", "args": ["enemy", "weak", 2], "wait": 0.25, "expect_state": [["sts_probe", "estat=1"]] },
-				{ "call": "debug_sts_preview", "args": ["enemy", "fragile", 1], "wait": 0.25, "expect_state": [["sts_probe", "estat=2"]] },
-				{ "call": "debug_sts_preview", "args": ["enemy", "timid", 3], "wait": 0.25, "expect_state": [["sts_probe", "estat=3"]] },
-				{ "call": "debug_sts_preview", "args": ["enemy", "strength", 2], "wait": 0.25, "expect_state": [["sts_probe", "estat=4"]] },
-				{ "call": "debug_sts_preview", "args": ["enemy", "anger", 1], "wait": 0.45, "expect_state": [["sts_probe", "estat=5"]] }
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"anger",
+						2
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=1"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"frenzy",
+						3
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=2"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"sturdy",
+						1
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"sts_probe",
+							"pstat=3"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"enemy",
+						"weak",
+						2
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"sts_probe",
+							"estat=1"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"enemy",
+						"fragile",
+						1
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"sts_probe",
+							"estat=2"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"enemy",
+						"timid",
+						3
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"sts_probe",
+							"estat=3"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"enemy",
+						"strength",
+						2
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"sts_probe",
+							"estat=4"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"enemy",
+						"anger",
+						1
+					],
+					"wait": 0.45,
+					"expect_state": [
+						[
+							"sts_probe",
+							"estat=5"
+						]
+					]
+				}
 			],
-			"expect_scene_state": [["sts_probe", "pstat=3 estat=5"]],
+			"expect_scene_state": [
+				[
+					"sts_probe",
+					"pstat=3 estat=5"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "玩家 3 枚 = 一行；敌人 5 枚 = 2 列（右列 4 + 左列 1）。徽章 28px、暖曜石底 + 绿/红描边，全部读 juice_config.status_ui。"
 		},
@@ -4154,14 +5052,70 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [
-				{ "call": "debug_enter_battle_units", "args": [], "wait": 0.9, "expect_state": [["battle_phase", "combat_active"]] },
-				{ "call": "debug_sts_preview", "args": ["player", "frenzy", 3], "wait": 0.25 },
-				{ "call": "debug_sts_preview", "args": ["player", "weak", 2], "wait": 0.25 },
-				{ "call": "debug_sts_preview", "args": ["player", "anger", 2], "wait": 0.35, "expect_state": [["ring_probe", "units="]] },
-				{ "call": "debug_camera_on_first_unit", "args": [7.0, 38.0], "wait": 0.6 }
+				{
+					"call": "debug_enter_battle_units",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"frenzy",
+						3
+					],
+					"wait": 0.25
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"weak",
+						2
+					],
+					"wait": 0.25
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"anger",
+						2
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"ring_probe",
+							"units="
+						]
+					]
+				},
+				{
+					"call": "debug_camera_on_first_unit",
+					"args": [
+						7.0,
+						38.0
+					],
+					"wait": 0.6
+				}
 			],
 			"defer_camera": true,
-			"expect_scene_state": [["ring_probe", "inner="], ["ring_probe", "outer=weak"]],
+			"expect_scene_state": [
+				[
+					"ring_probe",
+					"inner="
+				],
+				[
+					"ring_probe",
+					"outer=weak"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "状态环挂在单位 root（不挂缩放模型），星徽在正前方 0.42m；同侧多状态按 status_ring_cycle_seconds 呼吸轮换颜色，不混色。"
 		},
@@ -4170,12 +5124,53 @@
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"calls": [
-				{ "call": "debug_enter_battle_units", "args": [], "wait": 0.9, "expect_state": [["battle_phase", "combat_active"]] },
-				{ "call": "debug_sts_preview", "args": ["player", "frenzy", 2], "wait": 0.25 },
-				{ "call": "debug_sts_preview", "args": ["player", "anger", 2], "wait": 0.25 },
-				{ "call": "debug_pin_focus_unit", "args": [], "wait": 0.35, "expect_state": [["focus_card_probe", "id="]] }
+				{
+					"call": "debug_enter_battle_units",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"frenzy",
+						2
+					],
+					"wait": 0.25
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"anger",
+						2
+					],
+					"wait": 0.25
+				},
+				{
+					"call": "debug_pin_focus_unit",
+					"args": [],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"focus_card_probe",
+							"id="
+						]
+					]
+				}
 			],
-			"expect_scene_state": [["focus_card_probe", "tower=0"]],
+			"expect_scene_state": [
+				[
+					"focus_card_probe",
+					"tower=0"
+				]
+			],
 			"wait_after": 0.3,
 			"$note": "卡片被钉住（tooltip pin），指针不在场也能截到；状态行在 HP 行上方，攻速 1 位小数。"
 		},
@@ -4184,12 +5179,257 @@
 			"scene": "res://Screens/run/RunRoot.tscn",
 			"delay": 1.2,
 			"calls": [
-				{ "call": "debug_show_reward", "args": [], "wait": 0.8, "expect_state": [["run_probe", "reward=1"]] },
-				{ "call": "debug_scroll_to_boss", "args": [], "wait": 1.2, "expect_state": [["map_probe", "boss_z=0"]] }
+				{
+					"call": "debug_show_reward",
+					"args": [],
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						]
+					]
+				},
+				{
+					"call": "debug_scroll_to_boss",
+					"args": [],
+					"wait": 1.2,
+					"expect_state": [
+						[
+							"map_probe",
+							"boss_z=0"
+						]
+					]
+				}
 			],
-			"expect_scene_state": [["run_probe", "reward=1"], ["map_probe", "boss_z=0"]],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"reward=1"
+				],
+				[
+					"map_probe",
+					"boss_z=0"
+				]
+			],
 			"wait_after": 0.4,
 			"$note": "Boss 节点曾经 z_index=2 压过结算弹窗；现在恒为 0，弹窗 z=110/120/130 严格在上。"
+		},
+		"baton_e_shop_tech": {
+			"description": "BATON_E 验收①：商店 2 个固定科技位（槽 1 通用 / 槽 2 单位）—— 真点买一格，金币扣除 + 已研究 +1",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_shop",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"run_probe",
+							"shop=1"
+						],
+						[
+							"run_probe",
+							"tech=0"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "TechBuy_0",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"run_probe",
+							"tbuy=1"
+						],
+						[
+							"run_probe",
+							"tech=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"tbuy=1"
+				],
+				[
+					"run_probe",
+					"tech=1"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "科技位是运行期搭的两行（TechBuy_0 / TechBuy_1）；买完金币减少、本局已研究 +1。"
+		},
+		"baton_e_campfire_tech": {
+			"description": "BATON_E 验收②：营火第三选「付费研究」—— 点开 .tscn 选择器，选一条科技，扣金并入袋",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_campfire",
+					"args": [],
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"campfire=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "TechButton",
+					"expect": "TechPicker",
+					"wait": 0.45
+				},
+				{
+					"click": "TechPick_0",
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"run_probe",
+							"tech=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"tech=1"
+				],
+				[
+					"run_probe",
+					"campfire=1"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "选择器是 Screens/run/TechPicker.tscn；候选表 = 全部当前可研究科技（前置已满足 + 未研究）。"
+		},
+		"baton_e_info_card_cc": {
+			"description": "BATON_E 验收③：情报卡状态网格 —— 本体状态在前 → 金线 → 单位控制状态（每行 5 个）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_battle_units",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						]
+					]
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"anger",
+						2
+					],
+					"wait": 0.25
+				},
+				{
+					"call": "debug_sts_preview",
+					"args": [
+						"player",
+						"weak",
+						2
+					],
+					"wait": 0.25
+				},
+				{
+					"call": "debug_cc_preview",
+					"args": [
+						"slow",
+						6.0,
+						0.6,
+						"dual_speed",
+						"slow_probe"
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"cc_probe",
+							"ok=1"
+						]
+					]
+				},
+				{
+					"call": "debug_pin_focus_unit",
+					"args": [],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"focus_card_probe",
+							"id="
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"cc_probe",
+					"ok=1"
+				],
+				[
+					"focus_card_probe",
+					"tower=0"
+				]
+			],
+			"wait_after": 0.3,
+			"$note": "控制状态用 Bridge 的 BattleApplyControl 真施加（走五层矩阵唯一入口），不是画假图标。"
+		},
+		"baton_e_campfire_picker": {
+			"description": "BATON_E 验收②a：营火「付费研究」选择器（全部可研究科技 + 稀有度徽 + 价格，金币不足的置灰）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_campfire",
+					"args": [],
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"campfire=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "TechButton",
+					"expect": "TechPicker",
+					"wait": 0.55,
+					"expect_state": [
+						[
+							"run_probe",
+							"tech=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"campfire=1"
+				],
+				[
+					"run_probe",
+					"tech=0"
+				]
+			],
+			"wait_after": 0.3,
+			"$note": "选择器保持打开状态截屏（不点选），槽位是全部当前可研究科技。"
 		}
 	}
 }

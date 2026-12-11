@@ -37,6 +37,29 @@ namespace WarIsland.Model
         public double ArmorAdd;
         /// <summary>承伤倍率（减伤光环），&lt;1 = 更耐打。</summary>
         public double DamageTakenMult = 1.0;
+        /// <summary>
+        /// 无法选中（BATON_E 控制矩阵第 1 层）：任何索敌/技能/压制都不能把它当目标。
+        /// 由控制内核（<see cref="ControlState"/>）维护，这里只做最热路径的缓存位。
+        /// </summary>
+        public bool Untargetable;
+        /// <summary>
+        /// **控制态**（BATON_E 五层矩阵的唯一运行时容器）：硬控/软控/压制/免疫/皮相状态全在这里。
+        /// 只有它改速度倍率与技能可用性，别处不许再算一份。
+        /// </summary>
+        public readonly ControlState Control = new ControlState();
+        /// <summary>**六段技能原子**的运行时（出生时建一次；被动已折成 <see cref="AtkFlat"/> 等）。</summary>
+        public SkillRuntime Skills;
+        /// <summary>被动平铺攻击加成（skills[].stat_mods 的 atk.flat）。</summary>
+        public double AtkFlat;
+        /// <summary>被动攻速/双速乘子（1 + attack_pct + dual_pct），与状态倍率相乘。</summary>
+        public double AttackSpeedStaticMult = 1.0;
+
+        // ---- 冲锋（骑士 2★「冲锋」）运行时 ----
+        /// <summary>正在冲锋（位移类主动技能的执行期）。</summary>
+        public bool Charging;
+        public int ChargeTargetId = -1;
+        public double ChargeElapsed;
+        public SkillSlot ChargeSlot;
         /// <summary>静止实体（哨塔/箭塔）：不移动、invMass=0。</summary>
         public bool Static;
         /// <summary>这座塔是哪名敌人本体召来的（敌方塔非空；只喂 HUD，不参与伤害）。</summary>
@@ -256,6 +279,12 @@ namespace WarIsland.Model
         private string _outcome = "";
         private readonly BattleStats _stats = new BattleStats();
         private readonly RoundModifiers _playerMods = new RoundModifiers();
+        // ---- BATON_E：付费科技（本局已研究的 id 集合；空 = 无科技）----
+        private TechCatalog _techs = TechCatalog.Empty;
+        private readonly HashSet<string> _researchedTechs = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>未研究的单位科技技能 id：这些技能在该局**整条不启用**（顶盾/民兵/箭术）。</summary>
+        private readonly HashSet<string> _disabledSkillIds = new HashSet<string>(StringComparer.Ordinal);
+
         private readonly RoundModifiers _enemyMods = new RoundModifiers();
         private ArmyModifiers _playerArmyMods = new ArmyModifiers();
         /// <summary>
@@ -435,6 +464,34 @@ namespace WarIsland.Model
             _enemyDrainReduction = Clamp01(enemy);
         }
 
+        /// <summary>
+        /// **挂上本局已研究的科技**（BATON_E）：加成按四维 target_filter 命中单位后累加，
+        /// 未研究的「单位科技」技能整条不启用。**必须在出兵之前调用**（每轮 StartRound 都调一次）。
+        /// </summary>
+        public void SetTechs(TechCatalog catalog, IEnumerable<string> researched)
+        {
+            _techs = catalog ?? TechCatalog.Empty;
+            _researchedTechs.Clear();
+            _disabledSkillIds.Clear();
+            if (researched != null)
+            {
+                foreach (string id in researched)
+                {
+                    if (!string.IsNullOrEmpty(id)) _researchedTechs.Add(id);
+                }
+            }
+            // 单位科技技能 = 未研究就不出现。
+            for (int i = 0; i < _techs.All.Count; i++)
+            {
+                TechDef d = _techs.All[i];
+                if (!d.IsUnitTech) continue;
+                if (!_researchedTechs.Contains(d.Id)) _disabledSkillIds.Add(d.Id);
+            }
+        }
+
+        /// <summary>本局已研究科技（只读，报告/自检读它）。</summary>
+        public IReadOnlyCollection<string> ResearchedTechs => _researchedTechs;
+
         public void SetModifiers(RoundModifiers player, RoundModifiers enemy)
         {
             CopyMods(_playerMods, player);
@@ -546,10 +603,47 @@ namespace WarIsland.Model
             }
             unit.Speed = unit.Static ? 0.0 : RtsUnits.ToUnits(def.MoveSpeed) * unit.MoveMult;
 
+            // ---- BATON_E：六段技能原子（被动折算 + 主动运行时）----
+            // 唯一入口：出生时建一次 SkillRuntime，被动立刻折成平铺/百分比（HP/攻/甲/射程/速度）。
+            unit.Skills = new SkillRuntime(def.Skills, unit.Star, _disabledSkillIds);
+            unit.AtkFlat = unit.Skills.AtkFlat;
+            unit.ArmorAdd += unit.Skills.ArmorFlat;
+            unit.AttackSpeedStaticMult = Math.Max(1.0 + unit.Skills.AttackPct + unit.Skills.DualPct, 0.0);
+            if (!unit.Static)
+            {
+                double speedMult = 1.0 + unit.Skills.MovePct + unit.Skills.DualPct;
+                unit.Speed = Math.Max(unit.Speed * (speedMult > 0.0 ? speedMult : 0.0), 0.0);
+            }
+            if (unit.Skills.GrantsStatusImmunity)
+            {
+                // 禁魔领域（全免疫）：出生即开，整场不结束；只对 suppression 无效。
+                unit.Control.StatusImmune = true;
+            }
+            // 科技加成（只对己方）：四维 target_filter 命中才加，和技能被动走同一条加法。
+            double techHp = 0.0, techAtk = 0.0, techArmor = 0.0, techRange = 0.0;
+            double techMove = 0.0, techAtkPct = 0.0, techDual = 0.0;
+            if (side == 0 && _techs.Count > 0 && _researchedTechs.Count > 0)
+            {
+                _techs.Accumulate(def, _researchedTechs,
+                    ref techHp, ref techAtk, ref techArmor, ref techRange,
+                    ref techMove, ref techAtkPct, ref techDual);
+            }
+            unit.AtkFlat += techAtk;
+            unit.ArmorAdd += techArmor;
+            unit.HpMax += techHp;
+            if (!unit.Static)
+            {
+                double m = 1.0 + techMove + techDual;
+                unit.Speed = Math.Max(unit.Speed * (m > 0.0 ? m : 0.0), 0.0);
+            }
+            unit.AttackSpeedStaticMult = Math.Max(
+                unit.AttackSpeedStaticMult * (1.0 + techAtkPct + techDual), 0.0);
+            unit.MaxRange = Math.Max(def.AttackRange + rangeAdd + unit.Skills.RangeFlat + techRange, 10.0);
+
             unit.ContactRadius = def.IsTower && def.FootprintRadius > 0.0
                 ? Math.Max(UnitBody.BodyUnits(def), def.FootprintRadius)
                 : UnitBody.BodyUnits(def);
-            unit.HpMax = def.Hp * starHp;
+            unit.HpMax = def.Hp * starHp + unit.Skills.HpFlat;
             unit.Hp = unit.HpMax;
             unit.Cd = _rng.NextFloat() * 0.3;
             unit.Retarget = _rng.NextFloat() * 0.2;
@@ -1272,6 +1366,7 @@ namespace WarIsland.Model
 
             _time += dt;
             SpawnDueWaves(_time);
+            UpdateControl(dt);
 
             UpdateOrders(dt);
             ResolveSeparation();
@@ -1415,6 +1510,33 @@ namespace WarIsland.Model
         /// </summary>
 
         // =================================================================
+        // 控制态推进（BATON_E 五层矩阵）
+        // =================================================================
+        /// <summary>
+        /// 每 tick 推进一次控制态：到点回收实例、把 `untargetable` 同步到最热路径的缓存位。
+        ///
+        /// 为什么单独一段：索敌（<see cref="CanTarget"/>）读的是 <see cref="BattleUnit.Untargetable"/>
+        /// 这个布尔，而它的真源是 <see cref="ControlState.Instances"/> —— 只在这里同步一次，
+        /// 避免每帧给每个单位做一次字符串扫描。
+        /// </summary>
+        private void UpdateControl(double dt)
+        {
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive) continue;
+                s.Control.Tick(dt);
+                s.Untargetable = s.Control.Untargetable;
+                // 技能冷却/持续/蓄势：`movingFast` = 上一 tick 真的在接近满速移动。
+                if (s.Skills != null)
+                {
+                    bool movingFast = s.Moving && s.Speed > 1e-9 && !s.Control.MovementBlocked;
+                    s.Skills.Tick(dt, movingFast);
+                }
+            }
+        }
+
+        // =================================================================
         // 指令 → 移动
         // =================================================================
         private void UpdateOrders(double dt)
@@ -1427,6 +1549,9 @@ namespace WarIsland.Model
 
                 // §2.1：移动/转向**之前**先校验目标还有效；死了就这一帧换人并清干净旧轨迹。
                 ReacquireFor(s);
+
+                // BATON_E：冲锋（位移类主动技能）优先接管这一 tick 的移动与落地。
+                if (UpdateCharge(s, dt)) continue;
 
                 // Phase 1：先算"够不够得着"，再决定动不动。
                 // hasFire = 实际开火线（R+4）；hasLock = 免推挤的滞回线（R+12）。
@@ -1454,7 +1579,7 @@ namespace WarIsland.Model
                         if (s.MoveTarget < 0) { s.Order = UnitOrder.Hold; s.WantsMove = false; break; }
                         BattleUnit t = Find(s.MoveTarget);
                         if (t == null || !t.Alive) { s.Order = UnitOrder.Hold; s.WantsMove = false; break; }
-                        s.WantsMove = !s.Locked;
+                        s.WantsMove = !s.Locked && !s.Control.MovementBlocked;
                         if (!s.Locked) MoveToward(s, t.X, t.Z, dt, standOff + TargetPad(t));
                         s.OrderX = t.X;
                         s.OrderZ = t.Z;
@@ -1481,20 +1606,20 @@ namespace WarIsland.Model
                                 }
                                 else
                                 {
-                                    s.WantsMove = !s.Locked;
+                                    s.WantsMove = !s.Locked && !s.Control.MovementBlocked;
                                     if (!s.Locked) MoveToward(s, t.X, t.Z, dt, standOff + TargetPad(t));
                                     break;
                                 }
                             }
                             else s.MoveTarget = -1;
                         }
-                        s.WantsMove = !s.Locked;
+                        s.WantsMove = !s.Locked && !s.Control.MovementBlocked;
                         if (!s.Locked) FollowPath(s, dt);
                         break;
                     }
                     case UnitOrder.Move:
                     {
-                        s.WantsMove = !s.Locked;
+                        s.WantsMove = !s.Locked && !s.Control.MovementBlocked;
                         if (!s.Locked) FollowPath(s, dt);
                         break;
                     }
@@ -1574,6 +1699,131 @@ namespace WarIsland.Model
         }
 
         /// <summary>
+        /// **冲锋**（骑士 2★「冲锋」，`targeted_charge`）：位移类主动技能的完整执行期。
+        ///
+        /// 规则：
+        ///   · 朝目标加速突进（速度按经过时间线性爬升，上限 2×）；
+        ///   · 撞进开火线 → 造成 `普通攻击 + bonus_flat`（叠「铁骑」时 = 普通攻击 ×2 + bonus_flat）
+        ///     并挂上控制效果（击晕 2s 来自数据表）；
+        ///   · 被打断（硬控 / 沉默 / 定身 / 目标消失）→ 由控制矩阵把槽送进满 CD，这里只负责退出。
+        ///
+        /// 返回 true = 这一 tick 的移动/出手已被冲锋接管（调用方跳过常规指令分支）。
+        /// </summary>
+        private bool UpdateCharge(BattleUnit s, double dt)
+        {
+            if (s.Skills == null || s.Static) return false;
+
+            if (s.Charging)
+            {
+                SkillSlot slot = s.ChargeSlot;
+                BattleUnit t = Find(s.ChargeTargetId);
+                if (slot == null || !slot.Active)
+                {
+                    // 被控制打断：控制矩阵已经写好满 CD，这里只退出。
+                    s.Charging = false;
+                    s.ChargeTargetId = -1;
+                    s.ChargeSlot = null;
+                    return true;
+                }
+                if (t == null || !t.Alive || !CanTarget(s, t))
+                {
+                    s.Charging = false;
+                    s.ChargeTargetId = -1;
+                    s.ChargeSlot = null;
+                    s.Skills.FinishCharge(slot);
+                    return true;
+                }
+
+                s.ChargeElapsed += dt;
+                double ramp = 1.0 + Math.Min(s.ChargeElapsed / Math.Max(slot.Atom.Duration, 1e-6), 1.0);
+                double d = Dist(s.X, s.Z, t.X, t.Z);
+                double hitAt = s.MaxRange + RangeSlack + TargetPad(t);
+                if (d <= hitAt + 4.0)
+                {
+                    double dmg = s.Def.AttackDamage *
+                                 (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
+                                 + s.AtkFlat;
+                    double chargeMult = s.Skills.ConsumeAttackMult();
+                    dmg = dmg * Math.Max(chargeMult, 1.0) + slot.Atom.ChargeBonusFlat;
+                    ApplyDamage(s, t, dmg, DamageFeedback.Normal);
+                    ApplySkillControls(s, slot, t);
+                    s.Skills.FinishCharge(slot);
+                    s.Charging = false;
+                    s.ChargeTargetId = -1;
+                    s.ChargeSlot = null;
+                    s.Cd = Math.Max(s.Cd, slot.Atom.Cooldown);
+                    return true;
+                }
+                MoveToward(s, t.X, t.Z, dt, hitAt, ramp);
+                return true;
+            }
+
+            SkillSlot ready = s.Skills.ReadyCharge();
+            if (ready == null) return false;
+            if (!s.Control.CanCastMovement(ready.Atom.CanBeSilenced)) return false;
+            int tid = PickChargeTarget(s, ready);
+            if (tid < 0) return false;
+            s.Charging = true;
+            s.ChargeTargetId = tid;
+            s.ChargeElapsed = 0.0;
+            s.ChargeSlot = ready;
+            ready.Active = true;
+            ready.ActiveLeft = Math.Max(ready.Atom.Duration, 0.5);
+            return true;
+        }
+
+        /// <summary>
+        /// **冲锋目标规则**（唯一实现）：
+        ///   · 第 1 次施放（`cast_count == 0`）→ 当前锁定目标；没有就取最近的合法敌人；
+        ///   · 第 2 次起 → 合法敌人里 **pop_weight 最大**，同权取 **current_hp 最低**（绝对值），
+        ///     再同血取**距离最近**（id 作最终稳定序）。
+        /// </summary>
+        private int PickChargeTarget(BattleUnit s, SkillSlot slot)
+        {
+            if (slot.CastCount == 0)
+            {
+                if (s.AttackTarget >= 0)
+                {
+                    BattleUnit cur = Find(s.AttackTarget);
+                    if (cur != null && CanTarget(s, cur)) return cur.Id;
+                }
+                if (s.MoveTarget >= 0)
+                {
+                    BattleUnit cur = Find(s.MoveTarget);
+                    if (cur != null && CanTarget(s, cur)) return cur.Id;
+                }
+                return NearestHostileGlobal(s);
+            }
+
+            int best = -1;
+            double bestPop = -1.0;
+            double bestHp = double.MaxValue;
+            double bestDist = double.MaxValue;
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit o = _units[i];
+                if (!CanTarget(s, o)) continue;
+                double pop = o.Def.PopWeightOf(o.Star);
+                double hp = Math.Max(o.Hp, 0.0);
+                double dist = Dist(s.X, s.Z, o.X, o.Z);
+                bool better;
+                if (pop > bestPop + 1e-9) better = true;
+                else if (pop < bestPop - 1e-9) better = false;
+                else if (hp < bestHp - 1e-9) better = true;
+                else if (hp > bestHp + 1e-9) better = false;
+                else if (dist < bestDist - 1e-9) better = true;
+                else if (Math.Abs(dist - bestDist) <= 1e-9 && o.Id < best) better = true;
+                else better = false;
+                if (!better) continue;
+                best = o.Id;
+                bestPop = pop;
+                bestHp = hp;
+                bestDist = dist;
+            }
+            return best;
+        }
+
+        /// <summary>
         /// §2.1 杀敌当帧重索敌（唯一实现）。
         ///
         /// 旧行为：目标死掉以后，单位还会按**上一帧画好的路径/目的地**继续冲一截 ——
@@ -1644,7 +1894,7 @@ namespace WarIsland.Model
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit o = _units[i];
-                if (!o.Alive || o.Side == s.Side) continue;
+                if (!CanTarget(s, o)) continue;
                 // 防御塔是大体积实体：射程按"边缘到边缘"量，否则近战永远够不着塔心。
                 double r = range + TargetPad(o);
                 double dx = o.X - s.X;
@@ -1652,6 +1902,25 @@ namespace WarIsland.Model
                 if (dx * dx + dz * dz <= r * r) return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// **能不能把这具实体当作敌方目标**（唯一实现，2026-12-11 BATON_E）。
+        ///
+        /// 三层闸：
+        ///   ① 活着且未被清场；
+        ///   ② 不在 `untargetable`（无法选中：连压制都不能选它）；
+        ///   ③ 攻击面命中 —— 近战只打 ground、远程/塔打 ground+air、
+        ///      `attack_plane_override` 按数据写死（例：联盟攻城车只打 ground）。
+        /// 索敌/开火/驻守兜底全部走这里，禁止各处再写一遍。
+        /// </summary>
+        private static bool CanTarget(BattleUnit s, BattleUnit o)
+        {
+            if (s == null || o == null) return false;
+            if (!o.Alive || o.Purged) return false;
+            if (o.Side == s.Side) return false;
+            if (o.Untargetable) return false;
+            return TagMath.CanAttackPlane(s.Def, o.Def);
         }
 
         /// <summary>
@@ -1707,13 +1976,18 @@ namespace WarIsland.Model
         ///   ① 脱困：<see cref="BattleUnit.Escape"/> 生效时叠一条按 id 奇偶分流的侧移；
         ///   ② 滑步：法向分量被完全吃掉（正对塔/人墙）时，补一条朝目标那一侧的切线。
         /// </summary>
-        private void MoveToward(BattleUnit s, double tx, double tz, double dt, double stopDistance = 0.0)
+        private void MoveToward(BattleUnit s, double tx, double tz, double dt, double stopDistance = 0.0,
+            double speedScale = 1.0)
         {
+            // BATON_E 控制矩阵：定身 / 硬控 / 压制 / 减速到 0 一律不移动（不做除法，也不发 NaN）。
+            if (s.Control.MovementBlocked) return;
             double dx = tx - s.X;
             double dz = tz - s.Z;
             double d = Math.Sqrt(dx * dx + dz * dz);
             if (d <= stopDistance + 0.5) return;
-            double step = Math.Min(d - stopDistance, s.Speed * dt);
+            double speed = s.Speed * s.Control.SafeMoveMult * (speedScale > 0.0 ? speedScale : 1.0);
+            if (speed <= 0.0) return;
+            double step = Math.Min(d - stopDistance, speed * dt);
             if (step <= 0.0) return;
             double stepX = dx / d * step;
             double stepZ = dz / d * step;
@@ -2046,6 +2320,9 @@ namespace WarIsland.Model
             {
                 BattleUnit s = _units[i];
                 if (!s.Alive) continue;
+                // BATON_E：硬控 / 压制 / 缴械（攻击倍率被压到 ≤ 0）→ 攻击计时**暂停**，
+                // 不扣 Cd、不出手，也绝不拿 0 做除数。
+                if (s.Control.AttackBlocked) continue;
                 if (s.Cd > 0.0) s.Cd -= dt;
                 if (s.Retarget > 0.0) s.Retarget -= dt;
                 else
@@ -2083,13 +2360,23 @@ namespace WarIsland.Model
                 double attackAdd = _statuses.SumAttackAdd(listA);
                 double armorStatusAdd = _statuses.SumArmorAdd(listD);
                 double baseAttack = s.Def.AttackDamage *
-                                    (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult;
+                                    (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
+                                    + s.AtkFlat;
+                // BATON_E：技能原子在这一帧参与伤害（蓄势 ×2 / 条件加伤），只算一次。
+                baseAttack = ApplySkillAttackMods(s, ts, baseAttack);
                 double effAttack = StatusMath.EffectiveAttack(baseAttack, aggA);
                 double baseArmor = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
                 double effArmor = StatusMath.EffectiveArmor(baseArmor, aggD);
 
                 // BATON_E：狂暴段的"护甲归零 / 攻速×2"随机制一起删除，这里只保留纯状态修正。
                 double cooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, aggA);
+                // 软控「减速」的攻击通道 + 被动攻速乘子：乘算、无下限；
+                // ≤ 0 的情况已被 AttackBlocked 提前拦下（这里只保证不除 0）。
+                double atkMult = s.Control.SafeAttackMult * (s.AttackSpeedStaticMult > 0.0 ? s.AttackSpeedStaticMult : 1.0);
+                if (atkMult > 0.0 && Math.Abs(atkMult - 1.0) > 1e-9) cooldown /= atkMult;
+                // 连射后的装填倍率（三连射 = 1.5）：只拉长冷却，不改单发伤害。
+                double reloadMult = s.Skills != null ? s.Skills.ReloadMult() : 1.0;
+                if (reloadMult > 1.0) cooldown *= reloadMult;
 
                 // 胆怯把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却。
                 if (effAttack <= 0.0)
@@ -2128,24 +2415,37 @@ namespace WarIsland.Model
 
                 if (br.Hit)
                 {
-                    if (s.Def.Projectile)
+                    // BATON_E：`burst_and_reload` —— 一次出手打 N 发，**总伤害均分**（余数给第一发）。
+                    // 这样"三连射"是观感与命中次数，不改变这一轮的期望伤害总量。
+                    int burst = s.Skills != null ? s.Skills.BurstCount() : 1;
+                    if (burst < 1) burst = 1;
+                    double per = Math.Floor(br.Damage / burst);
+                    double remainder = br.Damage - per * burst;
+                    for (int b = 0; b < burst; b++)
                     {
-                        _shots.Add(new BattleShot
+                        double part = per + (b == 0 ? remainder : 0.0);
+                        if (part <= 0.0) continue;
+                        if (s.Def.Projectile)
                         {
-                            Side = s.Side,
-                            SourceUnit = s.Id,
-                            TargetUnit = ts.Id,
-                            X = s.X,
-                            Z = s.Z,
-                            Speed = RtsUnits.ToUnits(s.Def.ProjectileSpeed > 0.0 ? s.Def.ProjectileSpeed : 26.0),
-                            Damage = br.Damage,
-                            Feedback = br.Feedback,
-                        });
+                            _shots.Add(new BattleShot
+                            {
+                                Side = s.Side,
+                                SourceUnit = s.Id,
+                                TargetUnit = ts.Id,
+                                X = s.X,
+                                Z = s.Z,
+                                Speed = RtsUnits.ToUnits(s.Def.ProjectileSpeed > 0.0 ? s.Def.ProjectileSpeed : 26.0),
+                                Damage = part,
+                                Feedback = br.Feedback,
+                            });
+                        }
+                        else
+                        {
+                            ApplyDamage(s, ts, part, br.Feedback);
+                        }
                     }
-                    else
-                    {
-                        ApplyDamage(s, ts, br.Damage, br.Feedback);
-                    }
+                    // 命中后尝试触发 `on_first_hit` 主动技能（顶盾）；沉默/硬控时不能放。
+                    TrySkillOnHit(s, ts);
                 }
                 else
                 {
@@ -2175,7 +2475,7 @@ namespace WarIsland.Model
             for (int q = 0; q < _units.Count; q++)
             {
                 BattleUnit t = _units[q];
-                if (!t.Alive || t.Side == s.Side) continue;
+                if (!CanTarget(s, t)) continue;
                 // 索敌距离也按边缘算：大体积的塔不会被"塔心稍远"误判出圈。
                 double d = Math.Max(0.0, Dist(s.X, s.Z, t.X, t.Z) - TargetPad(t));
                 if (d > bestD) continue;
@@ -2196,6 +2496,17 @@ namespace WarIsland.Model
             DamageFeedback feedback = DamageFeedback.Normal)
         {
             if (damage <= 0.0 || target == null || !target.Alive) return;
+            // BATON_E 周期格挡（顶盾）：受击侧的唯一减伤入口，小伤害归零 / 大伤害减固定值。
+            if (target.Skills != null)
+            {
+                damage = target.Skills.MitigateIncoming(damage);
+                if (damage <= 0.0)
+                {
+                    // 被格挡干净：仍然跳一次 0 字，让玩家看见"挡住了"。
+                    PushHit(target, 0.0, feedback, false);
+                    return;
+                }
+            }
             target.Hp -= damage;
             source.DamageDealt += damage;
             if (source.Side == 0) _stats.PlayerDamage += damage;
@@ -2224,6 +2535,101 @@ namespace WarIsland.Model
                 KillUnit(target);
             }
             PushHit(target, damage, feedback, lethal);
+        }
+
+        // =================================================================
+        // BATON_E：技能原子 → 战斗结算的四个接缝（唯一实现）
+        // =================================================================
+        /// <summary>
+        /// 出手前的技能修正：高速蓄势（铁骑 ×2，**只吃一次**）+ 条件加伤（长枪 / 窃魔法刃）。
+        /// </summary>
+        private double ApplySkillAttackMods(BattleUnit s, BattleUnit ts, double baseAttack)
+        {
+            if (s.Skills == null) return baseAttack;
+            double charge = s.Skills.ConsumeAttackMult();
+            if (charge > 1.0) baseAttack *= charge;
+            s.Skills.ConditionalBonus(ts.Def, out double flat, out double pct);
+            if (Math.Abs(pct) > 1e-9) baseAttack *= 1.0 + pct;
+            return baseAttack + flat;
+        }
+
+        /// <summary>
+        /// 命中后尝试触发 `on_first_hit`（顶盾）：冷却好 + 没在持续 + 没被沉默/硬控时才立起来。
+        /// </summary>
+        private void TrySkillOnHit(BattleUnit s, BattleUnit target)
+        {
+            if (s == null || s.Skills == null || target == null) return;
+            SkillSlot slot = s.Skills.TryTriggerOnHit(s.Control.CanCast(true));
+            if (slot == null) return;
+            ActivateSkill(s, slot, target);
+        }
+
+        /// <summary>
+        /// 主动技能进入持续期：把第 4 段 `stat_mods` 里属于速度的项，与第 6 段 `control_effects`
+        /// 一起翻译成**控制实例**（统一走 <see cref="ControlState"/>，不另开一套数值通道）。
+        /// </summary>
+        private void ActivateSkill(BattleUnit s, SkillSlot slot, BattleUnit target)
+        {
+            SkillAtom atom = slot.Atom;
+            // 第 4 段：速度类 stat_mods → 减速实例（pct 为负 = 减速；factor = 1 + pct）。
+            for (int i = 0; i < atom.StatMods.Count; i++)
+            {
+                SkillStatMod m = atom.StatMods[i];
+                string channel;
+                switch (m.Stat)
+                {
+                    case SkillStats.DualSpeed: channel = SlowChannels.DualSpeed; break;
+                    case SkillStats.MoveSpeed: channel = SlowChannels.MoveSpeed; break;
+                    case SkillStats.AttackSpeed: channel = SlowChannels.AttackSpeed; break;
+                    default: continue;
+                }
+                double factor = 1.0 + m.Pct;
+                if (factor < 0.0) factor = 0.0;
+                var ci = new ControlInstance
+                {
+                    CcType = CcTypes.Slow,
+                    SourceSkillId = atom.Id,
+                    SourceUnitId = s.Id,
+                    Duration = Math.Max(atom.Duration, 0.0),
+                    Remaining = Math.Max(atom.Duration, 0.0),
+                    Factor = factor,
+                    Channel = channel,
+                    VfxCue = atom.VfxOnTrigger,
+                };
+                s.Control.Apply(ci);
+            }
+            // 第 6 段：控制效果（对自身或目标，按 selector.relation 分流）。
+            ApplySkillControls(s, slot, target);
+        }
+
+        /// <summary>把一条技能的 `control_effects` 落到"自己"或"目标"（复用五层矩阵的施加入口）。</summary>
+        private void ApplySkillControls(BattleUnit s, SkillSlot slot, BattleUnit target)
+        {
+            SkillAtom atom = slot.Atom;
+            if (atom.ControlEffects.Count == 0) return;
+            string relation = atom.Selector.Relation;
+            BattleUnit receiver = relation == UnitRelations.Self ? s : target;
+            if (receiver == null || !receiver.Alive) return;
+            for (int i = 0; i < atom.ControlEffects.Count; i++)
+            {
+                SkillControlEffect eff = atom.ControlEffects[i];
+                var ci = new ControlInstance
+                {
+                    CcType = eff.CcType,
+                    SourceSkillId = atom.Id,
+                    SourceUnitId = s.Id,
+                    Duration = eff.Duration,
+                    Remaining = eff.Duration,
+                    Factor = eff.CcType == CcTypes.Slow ? eff.Factor : 1.0,
+                    Channel = eff.Channel,
+                    VfxCue = atom.VfxOnTrigger,
+                };
+                ci.Skin.SkinId = eff.Skin.SkinId;
+                ci.Skin.NameKey = eff.Skin.NameKey;
+                ci.Skin.DescKey = eff.Skin.DescKey;
+                ci.Skin.IconKey = eff.Skin.IconKey;
+                ApplyControl(receiver.Id, ci);
+            }
         }
 
         /// <summary>
@@ -2267,7 +2673,11 @@ namespace WarIsland.Model
                 if (d <= step + body)
                 {
                     BattleUnit src = Find(p.SourceUnit);
-                    if (src != null && src.Alive) ApplyDamage(src, ts, p.Damage, p.Feedback);
+                    if (src != null && src.Alive)
+                    {
+                        ApplyDamage(src, ts, p.Damage, p.Feedback);
+                        TrySkillOnHit(src, ts);
+                    }
                     p.Alive = false;
                 }
                 else if (d > 1e-6)
@@ -2500,6 +2910,8 @@ namespace WarIsland.Model
             if (!_statuses.IsValidId(statusId)) return false;
             BattleUnit unit = Find(unitId);
             if (unit == null) return false;
+            // BATON_E：禁魔领域（全免疫）挡掉一切本体 Buff / Debuff。
+            if (unit.Control.StatusImmune) return false;
             int n = Math.Max(stacks, 1);
             int idx = unit.Statuses.FindIndex(x =>
                 string.Equals(x.StatusId, statusId, StringComparison.Ordinal));
@@ -2530,6 +2942,7 @@ namespace WarIsland.Model
             BattleUnit unit = Find(unitId);
             if (unit == null) return false;
             unit.Statuses.Clear();
+            if (unit.Control.StatusImmune) return true;   // 禁魔领域：本体状态一律挂不上
             if (statuses == null) return true;
             for (int i = 0; i < statuses.Count; i++)
             {
@@ -2541,6 +2954,51 @@ namespace WarIsland.Model
                 else unit.Statuses[idx] = st;
             }
             return true;
+        }
+
+        /// <summary>
+        /// **施加一条控制**（BATON_E 五层矩阵的唯一对外入口）：技能内核、遗物、自检钩子都走这里。
+        /// 返回本次施加的结论（是否真的挂上 / 被免疫 / 叠加 / 刷新 / 打断哪类技能）。
+        /// </summary>
+        public ControlApplyResult ApplyControl(int unitId, ControlInstance inst)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit == null || !unit.Alive) return default(ControlApplyResult);
+            ControlApplyResult r = unit.Control.Apply(inst);
+            unit.Untargetable = unit.Control.Untargetable;
+            // 打断规则：硬控 / 沉默 / 定身（只打断位移类）→ 主动技能直接进满 CD，被动不动。
+            if (r.InterruptActives && unit.Skills != null)
+            {
+                unit.Skills.Interrupt(r.InterruptMovementOnly);
+            }
+            return r;
+        }
+
+        /// <summary>
+        /// 控制态读数（自检/截图读**运行时真值**，不读界面）：
+        /// `cc=slow,stun mv=0.30 atk=0.60 root=0 hard=0 sup=0 immune=0`.
+        /// </summary>
+        public string ControlProbe(int unitId)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return "cc=none";
+            ControlState c = unit.Control;
+            return $"cc={c.Describe()} mv={c.SafeMoveMult:0.00} atk={c.SafeAttackMult:0.00} " +
+                   $"root={(c.Has(CcTypes.Root) ? 1 : 0)} hard={(c.HardLocked ? 1 : 0)} " +
+                   $"sup={(c.Has(CcTypes.Suppression) ? 1 : 0)} immune={(c.StatusImmune ? 1 : 0)} " +
+                   $"silence={(c.Silenced ? 1 : 0)} untargetable={(unit.Untargetable ? 1 : 0)}";
+        }
+
+        /// <summary>
+        /// **自检钩子**：按给定"已施放次数"跑一次冲锋的目标选择（纯只读，不改任何运行时状态）。
+        /// 0 = 第 1 次（当前/最近目标）；≥1 = 第 2 次起（pop_weight → 低血 → 近）。
+        /// </summary>
+        public int ChargeTargetProbe(int unitId, int castCount)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit == null) return -1;
+            var slot = new SkillSlot { CastCount = Math.Max(castCount, 0) };
+            return PickChargeTarget(unit, slot);
         }
 
         /// <summary>
@@ -2573,6 +3031,8 @@ namespace WarIsland.Model
             {
                 BattleUnit s = _units[i];
                 if (!s.Alive || s.Purged || s.Side != side) continue;
+                // BATON_E：禁魔领域免疫**本体级** Buff / Debuff（力量/敏捷/六对称状态都进不来）。
+                if (s.Control.StatusImmune) continue;
                 for (int k = 0; k < statuses.Count; k++)
                 {
                     ActiveStatus st = statuses[k];
@@ -2585,6 +3045,29 @@ namespace WarIsland.Model
                 n += 1;
             }
             return n;
+        }
+
+        /// <summary>
+        /// 把控制态摊成情报卡能吃的一条一条（BATON_E）：皮相状态用 skin 的 key/图标，
+        /// 普通单体控制用类型本身。**同一皮相 + 同一来源只出一条**（刷新不叠图标）。
+        /// </summary>
+        private static List<UnitCcView> BuildCcViews(ControlState c)
+        {
+            var list = new List<UnitCcView>(c.Instances.Count);
+            for (int i = 0; i < c.Instances.Count; i++)
+            {
+                ControlInstance inst = c.Instances[i];
+                list.Add(new UnitCcView
+                {
+                    Key = inst.DisplayKey,
+                    CcType = inst.CcType,
+                    IconKey = inst.IconKey,
+                    Remaining = Round2(Math.Max(inst.Remaining, 0.0)),
+                    IsSkin = !inst.Skin.IsEmpty,
+                    Factor = inst.Factor,
+                });
+            }
+            return list;
         }
 
         /// <summary>某一方当前的状态投影（自检读真实值，不读界面）。</summary>
@@ -2604,6 +3087,8 @@ namespace WarIsland.Model
         {
             BattleUnit unit = Find(unitId);
             if (unit == null) return new List<ActiveStatus>();
+            // BATON_E：禁魔领域（全免疫）→ 本体级状态整份不显示、也不生效。
+            if (unit.Control.StatusImmune) return new List<ActiveStatus>();
             return StatusCatalog.Merge(
                 _statuses.Evaluate(new StatusQuery
                 {
@@ -2668,16 +3153,19 @@ namespace WarIsland.Model
                 BattleUnit s = _units[i];
                 if (!s.WasAlive || s.Purged) continue;
                 Vec2 w = _arena.LaneToWorld(s.X, s.Z);
-                var statuses = StatusCatalog.Merge(
-                    _statuses.Evaluate(new StatusQuery
-                    {
-                        Time = _time,
-                        Berserk = false,
-                        Side = s.Side,
-                        SpawnUnitsAdd = s.SpawnUnitsAdd,
-                        SpawnRangeAdd = s.SpawnRangeAdd,
-                    }),
-                    s.Statuses);
+                // BATON_E：禁魔领域（全免疫）→ 本体级状态整段不显示（绝不画灰图标）。
+                var statuses = s.Control.StatusImmune
+                    ? new List<ActiveStatus>()
+                    : StatusCatalog.Merge(
+                        _statuses.Evaluate(new StatusQuery
+                        {
+                            Time = _time,
+                            Berserk = false,
+                            Side = s.Side,
+                            SpawnUnitsAdd = s.SpawnUnitsAdd,
+                            SpawnRangeAdd = s.SpawnRangeAdd,
+                        }),
+                        s.Statuses);
                 var statusAgg = StatusMath.Aggregate(_statuses, statuses);
                 // BATON_D：情报卡上色基准 = 不带任何状态加成的裸值（星级/单位倍率仍计入）。
                 double baseAttack = s.Def.AttackDamage *
@@ -2726,6 +3214,11 @@ namespace WarIsland.Model
                     Projectile = s.Def.Projectile,
                     AttackTypeName = CombatTypes.AttackName(s.Def.AttackType),
                     ArmorTypeName = CombatTypes.ArmorName(s.Def.ArmorType),
+                    ControlStatuses = BuildCcViews(s.Control),
+                    StatusImmune = s.Control.StatusImmune,
+                    ControlText = s.Control.Describe(),
+                    MoveSpeedMult = s.Control.SafeMoveMult,
+                    AttackSpeedMult = s.Control.SafeAttackMult,
                 });
             }
             view.Units = list.ToArray();
@@ -2750,7 +3243,7 @@ namespace WarIsland.Model
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit o = _units[i];
-                if (!o.Alive || o.Side == s.Side) continue;
+                if (!CanTarget(s, o)) continue;
                 double dx = o.X - s.X;
                 double dz = o.Z - s.Z;
                 if (dx * dx + dz * dz <= r2) return true;
@@ -2765,7 +3258,7 @@ namespace WarIsland.Model
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit o = _units[i];
-                if (!o.Alive || o.Side == s.Side) continue;
+                if (!CanTarget(s, o)) continue;
                 double dx = o.X - s.X;
                 double dz = o.Z - s.Z;
                 double d2 = dx * dx + dz * dz;
@@ -2812,7 +3305,7 @@ namespace WarIsland.Model
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit o = _units[i];
-                if (!o.Alive || o.Purged || o.Side == s.Side) continue;
+                if (!CanTarget(s, o)) continue;
                 double dx = o.X - s.X;
                 double dz = o.Z - s.Z;
                 double d2 = dx * dx + dz * dz;

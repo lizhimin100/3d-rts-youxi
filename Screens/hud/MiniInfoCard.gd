@@ -19,6 +19,8 @@ signal status_hovered(rect: Rect2, payload: Dictionary)
 signal status_unhovered
 
 const STYLE_COMBAT := preload("res://Content/ui/styles/mini_info_card_combat.tres")
+## BATON_E：状态网格（本体状态 → 金线 → 单位控制状态，每行 5 个）
+const StatusGrid := preload("res://Screens/hud/status_grid.gd")
 const STYLE_BUILDING := preload("res://Content/ui/styles/mini_info_card_building.tres")
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 
@@ -50,6 +52,8 @@ var _data: Dictionary = {}
 var _mode := "combat"
 var _index := -1
 var _narrow := false
+## BATON_E：运行期插入的状态网格（取代旧的单行徽章栏）。
+var _status_grid: Control = null
 
 
 func _ready() -> void:
@@ -61,6 +65,7 @@ func _ready() -> void:
 	if _status_rail != null:
 		_status_rail.connect("badge_hovered", _on_status_badge_hovered)
 		_status_rail.connect("badge_unhovered", _on_status_badge_unhovered)
+	_build_status_grid()
 	_apply_style()
 	_apply_mode()
 
@@ -72,6 +77,23 @@ func setup(data: Dictionary, narrow: bool = false) -> void:
 	_apply_style()
 	_apply_text()
 	_apply_mode()
+
+
+## 状态网格插在 `StatusRow` 之前（也就是**数值区上方**），旧的单行徽章栏整条隐藏。
+## 用运行期建节点而不是改 .tscn：徽章栏仍留给敌人列表等其它宿主复用。
+func _build_status_grid() -> void:
+	if _status_grid != null:
+		return
+	_status_grid = StatusGrid.new()
+	_status_grid.name = "StatusGrid"
+	# 挂在 StatusRow 里（那一行本来就排在 HpRow 之前）：旧的单行徽章栏留空不用，
+	# 网格自己按"每行 5 个"换行 —— 行位顺序不变，BATON_D 的顺序断言仍然成立。
+	var host: Control = _status_row if _status_row != null else ($Col as VBoxContainer)
+	host.add_child(_status_grid)
+	_status_grid.connect("badge_hovered", _on_status_badge_hovered)
+	_status_grid.connect("badge_unhovered", _on_status_badge_unhovered)
+	if _status_row != null:
+		_status_row.visible = false
 
 
 func _apply_style() -> void:
@@ -124,8 +146,10 @@ func _apply_text() -> void:
 	_armor_value.add_theme_color_override("font_color", Juice.status_stat_color(armor, armor_base))
 	_aspd_value.text = "%.1f/s" % aspd
 	_aspd_value.add_theme_color_override("font_color", Juice.status_stat_color(aspd, aspd_base))
-	if _status_rail != null:
-		_status_rail.call("apply", _data.get("statuses", []), _data.get("status_meta", {}))
+	if _status_grid != null:
+		_status_grid.call("apply",
+			_data.get("statuses", []), _data.get("status_meta", {}),
+			_data.get("control_statuses", []), bool(_data.get("status_immune", false)))
 	var chip := _chip_text_of()
 	_chip_text.text = chip
 	_chip.visible = not chip.is_empty()
@@ -166,8 +190,10 @@ func _apply_mode() -> void:
 	_hp_row.visible = combat
 	_foot.visible = combat
 	_aspd.visible = combat
-	var badges := int(_status_rail.call("badge_count")) if _status_rail != null else 0
+	var badges := int(_status_grid.call("badge_count")) if _status_grid != null else 0
 	_status_row.visible = combat and badges > 0
+	if _status_grid != null:
+		_status_grid.visible = combat and badges > 0
 	# 防御塔（pop_weight == 0）不显示"0 人口"；建筑卡同样严守无人口。
 	_pop.visible = combat and int(_data.get("pop", 0)) > 0
 	_chip_row.visible = not combat and not _chip_text.text.is_empty()
@@ -234,12 +260,17 @@ func probe_text() -> String:
 		1 if _armor.is_visible_in_tree() else 0,
 		_aspd_value.text,
 		1 if _chip.visible else 0, _chip_text.text, _name.text, int(_data.get("star", 0)),
-		_pop_value.text, int(_status_rail.call("badge_count")) if _status_rail != null else 0]
+		_pop_value.text, int(_status_grid.call("badge_count")) if _status_grid != null else 0]
 
 
-## 卡内状态徽章数（--check 读它）。
+## 卡内状态徽章数（--check 读它）：本体段 + 单位控制段。
 func status_count() -> int:
-	return int(_status_rail.call("badge_count")) if _status_rail != null else 0
+	return int(_status_grid.call("badge_count")) if _status_grid != null else 0
+
+
+## BATON_E：状态网格读数（`hero=.. cc=.. rows=.. divider=.. immune=..`），--check / 截图读它。
+func status_grid_probe() -> String:
+	return String(_status_grid.call("probe_text")) if _status_grid != null else "grid=off"
 
 
 ## 卡内攻速读数（--check 直接比对格式化结果）。

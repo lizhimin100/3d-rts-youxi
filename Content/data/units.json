@@ -53,7 +53,48 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"note": "步兵（BATON_12 定稿）：15 血 / 1 甲 / 2 攻 / 2 人口。基准前排。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"skills": [
+				{
+					"id": "tech_infantry_shield",
+					"name_key": "skill.infantry_shield.name",
+					"desc_key": "skill.infantry_shield.desc",
+					"trigger": {
+						"type": "on_first_hit",
+						"can_be_silenced": true,
+						"mana_cost": 0
+					},
+					"target": {
+						"relation": "self"
+					},
+					"timing": {
+						"duration": 6.0,
+						"cooldown": 5.0,
+						"interrupt_cd_refund_pct": 0.0,
+						"movement_type": false
+					},
+					"stat_mods": [
+						{
+							"stat": "dual_speed",
+							"pct": -0.5
+						}
+					],
+					"mechanics": [
+						{
+							"type": "periodic_hit_block",
+							"every": 3,
+							"small_cap": 4,
+							"reduce": 3
+						}
+					],
+					"control_effects": [],
+					"vfx_hooks": {
+						"on_trigger": "shield_raise",
+						"while_active": "shield_loop",
+						"on_expire": "shield_drop"
+					}
+				}
+			]
 		},
 		{
 			"id": "alliance_pikeman",
@@ -89,7 +130,44 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"note": "长枪兵（BATON_12 定稿）：11 血 / 1 甲 / 3 攻 / 2 人口 / 射程 155。只实现逻辑、暂不上场（无模型）。",
-			"icon_path": "res://Content/art/图标/单位/knight.png"
+			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"skills": [
+				{
+					"id": "long_spear",
+					"name_key": "skill.long_spear.name",
+					"desc_key": "skill.long_spear.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "enemy"
+					},
+					"timing": {},
+					"stat_mods": [
+						{
+							"stat": "range",
+							"flat": 40
+						},
+						{
+							"stat": "atk",
+							"flat": 1
+						}
+					],
+					"mechanics": [
+						{
+							"type": "conditional_bonus_damage",
+							"condition": "target_speed_gt",
+							"value": 5.0,
+							"bonus_flat": 2
+						}
+					],
+					"control_effects": [],
+					"vfx_hooks": {
+						"on_trigger": "spear_thrust"
+					}
+				}
+			]
 		},
 		{
 			"id": "alliance_archer",
@@ -125,7 +203,35 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"note": "弓箭手：9 血 / 3 攻 / 0 甲。远程 650；只实现逻辑、暂不上场（无模型）。",
-			"icon_path": "res://Content/art/图标/单位/archer.png"
+			"icon_path": "res://Content/art/图标/单位/archer.png",
+			"skills": [
+				{
+					"id": "tech_archer_training",
+					"name_key": "skill.archer_training.name",
+					"desc_key": "skill.archer_training.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "enemy"
+					},
+					"timing": {},
+					"stat_mods": [
+						{
+							"stat": "range",
+							"flat": 50
+						},
+						{
+							"stat": "dual_speed",
+							"pct": 0.1
+						}
+					],
+					"mechanics": [],
+					"control_effects": [],
+					"vfx_hooks": {}
+				}
+			]
 		},
 		{
 			"id": "alliance_crossbowman",
@@ -143,7 +249,7 @@
 			"hit": 100.0,
 			"dodge": 0.0,
 			"crit": 0.0,
-			"armor_pen_flat": 1.0,
+			"armor_pen_flat": 0.0,
 			"armor_pen_pct": 0.0,
 			"move_speed": 4.1,
 			"body_radius": 0.42,
@@ -160,8 +266,35 @@
 			"model_path": "res://Content/art/模型/方块人/方块人_弩兵.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "弩手（BATON_12 定稿）：8 血 / 0 甲 / 3 攻 / 2 人口 / 射程 700，破甲 1。",
-			"icon_path": "res://Content/art/图标/单位/archer.png"
+			"note": "弩手（BATON_12 定稿）：8 血 / 0 甲 / 3 攻 / 2 人口 / 射程 700，破甲 1。 BATON_E：legacy 破甲 armor_pen_flat 1.0 → 0.0（制作人明确授权归零）。",
+			"icon_path": "res://Content/art/图标/单位/archer.png",
+			"skills": [
+				{
+					"id": "triple_shot",
+					"name_key": "skill.triple_shot.name",
+					"desc_key": "skill.triple_shot.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "enemy"
+					},
+					"timing": {},
+					"stat_mods": [],
+					"mechanics": [
+						{
+							"type": "burst_and_reload",
+							"burst_count": 3,
+							"reload_mult": 1.5
+						}
+					],
+					"control_effects": [],
+					"vfx_hooks": {
+						"on_trigger": "bolt_volley"
+					}
+				}
+			]
 		},
 		{
 			"id": "alliance_cavalry",
@@ -305,7 +438,35 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"note": "民兵（BATON_12 定稿）：8 血 / 0 甲 / 1 攻 / 1 人口。全面动员每次训练额外产的炮灰；用农民模型。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"skills": [
+				{
+					"id": "tech_militia_training",
+					"name_key": "skill.militia_training.name",
+					"desc_key": "skill.militia_training.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "ally"
+					},
+					"timing": {},
+					"stat_mods": [
+						{
+							"stat": "hp",
+							"flat": 2
+						},
+						{
+							"stat": "atk",
+							"flat": 1
+						}
+					],
+					"mechanics": [],
+					"control_effects": [],
+					"vfx_hooks": {}
+				}
+			]
 		},
 		{
 			"id": "bandit_scout",
@@ -383,6 +544,7 @@
 			"id": "bandit_chief",
 			"display_name": "豺狼人萨满",
 			"faction": "bandit",
+			"max_mana": 60,
 			"formation_tier": "ranged",
 			"enabled": true,
 			"hp": 10,
@@ -671,6 +833,9 @@
 			"id": "watchtower_bolt",
 			"display_name": "哨塔",
 			"faction": "alliance",
+			"tags": [
+				"structure"
+			],
 			"formation_tier": "tower",
 			"enabled": true,
 			"hp": 20,
@@ -709,6 +874,9 @@
 			"id": "arrow_tower_bolt",
 			"display_name": "箭塔",
 			"faction": "alliance",
+			"tags": [
+				"structure"
+			],
 			"formation_tier": "tower",
 			"enabled": true,
 			"hp": 20,
@@ -747,6 +915,9 @@
 			"id": "enemy_defense_tower",
 			"display_name": "蛮牙壁垒塔",
 			"faction": "bandit",
+			"tags": [
+				"structure"
+			],
 			"formation_tier": "tower",
 			"enabled": true,
 			"hp": 32,
@@ -785,6 +956,9 @@
 			"id": "black_iron_tower",
 			"display_name": "黑铁之塔",
 			"faction": "bandit",
+			"tags": [
+				"structure"
+			],
 			"formation_tier": "tower",
 			"enabled": true,
 			"hp": 25,
@@ -823,6 +997,9 @@
 			"id": "alliance_siege_engine",
 			"display_name": "联盟攻城车",
 			"faction": "alliance",
+			"attack_plane_override": [
+				"ground"
+			],
 			"formation_tier": "siege",
 			"enabled": true,
 			"hp": 24,
@@ -998,6 +1175,247 @@
 			"use_placeholder_mesh": false,
 			"note": "鱼人领主：40 血 / 5 攻 / 2 甲。只实现逻辑、暂不上场（无模型）。",
 			"icon_path": ""
+		},
+		{
+			"id": "alliance_spellbreaker",
+			"display_name": "破法者",
+			"faction": "alliance",
+			"formation_tier": "ranged",
+			"enabled": true,
+			"hp": 12,
+			"attack_damage": 3,
+			"attack_cooldown": 1.9,
+			"attack_range": 600.0,
+			"attack_type": "穿刺",
+			"armor": 1.0,
+			"armor_type": "中甲",
+			"hit": 100.0,
+			"dodge": 0.0,
+			"crit": 0.0,
+			"armor_pen_flat": 0.0,
+			"armor_pen_pct": 0.0,
+			"move_speed": 4.3,
+			"body_radius": 0.42,
+			"projectile": true,
+			"projectile_speed": 26.0,
+			"pop_weight": [
+				2,
+				3,
+				4
+			],
+			"static": false,
+			"passive_trait": null,
+			"render": false,
+			"model_path": "",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false,
+			"note": "破法者（BATON_E 新增，基础数值为占位：照远程轻甲 12 血 / 3 攻 / 1 甲录入，等制作人定稿）。自带「窃魔法刃」：+射程，对**有魔法池或召唤物**的目标额外加伤。",
+			"icon_path": "res://Content/art/图标/单位/archer.png",
+			"skills": [
+				{
+					"id": "spell_thief_blade",
+					"name_key": "skill.spell_thief_blade.name",
+					"desc_key": "skill.spell_thief_blade.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "enemy"
+					},
+					"timing": {},
+					"stat_mods": [
+						{
+							"stat": "range",
+							"flat": 60
+						}
+					],
+					"mechanics": [
+						{
+							"type": "conditional_bonus_damage",
+							"condition": "target_has_mana_or_summon",
+							"bonus_flat": 2
+						}
+					],
+					"control_effects": [],
+					"vfx_hooks": {
+						"on_trigger": "spell_cut"
+					}
+				}
+			],
+			"max_mana": 0
+		},
+		{
+			"id": "alliance_golem",
+			"display_name": "禁魔傀儡",
+			"faction": "alliance",
+			"formation_tier": "melee",
+			"enabled": true,
+			"hp": 30,
+			"attack_damage": 4,
+			"attack_cooldown": 2.2,
+			"attack_range": 105.0,
+			"attack_type": "普通",
+			"armor": 3.0,
+			"armor_type": "重甲",
+			"hit": 100.0,
+			"dodge": 0.0,
+			"crit": 0.0,
+			"armor_pen_flat": 0.0,
+			"armor_pen_pct": 0.0,
+			"move_speed": 3.4,
+			"body_radius": 0.55,
+			"projectile": false,
+			"projectile_speed": 0.0,
+			"pop_weight": [
+				3,
+				5,
+				8
+			],
+			"static": false,
+			"passive_trait": null,
+			"render": false,
+			"model_path": "",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false,
+			"note": "禁魔傀儡（BATON_E 新增，基础数值为占位：照重甲前排 30 血 / 4 攻 / 3 甲录入，等制作人定稿）。自带「禁魔领域」：免疫一切本体增益/减益、魔法技能与常规硬软控，**只吃压制**。",
+			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"skills": [
+				{
+					"id": "anti_magic_field",
+					"name_key": "skill.anti_magic_field.name",
+					"desc_key": "skill.anti_magic_field.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "self"
+					},
+					"timing": {},
+					"stat_mods": [],
+					"mechanics": [
+						{
+							"type": "status_immunity"
+						}
+					],
+					"control_effects": [],
+					"vfx_hooks": {
+						"while_active": "anti_magic_aura"
+					}
+				}
+			]
+		},
+		{
+			"id": "alliance_knight",
+			"display_name": "骑士",
+			"faction": "alliance",
+			"formation_tier": "melee",
+			"enabled": true,
+			"hp": 18,
+			"attack_damage": 5,
+			"attack_cooldown": 2.2,
+			"attack_range": 105.0,
+			"attack_type": "普通",
+			"armor": 1.0,
+			"armor_type": "中甲",
+			"hit": 100.0,
+			"dodge": 0.0,
+			"crit": 0.0,
+			"armor_pen_flat": 0.0,
+			"armor_pen_pct": 0.0,
+			"move_speed": 5.4,
+			"body_radius": 0.55,
+			"projectile": false,
+			"projectile_speed": 0.0,
+			"pop_weight": [
+				2,
+				3,
+				5
+			],
+			"static": false,
+			"passive_trait": null,
+			"render": false,
+			"model_path": "",
+			"model_scale": 1.0,
+			"use_placeholder_mesh": false,
+			"note": "骑士（BATON_E 新增，基础数值为占位：与既有骑兵同档，等制作人定稿）。1★「铁骑」：+移速，连续高速移动 ≥1.5s 后下一击 ×2；2★「冲锋」：位移类主动，撞上造成 普攻+2 并击晕 2s。",
+			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"skills": [
+				{
+					"id": "iron_cavalry",
+					"name_key": "skill.iron_cavalry.name",
+					"desc_key": "skill.iron_cavalry.desc",
+					"trigger": {
+						"type": "always",
+						"can_be_silenced": false
+					},
+					"target": {
+						"relation": "enemy"
+					},
+					"timing": {},
+					"stat_mods": [
+						{
+							"stat": "move_speed",
+							"pct": 0.1
+						}
+					],
+					"mechanics": [
+						{
+							"type": "speed_charge_bonus",
+							"min_seconds": 1.5,
+							"mult": 2.0
+						}
+					],
+					"control_effects": [],
+					"vfx_hooks": {
+						"on_trigger": "iron_charge_glow"
+					}
+				},
+				{
+					"id": "charge",
+					"name_key": "skill.charge.name",
+					"desc_key": "skill.charge.desc",
+					"unlock_star": 2,
+					"trigger": {
+						"type": "active_auto",
+						"can_be_silenced": true,
+						"mana_cost": 0
+					},
+					"target": {
+						"relation": "enemy"
+					},
+					"timing": {
+						"duration": 3.0,
+						"cooldown": 8.0,
+						"interrupt_cd_refund_pct": 0.0,
+						"movement_type": true
+					},
+					"stat_mods": [],
+					"mechanics": [
+						{
+							"type": "targeted_charge",
+							"bonus_flat": 2
+						}
+					],
+					"control_effects": [
+						{
+							"cc": "stun",
+							"duration": 2.0,
+							"skin": {
+								"skin_id": "charge_stun",
+								"name_key": "skill.charge.stun.name",
+								"desc_key": "skill.charge.stun.desc",
+								"icon_key": "status_stun"
+							}
+						}
+					],
+					"vfx_hooks": {
+						"on_trigger": "charge_rush",
+						"on_expire": "charge_impact"
+					}
+				}
+			]
 		}
 	]
 }

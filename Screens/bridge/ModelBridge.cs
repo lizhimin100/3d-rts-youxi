@@ -1577,6 +1577,12 @@ namespace WarIsland.Bridge
                     { "status_text", u.StatusText },
                     { "talents", TalentArray(u.Talents) },
                     { "talent_text", u.TalentText },
+                    // BATON_E：控制矩阵（情报卡第二段 / 截图断言读这些）
+                    { "control_statuses", CcArray(u.ControlStatuses) },
+                    { "status_immune", u.StatusImmune },
+                    { "control_text", u.ControlText },
+                    { "move_speed_mult", u.MoveSpeedMult },
+                    { "attack_speed_mult", u.AttackSpeedMult },
                 });
             }
             return new Godot.Collections.Dictionary
@@ -1767,6 +1773,29 @@ namespace WarIsland.Bridge
             return arr;
         }
 
+        /// <summary>
+        /// BATON_E 控制/皮相状态数组：情报卡「单位专属」那一段只读这一份。
+        /// key 优先用皮相（雷霆一击），否则用控制类型（stun/slow/...）。
+        /// </summary>
+        private static Godot.Collections.Array CcArray(List<UnitCcView> list)
+        {
+            var arr = new Godot.Collections.Array();
+            if (list == null) return arr;
+            foreach (UnitCcView c in list)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "key", c.Key },
+                    { "cc_type", c.CcType },
+                    { "icon_key", c.IconKey },
+                    { "remaining", c.Remaining },
+                    { "is_skin", c.IsSkin },
+                    { "factor", c.Factor },
+                });
+            }
+            return arr;
+        }
+
         /// <summary>手牌实例数组（token + 卡面数据）：UI 用它画卡，token 用来回调 Model。</summary>
         private static Godot.Collections.Array HandCardsArray(List<HandCardEntry> cards)
         {
@@ -1863,6 +1892,40 @@ namespace WarIsland.Bridge
         /// 给某名单兵挂一条状态（**测试/遗物钩子**；界面没有这个入口）。
         /// 未注册 id 返回 false 且不改状态 —— 表现层不许自己编状态。
         /// </summary>
+        /// <summary>
+        /// **施加上一条控制**（BATON_E，调试/截图/自检用）：走战斗内核唯一入口
+        /// <see cref="BattleSim.ApplyControl"/>，返回结论字典（是否生效 / 被免疫 / 叠加 / 刷新）。
+        /// </summary>
+        public Godot.Collections.Dictionary BattleApplyControl(int handle, int unitId,
+            string ccType, string sourceSkillId, double seconds, double factor,
+            string channel = "dual_speed", string skinId = "")
+        {
+            CampaignSession session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            var inst = new ControlInstance
+            {
+                CcType = ccType ?? "",
+                SourceSkillId = sourceSkillId ?? "",
+                SourceUnitId = unitId,
+                Duration = Math.Max(seconds, 0.0),
+                Remaining = Math.Max(seconds, 0.0),
+                Factor = factor > 0.0 ? factor : 1.0,
+                Channel = string.IsNullOrEmpty(channel) ? SlowChannels.DualSpeed : channel,
+            };
+            inst.Skin.SkinId = skinId ?? "";
+            ControlApplyResult r = session.Battle.ApplyControl(unitId, inst);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", r.Applied },
+                { "applied", r.Applied },
+                { "blocked_by_immunity", r.BlockedByImmunity },
+                { "duration_added", r.DurationAdded },
+                { "refreshed", r.Refreshed },
+                { "interrupt_actives", r.InterruptActives },
+                { "probe", session.Battle.ControlProbe(unitId) },
+            };
+        }
+
         public bool BattleApplyStatus(int handle, int unitId, string statusId, int stacks = 1)
         {
             var session = Session(handle);
@@ -2875,6 +2938,34 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// **BATON_E 专项自检**（纯 Model）：60 秒平局 / 四维标签 / 三阶控制矩阵 /
+        /// 六段技能原子 / 付费科技双入口（商店 2 位 + 营火付费研究）/ 冲锋 AI。
+        /// </summary>
+        public Godot.Collections.Dictionary BatonESelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary techsDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            string levelId)
+        {
+            CheckReport report = BatonEChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict), ToPlainDict(shellsDict), ToPlainDict(layoutsDict),
+                ToPlainDict(tuningDict), ToPlainDict(statusesDict), ToPlainDict(techsDict),
+                ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict),
+                levelId);
+            return ReportToDict(report);
+        }
+
+        /// <summary>
         /// BATON_12 专项自检（纯 Model）：8 项新机制 + 18+ 卡牌 + 5 场第一层遭遇战。
         /// </summary>
         public Godot.Collections.Dictionary Baton12SelfCheck(
@@ -2959,6 +3050,63 @@ namespace WarIsland.Bridge
         {
             _runs.TryGetValue(handle, out RunState run);
             return run;
+        }
+
+        /// <summary>
+        /// **给长局挂上科技表**（BATON_E）：必须在进入商店/营火节点之前调用，
+        /// 否则商店的 2 个科技位会是空的。返回挂载后的长局快照。
+        /// </summary>
+        public Godot.Collections.Dictionary RunAttachTechs(int handle, Godot.Collections.Dictionary techDict)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            var notes = new List<string>();
+            var catalog = TechCatalog.FromDict(ToPlainDict(techDict), notes);
+            var errors = catalog.Validate();
+            if (errors.Count > 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "errors", ToGodotArray(errors) },
+                    { "notes", ToGodotArray(notes) },
+                };
+            }
+            run.Techs = catalog;
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            d["tech_count"] = catalog.Count;
+            d["notes"] = ToGodotArray(notes);
+            return d;
+        }
+
+        /// <summary>
+        /// **把长局已研究的科技绑定到战役会话**（BATON_E）：每次进战斗前调一次。
+        /// 加成只作用于己方单位（`side == 0`）。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignBindTechs(int handle,
+            Godot.Collections.Dictionary techDict, Godot.Collections.Array researched)
+        {
+            CampaignSession session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            var notes = new List<string>();
+            var catalog = TechCatalog.FromDict(ToPlainDict(techDict), notes);
+            var ids = new List<string>();
+            if (researched != null)
+            {
+                foreach (Variant v in researched)
+                {
+                    string id = v.AsString();
+                    if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                }
+            }
+            session.SetTechs(catalog, ids);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "researched", ToGodotArray(ids) },
+                { "tech_count", catalog.Count },
+            };
         }
 
         public Godot.Collections.Dictionary RunInfo(int handle)
@@ -3096,6 +3244,25 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        /// <summary>买一格科技（BATON_E）：槽号对应商店的 2 个固定科技位。</summary>
+        public Godot.Collections.Dictionary RunShopBuyTech(int handle, int slot)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.BuyShopTech(slot);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "tech_id", res.CardId },
+                { "price", res.Price },
+            };
+            return d;
+        }
+
         public Godot.Collections.Dictionary RunShopRemove(int handle, int deckIndex)
         {
             RunState run = Run(handle);
@@ -3145,6 +3312,20 @@ namespace WarIsland.Bridge
             d["ok"] = res.Ok;
             d["reason"] = res.Reason;
             d["card_id"] = res.CardId;
+            return d;
+        }
+
+        /// <summary>营火第三选：付费研究（BATON_E）。</summary>
+        public Godot.Collections.Dictionary RunCampfireResearch(int handle, string techId)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.ResearchAtCampfire(techId);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["tech_id"] = res.CardId;
+            d["price"] = res.Price;
             return d;
         }
 
@@ -3404,6 +3585,7 @@ namespace WarIsland.Bridge
                 { "pending_reward", RunRewardDict(run.PendingReward) },
                 { "shop", RunShopDict(run) },
                 { "campfire", RunCampfireDict(run) },
+                { "researched_techs", ScrollArray(run.ResearchedTechs) },
                 { "event", RunEventDict(run) },
             };
         }
@@ -3530,6 +3712,7 @@ namespace WarIsland.Bridge
                 { "node_id", run.Shop.NodeId },
                 { "cards", cards },
                 { "scrolls", scrolls },
+                { "techs", ShopTechArray(run.Shop) },
                 { "remove_price", run.ShopRemovePrice },
                 { "removals_left", run.ShopRemovalsLeft },
                 { "removals_used", run.Shop.RemovalsUsed },
@@ -3595,7 +3778,54 @@ namespace WarIsland.Bridge
                 { "forged", run.Campfire.Forged },
                 { "forged_card_id", run.Campfire.ForgedCardId },
                 { "can_forge", canForge },
+                { "researched", run.Campfire.Researched },
+                { "researched_tech_id", run.Campfire.ResearchedTechId },
+                { "acted", run.CampfireActed },
+                { "tech_options", TechOptionsArray(run) },
             };
+        }
+
+        /// <summary>商店 2 个科技位（槽 1 通用 / 槽 2 单位）的只读快照。</summary>
+        private static Godot.Collections.Array ShopTechArray(RunShopState shop)
+        {
+            var arr = new Godot.Collections.Array();
+            if (shop == null) return arr;
+            for (int i = 0; i < shop.Techs.Count; i++)
+            {
+                RunShopTech row = shop.Techs[i];
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "slot", i },
+                    { "tech_id", row.TechId },
+                    { "rarity", row.Rarity },
+                    { "price", row.Price },
+                    { "sold", row.Sold },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>营火「付费研究」的候选表：全部当前可研究的科技 + 价格 + 稀有度。</summary>
+        private static Godot.Collections.Array TechOptionsArray(RunState run)
+        {
+            var arr = new Godot.Collections.Array();
+            if (run == null) return arr;
+            List<TechDef> list = run.EligibleTechs();
+            for (int i = 0; i < list.Count; i++)
+            {
+                TechDef d = list[i];
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "tech_id", d.Id },
+                    { "name_key", d.NameKey },
+                    { "desc_key", d.DescKey },
+                    { "rarity", d.Rarity },
+                    { "category", d.Category },
+                    { "price", d.Cost },
+                    { "prereq", d.Prereq },
+                });
+            }
+            return arr;
         }
 
         private static List<DeckCardSpec> ParseDeckRows(

@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 204135
+			"size": 214329
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -155,7 +155,7 @@
 		},
 		{
 			"path": "Screens/hud/MiniInfoCard.gd",
-			"size": 10221
+			"size": 11803
 		},
 		{
 			"path": "Screens/hud/MiniInfoCard.gd.uid",
@@ -219,6 +219,14 @@
 		},
 		{
 			"path": "Screens/hud/status_fx.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/hud/status_grid.gd",
+			"size": 6266
+		},
+		{
+			"path": "Screens/hud/status_grid.gd.uid",
 			"size": 20
 		},
 		{
@@ -491,7 +499,7 @@
 		},
 		{
 			"path": "Screens/run/CampfireScreen.gd",
-			"size": 7432
+			"size": 11619
 		},
 		{
 			"path": "Screens/run/CampfireScreen.gd.uid",
@@ -643,7 +651,7 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.gd",
-			"size": 39131
+			"size": 41353
 		},
 		{
 			"path": "Screens/run/RunRoot.gd.uid",
@@ -711,7 +719,7 @@
 		},
 		{
 			"path": "Screens/run/ShopScreen.gd",
-			"size": 4982
+			"size": 8314
 		},
 		{
 			"path": "Screens/run/ShopScreen.gd.uid",
@@ -720,6 +728,18 @@
 		{
 			"path": "Screens/run/ShopScreen.tscn",
 			"size": 8344
+		},
+		{
+			"path": "Screens/run/TechPicker.gd",
+			"size": 5742
+		},
+		{
+			"path": "Screens/run/TechPicker.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/run/TechPicker.tscn",
+			"size": 284
 		},
 		{
 			"path": "Screens/scenes/战役.tscn",
@@ -768,6 +788,10 @@
 		{
 			"path": "Screens/world/art/status_ring.gd",
 			"size": 5123
+		},
+		{
+			"path": "Screens/world/art/status_ring.gd.uid",
+			"size": 20
 		},
 		{
 			"path": "Screens/world/art/地表资源.gd",
@@ -935,7 +959,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 172533
+			"size": 174656
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1056,6 +1080,10 @@
 		{
 			"path": "Model/Battle/Baton8Checks.cs.uid",
 			"size": 20
+		},
+		{
+			"path": "Model/Battle/BatonEChecks.cs",
+			"size": 33264
 		},
 		{
 			"path": "Model/Battle/BattleSession.cs",
@@ -1210,6 +1238,30 @@
 			"size": 20
 		},
 		{
+			"path": "Model/Combat/ControlState.cs",
+			"size": 18162
+		},
+		{
+			"path": "Model/Combat/ControlState.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Combat/SkillAtoms.cs",
+			"size": 19473
+		},
+		{
+			"path": "Model/Combat/SkillAtoms.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Combat/SkillRuntime.cs",
+			"size": 12469
+		},
+		{
+			"path": "Model/Combat/SkillRuntime.cs.uid",
+			"size": 20
+		},
+		{
 			"path": "Model/Combat/StatusEffects.cs",
 			"size": 20471
 		},
@@ -1224,6 +1276,14 @@
 		{
 			"path": "Model/Combat/StatusKernel.cs.uid",
 			"size": 20
+		},
+		{
+			"path": "Model/Combat/Tags.cs",
+			"size": 8511
+		},
+		{
+			"path": "Model/Combat/Tags.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Combat/Talents.cs",
@@ -1259,7 +1319,7 @@
 		},
 		{
 			"path": "Model/Data/UnitCatalog.cs",
-			"size": 24364
+			"size": 33524
 		},
 		{
 			"path": "Model/Data/UnitCatalog.cs.uid",
@@ -1479,7 +1539,7 @@
 		},
 		{
 			"path": "Model/Run/RunState.cs",
-			"size": 44554
+			"size": 49792
 		},
 		{
 			"path": "Model/Run/RunState.cs.uid",
@@ -1502,6 +1562,14 @@
 			"size": 20
 		},
 		{
+			"path": "Model/Run/TechCatalog.cs",
+			"size": 10978
+		},
+		{
+			"path": "Model/Run/TechCatalog.cs.uid",
+			"size": 19
+		},
+		{
 			"path": "Model/Squad/BattleArena.cs",
 			"size": 22979
 		},
@@ -1511,7 +1579,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 129513
+			"size": 154975
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1527,7 +1595,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleState.cs",
-			"size": 15666
+			"size": 17682
 		},
 		{
 			"path": "Model/Squad/BattleState.cs.uid",
@@ -1543,7 +1611,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 58126
+			"size": 59374
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1779,7 +1847,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 451194
+			"size": 455557
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2283,7 +2351,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 110309
+			"size": 120882
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2310,28 +2378,32 @@
 			"size": 1085
 		},
 		{
+			"path": "Content/data/techs.json",
+			"size": 5362
+		},
+		{
 			"path": "Content/data/units.json",
-			"size": 25276
+			"size": 34440
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
-			"size": 922
+			"size": 952
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 134738
+			"size": 143054
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 64928
+			"size": 68076
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 66929
+			"size": 69965
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 74523
+			"size": 77543
 		},
 		{
 			"path": "Content/keys/assets.json",

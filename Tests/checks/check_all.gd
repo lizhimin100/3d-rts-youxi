@@ -31,6 +31,8 @@ const ENEMIES_JSON := "res://Content/data/enemies.json"
 const RUN_CONFIG_JSON := "res://Content/data/run_config.json"
 const SCROLLS_JSON := "res://Content/data/scrolls.json"
 const EVENTS_JSON := "res://Content/data/events.json"
+## BATON_E：付费科技表（15 条）
+const TECHS_JSON := "res://Content/data/techs.json"
 
 ## 统一 SVG 图标套件（第 4 棒）：11 个文件是"契约"，改名要同步这里与 HUD 场景。
 const UI_ICON_DIR := "res://Content/ui/icons"
@@ -235,6 +237,8 @@ func _run() -> void:
 	_check_studio_strategy_rows()
 	await _check_baton_b()
 	await _check_baton_d()
+	_check_baton_e()
+	await _check_baton_e_ui()
 	_finish()
 
 
@@ -6800,6 +6804,91 @@ func _check_baton9_bubble() -> void:
 ## ===========================================================================
 ## BATON_D：六对称状态律 / 敌人竖向双列徽章 / Boss 不压结算 / 实时攻速情报卡
 ## ===========================================================================
+# ===========================================================================
+# BATON_E 专项（2026-12-11）：60 秒平局 / 四维标签 / 三阶控制 / 技能原子 / 付费科技
+# ===========================================================================
+## 规则全部在 C#（唯一实现，含反向验错）；这里只喂数据，把 PASS 行打出来。
+func _check_baton_e() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_E 专项自检", false, "bridge=null")
+		return
+	var level_id := String(_json_level().get("id", ""))
+	var res: Dictionary = mdl.call("BatonESelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(TECHS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}), level_id)
+	var lines := _arr(res.get("lines", []))
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+	_ok("BatonEChecks PASS（60 秒平局 / 四维标签 / 三阶控制矩阵 / 六段技能原子 / 付费科技双入口 / 冲锋 AI，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 45 and fail == 0,
+		_err_text(res.get("errors", [])))
+
+
+## 额外逐条断言：平局/控制/科技的关键读数必须真的出现在 C# 行里（不是只有总数）。
+func _baton_e_has_line(lines: Array, needle: String) -> bool:
+	for line in lines:
+		if String(line).contains(needle) and String(line).begins_with("OK"):
+			return true
+	return false
+
+
+## 情报卡状态网格：本体状态 → 金线 → 单位控制状态；禁魔领域整段隐藏本体状态。
+func _check_baton_e_ui() -> void:
+	var card_scene := load("res://Screens/hud/MiniInfoCard.tscn") as PackedScene
+	if card_scene == null:
+		_ok("BATON_E 情报卡状态网格", false, "场景加载失败")
+		return
+	var root := get_root()
+	var card: Control = card_scene.instantiate()
+	root.add_child(card)
+	await process_frame
+	var meta := {
+		"anger": {"family": "sts", "display_on_unit": true, "name": "愤怒",
+			"icon_path": "res://Content/ui/icons/status_anger.svg", "is_debuff": false},
+		"weak": {"family": "sts", "display_on_unit": true, "name": "虚弱",
+			"icon_path": "res://Content/ui/icons/status_weak.svg", "is_debuff": true},
+	}
+	var hero: Array = []
+	for i in 6:
+		hero.append({"id": "anger" if i % 2 == 0 else "weak", "stacks": i + 1})
+	var cc: Array = [
+		{"key": "stun", "cc_type": "stun", "icon_key": "", "remaining": 2.0, "is_skin": false, "factor": 1.0},
+		{"key": "slow", "cc_type": "slow", "icon_key": "", "remaining": 4.0, "is_skin": false, "factor": 0.6},
+	]
+	card.call("setup", {
+		"mode": "combat", "id": "probe", "name": "探针", "star": 1, "hp": 5, "hp_max": 5,
+		"atk": 2, "armor": 1, "aspd": 1.5, "pop": 2,
+		"statuses": hero, "status_meta": meta,
+		"control_statuses": cc, "status_immune": false,
+	}, false)
+	await process_frame
+	var probe := String(card.call("status_grid_probe"))
+	_ok("BATON_E 情报卡：状态网格两段（本体 6 + 控制 2，5/行自动换行 + 金线分隔） " + probe,
+		probe.contains("hero=6") and probe.contains("cc=2") and probe.contains("divider=1")
+			and probe.contains("rows=") and probe.contains("cols=5"))
+
+	# 禁魔领域：本体状态整段隐藏（只留控制段），不是变灰。
+	card.call("setup", {
+		"mode": "combat", "id": "probe", "name": "探针", "star": 1, "hp": 30, "hp_max": 30,
+		"atk": 4, "armor": 3, "aspd": 1.5, "pop": 3,
+		"statuses": hero, "status_meta": meta,
+		"control_statuses": cc, "status_immune": true,
+	}, false)
+	await process_frame
+	var immune_probe := String(card.call("status_grid_probe"))
+	_ok("BATON_E 情报卡：禁魔领域隐藏本体状态（hero=0 / cc=2） " + immune_probe,
+		immune_probe.contains("hero=0") and immune_probe.contains("cc=2")
+			and immune_probe.contains("divider=0") and immune_probe.contains("immune=1"))
+	card.queue_free()
+
+
 func _check_baton_d() -> void:
 	var meta := _status_meta_probe()
 	var mdl := _mdl()

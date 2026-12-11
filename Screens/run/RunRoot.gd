@@ -222,11 +222,13 @@ func _wire() -> void:
 	_card_modal.connect("closed", _on_card_modal_closed)
 	_shop.connect("buy_requested", _on_shop_buy)
 	_shop.connect("scroll_buy_requested", _on_shop_scroll_buy)
+	_shop.connect("tech_buy_requested", _on_shop_buy_tech)
 	_shop.connect("remove_requested", _on_shop_remove)
 	_shop.connect("leave_requested", _on_shop_leave)
 	_campfire.connect("rest_requested", _on_campfire_rest)
 	_campfire.connect("forge_pick_requested", _on_campfire_forge)
 	_campfire.connect("forge_confirmed", _on_forge_confirmed)
+	_campfire.connect("tech_researched", _on_campfire_tech)
 	_campfire.connect("leave_requested", _on_campfire_leave)
 	_run_end.connect("restart_requested", _on_restart)
 	_deck_picker.connect("card_confirmed", _on_picker_confirmed)
@@ -260,6 +262,7 @@ func _start_new_run(seed_value: Variant = "") -> void:
 		return
 	_handle = int(res.get("handle", 0))
 	_info = res
+	_attach_techs()
 	_reward.visible = false
 	if _card_modal != null and is_instance_valid(_card_modal):
 		_card_modal.visible = false
@@ -271,6 +274,17 @@ func _start_new_run(seed_value: Variant = "") -> void:
 	_scroll_sig = ""
 	_refresh_all()
 	_show_map()
+
+
+## BATON_E：开局把科技表挂给长局（商店的 2 个科技位靠它；本局已研究列表空）。
+func _attach_techs() -> void:
+	if _handle == 0:
+		return
+	var techs_doc := JsonFile.read_dict("res://Content/data/techs.json", {})
+	var res: Dictionary = _mdl.call("RunAttachTechs", _handle, techs_doc)
+	if not bool(res.get("ok", false)):
+		push_warning("[run] RunAttachTechs failed: " + str(res.get("errors", [])))
+	_info = _mdl.call("RunInfo", _handle) as Dictionary
 
 
 func _refresh_all() -> void:
@@ -386,7 +400,7 @@ func _probe_update() -> void:
 	var modal_open := 0
 	if _card_modal != null and is_instance_valid(_card_modal) and bool(_card_modal.call("is_open")):
 		modal_open = 1
-	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d" % [
+	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 9)),
 		int(_info.get("deck_count", 0)),
@@ -399,7 +413,24 @@ func _probe_update() -> void:
 		1 if _run_end.visible else 0,
 		1 if _battle != null and is_instance_valid(_battle) else 0,
 		battle_phase, hand_n, picker_sel, event_open, event_resolved, event_id,
-		scroll_menu, scroll_mount, process_probe, modal_open]
+		scroll_menu, scroll_mount, process_probe, modal_open,
+		int(_info.get("researched_techs", []).size()) if _info.get("researched_techs", []) is Array else 0,
+		_shop_tech_sold()]
+
+
+## BATON_E：商店里已经买走的科技格数（probe 用，避免和卡牌 else "sold=" 混读）。
+func _shop_tech_sold() -> int:
+	var raw_shop: Variant = _info.get("shop", {})
+	if not (raw_shop is Dictionary):
+		return 0
+	var shop: Dictionary = raw_shop
+	if shop.is_empty():
+		return 0
+	var n := 0
+	for raw in shop.get("techs", []):
+		if bool((raw as Dictionary).get("sold", false)):
+			n += 1
+	return n
 
 
 func _show_map() -> void:
@@ -493,7 +524,7 @@ func _start_battle(level_id: String) -> void:
 	scene.call("set_run_context", level_id, int(_info.get("hp", 80)),
 		int(_info.get("max_hp", 80)), _info.get("deck", []),
 		int(_info.get("gold", 0)), _display_layer(),
-		int(_info.get("layers", 9)), self, battle_seed)
+		int(_info.get("layers", 9)), self, battle_seed, _info.get("researched_techs", []))
 	_run_layer.visible = false
 	_battle_slot.add_child(scene)
 	_mount_scroll_bar_in_battle()
@@ -720,6 +751,20 @@ func _on_shop_scroll_buy(slot: int) -> void:
 	_show_shop()
 
 
+## BATON_E：商店 2 个固定科技位（槽 1 通用 / 槽 2 单位）。
+func _on_shop_buy_tech(slot: int) -> void:
+	var res: Dictionary = _mdl.call("RunShopBuyTech", _handle, slot)
+	_info = res
+	if not bool(res.get("ok", false)):
+		_shop.call("show_toast", _reason_text(String(res.get("reason", ""))))
+	else:
+		var action: Dictionary = res.get("action", {})
+		_shop.call("show_toast", I18n.t("run.shop.bought", {
+			"name": I18n.t("tech." + String(action.get("tech_id", "")) + ".name")}), 1.4)
+	_refresh_all()
+	_show_shop()
+
+
 func _on_shop_remove() -> void:
 	_picker_context = "shop_remove"
 	_deck_picker.call("open", "remove", _info.get("deck", []), _planning, _units, _card_vars)
@@ -788,6 +833,19 @@ func _on_forge_confirmed(deck_index: int) -> void:
 			"name": I18n.t("card." + String(res.get("card_id", "")))}), 1.5)
 	else:
 		_campfire.call("show_toast", _reason_text(String(res.get("reason", ""))))
+	_refresh_all()
+	_show_campfire()
+
+
+## BATON_E：营火第三选 —— 付费研究（选择器回传 tech_id）。
+func _on_campfire_tech(tech_id: String) -> void:
+	var res: Dictionary = _mdl.call("RunCampfireResearch", _handle, tech_id)
+	_info = res
+	if not bool(res.get("ok", false)):
+		_campfire.call("show_toast", _reason_text(String(res.get("reason", ""))))
+	else:
+		_campfire.call("show_toast", I18n.t("run.campfire.tech.done", {
+			"name": I18n.t("tech." + tech_id + ".name")}), 1.5)
 	_refresh_all()
 	_show_campfire()
 

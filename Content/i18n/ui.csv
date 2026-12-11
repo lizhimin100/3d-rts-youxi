@@ -1292,7 +1292,7 @@ run.shop.remove.price,本次价格 {gold} 金币,Price {gold} Gold,BATON_13 商�
 run.shop.remove.button,移除一张牌,Remove One Card,BATON_13 商店
 run.shop.remove.used,本次已移除,Already used this visit,BATON_13 商店
 run.campfire.title,营地营火,Campfire,BATON_13 营火
-run.campfire.subtitle,休整，或把铁烧红,Rest · or heat the iron,BATON_13 营火
+run.campfire.subtitle,休整、锻铁，或花钱买一项科技,Rest, forge, or buy a tech,BATON_E 营火第三选
 run.campfire.rest.title,休整,Rest,BATON_13 营火
 run.campfire.rest.desc,回复 {hp} 点生命（上限 {max}，当前 {now}）,Restore {hp} HP (cap {max} · now {now}),BATON_13 营火
 run.campfire.rest.button,休整,Rest,BATON_13 营火
@@ -1303,7 +1303,7 @@ run.campfire.forge.hint,升级会永久写入持久牌组,The upgrade is permane
 run.campfire.forge.none,牌组中没有可锻造的牌,No forgeable cards in your deck,BATON_13 营火
 run.campfire.forge.button,锻造一张牌,Forge a Card,BATON_13 营火
 run.campfire.forge.done,已锻造 {name},Forged {name},BATON_13 营火
-run.campfire.hint,二选一：休整或锻造,Choose one: Rest or Forge,BATON_13 营火
+run.campfire.hint,三选一：休整 / 锻造 / 付费研究,Choose one: Rest, Forge or Research,BATON_E 营火第三选
 run.campfire.continue,继续前进,Continue,BATON_13 营火
 run.campfire.compare.title,锻造预览,Forge Preview,BATON_13 营火
 run.campfire.compare.before,当前,Current,BATON_13 营火
@@ -1444,3 +1444,71 @@ run.reward.inspect.plus,锻造后,Upgraded,BATON_A 对照右卡标题
 run.reward.inspect.strategy_tag,地块策略,Tile Strategy,BATON_A 策略迷你卡标签
 run.reward.deck_added,已收入牌组,Added to Deck,BATON_A 飞牌落袋提示
 run.top.deck_count_tip,当前牌组张数（战后三选一入袋后会 +1）,Cards in your deck (+1 after picking a reward),BATON_A 顶栏牌堆张数
+ui.term.dual_speed,双速,Dual Speed,术语：同时影响移动与攻击速度的一条通道（顶盾压的就是它）
+skill.infantry_shield.name,顶盾,Shield Wall,步兵技能：首次命中后立盾
+skill.infantry_shield.desc,立盾 6 秒：双速降低，每第 3 次受击将 ≤4 的伤害归零、更大伤害减 3。冷却 5 秒。,Raise shield for 6s: lower dual speed; every 3rd hit nullifies damage up to 4, otherwise -3. 5s cooldown.,步兵技能说明
+skill.long_spear.name,长枪武器,Long Spear,长枪兵天生被动
+skill.long_spear.desc,射程与攻击提升；对移动速度 > 5 的目标额外造成伤害。,Increased range and attack; bonus damage against targets faster than 5.,长枪兵被动说明
+skill.triple_shot.name,三连射,Triple Shot,弩手天生被动
+skill.triple_shot.desc,每次出手射出 3 发弩矢（总伤害均分），随后装填时间 ×1.5。,Fires 3 bolts per attack (damage split evenly), then reloads 1.5× slower.,弩手被动说明
+skill.archer_training.name,箭术训练,Archery Training,弓箭手科技
+skill.archer_training.desc,射程提升，双速提升。,More range and dual speed.,弓箭手科技说明
+skill.spell_thief_blade.name,窃魔法刃,Spellthief Blade,破法者天生被动
+skill.spell_thief_blade.desc,射程提升；对有魔法池或召唤物的目标额外造成伤害。,More range; bonus damage against targets with mana or summons.,破法者被动说明
+skill.anti_magic_field.name,禁魔领域,Anti-Magic Field,禁魔傀儡天生被动
+skill.anti_magic_field.desc,免疫一切本体增益/减益、魔法技能与常规硬软控；只被压制控制。,Immune to all hero buffs/debuffs, magic skills and regular CC; only suppression applies.,禁魔傀儡被动说明
+skill.iron_cavalry.name,铁骑,Iron Cavalry,骑士 1★ 被动
+skill.iron_cavalry.desc,移速提升；连续高速移动 1.5 秒后，下一次攻击造成 2 倍伤害。,More move speed; after 1.5s of sustained high-speed movement the next attack deals 2× damage.,骑士被动说明
+skill.charge.name,冲锋,Charge,骑士 2★ 主动
+skill.charge.desc,朝目标加速突进，撞上造成 普通攻击+2 并击晕 2 秒；被硬控/沉默/定身打断即进入完整冷却。,Rush the target: on impact deal normal attack +2 and stun 2s; interrupted by hard CC, silence or root into full cooldown.,骑士主动说明
+skill.charge.stun.name,冲锋击晕,Charge Stun,冲锋自带的击晕皮相
+skill.charge.stun.desc,被冲锋撞中：无法移动/攻击/施法，持续 2 秒。,Hit by a charge: cannot move, attack or cast for 2s.,冲锋击晕说明
+skill.militia_training.name,民兵训练,Militia Training,民兵科技
+skill.militia_training.desc,生命 +2、攻击 +1（严格整数）。,+2 HP, +1 ATK (strict integers).,民兵科技说明
+tech.iron_sword.name,铁剑,Iron Sword: melee attack +1,科技名（iron_sword）
+tech.iron_sword.desc,近战攻击 +1,Iron Sword: melee attack +1,科技说明（iron_sword）
+tech.steel_sword.name,钢剑,Steel Sword: melee attack +1 (requires Iron Sword),科技名（steel_sword）
+tech.steel_sword.desc,近战攻击 +1（需铁剑）,Steel Sword: melee attack +1 (requires Iron Sword),科技说明（steel_sword）
+tech.mithril_sword.name,秘银剑,Mithril Sword: melee attack +2 (requires Steel Sword),科技名（mithril_sword）
+tech.mithril_sword.desc,近战攻击 +2（需钢剑）,Mithril Sword: melee attack +2 (requires Steel Sword),科技说明（mithril_sword）
+tech.iron_armor.name,铁甲,Iron Armor: melee armor +1,科技名（iron_armor）
+tech.iron_armor.desc,近战护甲 +1,Iron Armor: melee armor +1,科技说明（iron_armor）
+tech.steel_armor.name,钢甲,Steel Armor: melee armor +1 (requires Iron Armor),科技名（steel_armor）
+tech.steel_armor.desc,近战护甲 +1（需铁甲）,Steel Armor: melee armor +1 (requires Iron Armor),科技说明（steel_armor）
+tech.mithril_armor.name,秘银甲,Mithril Armor: melee armor +1 (requires Steel Armor),科技名（mithril_armor）
+tech.mithril_armor.desc,近战护甲 +1（需钢甲）,Mithril Armor: melee armor +1 (requires Steel Armor),科技说明（mithril_armor）
+tech.iron_arrows.name,铁箭,Iron Arrows: ranged attack +1,科技名（iron_arrows）
+tech.iron_arrows.desc,远程攻击 +1,Iron Arrows: ranged attack +1,科技说明（iron_arrows）
+tech.steel_arrows.name,钢箭,Steel Arrows: ranged attack +1 (requires Iron Arrows),科技名（steel_arrows）
+tech.steel_arrows.desc,远程攻击 +1（需铁箭）,Steel Arrows: ranged attack +1 (requires Iron Arrows),科技说明（steel_arrows）
+tech.mithril_arrows.name,秘银箭,Mithril Arrows: ranged attack +2 (requires Steel Arrows),科技名（mithril_arrows）
+tech.mithril_arrows.desc,远程攻击 +2（需钢箭）,Mithril Arrows: ranged attack +2 (requires Steel Arrows),科技说明（mithril_arrows）
+tech.leather_armor.name,皮甲,Leather Armor: ranged armor +1,科技名（leather_armor）
+tech.leather_armor.desc,远程护甲 +1,Leather Armor: ranged armor +1,科技说明（leather_armor）
+tech.chain_armor.name,锁甲,Chain Armor: ranged armor +1 (requires Leather Armor),科技名（chain_armor）
+tech.chain_armor.desc,远程护甲 +1（需皮甲）,Chain Armor: ranged armor +1 (requires Leather Armor),科技说明（chain_armor）
+tech.mithril_light_armor.name,秘银轻甲,Mithril Light Armor: ranged armor +1 (requires Chain Armor),科技名（mithril_light_armor）
+tech.mithril_light_armor.desc,远程护甲 +1（需锁甲）,Mithril Light Armor: ranged armor +1 (requires Chain Armor),科技说明（mithril_light_armor）
+tech.tech_infantry_shield.name,顶盾,Unlocks Shield Wall for footmen: 6s shield with periodic hit block.,科技名（tech_infantry_shield）
+tech.tech_infantry_shield.desc,联盟步兵解锁「顶盾」：立盾 6 秒，周期格挡。,Unlocks Shield Wall for footmen: 6s shield with periodic hit block.,科技说明（tech_infantry_shield）
+tech.tech_militia_training.name,民兵训练,Militia Training: +2 HP, +1 ATK.,科技名（tech_militia_training）
+tech.tech_militia_training.desc,民兵 生命 +2、攻击 +1。,Militia Training: +2 HP, +1 ATK.,科技说明（tech_militia_training）
+tech.tech_archer_training.name,箭术训练,Archery Training: archers gain range and dual speed.,科技名（tech_archer_training）
+tech.tech_archer_training.desc,弓箭手 射程与双速提升。,Archery Training: archers gain range and dual speed.,科技说明（tech_archer_training）
+run.shop.tech.title,科技研究,Tech Research,商店：2 个固定科技位
+run.shop.tech.empty,本局已无可研究科技,No techs left this run,商店科技位空态
+run.campfire.tech.title,付费研究,Paid Research,营火第三选：付费科技
+run.campfire.tech.desc,花金币研究一项科技（不占用休整与锻造）。,Spend gold to research a tech.,营火付费研究说明
+run.campfire.tech.button,研究科技,Research,营火付费研究按钮
+run.campfire.tech.done,已研究：{name},Researched: {name},营火研究完成
+run.campfire.tech.no_gold,金币不足,Not enough gold,营火研究缺金币
+battle.info.cc_hard,硬控,Hard CC,情报卡：硬控段标题
+battle.info.cc_soft,软控,Soft CC,情报卡：软控段标题
+battle.info.immune,禁魔领域：本体状态全部免疫,Anti-magic: all hero statuses immune,情报卡：全免疫说明
+unit.alliance_spellbreaker,破法者,Spellbreaker,BATON_E 新单位名
+unit.alliance_spellbreaker.desc,反魔远程兵：射程更长，对带魔法池或召唤物目标额外加伤。,Anti-magic ranged unit: extra range and bonus damage against mana users and summons.,BATON_E 单位说明
+unit.alliance_golem,禁魔傀儡,Null Golem,BATON_E 新单位名
+unit.alliance_golem.desc,重甲前排：禁魔领域免疫一切本体状态与常规控制，只被压制控制。,Heavy front-liner: anti-magic field blocks all hero statuses and regular CC; only suppression applies.,BATON_E 单位说明
+unit.alliance_knight,骑士,Knight,BATON_E 新单位名
+unit.alliance_knight.desc,高速近战：铁骑蓄势让下一击翻倍，2★ 起可发动冲锋撞晕目标。,Fast melee: Iron Cavalry doubles the next hit; from 2★ can charge and stun.,BATON_E 单位说明
+run.shop.buy,购买,Buy,商店通用购买按钮
