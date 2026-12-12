@@ -3574,8 +3574,11 @@ func debug_enter_allocation(animate: bool = false, extra_soldiers: int = 0) -> b
 
 
 ## BATON_11 截图钩子：胜方幸存者**原地化身金色光团**的过渡帧（真实状态机，只是不等待）。
+## BATON_F_FIX：补 8 名士兵。敌人意图的 buff 接通后（`strength +1` 真的落到敌兵身上），
+## 只打 3 张起手牌会被打光、直接判负 —— 这条自检要演的是"胜方化光 → 分伤"状态机，
+## 不是胜负平衡，所以把幸存者补到稳赢（走的是真实 `BattleSpawn`，不改任何数值）。
 func debug_enter_orb_morph() -> bool:
-	return debug_enter_allocation(true)
+	return debug_enter_allocation(true, 8)
 
 
 ## BATON_14 截图钩子：少量幸存者结算（模型与光团都看得清），用于"保留实体发光"验收。

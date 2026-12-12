@@ -833,10 +833,15 @@ namespace WarIsland.Model
             // BATON_9 铁律：本体状态在**部署这一刻**整份拍给己方全部存活单位与防御塔。
             // 必须在 BeginFormation 之前 —— 第 0 帧的列阵快照就要带着图标与数值。
             int playerStamped = Battle.StampBodyStatuses(0, Player.Snapshot());
-            int enemyStamped = HasEnemies ? Battle.StampBodyStatuses(1, Enemies.AggregateStatuses()) : 0;
 
             // 第 0 帧：一次性全部落场 + 敌我确定性方阵 + 冻结 + 倒计时。
             Battle.BeginFormation(Tuning.FormationSeconds);
+
+            // 敌方本体状态必须**在 BeginFormation 之后**才拍：敌方波次是在 BeginFormation 的
+            // `SpawnAllPendingWaves()` 里才真正落场的，之前 `_units` 里一个敌兵都没有，
+            // 早拍就是对着空列表调用 —— 返回 0，意图 buff（力量/愤怒…）永远上不了战场。
+            // 拍完立刻就是同一帧的列阵快照，观感与"部署即带图标"没有区别。
+            int enemyStamped = HasEnemies ? Battle.StampBodyStatuses(1, Enemies.AggregateStatuses()) : 0;
 
             _log.Add($"round:begin{index + 1}:{kind}:army={_plan.UnitCount}:towers={_plan.Towers.Count}" +
                      $":formation={Tuning.FormationSeconds:0.#}s");

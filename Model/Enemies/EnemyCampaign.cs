@@ -81,7 +81,10 @@ namespace WarIsland.Model
             BoardSession board = BoardSession.Create(planning, units, shell, layout, seed, notes);
             result.Notes.AddRange(notes);
 
-            var enemies = new EnemyRun(enemyCatalog, level.Enemies, seed ^ 0x6C8E9CF5);
+            // BATON_F_FIX：状态目录必须一起传进去 —— 少了它，`StatusStack` 落到
+            // `StatusCatalog.Empty`，任何本体级 Buff/Debuff（力量/愤怒/虚弱…）都会被
+            // "状态未注册"整条拒收（返回 false），推演与实战就会各跑一套规则。
+            var enemies = new EnemyRun(enemyCatalog, level.Enemies, seed ^ 0x6C8E9CF5, statuses);
             result.EnemyBodiesTotal = enemies.Bodies.Count;
             if (enemies.Bodies.Count == 0)
             {
