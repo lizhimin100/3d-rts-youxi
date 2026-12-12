@@ -883,14 +883,13 @@ func _sync_badge(rec: Dictionary) -> void:
 		_attach_badge(rec)
 
 
-## BATON_B：战斗开场整军齐闪 —— 只闪 2★/3★（1★ 不闪），按微错峰依次起闪。
-## 返回真正起闪的单位数；总错峰预算 0.45s，保证 2.5s 白闪在 3 秒倒计时内收尾。
+## BATON_B / BATON_F_FIX2：战斗开场整军齐闪 —— 只闪 2★/3★（1★ 不闪），按微错峰依次起闪。
+## **门禁**：调用方必须等 `all_units_landed()` 为 true（双方最后一名入场单位落地）后再调，
+## 早于落地一律不许闪。返回真正起闪的单位数；总错峰预算 0.45s。
 func flash_starred_units(stagger: float = -1.0) -> int:
 	var targets: Array = []
 	for sid in _units.keys():
 		var rec: Dictionary = _units[sid]
-		if int(rec.get("side", 0)) != 0:
-			continue
 		if _star_of(rec) < 2:
 			continue
 		if not is_instance_valid(rec.get("root", null)) or not is_instance_valid(rec.get("model", null)):
@@ -906,6 +905,28 @@ func flash_starred_units(stagger: float = -1.0) -> int:
 	for i in n:
 		var rec2: Dictionary = targets[i]
 		StarFlash.spawn(rec2.get("root"), rec2.get("model"), float(i) * st)
+	return n
+
+
+## 入场空降的落地门禁（BATON_F_FIX2）：
+##   ① 场上还没有任何 3D 记录 → 视为"没有需要等的单位"（true，调用方立即放行）；
+##   ② 只要还有一条记录 `landed == false`（还在半空 / 还没轮到它落下）→ false；
+##   ③ 全部 `landed == true` → true（= all_units_landed）。
+func all_units_landed() -> bool:
+	if _units.is_empty():
+		return true
+	for sid in _units.keys():
+		if not bool((_units[sid] as Dictionary).get("landed", false)):
+			return false
+	return true
+
+
+## 还在半空/等待落地的单位数（探针 / 截图断言读它）。
+func pending_drop_count() -> int:
+	var n := 0
+	for sid in _units.keys():
+		if not bool((_units[sid] as Dictionary).get("landed", false)):
+			n += 1
 	return n
 
 

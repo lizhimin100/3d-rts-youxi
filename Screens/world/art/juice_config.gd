@@ -830,6 +830,11 @@ static func alloc_auto_confirm_sec() -> float:
 	return clampf(alloc_num("auto_confirm_sec"), 0.0, 3.0)
 
 
+## 敌人头像下方「已分配 ≥ 剩余血量」的击杀预览色（BATON_F_FIX2）。
+static func alloc_enemy_lethal_color() -> Color:
+	return _color("allocation", "enemy_lethal_color", "#FF6A4A")
+
+
 static func alloc_arc_px() -> float:
 	return clampf(alloc_num("aim_arc_px"), 0.0, 300.0)
 
@@ -1721,8 +1726,9 @@ static func map_draw_style() -> Dictionary:
 
 
 # ===========================================================================
-# BATON_B：升星白闪 + 地面星徽（2026-12-08）
-#   白闪：2.5s 非阻塞高频脉冲，参数名与 juice_config.json 的 star_flash 段一一对应。
+# BATON_B / BATON_F_FIX2：升星白闪 + 地面星徽（2026-12-08 / 2026-12-12）
+#   白闪：2.5s 非阻塞**柔和呼吸**（默认 1.15Hz / 峰值 0.45 / 起落 0），
+#         曲线 = 0.5 − 0.5·cos(t·2π·flash_hz)，尾部 tail_fade 平滑收束。
 #   星徽：1★ 不画、2★ 银金 V、3★ 金五角星；尺寸/颜色/贴地抬升也在这里。
 #   只读表现参数，不碰任何战斗数值。
 # ===========================================================================
@@ -1735,13 +1741,35 @@ static func star_flash_duration() -> float:
 	return clampf(float(_star_flash().get("star_flash_duration", 2.5)), 0.2, 8.0)
 
 
+## 明暗呼吸频率（Hz）。现行键 `star_flash_flash_hz`；旧键 `star_flash_frequency` 兼容。
 static func star_flash_frequency() -> float:
-	return clampf(float(_star_flash().get("star_flash_frequency", 16.0)), 1.0, 40.0)
+	var d := _star_flash()
+	var hz: Variant = d.get("star_flash_flash_hz", d.get("star_flash_frequency", 1.15))
+	return clampf(float(hz), 0.2, 40.0)
 
 
-## 白闪峰值（透明度 0~1）：封顶 0.85，避免"一片白到看不见模型"。
+## 峰值叠加透明度。现行键 `star_flash_max_alpha`；旧键 `star_flash_peak_intensity` 兼容。
+## 封顶 0.85，避免"一片白到看不见模型"；默认 0.45 = 柔和暖白高亮。
+static func star_flash_max_alpha() -> float:
+	var d := _star_flash()
+	var a: Variant = d.get("star_flash_max_alpha", d.get("star_flash_peak_intensity", 0.45))
+	return clampf(float(a), 0.0, 0.85)
+
+
+## 兼容旧调用点：旧名 = 峰值透明度。
 static func star_flash_peak_intensity() -> float:
-	return clampf(float(_star_flash().get("star_flash_peak_intensity", 0.62)), 0.10, 0.85)
+	return star_flash_max_alpha()
+
+
+## 谷值叠加透明度（默认 0.0 = 完全暗下，呼吸感来自 alpha 的 0↔峰值）。
+static func star_flash_min_alpha() -> float:
+	return clampf(float(_star_flash().get("star_flash_min_alpha", 0.0)), 0.0, 0.85)
+
+
+## 结尾收束时长（秒）：最后这一小段把 alpha 平滑压到 0，避免"停在半亮突然消失"。
+static func star_flash_tail_fade_sec() -> float:
+	return clampf(float(_star_flash().get("star_flash_tail_fade_sec", 0.55)), 0.0,
+		star_flash_duration())
 
 
 static func star_flash_unit_stagger() -> float:

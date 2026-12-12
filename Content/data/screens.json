@@ -2090,6 +2090,62 @@
 			"wait_after": 0.12,
 			"$note": "框选矩形与瞄准箭头都走玩家真实输入的同一条公开函数（begin_box / select_rect / aim）；Model 草稿一点没动，所以分配器仍显示 0。选区余晖保留到落点，让玩家看清「现在选中的是这一片」。"
 		},
+		"battle_alloc_wave2": {
+			"description": "BATON_F_FIX2 多段式分波：本波只派 2 名士兵 → 确认轰击 → 本波光团升空/连珠 → 波次收尾回到 WAVE_SELECT（第 2 波），未派出的士兵原地待命",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_partial",
+					"args": [],
+					"wait": 0.5
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 2.2,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"allocation"
+				],
+				[
+					"settle_stage",
+					"target_select"
+				],
+				[
+					"alloc_probe",
+					"wave=2"
+				],
+				[
+					"alloc_probe",
+					"assigned=0"
+				]
+			],
+			"wait_after": 0.15,
+			"$note": "真点 AllocConfirm；只结算本波已派出的士兵，剩余士兵留在下波继续分配（多段式分波闭环的验收）。"
+		},
 		"battle_alloc_confirm": {
 			"description": "确认轰击：光团蓄力 → 连珠弧线飞撞敌人头像 → 白闪 + 大号描边跳字 + 金色爆裂（真实点击 AllocConfirm，Model 校验通过才演）",
 			"scene": "res://Screens/scenes/战役.tscn",

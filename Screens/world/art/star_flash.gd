@@ -14,7 +14,9 @@ extends Node3D
 ##
 ## 口径：
 ##   · 非阻塞：调用方 `spawn()` 之后立刻返回，闪光是自己的 `_process` 在跑，绝不 await；
-##   · 高频脉冲 + 结尾平滑淡出：时长/频率/峰值全部来自 juice_config.json 的 star_flash 段；
+##   · **柔和呼吸**（BATON_F_FIX2）：时长/频率/峰值/谷值/尾部收束全部来自 juice_config.json 的
+##     star_flash 段；透明度曲线 = `min_alpha + (max_alpha − min_alpha) · (0.5 − 0.5·cos(t·2π·f))`，
+##     默认 2.5s / 1.15Hz / 峰值 0.45 / 谷值 0.0 —— 起落都在 0，绝无刺眼频闪；
 ##   · 骨骼动画 / 蒙皮 / LOD 照常跑，本节点只当计时器与一层纯白覆盖。
 ##
 ## 用法：
@@ -30,8 +32,10 @@ var _col := Color.WHITE
 var _t := 0.0
 var _delay := 0.0
 var _dur := 2.5
-var _freq := 16.0
-var _peak := 0.62
+var _freq := 1.15
+var _min_a := 0.0
+var _max_a := 0.45
+var _tail := 0.55
 var _emission := 1.8
 var _finished := false
 
@@ -56,7 +60,9 @@ func setup(model: Node3D, delay: float) -> void:
 	_delay = maxf(delay, 0.0)
 	_dur = Juice.star_flash_duration()
 	_freq = Juice.star_flash_frequency()
-	_peak = Juice.star_flash_peak_intensity()
+	_min_a = Juice.star_flash_min_alpha()
+	_max_a = maxf(Juice.star_flash_max_alpha(), _min_a)
+	_tail = Juice.star_flash_tail_fade_sec()
 	_emission = Juice.star_flash_emission_energy()
 	_col = Juice.star_flash_color()
 	_mat = StandardMaterial3D.new()
@@ -102,14 +108,17 @@ func _process(delta: float) -> void:
 	if t >= _dur:
 		_finish()
 		return
-	var k := t / _dur
-	var fade := clampf(1.0 - k, 0.0, 1.0)
-	fade = smoothstep(0.0, 0.35, fade)
-	var s := 0.5 + 0.5 * sin(TAU * _freq * t)
-	var a := _peak * (0.30 + 0.70 * s) * fade
+	# 柔和呼吸：0.5 − 0.5·cos(2π·f·t) —— 从 0 起、到峰值、再回 0，起落都无跳变。
+	var breath := 0.5 - 0.5 * cos(TAU * _freq * t)
+	# 尾部收束：最后 `_tail` 秒把整条曲线平滑压到 0（不足一整个呼吸周期也能干净落地）。
+	var env := 1.0
+	if _tail > 0.0 and t > _dur - _tail:
+		env = clampf((_dur - t) / _tail, 0.0, 1.0)
+		env = env * env * (3.0 - 2.0 * env)
+	var a := _min_a + (_max_a - _min_a) * breath * env
 	if _mat != null:
 		_mat.albedo_color = Color(_col.r, _col.g, _col.b, a)
-		_mat.emission_energy_multiplier = _emission * s * fade
+		_mat.emission_energy_multiplier = _emission * breath * env
 
 
 func _finish() -> void:

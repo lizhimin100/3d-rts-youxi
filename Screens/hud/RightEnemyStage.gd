@@ -220,10 +220,12 @@ func _update_confirm(enemies: Array, allocation: Dictionary, pending: bool) -> v
 	_confirm_bar.visible = pending and last >= 0
 	if not _confirm_bar.visible:
 		return
-	var remaining := int(allocation.get("remaining", 0))
-	# BATON_F_FIX：禁用态由 Model 的 `can_confirm` 决定（每个活敌人都已必死时，
-	# 剩下的点数无处可放也算"分完了"），不再只看"还剩几点"。
-	_confirm.disabled = not bool(allocation.get("can_confirm", remaining <= 0))
+	var remaining := int(allocation.get("wave_standby", allocation.get("remaining", 0)))
+	# BATON_F_FIX2：多段式分波 —— **本波已分配 > 0 就能确认**（未派出的士兵继续待命）；
+	# 数字读的是战役战场现算的 wave_assigned（纯 UI 调用时回落到 Model 的 allocated）。
+	var wave_assigned := int(allocation.get("wave_assigned", allocation.get("allocated", 0)))
+	_confirm.disabled = wave_assigned <= 0
+	_confirm.text = I18n.t("alloc.confirm_n", {"n": wave_assigned})
 	_remain.text = I18n.t("alloc.remaining", {"n": remaining})
 	_remain.add_theme_color_override("font_color",
 		Color(1.0, 0.86, 0.52, 1.0) if remaining > 0 else Color(0.62, 0.58, 0.52, 1.0))
@@ -277,11 +279,14 @@ func _build_probe(enemies: Array, allocation: Dictionary, phase: String) -> Stri
 		var cats: Array = it.get("categories", [])
 		types.append("+".join(cats) if not cats.is_empty() else String(it.get("type", "-")))
 	var pending := bool(allocation.get("pending", false)) and phase == "allocation"
-	return "n=%d hp=%d towers=%d intents=%s alloc=%s(%d/%d) single=%d remain=%d" % [
+	return "n=%d hp=%d towers=%d intents=%s alloc=%s(%d/%d) single=%d remain=%d wave=%d assigned=%d standby=%d" % [
 		enemies.size(), hp_sum, tower_sum, ",".join(types),
 		"on" if pending else "off",
 		int(allocation.get("allocated", 0)), int(allocation.get("pool", 0)),
-		1 if _single else 0, int(allocation.get("remaining", 0))]
+		1 if _single else 0, int(allocation.get("remaining", 0)),
+		int(allocation.get("wave_index", 0)),
+		int(allocation.get("wave_assigned", allocation.get("allocated", 0))),
+		int(allocation.get("wave_standby", allocation.get("remaining", 0)))]
 
 
 func probe_text() -> String:

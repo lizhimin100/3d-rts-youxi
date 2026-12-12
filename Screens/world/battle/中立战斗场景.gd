@@ -96,11 +96,26 @@ func refresh(view: Dictionary, selected: Array, status_meta: Dictionary = {}) ->
 		units.call("update_view", view, selected, Vector3.ZERO, false, status_meta)
 
 
-## BATON_B：战前 3 秒倒计时内，2★/3★ 单位整军齐闪（1★ 不闪）。
+## BATON_B / BATON_F_FIX2：战前 3 秒倒计时内，2★/3★ 单位整军齐闪（1★ 不闪）。
+## **调用门禁**：必须等 `all_units_landed()` 为 true 后才能调（双方最后一名入场单位落地）。
 func flash_starred_units(stagger: float = -1.0) -> int:
 	if units == null or not is_instance_valid(units) or not units.has_method("flash_starred_units"):
 		return 0
 	return int(units.call("flash_starred_units", stagger))
+
+
+## BATON_F_FIX2：本场入场空降是否全部落地（`all_units_landed`）。
+func all_units_landed() -> bool:
+	if units == null or not is_instance_valid(units) or not units.has_method("all_units_landed"):
+		return true
+	return bool(units.call("all_units_landed"))
+
+
+## BATON_F_FIX2：还在半空/排队落地的单位数（0 = 全员落地）。
+func pending_drop_count() -> int:
+	if units == null or not is_instance_valid(units) or not units.has_method("pending_drop_count"):
+		return 0
+	return int(units.call("pending_drop_count"))
 
 
 ## 探针：`badge2=3 badge3=1 flash=4`。

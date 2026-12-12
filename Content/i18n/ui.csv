@@ -789,6 +789,7 @@ battle.reason.bad_target,目标不合法,Invalid target,分伤拒绝原因
 battle.reason.already_confirmed,已经确认过了,Already confirmed,分伤拒绝原因
 battle.reason.no_draft,没有待结算的分伤,No allocation draft,分伤拒绝原因
 battle.reason.lethal_enough,伤害已足够击杀该目标,Damage is already lethal,分伤拒绝原因（BATON_F_FIX：允许溢出击杀，只在已必死时温和阻止继续堆叠）
+battle.reason.nothing_assigned,本波还没有派出任何士兵,No soldiers assigned this wave,分伤拒绝原因（BATON_F_FIX2：多段式分波，本波已分配必须 > 0）
 alloc.title,战利结算,Spoils of war,分伤状态条标题（BATON_8）
 alloc.title.single,战利结算,Spoils of war,分伤状态条标题（单敌同一条，不再预填）
 alloc.unit,点待分配,pts left,分伤状态条单位
@@ -803,6 +804,12 @@ alloc.plus,加一颗光团,Add one orb,分配条按钮说明
 alloc.fill,全部分配给这名敌人,Assign all remaining to this enemy,分配条按钮说明
 alloc.confirm_tip,所有光团已分配 → 连珠轰击,All orbs assigned — unleash the volley,确认轰击按钮悬停说明
 alloc.remaining,剩余 {n} 点,{n} pts left,敌人舞台剩余读数
+alloc.wave_assigned,本波已分配,Wave assigned,分伤状态条大数字的单位（BATON_F_FIX2 多段式分波）
+alloc.wave_line,本波已分配: {a}  |  战场待命: {b},Wave assigned: {a} | Standing by: {b},分伤状态条双读数（本波已分配 / 待命）
+alloc.title.wave,战利结算 · 第 {n} 波,Spoils of war · Wave {n},多段式分波结算的标题（第 2 波起）
+alloc.enemy_readout,已分配: {a} / 剩余血量: {hp},Assigned: {a} / HP left: {hp},敌人头像下方分配读数
+alloc.enemy_lethal,已分配: {a} / 剩余血量: {hp} · 击杀预览,Assigned: {a} / HP left: {hp} · Lethal,已分配达到剩余血量时的醒目击杀预览
+alloc.confirm_n,确认轰击 ({n}),Strike ({n}),确认轰击按钮动态显示本波已分配点数
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
 enemy.gnoll_warlord.desc,豺狼人的战团头目。靠正面压上与战吼取胜。,Leader of the warband. Wins by frontal charges and war cries.,敌人本体说明

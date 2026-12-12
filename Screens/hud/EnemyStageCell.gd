@@ -42,6 +42,8 @@ const RAIL_SCENE := preload("res://Screens/hud/status_rail.tscn")
 @onready var _name: Label = $DropRoot/Name
 @onready var _alloc: PanelContainer = $DropRoot/Alloc
 @onready var _alloc_amount: Label = $DropRoot/Alloc/Row/Amount
+## BATON_F_FIX2：头像下方的「已分配 / 剩余血量」读数（击杀预览换色）。
+@onready var _alloc_info: Label = get_node_or_null("DropRoot/AllocInfo") as Label
 @onready var _bubble: Control = $Bubble
 @onready var _avatar_hover: Control = $DropRoot/AvatarHover
 var _status_strip: Control = null
@@ -98,6 +100,8 @@ func _ready() -> void:
 	_shatter.visible = false
 	_crack.visible = false
 	_alloc.visible = false
+	if _alloc_info != null:
+		_alloc_info.visible = false
 	_bubble.visible = false
 	_bubble.connect("hovered", _on_bubble_hovered)
 	_bubble.connect("unhovered", _on_bubble_unhovered)
@@ -240,14 +244,23 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
 	var intent: Dictionary = e.get("intent", {})
 	_last_enemy = e
+	# BATON_F_FIX2：分配读数必须**先于签名**计算 —— 旧实现的 sig 不含 amount，
+	# 点 [+] 后 hp / pending / phase 都没变 → 直接 early-return，数字永远停在 0。
+	var alloc_amount := 0
+	for raw_alloc in allocation.get("rows", []):
+		var alloc_row: Dictionary = raw_alloc
+		if int(alloc_row.get("index", -1)) == index:
+			alloc_amount = int(alloc_row.get("amount", 0))
+			break
 	# 状态也要进签名：BATON_9 的本体状态会在不换意图、不掉血时变化（调试钩子 / 回合结算），
 	# 少了这一段，血条旁的状态图标条会停在上一帧。
 	var st_sig := ""
 	for raw in e.get("statuses", []):
 		var st: Dictionary = raw
 		st_sig += "%s:%d," % [String(st.get("id", "")), int(st.get("stacks", 0))]
-	var sig := "%s:%d/%d:%d:%s:%s:%s:%s:%s" % [String(e.get("id", "")), hp, max_hp,
-		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single), phase, st_sig]
+	var sig := "%s:%d/%d:%d:%s:%s:%s:%s:%s:%d" % [String(e.get("id", "")), hp, max_hp,
+		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single), phase, st_sig,
+		alloc_amount]
 	if sig == _sig:
 		return
 	_sig = sig
@@ -282,18 +295,24 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		_portrait.tooltip_text = desc
 
 	# --- 分配器（2026-12-05 BATON_8：单/多敌**都常驻**，不再有"预填满所以隐藏"的特殊态）---
+	# BATON_F_FIX2：大数字 = 本敌已分配；下方小字 = 「已分配 / 剩余血量」读数（必杀换醒目色）。
 	var show_alloc := pending and alive and not _shattered
 	_alloc.visible = show_alloc
 	if show_alloc:
-		var amount := 0
-		for r in allocation.get("rows", []):
-			var row: Dictionary = r
-			if int(row.get("index", -1)) == index:
-				amount = int(row.get("amount", 0))
-				break
-		_alloc_amount.text = str(amount)
+		var hp_left := maxi(int(e.get("hp", 0)), 0)
+		_alloc_amount.text = str(alloc_amount)
 		_alloc_amount.add_theme_color_override("font_color",
-			Color(1.0, 0.86, 0.55, 1.0) if amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
+			Color(1.0, 0.86, 0.55, 1.0) if alloc_amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
+		if _alloc_info != null:
+			var lethal := alloc_amount > 0 and hp_left > 0 and alloc_amount >= hp_left
+			_alloc_info.visible = true
+			_alloc_info.text = I18n.t(
+				"alloc.enemy_lethal" if lethal else "alloc.enemy_readout",
+				{"a": alloc_amount, "hp": hp_left})
+			_alloc_info.add_theme_color_override("font_color",
+				Juice.alloc_enemy_lethal_color() if lethal else Color(0.70, 0.64, 0.55, 1.0))
+	elif _alloc_info != null:
+		_alloc_info.visible = false
 	_name.visible = alive or _shattered
 
 	# --- 意图气泡（BATON_9：规划期全程常驻，只有切战斗才淡出）---
@@ -740,6 +759,8 @@ func shatter(defeat_text: String) -> void:
 	_hp_locked = true
 	_set_display_hp(0.0, false)
 	_alloc.visible = false
+	if _alloc_info != null:
+		_alloc_info.visible = false
 	var text := defeat_text.strip_edges()
 	if text.is_empty():
 		text = I18n.t("enemy.fallen")
@@ -781,6 +802,8 @@ func retreat_fade(hold_sec: float = -1.0, fade_sec: float = -1.0,
 	var sc := end_scale if end_scale > 0.0 else Juice.settlement_enemy_death_end_scale()
 	# 立刻退出选敌/分配交互（鼠标命中改 IGNORE，按钮不再响应）。
 	_alloc.visible = false
+	if _alloc_info != null:
+		_alloc_info.visible = false
 	_alloc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_avatar_hover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var base := _drop_base

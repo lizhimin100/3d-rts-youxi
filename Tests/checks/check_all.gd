@@ -3900,21 +3900,94 @@ func _check_baton_b() -> void:
 			and flash.get_parent() == holder, str(flash))
 		holder.queue_free()
 
-	# ④ 接线：升星 → 白闪；战斗开场 → 只闪 2★/3★
+	# ④ 接线：升星 → 白闪；战斗开场 → 只闪 2★/3★，且必须等全员落地（BATON_F_FIX2）
 	var bl := _read("res://Screens/world/battle/战役建筑层.gd")
 	_ok("升星事件接到白闪（建筑层 _fx_upgraded → StarFlash.spawn）",
 		bl.contains("_fx_upgraded") and bl.contains("StarFlash.spawn(holder, holder"))
 	var ul := _read("res://Screens/world/units/单兵层.gd")
 	_ok("战斗开场齐闪只闪 2★/3★（单兵层 flash_starred_units）",
 		ul.contains("func flash_starred_units") and ul.contains("_star_of(rec) < 2"))
+	_ok("落地门禁：单兵层暴露 all_units_landed，战役战场只在落地后才起闪",
+		ul.contains("func all_units_landed") and ul.contains("func pending_drop_count")
+		and _read("res://Screens/world/battle/战役战场.gd").contains("_arm_star_flash_after_landing")
+		and _read("res://Screens/world/battle/战役战场.gd").contains("all_units_landed"))
+
+	# ③-b 落地门禁运行时探针：两条入场记录先"未落地"，推进空降后 all_units_landed 才变 true。
+	var ul_script := load("res://Screens/world/units/单兵层.gd") as Script
+	if ul_script != null:
+		var layer := Node3D.new()
+		layer.set_script(ul_script)
+		root.add_child(layer)
+		layer.call("configure", {})
+		layer.call("update_view", {"units": [
+			{"id": 9901, "unit_id": "__probe_a", "side": 0, "x": 0.0, "z": 0.0, "hp": 1.0},
+			{"id": 9902, "unit_id": "__probe_b", "side": 1, "x": 1.0, "z": 0.0, "hp": 1.0},
+		]}, [], Vector3.ZERO, false, {})
+		var gate_before := not bool(layer.call("all_units_landed"))
+		var pending_before := int(layer.call("pending_drop_count"))
+		var recs: Dictionary = layer.get("_units")
+		for sid_key in recs.keys():
+			var rec: Dictionary = recs[sid_key]
+			layer.call("_drop_tick", rec, 1.0, rec.get("root"))
+		var gate_after := bool(layer.call("all_units_landed"))
+		var pending_after := int(layer.call("pending_drop_count"))
+		_ok("落地门禁运行时：未落地时 pending=%d / all_units_landed=false，落地后 pending=0 / true" % pending_before,
+			gate_before and pending_before == 2 and gate_after and pending_after == 0,
+			"before=%s/%d after=%s/%d" % [str(gate_before), pending_before, str(gate_after), pending_after])
+		layer.queue_free()
+
 	var jd := JsonFile.read_dict("res://Content/data/juice_config.json", {})
 	var sf: Dictionary = jd.get("star_flash", {})
-	_ok("juice_config 四个白闪键齐全（duration/frequency/peak_intensity/unit_stagger）",
-		sf.has("star_flash_duration") and sf.has("star_flash_frequency")
-		and sf.has("star_flash_peak_intensity") and sf.has("star_flash_unit_stagger"),
-		"%.2fs @ %.0fHz peak=%.2f stagger=%.3fs" % [float(sf.get("star_flash_duration", 0)),
-			float(sf.get("star_flash_frequency", 0)), float(sf.get("star_flash_peak_intensity", 0)),
-			float(sf.get("star_flash_unit_stagger", 0))])
+	var sf_hz := float(sf.get("star_flash_flash_hz", sf.get("star_flash_frequency", 0.0)))
+	var sf_max := float(sf.get("star_flash_max_alpha", sf.get("star_flash_peak_intensity", 0.0)))
+	var sf_min := float(sf.get("star_flash_min_alpha", -1.0))
+	var sf_tail := float(sf.get("star_flash_tail_fade_sec", -1.0))
+	# BATON_F_FIX2：2.5s / 1.1~1.2Hz / 峰值 0.45 / 谷值 0.0 / 尾部收束 —— 旧值 16Hz/0.62 直接判红。
+	_ok("juice_config 白闪参数 = 2.5s / %.2fHz / 峰值 %.2f / 谷值 %.2f / 尾部 %.2fs" % [
+			sf_hz, sf_max, sf_min, sf_tail],
+		absf(float(sf.get("star_flash_duration", 0.0)) - 2.5) < 0.001
+		and sf_hz >= 1.1 and sf_hz <= 1.2 and absf(sf_max - 0.45) <= 0.005
+		and absf(sf_min) <= 0.001 and sf_tail > 0.0
+		and sf.has("star_flash_unit_stagger"),
+		"duration=%.2f hz=%.2f max=%.2f min=%.2f tail=%.2f" % [
+			float(sf.get("star_flash_duration", 0.0)), sf_hz, sf_max, sf_min, sf_tail])
+
+	# ③-c 白闪曲线运行时探针：真的推进 StarFlash._process，采样叠加层透明度。
+	# 必须"起于 0、峰值 ≤ 0.45、谷值 ≈ 0、相邻帧无跳变"（旧实现从峰值起跳，这里会红）。
+	if flash_script != null:
+		var holder2 := Node3D.new()
+		root.add_child(holder2)
+		var mi2 := MeshInstance3D.new()
+		mi2.mesh = BoxMesh.new()
+		holder2.add_child(mi2)
+		var flash2: Node3D = flash_script.call("spawn", holder2, mi2, 0.0)
+		var mat2: StandardMaterial3D = mi2.material_overlay as StandardMaterial3D
+		var peak := 0.0
+		var low := 1.0
+		var first_alpha := -1.0
+		var max_step := 0.0
+		var prev := 0.0
+		var steps := 80
+		var dt := 2.5 / float(steps)
+		for i in steps:
+			if flash2 != null and is_instance_valid(flash2):
+				flash2.call("_process", dt)
+			if mat2 == null:
+				break
+			var a2 := mat2.albedo_color.a
+			if first_alpha < 0.0:
+				first_alpha = a2
+			else:
+				max_step = maxf(max_step, absf(a2 - prev))
+			peak = maxf(peak, a2)
+			low = minf(low, a2)
+			prev = a2
+		_ok("白闪曲线：起于 0（%.3f）、峰值 %.3f ≤ 0.45、谷值 %.3f ≈ 0、相邻帧无跳变（%.3f）" % [
+				first_alpha, peak, low, max_step],
+			first_alpha >= 0.0 and first_alpha < 0.03 and peak >= 0.33 and peak <= 0.46
+			and low < 0.03 and max_step < 0.08,
+			"first=%.3f peak=%.3f low=%.3f step=%.3f" % [first_alpha, peak, low, max_step])
+		holder2.queue_free()
 
 
 func _check_studio_roundtrip() -> void:
@@ -5870,6 +5943,40 @@ func _check_alloc_ui() -> void:
 	_ok("分伤：「全部分配」按钮文案 = alloc.whole（不再叫「满」）",
 		fill_btn != null and fill_btn.text == want_whole,
 		fill_btn.text if fill_btn != null else "null")
+	# BATON_F_FIX2 回归：同一份敌人数据、只改草稿金额 → 数字必须跟着变。
+	# 旧实现 `apply()` 的签名漏了 `alloc.amount`，点 [+] 后 hp/pending/phase 都没变 → early-return，
+	# 分配数字永远停在 0（这就是"分配数值一直显示 0"的根因）。
+	var alloc5 := alloc.duplicate(true)
+	alloc5["allocated"] = 5
+	alloc5["remaining"] = 0
+	alloc5["wave_assigned"] = 5
+	alloc5["wave_standby"] = 0
+	alloc5["rows"] = [{"index": 0, "amount": 5}, {"index": 1, "amount": 0}]
+	bar.call("apply", enemies, alloc5, "allocation")
+	await process_frame
+	_ok("分伤回归：只改草稿金额也必须立刻刷新数字（旧签名漏 amount → 永远显示旧值）",
+		amt != null and amt.text == "5", amt.text if amt != null else "no-label")
+	var info_lbl := slot0.get_node_or_null("DropRoot/AllocInfo") as Label
+	_ok("分伤：头像下方读数 = 已分配 5 / 剩余血量 13",
+		info_lbl != null and info_lbl.visible and info_lbl.text.contains("5")
+		and info_lbl.text.contains("13"), info_lbl.text if info_lbl != null else "no-label")
+	# 必杀预览：喂到 >= 自己血量（13）→ 读数换醒目色 + 击杀预览文案
+	var alloc_lethal := alloc5.duplicate(true)
+	alloc_lethal["allocated"] = 13
+	alloc_lethal["wave_assigned"] = 13
+	alloc_lethal["rows"] = [{"index": 0, "amount": 13}, {"index": 1, "amount": 0}]
+	var before_col := info_lbl.get_theme_color("font_color") if info_lbl != null else Color.WHITE
+	bar.call("apply", enemies, alloc_lethal, "allocation")
+	await process_frame
+	var lethal_text := String(i18n.call("t", "alloc.enemy_lethal", {"a": 13, "hp": 13})) if i18n != null else "<no i18n>"
+	_ok("分伤：已分配 ≥ 剩余血量 → 击杀预览文案 + 醒目色",
+		info_lbl != null and info_lbl.text == lethal_text and amt != null and amt.text == "13"
+		and info_lbl.get_theme_color("font_color") != before_col,
+		"text=%s color=%s" % [info_lbl.text if info_lbl != null else "null",
+			str(info_lbl.get_theme_color("font_color")) if info_lbl != null else "null"])
+	# 还原成 2，后面的 ± 流程与确认键断言照旧
+	bar.call("apply", enemies, alloc, "allocation")
+	await process_frame
 	var alloc_rect := (slot0.get_node("DropRoot/Alloc") as Control).get_global_rect()
 	var row_rect := row.get_global_rect()
 	var slot_rect := slot0.get_global_rect()
@@ -5934,23 +6041,35 @@ func _check_alloc_ui() -> void:
 		_ok("光团：clear 之后 0 颗残留", String(orbs.call("probe_text")).contains("orbs=0"),
 			String(orbs.call("probe_text")))
 
-	# ⑤ 分伤状态条：只剩「剩余 N 点」读数，不再有底部光点池 / 整团 / 确认按钮
+	# ⑤ 分伤状态条（BATON_F_FIX2）：同时给出「本波已分配」与「战场待命」两个读数
 	var panel_scene := load("res://Screens/hud/结算分伤面板.tscn") as PackedScene
 	var panel: Control = panel_scene.instantiate() as Control if panel_scene != null else null
 	_ok("分伤状态条可实例化", panel != null)
 	if panel != null:
 		root.add_child(panel)
 		await process_frame
-		panel.call("apply", alloc, "allocation")
+		var alloc_wave := {"pending": true, "pool": 5, "remaining": 3, "allocated": 2,
+			"wave_assigned": 2, "wave_standby": 3, "wave_index": 2,
+			"rows": [{"index": 0, "amount": 2}, {"index": 1, "amount": 0}]}
+		panel.call("apply", alloc_wave, "allocation")
 		await process_frame
 		var head_lbl := panel.get_node_or_null("Plate/VBox/Head") as Label
 		var pool_lbl := panel.get_node_or_null("Plate/VBox/PoolRow/PoolValue") as Label
-		var want_title := String(i18n.call("t", "alloc.title")) if i18n != null else "<no i18n>"
-		_ok("分伤状态条：标题 = alloc.title、读数 = 剩余 5 点",
-			head_lbl != null and pool_lbl != null and head_lbl.text == want_title and pool_lbl.text == "5",
-			"head=%s pool=%s" % [
+		var unit_lbl := panel.get_node_or_null("Plate/VBox/PoolRow/PoolUnit") as Label
+		var hint_lbl := panel.get_node_or_null("Plate/VBox/Hint") as Label
+		var want_title := String(i18n.call("t", "alloc.title.wave", {"n": 2})) if i18n != null else "<no i18n>"
+		var want_unit := String(i18n.call("t", "alloc.wave_assigned")) if i18n != null else "<no i18n>"
+		# 反向验错：旧实现只显示 remaining=3，会把"本波已分配 2"整条丢掉；这里两个数都必须出现。
+		_ok("分伤状态条：标题=第 2 波、本波已分配=2、占位单位=alloc.wave_assigned",
+			head_lbl != null and pool_lbl != null and head_lbl.text == want_title
+			and pool_lbl.text == "2" and unit_lbl != null and unit_lbl.text == want_unit,
+			"head=%s pool=%s unit=%s" % [
 				head_lbl.text if head_lbl != null else "null",
-				pool_lbl.text if pool_lbl != null else "null"])
+				pool_lbl.text if pool_lbl != null else "null",
+				unit_lbl.text if unit_lbl != null else "null"])
+		_ok("分伤状态条：读数行同时含「本波已分配 2」与「战场待命 3」",
+			hint_lbl != null and hint_lbl.text.contains("2") and hint_lbl.text.contains("3"),
+			hint_lbl.text if hint_lbl != null else "null")
 		_ok("分伤状态条：旧底部光点池 / 整团 / 确认按钮已物理移除",
 			panel.get_node_or_null("Plate/VBox/Orbs") == null
 				and panel.get_node_or_null("Plate/VBox/Buttons") == null)
@@ -5982,6 +6101,67 @@ func _check_alloc_ui() -> void:
 	bar.call("apply", [enemies[0]], single_alloc, "allocation")
 	await process_frame
 	_ok("分伤：分完之后确认轰击可用", confirm_btn != null and not confirm_btn.disabled)
+	# BATON_F_FIX2：确认键动态显示本波已分配点数（13）。
+	var want_confirm_text := String(i18n.call("t", "alloc.confirm_n", {"n": 13})) if i18n != null else "<no i18n>"
+	_ok("分伤：确认轰击按钮动态显示本波已分配点数（%s）" % want_confirm_text,
+		confirm_btn != null and confirm_btn.text == want_confirm_text,
+		confirm_btn.text if confirm_btn != null else "null")
+
+	# ⑦ BATON_F_FIX2 单一真源链路：真的分配 1 名士兵（pop_weight > 0）后，
+	# 顶栏读数与敌人下方「已分配」都必须严格等于该士兵的 pop_weight（绝不为 0）。
+	var mdl := _mdl()
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var w := 0
+	for raw_def in units_doc.get("units", []):
+		if raw_def is not Dictionary:
+			continue
+		var def2: Dictionary = raw_def
+		if not bool(def2.get("enabled", true)):
+			continue
+		var arr2: Array = def2.get("pop_weight", [])
+		if not arr2.is_empty():
+			w = int(round(float(arr2[0])))
+			if w > 0:
+				break
+	if mdl != null and w > 0:
+		var h2 := _new_session(mdl)
+		if h2 > 0:
+			mdl.call("CampaignDebugAllocation", h2, w * 2)
+			var setres: Dictionary = mdl.call("CampaignAllocate", h2, 0, w)
+			var st2: Dictionary = mdl.call("CampaignInfo", h2)
+			var al2: Dictionary = st2.get("allocation", {})
+			var amount2 := 0
+			for rr in al2.get("rows", []):
+				if int((rr as Dictionary).get("index", -1)) == 0:
+					amount2 = int((rr as Dictionary).get("amount", 0))
+			bar.call("apply", st2.get("enemies", []), al2, "allocation")
+			await process_frame
+			var slot_a := bar.find_child("Cell0", true, false) as Control
+			var amt_a := slot_a.get_node_or_null("DropRoot/Alloc/Row/Amount") as Label if slot_a != null else null
+			var info_a := slot_a.get_node_or_null("DropRoot/AllocInfo") as Label if slot_a != null else null
+			_ok("分伤真源：Model 分配 1 名 pop_weight=%d 的士兵后，草稿读数 = %d（绝不为 0）" % [w, w],
+				bool(setres.get("ok", false)) and amount2 == w,
+				"ok=%s amount=%d" % [str(setres.get("ok", false)), amount2])
+			_ok("分伤真源：敌人下方已分配数字与读数条都等于 pop_weight（%d）" % w,
+				amt_a != null and amt_a.text == str(w)
+				and info_a != null and info_a.text.contains(str(w)),
+				"amt=%s info=%s" % [amt_a.text if amt_a != null else "null",
+					info_a.text if info_a != null else "null"])
+			if panel != null:
+				panel.call("apply", al2, "allocation")
+				await process_frame
+				var pool_a := panel.get_node_or_null("Plate/VBox/PoolRow/PoolValue") as Label
+				var hint_a := panel.get_node_or_null("Plate/VBox/Hint") as Label
+				_ok("分伤真源：顶栏读数条「本波已分配」= pop_weight（%d，绝不为 0）" % w,
+					pool_a != null and pool_a.text == str(w)
+					and hint_a != null and hint_a.text.contains(str(w)),
+					"pool=%s hint=%s" % [pool_a.text if pool_a != null else "null",
+						hint_a.text if hint_a != null else "null"])
+			mdl.call("CampaignFree", h2)
+		else:
+			_ok("分伤真源：能建一局会话", false)
+	else:
+		_ok("分伤真源：units.json 里至少有一个 pop_weight>0 的兵种", false)
 
 	bar.queue_free()
 	if orbs != null:

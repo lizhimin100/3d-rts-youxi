@@ -263,3 +263,19 @@ offset_left = 4.0
 offset_top = 86.0
 offset_right = 228.0
 offset_bottom = 190.0
+
+[node name="AllocInfo" type="Label" parent="DropRoot"]
+visible = false
+layout_mode = 0
+offset_left = 86.0
+offset_top = 80.0
+offset_right = 228.0
+offset_bottom = 96.0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.700, 0.640, 0.550, 1.000)
+theme_override_colors/font_outline_color = Color(0.063, 0.047, 0.031, 0.920)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 10
+text = "已分配: 0 / 剩余血量: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
