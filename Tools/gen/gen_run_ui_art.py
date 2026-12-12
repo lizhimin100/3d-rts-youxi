@@ -462,6 +462,80 @@ def make_event_moonwell() -> Image.Image:
     return _finish_event(img, (120, 180, 190, 90), (0.5, 0.78), 1643)
 
 
+def make_event_black_iron_peddler() -> Image.Image:
+    """黑铁商人的暗匣：桥头 + 灰斗篷商贩 + 瘦骡 + 掀开的木箱里泛暗红冷光的黑铁符印。
+
+    BATON_F 的 6 个联盟事件里，其余 5 张插图是当次直接落盘的（不在本脚本里），
+    只有这张早先是通用媒体占位（播放键图标），这里补一张同风格场景图。
+    """
+    w, h = 960, 600
+    img = _scene_base((w, h), 1651)
+    d = ImageDraw.Draw(img)
+    # 远处雾带：把人物与骡子的剪影从背景里拉出来
+    d.rectangle([0, 300, w, 452], fill=(46, 33, 22))
+    d.rectangle([0, 380, w, 452], fill=(54, 38, 25))
+    # 桥面：桥板 + 近侧栏杆 + 桥头立柱
+    d.rectangle([0, 452, w, 530], fill=(28, 20, 14))
+    for x in range(-20, w + 40, 52):
+        d.line([(x, 452), (x - 26, 530)], fill=(19, 14, 9), width=3)
+    d.rectangle([0, 444, w, 456], fill=(40, 29, 19))
+    for x in (56, 300, 548, 790):
+        d.rectangle([x - 8, 376, x + 8, 452], fill=(25, 18, 12))
+        d.ellipse([x - 11, 366, x + 11, 384], fill=(31, 22, 15))
+    d.rectangle([0, 368, w, 380], fill=(33, 24, 16))
+    # 箱内暗红冷光泼在桥板上（光源在箱子里）
+    d.ellipse([404, 434, 664, 512], fill=(74, 20, 17))
+    d.ellipse([438, 444, 630, 500], fill=(108, 30, 24))
+    # 瘦骡：躯干 / 脖子 / 头 / 耳 / 四条细腿 / 尾巴（背脊带一条冷边光）
+    d.ellipse([690, 366, 862, 444], fill=(17, 12, 9))
+    d.polygon([(700, 402), (664, 330), (686, 322), (722, 394)], fill=(17, 12, 9))
+    d.ellipse([648, 292, 700, 344], fill=(16, 11, 8))
+    d.polygon([(658, 300), (650, 278), (664, 294)], fill=(16, 11, 8))
+    d.polygon([(686, 296), (692, 272), (698, 294)], fill=(16, 11, 8))
+    d.line([(700, 372), (846, 372)], fill=(58, 43, 28), width=3)
+    for x in (706, 748, 812, 848):
+        d.line([(x, 434), (x + 5, 504)], fill=(17, 12, 9), width=7)
+    d.line([(850, 378), (876, 424)], fill=(17, 12, 9), width=5)
+    # 缰绳：从骡嘴牵到商贩手里
+    d.line([(654, 330), (438, 352)], fill=(44, 34, 24), width=2)
+    # 灰斗篷商贩：肩线 + 长袍 + 尖兜帽（脸只剩一团暗），右缘一道边光
+    d.polygon([(408, 452), (300, 452), (286, 356), (318, 300), (390, 300), (416, 356)],
+              fill=(46, 42, 40))
+    d.polygon([(330, 314), (344, 240), (368, 216), (386, 240), (392, 314)], fill=(56, 51, 48))
+    d.ellipse([334, 268, 378, 320], fill=(14, 11, 10))
+    d.polygon([(344, 240), (368, 216), (386, 240), (378, 300), (336, 300)], fill=(50, 46, 43))
+    d.ellipse([340, 276, 372, 316], fill=(13, 10, 9))
+    d.line([(384, 232), (392, 306)], fill=(88, 82, 76), width=3)
+    d.line([(414, 356), (410, 450)], fill=(78, 72, 66), width=3)
+    # 商人伸出的一只手：袖子 + 手腕 + 搭在箱盖边缘的拳
+    d.polygon([(386, 342), (452, 334), (456, 362), (390, 370)], fill=(46, 42, 40))
+    d.line([(448, 348), (464, 346)], fill=(60, 54, 48), width=9)
+    d.ellipse([458, 334, 480, 358], fill=(64, 57, 50))
+    # 掀开的木箱：箱体 + 竖起的箱盖（带厚度）+ 箱内两层暗红
+    d.rectangle([452, 384, 626, 470], fill=(33, 23, 15))
+    d.rectangle([452, 384, 626, 470], outline=(18, 13, 9))
+    for x in range(466, 620, 26):
+        d.line([(x, 386), (x, 468)], fill=(45, 32, 20), width=2)
+    d.rectangle([462, 392, 616, 446], fill=(78, 17, 14))
+    d.rectangle([474, 398, 604, 440], fill=(124, 31, 24))
+    d.polygon([(486, 384), (626, 384), (678, 306), (540, 306)], fill=(42, 30, 20))
+    d.polygon([(494, 380), (614, 380), (662, 312), (546, 312)], fill=(28, 20, 13))
+    d.line([(494, 380), (614, 380)], fill=(96, 70, 40), width=2)
+    # 黑铁符印：箱口浮着的三枚冷光符 + 火星
+    for cx, cy, s in ((512, 428, 19), (552, 412, 15), (588, 434, 12)):
+        d.polygon([(cx, cy - s), (cx + s, cy), (cx, cy + s), (cx - s, cy)],
+                  fill=(56, 14, 12), outline=(232, 104, 84), width=2)
+        d.line([(cx - s // 2, cy), (cx + s // 2, cy)], fill=(214, 86, 68), width=2)
+        d.line([(cx, cy - s // 2), (cx, cy + s // 2)], fill=(214, 86, 68), width=2)
+    rng = random.Random(1652)
+    for _ in range(60):
+        x = rng.randint(470, 610)
+        y = rng.randint(396, 452)
+        r = rng.randint(1, 3)
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(230, rng.randint(72, 132), 72))
+    return _finish_event(img, (172, 46, 38, 132), (0.55, 0.66), 1653)
+
+
 def main() -> int:
     ensure_dirs()
     make_parchment().save(MAP_DIR / "map_parchment_bg.png")
@@ -487,6 +561,7 @@ def main() -> int:
     make_event_altar().save(EVENT_DIR / "event_altar.png")
     make_event_scout().save(EVENT_DIR / "event_scout.png")
     make_event_moonwell().save(EVENT_DIR / "event_moonwell.png")
+    make_event_black_iron_peddler().save(EVENT_DIR / "event_black_iron_peddler.png")
 
     print("BATON_15 UI 纹理已生成：")
     for p in sorted(TEX.rglob("*.png")):

@@ -1955,7 +1955,7 @@
 		},
 		{
 			"path": "Tools/gen/gen_run_ui_art.py",
-			"size": 21184
+			"size": 25672
 		},
 		{
 			"path": "Tools/gen/gen_shell_board.py",
