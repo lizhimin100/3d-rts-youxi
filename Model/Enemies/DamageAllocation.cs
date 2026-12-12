@@ -49,27 +49,32 @@ namespace WarIsland.Model
     }
 
     /// <summary>
-    /// 战后「光点拖拽 / 点选 + 数字分配」的**唯一草稿**（2026-11-28 第 5 棒）。
+    /// 战后「光点拖拽 / 点选 + 数字分配」的**唯一草稿**（2026-11-28 第 5 棒；
+    /// 2026-12-12 BATON_F_FIX 改成**允许溢出击杀 Overkill**）。
     ///
     /// 为什么要 Model 侧草稿而不是界面自己算：
     ///   · 两条输入路径（拖光点 1 点 / 图标下 [−] n [+] [满]）必须共享同一份数，
     ///     否则"界面显示 5、Model 认为 3"这种漂移一定发生；
-    ///   · 所有拒绝理由都在这里给（超分配 / 已阵亡 / 负数 / 没消耗完），
+    ///   · 所有拒绝理由都在这里给（已致死 / 已阵亡 / 负数 / 超池），
     ///     界面只把 reason 翻成一句 Toast，不重推规则。
     ///
     /// 不变式（自检逐条反着验）：
-    ///   ① 任一敌人的分配 ∈ [0, Hp + Block]；
-    ///   ② 全部敌人的分配之和 ≤ Pool（**绝不超额**）；
-    ///   ③ 已阵亡的敌人分配恒为 0，且不许被设置；
-    ///   ④ 确认时必须 `Remaining == 0`（要么分完，要么别确认）。
+    ///   ① **允许溢出击杀**：只要这名敌人还没被凑够致死伤（`Alloc &lt; Cap`），
+    ///      就必须无条件接受任意更大的分配 —— 单兵是最小分配单元、不可再拆，
+    ///      残血 1~5 HP 的敌人也必须能被一整名士兵砸死。旧版的 `amount &gt; Cap` 直接
+    ///      拒绝，导致"剩 1 血反而谁也派不上去"，这是本次修的那条真 bug；
+    ///   ② 只有当 `Alloc &gt;= Cap`（已经必死）时，才以 `lethal_enough` 温和拒绝继续堆叠；
+    ///   ③ 全部敌人的分配之和 ≤ Pool（**绝不超额**）；
+    ///   ④ 已阵亡的敌人分配恒为 0，且不许被设置；
+    ///   ⑤ 确认时要么点数分完，要么**每个存活敌人都已经够了**（剩下的点数无处可用）。
     /// </summary>
     public sealed class DamageAllocation
     {
-        /// <summary>可用点数（已按"所有存活敌人最多能吸收多少"封顶）。</summary>
+        /// <summary>可用点数（= 幸存单兵 pop_weight 合计；不再按敌人可吸收量封顶 —— 溢出击杀允许）。</summary>
         public readonly int Pool;
         /// <summary>每个敌人的当前分配（下标 = 敌人本体在编组里的顺序）。</summary>
         public readonly int[] Alloc;
-        /// <summary>每个敌人本轮最多能吸收多少（Hp + Block）。</summary>
+        /// <summary>每个敌人**致死阈值**（Hp + Block）：达到即"已经够了"，再堆就是浪费。</summary>
         public readonly int[] Cap;
         public readonly bool[] Alive;
         public readonly string[] Ids;
@@ -92,7 +97,7 @@ namespace WarIsland.Model
         }
         /// <summary>草稿还在（确认后置 false）。</summary>
         public bool Pending = true;
-        /// <summary>最近一次操作的原因（ok / over_pool / dead_target / negative / over_cap）。</summary>
+        /// <summary>最近一次操作的原因（ok / over_pool / dead_target / negative / lethal_enough）。</summary>
         public string LastReason = "ok";
 
         public DamageAllocation(int pool, IReadOnlyList<EnemyBodyState> bodies)
@@ -107,7 +112,6 @@ namespace WarIsland.Model
             MaxHp = new int[n];
             Block = new int[n];
             Threat = new int[n];
-            int absorb = 0;
             for (int i = 0; i < n; i++)
             {
                 EnemyBodyState b = bodies[i];
@@ -119,10 +123,11 @@ namespace WarIsland.Model
                 Threat[i] = b.Def != null ? b.Def.Threat : 1;
                 Alive[i] = b.Alive;
                 Cap[i] = b.Alive ? Math.Max(b.Hp, 0) + Math.Max(b.Block, 0) : 0;
-                absorb += Cap[i];
             }
-            // 过量伤害不结转：Pool 封顶在"场上敌人总共能吸收的点数"。
-            Pool = Math.Max(0, Math.Min(pool, absorb));
+            // BATON_F_FIX：**不再**把池子压到"敌人总共能吸收的点数"。
+            // 单兵不可拆，压下去就会出现"1 血敌人 + 全体 4 点光点 = 一个也派不上"的死局。
+            // 溢出的部分在确认时自然作废（伤害不结转），这才是 Overkill 的正确口径。
+            Pool = Math.Max(0, pool);
         }
 
         public int Count => Alloc.Length;
@@ -135,6 +140,40 @@ namespace WarIsland.Model
             }
         }
 
+        /// <summary>存活敌人数（[满] / 一键全部轰击的分支依据）。</summary>
+        public int AliveCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Alive.Length; i++) if (Alive[i]) n += 1;
+                return n;
+            }
+        }
+
+        /// <summary>这一名敌人是否已经"必死"（分配 ≥ 致死阈值）。</summary>
+        public bool IsLethal(int index)
+        {
+            if (index < 0 || index >= Alloc.Length) return false;
+            return Alive[index] && Alloc[index] >= Cap[index];
+        }
+
+        /// <summary>所有存活敌人都已经够了（再分就是纯浪费）。</summary>
+        public bool AllLethal()
+        {
+            bool any = false;
+            for (int i = 0; i < Alloc.Length; i++)
+            {
+                if (!Alive[i]) continue;
+                any = true;
+                if (Alloc[i] < Cap[i]) return false;
+            }
+            return any;
+        }
+
+        /// <summary>现在能不能确认：点数分完了，或者每个活敌人都已经够了。</summary>
+        public bool CanConfirm => AnyAlive && (Remaining <= 0 || AllLethal());
+
         public int IndexOf(string enemyId)
         {
             for (int i = 0; i < Ids.Length; i++)
@@ -144,13 +183,15 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 精确设置某个敌人的分配。任何一条不变式被破坏都**整笔拒绝**（不半生效）。
+        /// **允许溢出**：只要原来还没够（`Alloc &lt; Cap`），比致死阈值更大的值也接受。
         /// </summary>
         public bool TrySet(int index, int amount)
         {
             if (index < 0 || index >= Alloc.Length) return Reject("bad_target");
             if (!Alive[index]) return Reject("dead_target");
             if (amount < 0) return Reject("negative");
-            if (amount > Cap[index]) return Reject("over_cap");
+            // 已经够了：只有"撤减"才允许，继续往上堆 = 浪费（温和提示，不是报错拦截）。
+            if (amount > Alloc[index] && Alloc[index] >= Cap[index]) return Reject("lethal_enough");
             int next = Allocated - Alloc[index] + amount;
             if (next > Pool) return Reject("over_pool");
             Alloc[index] = amount;
@@ -166,12 +207,18 @@ namespace WarIsland.Model
             return TrySet(index, Alloc[index] + delta);
         }
 
-        /// <summary>[满]：把这个敌人喂到"它本轮能吸收的上限 / 池子不够就喂到池子空"。</summary>
+        /// <summary>
+        /// [满]：把这个敌人喂到"致死阈值 / 池子不够就喂到池子空"。
+        /// **只剩 1 名存活敌人时 = 一键全部轰击**：把剩下所有点数都砸上去（允许大量溢出）。
+        /// </summary>
         public bool TryFill(int index)
         {
             if (index < 0 || index >= Alloc.Length) return Reject("bad_target");
             if (!Alive[index]) return Reject("dead_target");
-            int want = Math.Min(Cap[index], Alloc[index] + Remaining);
+            if (Alloc[index] >= Cap[index] && AliveCount > 1) return Reject("lethal_enough");
+            int want = AliveCount <= 1
+                ? Alloc[index] + Remaining
+                : Math.Min(Cap[index], Alloc[index] + Remaining);
             return TrySet(index, want);
         }
 
@@ -183,7 +230,6 @@ namespace WarIsland.Model
                 if (!Alive[i]) continue;
                 TryFill(i);
             }
-            // 池子比"全员可吸收"还多的情况不会发生（Pool 已封顶），这里只兜数值误差。
         }
 
         /// <summary>清空全部草稿（退回未分配）。</summary>
@@ -219,10 +265,11 @@ namespace WarIsland.Model
             {
                 if (Alloc[i] < 0) { reason = "negative"; return false; }
                 if (!Alive[i] && Alloc[i] > 0) { reason = "dead_target"; return false; }
-                if (Alloc[i] > Cap[i]) { reason = "over_cap"; return false; }
             }
             if (Allocated > Pool) { reason = "over_pool"; return false; }
-            if (Remaining != 0) { reason = "unspent"; return false; }
+            // BATON_F_FIX：允许溢出击杀，也允许"剩下的点数无处可放"：
+            // 只要每个活敌人都已经够了，就视为有效收尾（多余点数自然作废）。
+            if (Remaining != 0 && !AllLethal()) { reason = "unspent"; return false; }
             reason = "ok";
             return true;
         }

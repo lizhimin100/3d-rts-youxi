@@ -218,6 +218,41 @@ namespace WarIsland.Model
             report.Expect(sawBuff, "60 轮内至少抽到一次 buff（强化挂载真的会产出）");
             report.Expect(sawDebuff, "60 轮内至少抽到一次 debuff（负面挂载真的会产出）");
 
+            // ---- BATON_F_FIX：**意图载荷严禁在执行前混进本体状态** ----
+            // 状态栏 100% 只绑敌人当前已生效的状态；意图里的 buff 要等真正执行才写进去。
+            // 这里连抽 30 轮"抽意图 + 汇总计划"，本体状态必须恒空；再反着验一次：
+            // 真的调 ApplyIntentStatuses 之后必须出现状态（证明断言不是永远绿灯）。
+            var clean = new EnemyRun(catalog, roster, 90210);
+            bool noPremature = true;
+            string prematureDetail = "";
+            for (int r = 0; r < 30; r++)
+            {
+                clean.RollIntents();
+                clean.BuildBattlePlan();
+                for (int i = 0; i < clean.Bodies.Count; i++)
+                {
+                    EnemyBodyState b = clean.Bodies[i];
+                    if (b.Statuses == null) continue;
+                    if (b.Statuses.Snapshot().Count > 0)
+                    {
+                        noPremature = false;
+                        prematureDetail = $"{b.Id}={b.Statuses.Describe()}";
+                    }
+                }
+            }
+            report.Expect(noPremature,
+                "意图的 buff / debuff 载荷在**执行前**不写进本体状态（状态栏开局恒空）",
+                prematureDetail);
+
+            // 反向可证伪性由 HUD 侧那条「已写入 ActiveStatuses 后立刻出现 1 个图标」负责
+            //（那条用的是真控件 + 真数据）；这里只额外确认"给界面看的那一份"也是空的。
+            int activeCount = 0;
+            for (int i = 0; i < clean.Bodies.Count; i++)
+                if (clean.Bodies[i].Statuses != null)
+                    activeCount += clean.Bodies[i].Statuses.SnapshotActive().Count;
+            report.Expect(activeCount == 0,
+                "敌人本体栏读的「已生效状态」在意图执行前同样为空", $"active={activeCount}");
+
             // ---- 2026-11-28 第 6 棒：塔是物理实体，且四条不变式逐条反着验 ----
             var defaultTower = units.Get("enemy_defense_tower");
             report.Expect(defaultTower != null && defaultTower.IsTower && defaultTower.Static
@@ -291,8 +326,11 @@ namespace WarIsland.Model
             if (d0 == null) return report;
             int absorb = 0;
             for (int i = 0; i < d0.Count; i++) absorb += d0.Cap[i];
-            report.Expect(d0.Pool == Math.Min(999, absorb),
-                $"过量伤害不结转：Pool 封顶在可吸收量 {absorb}（申请 999）");
+            // BATON_F_FIX：Pool 不再被"敌人总共能吸收多少"封顶 —— 允许溢出击杀（Overkill）。
+            // 每条敌人的致死阈值仍由 Cap 守着（见 Baton8Checks 的溢出击杀用例）。
+            report.Expect(d0.Pool == 999,
+                $"允许溢出击杀：Pool 不再被可吸收量（{absorb}）截断，直接等于申请值 999",
+                $"pool={d0.Pool}");
 
             // ---- 反向验错 ①：总和超过可用点数必须被拒 ----
             var d1 = new EnemyRun(catalog, roster, 4242);
@@ -336,8 +374,9 @@ namespace WarIsland.Model
             report.Expect(negRejected && a2.LastReason == "negative",
                 "反向验错：非法负数分配被拒绝", a2.LastReason);
             bool capRejected = !a2.TrySet(1, a2.Cap[1] + 1);
-            report.Expect(capRejected && a2.LastReason == "over_cap",
-                "反向验错：单笔超过该敌人可吸收上限被拒绝", a2.LastReason);
+            report.Expect(capRejected && a2.LastReason == "over_pool",
+                "反向验错：单笔超过池子上限仍被拒绝（over_pool；「超致死阈值」本身已按 Overkill 放行）",
+                a2.LastReason);
             a2.Clear();
             a2.TrySet(1, Math.Max(a2.Pool - 1, 0));
             bool unspentRejected = !a2.Validate(out string unspentReason) && unspentReason == "unspent";

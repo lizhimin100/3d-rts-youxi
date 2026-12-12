@@ -148,6 +148,28 @@ func has_marks() -> bool:
 	return _marks_on and not _marks.is_empty()
 
 
+## BATON_F_FIX：按**实时屏幕投影**刷新待命标记的位置（不重置选中 / 已分配状态）。
+## 结算期相机静止，但单位还带着落位/呼吸动作；只在进场那一刻投影一次的话，
+## 玩家拖框时选框和脚下金圈就会对不上 —— 每帧对一次最稳。
+func update_mark_positions(units: Array) -> int:
+	if not has_marks():
+		return 0
+	var by_uid := {}
+	for p in units:
+		var d: Dictionary = p
+		by_uid[int(d.get("uid", 0))] = d.get("pos", Vector2.ZERO)
+	var n := 0
+	for m in _marks:
+		var d2: Dictionary = m
+		var uid := int(d2.get("uid", -1))
+		if not by_uid.has(uid):
+			continue
+		d2["pos"] = by_uid[uid]
+		n += 1
+	queue_redraw()
+	return n
+
+
 func mark_count() -> int:
 	return _marks.size()
 

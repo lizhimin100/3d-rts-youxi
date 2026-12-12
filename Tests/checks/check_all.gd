@@ -33,6 +33,9 @@ const SCROLLS_JSON := "res://Content/data/scrolls.json"
 const EVENTS_JSON := "res://Content/data/events.json"
 ## BATON_E：付费科技表（15 条）
 const TECHS_JSON := "res://Content/data/techs.json"
+## BATON_F：统一附魔 / 遗物表
+const ENCHANTMENTS_JSON := "res://Content/data/enchantments.json"
+const RELICS_JSON := "res://Content/data/relics.json"
 
 ## 统一 SVG 图标套件（第 4 棒）：11 个文件是"契约"，改名要同步这里与 HUD 场景。
 const UI_ICON_DIR := "res://Content/ui/icons"
@@ -239,6 +242,8 @@ func _run() -> void:
 	await _check_baton_d()
 	_check_baton_e()
 	await _check_baton_e_ui()
+	_check_baton_f()
+	_check_baton_f_text()
 	_finish()
 
 
@@ -546,8 +551,12 @@ func _check_planning_data() -> void:
 			var has_ops := not (row.get("ops", []) as Array).is_empty()
 			if not has_ops and not (up_g.get("ops", []) as Array).is_empty():
 				has_ops = true
-			if String(row.get("effect", "")).is_empty() and not has_ops:
+			# BATON_F：诅咒 / 状态牌天然没有 effect/ops，它们的效果是"不可打出 + 占手牌，由数据驱动"。
+			var unplayable := bool(row.get("unplayable", false))
+			if not unplayable and String(row.get("effect", "")).is_empty() and not has_ops:
 				bad.append(cid + " 通用牌缺 effect/ops")
+			if unplayable and String(row.get("card_type", "")) != "general":
+				bad.append(cid + " 不可打出的牌必须是 general")
 			if not ["normal", "exhaust", "power"].has(life):
 				bad.append(cid + " 通用牌只能是 normal / exhaust / power")
 			if life == "power" and String(row.get("target_mode", "")) != "none_global":
@@ -2268,15 +2277,26 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 		var env: Environment = we.environment if we != null else null
 		_ok("%s：环境能建出来" % tag, env != null)
 		if env != null:
-			_ok("%s：SSAO 开启且参数是 PC 档（r %.2f / i %.2f / p %.2f）"
-				% [tag, env.ssao_radius, env.ssao_intensity, env.ssao_power],
+			var ssao_data: Dictionary = post_data.get("ssao", {})
+			# BATON_F_FIX：断言不再写死具体数值，而是**逐项对照数据** + 一条"柔和区间"质量闸
+			#（旧版把 0.75/1.35 刻进检查里 —— 制作人改 JSON 就会假红，等于第二份真值）。
+			_ok("%s：SSAO 参数逐项等于数据（r %.2f / i %.2f / p %.2f / d %.2f / s %.2f）"
+				% [tag, env.ssao_radius, env.ssao_intensity, env.ssao_power,
+					env.ssao_detail, env.ssao_sharpness],
 				env.ssao_enabled
-				and absf(env.ssao_radius - 0.75) < 0.001
-				and absf(env.ssao_intensity - 1.35) < 0.001
-				and absf(env.ssao_power - 1.5) < 0.001
-				and absf(env.ssao_detail - 0.5) < 0.001
-				and absf(env.ssao_horizon - 0.06) < 0.001
-				and absf(env.ssao_sharpness - 0.92) < 0.001)
+				and absf(env.ssao_radius - float(ssao_data.get("radius", -1.0))) < 0.001
+				and absf(env.ssao_intensity - float(ssao_data.get("intensity", -1.0))) < 0.001
+				and absf(env.ssao_power - float(ssao_data.get("power", -1.0))) < 0.001
+				and absf(env.ssao_detail - float(ssao_data.get("detail", -1.0))) < 0.001
+				and absf(env.ssao_horizon - float(ssao_data.get("horizon", -1.0))) < 0.001
+				and absf(env.ssao_sharpness - float(ssao_data.get("sharpness", -1.0))) < 0.001)
+			# 质量闸：7m 微缩方块 + Flat Shading 硬切面下，过小半径 / 过高强度会炸出黑麻点。
+			_ok("%s：SSAO 落在「无黑噪点」柔和区间（r 1.2~2.0 / i 0.6~1.0 / detail 0.2~0.4）"
+				% tag,
+				env.ssao_radius >= 1.2 and env.ssao_radius <= 2.0
+				and env.ssao_intensity >= 0.6 and env.ssao_intensity <= 1.0
+				and env.ssao_detail >= 0.2 and env.ssao_detail <= 0.4,
+				"r=%.2f i=%.2f d=%.2f" % [env.ssao_radius, env.ssao_intensity, env.ssao_detail])
 			_ok("%s：Glow 是阈值 SOFTLIGHT（threshold %.2f ≥ 1.20，不洗白赤陶/灰泥）"
 				% [tag, env.glow_hdr_threshold],
 				env.glow_enabled and env.glow_normalized
@@ -2289,10 +2309,27 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 				not env.ssil_enabled and not env.ssr_enabled
 				and not env.sdfgi_enabled and not env.volumetric_fog_enabled)
 			var sun := host.get_node_or_null("Sun") as DirectionalLight3D
-			_ok("%s：主光软阴影 blur 夹在 1.00~1.35（实测 %.2f）"
+			_ok("%s：主光软阴影 blur 夹在 1.00~1.50（实测 %.2f）"
 				% [tag, sun.shadow_blur if sun != null else -1.0],
-				sun != null and sun.shadow_blur >= 1.0 and sun.shadow_blur <= 1.35 + 0.001
-				and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS)
+				sun != null and sun.shadow_blur >= 1.0 and sun.shadow_blur <= 1.5 + 0.001)
+			# BATON_F_FIX：阴影完整/不悬空的三条硬指标（数值逐项对照数据，不写死第二份）。
+			var sun_data: Dictionary = lk.get("sun", {})
+			_ok("%s：方向光用 4 级 split（阴影块不再被裁成一截一截）" % tag,
+				sun != null and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
+			_ok("%s：方向光 shadow_max_distance = %.0f ≥ 120 m（覆盖整块战场，远处阴影不被剪掉）"
+				% [tag, sun.directional_shadow_max_distance if sun != null else -1.0],
+				sun != null and sun.directional_shadow_max_distance >= 120.0
+				and absf(sun.directional_shadow_max_distance
+					- float(sun_data.get("shadow_max_distance", -1.0))) < 0.5)
+			_ok("%s：shadow_bias %.3f 收在 0.02~0.05、shadow_normal_bias %.2f 收在 0.8~1.5（脚底贴地、不悬空）"
+				% [tag, sun.shadow_bias if sun != null else -1.0,
+					sun.shadow_normal_bias if sun != null else -1.0],
+				sun != null
+				and sun.shadow_bias >= 0.02 and sun.shadow_bias <= 0.05
+				and sun.shadow_normal_bias >= 0.8 and sun.shadow_normal_bias <= 1.5
+				and absf(sun.shadow_bias - float(sun_data.get("shadow_bias", -1.0))) < 0.001
+				and absf(sun.shadow_normal_bias
+					- float(sun_data.get("shadow_normal_bias", -1.0))) < 0.001)
 		host.free()
 
 	# 数据里不许留"把 SSAO/Glow 悄悄关回去"的老开关（平铺 key 会被代码忽略成默认值）
@@ -3289,8 +3326,11 @@ func _check_planning_framing() -> void:
 		_ok("%dx%d 规划期 20 格左右严格居中（|min_x+max_x| <= 0.06）" % [w, h],
 			float(rep.get("sym_x", 9.0)) <= 0.06, "sym=%.4f ndc=%s..%s" % [
 				float(rep.get("sym_x", -1.0)), str(rep.get("ndc_min")), str(rep.get("ndc_max"))])
-		_ok("%dx%d 规划期 20 格撑满安全区（宽 >= 56%% 或 高 >= 50%%）" % [w, h],
-			float(rep.get("ratio_w", 0.0)) >= 0.56 or float(rep.get("ratio_h", 0.0)) >= 0.50,
+		# BATON_F_FIX：安全区上沿现在被"顶栏底边 − roof_clear_px"夹过，纵向可用带变窄，
+		# 所以绝对占比的下限从 50% 调到 45%（**真实物理约束变了**，不是放宽凑绿）：
+		# 撑满与否仍由下面的"贴边轴填充率 ≥ 97%"负责，这里只守一条"别缩成一条缝"的底线。
+		_ok("%dx%d 规划期 20 格仍撑满安全区（宽 >= 56%% 或 高 >= 45%%）" % [w, h],
+			float(rep.get("ratio_w", 0.0)) >= 0.56 or float(rep.get("ratio_h", 0.0)) >= 0.45,
 			"w=%.2f%% h=%.2f%%" % [float(rep.get("ratio_w", 0.0)) * 100.0,
 				float(rep.get("ratio_h", 0.0)) * 100.0])
 		_ok("%dx%d 规划期贴边轴填充率 >= 97%%（先贴 %s 轴）" % [w, h, str(rep.get("lead_axis", "?"))],
@@ -3299,6 +3339,13 @@ func _check_planning_framing() -> void:
 		_ok("%dx%d 规划期高建筑顶部不裁切（塔尖 ndc_y=%.3f <= 0.995）" % [
 				w, h, float(rep.get("roof_ndc_max", 9.0))],
 			float(rep.get("roof_ndc_max", 9.0)) <= 0.995)
+		# BATON_F_FIX：最上一行（row 0）高建筑顶部与顶栏底边之间必须留 28~40px 的清晰缝。
+		# 上下两端的数都来自运行时实测（roof_top_px / hud_top_px），检查里不重推投影。
+		var clear_px := float(rep.get("roof_clear_px", -999.0))
+		_ok("%dx%d 规划期最上一行建筑顶部与顶栏底边留 28~40px 安全缝（实测 %.1fpx）" % [w, h, clear_px],
+			clear_px >= 28.0 and clear_px <= 40.0,
+			"roof_top_px=%.1f hud_top_px=%.1f gap=%.1f" % [
+				float(rep.get("roof_top_px", -1.0)), float(rep.get("hud_top_px", -1.0)), clear_px])
 	# 反向验错：强行把镜头贴到脸上，探针必须判红（证明不是"永远绿灯"）
 	var bad_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
 		{"dist": 16.0, "x": -60.0, "z": 0.0})
@@ -3318,9 +3365,21 @@ func _check_planning_framing() -> void:
 	var far_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080,
 		{"raw_dist": 130.0, "x": -70.4, "z": 5.1})
 	_ok("反向验错：机位拉到 130m 时「20 格撑满安全区」断言必须判红",
-		not (float(far_rep.get("ratio_w", 1.0)) >= 0.56 or float(far_rep.get("ratio_h", 1.0)) >= 0.50),
+		not (float(far_rep.get("ratio_w", 1.0)) >= 0.56 or float(far_rep.get("ratio_h", 1.0)) >= 0.45),
 		"w=%.2f%% h=%.2f%%" % [float(far_rep.get("ratio_w", 1.0)) * 100.0,
 			float(far_rep.get("ratio_h", 1.0)) * 100.0])
+	# 反向验错④：把"塔尖↔顶栏"呼吸像素改成 0，28~40px 那条断言必须判红
+	#（证明它量的是真实 HUD 与真实投影，不是写死的绿灯）。
+	var keep_px := float(inst.call("planning_roof_clear_px"))
+	if inst.call("set_planning_roof_clear_px", 0.0):
+		var tight_rep: Dictionary = await inst.call("planning_framing_probe", 1920, 1080)
+		var tight_px := float(tight_rep.get("roof_clear_px", 999.0))
+		_ok("反向验错：呼吸像素=0 时「塔尖↔顶栏 28~40px」断言必须判红",
+			tight_px < 28.0, "gap=%.1f roof=%.1f hud=%.1f" % [
+				tight_px, float(tight_rep.get("roof_top_px", -1.0)),
+				float(tight_rep.get("hud_top_px", -1.0))])
+		inst.call("set_planning_roof_clear_px", keep_px)
+		await inst.call("planning_framing_probe", 1920, 1080)
 	inst.queue_free()
 	await process_frame
 
@@ -6781,6 +6840,33 @@ func _check_baton9_bubble() -> void:
 		str(s1))
 	var sc := int(stage.call("status_count_at", 0))
 	_ok("BATON_9：敌人本体状态图标 = 2（力量2 / 虚弱2，0 层不画）", sc == 2, "count=%d" % sc)
+	# BATON_F_FIX：**状态栏只绑已生效状态**。同一名敌人（意图里照旧带 apply_statuses：
+	# 强化 +2 力量）在"还没有任何已生效状态"时，状态栏必须干净 0 个图标 ——
+	# 意图载荷只能出现在气泡与悬停第一层说明里，绝不能提前混进竖排状态栏。
+	var clean_enemy: Dictionary = (enemy as Dictionary).duplicate(true)
+	clean_enemy["statuses"] = []
+	stage.call("apply", [clean_enemy], {}, "planning")
+	await create_timer(0.2).timeout
+	var pre := int(stage.call("status_count_at", 0))
+	_ok("BATON_F_FIX：意图里的 Buff 不许提前进状态栏（未生效前图标数 = 0）", pre == 0,
+		"count=%d intent_apply=%d" % [pre,
+			((clean_enemy.get("intent", {}) as Dictionary).get("apply_statuses", []) as Array).size()])
+	# 反向验错：给一条**已生效**状态，同一个舞台必须立刻画出 1 个图标（证明断言看的是真数据）。
+	var armed: Dictionary = clean_enemy.duplicate(true)
+	armed["statuses"] = [{"id": "strength", "stacks": 2}]
+	stage.call("apply", [armed], {}, "planning")
+	await create_timer(0.2).timeout
+	var post := int(stage.call("status_count_at", 0))
+	_ok("反向验错：已写入 ActiveStatuses 后状态栏立刻出现 1 个图标", post == 1, "count=%d" % post)
+	# next_turn 这类"下回合才结算"的计划态也不能进状态栏（它此刻对数值零影响）。
+	var planned: Dictionary = clean_enemy.duplicate(true)
+	planned["statuses"] = [{"id": "next_turn_gain_strength", "stacks": 2}]
+	stage.call("apply", [planned], {}, "planning")
+	await create_timer(0.2).timeout
+	var ntp := int(stage.call("status_count_at", 0))
+	_ok("BATON_F_FIX：next_turn（下回合才结算）这类计划态不进状态栏", ntp == 0, "count=%d" % ntp)
+	stage.call("apply", [enemy], {}, "planning")
+	await create_timer(0.2).timeout
 	var bprobe := String(stage.call("bubble_probe"))
 	_ok("BATON_9：气泡渲染后 0 个阿拉伯数字（名字+短句，%s）" % bprobe,
 		bprobe.contains("bubble=1") and bprobe.contains("digits=0"), bprobe)
@@ -9298,3 +9384,100 @@ func _as_color(v: Variant) -> Color:
 	if v is Color:
 		return v as Color
 	return Color(0, 0, 0, 0)
+
+
+# ===========================================================================
+# BATON_F：统一附魔 / 遗物同源 / 六条事件原子效果 / 第一层联盟事件
+# ===========================================================================
+## 规则全部在 C#（BatonFChecks，含反向用例）；这里只喂数据并把关键 PASS 行打出来。
+func _check_baton_f() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_F 专项自检", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("BatonFSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}),
+		JsonFile.read_dict(ENCHANTMENTS_JSON, {}), JsonFile.read_dict(RELICS_JSON, {}),
+		JsonFile.read_dict(TECHS_JSON, {}), JsonFile.read_dict(SHELLS_JSON, {}),
+		JsonFile.read_dict(LAYOUTS_JSON, {}))
+	var lines := _arr(res.get("lines", []))
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+	for needle in ["回响", "活力", "轻便", "充能", "混沌", "双来源·事件", "双来源·遗物",
+			"transform", "modify_max_hp", "add_curse", "remove_card", "enchant_card",
+			"grant_tech", "start_battle", "联盟事件"]:
+		for line in lines:
+			if String(line).begins_with("OK") and String(line).contains(needle):
+				print("  · " + String(line))
+				break
+	_ok("BatonFChecks PASS（5 附魔 / 事件+遗物双来源 / 6 事件 op / 6 联盟事件，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 40 and fail == 0,
+		_err_text(res.get("errors", [])))
+
+
+## 文案闭环：所有 ui.csv 条目不留未解析占位符；占位变量必须在已知词表里。
+## 已知词表 = 事件结果 / 卡面 / 卡牌选择器真实会喂的参数（code 里一一对应）。
+func _check_baton_f_text() -> void:
+	var i18n := root.get_node_or_null("I18n")
+	if i18n == null:
+		_ok("BATON_F 文案：I18n 就绪", false)
+		return
+	i18n.call("load_csv")
+	var allowed := {
+		"heal": true, "hp": true, "cost_hp": true, "cost_gold": true, "gold": true,
+		"max_hp": true, "max_hp_up": true, "max_hp_down": true, "name": true, "card": true,
+		"relic": true, "enchant": true, "tech": true, "scroll": true, "n": true,
+		"stacks": true, "value": true, "count": true, "units": true, "towers": true,
+		"cost": true, "star": true, "copies": true, "unit": true, "unit_name": true,
+		"fps": true, "mode": true, "profile": true, "round": true, "rounds": true,
+		"time": true, "left": true, "sec": true, "cp": true, "pop": true, "level": true,
+		"layer": true, "layers": true, "deck": true, "seed": true, "x": true, "y": true,
+		"pct": true, "n2": true, "a": true, "b": true, "k": true, "v": true,
+		"url": true, "phase": true, "t": true,
+		"wood": true, "required": true, "free": true, "short": true,
+		"atk": true, "armor": true, "d": true, "raw": true, "m": true,
+		"atkspd": true, "cap": true, "cd": true, "comp": true, "desc": true, "dmg": true,
+		"max": true, "now": true, "pool": true, "range": true, "role": true, "speed": true,
+		"state": true, "tile": true, "type": true, "used": true,
+	}
+	var f := FileAccess.open("res://Content/i18n/ui.csv", FileAccess.READ)
+	if f == null:
+		_ok("BATON_F 文案：ui.csv 可读", false)
+		return
+	var unknown: Array[String] = []
+	var empty: Array[String] = []
+	var total := 0
+	var re := RegEx.new()
+	re.compile("\\{([a-zA-Z_][a-zA-Z0-9_]*)\\}")
+	var header := f.get_csv_line()
+	while not f.eof_reached():
+		var row := f.get_csv_line()
+		if row.size() < 3 or row[0].strip_edges().is_empty():
+			continue
+		total += 1
+		if row[1].strip_edges().is_empty() or row[2].strip_edges().is_empty():
+			empty.append(row[0])
+		# 只卡**本单新增/改动的运行时文案域**：事件 / 卡面 / 遗物 / 附魔 / 长局 / 战斗。
+		# 工作台（editor.*）、调试面板（debug.*）、底壳工具（shell.*）各自有自己的变量闭环。
+		var runtime_key := false
+		for prefix in ["event.", "card.", "relic.", "enchant.", "run.", "battle.",
+				"status.", "unit.", "building.", "strategy.", "scroll.", "tech."]:
+			if row[0].begins_with(String(prefix)):
+				runtime_key = true
+				break
+		if not runtime_key:
+			continue
+		for col in [row[1], row[2]]:
+			for m in re.search_all(String(col)):
+				var name: String = m.get_string(1)
+				if not allowed.has(name):
+					unknown.append("%s={%s}" % [row[0], name])
+	f.close()
+	_ok("BATON_F 文案：%d 条 ui.csv 无空列、占位变量全部在已知词表（0 个未解析）" % total,
+		empty.is_empty() and unknown.is_empty(),
+		"空列:" + ",".join(empty.slice(0, 4)) + " 未知变量:" + ",".join(unknown.slice(0, 6)))

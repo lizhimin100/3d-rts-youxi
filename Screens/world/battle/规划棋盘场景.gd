@@ -327,6 +327,17 @@ func planning_framing_probe(w: int, h: int, force: Dictionary, hud_rects: Array,
 		rects = hud_source.call("_hud_rects")
 	if camera == null:
 		return {"ok": false, "error": "no_camera"}
+	# BATON_F_FIX：机位要按"顶栏底边"重解一次 —— 顶栏高度是数据/场景决定的，
+	# 不在检查里写死；这里把真实 HUD 的顶栏底边（NDC）先推给机位再开量。
+	var hud_top := -1.0
+	var hud_top_px := -1.0
+	if hud_source != null and is_instance_valid(hud_source):
+		if hud_source.has_method("_hud_top_ndc"):
+			hud_top = float(hud_source.call("_hud_top_ndc"))
+		if hud_source.has_method("_hud_top_bar_bottom"):
+			hud_top_px = float(hud_source.call("_hud_top_bar_bottom"))
+	if hud_top > -1.0:
+		camera.call("set_hud_top_ndc", hud_top)
 	if force.is_empty():
 		camera.call("apply_phase", "planning", true)
 	else:
@@ -337,7 +348,7 @@ func planning_framing_probe(w: int, h: int, force: Dictionary, hud_rects: Array,
 			camera.call("set_distance", float(force.get("dist", 30.0)))
 		camera.call("set_focus_world", float(force.get("x", -66.25)), float(force.get("z", 0.0)))
 	camera.call("snap")
-	var report := framing_measure(rects)
+	var report := framing_measure(rects, hud_top_px)
 	report["w"] = w
 	report["h"] = h
 	win.size = old
@@ -345,8 +356,36 @@ func planning_framing_probe(w: int, h: int, force: Dictionary, hud_rects: Array,
 	return report
 
 
+## BATON_F_FIX：把"顶栏底边"推给机位（NDC）。变了才重解规划机位（10Hz 刷新里基本是空操作）。
+## 这是"最上一行建筑顶部与顶栏之间留 28~40px"的唯一驱动口。
+func sync_hud_top_ndc(v: float) -> bool:
+	if camera == null:
+		return false
+	if not bool(camera.call("set_hud_top_ndc", v)):
+		return false
+	camera.call("apply_phase", "planning", true)
+	camera.call("snap")
+	return true
+
+
+## 反向验错专用：临时改"塔尖↔顶栏"的呼吸像素并重解机位（自检证明断言可被打红）。
+## 正式玩法只从 `planning.json › board.framing.roof_clear_px` 取值，入口碰不到这里。
+func set_roof_clear_px(v: float) -> void:
+	if camera == null:
+		return
+	camera.call("set_roof_clear_px", v)
+	camera.call("apply_phase", "planning", true)
+	camera.call("snap")
+
+
+## 当前呼吸像素读数（自检读它，不在检查里重写）。
+func roof_clear_px() -> float:
+	return float(camera.call("roof_clear_px")) if camera != null else -1.0
+
+
 ## 量一次（不改窗口、不动机位）：`planning_probe` 与 `planning_framing_probe` 共用。
-func framing_measure(hud_rects: Array) -> Dictionary:
+## `hud_top_px` = 顶栏底边像素（<0 = 未知）；给了就顺带量出"塔尖 ↔ 顶栏底边"的净空。
+func framing_measure(hud_rects: Array, hud_top_px: float = -1.0) -> Dictionary:
 	if camera == null or not is_instance_valid(camera):
 		return {"ok": false, "error": "no_camera"}
 	var vp := get_viewport().get_visible_rect().size
@@ -400,6 +439,9 @@ func framing_measure(hud_rects: Array) -> Dictionary:
 	var safe_h := (zt - zb) * 0.5
 	var fill_x := ratio_w / maxf(zx, 1e-4)
 	var fill_y := ratio_h / maxf(safe_h, 1e-4)
+	# BATON_F_FIX：最上一行建筑**塔尖**投影到屏幕的像素 y（越小越靠上）。
+	var roof_top_px := (1.0 - roof_ndc_max) * 0.5 * vp.y
+	var roof_clear_px := roof_top_px - hud_top_px if hud_top_px >= 0.0 else -1.0
 	return {
 		"ok": tiles == _expected_tiles and bad_corner == 0 and bad_zone == 0 and bad_overlap == 0 and bad_aim == 0 and corners_ok,
 		"vp": vp,
@@ -419,6 +461,9 @@ func framing_measure(hud_rects: Array) -> Dictionary:
 		"fill": maxf(fill_x, fill_y),
 		"lead_axis": "x" if fill_x >= fill_y else "y",
 		"roof_ndc_max": roof_ndc_max,
+		"roof_top_px": roof_top_px,
+		"roof_clear_px": roof_clear_px,
+		"hud_top_px": hud_top_px,
 		"corners_on_ground": corners_ok,
 		"framing": camera.call("framing_report"),
 	}

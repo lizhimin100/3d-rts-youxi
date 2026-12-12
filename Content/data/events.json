@@ -138,6 +138,194 @@
 					"random_upgrade_card": true
 				}
 			]
+		},
+		{
+			"id": "event_fork_road",
+			"title_key": "event.fork_road.title",
+			"desc_key": "event.fork_road.desc",
+			"art": "res://Content/ui/textures/events/event_fork_road.png",
+			"options": [
+				{
+					"id": "forward",
+					"label_key": "event.fork_road.opt.forward",
+					"result_key": "event.fork_road.result.forward",
+					"ops": [
+						{ "op": "heal_hp", "min": 12, "max": 18 }
+					]
+				},
+				{
+					"id": "left",
+					"label_key": "event.fork_road.opt.left",
+					"result_key": "event.fork_road.result.left",
+					"ops": [
+						{ "op": "lose_hp", "min": 10, "max": 13 },
+						{ "op": "remove_card", "value": 1 }
+					]
+				},
+				{
+					"id": "right",
+					"label_key": "event.fork_road.opt.right",
+					"result_key": "event.fork_road.result.right",
+					"ops": [
+						{ "op": "start_battle", "chance": 100, "gold": 40 }
+					]
+				}
+			]
+		},
+		{
+			"id": "event_roadside_recruiter",
+			"title_key": "event.roadside_recruiter.title",
+			"desc_key": "event.roadside_recruiter.desc",
+			"art": "res://Content/ui/textures/events/event_roadside_recruiter.png",
+			"options": [
+				{
+					"id": "rest",
+					"label_key": "event.roadside_recruiter.opt.rest",
+					"result_key": "event.roadside_recruiter.result.rest",
+					"ops": [
+						{ "op": "heal_hp", "min": 12, "max": 15 },
+						{ "op": "add_relic", "relic_id": "relic_militia_squad" },
+						{ "op": "start_battle", "chance": 50, "gold": 25 }
+					]
+				},
+				{
+					"id": "agree",
+					"label_key": "event.roadside_recruiter.opt.agree",
+					"result_key": "event.roadside_recruiter.result.agree",
+					"ops": [
+						{ "op": "add_card", "card_id": "recruiter" }
+					]
+				},
+				{
+					"id": "refuse",
+					"label_key": "event.roadside_recruiter.opt.refuse",
+					"result_key": "event.roadside_recruiter.result.refuse"
+				}
+			]
+		},
+		{
+			"id": "event_ancient_banner",
+			"title_key": "event.ancient_banner.title",
+			"desc_key": "event.ancient_banner.desc",
+			"art": "res://Content/ui/textures/events/event_ancient_banner.png",
+			"options": [
+				{
+					"id": "banner",
+					"label_key": "event.ancient_banner.opt.banner",
+					"result_key": "event.ancient_banner.result.banner",
+					"ops": [
+						{ "op": "enchant_card", "enchant_id": "ench_vigor", "card_type": "strategy", "mode": "player_pick" },
+						{ "op": "modify_max_hp", "value": -6 }
+					]
+				},
+				{
+					"id": "bury",
+					"label_key": "event.ancient_banner.opt.bury",
+					"result_key": "event.ancient_banner.result.bury",
+					"ops": [
+						{ "op": "modify_max_hp", "value": 8 },
+						{ "op": "add_curse", "card_id": "curse_heavy_memory" }
+					]
+				},
+				{
+					"id": "salute",
+					"label_key": "event.ancient_banner.opt.salute",
+					"result_key": "event.ancient_banner.result.salute"
+				}
+			]
+		},
+		{
+			"id": "event_deserter_campfire",
+			"title_key": "event.deserter_campfire.title",
+			"desc_key": "event.deserter_campfire.desc",
+			"art": "res://Content/ui/textures/events/event_deserter_campfire.png",
+			"options": [
+				{
+					"id": "reequip",
+					"label_key": "event.deserter_campfire.opt.reequip",
+					"result_key": "event.deserter_campfire.result.reequip",
+					"ops": [
+						{ "op": "transform_card", "value": 2 }
+					]
+				},
+				{
+					"id": "dismiss",
+					"label_key": "event.deserter_campfire.opt.dismiss",
+					"result_key": "event.deserter_campfire.result.dismiss",
+					"ops": [
+						{ "op": "lose_gold", "value": 35 },
+						{ "op": "remove_card", "value": 1 }
+					]
+				},
+				{
+					"id": "ignore",
+					"label_key": "event.deserter_campfire.opt.ignore",
+					"result_key": "event.deserter_campfire.result.ignore"
+				}
+			]
+		},
+		{
+			"id": "event_black_iron_peddler",
+			"title_key": "event.black_iron_peddler.title",
+			"desc_key": "event.black_iron_peddler.desc",
+			"art": "res://Content/ui/textures/events/event_black_iron_peddler.png",
+			"options": [
+				{
+					"id": "brand",
+					"label_key": "event.black_iron_peddler.opt.brand",
+					"result_key": "event.black_iron_peddler.result.brand",
+					"ops": [
+						{ "op": "enchant_card", "enchant_id": "ench_echo", "mode": "player_pick" },
+						{ "op": "add_curse", "card_id": "curse_iron_shackle" }
+					]
+				},
+				{
+					"id": "buyout",
+					"label_key": "event.black_iron_peddler.opt.buyout",
+					"result_key": "event.black_iron_peddler.result.buyout",
+					"ops": [
+						{ "op": "lose_gold", "value": 75 },
+						{ "op": "add_relic", "rarity_min": "uncommon" }
+					]
+				},
+				{
+					"id": "refuse",
+					"label_key": "event.black_iron_peddler.opt.refuse",
+					"result_key": "event.black_iron_peddler.result.refuse"
+				}
+			]
+		},
+		{
+			"id": "event_black_iron_patrol",
+			"title_key": "event.black_iron_patrol.title",
+			"desc_key": "event.black_iron_patrol.desc",
+			"art": "res://Content/ui/textures/events/event_black_iron_patrol.png",
+			"options": [
+				{
+					"id": "toll",
+					"label_key": "event.black_iron_patrol.opt.toll",
+					"result_key": "event.black_iron_patrol.result.toll",
+					"ops": [
+						{ "op": "lose_gold_all", "value": 40 }
+					]
+				},
+				{
+					"id": "supplies",
+					"label_key": "event.black_iron_patrol.opt.supplies",
+					"result_key": "event.black_iron_patrol.result.supplies",
+					"ops": [
+						{ "op": "add_card", "card_id": "status_slime" }
+					]
+				},
+				{
+					"id": "fight",
+					"label_key": "event.black_iron_patrol.opt.fight",
+					"result_key": "event.black_iron_patrol.result.fight",
+					"ops": [
+						{ "op": "start_battle", "chance": 100, "elite": true, "gold": 75, "rare_card": true }
+					]
+				}
+			]
 		}
 	]
 }

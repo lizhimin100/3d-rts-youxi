@@ -1,0 +1,67 @@
+{
+	"$note": "BATON_F 统一附魔表：事件与遗物共用同一份 enchant_card 原子效果。effect 只认 echo/vigor/lightweight/refund/chaos；card_types 空 = 三类卡通用。数值只写这里，战斗层读快照，不写第二份。",
+	"version": 1,
+	"enchantments": [
+		{
+			"id": "ench_echo",
+			"name_key": "enchant.echo.name",
+			"desc_key": "enchant.echo.desc",
+			"icon": "res://Content/ui/icons/enchant_echo.svg",
+			"effect": "echo",
+			"value": 1,
+			"rarity": "rare",
+			"weight": 8,
+			"card_types": ["strategy", "general"],
+			"note": "回响：打出后主效果额外再触发 1 次（策略牌整段再产一遍兵/塔，通用牌 ops 再跑一遍）。"
+		},
+		{
+			"id": "ench_vigor",
+			"name_key": "enchant.vigor.name",
+			"desc_key": "enchant.vigor.desc",
+			"icon": "res://Content/ui/icons/enchant_vigor.svg",
+			"effect": "vigor",
+			"value": 4,
+			"rarity": "rare",
+			"weight": 6,
+			"card_types": ["strategy"],
+			"note": "活力：策略牌训练出的单位或构筑的防御塔数量额外 +4（加在第一条产出上，不随星级缩放）。"
+		},
+		{
+			"id": "ench_lightweight",
+			"name_key": "enchant.lightweight.name",
+			"desc_key": "enchant.lightweight.desc",
+			"icon": "res://Content/ui/icons/enchant_lightweight.svg",
+			"effect": "lightweight",
+			"value": 1,
+			"rarity": "common",
+			"weight": 40,
+			"card_types": [],
+			"note": "轻便：本牌 CP 费用永久 -1（最低 0）；与锻造 + 可叠加。"
+		},
+		{
+			"id": "ench_refund",
+			"name_key": "enchant.refund.name",
+			"desc_key": "enchant.refund.desc",
+			"icon": "res://Content/ui/icons/enchant_refund.svg",
+			"effect": "refund",
+			"value": 1,
+			"rarity": "uncommon",
+			"weight": 25,
+			"card_types": [],
+			"note": "充能：打出本牌后回复 1 点 CP（受本轮上限约束）。"
+		},
+		{
+			"id": "ench_chaos",
+			"name_key": "enchant.chaos.name",
+			"desc_key": "enchant.chaos.desc",
+			"icon": "res://Content/ui/icons/enchant_chaos.svg",
+			"effect": "chaos",
+			"min": 0,
+			"max": 2,
+			"rarity": "uncommon",
+			"weight": 21,
+			"card_types": [],
+			"note": "混沌：每次抽到手牌时，本回合 CP 费用在 0~2 之间随机（用本局 RNG，抽到即定）。"
+		}
+	]
+}

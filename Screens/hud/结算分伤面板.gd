@@ -17,9 +17,15 @@ extends Control
 @onready var _pool_unit: Label = $Plate/VBox/PoolRow/PoolUnit
 @onready var _hint: Label = $Plate/VBox/Hint
 
+## 读数条与顶栏底边之间的呼吸缝（像素）。布局常量，不是动效旋钮。
+const TOP_BAR_GAP_PX := 8.0
+## 顶栏实测不到时的兜底高度（= 战役HUD.tscn 的 TopBar.offset_bottom）。
+const TOP_BAR_FALLBACK_H := 144.0
+
 var _remaining := 0
 var _pool := 0
 var _probe := "off"
+var _placed := false
 
 
 func _ready() -> void:
@@ -30,9 +36,42 @@ func _ready() -> void:
 	_hint.text = I18n.t("alloc.hint.drag")
 
 
+## BATON_F_FIX：读数条必须**贴在顶栏下沿**，不能再写死 `offset_top = 96`（顶栏 144 高，
+## 那样等于半条压在顶栏里，1920x1080 下一眼就是"UI 错位"）。
+## 这里按**真实顶栏矩形**现算落点；分辨率/窄屏/主题改高度都自动跟随。
+## 只在第一次真正显示时算一次（那时 HUD 已经排完版，rect 才是真值）。
+func _place_under_top_bar() -> void:
+	if _placed:
+		return
+	var plate := get_node_or_null("Plate") as Control
+	if plate == null:
+		return
+	var bar_h := TOP_BAR_FALLBACK_H
+	var host := get_parent()
+	if host != null:
+		var bar := host.find_child("TopBar", true, false) as Control
+		if bar != null and bar.is_visible_in_tree() and bar.size.y > 1.0:
+			bar_h = bar.get_global_rect().size.y
+	var h := maxf(plate.offset_bottom - plate.offset_top, 48.0)
+	var top := bar_h + TOP_BAR_GAP_PX
+	plate.offset_top = top
+	plate.offset_bottom = top + h
+	_placed = true
+
+
+## 读数条的真实全局矩形（自检/截图断言读它，验"绝不压顶栏"）。
+func plate_rect() -> Rect2:
+	var plate := get_node_or_null("Plate") as Control
+	if plate == null or not plate.is_visible_in_tree():
+		return Rect2()
+	return plate.get_global_rect()
+
+
 ## 每帧（10Hz）由战役战场推一份状态进来。
 func apply(allocation: Dictionary, phase: String) -> void:
 	var pending := phase == "allocation" and bool(allocation.get("pending", false))
+	if pending:
+		_place_under_top_bar()
 	visible = pending
 	if not pending:
 		_probe = "off"

@@ -788,6 +788,7 @@ battle.reason.over_cap,超过该敌人能吸收的上限,Over that enemy's absor
 battle.reason.bad_target,目标不合法,Invalid target,分伤拒绝原因
 battle.reason.already_confirmed,已经确认过了,Already confirmed,分伤拒绝原因
 battle.reason.no_draft,没有待结算的分伤,No allocation draft,分伤拒绝原因
+battle.reason.lethal_enough,伤害已足够击杀该目标,Damage is already lethal,分伤拒绝原因（BATON_F_FIX：允许溢出击杀，只在已必死时温和阻止继续堆叠）
 alloc.title,战利结算,Spoils of war,分伤状态条标题（BATON_8）
 alloc.title.single,战利结算,Spoils of war,分伤状态条标题（单敌同一条，不再预填）
 alloc.unit,点待分配,pts left,分伤状态条单位
@@ -1098,9 +1099,9 @@ card.general_intimidate.desc,给予敌方 2 回合虚弱。废除。,Apply {stac
 card.general_intimidate.plus,震慑+,Intimidate+,BATON_12 卡牌名（+）
 card.general_intimidate.plus.desc,给予敌方 {stacks} 回合虚弱。废除。,Apply {stacks} Weak to the enemy. Abolish.,卡牌说明（+）
 card.general_fury,狂怒,Fury,BATON_12 卡牌名
-card.general_fury.desc,获得 2 点力量，下回合失去等量。,Gain {stacks} Strength. Lose {stacks} Strength next round.,卡牌说明
+card.general_fury.desc,获得 2 层【狂怒】：攻速 +60%，持续 2 回合。,Gain 2 Frenzy: +60% attack speed for 2 rounds.,BATON_F 狂怒改为状态
 card.general_fury.plus,狂怒+,Fury+,BATON_12 卡牌名（+）
-card.general_fury.plus.desc,获得 {stacks} 点力量，下回合失去 {stacks} 点力量。,Gain {stacks} Strength. Lose {stacks} Strength next round.,卡牌说明（+）
+card.general_fury.plus.desc,获得 3 层【狂怒】：攻速 +60%，持续 3 回合。,Gain 3 Frenzy: +60% attack speed for 3 rounds.,BATON_F 狂怒改为状态（+）
 card.general_sacrifice,奉献,Sacrifice,BATON_12 卡牌名
 card.general_sacrifice.desc,失去 2 点生命，回复 2 点能量。,Lose 2 HP. Gain {stacks} CP.,卡牌说明
 card.general_sacrifice.plus,奉献+,Sacrifice+,BATON_12 卡牌名（+）
@@ -1219,7 +1220,7 @@ card.build_town_hall.tip,越早铺，滚起来的 CP 越多。,The earlier it la
 card.general_war_cry.tip,力量是整场常驻的攻击加成。,Strength is a battle-long attack bonus.,卡牌悬停
 card.general_iron_wall.tip,只持续本回合；配合重振更耐打。,Lasts this round only. Pairs well with Rally.,卡牌悬停
 card.general_intimidate.tip,虚弱让敌人攻速 -25%，持续 2 回合。,Weak cuts enemy attack speed by 25% for 2 rounds.,卡牌悬停
-card.general_fury.tip,这一回合更痛，下一回合更软。,Harder this round, softer the next.,卡牌悬停
+card.general_fury.tip,这一回合打得更快。,Strike faster this round.,BATON_F 卡牌悬停
 card.general_sacrifice.tip,用基地血换节奏。,Trade base HP for tempo.,卡牌悬停
 card.general_rally.tip,回血按秒结算，塔也吃。,Healing ticks per second, towers included.,卡牌悬停
 card.general_horn.tip,抽到的牌本轮就能打。,The cards you draw are playable this round.,卡牌悬停
@@ -1512,3 +1513,101 @@ unit.alliance_golem.desc,重甲前排：禁魔领域免疫一切本体状态与�
 unit.alliance_knight,骑士,Knight,BATON_E 新单位名
 unit.alliance_knight.desc,高速近战：铁骑蓄势让下一击翻倍，2★ 起可发动冲锋撞晕目标。,Fast melee: Iron Cavalry doubles the next hit; from 2★ can charge and stun.,BATON_E 单位说明
 run.shop.buy,购买,Buy,商店通用购买按钮
+enchant.echo.name,回响,Echo,BATON_F 附魔
+enchant.echo.desc,打出本牌后，主效果额外再触发 1 次。,"After you play it, the main effect triggers once more.",BATON_F 附魔
+enchant.vigor.name,活力,Vigor,BATON_F 附魔
+enchant.vigor.desc,本牌产出的兵或塔数量额外 +4。,This card deploys 4 extra units or towers.,BATON_F 附魔
+enchant.lightweight.name,轻便,Lightweight,BATON_F 附魔
+enchant.lightweight.desc,本牌费用永久 -1（最低 0）。,"This card costs 1 less, permanently (minimum 0).",BATON_F 附魔
+enchant.refund.name,充能,Refund,BATON_F 附魔
+enchant.refund.desc,打出本牌后回复 1 点 CP。,"After you play it, gain 1 CP.",BATON_F 附魔
+enchant.chaos.name,混沌,Chaos,BATON_F 附魔
+enchant.chaos.desc,每次抽到时，本回合费用在 0~2 之间随机。,"Each time drawn, its cost this round is random (0-2).",BATON_F 附魔
+run.card.enchant_tag,附魔 · {name},Enchanted · {name},BATON_F 卡面飘带
+run.card.enchant.hint,悬停查看附魔效果。,Hover to read the enchantment.,BATON_F 卡面飘带
+relic.veteran_seal.name,老兵印记,Veteran's Seal,BATON_F 遗物
+relic.veteran_seal.desc,拾取时，随机为牌库中一张策略牌刻上【轻便】。,"On pickup, a random strategy card in your deck gains Lightweight.",BATON_F 遗物
+relic.militia_squad.name,民兵小队,Militia Squad,BATON_F 遗物
+relic.militia_squad.desc,路边的征募官留下的名册。持续效果待制作人定义。,A roster left by the roadside recruiter. Its lasting effect is pending the Producer's call.,BATON_F 遗物
+card.recruiter,征募官,Recruiter,BATON_F 事件奖励牌
+card.recruiter.desc,在兵营征募 3 名民兵。,Recruit 3 militia at a barracks.,BATON_F 事件奖励牌
+card.recruiter.plus,征募官+,Recruiter+,BATON_F 事件奖励牌（+）
+card.recruiter.plus.desc,在兵营征募 5 名民兵。,Recruit 5 militia at a barracks.,BATON_F 事件奖励牌（+）
+card.recruiter.tip,临时征来的民兵，便宜、量大、不经打。,"Cheap, plentiful, and fragile.",BATON_F 悬停
+card.curse_heavy_memory,沉重记忆,Heavy Memory,BATON_F 诅咒
+card.curse_heavy_memory.desc,无法打出。占 1 格手牌，只能靠商店付费移除。,Unplayable. Clogs your hand until you pay to remove it.,BATON_F 诅咒
+card.curse_heavy_memory.tip,过去的事不会自己走开。,The past does not walk away on its own.,BATON_F 悬停
+card.curse_iron_shackle,黑铁枷锁,Black Iron Shackle,BATON_F 诅咒
+card.curse_iron_shackle.desc,无法打出。回合结束仍在手牌时，失去 1 点生命。,"Unplayable. If still in hand at round end, lose 1 HP.",BATON_F 诅咒
+card.curse_iron_shackle.tip,黑铁烙进骨头里，甩不掉。,Black iron brands the bone; it will not come off.,BATON_F 悬停
+event.fork_road.title,岔路,The Fork,BATON_F 第一层联盟事件
+event.fork_road.desc,道路在前方分成三条。正前方是预定的路线，能正常补给休息，左边是高耸入云的峡谷，不过穿过这片峡谷能节省很多时间，右边平泥地上有一串新鲜脚印，看样子似乎是敌人，追上去似乎有新的收获。,"The road splits three ways. Straight ahead lies the planned route, with proper supply and rest. To the left rises a canyon piercing the clouds; crossing it would save much time. To the right, fresh footprints dot the flat mud — enemies, by the look of them, and following might bring new spoils.",BATON_F 第一层联盟事件
+event.fork_road.opt.forward,向前 · 回复【12～18 生命】,Straight ahead · Heal 12-18 HP,BATON_F 事件选项
+event.fork_road.opt.left,向左 · 失去【10～13 生命】，指定删除【一张牌】,Left · Lose 10-13 HP; remove 1 card,BATON_F 事件选项
+event.fork_road.opt.right,向右 · 触发【随机小怪战斗】，额外收获【金钱】,Right · Fight a random skirmish; gain extra gold,BATON_F 事件选项
+event.fork_road.result.forward,你们在正路上休整片刻，回复了 {heal} 点生命。,You rest on the planned route and recover {heal} HP.,BATON_F 事件结果
+event.fork_road.result.left,峡谷的风刮得人脸生疼。你失去 {cost_hp} 点生命，{name} 被留在了队伍名册之外。,"The canyon wind cuts your face. You lose {cost_hp} HP, and {name} is struck from the roster.",BATON_F 事件结果
+event.fork_road.result.right,你们追着脚印打了一场遭遇战。打扫战场后，额外搜出 {gold} 枚金币。,You chase the footprints into a skirmish. Afterward you find {gold} extra gold on the field.,BATON_F 事件结果
+event.roadside_recruiter.title,路边的征募官,The Roadside Recruiter,BATON_F 第一层联盟事件
+event.roadside_recruiter.desc,一名联盟士官正在村口，身后站着一排刚发下盾牌的民兵。他打量着你和你身后的部队，最终敬了一个军礼：“长官，看起来你似乎在缺人，请让我加入你的军队。”看样子对方似乎是一名征募官，你的部队也急需休息，停下来稍作整顿，可以为你增加不少民兵……可是时间紧急，而且说不定还会有其他敌人找到这里。,"An Alliance officer stands at the village gate, a row of freshly shielded militia behind him. He studies you and your column, then salutes. ""Sir, you look short of men. Let me join your army."" He seems to be a recruiter, and your troops badly need rest; a short halt could add many militia — but time is short, and other enemies may find this place.",BATON_F 第一层联盟事件
+event.roadside_recruiter.opt.rest,整顿 · 回复【12～15 生命】，获得【民兵小队】遗物，有概率触发【随机小怪战斗】,Rest · Heal 12-15 HP; gain the Militia Squad relic; may trigger a random skirmish,BATON_F 事件选项
+event.roadside_recruiter.opt.agree,同意 · 获得【征募官】卡牌,Accept · Gain the Recruiter card,BATON_F 事件选项
+event.roadside_recruiter.opt.refuse,拒绝 · 抓紧时间离开这里。,Refuse · Leave while there is time.,BATON_F 事件选项
+event.roadside_recruiter.result.rest,队伍在村口整顿，恢复了 {heal} 点生命；士官把【{relic}】交到你手里。,"The column rests at the gate; you recover {heal} HP, and the officer presses the {relic} into your hand.",BATON_F 事件结果
+event.roadside_recruiter.result.agree,征募官敬礼入列。你获得了一张【{card}】。,The recruiter salutes and falls in. You gain a {card}.,BATON_F 事件结果
+event.roadside_recruiter.result.refuse,你摇了摇头，队伍抓紧时间离开了村口。,You shake your head; the column leaves the gate without delay.,BATON_F 事件结果
+event.ancient_banner.title,古战场的战旗,The Banner of the Old Field,BATON_F 第一层联盟事件
+event.ancient_banner.desc,泥坡上斜插着半截烧焦的联盟军旗，旗面早已被血水浸透得发硬，四周散落着不少崩了口的宽剑和铁盾。看样子多年前有一支西线精锐曾在这里死战不退。你的老兵们站在旗杆下沉默了片刻，若把旗布撕下来绑在将士们的兵刃上，倒像是能借来几分当年的血性；只是这片乱葬岗阴气沉沉，久留总让人心里发毛。,"Half a burned Alliance banner leans on the muddy slope, its cloth stiff with dried blood. Broken broadswords and iron shields litter the ground — years ago a western elite died here without retreating. Your veterans stand silent beneath the pole. Tearing the cloth and binding it to your weapons might borrow some of that old ferocity; yet the mass grave breathes cold, and lingering gnaws at the nerves.",BATON_F 第一层联盟事件
+event.ancient_banner.opt.banner,扯旗授勋 · 为牌库中指定【一张策略牌】刻上【附魔：活力】，失去【6 点生命上限】,Tear the banner · Enchant 1 strategy card with Vigor; lose 6 Max HP,BATON_F 事件选项
+event.ancient_banner.opt.bury,敛骨安葬 · 增加【8 点生命上限】，向牌库加入一张【诅咒：沉重记忆】,Bury the bones · Gain 8 Max HP; add a Heavy Memory curse,BATON_F 事件选项
+event.ancient_banner.opt.salute,敬礼离开 · 向这群无名先辈行个军礼，趁天黑前抓紧赶路。,Salute and leave · Honor the nameless dead; march before nightfall.,BATON_F 事件选项
+event.ancient_banner.result.banner,焦旗的布条缠上 {name}，它染上了【{enchant}】。你的生命上限减少了 {max_hp_down} 点。,A strip of the burned banner wraps {name}; it takes on {enchant}. Your Max HP drops by {max_hp_down}.,BATON_F 事件结果
+event.ancient_banner.result.bury,你们敛骨安葬，生命上限增加 {max_hp_up} 点；夜里，一张【{card}】压在了军令册上。,You gather and bury the bones; Max HP rises by {max_hp_up}. That night a {card} lies atop your orders.,BATON_F 事件结果
+event.ancient_banner.result.salute,你对无名先辈行了个军礼，趁天黑前继续赶路。,You salute the nameless dead and march on before dark.,BATON_F 事件结果
+event.deserter_campfire.title,逃兵的篝火,The Deserters' Fire,BATON_F 第一层联盟事件
+event.deserter_campfire.desc,树林深处藏着一处快熄灭的火堆，三个穿着破烂联盟军服的家伙正缩在树根后啃着冷硬的面包。见到你的旗号，他们吓得差点拔腿就跑，发现你没打算当场抓人，才讪讪地凑过来。看样子他们是从前线溃散下来的老兵，包袱里塞满了各路杂七杂八的军械与行军令，也许能淘换出点意想不到的东西。,"Deep in the trees a dying fire smolders; three men in ragged Alliance uniforms huddle behind roots, gnawing hard bread. At your banner they nearly bolt, then slink over once they see you will not arrest them. Deserters from the front, their packs stuffed with mismatched gear and marching orders — perhaps something unexpected can be traded out of them.",BATON_F 第一层联盟事件
+event.deserter_campfire.opt.reequip,整编换装 · 指定【变化 2 张牌】为随机同稀有度或更高稀有度卡牌,Re-equip · Transform 2 cards into random cards of the same or higher rarity,BATON_F 事件选项
+event.deserter_campfire.opt.dismiss,遣散累赘 · 支付【35 金币】，指定【删除 1 张牌】,Pay them off · Spend 35 gold; remove 1 card,BATON_F 事件选项
+event.deserter_campfire.opt.ignore,听之任之 · 管不了这么多溃兵，丢下两块干粮转身离开。,Leave them be · Drop two rations and walk away.,BATON_F 事件选项
+event.deserter_campfire.result.reequip,{name} 被换成了另一副模样。,{name} is traded for something else entirely.,BATON_F 事件结果
+event.deserter_campfire.result.dismiss,你数出 {cost_gold} 枚金币，把 {name} 从军令册上划掉。,You count out {cost_gold} gold and strike {name} from the orders.,BATON_F 事件结果
+event.deserter_campfire.result.ignore,你丢下两块干粮，转身离开。篝火在身后慢慢暗下去。,You drop two rations and turn away. The fire dims behind you.,BATON_F 事件结果
+event.black_iron_peddler.title,黑铁商人的暗匣,The Black Iron Peddler's Box,BATON_F 第一层联盟事件
+event.black_iron_peddler.desc,一名披着灰斗篷、看不清脸的商贩牵着一头瘦骡子停在桥头。他没像寻常行商那样吆喝，只是掀开木箱一角，露出几枚泛着暗红冷光的黑铁符印——看样子是从黑铁工坊流出来的禁物。“长官，前头的路光靠木头盾牌可扛不住，”他压低声音笑道，“拿点微不足道的代价，就能让你的军令变得锋利得多。”,"A gray-cloaked peddler with an unreadable face halts his thin mule at the bridge. He does not hawk like ordinary traders; he only lifts a corner of his crate, revealing black iron sigils that glow dull red — contraband from the black iron forges. ""Sir, wooden shields will not hold on the road ahead,"" he murmurs, smiling. ""A trifling price, and your orders can turn far sharper.""",BATON_F 第一层联盟事件
+event.black_iron_peddler.opt.brand,烙印军令 · 为牌库中指定【一张牌】刻上【附魔：回响】，向牌库加入一张【诅咒：黑铁枷锁】,Brand your orders · Enchant 1 card with Echo; add a Black Iron Shackle curse,BATON_F 事件选项
+event.black_iron_peddler.opt.buyout,高价买断 · 支付【75 金币】，获得一件【随机罕见遗物】,Buy him out · Spend 75 gold; gain a random uncommon relic,BATON_F 事件选项
+event.black_iron_peddler.opt.refuse,冷眼赶走 · 联盟不碰来路不明的黑铁玩意，挥手让他立刻滚蛋。,Turn him away · The Alliance does not touch black iron; wave him off.,BATON_F 事件选项
+event.black_iron_peddler.result.brand,{name} 被烙上【{enchant}】。同一时刻，一张【黑铁枷锁】悄悄缠上了你的牌库。,{name} is branded with {enchant}. At the same moment a Black Iron Shackle coils into your deck.,BATON_F 事件结果
+event.black_iron_peddler.result.buyout,你付了 {cost_gold} 枚金币，商人递来【{relic}】。,You pay {cost_gold} gold; the peddler hands over the {relic}.,BATON_F 事件结果
+event.black_iron_peddler.result.refuse,你冷眼挥手，商人牵着瘦骡消失在桥那头。,You wave him off coldly; the peddler and his mule vanish across the bridge.,BATON_F 事件结果
+event.black_iron_patrol.title,黑铁巡逻队的盘查,The Black Iron Patrol,BATON_F 第一层联盟事件（强制抉择）
+event.black_iron_patrol.desc,拐过一道弯，一队身披漆黑板甲的巡逻兵赫然横在路中央，连退路都被山崖卡死了。为首的军官隔着面甲打量着你这支风尘仆仆的队伍，手按在剑柄上，声音闷在头盔里听不出情绪：“此路已由黑铁领主接管。留下过路费，或者把你们手里最值钱的装备交出来——当然，你们也可以试试硬闯。”,"Around the bend, a patrol in black plate blocks the road, the cliff sealing any retreat. Their officer studies your dusty column through his visor, hand on his sword, voice muffled and flat. ""This road belongs to the Black Iron Lord. Leave a toll, or hand over your most valuable gear — of course, you may also try to cut your way through.""",BATON_F 第一层联盟事件（强制抉择）
+event.black_iron_patrol.opt.toll,交出过路费 · 失去【40 金币】（不足则失去全部），平安通过,Pay the toll · Lose 40 gold (all if short); pass safely,BATON_F 事件选项
+event.black_iron_patrol.opt.supplies,丢弃补给 · 向牌库加入一张【黏液】，趁乱脱身,Dump supplies · Add a Slime to your deck; slip away,BATON_F 事件选项
+event.black_iron_patrol.opt.fight,拔剑硬闯 · 触发【精英战斗】，胜利后额外获得【75 金币】与【随机稀有牌】,Draw steel · Fight an elite battle; on victory gain 75 gold and a random rare card,BATON_F 事件选项
+event.black_iron_patrol.result.toll,你交出 {cost_gold} 枚金币，巡逻队让开了道路。,You hand over {cost_gold} gold; the patrol opens the road.,BATON_F 事件结果
+event.black_iron_patrol.result.supplies,你把补给丢在原地，一张【{card}】混进了牌库，队伍趁乱脱身。,You dump the supplies; a {card} slips into your deck as you melt away.,BATON_F 事件结果
+event.black_iron_patrol.result.fight,你拔剑硬闯。杀出这条道之后，还有 {gold} 枚金币与一张稀有牌等着你。,You draw steel. Beyond this road wait {gold} gold and a rare card.,BATON_F 事件结果
+run.toast.unplayable,无法打出这张牌,This card cannot be played,BATON_F 长局飘字
+run.toast.no_eligible_card,牌库里没有可刻附魔的牌,No card in your deck can take this enchantment,BATON_F 长局飘字
+run.toast.no_eligible_relic,没有可获得的遗物,No relic is available,BATON_F 长局飘字
+run.toast.relic_unknown,未知遗物,Unknown relic,BATON_F 长局飘字
+run.toast.relic_owned,已经拥有这件遗物,You already own this relic,BATON_F 长局飘字
+run.toast.tech_unavailable,没有可研究的科技,No tech is available,BATON_F 长局飘字
+run.toast.enchant_unknown,未知附魔,Unknown enchantment,BATON_F 长局飘字
+run.toast.already_enchanted,这张牌已经有附魔,This card is already enchanted,BATON_F 长局飘字
+run.toast.not_enchantable,这张牌不能附魔,This card cannot be enchanted,BATON_F 长局飘字
+run.toast.card_type_filtered,这张牌的类型不匹配,That card type does not match,BATON_F 长局飘字
+run.toast.curse_invalid,不是有效的诅咒,That is not a valid curse,BATON_F 长局飘字
+run.toast.card_unknown,未知卡牌,Unknown card,BATON_F 长局飘字
+run.toast.enchant_failed,附魔没有生效,The enchantment did not take,BATON_F 长局飘字
+run.toast.max_hp_too_low,生命上限不能再降了,Max HP cannot drop any further,BATON_F 长局飘字
+run.picker.title.enchant,选择要附魔的牌,Choose a Card to Enchant,BATON_F 牌组选择器
+run.picker.title.transform,选择要变化的牌,Choose Cards to Transform,BATON_F 牌组选择器
+run.picker.hint.enchant,点选一张符合条件的牌，确认后刻上附魔。,"Pick an eligible card, then confirm to enchant it.",BATON_F 牌组选择器
+run.picker.hint.transform,逐张点选要变化的牌，确认后替换为同稀有度或更高的随机牌。,Pick the cards one by one; confirm to replace them with random cards of the same or higher rarity.,BATON_F 牌组选择器
+run.picker.confirm.enchant,确认附魔,Confirm Enchant,BATON_F 牌组选择器
+run.picker.confirm.transform,确认变化,Confirm Transform,BATON_F 牌组选择器
+run.picker.need_more,还需选择 {n} 张,Choose {n} more,BATON_F 牌组选择器
+battle.reason.unplayable,这张牌无法打出（诅咒），只能移除它,This card cannot be played (curse); remove it instead,BATON_F 诅咒悬停
+run.event.skipped,队伍没有在此停留。,The column did not linger here.,BATON_F 导航占位（只给自检用）

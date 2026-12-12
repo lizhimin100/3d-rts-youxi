@@ -265,6 +265,27 @@ namespace WarIsland.Model
             return list;
         }
 
+        /// <summary>
+        /// **已生效**状态的快照（界面状态栏的唯一数据源，BATON_F_FIX）。
+        /// 与 <see cref="Snapshot"/> 的唯一差别：跳过 `next_turn` —— 它是"下回合开始才结算"的
+        /// **计划态**，此刻对攻击/护甲/攻速一点点影响都没有；把它摆进状态栏，
+        /// 玩家看到的就是"意图里的 buff 提前出现了"（本次修的那条观感缺陷）。
+        /// </summary>
+        public List<ActiveStatus> SnapshotActive()
+        {
+            var list = new List<ActiveStatus>(_order.Count);
+            for (int i = 0; i < _order.Count; i++)
+            {
+                string id = _order[i];
+                int n = Get(id);
+                if (n == 0) continue;
+                StatusDef def = _catalog.Get(id);
+                if (def != null && def.StackMode == StatusStackModes.NextTurn) continue;
+                list.Add(new ActiveStatus(id, n));
+            }
+            return list;
+        }
+
         /// <summary>调试文本：`strength×2,weak×1`（空 = "-"）。</summary>
         public string Describe()
         {

@@ -513,6 +513,22 @@ namespace WarIsland.Model
         /// </summary>
         public bool StatusCard;
 
+        /// <summary>
+        /// 不可打出（BATON_F 诅咒）：占手牌、不花 CP；<see cref="BoardSession.CheckTarget"/> 直接拒绝。
+        /// 诅咒只能靠事件塞入、靠商店付费移除，不进任何奖励池。
+        /// </summary>
+        public bool Unplayable;
+
+        /// <summary>诅咒标记（不进奖励池、不可附魔；事件 `add_curse` 只接受这一类）。</summary>
+        public bool Curse;
+
+        /// <summary>回合结束仍在手牌时的惩罚类型："" / lose_hp / draw_penalty。</summary>
+        public string CurseHandEndMode = "";
+        /// <summary>惩罚数值（lose_hp = 失血点；draw_penalty = 下回合少抽张数）。</summary>
+        public int CurseHandEndValue;
+
+        public bool HasCurseHandEnd => !string.IsNullOrEmpty(CurseHandEndMode) && CurseHandEndValue > 0;
+
         public bool HasUpgrade => Upgrade != null && Upgrade.Present;
 
         /// <summary>Exhaust 由 lifecycle 派生（数据只有一处真源）。</summary>
@@ -1177,7 +1193,15 @@ namespace WarIsland.Model
                         Permanent = JVal.Bool(cd, "permanent", false),
                         Abolish = JVal.Str(cd, "abolish", ""),
                         StatusCard = JVal.Bool(cd, "status_card", false),
+                        Unplayable = JVal.Bool(cd, "unplayable", false),
+                        Curse = JVal.Bool(cd, "curse", false),
                     };
+                    var curseEnd = JVal.Dict(cd, "curse_hand_end");
+                    if (curseEnd != null)
+                    {
+                        c.CurseHandEndMode = JVal.Str(curseEnd, "mode", "");
+                        c.CurseHandEndValue = JVal.Int(curseEnd, "value", 0);
+                    }
                     var entries = JVal.List(cd, "spawn_entries");
                     if (entries != null) ParseSpawnEntries(entries, c.SpawnEntries);
                     var ops = JVal.List(cd, "ops");
@@ -1573,6 +1597,24 @@ namespace WarIsland.Model
                     errors.Add($"卡 {c.Id} 的 rarity={c.Rarity} 非法（common/uncommon/rare）");
                 if (c.Abolish != "" && c.Abolish != "random" && c.Abolish != "choose")
                     errors.Add($"卡 {c.Id} 的 abolish={c.Abolish} 非法（空/random/choose）");
+                // 诅咒 / 状态牌（BATON_F）：不可打出 → 只能是一张没有产出、没有建筑、没有目标格的通用牌；
+                // 且不许出现在初始牌堆里（count 必须是 0，只能由事件塞入）。
+                if (c.Curse && !c.Unplayable)
+                    errors.Add($"诅咒 {c.Id} 必须 unplayable=true（否则玩家能白打掉它）");
+                if (c.Unplayable)
+                {
+                    if (c.Kind != CardKind.General)
+                        errors.Add($"不可打出的牌 {c.Id} 必须是 general（诅咒/状态牌）");
+                    if (c.SpawnsEntities || !string.IsNullOrEmpty(c.Building))
+                        errors.Add($"不可打出的牌 {c.Id} 不许有 spawn_entries / building");
+                    if (c.Count > 0)
+                        errors.Add($"不可打出的牌 {c.Id} 的 count 必须是 0（只能由事件塞入牌组）");
+                }
+                if (!string.IsNullOrEmpty(c.CurseHandEndMode) &&
+                    c.CurseHandEndMode != "lose_hp" && c.CurseHandEndMode != "draw_penalty")
+                    errors.Add($"卡 {c.Id} 的 curse_hand_end.mode={c.CurseHandEndMode} 非法（lose_hp/draw_penalty）");
+                if (!string.IsNullOrEmpty(c.CurseHandEndMode) && c.CurseHandEndValue < 1)
+                    errors.Add($"卡 {c.Id} 的 curse_hand_end.value 必须 ≥ 1");
                 // 永久牌：必须 power（不进任何牌堆区），且必须有可常驻的效果。
                 if (c.Permanent && c.Lifecycle != CardLifecycles.Power)
                     errors.Add($"永久牌 {c.Id} 的 lifecycle 必须是 power（现在是 {c.Lifecycle}）");
@@ -1726,8 +1768,9 @@ namespace WarIsland.Model
                         case CardKind.General:
                             generalCards++;
                             // 通用牌：必须显式挂一个已定义的效果（legacy strategies 或 BATON_12 的 ops），否则就是死牌。
+                            // BATON_F：诅咒 / 状态牌是"不可打出"的牌，效果就是占手牌，不要求 effect/ops。
                             bool hasOps = c.Ops.Count > 0 || (c.HasUpgrade && c.Upgrade.Ops.Count > 0);
-                            if (string.IsNullOrEmpty(c.Effect) && !hasOps)
+                            if (!c.Unplayable && string.IsNullOrEmpty(c.Effect) && !hasOps)
                                 errors.Add($"通用牌 {c.Id} 必须显式写 effect 或 ops（不许空牌）");
                             else if (!string.IsNullOrEmpty(c.Effect) && c.IsPower && !Strategies.ContainsKey(c.Effect))
                                 errors.Add($"power 牌 {c.Id} 的 effect='{c.Effect}' 不在 strategies 里（常驻效果只能走这张表）");

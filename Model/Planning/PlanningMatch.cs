@@ -25,16 +25,33 @@ namespace WarIsland.Model
         public bool FromMerge;
         public int Serial;
 
-        public string Token => BuildToken(DefId, Star, FreeThisTurn, FromMerge, Serial, Upgraded);
+        // ---- BATON_F 附魔快照（来自 DeckCardSpec；一张卡最多一个附魔）----
+        public string EnchantId = "";
+        /// <summary>effect 词表值：echo / vigor / lightweight / refund / chaos。</summary>
+        public string EnchantEffect = "";
+        public int EnchantValue;
+        public int EnchantMin;
+        public int EnchantMax = 2;
+        public string EnchantNameKey = "";
+        public string EnchantDescKey = "";
+        public string EnchantIcon = "";
+        /// <summary>混沌：本回合现摇出来的绝对费用（-1 = 不覆盖）。</summary>
+        public int CostOverride = -1;
+
+        public bool Enchanted => !string.IsNullOrEmpty(EnchantId);
+
+        public string Token => BuildToken(DefId, Star, FreeThisTurn, FromMerge, Serial, Upgraded, EnchantId);
 
         public static string BuildToken(string defId, int star, bool free, bool fromMerge, int serial,
-            bool upgraded = false)
+            bool upgraded = false, string enchantId = "")
         {
-            if (!free && !fromMerge && star <= 1 && !upgraded) return defId ?? "";
+            string enchPart = string.IsNullOrEmpty(enchantId) ? "" : "~" + enchantId;
+            if (!free && !fromMerge && star <= 1 && !upgraded && string.IsNullOrEmpty(enchPart))
+                return defId ?? "";
             string starPart = star > 1 ? "@" + star.ToString() : "";
             string freePart = free ? "+f" : "";
             string upPart = upgraded ? "+" : "";
-            return $"{defId}{upPart}{starPart}{freePart}#{serial}";
+            return $"{defId}{upPart}{starPart}{freePart}{enchPart}#{serial}";
         }
 
         public CardInstance Clone()
@@ -47,6 +64,15 @@ namespace WarIsland.Model
                 FreeThisTurn = FreeThisTurn,
                 FromMerge = FromMerge,
                 Serial = Serial,
+                EnchantId = EnchantId,
+                EnchantEffect = EnchantEffect,
+                EnchantValue = EnchantValue,
+                EnchantMin = EnchantMin,
+                EnchantMax = EnchantMax,
+                EnchantNameKey = EnchantNameKey,
+                EnchantDescKey = EnchantDescKey,
+                EnchantIcon = EnchantIcon,
+                CostOverride = CostOverride,
             };
         }
     }
@@ -274,6 +300,12 @@ namespace WarIsland.Model
         /// </summary>
         public int ExtraPop { get; private set; }
 
+        /// <summary>
+        /// 下回合少抽的牌数（BATON_F 黑铁枷锁等诅咒在回合结束仍留在手牌时累计）。
+        /// 只影响**下一次** BeginPlanning，抽完即清零。
+        /// </summary>
+        public int PendingDrawPenalty { get; private set; }
+
         private readonly Rng _rng;
         private int _serial;
 
@@ -306,6 +338,14 @@ namespace WarIsland.Model
                         Star = 1,
                         Upgraded = spec.Upgraded,
                         Serial = ++_serial,
+                        EnchantId = spec.EnchantmentId,
+                        EnchantEffect = spec.EnchantEffect,
+                        EnchantValue = spec.EnchantValue,
+                        EnchantMin = spec.EnchantMin,
+                        EnchantMax = spec.EnchantMax,
+                        EnchantNameKey = spec.EnchantNameKey,
+                        EnchantDescKey = spec.EnchantDescKey,
+                        EnchantIcon = spec.EnchantIcon,
                     });
                 }
             }
@@ -340,6 +380,14 @@ namespace WarIsland.Model
                     Star = 1,
                     Upgraded = spec.Upgraded,
                     Serial = ++_serial,
+                    EnchantId = spec.EnchantmentId,
+                    EnchantEffect = spec.EnchantEffect,
+                    EnchantValue = spec.EnchantValue,
+                    EnchantMin = spec.EnchantMin,
+                    EnchantMax = spec.EnchantMax,
+                    EnchantNameKey = spec.EnchantNameKey,
+                    EnchantDescKey = spec.EnchantDescKey,
+                    EnchantIcon = spec.EnchantIcon,
                 });
             }
             Shuffle(DrawPile);
@@ -374,6 +422,8 @@ namespace WarIsland.Model
             ReshuffleThisRound = 0;
             ExtraPop = 0;
             PendingChoice = null;
+            int drawPenalty = Math.Max(PendingDrawPenalty, 0);
+            PendingDrawPenalty = 0;
             // 兜底：正常流程 Hand 一定在上一次 EndPlanning 清空了；万一有人连调两次
             // BeginPlanning（自检/调试），未打出的牌必须进弃牌堆，绝不凭空蒸发。
             if (Hand.Count > 0) DiscardHand();
@@ -387,6 +437,7 @@ namespace WarIsland.Model
                     {
                         Hand.Add(inst);
                         HandSources.Add("opening");
+                        ApplyOnDraw(inst);
                     }
                     else Actions.Add("missing_opening:" + id);
                 }
@@ -395,7 +446,8 @@ namespace WarIsland.Model
             }
             else
             {
-                DrawCards(Cfg.Draw + Math.Max(ExtraDraw, 0));
+                DrawCards(Math.Max(0, Cfg.Draw + Math.Max(ExtraDraw, 0) - drawPenalty));
+                if (drawPenalty > 0) Actions.Add($"draw_penalty:{drawPenalty}");
             }
         }
 
@@ -409,7 +461,44 @@ namespace WarIsland.Model
         /// </summary>
         public void EndPlanning()
         {
+            EndPlanning(null);
+        }
+
+        /// <summary>
+        /// 收牌并结算"回合结束仍在手牌"的诅咒惩罚（BATON_F）：
+        ///   · lose_hp     —— 通过 sink 把伤害打到玩家本体（棋盘层不认识血量）；
+        ///   · draw_penalty—— 记进 <see cref="PendingDrawPenalty"/>，下一轮抽牌时扣。
+        /// 惩罚只按**收牌前的手牌**算一次；随后照常弃光手牌。
+        /// </summary>
+        public void EndPlanning(ICardEffectSink sink)
+        {
+            ApplyCurseHandEnd(sink);
             DiscardHand();
+        }
+
+        private void ApplyCurseHandEnd(ICardEffectSink sink)
+        {
+            int hpLoss = 0;
+            int drawPenalty = 0;
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                CardInstance inst = Hand[i];
+                if (inst == null) continue;
+                if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef def)) continue;
+                if (!def.HasCurseHandEnd) continue;
+                if (def.CurseHandEndMode == "lose_hp")
+                {
+                    hpLoss += def.CurseHandEndValue;
+                    Actions.Add($"curse_hand_end:{def.Id}:hp-{def.CurseHandEndValue}");
+                }
+                else if (def.CurseHandEndMode == "draw_penalty")
+                {
+                    drawPenalty += def.CurseHandEndValue;
+                    Actions.Add($"curse_hand_end:{def.Id}:draw-{def.CurseHandEndValue}");
+                }
+            }
+            if (hpLoss > 0) sink?.OnPlayerHpLost(hpLoss);
+            if (drawPenalty > 0) PendingDrawPenalty += drawPenalty;
         }
 
         /// <summary>把当前手牌全部移入弃牌堆（未打出的三合一产物会剥离免费标签）。</summary>
@@ -486,6 +575,7 @@ namespace WarIsland.Model
                 CardInstance inst = DrawPile[0];
                 DrawPile.RemoveAt(0);
                 Hand.Add(inst);
+                ApplyOnDraw(inst);
                 string source = reshuffleAt >= 0 && Hand.Count - 1 >= reshuffleAt ? "reshuffle" : "draw";
                 HandSources.Add(source);
                 DeckEvents.Add(new DeckEvent
@@ -498,6 +588,21 @@ namespace WarIsland.Model
                 drawn++;
             }
             return drawn;
+        }
+
+        /// <summary>
+        /// 抽到手牌的**唯一钩子**（BATON_F）：混沌附魔在这里现摇本回合费用。
+        /// 起手（opening）与普通抽牌都走它，所以"每次抽到手牌"口径只有一份。
+        /// </summary>
+        private void ApplyOnDraw(CardInstance inst)
+        {
+            if (inst == null) return;
+            inst.CostOverride = -1;
+            if (!string.Equals(inst.EnchantEffect, EnchantmentEffects.Chaos, StringComparison.Ordinal)) return;
+            int lo = Math.Max(inst.EnchantMin, 0);
+            int hi = Math.Max(inst.EnchantMax, lo);
+            inst.CostOverride = _rng.RangeInt(lo, hi);
+            Actions.Add($"enchant_chaos:{inst.DefId}={inst.CostOverride}");
         }
 
         private CardInstance TakeFromDrawPile(string defId)
@@ -847,13 +952,20 @@ namespace WarIsland.Model
             return pb;
         }
 
-        /// <summary>某张建造牌此刻的真实费用（免费牌 = 0；高星牌按 star_cost_mult 抬价；+ 升级可覆盖基础费用）。</summary>
+        /// <summary>
+        /// 某张建造牌此刻的真实费用（免费牌 = 0；高星牌按 star_cost_mult 抬价；+ 升级可覆盖基础费用）。
+        /// BATON_F：轻便 = 基础费用 -N（最低 0）；混沌 = 本回合现摇的绝对费用（抽到时已算好）。
+        /// </summary>
         public int CostOf(CardInstance inst)
         {
             if (inst == null) return 0;
             if (inst.FreeThisTurn) return 0;
             if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) return 0;
-            return Cfg.CostForStar(card.CostCpOf(inst.Upgraded), inst.Star);
+            int baseCost = EnchantmentService.LightweightCost(card.CostCpOf(inst.Upgraded),
+                inst.EnchantEffect, inst.EnchantValue);
+            int cost = Cfg.CostForStar(baseCost, inst.Star);
+            if (inst.CostOverride >= 0) return inst.CostOverride;
+            return cost;
         }
 
         // =================================================================

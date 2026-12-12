@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/卡牌.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -21,6 +21,7 @@
 [ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_value.tres" id="19_cvalue"]
 [ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_body.tres" id="20_cbody"]
 [ext_resource type="LabelSettings" path="res://Content/ui/styles/card_text_cost.tres" id="21_ccost"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/card_enchant_ribbon.tres" id="22_enchant"]
 
 [node name="CardRoot" type="Control"]
 custom_minimum_size = Vector2(150, 226)
@@ -285,6 +286,48 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_styles/panel = ExtResource("15_ok")
+
+[node name="EnchantRibbon" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -92.0
+offset_top = 58.0
+offset_right = -3.0
+offset_bottom = 78.0
+grow_horizontal = 0
+mouse_filter = 1
+theme_override_styles/panel = ExtResource("22_enchant")
+
+[node name="EnchantRow" type="HBoxContainer" parent="EnchantRibbon"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 3
+alignment = 2
+
+[node name="EnchantIcon" type="TextureRect" parent="EnchantRibbon/EnchantRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(14, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EnchantLabel" type="Label" parent="EnchantRibbon/EnchantRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_colors/font_color = Color(0.561, 0.890, 0.902, 1)
+theme_override_colors/font_outline_color = Color(0.031, 0.094, 0.098, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 11
+text = ""
+vertical_alignment = 1
 
 [node name="GlowBad" type="PanelContainer" parent="."]
 unique_name_in_owner = true

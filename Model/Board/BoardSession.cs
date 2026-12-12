@@ -697,6 +697,9 @@ namespace WarIsland.Model
             check.CostCp = Match.CostOf(inst);
             check.Privileged = inst.FreeThisTurn;
 
+            // BATON_F 诅咒 / 状态牌：占手牌，但永远打不出去（不扣 CP、不丢牌）。
+            if (card.Unplayable) { check.Reason = TargetReasons.Unplayable; return check; }
+
             if (!CardTargetModes.IsValid(check.Mode)) { check.Reason = TargetReasons.Blocked; return check; }
             if (Match.Cp < check.CostCp) { check.Reason = TargetReasons.NoCp; return check; }
 
@@ -913,6 +916,7 @@ namespace WarIsland.Model
                     result.Tile = tile;
                     result.Reason = result.Ok ? TargetReasons.Ok : TargetReasons.NoCp;
                     result.Code = result.Ok ? RejectCodes.Ok : RejectCodes.InsufficientCp;
+                    ApplyEnchantOnPlay(inst, result.Ok);
                     return result;
                 default:
                     result.Reason = TargetReasons.Blocked;
@@ -927,7 +931,21 @@ namespace WarIsland.Model
             result.Code = result.Ok
                 ? RejectCodes.Ok
                 : RejectCodes.Of(result.Reason, card.Kind == CardKind.Build, card.Kind == CardKind.Strategy);
+            ApplyEnchantOnPlay(inst, result.Ok);
             return result;
+        }
+
+        /// <summary>
+        /// 打出成功后的附魔钩子（BATON_F）。回响在各自的"主效果"里展开（策略/通用各一处），
+        /// 这里只处理**充能**：回复固定 CP，不越过本轮上限（StS 口径，不做超上限特例）。
+        /// </summary>
+        private void ApplyEnchantOnPlay(CardInstance inst, bool ok)
+        {
+            if (!ok || inst == null) return;
+            if (!string.Equals(inst.EnchantEffect, EnchantmentEffects.Refund, StringComparison.Ordinal)) return;
+            int n = Math.Max(inst.EnchantValue, 1);
+            Match.AddCp(n);
+            _log.Add($"enchant_refund:+{n}");
         }
 
         /// <summary>最近一次 PlayActivate 里塔的座数（PlayResult.Towers 用；只在同一线程内读）。</summary>
@@ -947,6 +965,7 @@ namespace WarIsland.Model
             CardInstance inst = Match.InstanceOf(token);
             if (inst == null) return false;
             if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card) || card.Kind != CardKind.General) return false;
+            if (card.Unplayable) return false;   // BATON_F 诅咒 / 状态牌：永远打不出去
             bool hasLegacy = false;
             StrategyDef s = null;
             if (!string.IsNullOrEmpty(card.Effect)) hasLegacy = Cfg.Strategies.TryGetValue(card.Effect, out s);
@@ -975,8 +994,15 @@ namespace WarIsland.Model
             }
 
             // BATON_12：原子效果（回 CP / 抽牌 / 状态 / 扣血 / 常驻民兵）—— 唯一实现。
+            // BATON_F：回响 = 主效果整段再触发 N 次（通用牌就是 ops 再跑一遍）。
+            int generalPasses = string.Equals(inst.EnchantEffect, EnchantmentEffects.Echo, StringComparison.Ordinal)
+                ? 1 + Math.Max(inst.EnchantValue, 1) : 1;
             LastCardEffectLog.Clear();
-            LastCardEffectLog.AddRange(CardEffectRuntime.ApplyGeneral(Match, card, inst.Upgraded, Sink));
+            for (int pass = 0; pass < generalPasses; pass++)
+            {
+                if (pass > 0) _log.Add($"enchant_echo:{card.Id}:#{pass + 1}");
+                LastCardEffectLog.AddRange(CardEffectRuntime.ApplyGeneral(Match, card, inst.Upgraded, Sink));
+            }
             for (int i = 0; i < LastCardEffectLog.Count; i++) _log.Add("fx:" + LastCardEffectLog[i]);
 
             // 打出自带废除（坚毅系列如果被写成通用牌也走这条）。
@@ -1035,6 +1061,15 @@ namespace WarIsland.Model
             // 立塔牌只吃粮食给养之类的人数加成（塔本身不吃 +1 人）。
             bool trainCard = !card.TowerCard;
             IReadOnlyList<SpawnEntry> entries = card.SpawnEntriesOf(inst.Upgraded);
+            // BATON_F：活力 = 这张牌产出的兵/塔数量额外 +N（只加在第一条产出上，"额外 +N"字面成立）；
+            // 回响 = 主效果整段再跑一遍（不是乘倍率，是第二次真实产出）。
+            int vigorBonus = string.Equals(inst.EnchantEffect, EnchantmentEffects.Vigor, StringComparison.Ordinal)
+                ? Math.Max(inst.EnchantValue, 1) : 0;
+            int passes = string.Equals(inst.EnchantEffect, EnchantmentEffects.Echo, StringComparison.Ordinal)
+                ? 1 + Math.Max(inst.EnchantValue, 1) : 1;
+            for (int pass = 0; pass < passes; pass++)
+            {
+            if (pass > 0) _log.Add($"enchant_echo:{card.Id}:#{pass + 1}");
             foreach (int cell in targets)
             {
                 BoardBuilding b = BuildingAt(cell);
@@ -1053,6 +1088,7 @@ namespace WarIsland.Model
                     bool isTower = unit.IsTower || unit.Static;
                     // 塔：只按卡面座数；兵：卡面人数 + 粮食给养层数。
                     int men = Match.CountOf(entry.Count);
+                    if (i == 0 && vigorBonus > 0) men += vigorBonus;
                     if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
                     double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
 
@@ -1151,6 +1187,7 @@ namespace WarIsland.Model
                     _log.Add($"power_spawn:{unit.Id}×{men}★{star}(permanent)");
                 }
             }
+            }   // end pass（回响 = 第二遍真实产出）
 
             // 打出自带废除（坚毅 / 坚毅+）：主效果结算完之后再动牌堆。
             ApplyAbolishAfterPlay(card, inst);
@@ -1182,7 +1219,8 @@ namespace WarIsland.Model
 
         public void EndPlanning()
         {
-            Match.EndPlanning();
+            // BATON_F：把 sink 交给牌桌，让「回合结束仍在手牌」的诅咒能扣到本体血 / 记抽牌惩罚。
+            Match.EndPlanning(Sink);
             _log.Add("planning:end");
         }
 

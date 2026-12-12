@@ -702,6 +702,8 @@ func _enter_planning_scene() -> void:
 		"player_color": PLAYER_COLOR,
 		"enemy_color": ENEMY_COLOR,
 	})
+	# BATON_F_FIX：机位必须知道"顶栏底边在哪" —— 否则 row 0 的高建筑会贴死/钻到顶栏底下。
+	_planning_scene.call("sync_hud_top_ndc", _hud_top_ndc())
 	_active_scene = "planning"
 
 
@@ -1848,6 +1850,34 @@ func _unit_weight(uid: int) -> int:
 	return 0
 
 
+## BATON_F_FIX：结算期每帧把"待命士兵标记"重新投影一次（实时屏幕坐标 → 框选/点选才对得准）。
+## 相机静止但单位仍有落位/呼吸动作；一次投影就定死会让选框与脚下金圈错位。
+func _sync_settle_mark_positions() -> void:
+	if _orb_layer == null or not is_instance_valid(_orb_layer):
+		return
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return
+	if not bool(_orb_layer.call("has_marks")):
+		return
+	var cam := _active_camera()
+	if cam == null:
+		return
+	var raw: Variant = _battle_scene.call("settle_survivors", _settle_side)
+	var survivors: Array = raw if raw is Array else []
+	var pts: Array = []
+	for row in survivors:
+		var s: Dictionary = row
+		var w: Vector3 = s.get("world", Vector3.ZERO)
+		if cam.is_position_behind(w):
+			continue
+		pts.append({
+			"uid": int(s.get("uid", 0)),
+			"pos": cam.unproject_position(w),
+			"count": maxi(int(s.get("count", 1)), 1),
+		})
+	_orb_layer.call("update_mark_positions", pts)
+
+
 ## 把 `_unit_target` 反向同步给 UI 层（高亮/已分配态），并刷新探针。
 func _sync_settle_marks() -> void:
 	if _orb_layer == null or not is_instance_valid(_orb_layer):
@@ -1872,7 +1902,10 @@ func _apply_unit_targets() -> Dictionary:
 		var idx2 := int(row.get("index", -1))
 		if idx2 < 0 or not bool(row.get("alive", false)):
 			continue
-		var target := mini(int(want.get(idx2, 0)), int(row.get("cap", 0)))
+		# BATON_F_FIX：**不再 `mini(want, cap)` 截断** —— 截断会让"多派的那名士兵"
+		# 在 Model 里悄悄消失，界面却显示已分配（数字对不上）。原值交给 Model，
+		# 由它按"允许溢出击杀"的规则裁决（超池才会被拒）。
+		var target := maxi(int(want.get(idx2, 0)), 0)
 		var res: Dictionary = _mdl.call("CampaignAllocate", _handle, idx2, target)
 		last = res
 		if not bool(res.get("ok", false)) and target > 0:
@@ -1892,11 +1925,21 @@ func _alloc_cap_left(index: int) -> int:
 
 ## 把一名未分配士兵派给 `index`（双模共用的最小操作单元：整名士兵，不拆点）。
 ## `prefer` 非空 = 优先从优先选中的士兵里挑。
+##
+## BATON_F_FIX **允许溢出击杀（Overkill）**：士兵是最小分配单元、不可再拆，
+## 所以只要这名敌人还没被凑够致死伤（`left > 0`），就必须接受**任意**一名士兵，
+## 哪怕它一个人就超了 —— 旧版 `count <= left` 的硬卡导致"剩 1~5 血的敌人谁也派不上去"。
+## 仍然坚持的原则：优先挑"刚好塞得下"的最小士兵，减少浪费。
 func _assign_one_unit(index: int, prefer: Array = []) -> bool:
 	var left := _alloc_cap_left(index)
 	if left <= 0:
+		# 已经够了：温和提示（不是报错拦截），也不再浪费兵力。
+		status_text = I18n.t("battle.reason.lethal_enough")
 		return false
 	var pick := -1
+	var best_fit := 0x7FFFFFFF
+	var smallest := -1
+	var smallest_w := 0x7FFFFFFF
 	for raw in _settle_units:
 		var u: Dictionary = raw
 		var uid := int(u.get("uid", -1))
@@ -1904,12 +1947,19 @@ func _assign_one_unit(index: int, prefer: Array = []) -> bool:
 			continue
 		if not prefer.is_empty() and not prefer.has(uid):
 			continue
-		if maxi(int(u.get("count", 1)), 1) <= left:
+		var w := maxi(int(u.get("count", 1)), 1)
+		if w <= left and w < best_fit:
+			best_fit = w
 			pick = uid
-			break
+		if w < smallest_w:
+			smallest_w = w
+			smallest = uid
 	if pick < 0 and not prefer.is_empty():
-		# 优先组里放不下 → 退回全体未分配士兵（避免"选了三个却一个都点不动"）。
+		# 优先组里挑不出合适的 → 退回全体未分配士兵（避免"选了三个却一个都点不动"）。
 		return _assign_one_unit(index)
+	if pick < 0:
+		# 没有"塞得下"的 → 允许溢出：拿最小的一名砸上去（这就是 Overkill 放行）。
+		pick = smallest
 	if pick < 0:
 		return false
 	_unit_target[pick] = index
@@ -1938,11 +1988,19 @@ func _unassign_one_unit(index: int, prefer: Array = []) -> bool:
 
 
 ## 模式 A 落点：把当前选中的士兵**整批**改派给 `index`（与 Mode B 写同一份映射表）。
+## BATON_F_FIX：**不再按"加上去会不会超阈值"拦人**。只要这名敌人还没被凑够致死伤
+## （`left > 0`），整批框选一律放行 —— 溢出击杀是设计允许的（单兵不可拆）。
+## 只有"已经够了还继续堆"才温和阻止，并提示 `lethal_enough`。
 func _assign_selected_units(index: int) -> bool:
 	if _orb_layer == null or not is_instance_valid(_orb_layer):
 		return false
 	var uids: Array = _orb_layer.call("selected_marks")
 	if uids.is_empty():
+		return false
+	var left := _alloc_cap_left(index)
+	if left <= 0:
+		status_text = I18n.t("battle.reason.lethal_enough")
+		_refresh(true)
 		return false
 	var weight := 0
 	for uid in uids:
@@ -1950,14 +2008,9 @@ func _assign_selected_units(index: int) -> bool:
 		if _unit_target.has(int(uid)):
 			_unit_target.erase(int(uid))
 		weight += _unit_weight(int(uid))
-	var left := _alloc_cap_left(index)
-	# 先把本批从 Model 撤下来，再按 cap 判断能派几名。
+	# 先把本批从 Model 撤下来，再统一派给新目标。
 	_apply_unit_targets()
 	if weight <= 0:
-		return false
-	if weight > left:
-		status_text = I18n.t("battle.reason.over_cap")
-		_refresh(true)
 		return false
 	for uid in uids:
 		_unit_target[int(uid)] = index
@@ -1990,6 +2043,8 @@ func _on_alloc_step(index: int, delta: int) -> void:
 
 
 ## [全部分配]（BATON_2：按整名士兵往容量里塞；index < 0 = 全部敌人依次塞满后统一确认）。
+## BATON_F_FIX：**只剩 1 名存活敌人时 = 一键全部轰击**，把剩下的每一名士兵都砸上去
+## （允许大量溢出 —— 任务单明确"全场仅剩这 1 名敌人时可一键全部轰击直接放行"）。
 func _on_alloc_fill(index: int) -> void:
 	if phase_name != "allocation" or _alloc_striking:
 		return
@@ -2007,11 +2062,36 @@ func _on_alloc_fill(index: int) -> void:
 		_refresh(true)
 		_confirm_allocation()
 		return
+	if _alive_enemy_count() <= 1:
+		_dump_everything_to(index)
+		_arm_allocation_auto()
+		_refresh(true)
+		return
 	var guard := 0
 	while _assign_one_unit(index) and guard < 64:
 		guard += 1
 	_arm_allocation_auto()
 	_refresh(true)
+
+
+## 存活敌人个数（读 Model 快照；界面不另算规则）。
+func _alive_enemy_count() -> int:
+	var n := 0
+	for r in _state.get("allocation", {}).get("rows", []):
+		if bool((r as Dictionary).get("alive", false)):
+			n += 1
+	return n
+
+
+## 把"所有还没分配的士兵"都派给这一个目标（允许溢出击杀）。
+func _dump_everything_to(index: int) -> void:
+	for raw in _settle_units:
+		var u: Dictionary = raw
+		var uid := int(u.get("uid", -1))
+		if uid < 0 or _unit_target.has(uid):
+			continue
+		_unit_target[uid] = index
+	_apply_unit_targets()
 
 
 ## 2026-12-05 BATON_8：分伤输入全部收口在这里（只有 allocation 态会进）。
@@ -2367,8 +2447,10 @@ func _arm_allocation_auto() -> void:
 func _try_auto_confirm() -> void:
 	if not _alloc_auto_armed or _alloc_striking or phase_name != "allocation":
 		return
+	# BATON_F_FIX：判据从"有没有剩点"改成 Model 给的 `can_confirm`
+	#（每个活敌人都已必死时，剩点无处可放也算分完 —— 否则残血/溢出场景会永远卡在确认键）。
 	var alloc: Dictionary = _state.get("allocation", {})
-	if int(alloc.get("remaining", 0)) > 0:
+	if not bool(alloc.get("can_confirm", int(alloc.get("remaining", 0)) <= 0)):
 		return
 	_alloc_auto_armed = false
 	var wait: float = Juice.alloc_auto_confirm_sec()
@@ -2606,7 +2688,10 @@ func _after_allocation() -> void:
 	var remaining := int(alloc.get("remaining", 0))
 	var pending := bool(alloc.get("pending", false))
 	var outcome := String(_state.get("outcome", ""))
-	if _alloc_finish_all or outcome != "" or not pending or remaining <= 0:
+	# BATON_F_FIX：收尾判据用 Model 的 `can_confirm` —— 溢出击杀后"每个活敌人都已必死、
+	# 剩下的点数无处可放"也算分完了，否则会永远卡在 target_select 等玩家再点一次。
+	var done := bool(alloc.get("can_confirm", remaining <= 0))
+	if _alloc_finish_all or outcome != "" or not pending or done:
 		_alloc_finish_all = false
 		await _finalize_settlement()
 		return
@@ -2779,6 +2864,9 @@ func _refresh(force: bool) -> void:
 		_countdown.call("update_state", String(_view.get("phase", "")),
 			int(_view.get("countdown_step", 0)), float(_view.get("countdown_left", 0.0)))
 	_refresh_enemies()
+	if phase_name == "allocation":
+		# BATON_F_FIX：框选/点选按**实时屏幕投影**判定（相机静止但单位还在动）。
+		_sync_settle_mark_positions()
 	if _hud != null and is_instance_valid(_hud):
 		if force or _hud_tick >= 0.1:
 			_hud.call("refresh", _state, _view, phase_name, phase_left, _selected.size(), _extra_hud())
@@ -2787,7 +2875,9 @@ func _refresh(force: bool) -> void:
 	visual_probe = "space[%s] terrain[%s] board[%s] visual_ok=%d" % [
 		space_probe, terrain_probe, board_probe, 1 if _visual_ok() else 0]
 	if phase_name == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
-		var fm: Dictionary = _planning_scene.call("framing_measure", _hud_rects())
+		# BATON_F_FIX：分辨率/顶栏一变就要重解一次（sync 内部判同则空操作）。
+		_planning_scene.call("sync_hud_top_ndc", _hud_top_ndc())
+		var fm: Dictionary = _planning_scene.call("framing_measure", _hud_rects(), _hud_top_bar_bottom())
 		var fr: Dictionary = fm.get("framing", {})
 		planning_probe = "all_20=%d bad_zone=%d overlap=%d aim=%d corners=%d dist=%.1f dz=%.1f" % [
 			1 if bool(fm.get("ok", false)) else 0, int(fm.get("bad_zone", -1)),
@@ -4100,7 +4190,45 @@ func planning_framing_probe(w: int, h: int, force: Dictionary = {}) -> Dictionar
 func _framing_measure() -> Dictionary:
 	if _planning_scene == null or not is_instance_valid(_planning_scene):
 		return {"ok": false, "error": "no_planning_scene"}
-	return _planning_scene.call("framing_measure", _hud_rects())
+	return _planning_scene.call("framing_measure", _hud_rects(), _hud_top_bar_bottom())
+
+
+## BATON_F_FIX 反向验错：临时改"塔尖↔顶栏"呼吸像素（证明那条断言不是永远绿灯）。
+func set_planning_roof_clear_px(v: float) -> bool:
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return false
+	_planning_scene.call("set_roof_clear_px", v)
+	return true
+
+
+## 呼吸像素读数（自检读它，不在检查里重写 34 这种数）。
+func planning_roof_clear_px() -> float:
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return -1.0
+	return float(_planning_scene.call("roof_clear_px"))
+
+
+## BATON_F_FIX：顶栏底边的**像素 y**（顶栏节点自身矩形；没顶栏 = -1）。
+## 取景求解器与自检都读这一个口，谁都别自己去找 TopBar 再猜高度。
+func _hud_top_bar_bottom() -> float:
+	if _hud == null or not is_instance_valid(_hud):
+		return -1.0
+	var bar := _hud.find_child("TopBar", true, false) as Control
+	if bar == null or not bar.is_visible_in_tree():
+		return -1.0
+	return bar.get_global_rect().end.y
+
+
+## BATON_F_FIX：顶栏底边换算成 NDC 上沿（1 = 屏幕顶，-1 = 屏幕底）。
+## 规划机位用它把"最上一行建筑顶部"压到顶栏下方，并留出 roof_clear_px 的呼吸缝。
+func _hud_top_ndc() -> float:
+	var vp := get_viewport().get_visible_rect().size
+	if vp.y < 1.0:
+		return -1.0
+	var y := _hud_top_bar_bottom()
+	if y < 0.0:
+		return -1.0
+	return 1.0 - (y / vp.y) * 2.0
 
 
 func _hud_rects() -> Array:

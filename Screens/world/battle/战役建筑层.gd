@@ -109,6 +109,9 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	holder.position = Vector3(c.x, float(tile.get("terrain_y", 0.0)) - box.position.y * k, c.y)
 	holder.rotation.y = deg_to_rad(RtsTileSpec.yaw_deg(tile, _spec, side))
 	ArtKit.apply_team_color(holder, team_color)
+	# BATON_F_FIX：建筑必须真的投影 —— 逐网格显式打开 cast_shadow。
+	# （旧资产/占位件可能带着 OFF；一旦被关掉，画面现象就是"影子只剩一小块"。）
+	_force_shadow(holder)
 	_built["%s:%d" % [side, tile_index]] = holder
 	_built_box["%s:%d" % [side, tile_index]] = box
 	_record(side, def_id, tile, holder, box, k, capped)
@@ -124,14 +127,41 @@ func _add_badge(key: String, holder: Node3D, star: int, tile: Dictionary = {}) -
 	_badges.erase(key)
 	if star < 2 or holder == null or not is_instance_valid(holder):
 		return
-	var badge := StarBadge.make(star, Juice.star_badge_size_building())
-	# 建筑本体站在格子左上象限，徽章铺在**格子中心**（出兵位）—— 否则会被建筑底座盖住。
-	var bx := float(tile.get("x", holder.position.x))
-	var bz := float(tile.get("z", holder.position.z))
-	var by := float(tile.get("terrain_y", holder.position.y)) + Juice.star_badge_lift()
-	badge.position = Vector3(bx, by, bz)
+	var badge := StarBadge.make(star, Juice.star_badge_px_building())
+	# BATON_F_FIX：锚点 = **建筑底座中心的地面点**（不是格子中心）。
+	# 两者差着"左上象限偏移"那 0.76 格；按格子中心锚会让角标飘到隔壁格，
+	# 按底座中心锚才是玩家直觉里的"这座建筑的右下角"。
+	var by := float(tile.get("terrain_y", holder.position.y))
+	badge.call("set_world_anchor", Vector3(holder.position.x, by, holder.position.z))
 	add_child(badge)
 	_badges[key] = badge
+
+
+## BATON_F_FIX：递归把建筑的每个 MeshInstance3D 设成**投影**（不透明实体必须投影）。
+## 露出来的只有星徽/状态环这类"装饰件"，它们自己会显式关掉，不在这棵树里。
+func _force_shadow(n: Node) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for c in n.get_children():
+		_force_shadow(c)
+
+
+## 探针：`meshes=N on=N`（自检读它验"建筑全都在投影"）。
+func shadow_report() -> String:
+	var total := 0
+	var on := 0
+	for k in _built.keys():
+		var holder: Node3D = _built[k]
+		if holder == null or not is_instance_valid(holder):
+			continue
+		for mi in holder.find_children("*", "MeshInstance3D", true, false):
+			var m := mi as MeshInstance3D
+			if m == null:
+				continue
+			total += 1
+			if m.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				on += 1
+	return "meshes=%d on=%d" % [total, on]
 
 
 ## 探针：`badge2=2 badge3=1`（1★ 不计）。

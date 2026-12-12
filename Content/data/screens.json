@@ -5430,6 +5430,57 @@
 			],
 			"wait_after": 0.3,
 			"$note": "选择器保持打开状态截屏（不点选），槽位是全部当前可研究科技。"
+		}		,
+		"baton_f_enchanted_card": {
+			"description": "BATON_F 验收：遗物【老兵印记】拾取 → 随机策略牌刻【轻便】；进战斗后打开牌堆检视，附魔牌带青色飘带",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_battle_enchanted_card",
+					"args": [],
+					"wait": 1.8,
+					"expect_state": [
+						["run_probe", "battle=1"]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RunDeckButton",
+					"expect": "DeckPileViewer",
+					"wait": 0.6
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "battle=1"]
+			],
+			"wait_after": 0.4,
+			"$note": "全程走生产链路：RunDebugGrantRelic → GrantRelic → enchant_card；牌堆检视复用 DeckPileViewer。"
+		},
+		"baton_f_event_tier": {
+			"description": "BATON_F 验收：第一层联盟事件【黑铁商人的暗匣】——左插图 + 右长情景 + 三选一（附魔/遗物/离开）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_event",
+					"args": ["event_black_iron_peddler"],
+					"wait": 1.2,
+					"expect_state": [
+						["run_probe", "event=1"],
+						["run_probe", "event_id=event_black_iron_peddler"],
+						["run_probe", "resolved=0"]
+					]
+				}
+			],
+			"expect_scene_state": [
+				["run_probe", "event=1"],
+				["run_probe", "resolved=0"]
+			],
+			"wait_after": 0.35,
+			"$note": "文案与选项全部来自 events.json + ui.csv；插图是可替换的图槽。"
 		}
+
 	}
 }

@@ -35,6 +35,13 @@ const PLAN_RECT_PAD := 0.2
 ## 因为 20 格的"地面外框"才是必须完整落进黄金区的硬指标。
 const PLAN_TOP_PROBE_H := 3.35
 const PLAN_TOP_MARGIN := 0.995
+## 2026-12-12 BATON_F_FIX：**最上一行建筑顶部与顶栏底边之间的最小清晰像素**。
+## 旧版把"塔尖不出画"当唯一约束（±0.995），而 1920×1080 下顶栏底边正好压在
+## ndc_y=0.733 —— 于是 row 0 的高建筑**贴死/钻到顶栏底下**（实测间距 0px）。
+## 现在改成：安全区上沿 = min(配置上沿, 顶栏底边 − 本像素数)，取景求解器据此重解距离与
+## 注视点 Z 偏移（棋盘整体微微下沉），把这段呼吸缝真的量出来。
+## 真值在 `planning.json › board.framing.roof_clear_px`；本常量只是缺字段兜底。
+const PLAN_ROOF_CLEAR_PX := 34.0
 ## 规划期注视点向 +Z（屏幕下方）偏移的迭代次数：先按高度二分距离，再解"棋盘中心该落在
 ## 安全框纵向中线"，两件事互相耦合，所以定点迭代几次（6 次足够收敛到 0.4% 以内）。
 const PLAN_FOCUS_ITERS := 6
@@ -83,6 +90,18 @@ var _margin_top_narrow := 0.72
 var _top_probe_h := PLAN_TOP_PROBE_H
 var _focus_iters := PLAN_FOCUS_ITERS
 var _rect_pad := PLAN_RECT_PAD
+## BATON_F_FIX：顶栏底边的 NDC 上沿（由场景实测推入；-2 = 还没测到，等于不启用）。
+var _hud_top_ndc := -2.0
+## 建筑顶部与顶栏底边之间要保留的清晰像素（真值 = planning.json › board.framing.roof_clear_px）。
+var _roof_clear_px := PLAN_ROOF_CLEAR_PX
+
+## BATON_F_FIX：**规划相机的两个导出旋钮**（制作人在编辑器里选中相机节点即可微调，不用改代码）。
+##   · `plan_focus_dz_bias`：注视点额外的 −Z 偏移（米）。负值 = 焦点向棋盘上方走，
+##     画面里棋盘整体**向下沉**；正值相反。默认 0 = 纯几何解。
+##   · `plan_distance_bias`：在"刚好装下"的距离上再乘一个倍率（>1 = 稍微拉远一点留呼吸）。
+##     默认 1 = 纯几何解。两者都只影响取景，不改任何格子尺寸/位置。
+@export_range(-40.0, 40.0, 0.1) var plan_focus_dz_bias := 0.0
+@export_range(0.70, 1.60, 0.01) var plan_distance_bias := 1.0
 
 
 func _ready() -> void:
@@ -126,6 +145,19 @@ func _apply_framing(framing: Dictionary) -> void:
 	_top_probe_h = clampf(float(framing.get("top_probe_h", _top_probe_h)), 0.5, 12.0)
 	_focus_iters = clampi(int(framing.get("focus_iters", _focus_iters)), 1, 16)
 	_rect_pad = clampf(float(framing.get("rect_pad", _rect_pad)), 0.0, 2.0)
+	_roof_clear_px = clampf(float(framing.get("roof_clear_px", _roof_clear_px)), 0.0, 120.0)
+
+
+## 顶栏底边（NDC 上沿）。由 `战役战场` 用真实 HUD 矩形实测后推入；返回是否真的变了。
+## 变了才重解机位 —— 10Hz 刷新里绝大多数帧是空操作。
+func set_hud_top_ndc(v: float) -> bool:
+	var next := v
+	if next > -1.0:
+		next = clampf(next, 0.20, 0.995)
+	if absf(next - _hud_top_ndc) < 1e-4:
+		return false
+	_hud_top_ndc = next
+	return true
 
 
 ## 阶段切换：planning / battle / result（2026-11-25 Phase 3：attack+defend 两段式已删除）
@@ -245,7 +277,8 @@ func _fit_distance(rect: Rect2, margin_x: float, margin_top: float, margin_botto
 ##     —— 塔尖可以压过顶栏的透明区，但不能顶出画外。旧版把两者用同一套边距卡，
 ##     结果为了几座塔把棋盘缩到屏幕 37% 宽。
 func _fit_distance_around(focus: Vector3, rect: Rect2, margin_x: float,
-		margin_top: float, margin_bottom: float, tops: Array = []) -> float:
+		margin_top: float, margin_bottom: float, tops: Array = [],
+		roof_top_margin: float = PLAN_TOP_MARGIN) -> float:
 	var cx := rect.position.x + rect.size.x * 0.5
 	var cz := rect.position.y + rect.size.y * 0.5
 	var hw := rect.size.x * 0.5
@@ -269,7 +302,7 @@ func _fit_distance_around(focus: Vector3, rect: Rect2, margin_x: float,
 	for _i in 26:
 		var mid := (lo + hi) * 0.5
 		if _fits(focus, ground, mid, margin_x, margin_top, margin_bottom) \
-				and _fits(focus, roof, mid, PLAN_TOP_MARGIN, PLAN_TOP_MARGIN, -PLAN_TOP_MARGIN):
+				and _fits(focus, roof, mid, PLAN_TOP_MARGIN, roof_top_margin, -PLAN_TOP_MARGIN):
 			hi = mid
 		else:
 			lo = mid
@@ -296,7 +329,7 @@ func _planning_fit(rect: Rect2) -> Dictionary:
 	var centers := _tile_centers()
 	var dz := 0.0
 	var dist := _fit_distance_around(center, rect, _margin_x, top,
-		bottom, centers)
+		bottom, centers, top)
 	# 迭代次数比旧版多一倍：现在解的是"投影袋"的中心（非线性更强），
 	# 6 次只够把格心点摆正，摆不正 20 格的外轮廓。
 	for _i in _focus_iters * 2:
@@ -320,23 +353,56 @@ func _planning_fit(rect: Rect2) -> Dictionary:
 			break
 		dz += clampf(err / per, -40.0, 40.0)
 		dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
-			_margin_x, top, bottom, centers)
+			_margin_x, top, bottom, centers, top)
 		# 距离一变，外轮廓的纵向跨度也变 —— 回到循环顶部重新量
 	_plan_dz = dz
 	# 收尾：用最终 dz 再解一次 dist，保证"最后一轮 dz"与"dist"是同一组解（不留半拍误差）
 	dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
-		_margin_x, top, bottom, centers)
+		_margin_x, top, bottom, centers, top)
+	# BATON_F_FIX：两个导出旋钮在**几何解之后**生效 —— 只影响取景，不改格子尺寸/位置。
+	dz += plan_focus_dz_bias
+	dist = clampf(dist * plan_distance_bias, DIST_MIN, DIST_MAX)
 	# 注意 X 用 center.x **原值**，不叠加任何偏移 —— 这就是"严格居中"的唯一实现。
 	return {"dist": dist, "focus": Vector3(center.x, 0.0, center.z + dz), "dz": dz}
 
 
 ## 规划期安全区上/下沿：窄长屏（逻辑宽高比 ≥ 2.0）用手牌/顶栏更厚的那一档。
+## BATON_F_FIX：上沿还要再被"顶栏底边 − roof_clear_px"夹一次 —— 这就是 row 0 建筑
+## 顶部与顶栏之间那 28~40px 呼吸缝的唯一实现。顶栏没测到时退回配置值。
 func _planning_bottom() -> float:
 	return _margin_bottom_narrow if _is_narrow() else _margin_bottom
 
 
 func _planning_top() -> float:
-	return _margin_top_narrow if _is_narrow() else _margin_top
+	var base := _margin_top_narrow if _is_narrow() else _margin_top
+	if _hud_top_ndc > -1.0:
+		base = minf(base, _hud_top_ndc - _roof_clear_ndc())
+	return clampf(base, 0.05, PLAN_TOP_MARGIN)
+
+
+## 安全像素 → NDC 的换算（NDC 纵向总跨度是 2，所以 1px = 2 / 视口高）。
+func _roof_clear_ndc() -> float:
+	var h := 1080.0
+	var vp := get_viewport()
+	if vp != null:
+		var vs := vp.get_visible_rect().size
+		if vs.y > 1.0:
+			h = vs.y
+	return _roof_clear_px * 2.0 / h
+
+
+## 顶栏底边（NDC）读数 —— 自检/报告读它，不在检查里重算。
+func hud_top_ndc() -> float:
+	return _hud_top_ndc
+
+
+## 呼吸像素读数 / 反向验错写入口（正式值来自 planning.json）。
+func roof_clear_px() -> float:
+	return _roof_clear_px
+
+
+func set_roof_clear_px(v: float) -> void:
+	_roof_clear_px = clampf(v, 0.0, 120.0)
 
 
 func _is_narrow() -> bool:
@@ -566,4 +632,9 @@ func framing_report() -> Dictionary:
 		"dz": _plan_dz,
 		"pitch": _pitch_deg,
 		"fov": FOV,
+		"hud_top_ndc": _hud_top_ndc,
+		"roof_clear_px": _roof_clear_px,
+		"safe_top": _planning_top(),
+		"dz_bias": plan_focus_dz_bias,
+		"dist_bias": plan_distance_bias,
 	}

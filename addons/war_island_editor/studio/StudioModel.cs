@@ -151,7 +151,10 @@ namespace WarIsland.EditorStudio
     public sealed partial class StudioModel
     {
         /// <summary>工作台读写的数据文件（status_effects 只读：光环/状态下拉要从它取注册表）。</summary>
-        public static readonly string[] JsonDocs = { "units", "planning", "enemies", "status_effects" };
+        public static readonly string[] JsonDocs =
+        {
+            "units", "planning", "enemies", "status_effects", "enchantments", "relics", "events",
+        };
 
         private readonly Dictionary<string, string> _docPath = new Dictionary<string, string>();
         private readonly Dictionary<string, string> _docText = new Dictionary<string, string>();
@@ -163,6 +166,12 @@ namespace WarIsland.EditorStudio
         public JNode Planning;
         public JNode Enemies;
         public JNode Statuses;
+        /// <summary>BATON_F：统一附魔表（事件 / 遗物共用同一条 enchant_card）。</summary>
+        public JNode Enchantments;
+        /// <summary>BATON_F：遗物表（拾取效果是 pickup_ops）。</summary>
+        public JNode Relics;
+        /// <summary>BATON_F：第一层随机事件表。</summary>
+        public JNode Events;
         public CsvDoc Csv;
 
         /// <summary>任何一次被接受的编辑都会 +1（UI 用它判断"要不要重算预览"）。</summary>
@@ -232,8 +241,12 @@ namespace WarIsland.EditorStudio
             Planning = LoadJson("planning");
             Enemies = LoadJson("enemies");
             Statuses = LoadJson("status_effects");
+            Enchantments = LoadJson("enchantments");
+            Relics = LoadJson("relics");
+            Events = LoadJson("events");
             Csv = LoadCsv();
-            if (Units == null || Planning == null || Enemies == null || Statuses == null || Csv == null)
+            if (Units == null || Planning == null || Enemies == null || Statuses == null ||
+                Enchantments == null || Relics == null || Events == null || Csv == null)
             {
                 if (LoadError.Length == 0) LoadError = "加载失败";
                 Sheets.Clear();
@@ -335,7 +348,9 @@ namespace WarIsland.EditorStudio
                         "units" => BuildUnits(),
                         "buildings" => BuildBuildings(),
                         "strategies" => BuildStrategies(),
-                        _ => BuildAuras(),
+                        "auras" => BuildAuras(),
+                        // 没有构造器的 id 一律当"未实现的表"报错，绝不兜底成上一张表。
+                        _ => null,
                     };
                 }
                 catch (Exception ex)
@@ -1975,6 +1990,9 @@ namespace WarIsland.EditorStudio
                 case "planning": return Planning;
                 case "enemies": return Enemies;
                 case "status_effects": return Statuses;
+                case "enchantments": return Enchantments;
+                case "relics": return Relics;
+                case "events": return Events;
                 default: return null;
             }
         }

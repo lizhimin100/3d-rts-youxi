@@ -46,6 +46,13 @@ namespace WarIsland.Model
         public string Code = "ok";
         /// <summary>空 = 普通落子；非空 = 叠打目标格（轨道 1）。</summary>
         public int StackTile;
+
+        // ---- BATON_F 附魔（卡面飘带 + 悬停链式提示）----
+        public string EnchantmentId = "";
+        public string EnchantNameKey = "";
+        public string EnchantDescKey = "";
+        public string EnchantIcon = "";
+        public string EnchantEffect = "";
     }
 
     /// <summary>规划/执行阶段的会话快照（UI 只读这个 + BattleView）。</summary>
@@ -172,7 +179,12 @@ namespace WarIsland.Model
         public int Pool;
         public int Allocated;
         public int Remaining;
-        /// <summary>ok / over_pool / dead_target / negative / over_cap / unspent / no_target。</summary>
+        /// <summary>
+        /// BATON_F_FIX：现在能不能按【确认轰击】—— 点数分完了，或每个活敌人都已经必死
+        /// （多余点数无处可用，允许把剩下的直接作废）。界面拿它决定按钮禁用态。
+        /// </summary>
+        public bool CanConfirm;
+        /// <summary>ok / over_pool / dead_target / negative / lethal_enough / unspent / no_target。</summary>
         public string Reason = "ok";
         public readonly List<AllocationRowInfo> Rows = new List<AllocationRowInfo>();
     }
@@ -1076,9 +1088,15 @@ namespace WarIsland.Model
                     Available = true,
                     Reason = "ok",
                     StackTile = FindStackTile(inst),
+                    EnchantmentId = inst.EnchantId,
+                    EnchantNameKey = inst.EnchantNameKey,
+                    EnchantDescKey = inst.EnchantDescKey,
+                    EnchantIcon = inst.EnchantIcon,
+                    EnchantEffect = inst.EnchantEffect,
                 };
 
-                if (Match.Cp < entry.CostCp) { entry.Available = false; entry.Reason = "no_cp"; }
+                if (card.Unplayable) { entry.Available = false; entry.Reason = "unplayable"; }
+                else if (Match.Cp < entry.CostCp) { entry.Available = false; entry.Reason = "no_cp"; }
                 else if (card.SpawnsEntities && cells <= 0)
                 {
                     entry.Available = false;
@@ -1137,7 +1155,9 @@ namespace WarIsland.Model
                     Alive = b.Alive,
                     Intent = b.Intent,
                 };
-                if (b.Statuses != null) row.Statuses.AddRange(b.Statuses.Snapshot());
+                // BATON_F_FIX：敌人本体栏只吃**已生效**状态（`SnapshotActive` 跳过 next_turn 这类
+                // 计划态）—— 意图里的增益/减益载荷到此为止，绝不会提前混进状态栏。
+                if (b.Statuses != null) row.Statuses.AddRange(b.Statuses.SnapshotActive());
                 state.Enemies.Add(row);
             }
         }
@@ -1153,6 +1173,7 @@ namespace WarIsland.Model
                 Pool = d.Pool,
                 Allocated = d.Allocated,
                 Remaining = d.Remaining,
+                CanConfirm = d.CanConfirm,
                 Reason = d.LastReason,
             };
             for (int i = 0; i < d.Count; i++)

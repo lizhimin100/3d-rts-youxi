@@ -71,6 +71,8 @@ namespace WarIsland.Model
         public const string NoTarget = "no_target";
         /// <summary>规则允许，但落地时被 Model 拒（棋盘满 / 叠打已满星等兜底）。</summary>
         public const string Blocked = "blocked";
+        /// <summary>不可打出的牌（BATON_F 诅咒 / 状态牌）：占手牌但永远打不出去。</summary>
+        public const string Unplayable = "unplayable";
     }
 
     /// <summary>
@@ -114,6 +116,7 @@ namespace WarIsland.Model
                     return InvalidStrategyTile;
                 case TargetReasons.NotInHand:
                 case TargetReasons.NoTarget:
+                case TargetReasons.Unplayable:
                     return CardUnplayable;
                 case TargetReasons.NotEmptyTile:
                 case TargetReasons.NotBuildingTile:

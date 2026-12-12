@@ -232,6 +232,7 @@ func _wire() -> void:
 	_campfire.connect("leave_requested", _on_campfire_leave)
 	_run_end.connect("restart_requested", _on_restart)
 	_deck_picker.connect("card_confirmed", _on_picker_confirmed)
+	_deck_picker.connect("cards_confirmed", _on_picker_cards_confirmed)
 	_deck_picker.connect("selection_changed", _on_picker_selection)
 
 
@@ -263,6 +264,7 @@ func _start_new_run(seed_value: Variant = "") -> void:
 	_handle = int(res.get("handle", 0))
 	_info = res
 	_attach_techs()
+	_attach_collections()
 	_reward.visible = false
 	if _card_modal != null and is_instance_valid(_card_modal):
 		_card_modal.visible = false
@@ -284,6 +286,18 @@ func _attach_techs() -> void:
 	var res: Dictionary = _mdl.call("RunAttachTechs", _handle, techs_doc)
 	if not bool(res.get("ok", false)):
 		push_warning("[run] RunAttachTechs failed: " + str(res.get("errors", [])))
+	_info = _mdl.call("RunInfo", _handle) as Dictionary
+
+
+## BATON_F：开局把附魔 / 遗物表挂给长局（事件与遗物共用同一条 enchant_card 原子效果）。
+func _attach_collections() -> void:
+	if _handle == 0:
+		return
+	var enchant_doc := JsonFile.read_dict("res://Content/data/enchantments.json", {})
+	var relic_doc := JsonFile.read_dict("res://Content/data/relics.json", {})
+	var res: Dictionary = _mdl.call("RunAttachCollections", _handle, enchant_doc, relic_doc)
+	if not bool(res.get("ok", false)):
+		push_warning("[run] RunAttachCollections failed: " + str(res.get("errors", [])))
 	_info = _mdl.call("RunInfo", _handle) as Dictionary
 
 
@@ -825,6 +839,17 @@ func _on_picker_confirmed(deck_index: int) -> void:
 	_picker_context = ""
 
 
+## BATON_F：多选确认（变化 2 张 / 连删）——统一交给 RunEventChooseMany。
+func _on_picker_cards_confirmed(indices: Array) -> void:
+	if _picker_context == "event_pick":
+		var pending := _event_pending_option
+		_picker_context = ""
+		if pending >= 0:
+			_model_event_choose_many(pending, indices)
+		return
+	_picker_context = ""
+
+
 func _on_forge_confirmed(deck_index: int) -> void:
 	var res: Dictionary = _mdl.call("RunCampfireForge", _handle, deck_index)
 	_info = res
@@ -879,14 +904,46 @@ func _on_event_option(index: int) -> void:
 	if bool(opt.get("need_card", false)):
 		_event_pending_option = index
 		_picker_context = "event_pick"
-		var mode := String(opt.get("pick_mode", "remove"))
-		_deck_picker.call("open", mode, _info.get("deck", []), _planning, _units, _card_vars)
+		var need := maxi(int(opt.get("pick_count", 1)), 1)
+		var filter := String(opt.get("pick_card_type", ""))
+		if _count_event_picks(need, filter) < need:
+			_event.call("show_notice", _reason_text("no_eligible_card"))
+			return
+		_deck_picker.call("open", String(opt.get("pick_mode", "remove")), _info.get("deck", []),
+			_planning, _units, _card_vars, need, filter, String(opt.get("pick_enchant_id", "")))
 		return
 	_model_event_choose(index, -1)
 
 
+## 事件挑牌前先数一下够不够（附魔要求卡型 / 未附魔 / 可打出；变化只要求张数）。
+func _count_event_picks(need: int, filter: String) -> int:
+	var n := 0
+	for raw in _info.get("deck", []):
+		var row: Dictionary = raw
+		if bool(row.get("unplayable", false)):
+			continue
+		if not filter.is_empty() and String(row.get("card_type", "")) != filter:
+			continue
+		if not String(row.get("enchantment_id", "")).is_empty():
+			continue
+		n += 1
+		if n >= need:
+			return n
+	return n
+
+
 func _model_event_choose(index: int, deck_index: int) -> void:
 	var res: Dictionary = _mdl.call("RunEventChoose", _handle, index, deck_index)
+	_apply_event_result(index, res)
+
+
+## 多选版：下标数组原样交给 Model（规则层负责数量 / 去重 / 资格）。
+func _model_event_choose_many(index: int, indices: Array) -> void:
+	var res: Dictionary = _mdl.call("RunEventChooseMany", _handle, index, indices)
+	_apply_event_result(index, res)
+
+
+func _apply_event_result(index: int, res: Dictionary) -> void:
 	_info = res
 	if not bool(res.get("ok", false)):
 		var reason := String(res.get("reason", ""))
@@ -896,8 +953,15 @@ func _model_event_choose(index: int, deck_index: int) -> void:
 			var ev: Dictionary = _info.get("event", {})
 			var options: Array = ev.get("options", [])
 			if index >= 0 and index < options.size():
-				_deck_picker.call("open", String((options[index] as Dictionary).get("pick_mode", "remove")),
-					_info.get("deck", []), _planning, _units, _card_vars)
+				var opt: Dictionary = options[index]
+				var need := maxi(int(opt.get("pick_count", 1)), 1)
+				var filter := String(opt.get("pick_card_type", ""))
+				if _count_event_picks(need, filter) < need:
+					_event.call("show_notice", _reason_text("no_eligible_card"))
+					_picker_context = ""
+					return
+				_deck_picker.call("open", String(opt.get("pick_mode", "remove")), _info.get("deck", []),
+					_planning, _units, _card_vars, need, filter, String(opt.get("pick_enchant_id", "")))
 			return
 		_event.call("show_notice", _reason_text(reason))
 		_refresh_topbar(true)
@@ -917,6 +981,11 @@ func _on_event_continue() -> void:
 	_info = res
 	_event.visible = false
 	_refresh_all()
+	# BATON_F：事件排出来的额外战斗（追敌 / 硬闯）——离场后立刻开打，打完才回大地图。
+	var queued: Variant = _info.get("queued_battle", null)
+	if queued is Dictionary and not (queued as Dictionary).is_empty():
+		_start_battle(String((queued as Dictionary).get("level_id", "")))
+		return
 	_show_map()
 
 
@@ -1075,6 +1144,22 @@ func debug_start_battle() -> void:
 		return
 	var level_id := String(enter.get("level_id", ""))
 	_start_battle(level_id)
+
+
+## BATON_F 截图钩子：真实拾取【老兵印记】（遗物 → enchant_card 随机刻轻便），
+## 再沿真实出边进战斗；规划期打开牌堆检视就能看到带附魔飘带的牌。
+func debug_battle_enchanted_card() -> void:
+	_start_new_run("13013")
+	if _handle == 0:
+		return
+	var relic: Dictionary = _mdl.call("RunDebugGrantRelic", _handle, "relic_veteran_seal")
+	if not bool(relic.get("ok", false)):
+		push_warning("[run] debug grant relic failed: " + String(relic.get("reason", "")))
+	_info = _mdl.call("RunInfo", _handle) as Dictionary
+	var enter := _debug_navigate("battle", "")
+	if enter.is_empty():
+		return
+	_start_battle(String(enter.get("level_id", "")))
 
 
 func debug_show_shop() -> void:

@@ -344,6 +344,20 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 		desc = I18n.tc(desc_key, card_vars)
 	else:
 		desc = _card_desc(kind, 0, d, _last_extra, star, free, card_id, card_vars)
+	# BATON_F：牌堆检视同样显示附魔飘带（与手牌同一套卡面规则）。
+	var enchant_id := String(row.get("enchantment_id", ""))
+	var enchant_name := ""
+	var enchant_desc := ""
+	if not enchant_id.is_empty():
+		var en_key := String(row.get("enchantment_name_key", ""))
+		var ed_key := String(row.get("enchantment_desc_key", ""))
+		if not en_key.is_empty() and I18n.has(en_key):
+			enchant_name = I18n.t(en_key)
+		if not ed_key.is_empty() and I18n.has(ed_key):
+			enchant_desc = I18n.t(ed_key)
+		if enchant_name.is_empty():
+			enchant_name = enchant_id
+		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("run.card.enchant_tag", {"name": enchant_name})
 	return {
 		"card_id": card_id,
 		"kind": kind,
@@ -354,14 +368,18 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 		"star": star,
 		"free_this_turn": free,
 		"upgraded": upgraded,
-		"available": true,
-		"reason": "ok",
+		"available": not bool(row.get("unplayable", false)),
+		"reason": "ok" if not bool(row.get("unplayable", false)) else "unplayable",
 		"target_mode": String(row.get("target_mode", "none_global")),
 		"display_name": _text_or(name_key, String(row.get("display_name", d.get("display_name", card_id))), card_vars),
 		"tag_line": tag_line,
 		"desc": desc,
 		"tip": "",
 		"art": _card_icon(kind, d, _last_extra),
+		"enchantment_id": enchant_id,
+		"enchantment_name": enchant_name,
+		"enchantment_desc": enchant_desc,
+		"enchantment_icon": String(row.get("enchantment_icon", "")),
 	}
 
 
@@ -1442,6 +1460,20 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		desc = I18n.tc(desc_key, card_vars)
 	else:
 		desc = _card_desc(kind, units, d, extra, star, free, card_id, card_vars)
+	# BATON_F 附魔：卡面飘带 + 链式悬停（行里带 name/desc/icon 快照，界面不查第二份表）。
+	var enchant_id := String(row.get("enchantment_id", ""))
+	var enchant_name := ""
+	var enchant_desc := ""
+	if not enchant_id.is_empty():
+		var en_key := String(row.get("enchantment_name_key", ""))
+		var ed_key := String(row.get("enchantment_desc_key", ""))
+		if not en_key.is_empty() and I18n.has(en_key):
+			enchant_name = I18n.t(en_key)
+		if not ed_key.is_empty() and I18n.has(ed_key):
+			enchant_desc = I18n.t(ed_key)
+		if enchant_name.is_empty():
+			enchant_name = enchant_id
+		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("run.card.enchant_tag", {"name": enchant_name})
 	return {
 		"card_id": token,
 		"kind": kind,
@@ -1461,6 +1493,10 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"desc": desc,
 		"tip": I18n.tc(name_key + ".tip", card_vars) if I18n.has(name_key + ".tip") else "",
 		"art": _card_icon(kind, d, extra),
+		"enchantment_id": enchant_id,
+		"enchantment_name": enchant_name,
+		"enchantment_desc": enchant_desc,
+		"enchantment_icon": String(row.get("enchantment_icon", "")),
 	}
 
 

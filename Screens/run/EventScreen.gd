@@ -105,22 +105,43 @@ func _show_result() -> void:
 
 func _result_params() -> Dictionary:
 	var nums: Dictionary = _event.get("numbers", {})
+	var max_hp := int(nums.get("max_hp", 0))
 	var params := {
 		"gold": maxi(int(nums.get("gold", 0)), 0),
 		"hp": absi(int(nums.get("hp", 0))),
 		"heal": maxi(int(nums.get("heal", 0)), 0),
-		"max_hp": maxi(int(nums.get("max_hp", 0)), 0),
+		"max_hp": absi(max_hp),
+		"max_hp_up": maxi(max_hp, 0),
+		"max_hp_down": absi(mini(max_hp, 0)),
 		"cost_hp": maxi(int(nums.get("cost_hp", 0)), 0),
 		"cost_gold": maxi(int(nums.get("cost_gold", 0)), 0),
 		"name": "",
 		"scroll": "",
+		"card": "",
+		"enchant": "",
+		"relic": "",
+		"tech": "",
 	}
 	var card_id := String(_event.get("result_card_id", ""))
+	var curse_id := String(_event.get("result_curse_id", ""))
 	if not card_id.is_empty():
 		params["name"] = I18n.t("card." + card_id)
+		params["card"] = params["name"]
+	elif not curse_id.is_empty():
+		params["name"] = I18n.t("card." + curse_id)
+		params["card"] = params["name"]
 	var scroll_id := String(_event.get("result_scroll_id", ""))
 	if not scroll_id.is_empty():
 		params["scroll"] = I18n.t("scroll." + scroll_id + ".name")
+	var enchant_id := String(_event.get("result_enchant_id", ""))
+	if not enchant_id.is_empty():
+		params["enchant"] = I18n.t("enchant." + enchant_id.trim_prefix("ench_") + ".name")
+	var relic_id := String(_event.get("result_relic_id", ""))
+	if not relic_id.is_empty():
+		params["relic"] = I18n.t("relic." + relic_id.trim_prefix("relic_") + ".name")
+	var tech_id := String(_event.get("result_tech_id", ""))
+	if not tech_id.is_empty():
+		params["tech"] = I18n.t("tech." + tech_id + ".name")
 	return params
 
 

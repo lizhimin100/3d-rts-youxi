@@ -242,6 +242,38 @@ namespace WarIsland.Model
             report.Expect(kill.Alloc[0] == 6 && killBodies[0].Hp == 6,
                 "光团双模：确认前 Model 血量未被草稿改动（草稿与本体分离）",
                 $"alloc={kill.Alloc[0]} hp={killBodies[0].Hp}");
+
+            // ------------------------------------------------------------------
+            // ⑤ BATON_F_FIX：**允许溢出击杀（Overkill）**
+            //    单兵是最小分配单元、不可再拆；残血敌人必须能被一整名士兵砸死。
+            // ------------------------------------------------------------------
+            var lowBodies = new List<EnemyBodyState> { Body("low", 1, 0, 1) };
+            var low = new DamageAllocation(8, lowBodies);
+            bool okOver = low.TrySet(0, 4);
+            report.Expect(okOver && low.Alloc[0] == 4,
+                "溢出击杀：敌人只剩 1 血时，一整名 4 点士兵必须被接受（不再报「超过上限」）",
+                $"alloc={low.Alloc[0]} reason={low.LastReason}");
+            bool again = low.TrySet(0, 8);
+            report.Expect(!again && string.Equals(low.LastReason, "lethal_enough", StringComparison.Ordinal)
+                    && low.Alloc[0] == 4,
+                "溢出击杀：已经必死后再堆被温和拒绝（lethal_enough），草稿一点不改",
+                low.LastReason);
+            bool lowValid = low.Validate(out string lowWhy);
+            report.Expect(lowValid,
+                "溢出击杀：多余点数无处可放时仍可确认（unspent 不再误拦）", lowWhy);
+
+            var solo2 = new List<EnemyBodyState> { Body("solo2", 2, 0, 1) };
+            var dump = new DamageAllocation(10, solo2);
+            dump.TryFill(0);
+            report.Expect(dump.Alloc[0] == 10 && dump.Remaining == 0,
+                "溢出击杀：全场仅剩 1 名敌人时「一键全部轰击」把剩余点数全砸上去",
+                $"alloc={dump.Alloc[0]} remain={dump.Remaining}");
+
+            var two2 = new List<EnemyBodyState> { Body("x", 3, 0, 1), Body("y", 3, 0, 1) };
+            var multi2 = new DamageAllocation(10, two2);
+            multi2.TryFill(0);
+            report.Expect(multi2.Alloc[0] == 3,
+                "反向验错：多敌时 [满] 仍只喂到致死阈值（不浪费）", $"alloc={multi2.Alloc[0]}");
         }
 
         private static EnemyBodyState Body(string id, int hp, int block, int threat)

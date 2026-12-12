@@ -97,11 +97,22 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	sun.light_color = hex(sun_k, "color", "#FFE9C9")
 	sun.light_energy = float(sun_k.get("energy", 1.28))
 	sun.shadow_enabled = bool(sun_k.get("shadow", true))
-	# PC 档软阴影上限 1.35：再糊就把微缩模型的地形起伏抹平了。
-	sun.shadow_blur = clampf(float(sun_k.get("shadow_blur", 1.25)), 1.0, 1.35)
+	# PC 档软阴影上限 1.50：再糊就把微缩模型的地形起伏抹平了。
+	sun.shadow_blur = clampf(float(sun_k.get("shadow_blur", 1.25)), 1.0, 1.5)
 	sun.light_angular_distance = float(sun_k.get("angular_distance", 0.7))
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 260.0
+	# 2026-12-12 BATON_F_FIX：**阴影只剩一小块 / 脚底断开（Peter-Panning & 截断）**三连修：
+	#   ① 4 split：7m 棋盘 + 58°/42° 机位只占画面中央一小块，2 split 时近端 split 太大、
+	#      纹素密度不够，阴影边缘被裁成一截一截；
+	#   ② max_distance：必须覆盖整块战场（相机最远 ~260m），否则远处建筑的阴影整个被剪掉；
+	#   ③ bias / normal_bias 收紧：旧版吃的是引擎默认 normal_bias=2.0，接收面沿法线被推走 2 个
+	#      纹素 —— 于是阴影从"脚底"抬起来悬空，模型与影子之间露一条亮缝。收到 0.8~1.5 后
+	#      脚底阴影紧贴地面；同时用 0.02~0.05 的 bias 压住自阴影条纹（acne）。
+	# 全部可被 JSON 覆盖：真值在 look.sun.shadow_*（P0-8 观感旋钮归制作人）。
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = clampf(
+		float(sun_k.get("shadow_max_distance", 180.0)), 120.0, 460.0)
+	sun.shadow_bias = clampf(float(sun_k.get("shadow_bias", 0.035)), 0.005, 0.12)
+	sun.shadow_normal_bias = clampf(float(sun_k.get("shadow_normal_bias", 1.15)), 0.5, 2.0)
 	parent.add_child(sun)
 
 	var fill_k: Dictionary = look.get("fill", {})

@@ -62,6 +62,12 @@ var free := false
 ## 只读预览态（牌堆检视弹窗里用）：不响应拖拽/点击，只响应悬停放大
 var preview := false
 
+## BATON_F 附魔（事件 / 遗物 / 以后营火都从这条通道进来；一张卡最多一个）
+var enchantment_id := ""
+var enchantment_name := ""
+var enchantment_desc := ""
+var enchantment_icon := ""
+
 var _pressed := false
 var _press_at := Vector2.ZERO
 var _dragging := false
@@ -88,6 +94,10 @@ var _shake: Tween = null
 @onready var _glow_hot: Control = %GlowHot
 @onready var _glow_ok: Control = %GlowOk
 @onready var _glow_bad: Control = %GlowBad
+@onready var _enchant_ribbon: PanelContainer = %EnchantRibbon
+@onready var _enchant_row: HBoxContainer = %EnchantRow
+@onready var _enchant_label: Label = %EnchantLabel
+@onready var _enchant_icon: TextureRect = %EnchantIcon
 
 static var _re_hl: RegEx = null
 
@@ -100,6 +110,7 @@ func _ready() -> void:
 	_glow_hot.visible = false
 	_glow_ok.visible = false
 	_glow_bad.visible = false
+	_enchant_ribbon.visible = false
 	_apply_fonts()
 	_apply_kind()
 	_apply_state()
@@ -120,6 +131,10 @@ func setup(meta: Dictionary) -> void:
 	star = int(meta.get("star", 1))
 	upgraded = bool(meta.get("upgraded", false))
 	free = bool(meta.get("free_this_turn", false))
+	enchantment_id = String(meta.get("enchantment_id", ""))
+	enchantment_name = String(meta.get("enchantment_name", ""))
+	enchantment_desc = String(meta.get("enchantment_desc", ""))
+	enchantment_icon = String(meta.get("enchantment_icon", ""))
 	_title.text = String(meta.get("display_name", card_id))
 	if upgraded:
 		# 已锻造：卡名亮金（颜色来自主题，脚本不写字面色值）。
@@ -139,7 +154,33 @@ func setup(meta: Dictionary) -> void:
 	_apply_kind()
 	_apply_state()
 	_apply_fonts()
-	tooltip_text = I18n.t("battle.reason." + reason) if not playable else String(meta.get("tip", ""))
+	_apply_enchant()
+	var card_tip := String(meta.get("tip", ""))
+	if not enchantment_id.is_empty():
+		var line := I18n.t("run.card.enchant_tag", {"name": enchantment_name})
+		card_tip = line if card_tip.is_empty() else card_tip + "\n" + line
+	tooltip_text = I18n.t("battle.reason." + reason) if not playable else card_tip
+
+
+## 附魔飘带（BATON_F）：只有刻了附魔的牌才出现；悬停给"名字 + 效果"的完整解释。
+## 「链式提示」= 卡面 tooltip 先给一行【附魔 · 回响】，飘带自己再给详细说明。
+func _apply_enchant() -> void:
+	var on := not enchantment_id.is_empty()
+	_enchant_ribbon.visible = on
+	if not on:
+		_enchant_icon.texture = null
+		_enchant_ribbon.tooltip_text = ""
+		return
+	_enchant_label.text = enchantment_name if not enchantment_name.is_empty() else enchantment_id
+	if not enchantment_icon.is_empty() and ResourceLoader.exists(enchantment_icon):
+		_enchant_icon.texture = load(enchantment_icon) as Texture2D
+	else:
+		_enchant_icon.texture = null
+	_enchant_icon.visible = _enchant_icon.texture != null
+	var tip := enchantment_name
+	if not enchantment_desc.is_empty():
+		tip += "：" + enchantment_desc
+	_enchant_ribbon.tooltip_text = tip
 
 
 ## 只读预览态（牌堆检视弹窗）：不接任何出牌输入，只保留悬停。
@@ -207,7 +248,7 @@ func _style(file: String) -> StyleBox:
 ## 矮屏（窗口物理高度 < 阈值）按 juice_config 的系数放大字号 —— 1600×720 下不糊。
 func _apply_fonts() -> void:
 	var boost := Juice.card_font_boost(_window_height())
-	for lb in [_title, _stars, _type_text, _role, _units, _cost, _crest_label]:
+	for lb in [_title, _stars, _type_text, _role, _units, _cost, _crest_label, _enchant_label]:
 		var label := lb as Label
 		if label == null:
 			continue

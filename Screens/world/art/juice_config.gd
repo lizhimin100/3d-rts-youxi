@@ -1756,16 +1756,22 @@ static func star_flash_emission_energy() -> float:
 	return clampf(float(_star_flash().get("star_flash_emission_energy", 1.8)), 0.0, 4.0)
 
 
-static func star_badge_size_unit() -> float:
-	return clampf(float(_star_flash().get("star_badge_size_unit", 0.55)), 0.20, 2.0)
+## 星级角标的**屏幕像素直径**（2026-12-12 BATON_F_FIX：改成画面右下角像素锚定，
+## 尺寸不再是世界米 —— 拉远拉近都是同样清楚的一枚小徽章）。
+static func star_badge_px_unit() -> float:
+	return clampf(float(_star_flash().get("star_badge_px_unit", 30.0)), 12.0, 72.0)
 
 
-static func star_badge_size_building() -> float:
-	return clampf(float(_star_flash().get("star_badge_size_building", 0.95)), 0.30, 3.0)
+static func star_badge_px_building() -> float:
+	return clampf(float(_star_flash().get("star_badge_px_building", 36.0)), 12.0, 96.0)
 
 
-static func star_badge_lift() -> float:
-	return clampf(float(_star_flash().get("star_badge_lift", 0.02)), 0.0, 0.20)
+## 角标相对实体身位的屏幕像素偏移（+x = 右，+y = 下）：默认落在**画面右下角**。
+static func star_badge_offset_px() -> Vector2:
+	var d := _star_flash()
+	return Vector2(
+		clampf(float(d.get("star_badge_offset_x_px", 18.0)), -80.0, 80.0),
+		clampf(float(d.get("star_badge_offset_y_px", 10.0)), -80.0, 80.0))
 
 
 static func star_badge_chevron_color() -> Color:

@@ -1,0 +1,31 @@
+{
+	"$note": "BATON_F 遗物表：拾取时走与事件完全相同的 enchant_card 原子效果（pickup_ops），不允许第二套附魔写法。遗物效果待制作人定义的，note 里标 pending，不偷偷加机制。",
+	"version": 1,
+	"relics": [
+		{
+			"id": "relic_veteran_seal",
+			"name_key": "relic.veteran_seal.name",
+			"desc_key": "relic.veteran_seal.desc",
+			"icon": "res://Content/ui/icons/relic_veteran_seal.svg",
+			"rarity": "uncommon",
+			"pickup_ops": [
+				{
+					"op": "enchant_card",
+					"enchant_id": "ench_lightweight",
+					"card_type": "strategy",
+					"mode": "random_matching"
+				}
+			],
+			"note": "老兵印记：拾取时随机为牌库中 1 张策略牌刻上【轻便】—— 与事件 enchant_card 同一条原子效果。"
+		},
+		{
+			"id": "relic_militia_squad",
+			"name_key": "relic.militia_squad.name",
+			"desc_key": "relic.militia_squad.desc",
+			"icon": "res://Content/ui/icons/relic_militia_squad.svg",
+			"rarity": "common",
+			"pickup_ops": [],
+			"note": "民兵小队：本单只落拾取与展示（路边的征募官 · 整顿）；持续战斗效果待制作人定义，未拍板前不加机制。"
+		}
+	]
+}

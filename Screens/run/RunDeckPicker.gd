@@ -4,6 +4,8 @@ extends Control
 ## 纪律：只做选择与确认；真正删牌 / 锻造由 RunRoot 调 Model。
 
 signal card_confirmed(deck_index: int)
+## BATON_F：多选（变化 2 张 / 连删）——一次把所有牌组下标交回。
+signal cards_confirmed(deck_indexes: Array)
 signal selection_changed(index: int)
 signal closed
 
@@ -30,6 +32,11 @@ var _selected := -1
 var _cards: Array[Control] = []
 var _open := false
 var _tween: Tween = null
+## BATON_F 多选：需要挑几张、已选下标（按点选顺序）、卡型过滤与附魔 id。
+var _need := 1
+var _picked: Array = []
+var _filter_type := ""
+var _enchant_id := ""
 
 
 func _ready() -> void:
@@ -47,20 +54,31 @@ func is_open() -> bool:
 	return _open
 
 
-## mode = remove / forge；rows = RunState.RunDeck 行（带 index / can_upgrade）。
-func open(mode: String, rows: Array, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
+## mode = remove / forge / enchant / transform；rows = RunState.RunDeck 行（带 index / can_upgrade）。
+## BATON_F：pick_count > 1 = 多选（按点选顺序回传）；filter_type / enchant_id 只用于筛选可挑的牌。
+func open(mode: String, rows: Array, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary,
+		pick_count: int = 1, filter_type: String = "", enchant_id: String = "") -> void:
 	_mode = mode
+	_need = maxi(pick_count, 1)
+	_filter_type = filter_type
+	_enchant_id = enchant_id
+	_picked.clear()
 	_rows = []
 	for raw in rows:
 		var row: Dictionary = raw
 		if mode == "forge" and not bool(row.get("can_upgrade", false)):
 			continue
+		if not filter_type.is_empty() and String(row.get("card_type", "")) != filter_type:
+			continue
+		if mode == "enchant":
+			if bool(row.get("unplayable", false)) or String(row.get("enchantment_id", "")) != "":
+				continue
 		_rows.append(row)
 	_selected = -1
 	_open = true
 	visible = true
 	_title.text = I18n.t("run.picker.title." + mode)
-	_count.text = I18n.t("run.picker.count", {"n": _rows.size()})
+	_update_count()
 	_hint.text = I18n.t("run.picker.hint." + mode)
 	_confirm.text = I18n.t("run.picker.confirm." + mode)
 	_cancel.text = I18n.t("run.common.cancel")
@@ -69,6 +87,13 @@ func open(mode: String, rows: Array, planning: Dictionary, units_doc: Dictionary
 	_rebuild(planning, units_doc, all_vars)
 	_scroll.scroll_vertical = 0
 	_play_open()
+
+
+func _update_count() -> void:
+	if _need > 1:
+		_count.text = I18n.t("run.picker.need_more", {"n": maxi(_need - _picked.size(), 0)})
+	else:
+		_count.text = I18n.t("run.picker.count", {"n": _rows.size()})
 
 
 func _rebuild(planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary) -> void:
@@ -91,6 +116,20 @@ func _rebuild(planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary)
 
 
 func _on_picked(index: int) -> void:
+	if _need > 1:
+		var deck_index := int((_rows[index] as Dictionary).get("index", -1))
+		if deck_index < 0:
+			return
+		if _picked.has(deck_index):
+			_picked.erase(deck_index)
+		elif _picked.size() < _need:
+			_picked.append(deck_index)
+		for i in range(_cards.size()):
+			_cards[i].call("set_selected", _picked.has(int((_rows[i] as Dictionary).get("index", -1))))
+		_confirm.disabled = _picked.size() != _need
+		_update_count()
+		selection_changed.emit(index)
+		return
 	_selected = index
 	for i in range(_cards.size()):
 		_cards[i].call("set_selected", i == _selected)
@@ -103,6 +142,15 @@ func _on_picked(index: int) -> void:
 
 
 func _on_confirm() -> void:
+	if _need > 1:
+		if _picked.size() != _need:
+			return
+		var picked := _picked.duplicate()
+		# 按牌组顺序回传，规则层不依赖点选顺序（除非将来有"按顺序"语义）。
+		picked.sort()
+		cards_confirmed.emit(picked)
+		close()
+		return
 	if _selected < 0 or _selected >= _rows.size():
 		return
 	var row: Dictionary = _rows[_selected]
@@ -162,5 +210,5 @@ func _input(event: InputEvent) -> void:
 
 
 func probe_text() -> String:
-	return "open=%d mode=%s cards=%d selected=%d" % [
-		1 if _open else 0, _mode, _cards.size(), _selected]
+	return "open=%d mode=%s cards=%d selected=%d need=%d picked=%d" % [
+		1 if _open else 0, _mode, _cards.size(), _selected, _need, _picked.size()]

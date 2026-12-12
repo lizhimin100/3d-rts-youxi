@@ -46,6 +46,24 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 		tag += " · " + I18n.t("run.card.star", {"n": star})
 	if upgraded:
 		tag += " · " + I18n.t("run.card.forged_tag")
+	# BATON_F 附魔：飘带 + 链式悬停提示都读这三项（数值真源仍在本局牌组行）。
+	var enchant_id := String(row.get("enchantment_id", ""))
+	var enchant_name := ""
+	var enchant_desc := ""
+	if not enchant_id.is_empty():
+		var ench_name_key := String(row.get("enchantment_name_key", ""))
+		if ench_name_key.is_empty():
+			ench_name_key = "enchant." + enchant_id.trim_prefix("ench_") + ".name"
+		var ench_desc_key := String(row.get("enchantment_desc_key", ""))
+		if ench_desc_key.is_empty():
+			ench_desc_key = "enchant." + enchant_id.trim_prefix("ench_") + ".desc"
+		if I18n.has(ench_name_key):
+			enchant_name = I18n.t(ench_name_key)
+		if I18n.has(ench_desc_key):
+			enchant_desc = I18n.t(ench_desc_key)
+		if enchant_name.is_empty():
+			enchant_name = enchant_id
+		tag += " · " + I18n.t("run.card.enchant_tag", {"name": enchant_name})
 	return {
 		"card_id": card_id,
 		"kind": kind,
@@ -54,8 +72,8 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 		"star": star,
 		"cost_cp": int(row.get("cost_cp", def.get("cost_cp", 0))),
 		"units": 0,
-		"available": true,
-		"reason": "ok",
+		"available": not bool(row.get("unplayable", false)),
+		"reason": "ok" if not bool(row.get("unplayable", false)) else "unplayable",
 		"reject_code": "ok",
 		"target_mode": String(row.get("target_mode", def.get("target_mode", "none_global"))),
 		"free_this_turn": false,
@@ -66,6 +84,10 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 		"desc": desc,
 		"tip": tip,
 		"art": icon_for(kind, def, row, planning, units_doc),
+		"enchantment_id": enchant_id,
+		"enchantment_name": enchant_name,
+		"enchantment_desc": enchant_desc,
+		"enchantment_icon": String(row.get("enchantment_icon", "")),
 	}
 
 

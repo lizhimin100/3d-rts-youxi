@@ -70,6 +70,7 @@ namespace WarIsland.Model
                 if (inst == null) continue;
                 string token = inst.Token;
                 if (!cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                if (card.Unplayable) continue;   // 诅咒 / 状态牌：不占推演决策
                 if (blocked.Contains("card:" + token)) continue;
                 int cost = m.CostOf(inst);
 

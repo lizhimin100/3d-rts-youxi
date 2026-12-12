@@ -65,12 +65,13 @@
 				"note": "PC 高品质手绘微缩档：SSAO 接触阴影 + 阈值 Glow（只吃自发光，hdr_threshold 不许低于 1.20）；SSIL/SSR/SDFGI/体积雾保持关闭。",
 				"ssao": {
 					"enabled": true,
-					"radius": 0.75,
-					"intensity": 1.35,
+					"radius": 1.60,
+					"intensity": 0.80,
 					"power": 1.5,
-					"detail": 0.5,
+					"detail": 0.30,
 					"horizon": 0.06,
-					"sharpness": 0.92
+					"sharpness": 0.92,
+					"note": "BATON_F_FIX：半径 1.6 / 强度 0.8 / detail 0.3 —— 适配 7m 尺度微缩方块，消除 Flat Shading 折角与建筑底座的黑噪点。"
 				},
 				"glow": {
 					"enabled": true,
@@ -94,8 +95,12 @@
 				"color": "#FFE2B8",
 				"energy": 1.22,
 				"shadow": true,
-				"shadow_blur": 1.0,
-				"angular_distance": 0.8
+				"shadow_blur": 1.10,
+				"angular_distance": 0.8,
+				"shadow_max_distance": 180.0,
+				"shadow_bias": 0.035,
+				"shadow_normal_bias": 1.15,
+				"note": "BATON_F_FIX：4 split + max_distance 180 + bias 0.035 / normal_bias 1.15（阴影完整、脚底不悬空、无黑麻点）。"
 			},
 			"fill": {
 				"pitch_deg": -30.0,

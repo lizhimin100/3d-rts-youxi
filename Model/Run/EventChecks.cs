@@ -100,7 +100,8 @@ namespace WarIsland.Model
             var res = run.ChooseEventOption(optionIndex, deckIndex);
             if (!res.Ok)
             {
-                report.Fail($"随机事件：{eventId}/{opt.Id} 结算失败 reason={res.Reason}");
+                report.Fail($"随机事件：{eventId}/{opt.Id} 结算失败 reason={res.Reason} " +
+                            $"actual={run.Event?.EventId} opt={opt.Id}#{optionIndex}");
                 return;
             }
             bool resolved = run.Event != null && run.Event.Resolved &&

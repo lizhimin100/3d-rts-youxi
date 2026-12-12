@@ -197,16 +197,17 @@
 		"raid_color": "#C93B3B"
 	},
 	"star_flash": {
-		"note": "2026-12-08 BATON_B：升星演出。1★ 无徽；2★ 银金 V 徽；3★ 金五角星徽。白闪 = 非阻塞高频脉冲（模型换成白色自发光覆盖层，按频率闪烁并在结尾平滑淡出），参数名与代码读取口一一对应；unit_stagger 是战斗开场整军齐闪的微错峰。",
+		"note": "2026-12-12 BATON_F_FIX：升星演出。1★ 无标；2★ 银金 V；3★ 金五角星。白闪 = 非阻塞高频脉冲（material_overlay 纯白叠加层，按频率闪烁并在结尾平滑淡出，绝不覆盖 team / team_trim / 主体 原材质），参数名与代码读取口一一对应；unit_stagger 是战斗开场整军齐闪的微错峰。星标**按屏幕像素**给尺寸与偏移（+x 右 / +y 下 = 画面右下角），billboard 常朝相机、no_depth_test 防穿模，不再贴模型本地坐标。",
 		"star_flash_duration": 2.5,
 		"star_flash_frequency": 16.0,
 		"star_flash_peak_intensity": 0.62,
 		"star_flash_unit_stagger": 0.03,
 		"star_flash_color": "#FFFFFF",
 		"star_flash_emission_energy": 1.8,
-		"star_badge_size_unit": 0.70,
-		"star_badge_size_building": 1.45,
-		"star_badge_lift": 0.02,
+		"star_badge_px_unit": 30.0,
+		"star_badge_px_building": 36.0,
+		"star_badge_offset_x_px": 18.0,
+		"star_badge_offset_y_px": 10.0,
 		"star_badge_chevron_color": "#E8DDBE",
 		"star_badge_star_color": "#F5D882",
 		"star_badge_shadow_color": "#241C12"

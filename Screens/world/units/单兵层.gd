@@ -49,6 +49,10 @@ const StarBadge := preload("res://Screens/world/art/star_badge.gd")
 const StatusRing := preload("res://Screens/world/art/status_ring.gd")
 const StarFlash := preload("res://Screens/world/art/star_flash.gd")
 
+## BATON_F_FIX：星级角标的世界锚点高度（米，0 = 脚底）。角标本身再沿相机右/下轴
+## 偏移到"画面右下角"，所以这里只给身位高度，不给任何屏幕方向。
+const BADGE_ANCHOR_Y := 0.10
+
 ## 规划期微缩沙盘：展示比例 0.62 → 0.38（人越多越缩），战斗期回到 1.0。
 ## 口径与 Model/Board/TileFormation.cs 的 DisplayScale 一致（那边是规则的唯一实现，
 ## 这里只是把它画出来；改比例要两边一起改，数值不许各写一份）。
@@ -807,8 +811,10 @@ func _attach_badge(rec: Dictionary) -> void:
 	var root: Node3D = rec.get("root", null)
 	if not is_instance_valid(root):
 		return
-	var badge := StarBadge.make(star, Juice.star_badge_size_unit())
-	badge.position = Vector3(0.0, Juice.star_badge_lift() + 0.02, 0.42)
+	var badge := StarBadge.make(star, Juice.star_badge_px_unit())
+	# BATON_F_FIX：星标不再贴模型本地 +Z（转身就跑到身后），改为锚在**身位**上，
+	# 由角标自己每帧沿相机右轴/下轴摆到画面右下角（像素恒定）。
+	badge.call("bind_anchor", root, Vector3(0.0, BADGE_ANCHOR_Y, 0.0))
 	root.add_child(badge)
 	rec["badge"] = badge
 

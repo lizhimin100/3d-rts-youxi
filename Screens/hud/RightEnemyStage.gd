@@ -221,7 +221,9 @@ func _update_confirm(enemies: Array, allocation: Dictionary, pending: bool) -> v
 	if not _confirm_bar.visible:
 		return
 	var remaining := int(allocation.get("remaining", 0))
-	_confirm.disabled = remaining > 0
+	# BATON_F_FIX：禁用态由 Model 的 `can_confirm` 决定（每个活敌人都已必死时，
+	# 剩下的点数无处可放也算"分完了"），不再只看"还剩几点"。
+	_confirm.disabled = not bool(allocation.get("can_confirm", remaining <= 0))
 	_remain.text = I18n.t("alloc.remaining", {"n": remaining})
 	_remain.add_theme_color_override("font_color",
 		Color(1.0, 0.86, 0.52, 1.0) if remaining > 0 else Color(0.62, 0.58, 0.52, 1.0))

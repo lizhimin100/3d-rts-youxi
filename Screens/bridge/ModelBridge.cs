@@ -1466,6 +1466,7 @@ namespace WarIsland.Bridge
                 { "pool", info.Pool },
                 { "allocated", info.Allocated },
                 { "remaining", info.Remaining },
+                { "can_confirm", info.CanConfirm },
                 { "reason", info.Reason },
                 { "rows", rows },
             };
@@ -1832,6 +1833,11 @@ namespace WarIsland.Bridge
                     { "reason", c.Reason },
                     { "reject_code", c.Code },
                     { "stack_tile", c.StackTile },
+                    { "enchantment_id", c.EnchantmentId },
+                    { "enchantment_name_key", c.EnchantNameKey },
+                    { "enchantment_desc_key", c.EnchantDescKey },
+                    { "enchantment_icon", c.EnchantIcon },
+                    { "enchantment_effect", c.EnchantEffect },
                 });
             }
             return arr;
@@ -3423,6 +3429,83 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        /// <summary>
+        /// BATON_F：多选版事件结算（变换 2 张 / 连删多张）。牌组下标按点选顺序传，
+        /// 规则层校验数量 / 越界 / 去重，界面不自己挑。
+        /// </summary>
+        public Godot.Collections.Dictionary RunEventChooseMany(int handle, int option,
+            Godot.Collections.Array deckIndexes)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            var picks = new List<int>();
+            if (deckIndexes != null)
+            {
+                foreach (Variant v in deckIndexes)
+                {
+                    if (v.VariantType == Variant.Type.Int) picks.Add(v.AsInt32());
+                }
+            }
+            RunActionResult res = run.ChooseEventOption(option, picks);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["action"] = new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "reason", res.Reason },
+                { "card_id", res.CardId },
+                { "amount", res.Amount },
+            };
+            return d;
+        }
+
+        /// <summary>
+        /// BATON_F：给长局挂上附魔 / 遗物注册表（必须在第一次进事件 / 商店之前调用）。
+        /// 顺带用带目录的校验把 events.json 的跨表引用（附魔 / 遗物 / 诅咒）复核一遍。
+        /// </summary>
+        public Godot.Collections.Dictionary RunAttachCollections(int handle,
+            Godot.Collections.Dictionary enchantDict, Godot.Collections.Dictionary relicDict)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            var notes = new List<string>();
+            EnchantmentCatalog enchants = EnchantmentCatalog.FromDict(ToPlainDict(enchantDict), notes);
+            RelicCatalog relics = RelicCatalog.FromDict(ToPlainDict(relicDict), notes);
+            var errors = new List<string>(notes);
+            errors.AddRange(enchants.Validate());
+            errors.AddRange(relics.Validate());
+            errors.AddRange(run.EventDefs.Validate(run.ScrollDefs, enchants, relics, run.Planning));
+            if (errors.Count > 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false },
+                    { "errors", ToGodotArray(errors) },
+                    { "notes", ToGodotArray(notes) },
+                };
+            }
+            run.Enchantments = enchants;
+            run.RelicDefs = relics;
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            d["enchant_count"] = enchants.Count;
+            d["relic_count"] = relics.Count;
+            return d;
+        }
+
+        /// <summary>截图 / 自检专用：直接拾取一件遗物（仍走生产 GrantRelic，含 pickup_ops）。</summary>
+        public Godot.Collections.Dictionary RunDebugGrantRelic(int handle, string relicId)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.GrantRelic(relicId);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            return d;
+        }
+
         /// <summary>截图 / 自检专用：把一张卷轴直接塞进背包（仍走生产 GrantScroll）。</summary>
         public Godot.Collections.Dictionary RunDebugGrantScroll(int handle, string scrollId)
         {
@@ -3531,6 +3614,47 @@ namespace WarIsland.Bridge
             return ReportToDict(report);
         }
 
+        /// <summary>
+        /// **BATON_F 专项自检**（纯 Model）：统一附魔 / 遗物同源 / 六条事件原子效果 /
+        /// 6 个第一层联盟事件 × 全部选项。附魔与遗物数据走 `enchantments.json` / `relics.json`。
+        /// </summary>
+        public Godot.Collections.Dictionary BatonFSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            Godot.Collections.Dictionary enchantmentsDict,
+            Godot.Collections.Dictionary relicsDict,
+            Godot.Collections.Dictionary techsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+            var scrolls = ScrollCatalog.FromDict(ToPlainDict(scrollsDict), notes);
+            var events = EventCatalog.FromDict(ToPlainDict(eventsDict), notes);
+            var enchants = EnchantmentCatalog.FromDict(ToPlainDict(enchantmentsDict), notes);
+            var relics = RelicCatalog.FromDict(ToPlainDict(relicsDict), notes);
+            var techs = TechCatalog.FromDict(ToPlainDict(techsDict), notes);
+            if (!TryResolveShellLayout(levelsDict, shellsDict, layoutsDict,
+                    "level_t1_01_gnoll_sentry", out IDictionary<string, object> shell,
+                    out IDictionary<string, object> layout, out string error))
+            {
+                return ErrorReport(error);
+            }
+            CheckReport report = BatonFChecks.Run(cfg, planning, levels, scrolls, events,
+                enchants, relics, units, techs, shell, layout);
+            return ReportToDict(report);
+        }
+
         /// <summary>BATON_13 长局全流程自检（纯 Model）。</summary>
         public Godot.Collections.Dictionary RunLoopSelfCheck(
             Godot.Collections.Dictionary unitsDict,
@@ -3586,7 +3710,43 @@ namespace WarIsland.Bridge
                 { "shop", RunShopDict(run) },
                 { "campfire", RunCampfireDict(run) },
                 { "researched_techs", ScrollArray(run.ResearchedTechs) },
+                { "relics", RunRelicArray(run) },
+                { "queued_battle", RunQueuedBattleDict(run) },
                 { "event", RunEventDict(run) },
+            };
+        }
+
+        /// <summary>本局遗物（顶栏 / 事件结果 / 自检读它）。</summary>
+        private static Godot.Collections.Array RunRelicArray(RunState run)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (string id in run.Relics)
+            {
+                RelicDef def = run.RelicDefs.Get(id);
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "id", id },
+                    { "name_key", def != null ? def.NameKey : "" },
+                    { "desc_key", def != null ? def.DescKey : "" },
+                    { "icon", def != null ? def.Icon : "" },
+                    { "rarity", def != null ? def.Rarity : CardRarities.Common },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>事件排出来的额外战斗（RunRoot 读它决定是否立刻开打）。</summary>
+        private static Godot.Collections.Dictionary RunQueuedBattleDict(RunState run)
+        {
+            RunQueuedBattle battle = run.QueuedBattle;
+            if (battle == null) return null;
+            return new Godot.Collections.Dictionary
+            {
+                { "level_id", battle.LevelId },
+                { "elite", battle.Elite },
+                { "gold", battle.GoldReward },
+                { "rare_card", battle.RareCard },
+                { "source_event_id", battle.SourceEventId },
             };
         }
 
@@ -3624,6 +3784,16 @@ namespace WarIsland.Bridge
                     { "target_mode", row.TargetMode },
                     { "star", 1 },
                     { "free_this_turn", false },
+                    { "enchantment_id", row.EnchantmentId },
+                    { "enchantment_name_key", row.EnchantmentNameKey },
+                    { "enchantment_desc_key", row.EnchantmentDescKey },
+                    { "enchantment_icon", row.EnchantmentIcon },
+                    { "enchantment_effect", row.EnchantmentEffect },
+                    { "enchantment_value", row.EnchantmentValue },
+                    { "enchantment_min", row.EnchantmentMin },
+                    { "enchantment_max", row.EnchantmentMax },
+                    { "unplayable", row.Unplayable },
+                    { "curse", row.Curse },
                 });
             }
             return arr;
@@ -3738,6 +3908,9 @@ namespace WarIsland.Bridge
                         { "result_key", opt.ResultKey },
                         { "need_card", opt.NeedsCardPick },
                         { "pick_mode", opt.PickMode },
+                        { "pick_count", opt.PickCount },
+                        { "pick_card_type", opt.PickCardType },
+                        { "pick_enchant_id", opt.PickEnchantId },
                         { "cost_hp", opt.CostHp },
                         { "cost_gold", opt.CostGold },
                     });
@@ -3757,7 +3930,12 @@ namespace WarIsland.Bridge
                 { "result_key", run.Event.ResultKey },
                 { "result_card_id", run.Event.ResultCardId },
                 { "result_scroll_id", run.Event.ResultScrollId },
+                { "result_enchant_id", run.Event.ResultEnchantId },
+                { "result_relic_id", run.Event.ResultRelicId },
+                { "result_tech_id", run.Event.ResultTechId },
+                { "result_curse_id", run.Event.ResultCurseId },
                 { "result_amount", run.Event.ResultAmount },
+                { "pending_battle", run.Event.PendingBattle },
                 { "numbers", numbers },
                 { "options", options },
             };
@@ -3841,7 +4019,19 @@ namespace WarIsland.Bridge
                 if (string.IsNullOrEmpty(cardId)) continue;
                 if (planning != null && !planning.Cards.ContainsKey(cardId)) continue;
                 bool upgraded = d.ContainsKey("upgraded") && d["upgraded"].AsBool();
-                list.Add(new DeckCardSpec { CardId = cardId, Upgraded = upgraded });
+                list.Add(new DeckCardSpec
+                {
+                    CardId = cardId,
+                    Upgraded = upgraded,
+                    EnchantmentId = d.ContainsKey("enchantment_id") ? d["enchantment_id"].AsString() : "",
+                    EnchantEffect = d.ContainsKey("enchantment_effect") ? d["enchantment_effect"].AsString() : "",
+                    EnchantValue = d.ContainsKey("enchantment_value") ? d["enchantment_value"].AsInt32() : 0,
+                    EnchantMin = d.ContainsKey("enchantment_min") ? d["enchantment_min"].AsInt32() : 0,
+                    EnchantMax = d.ContainsKey("enchantment_max") ? d["enchantment_max"].AsInt32() : 2,
+                    EnchantNameKey = d.ContainsKey("enchantment_name_key") ? d["enchantment_name_key"].AsString() : "",
+                    EnchantDescKey = d.ContainsKey("enchantment_desc_key") ? d["enchantment_desc_key"].AsString() : "",
+                    EnchantIcon = d.ContainsKey("enchantment_icon") ? d["enchantment_icon"].AsString() : "",
+                });
             }
             return list;
         }

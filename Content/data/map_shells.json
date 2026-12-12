@@ -42544,8 +42544,12 @@
 					"color": "#FFE6C4",
 					"energy": 1.45,
 					"shadow": true,
-					"shadow_blur": 1.35,
-					"angular_distance": 1.0
+					"shadow_blur": 1.30,
+					"angular_distance": 1.0,
+					"shadow_max_distance": 180.0,
+					"shadow_bias": 0.035,
+					"shadow_normal_bias": 1.15,
+					"note": "BATON_F_FIX：4 split + max_distance 180（覆盖整场，远处阴影不被剪掉）+ bias 0.035 / normal_bias 1.15（脚底阴影贴地、不悬空、不自阴影条纹）。"
 				},
 				"fill": {
 					"yaw_deg": 126.0,
@@ -42581,12 +42585,13 @@
 					"note": "PC 高品质手绘微缩档：SSAO 接触阴影 + 阈值 Glow（只吃自发光，hdr_threshold 不许低于 1.20，否则赤陶/灰泥亮面会被洗白）；SSIL/SSR/SDFGI/体积雾保持关闭。",
 					"ssao": {
 						"enabled": true,
-						"radius": 0.75,
-						"intensity": 1.35,
+						"radius": 1.60,
+						"intensity": 0.80,
 						"power": 1.5,
-						"detail": 0.5,
+						"detail": 0.30,
 						"horizon": 0.06,
-						"sharpness": 0.92
+						"sharpness": 0.92,
+						"note": "BATON_F_FIX：7m 大尺度微缩方块适配 —— 半径 1.6（旧 0.75 太小，在硬切面折角采样不足 → 高频黑噪点）、强度 0.8（旧 1.35 过猛，把 Flat Shading 的折角压成黑麻点）、detail 0.3（削弱大尺度细节层）。"
 					},
 					"glow": {
 						"enabled": true,

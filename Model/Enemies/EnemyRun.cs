@@ -808,7 +808,7 @@ namespace WarIsland.Model
             if (!Draft.Alive[index]) return AllocationResult.Fail("dead_target");
             int amount = Draft.Alloc[index];
             if (amount <= 0) return AllocationResult.Fail("nothing_assigned");
-            if (amount > Draft.Cap[index]) return AllocationResult.Fail("over_cap");
+            // BATON_F_FIX：不再拦 `amount > Cap` —— 允许溢出击杀（多出来的伤害自然作废）。
 
             var res = new AllocationResult { Ok = true };
             ApplyOne(res, index, amount);
@@ -882,7 +882,8 @@ namespace WarIsland.Model
                     int i = order[k];
                     if (Draft.Alloc[i] >= Draft.Cap[i]) continue;
                     int before = Draft.Alloc[i];
-                    Draft.TryFill(i);
+                    // 自动分伤只喂到"致死阈值"，绝不溢出（溢出会让"扣血 = 分配 − 格挡"这条账对不上）。
+                    Draft.TrySet(i, Math.Min(Draft.Cap[i], Draft.Alloc[i] + Draft.Remaining));
                     if (Draft.Alloc[i] != before) moved = true;
                 }
                 if (!moved) break;

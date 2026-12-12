@@ -3,11 +3,13 @@ using System.Collections.Generic;
 
 namespace WarIsland.Model
 {
-    /// <summary>长局牌组里的一张牌：只存 card_id + 是否已锻造，战斗时再还原成 CardInstance。</summary>
+    /// <summary>长局牌组里的一张牌：只存 card_id + 是否已锻造 + 附魔，战斗时再还原成 CardInstance。</summary>
     public sealed class RunCard
     {
         public string CardId = "";
         public bool Upgraded;
+        /// <summary>附魔 id（BATON_F）：一张牌最多一个，跨战斗保留到本局结束。</summary>
+        public string EnchantmentId = "";
     }
 
     /// <summary>路线图节点（运行期）。`Next` 只连向下一层，多岔路由 <see cref="MapGenerator"/> 生成。</summary>
@@ -104,8 +106,29 @@ namespace WarIsland.Model
         public int ResultAmount;
         public string ResultCardId = "";
         public string ResultScrollId = "";
+        /// <summary>本条结果实际命中的附魔 / 遗物 / 科技 / 诅咒（结果文案用，空 = 没有）。</summary>
+        public string ResultEnchantId = "";
+        public string ResultRelicId = "";
+        public string ResultTechId = "";
+        public string ResultCurseId = "";
+        /// <summary>本选项是否排了一场战斗（`start_battle` 掷中）。</summary>
+        public bool PendingBattle;
         public readonly Dictionary<string, int> Numbers =
             new Dictionary<string, int>(StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// 事件排出来的**额外战斗**（岔路追敌 / 黑铁巡逻硬闯）：不属于地图节点，
+    /// 打赢后只发额外战利品，不打三选一、不推进层数。
+    /// </summary>
+    public sealed class RunQueuedBattle
+    {
+        public int NodeId = -1;
+        public string LevelId = "";
+        public bool Elite;
+        public int GoldReward;
+        public bool RareCard;
+        public string SourceEventId = "";
     }
 
     /// <summary>给 UI 的只读牌组行（含升级态与全部卡面元数据；文案 key 由 ui.csv 解析）。</summary>
@@ -128,6 +151,18 @@ namespace WarIsland.Model
         public string Effect = "";
         public bool Permanent;
         public string TargetMode = "";
+        /// <summary>BATON_F：附魔（飘带 + 悬停链式提示读它；数值真源仍是 enchantments.json）。</summary>
+        public string EnchantmentId = "";
+        public string EnchantmentNameKey = "";
+        public string EnchantmentDescKey = "";
+        public string EnchantmentIcon = "";
+        public string EnchantmentEffect = "";
+        public int EnchantmentValue;
+        public int EnchantmentMin;
+        public int EnchantmentMax = 2;
+        /// <summary>不可打出（诅咒 / 状态牌）——界面置灰并解释原因。</summary>
+        public bool Unplayable;
+        public bool Curse;
     }
 
     public sealed class RunEnterResult
@@ -231,6 +266,23 @@ namespace WarIsland.Model
             return def != null && Techs.IsEligible(def, ResearchedTechs) ? def : null;
         }
 
+        // ---- BATON_F：附魔 / 遗物 / 事件额外战斗 ----
+        /// <summary>附魔注册表（桥在长局开局时挂上；空表 = 本局无附魔）。</summary>
+        public EnchantmentCatalog Enchantments { get; set; } = EnchantmentCatalog.Empty;
+        /// <summary>遗物注册表（桥在长局开局时挂上）。</summary>
+        public RelicCatalog RelicDefs { get; set; } = RelicCatalog.Empty;
+        /// <summary>本局已拾取的遗物（**只增不减**，同名不重复）。</summary>
+        public readonly List<string> Relics = new List<string>();
+        /// <summary>事件排出来的额外战斗（打完才能继续前进）。</summary>
+        public RunQueuedBattle QueuedBattle { get; private set; }
+
+        public bool HasRelic(string relicId)
+        {
+            return !string.IsNullOrEmpty(relicId) && Relics.Contains(relicId);
+        }
+
+        public RelicDef RelicFor(string relicId) => RelicDefs.Get(relicId);
+
         private readonly Rng _rng;
 
         private RunState(RunConfig config, PlanningConfig planning, LevelSet levels,
@@ -297,7 +349,7 @@ namespace WarIsland.Model
         public List<RunNode> AvailableNodes()
         {
             var result = new List<RunNode>();
-            if (Finished || ActiveNodeId >= 0) return result;
+            if (Finished || ActiveNodeId >= 0 || QueuedBattle != null) return result;
             if (LastNodeId < 0)
             {
                 foreach (RunNode node in Nodes)
@@ -403,6 +455,10 @@ namespace WarIsland.Model
         /// </summary>
         public RunActionResult BattleFinished(string outcome, int playerHp)
         {
+            // BATON_F：事件排出来的额外战斗——不占地图节点，胜负只发额外战利品。
+            if (QueuedBattle != null && ActiveNode == null)
+                return FinishQueuedBattle(outcome, playerHp);
+
             RunNode node = ActiveNode;
             if (node == null || !RunConfig.IsBattleType(node.Type))
                 return RunActionResult.Fail("no_battle_node");
@@ -446,6 +502,44 @@ namespace WarIsland.Model
             PendingReward.CardChoices.AddRange(GenerateRewardChoices(node.Type));
             PendingReward.ScrollId = RollRewardScroll(node.Type);
             return RunActionResult.Success("", gold, 0);
+        }
+
+        /// <summary>
+        /// 事件额外战斗的收尾（BATON_F）：赢了发额外金币 / 稀有牌，输了照常结束本局。
+        /// 不走三选一、不推进层数 —— 它在事件节点已经完成之后才开打。
+        /// </summary>
+        private RunActionResult FinishQueuedBattle(string outcome, int playerHp)
+        {
+            RunQueuedBattle battle = QueuedBattle;
+            QueuedBattle = null;
+            Hp = Clamp(playerHp, 0, MaxHp);
+            if (outcome != "win")
+            {
+                Hp = 0;
+                Finished = true;
+                Victory = false;
+                return RunActionResult.Success("", 0, 0);
+            }
+            if (battle.GoldReward > 0)
+            {
+                Gold += battle.GoldReward;
+                GoldEarned += battle.GoldReward;
+            }
+            string cardId = "";
+            if (battle.RareCard)
+            {
+                var pool = new List<CardDef>();
+                foreach (CardDef card in RewardPool())
+                    if (card.RarityOf(false) == CardRarities.Rare) pool.Add(card);
+                if (pool.Count == 0) pool = RewardPool();
+                if (pool.Count > 0)
+                {
+                    CardDef pick = pool[_rng.RangeInt(0, pool.Count - 1)];
+                    Deck.Add(new RunCard { CardId = pick.Id, Upgraded = false });
+                    cardId = pick.Id;
+                }
+            }
+            return RunActionResult.Success(cardId, battle.GoldReward, 0);
         }
 
         /// <summary>
@@ -813,6 +907,17 @@ namespace WarIsland.Model
         /// </summary>
         public RunActionResult ChooseEventOption(int optionIndex, int deckIndex = -1)
         {
+            var picks = new List<int>();
+            if (deckIndex >= 0) picks.Add(deckIndex);
+            return ChooseEventOption(optionIndex, picks);
+        }
+
+        /// <summary>
+        /// 结算一个事件选项（多选版，BATON_F）：`transform_card` / `remove_card` 可以一次挑 N 张。
+        /// 校验顺序固定：静态代价 → 挑牌（数量 / 范围 / 去重）→ 全部 ops 干跑 → 通过后才动状态。
+        /// </summary>
+        public RunActionResult ChooseEventOption(int optionIndex, IReadOnlyList<int> deckIndexes)
+        {
             if (Event == null) return RunActionResult.Fail("no_event");
             if (Event.Resolved) return RunActionResult.Fail("event_resolved");
             EventDef def = EventDefs.Get(Event.EventId);
@@ -820,46 +925,77 @@ namespace WarIsland.Model
                 return RunActionResult.Fail("event_option");
             EventOptionDef opt = def.Options[optionIndex];
 
+            // ---- ① 旧字段的静态代价（BATON_15 五个事件照旧）----
             if (opt.CostHp > 0 && Hp <= opt.CostHp) return RunActionResult.Fail("not_enough_hp");
             if (opt.CostGold > 0 && Gold < opt.CostGold) return RunActionResult.Fail("no_gold");
-            if (opt.RemoveCard && Deck.Count <= 1) return RunActionResult.Fail("last_card");
-            if (opt.NeedsCardPick)
-            {
-                if (deckIndex < 0 || deckIndex >= Deck.Count) return RunActionResult.Fail("need_card");
-                RunCard card = Deck[deckIndex];
-                if (opt.UpgradeCard)
-                {
-                    if (card.Upgraded) return RunActionResult.Fail("already_upgraded");
-                    CardDef cdef = CardDefFor(card.CardId);
-                    if (cdef == null || !cdef.HasUpgrade) return RunActionResult.Fail("no_upgrade");
-                }
-            }
-            string grantedScroll = "";
             if (!string.IsNullOrEmpty(opt.ScrollMode) && ScrollSlotsFull)
                 return RunActionResult.Fail("scroll_slots_full");
 
+            // ---- ② 挑牌：数量 / 范围 / 去重（新旧字段统一）----
+            var picks = new List<int>();
+            int needPicks = opt.PickCount;
+            if (needPicks > 0)
+            {
+                if (deckIndexes == null) return RunActionResult.Fail("need_card");
+                var seen = new HashSet<int>();
+                for (int i = 0; i < deckIndexes.Count; i++)
+                {
+                    int idx = deckIndexes[i];
+                    if (idx < 0 || idx >= Deck.Count) return RunActionResult.Fail("need_card");
+                    if (!seen.Add(idx)) return RunActionResult.Fail("need_card");
+                    picks.Add(idx);
+                }
+                if (picks.Count != needPicks) return RunActionResult.Fail("need_card");
+            }
+
+            // 旧字段（锻造 / 删牌）仍然只认第一张。
+            int legacyIndex = picks.Count > 0 ? picks[0] : -1;
+            if (opt.UpgradeCard)
+            {
+                RunCard card = Deck[legacyIndex];
+                if (card.Upgraded) return RunActionResult.Fail("already_upgraded");
+                CardDef cdef = CardDefFor(card.CardId);
+                if (cdef == null || !cdef.HasUpgrade) return RunActionResult.Fail("no_upgrade");
+            }
+
+            // ---- ③ 全部 ops 干跑：任何一条不满足都不改状态 ----
+            string invalid = ValidateEventOps(opt, picks);
+            if (!string.IsNullOrEmpty(invalid)) return RunActionResult.Fail(invalid);
+
             // ---- 以上全部校验通过，下面才真正改状态 ----
-            int hpChanged = 0;
+            var outcome = new EventApplyResult();
             if (opt.CostHp > 0)
             {
                 Hp -= opt.CostHp;
-                hpChanged -= opt.CostHp;
+                outcome.HpChanged -= opt.CostHp;
+                outcome.CostHp += opt.CostHp;
             }
-            if (opt.CostGold > 0) Gold -= opt.CostGold;
+            if (opt.CostGold > 0)
+            {
+                Gold -= opt.CostGold;
+                outcome.GoldDelta -= opt.CostGold;
+                outcome.CostGold += opt.CostGold;
+            }
             if (opt.GainGold > 0)
             {
                 Gold += opt.GainGold;
                 GoldEarned += opt.GainGold;
+                outcome.GoldDelta += opt.GainGold;
             }
-            if (opt.MaxHpGain > 0) MaxHp += opt.MaxHpGain;
+            if (opt.MaxHpGain > 0)
+            {
+                MaxHp += opt.MaxHpGain;
+                outcome.MaxHpDelta += opt.MaxHpGain;
+            }
             if (opt.HealHp > 0)
             {
                 int healed = Math.Min(opt.HealHp, Math.Max(MaxHp - Hp, 0));
                 Hp += healed;
-                hpChanged += healed;
+                outcome.HpChanged += healed;
+                outcome.Heal += healed;
             }
 
-            string resultCardId = "";
+            string grantedScroll = "";
             if (!string.IsNullOrEmpty(opt.ScrollMode))
             {
                 grantedScroll = PickEventScroll(opt);
@@ -871,13 +1007,13 @@ namespace WarIsland.Model
                 if (card != null)
                 {
                     Deck.Add(new RunCard { CardId = card.Id, Upgraded = false });
-                    resultCardId = card.Id;
+                    outcome.CardId = card.Id;
                 }
             }
             if (opt.UpgradeCard)
             {
-                Deck[deckIndex].Upgraded = true;
-                resultCardId = Deck[deckIndex].CardId;
+                Deck[legacyIndex].Upgraded = true;
+                outcome.CardId = Deck[legacyIndex].CardId;
             }
             else if (opt.RandomUpgradeCard)
             {
@@ -885,29 +1021,516 @@ namespace WarIsland.Model
                 if (index >= 0)
                 {
                     Deck[index].Upgraded = true;
-                    resultCardId = Deck[index].CardId;
+                    outcome.CardId = Deck[index].CardId;
                 }
             }
             else if (opt.RemoveCard)
             {
-                resultCardId = Deck[deckIndex].CardId;
-                Deck.RemoveAt(deckIndex);
+                outcome.CardId = Deck[legacyIndex].CardId;
+                Deck.RemoveAt(legacyIndex);
                 RemovedCards += 1;
+                outcome.Removed += 1;
             }
+
+            ApplyEventOps(opt, picks, outcome);
 
             Event.Resolved = true;
             Event.ChosenOption = optionIndex;
             Event.ResultKey = opt.ResultKey;
-            Event.ResultCardId = resultCardId;
+            Event.ResultCardId = outcome.CardId;
             Event.ResultScrollId = grantedScroll;
-            Event.ResultAmount = opt.GainGold > 0 ? opt.GainGold : Math.Abs(hpChanged);
-            Event.Numbers["hp"] = hpChanged;
-            Event.Numbers["gold"] = opt.GainGold - opt.CostGold;
-            Event.Numbers["max_hp"] = opt.MaxHpGain;
-            Event.Numbers["heal"] = opt.HealHp;
-            Event.Numbers["cost_hp"] = opt.CostHp;
-            Event.Numbers["cost_gold"] = opt.CostGold;
-            return RunActionResult.Success(resultCardId, Event.ResultAmount, opt.CostGold);
+            Event.ResultEnchantId = outcome.EnchantId;
+            Event.ResultRelicId = outcome.RelicId;
+            Event.ResultTechId = outcome.TechId;
+            Event.ResultCurseId = outcome.CurseId;
+            Event.ResultAmount = outcome.GoldDelta > 0 ? outcome.GoldDelta : Math.Abs(outcome.HpChanged);
+            Event.Numbers["hp"] = outcome.HpChanged;
+            Event.Numbers["gold"] = outcome.GoldDelta;
+            Event.Numbers["max_hp"] = outcome.MaxHpDelta;
+            Event.Numbers["heal"] = outcome.Heal;
+            Event.Numbers["cost_hp"] = outcome.CostHp;
+            Event.Numbers["cost_gold"] = outcome.CostGold;
+            Event.Numbers["cards"] = outcome.Removed;
+            return RunActionResult.Success(outcome.CardId, Event.ResultAmount, opt.CostGold);
+        }
+
+        /// <summary>结算过程中累积的结果（结果文案 / 快照都读这一份）。</summary>
+        private sealed class EventApplyResult
+        {
+            public string CardId = "";
+            public string EnchantId = "";
+            public string RelicId = "";
+            public string TechId = "";
+            public string CurseId = "";
+            public int HpChanged;
+            public int GoldDelta;
+            public int MaxHpDelta;
+            public int Heal;
+            public int CostHp;
+            public int CostGold;
+            public int Removed;
+        }
+
+        /// <summary>
+        /// ops 干跑：按顺序模拟血量 / 上限 / 金币 / 牌组张数，任何一步越界就返回拒绝码。
+        /// 血量代价一律按区间上限校验（实际掷点 ≤ 上限 → 应用时绝不会把玩家打到 0）。
+        /// </summary>
+        private string ValidateEventOps(EventOptionDef opt, List<int> picks)
+        {
+            if (opt.Ops.Count == 0) return "";
+            int hp = Hp;
+            int maxHp = MaxHp;
+            int gold = Gold;
+            int deckCount = Deck.Count;
+            int pickCursor = 0;
+            for (int i = 0; i < opt.Ops.Count; i++)
+            {
+                EventOpDef op = opt.Ops[i];
+                switch (op.Op)
+                {
+                    case EventOps.TransformCard:
+                        for (int k = 0; k < Math.Max(op.Value, 1); k++)
+                        {
+                            if (pickCursor >= picks.Count) return "need_card";
+                            pickCursor += 1;
+                        }
+                        break;
+                    case EventOps.RemoveCard:
+                    {
+                        int n = Math.Max(op.Value, 1);
+                        if (deckCount - n <= 0) return "last_card";
+                        deckCount -= n;
+                        for (int k = 0; k < n; k++)
+                        {
+                            if (pickCursor >= picks.Count) return "need_card";
+                            pickCursor += 1;
+                        }
+                        break;
+                    }
+                    case EventOps.EnchantCard:
+                    {
+                        if (op.Mode == EnchantmentService.ModeRandomMatching)
+                        {
+                            if (!HasEnchantTarget(op)) return "no_eligible_card";
+                            break;
+                        }
+                        if (pickCursor >= picks.Count) return "need_card";
+                        int idx = picks[pickCursor];
+                        pickCursor += 1;
+                        if (!CanEnchantAt(idx, op.EnchantId, out string reason)) return reason;
+                        break;
+                    }
+                    case EventOps.ModifyMaxHp:
+                        maxHp = Math.Max(1, maxHp + op.Value);
+                        hp = Math.Min(hp, maxHp);
+                        if (hp < 1) hp = 1;
+                        break;
+                    case EventOps.AddCurse:
+                    {
+                        CardDef curse = CardDefFor(op.CardId);
+                        if (curse == null || !curse.Curse) return "curse_invalid";
+                        deckCount += 1;
+                        break;
+                    }
+                    case EventOps.GrantTech:
+                        if (!string.IsNullOrEmpty(op.TechId))
+                        {
+                            if (EligibleTech(op.TechId) == null) return "tech_unavailable";
+                        }
+                        else if (EligibleTechs().Count == 0) return "tech_unavailable";
+                        break;
+                    case EventOps.AddRelic:
+                        if (!string.IsNullOrEmpty(op.RelicId))
+                        {
+                            if (RelicDefs.Get(op.RelicId) == null) return "relic_unknown";
+                            if (HasRelic(op.RelicId)) return "relic_owned";
+                        }
+                        else if (!HasRelicCandidate(op.RarityMin)) return "no_eligible_relic";
+                        break;
+                    case EventOps.LoseHp:
+                    {
+                        int amount = Math.Max(op.MaxValue, Math.Max(op.MinValue, 0));
+                        if (hp - amount < 1) return "not_enough_hp";
+                        hp -= amount;
+                        break;
+                    }
+                    case EventOps.HealHp:
+                        break;
+                    case EventOps.GainGold:
+                        gold += Math.Max(op.Value, 0);
+                        break;
+                    case EventOps.LoseGold:
+                        if (gold < op.Value) return "no_gold";
+                        gold -= op.Value;
+                        break;
+                    case EventOps.LoseGoldAll:
+                        gold = Math.Max(gold - Math.Max(op.Value, 0), 0);
+                        break;
+                    case EventOps.AddCard:
+                        if (CardDefFor(op.CardId) == null) return "card_unknown";
+                        deckCount += 1;
+                        break;
+                    case EventOps.StartBattle:
+                        break;
+                }
+            }
+            return "";
+        }
+
+        /// <summary>ops 真正落地（已通过 <see cref="ValidateEventOps"/>）。</summary>
+        private void ApplyEventOps(EventOptionDef opt, List<int> picks, EventApplyResult outcome)
+        {
+            if (opt.Ops.Count == 0) return;
+            int pickCursor = 0;
+            for (int i = 0; i < opt.Ops.Count; i++)
+            {
+                EventOpDef op = opt.Ops[i];
+                switch (op.Op)
+                {
+                    case EventOps.TransformCard:
+                        for (int k = 0; k < Math.Max(op.Value, 1); k++)
+                        {
+                            if (pickCursor >= picks.Count) break;
+                            TransformAt(picks[pickCursor], op.CardTypeFilter, outcome);
+                            pickCursor += 1;
+                        }
+                        break;
+                    case EventOps.RemoveCard:
+                    {
+                        int n = Math.Max(op.Value, 1);
+                        var remove = new List<int>();
+                        for (int k = 0; k < n && pickCursor < picks.Count; k++)
+                        {
+                            remove.Add(picks[pickCursor]);
+                            pickCursor += 1;
+                        }
+                        remove.Sort();
+                        for (int k = remove.Count - 1; k >= 0; k--)
+                        {
+                            if (remove[k] < 0 || remove[k] >= Deck.Count) continue;
+                            outcome.CardId = Deck[remove[k]].CardId;
+                            Deck.RemoveAt(remove[k]);
+                            RemovedCards += 1;
+                            outcome.Removed += 1;
+                        }
+                        break;
+                    }
+                    case EventOps.EnchantCard:
+                    {
+                        int idx;
+                        if (op.Mode == EnchantmentService.ModeRandomMatching)
+                        {
+                            idx = PickRandomEnchantIndex(op);
+                        }
+                        else
+                        {
+                            if (pickCursor >= picks.Count) break;
+                            idx = picks[pickCursor];
+                            pickCursor += 1;
+                        }
+                        if (idx >= 0) AttachEnchantAt(idx, op.EnchantId, outcome);
+                        break;
+                    }
+                    case EventOps.ModifyMaxHp:
+                    {
+                        MaxHp = Math.Max(1, MaxHp + op.Value);
+                        Hp = Math.Clamp(Hp, 1, MaxHp);
+                        outcome.MaxHpDelta += op.Value;
+                        break;
+                    }
+                    case EventOps.AddCurse:
+                        Deck.Add(new RunCard { CardId = op.CardId, Upgraded = false });
+                        outcome.CurseId = op.CardId;
+                        outcome.CardId = outcome.CardId == "" ? op.CardId : outcome.CardId;
+                        break;
+                    case EventOps.GrantTech:
+                    {
+                        string granted = GrantTechInternal(op.TechId);
+                        if (!string.IsNullOrEmpty(granted)) outcome.TechId = granted;
+                        break;
+                    }
+                    case EventOps.AddRelic:
+                    {
+                        string relicId = op.RelicId;
+                        if (string.IsNullOrEmpty(relicId))
+                        {
+                            var pool = RelicCandidates(op.RarityMin);
+                            if (pool.Count > 0) relicId = pool[_rng.RangeInt(0, pool.Count - 1)].Id;
+                        }
+                        if (!string.IsNullOrEmpty(relicId)) GrantRelicInternal(relicId, outcome);
+                        break;
+                    }
+                    case EventOps.LoseHp:
+                    {
+                        int amount = RollRange(op.MinValue, op.MaxValue);
+                        Hp = Math.Max(Hp - amount, 1);
+                        outcome.HpChanged -= amount;
+                        outcome.CostHp += amount;
+                        break;
+                    }
+                    case EventOps.HealHp:
+                    {
+                        int amount = RollRange(op.MinValue, op.MaxValue);
+                        int healed = Math.Min(amount, Math.Max(MaxHp - Hp, 0));
+                        Hp += healed;
+                        outcome.HpChanged += healed;
+                        outcome.Heal += healed;
+                        break;
+                    }
+                    case EventOps.GainGold:
+                        Gold += Math.Max(op.Value, 0);
+                        GoldEarned += Math.Max(op.Value, 0);
+                        outcome.GoldDelta += Math.Max(op.Value, 0);
+                        break;
+                    case EventOps.LoseGold:
+                        Gold = Math.Max(Gold - op.Value, 0);
+                        outcome.GoldDelta -= op.Value;
+                        outcome.CostGold += op.Value;
+                        break;
+                    case EventOps.LoseGoldAll:
+                    {
+                        int paid = Math.Min(Gold, Math.Max(op.Value, 0));
+                        Gold -= paid;
+                        outcome.GoldDelta -= paid;
+                        outcome.CostGold += paid;
+                        break;
+                    }
+                    case EventOps.AddCard:
+                    {
+                        CardDef card = CardDefFor(op.CardId);
+                        if (card == null) break;
+                        Deck.Add(new RunCard { CardId = card.Id, Upgraded = false });
+                        outcome.CardId = card.Id;
+                        break;
+                    }
+                    case EventOps.StartBattle:
+                        RollQueuedBattle(op);
+                        break;
+                }
+            }
+        }
+
+        private int RollRange(int min, int max)
+        {
+            int lo = Math.Max(min, 0);
+            int hi = Math.Max(max, lo);
+            return hi > lo ? _rng.RangeInt(lo, hi) : lo;
+        }
+
+        private static int RarityRank(string rarity)
+        {
+            switch (rarity)
+            {
+                case CardRarities.Rare: return 2;
+                case CardRarities.Uncommon: return 1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>指定牌变成"同稀有度或更高"的随机牌（新牌不继承锻造与附魔）。</summary>
+        private void TransformAt(int index, string cardTypeFilter, EventApplyResult outcome)
+        {
+            if (index < 0 || index >= Deck.Count) return;
+            RunCard old = Deck[index];
+            CardDef oldDef = CardDefFor(old.CardId);
+            int oldRank = oldDef != null ? RarityRank(oldDef.RarityOf(false)) : 0;
+            var pool = new List<CardDef>();
+            foreach (CardDef card in RewardPool())
+            {
+                if (!string.IsNullOrEmpty(cardTypeFilter) &&
+                    !string.Equals(card.CardType, cardTypeFilter, StringComparison.Ordinal)) continue;
+                if (RarityRank(card.RarityOf(false)) < oldRank) continue;
+                pool.Add(card);
+            }
+            if (pool.Count == 0) return;
+            CardDef pick = pool[_rng.RangeInt(0, pool.Count - 1)];
+            Deck[index] = new RunCard { CardId = pick.Id, Upgraded = false };
+            outcome.CardId = pick.Id;
+        }
+
+        /// <summary>这张牌能不能刻这条附魔（事件挑牌器 / 遗物随机匹配共用）。</summary>
+        public bool CanEnchantAt(int index, string enchantId, out string reason)
+        {
+            reason = "";
+            if (index < 0 || index >= Deck.Count) { reason = "deck_index"; return false; }
+            RunCard card = Deck[index];
+            return EnchantmentService.CanEnchant(Enchantments, enchantId, CardDefFor(card.CardId),
+                !string.IsNullOrEmpty(card.EnchantmentId), out reason);
+        }
+
+        /// <summary>在牌组里随机挑一张能刻这条附魔的牌（`mode=random_matching`）。</summary>
+        private int PickRandomEnchantIndex(EventOpDef op)
+        {
+            var pool = new List<int>();
+            for (int i = 0; i < Deck.Count; i++)
+            {
+                if (!CanEnchantAt(i, op.EnchantId, out _)) continue;
+                if (!string.IsNullOrEmpty(op.CardTypeFilter))
+                {
+                    CardDef def = CardDefFor(Deck[i].CardId);
+                    if (def == null || !string.Equals(def.CardType, op.CardTypeFilter, StringComparison.Ordinal))
+                        continue;
+                }
+                pool.Add(i);
+            }
+            if (pool.Count == 0) return -1;
+            return pool[_rng.RangeInt(0, pool.Count - 1)];
+        }
+
+        /// <summary>是否存在可被这张附魔命中的牌（干跑用，**不掷随机**）。</summary>
+        private bool HasEnchantTarget(EventOpDef op)
+        {
+            for (int i = 0; i < Deck.Count; i++)
+            {
+                if (!CanEnchantAt(i, op.EnchantId, out _)) continue;
+                if (!string.IsNullOrEmpty(op.CardTypeFilter))
+                {
+                    CardDef def = CardDefFor(Deck[i].CardId);
+                    if (def == null || !string.Equals(def.CardType, op.CardTypeFilter, StringComparison.Ordinal))
+                        continue;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>把附魔刻到指定牌上（唯一写入口；调用前已校验资格）。</summary>
+        private void AttachEnchantAt(int index, string enchantId, EventApplyResult outcome)
+        {
+            if (!CanEnchantAt(index, enchantId, out _)) return;
+            Deck[index].EnchantmentId = enchantId;
+            outcome.EnchantId = enchantId;
+        }
+
+        /// <summary>解锁一条科技（指定或随机当前可研究）；返回真正解锁的 id。</summary>
+        private string GrantTechInternal(string techId)
+        {
+            TechDef def;
+            if (!string.IsNullOrEmpty(techId))
+            {
+                def = EligibleTech(techId);
+                // 指定科技已研究 / 前置不满足 → 什么都不做；**绝不**回落到随机（那是另一种承诺）。
+                if (def == null) return "";
+            }
+            else
+            {
+                List<TechDef> pool = EligibleTechs();
+                if (pool.Count == 0) return "";
+                def = pool[_rng.RangeInt(0, pool.Count - 1)];
+            }
+            if (def == null || ResearchedTechs.Contains(def.Id)) return "";
+            ResearchedTechs.Add(def.Id);
+            return def.Id;
+        }
+
+        /// <summary>
+        /// 拾取遗物（唯一入口）：先入袋，再按 data 的 `pickup_ops` 走**事件同一套**原子效果。
+        /// 同名遗物不重复拾取；未知 id 直接拒绝。
+        /// </summary>
+        public RunActionResult GrantRelic(string relicId)
+        {
+            var outcome = new EventApplyResult();
+            string reason = GrantRelicInternal(relicId, outcome);
+            if (!string.IsNullOrEmpty(reason)) return RunActionResult.Fail(reason);
+            return RunActionResult.Success(relicId, 0, 0);
+        }
+
+        private string GrantRelicInternal(string relicId, EventApplyResult outcome)
+        {
+            RelicDef def = RelicDefs.Get(relicId);
+            if (def == null) return "relic_unknown";
+            if (HasRelic(relicId)) return "relic_owned";
+            Relics.Add(relicId);
+            outcome.RelicId = relicId;
+            if (def.PickupOps.Count == 0) return "";
+            var synthetic = new EventOptionDef();
+            synthetic.Ops.AddRange(def.PickupOps);
+            ApplyEventOps(synthetic, new List<int>(), outcome);
+            return "";
+        }
+
+        /// <summary>未拥有的遗物里、稀有度 ≥ rarityMin 的那一批（空 = 不限）。</summary>
+        private List<RelicDef> RelicCandidates(string rarityMin)
+        {
+            int floor = string.IsNullOrEmpty(rarityMin) ? 0 : RarityRank(rarityMin);
+            var pool = new List<RelicDef>();
+            foreach (RelicDef def in RelicDefs.All)
+            {
+                if (HasRelic(def.Id)) continue;
+                if (RarityRank(def.Rarity) < floor) continue;
+                pool.Add(def);
+            }
+            return pool;
+        }
+
+        private bool HasRelicCandidate(string rarityMin)
+        {
+            return RelicCandidates(rarityMin).Count > 0;
+        }
+
+        /// <summary>事件掷出额外战斗：写进 <see cref="QueuedBattle"/>，事件界面据此立刻开打。</summary>
+        private void RollQueuedBattle(EventOpDef op)
+        {
+            int chance = Math.Clamp(op.Chance, 0, 100);
+            if (chance <= 0) return;
+            if (_rng.RangeInt(1, 100) > chance) return;
+            string levelId;
+            if (op.Elite && !string.IsNullOrEmpty(Config.Map.Generator.EliteLevel))
+            {
+                levelId = Config.Map.Generator.EliteLevel;
+            }
+            else
+            {
+                var pool = Config.Map.NormalPool;
+                levelId = pool.Count > 0 ? pool[_rng.RangeInt(0, pool.Count - 1)] : "";
+            }
+            if (string.IsNullOrEmpty(levelId)) return;
+            QueuedBattle = new RunQueuedBattle
+            {
+                NodeId = Event != null ? Event.NodeId : -1,
+                LevelId = levelId,
+                Elite = op.Elite,
+                GoldReward = Math.Max(op.GoldReward, 0),
+                RareCard = op.RareCard,
+                SourceEventId = Event != null ? Event.EventId : "",
+            };
+            if (Event != null) Event.PendingBattle = true;
+        }
+
+        /// <summary>清空事件额外战斗（胜负已结算 / 玩家重开）。</summary>
+        public void ClearQueuedBattle()
+        {
+            QueuedBattle = null;
+            if (Event != null) Event.PendingBattle = false;
+        }
+
+        /// <summary>
+        /// **自检导航专用**：把当前事件按"无事发生"记账并标记已结算，**不应用任何 ops**。
+        /// 只给 <see cref="RunNavigator"/> 路过中间事件用 —— 避免导航顺手塞诅咒 / 排战斗，
+        /// 也不让"三选一全是 ops"的事件把路径卡死。真正的选项结算仍只走 ChooseEventOption。
+        /// </summary>
+        public void SkipEventForNavigation()
+        {
+            if (Event == null) return;
+            Event.Resolved = true;
+            Event.ChosenOption = -1;
+            Event.ResultKey = "run.event.skipped";
+        }
+
+        /// <summary>
+        /// **自检钩子**：直接执行一条事件原子效果（不经事件节点）。
+        /// 只给 `--check` 的边界用例用（生命上限下限 / 科技前置），真玩法只能走
+        /// <see cref="ChooseEventOption(int, IReadOnlyList{int})"/>。
+        /// </summary>
+        public RunActionResult ApplyEventOpForCheck(EventOpDef op)
+        {
+            if (op == null) return RunActionResult.Fail("op_missing");
+            if (!op.IsValid(out string error)) return RunActionResult.Fail(error);
+            var synthetic = new EventOptionDef();
+            synthetic.Ops.Add(op);
+            var outcome = new EventApplyResult();
+            ApplyEventOps(synthetic, new List<int>(), outcome);
+            return RunActionResult.Success(outcome.CardId, outcome.GoldDelta, 0);
         }
 
         private string PickEventScroll(EventOptionDef opt)
@@ -1061,7 +1684,7 @@ namespace WarIsland.Model
             var pool = new List<CardDef>();
             foreach (CardDef card in Planning.Cards.Values)
             {
-                if (card == null || card.StatusCard || card.Count != 0) continue;
+                if (card == null || card.StatusCard || card.Curse || card.Unplayable || card.Count != 0) continue;
                 pool.Add(card);
             }
             pool.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
@@ -1118,7 +1741,22 @@ namespace WarIsland.Model
         {
             var list = new List<DeckCardSpec>(Deck.Count);
             foreach (RunCard card in Deck)
-                list.Add(new DeckCardSpec { CardId = card.CardId, Upgraded = card.Upgraded });
+            {
+                var spec = new DeckCardSpec { CardId = card.CardId, Upgraded = card.Upgraded };
+                EnchantmentDef ench = Enchantments.Get(card.EnchantmentId);
+                if (ench != null)
+                {
+                    spec.EnchantmentId = ench.Id;
+                    spec.EnchantEffect = ench.Effect;
+                    spec.EnchantValue = ench.Value;
+                    spec.EnchantMin = ench.MinValue;
+                    spec.EnchantMax = ench.MaxValue;
+                    spec.EnchantNameKey = ench.NameKey;
+                    spec.EnchantDescKey = ench.DescKey;
+                    spec.EnchantIcon = ench.Icon;
+                }
+                list.Add(spec);
+            }
             return list;
         }
 
@@ -1135,7 +1773,19 @@ namespace WarIsland.Model
                     CardId = card.CardId,
                     Upgraded = card.Upgraded,
                     CanUpgrade = !card.Upgraded && def != null && def.HasUpgrade,
+                    EnchantmentId = card.EnchantmentId ?? "",
                 };
+                EnchantmentDef ench = Enchantments.Get(card.EnchantmentId);
+                if (ench != null)
+                {
+                    row.EnchantmentNameKey = ench.NameKey;
+                    row.EnchantmentDescKey = ench.DescKey;
+                    row.EnchantmentIcon = ench.Icon;
+                    row.EnchantmentEffect = ench.Effect;
+                    row.EnchantmentValue = ench.Value;
+                    row.EnchantmentMin = ench.MinValue;
+                    row.EnchantmentMax = ench.MaxValue;
+                }
                 if (def != null)
                 {
                     row.Rarity = def.RarityOf(card.Upgraded);
@@ -1151,6 +1801,8 @@ namespace WarIsland.Model
                     row.Effect = def.Effect;
                     row.Permanent = def.Permanent;
                     row.TargetMode = def.TargetMode;
+                    row.Unplayable = def.Unplayable;
+                    row.Curse = def.Curse;
                 }
                 rows.Add(row);
             }

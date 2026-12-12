@@ -174,7 +174,9 @@
 			"margin_bottom_narrow": -0.32,
 			"top_probe_h": 3.35,
 			"focus_iters": 6,
-			"rect_pad": 0.2
+			"rect_pad": 0.2,
+			"roof_clear_px": 34.0,
+			"note2": "BATON_F_FIX：安全区上沿还会被「顶栏底边(实测) − roof_clear_px」再夹一次 —— 这就是最上一行建筑顶部与顶栏之间那 28~40px 呼吸缝的唯一真值。34 = 1920x1080 下的目标像素；改大 = 棋盘整体更下沉/更拉远，改小 = 更贴顶栏。"
 		}
 	},
 	"axes": {
@@ -845,17 +847,15 @@
 			"target_mode": "none_global",
 			"cost_cp": 1,
 			"count": 0,
-			"icon_path": "res://Content/ui/icons/status_strength.svg",
+			"icon_path": "res://Content/ui/icons/status_frenzy.svg",
 			"ops": [
-				{ "op": "self_status", "status_id": "strength", "stacks": 2 },
-				{ "op": "self_status", "status_id": "next_turn_lose_strength", "stacks": 2 }
+				{ "op": "self_status", "status_id": "frenzy", "stacks": 2 }
 			],
 			"upgrade": {
 				"name_key": "card.general_fury.plus",
 				"desc_key": "card.general_fury.plus.desc",
 				"ops": [
-					{ "op": "self_status", "status_id": "strength", "stacks": 3 },
-					{ "op": "self_status", "status_id": "next_turn_lose_strength", "stacks": 3 }
+					{ "op": "self_status", "status_id": "frenzy", "stacks": 3 }
 				]
 			}
 		},
@@ -984,6 +984,63 @@
 			"cost_cp": 1,
 			"count": 0,
 			"icon_path": "res://Content/art/图标/flag.svg"
+		},
+		{
+			"id": "recruiter",
+			"display_name": "征募官",
+			"name_key": "card.recruiter",
+			"desc_key": "card.recruiter.desc",
+			"rarity": "common",
+			"card_type": "strategy",
+			"lifecycle": "exhaust",
+			"required_tile_strategy": "recruit",
+			"spawn_entries": [
+				{ "unit_id": "alliance_militia", "count": 3 }
+			],
+			"target_mode": "strategy_tile",
+			"cost_cp": 1,
+			"count": 0,
+			"icon_path": "res://Content/ui/icons/relic_militia_squad.svg",
+			"upgrade": {
+				"name_key": "card.recruiter.plus",
+				"desc_key": "card.recruiter.plus.desc",
+				"spawn_entries": [
+					{ "unit_id": "alliance_militia", "count": 5 }
+				]
+			}
+		},
+		{
+			"id": "curse_heavy_memory",
+			"display_name": "沉重记忆",
+			"name_key": "card.curse_heavy_memory",
+			"desc_key": "card.curse_heavy_memory.desc",
+			"rarity": "common",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 0,
+			"count": 0,
+			"status_card": true,
+			"unplayable": true,
+			"curse": true,
+			"icon_path": "res://Content/ui/icons/status_weak.svg"
+		},
+		{
+			"id": "curse_iron_shackle",
+			"display_name": "黑铁枷锁",
+			"name_key": "card.curse_iron_shackle",
+			"desc_key": "card.curse_iron_shackle.desc",
+			"rarity": "common",
+			"card_type": "general",
+			"lifecycle": "normal",
+			"target_mode": "none_global",
+			"cost_cp": 0,
+			"count": 0,
+			"status_card": true,
+			"unplayable": true,
+			"curse": true,
+			"curse_hand_end": { "mode": "lose_hp", "value": 1 },
+			"icon_path": "res://Content/ui/icons/relic_veteran_seal.svg"
 		}
 	],
 	"deck": {

@@ -53,8 +53,8 @@ namespace WarIsland.Model
                     if (node == null) return null;
                     if (i == path.Count - 1)
                     {
-                        run.EnterNode(node.Id);
-                        return node;
+                        RunEnterResult enter = run.EnterNode(node.Id);
+                        return enter.Ok && run.ActiveNodeId == node.Id ? node : null;
                     }
                     ResolveIntermediate(run, node, hp);
                 }
@@ -96,26 +96,28 @@ namespace WarIsland.Model
             if (node.Type == RunConfig.TypeEvent)
             {
                 run.EnterNode(node.Id);
-                EventDef def = run.EventDefs.Get(run.Event != null ? run.Event.EventId : "");
-                if (def != null)
-                {
-                    int index = SafeEventOption(def);
-                    if (index >= 0) run.ChooseEventOption(index);
-                }
+                // BATON_F：中间事件不替玩家做任何选择（附魔 / 诅咒 / 战斗都不许被导航"顺手"结算）。
+                run.SkipEventForNavigation();
                 run.LeaveEvent();
             }
         }
 
-        /// <summary>挑一个不扣血 / 不扣金 / 不给牌的最安全选项（导航用）。</summary>
+        /// <summary>
+        /// 挑一个不会改状态、也不需要挑牌的选项（导航用）。
+        /// BATON_F：新事件的"三选一"里常有附魔 / 遗物 / 战斗 / 变化 2 张——
+        /// 导航只认**没有 ops** 的纯离开项，避免中途把事件卡成"已进入未结算"。
+        /// </summary>
         public static int SafeEventOption(EventDef def)
         {
             if (def == null) return -1;
             for (int i = 0; i < def.Options.Count; i++)
             {
                 EventOptionDef opt = def.Options[i];
+                if (opt.Ops.Count > 0) continue;
                 if (opt.CostHp > 0 || opt.CostGold > 0) continue;
                 if (!string.IsNullOrEmpty(opt.CardMode) || !string.IsNullOrEmpty(opt.ScrollMode)) continue;
                 if (opt.UpgradeCard || opt.RemoveCard || opt.RandomUpgradeCard) continue;
+                if (opt.NeedsCardPick) continue;
                 return i;
             }
             return def.Options.Count > 0 ? def.Options.Count - 1 : -1;
