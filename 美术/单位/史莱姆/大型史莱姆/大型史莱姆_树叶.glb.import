@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bi63hb5j2fw3h"
-path="res://.godot/imported/hills_tree_broadleaf_b.glb-191fe411ef1a06f7bb21d6288bbb9672.scn"
+uid="uid://cvvqkpkesyy6t"
+path="res://.godot/imported/大型史莱姆_树叶.glb-7101356fae6973bfd95f75bf2d597380.scn"
 
 [deps]
 
-source_file="res://美术/装饰品/丘陵/hills_tree_broadleaf_b.glb"
-dest_files=["res://.godot/imported/hills_tree_broadleaf_b.glb-191fe411ef1a06f7bb21d6288bbb9672.scn"]
+source_file="res://美术/单位/史莱姆/大型史莱姆/大型史莱姆_树叶.glb"
+dest_files=["res://.godot/imported/大型史莱姆_树叶.glb-7101356fae6973bfd95f75bf2d597380.scn"]
 
 [params]
 

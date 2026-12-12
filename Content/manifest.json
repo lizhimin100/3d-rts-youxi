@@ -1867,7 +1867,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 467970
+			"size": 467982
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2351,7 +2351,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 35196
+			"size": 35255
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",

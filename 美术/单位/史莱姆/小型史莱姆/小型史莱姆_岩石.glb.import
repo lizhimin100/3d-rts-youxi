@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://d2jcahdx5rwmb"
-path="res://.godot/imported/hills_tree_pine_a.glb-1906cc9e5e28a0a4dc39a49684e7582d.scn"
+uid="uid://d0ycmr8jfwage"
+path="res://.godot/imported/小型史莱姆_岩石.glb-fc4a5d20ce27a56051b604641ce7cb3e.scn"
 
 [deps]
 
-source_file="res://美术/装饰品/丘陵/hills_tree_pine_a.glb"
-dest_files=["res://.godot/imported/hills_tree_pine_a.glb-1906cc9e5e28a0a4dc39a49684e7582d.scn"]
+source_file="res://美术/单位/史莱姆/小型史莱姆/小型史莱姆_岩石.glb"
+dest_files=["res://.godot/imported/小型史莱姆_岩石.glb-fc4a5d20ce27a56051b604641ce7cb3e.scn"]
 
 [params]
 

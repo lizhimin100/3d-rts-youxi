@@ -787,11 +787,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人战士.glb",
+			"model_path": "res://美术/单位/黑铁/黑铁战士/黑铁战士.glb",
 			"model_scale": 1.05,
 			"use_placeholder_mesh": false,
-			"note": "黑铁战士（BATON_12 定稿）：20 血 / 1 甲 / 3 攻 / 3 人口。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "黑铁战士（BATON_12 定稿）：20 血 / 1 甲 / 3 攻 / 3 人口。2026-12-12 换用黑铁专属新模型。",
+			"icon_path": "res://美术/单位/黑铁/黑铁战士/黑铁战士.png"
 		},
 		{
 			"id": "iron_knight",

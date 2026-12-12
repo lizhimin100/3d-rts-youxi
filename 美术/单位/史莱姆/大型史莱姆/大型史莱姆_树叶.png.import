@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dcnisd6cx25fw"
-path="res://.godot/imported/hills_tree_pine_a_hill_atlas_main.png-5593e9a02f5f06df371c857a836b4499.ctex"
+uid="uid://dtnb08je5q7d1"
+path="res://.godot/imported/大型史莱姆_树叶.png-17f9840df059cd23d155b23afd78c546.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "0a53b552a6675bc9a2e46249cce90772"
 }
 
 [deps]
 
-source_file="res://美术/装饰品/丘陵/hills_tree_pine_a_hill_atlas_main.png"
-dest_files=["res://.godot/imported/hills_tree_pine_a_hill_atlas_main.png-5593e9a02f5f06df371c857a836b4499.ctex"]
+source_file="res://美术/单位/史莱姆/大型史莱姆/大型史莱姆_树叶.png"
+dest_files=["res://.godot/imported/大型史莱姆_树叶.png-17f9840df059cd23d155b23afd78c546.ctex"]
 
 [params]
 
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
