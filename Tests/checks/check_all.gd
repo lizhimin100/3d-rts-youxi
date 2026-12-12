@@ -77,7 +77,10 @@ const HAND_SCRIPT := "res://Screens/hud/手牌区.gd"
 const BACKLOG := "res://Content/docs/backlog.md"
 
 const TOP_DIRS := ["Engine", "Model", "Screens", "Game", "Content", "Tests", "Tools", "Documents"]
-const LEGACY_DIRS := ["代码", "场景", "美术", "音频", "地图", "工具", "文档"]
+## 旧根目录必须物理不存在。★ 2026-12-12：`美术/` 不再算旧目录 ——
+## 它已被重新启用为**外部美术资产库的落地根**（任务明确要求 res://美术/单位|装饰品|地形纹理），
+## 内容全部来自只读建模仓的定点拷贝，与旧 `美术/模型` 那套代码目录不是一回事。
+const LEGACY_DIRS := ["代码", "场景", "音频", "地图", "工具", "文档"]
 ## 2026-11-22 起只留这 7 个自动加载：Cfg / Game 两个旧单兵单例随旧系统一起下线。
 const AUTOLOADS := ["App=", "Keys=", "I18n=", "SaveSvc=", "AudioSvc=", "Platform=", "DbgBridge="]
 ## 旧单兵 / 旧寻路 / 旧测试图：必须**物理不存在**
@@ -383,9 +386,23 @@ func _check_units_data() -> void:
 	_ok("每个上场的兵种都绑定了真实 3D 模型（%d 个 / 启用 %d 个）" % [visible, enabled],
 		no_model.is_empty(), ", ".join(no_model))
 	_ok("不上场的兵种不留悬空 model_path", dangling.is_empty(), ", ".join(dangling))
-	# 视觉口径（BATON_12）：联盟 3 个兵种 + 2 座哨塔有模型；敌人只留 1 个阵营
-	_ok("场上画 3 个联盟**步兵**兵种（步兵 / 弩兵 / 民兵）",
-		_visible_count(units, "alliance", false) == 3,
+	# 图标闭环（2026-12-12 资产换绑）：启用兵种的 icon_path 必须指向真实文件。
+	# 为什么单独列一条：model_path 有第 ④ 条守着，icon_path 以前只有敌人本体在 C# 侧校验，
+	# 兵种图标换绑（尤其是中文路径）一旦拼错，HUD 只会静默退回默认图，不会报错。
+	var icon_bad: Array[String] = []
+	for u in units:
+		var row: Dictionary = u
+		if not bool(row.get("enabled", true)):
+			continue
+		var ip := String(row.get("icon_path", ""))
+		if ip.is_empty():
+			continue
+		if not ResourceLoader.exists(ip):
+			icon_bad.append("%s=%s" % [String(row.get("id", "?")), ip])
+	_ok("启用兵种的 icon_path 全部闭环（无死链）", icon_bad.is_empty(), ", ".join(icon_bad))
+	# 视觉口径（2026-12-12 新美术接入）：联盟 4 个兵种 + 2 座哨塔有模型；敌人只留 1 个阵营
+	_ok("场上画 4 个联盟**步兵**兵种（步兵 / 长枪兵 / 弩兵 / 民兵）",
+		_visible_count(units, "alliance", false) == 4,
 		"实测 %d" % _visible_count(units, "alliance", false))
 	_ok("哨塔实体渲染开关已打开（2 座 static 塔有模型）",
 		_visible_count(units, "alliance", true) == 2,
@@ -2233,10 +2250,12 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 	_ok("可玩关卡（%d 个）里会出场的兵种都有模型" % playable, naked.is_empty(),
 		"没有模型却会上场：" + ", ".join(naked))
 
-	# --- ⑤ 敌人只有一种外观（三档数值共用同一个 GLB）---
-	# 2026-11-28 第 6 棒：防御塔（is_tower）不算"敌人外观" —— 它是战场上的建筑实体，
-	# 本来就该有自己的模型，不能拿来跟"豺狼人三个兵种共用一张脸"的规定混为一谈。
+	# --- ⑤ 敌人外观来源：只许用旧野怪目录或新单位目录里的 GLB ---
+	# 2026-12-12：12 件新美术接入后，敌人不再共用一张脸（6 豺狼人 + 2 史莱姆各有模型；
+	# 黑铁两兵种继续复用旧 野怪/豺狼人战士.glb）。卡"来源目录"，不卡张数 ——
+	# 真正的风险是敌人误用联盟单位 / 建筑模型，数量本身不是契约。
 	var looks := {}
+	var bad_roots: Array[String] = []
 	for u in units_doc.get("units", []):
 		var row: Dictionary = u
 		if String(row.get("faction", "")) != "bandit":
@@ -2244,11 +2263,13 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 		if bool(row.get("is_tower", false)):
 			continue
 		var mp := String(row.get("model_path", ""))
-		if not mp.is_empty():
-			looks[mp] = true
-	# BATON_12：第一层敌人扩到 豺狼人斥候/战士/萨满 三张野怪模型 + 黑铁复用战士；不再强制"只有一张脸"。
-	_ok("敌人外观只用野怪目录里的 GLB（%d 个，防御塔单列）" % looks.size(),
-		looks.size() >= 1 and looks.size() <= 3, ", ".join(looks.keys()))
+		if mp.is_empty():
+			continue
+		looks[mp] = true
+		if not (mp.begins_with("res://Content/art/模型/野怪/") or mp.begins_with("res://美术/单位/")):
+			bad_roots.append(mp)
+	_ok("敌人外观只用野怪目录 / 新单位目录的 GLB（%d 个，防御塔单列）" % looks.size(),
+		looks.size() >= 1 and bad_roots.is_empty(), ", ".join(bad_roots))
 
 	# --- ⑥ 远景雾只吃远处（深度模式），近处不许发灰 ---
 	var fog: Dictionary = look.get("fog", {})

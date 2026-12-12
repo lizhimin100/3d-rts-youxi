@@ -911,7 +911,7 @@
 		},
 		{
 			"path": "Screens/world/art/铁誓建筑.gd",
-			"size": 16101
+			"size": 16619
 		},
 		{
 			"path": "Screens/world/art/铁誓建筑.gd.uid",
@@ -947,7 +947,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd",
-			"size": 17465
+			"size": 17463
 		},
 		{
 			"path": "Screens/world/battle/战役建筑层.gd.uid",
@@ -955,7 +955,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 179311
+			"size": 180845
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1071,7 +1071,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton8Checks.cs",
-			"size": 16241
+			"size": 18323
 		},
 		{
 			"path": "Model/Battle/Baton8Checks.cs.uid",
@@ -1271,7 +1271,7 @@
 		},
 		{
 			"path": "Model/Combat/StatusKernel.cs",
-			"size": 20677
+			"size": 21692
 		},
 		{
 			"path": "Model/Combat/StatusKernel.cs.uid",
@@ -1335,7 +1335,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyCampaign.cs",
-			"size": 12243
+			"size": 12569
 		},
 		{
 			"path": "Model/Enemies/EnemyCampaign.cs.uid",
@@ -1351,7 +1351,7 @@
 		},
 		{
 			"path": "Model/Enemies/EnemyChecks.cs",
-			"size": 29938
+			"size": 30034
 		},
 		{
 			"path": "Model/Enemies/EnemyChecks.cs.uid",
@@ -1603,7 +1603,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 155648
+			"size": 154975
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1635,7 +1635,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 62813
+			"size": 61091
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -1867,7 +1867,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 466242
+			"size": 467970
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2279,7 +2279,7 @@
 		},
 		{
 			"path": "Content/data/enemies.json",
-			"size": 18778
+			"size": 18912
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
@@ -2351,7 +2351,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 34440
+			"size": 35196
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
@@ -2363,15 +2363,15 @@
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 82460
+			"size": 82492
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 82309
+			"size": 82429
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 94587
+			"size": 94635
 		},
 		{
 			"path": "Content/keys/assets.json",

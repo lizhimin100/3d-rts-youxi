@@ -211,14 +211,25 @@ static func _make(kind: String, base: String, team_color: Color, src: Material,
 			#   改由专用 shader 采样图集，窗/炉/旗各按自己的格子发光。
 			var sm := _glow_material(base)
 			if sm == null:
-				# 兜底：贴图或 shader 缺失时**关掉自发光**，只留暗底材。
-				# 宁可没有窗光，也绝不能回退到"整片白"（那正是玩家报的 bug）。
-				bm.albedo_color = GLOW_BASE
-				bm.metallic = 0.0
-				bm.roughness = GLOW_ROUGHNESS
-				bm.metallic_specular = GLOW_SPECULAR
-				bm.emission_enabled = false
-				sm = bm
+				if bm.albedo_texture == null:
+					# 新单位资产（材质槽 = 自发光、纯色无图集）：
+					# 图集找不到时**保留材质自己的颜色当发光色**，否则兽瞳/史莱姆核会被刷成一块黑。
+					# 能量仍压到 EMIT_ENERGY，避免整只兵变成灯泡。
+					bm.emission_enabled = true
+					bm.emission = bm.albedo_color
+					bm.emission_energy_multiplier = EMIT_ENERGY
+					bm.roughness = GLOW_ROUGHNESS
+					bm.metallic_specular = GLOW_SPECULAR
+					sm = bm
+				else:
+					# 兜底：贴图或 shader 缺失时**关掉自发光**，只留暗底材。
+					# 宁可没有窗光，也绝不能回退到"整片白"（那正是玩家报的 bug）。
+					bm.albedo_color = GLOW_BASE
+					bm.metallic = 0.0
+					bm.roughness = GLOW_ROUGHNESS
+					bm.metallic_specular = GLOW_SPECULAR
+					bm.emission_enabled = false
+					sm = bm
 			_cache[key] = sm
 			return sm
 	_cache[key] = bm

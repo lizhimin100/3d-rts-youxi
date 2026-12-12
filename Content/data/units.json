@@ -49,11 +49,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/方块人/方块人_联盟步兵.glb",
+			"model_path": "res://美术/单位/联盟/步兵/方块人_联盟步兵.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"note": "步兵（BATON_12 定稿）：15 血 / 1 甲 / 2 攻 / 2 人口。基准前排。",
-			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"icon_path": "res://美术/单位/联盟/步兵/方块人_联盟步兵_图标.png",
 			"skills": [
 				{
 					"id": "tech_infantry_shield",
@@ -125,12 +125,12 @@
 			],
 			"static": false,
 			"passive_trait": null,
-			"render": false,
-			"model_path": "",
+			"render": true,
+			"model_path": "res://美术/单位/联盟/长枪兵/长枪兵.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "长枪兵（BATON_12 定稿）：11 血 / 1 甲 / 3 攻 / 2 人口 / 射程 155。只实现逻辑、暂不上场（无模型）。",
-			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"note": "长枪兵（BATON_12 定稿）：11 血 / 1 甲 / 3 攻 / 2 人口 / 射程 155。2026-12-12 新模型接入（res://美术/单位/联盟/长枪兵/）。",
+			"icon_path": "res://美术/单位/联盟/长枪兵/长枪兵.png",
 			"skills": [
 				{
 					"id": "long_spear",
@@ -434,11 +434,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/方块人/方块人_农民.glb",
+			"model_path": "res://美术/单位/联盟/民兵/民兵.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "民兵（BATON_12 定稿）：8 血 / 0 甲 / 1 攻 / 1 人口。全面动员每次训练额外产的炮灰；用农民模型。",
-			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"note": "民兵（BATON_12 定稿）：8 血 / 0 甲 / 1 攻 / 1 人口。全面动员每次训练额外产的炮灰；2026-12-12 换用民兵专属新模型。",
+			"icon_path": "res://美术/单位/联盟/民兵/民兵.png",
 			"skills": [
 				{
 					"id": "tech_militia_training",
@@ -498,11 +498,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人斥候.glb",
+			"model_path": "res://美术/单位/豺狼人/豺狼人斥候/豺狼人斥候.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "豺狼人斥候：6 血 / 2 攻 / 0 甲。廉价前排，出手快（1.38s）。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "豺狼人斥候：6 血 / 2 攻 / 0 甲。廉价前排，出手快（1.38s）。2026-12-12 换新模型。",
+			"icon_path": "res://美术/单位/豺狼人/豺狼人斥候/豺狼人斥候.png"
 		},
 		{
 			"id": "bandit_marauder",
@@ -534,11 +534,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人战士.glb",
+			"model_path": "res://美术/单位/豺狼人/豺狼人战士/豺狼人战士.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "豺狼人战士（BATON_12 定稿）：20 血 / 1 甲 / 2 攻 / 3 人口。第一层主力前排。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "豺狼人战士（BATON_12 定稿）：20 血 / 1 甲 / 2 攻 / 3 人口。第一层主力前排。2026-12-12 换新模型。",
+			"icon_path": "res://美术/单位/豺狼人/豺狼人战士/豺狼人战士.png"
 		},
 		{
 			"id": "bandit_chief",
@@ -571,11 +571,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人萨满.glb",
+			"model_path": "res://美术/单位/豺狼人/豺狼人萨满/豺狼人萨满.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "豺狼人萨满：10 血 / 4 攻 / 0 甲。魔法 650。",
-			"icon_path": "res://Content/art/图标/单位/gnoll_shaman.png"
+			"note": "豺狼人萨满：10 血 / 4 攻 / 0 甲。魔法 650。2026-12-12 换新模型。",
+			"icon_path": "res://美术/单位/豺狼人/豺狼人萨满/豺狼人萨满.png"
 		},
 		{
 			"id": "bandit_lord",
@@ -607,11 +607,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人战士.glb",
+			"model_path": "res://美术/单位/豺狼人/豺狼人酋长/豺狼人酋长.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "豺狼人领主：34 血 / 6 攻 / 2 甲。配置保留、暂不刷出（enabled=false）。",
-			"icon_path": ""
+			"note": "豺狼人领主：34 血 / 6 攻 / 2 甲。配置保留、暂不刷出（enabled=false）。模型用豺狼人酋长。",
+			"icon_path": "res://美术/单位/豺狼人/豺狼人酋长/豺狼人酋长.png"
 		},
 		{
 			"id": "bandit_sentry",
@@ -643,11 +643,11 @@
 			"static": false,
 			"passive_trait": null,
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人斥候.glb",
+			"model_path": "res://美术/单位/豺狼人/豺狼人哨兵/豺狼人哨兵.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "豺狼人哨兵（BATON_12 定稿）：12 血 / 0 甲 / 1 攻 / 1 人口。数量型杂兵。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "豺狼人哨兵（BATON_12 定稿）：12 血 / 0 甲 / 1 攻 / 1 人口。数量型杂兵。2026-12-12 换新模型。",
+			"icon_path": "res://美术/单位/豺狼人/豺狼人哨兵/豺狼人哨兵.png"
 		},
 		{
 			"id": "bandit_plunderer",
@@ -679,11 +679,11 @@
 			"static": false,
 			"passive_trait": "plunder",
 			"render": true,
-			"model_path": "res://Content/art/模型/野怪/豺狼人战士.glb",
+			"model_path": "res://美术/单位/豺狼人/豺狼人掠夺者/豺狼人掠夺者.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "豺狼人掠夺者（BATON_12 定稿）：18 血 / 1 甲 / 4 攻 / 3 人口。自带「掠夺」：每击杀 1 名非塔单位计 1 层，下回合额外刷出等量掠夺者。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "豺狼人掠夺者（BATON_12 定稿）：18 血 / 1 甲 / 4 攻 / 3 人口。自带「掠夺」：每击杀 1 名非塔单位计 1 层，下回合额外刷出等量掠夺者。2026-12-12 换新模型。",
+			"icon_path": "res://美术/单位/豺狼人/豺狼人掠夺者/豺狼人掠夺者.png"
 		},
 		{
 			"id": "small_slime",
@@ -714,12 +714,12 @@
 			],
 			"static": false,
 			"passive_trait": null,
-			"render": false,
-			"model_path": "",
+			"render": true,
+			"model_path": "res://美术/单位/史莱姆/小型史莱姆/小型史莱姆_水.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "小型史莱姆（BATON_12 定稿）：10 血 / 0 甲 / 1 攻 / 1 人口。暂无模型，只实现逻辑。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "小型史莱姆（BATON_12 定稿）：10 血 / 0 甲 / 1 攻 / 1 人口。2026-12-12 新模型（水元素版）接入。",
+			"icon_path": "res://美术/单位/史莱姆/小型史莱姆/小型史莱姆_水.png"
 		},
 		{
 			"id": "medium_slime",
@@ -750,12 +750,12 @@
 			],
 			"static": false,
 			"passive_trait": null,
-			"render": false,
-			"model_path": "",
+			"render": true,
+			"model_path": "res://美术/单位/史莱姆/中型史莱姆/中型史莱姆_水.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"note": "中型史莱姆（BATON_12 定稿）：15 血 / 0 甲 / 2 攻 / 2 人口。暂无模型，只实现逻辑。",
-			"icon_path": "res://Content/art/图标/单位/footman.png"
+			"note": "中型史莱姆（BATON_12 定稿）：15 血 / 0 甲 / 2 攻 / 2 人口。2026-12-12 新模型（水元素版）接入。",
+			"icon_path": "res://美术/单位/史莱姆/中型史莱姆/中型史莱姆_水.png"
 		},
 		{
 			"id": "black_iron_warrior",
