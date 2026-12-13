@@ -78,19 +78,19 @@ func _apply_visual() -> void:
 	_ring.visible = not ring_name.is_empty()
 	_seal.visible = st == "completed"
 	_icon.modulate = Juice.map_icon_tint(st, boss)
-	_glow.visible = st == "available" or boss
+	_glow.visible = st == "available" or st == "current" or boss
 	_glow.modulate = Juice.map_glow_color()
 	_glow.modulate.a = 0.0
 	# BATON_D 修层级：**绝不抬高全局 z_index**。
 	# 同一 CanvasLayer 里 z_index=2 会压过结算 / 奖励弹窗（Boss 节点曾因此盖在结算之上）。
 	# 要在**地图内部**盖住别的节点，只改兄弟顺序（move_to_front），不动画布排序。
 	z_index = 0
-	if (st == "available" or boss) and is_inside_tree():
+	if st == "available":
 		move_to_front()
 	disabled = st != "available"
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if st == "available" \
 		else Control.CURSOR_ARROW
-	set_process(st == "available" or boss)
+	set_process(st == "available" or st == "current" or boss)
 	_pulse_t = 0.0
 
 
@@ -99,6 +99,8 @@ func _ring_style_name(st: String, boss: bool) -> String:
 		return "map_node_ring_boss"
 	if st == "available":
 		return "map_node_ring_available"
+	if st == "current":
+		return "map_node_ring_current"
 	if st == "completed":
 		return "map_node_ring_completed"
 	return ""

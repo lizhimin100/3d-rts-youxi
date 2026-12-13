@@ -2767,6 +2767,26 @@ namespace WarIsland.Model
         }
 
         /// <summary>
+        /// 某一方**当前实时存活人口**（BATON_I-1）：= 活着、能动、不是塔的实体
+        /// `pop_weight[star]` 整数合计。与 <see cref="SurvivorBaseDamage"/> **同一口径**
+        /// （同一条跳过规则、同一条取值入口），只是刻意分开命名：
+        ///   · 人口 HUD 读它（战斗期实时扣减）；
+        ///   · 结算光点总数 = 同一份名册 → 两者天然 100% 相等。
+        /// </summary>
+        public int LivePop(int side)
+        {
+            int sum = 0;
+            List<BattleUnit> list = Survivors(side);
+            for (int i = 0; i < list.Count; i++)
+            {
+                BattleUnit s = list[i];
+                if (s.Static || s.Def.IsTower) continue;
+                sum += s.Def.PopCountOf(s.Star);
+            }
+            return sum;
+        }
+
+        /// <summary>
         /// 幸存单位的 pop_weight 之和（结算唯一口径）。
         ///
         /// 2026-11-28 第 6 棒：**防御塔实体（`is_tower`）一律跳过** —— 不管它的 pop_weight
@@ -2776,14 +2796,8 @@ namespace WarIsland.Model
         /// </summary>
         public double SurvivorBaseDamage(int side, int cap = 0)
         {
-            double sum = 0.0;
-            List<BattleUnit> list = Survivors(side);
-            for (int i = 0; i < list.Count; i++)
-            {
-                BattleUnit s = list[i];
-                if (s.Static || s.Def.IsTower) continue;
-                sum += s.Def.PopWeightOf(s.Star);
-            }
+            // BATON_I-1：唯一实现 = LivePop（同一条跳过规则，绝不写第二份）。
+            double sum = LivePop(side);
             if (cap > 0 && sum > cap) sum = cap;
             return sum;
         }

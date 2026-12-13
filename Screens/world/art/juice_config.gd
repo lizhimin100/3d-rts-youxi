@@ -1786,12 +1786,18 @@ static func star_flash_emission_energy() -> float:
 
 ## 星级角标的**屏幕像素直径**（2026-12-12 BATON_F_FIX：改成画面右下角像素锚定，
 ## 尺寸不再是世界米 —— 拉远拉近都是同样清楚的一枚小徽章）。
+## 2026-12-13 BATON_H1：统一再乘 `star_badge_scale`（0.60 = 缩小 40%），
+## 数值全部收口在 juice_config.json，代码里不写死缩放。
+static func star_badge_scale() -> float:
+	return clampf(float(_star_flash().get("star_badge_scale", 1.0)), 0.3, 1.5)
+
+
 static func star_badge_px_unit() -> float:
-	return clampf(float(_star_flash().get("star_badge_px_unit", 30.0)), 12.0, 72.0)
+	return clampf(float(_star_flash().get("star_badge_px_unit", 30.0)) * star_badge_scale(), 6.0, 72.0)
 
 
 static func star_badge_px_building() -> float:
-	return clampf(float(_star_flash().get("star_badge_px_building", 36.0)), 12.0, 96.0)
+	return clampf(float(_star_flash().get("star_badge_px_building", 36.0)) * star_badge_scale(), 6.0, 96.0)
 
 
 ## 角标相对实体身位的屏幕像素偏移（+x = 右，+y = 下）：默认落在**画面右下角**。
@@ -1974,3 +1980,613 @@ static func status_ring_pulse_min() -> float:
 
 static func status_ring_color(kind: String, fallback: String = "#FFFFFF") -> Color:
 	return _color("status_ring", kind + "_color", fallback)
+
+
+# ===========================================================================
+# 2026-12-13 BATON_H1：战后累积伤害跳字 / 连珠加速 / 终结延迟退场
+#   全部读 juice_config.json 的 settlement_cumulative 段；脚本里一个数都不写死。
+#   注意：这里只放**表现**旋钮，分配点数 / 溢出判定 / 扣血仍只认 Model。
+# ===========================================================================
+static func settlement_cum_label_offset_y() -> float:
+	return _num("settlement_cumulative", "label_offset_y_px", 118.0, 0.0, 400.0)
+
+
+static func settlement_cum_label_width() -> float:
+	return _num("settlement_cumulative", "label_width_px", 220.0, 60.0, 480.0)
+
+
+static func settlement_cum_base_font_size() -> int:
+	return int(clampf(_num("settlement_cumulative", "label_base_font_size", 44.0, 12.0, 120.0), 12.0, 120.0))
+
+
+static func settlement_cum_overkill_font_size() -> int:
+	return int(clampf(_num("settlement_cumulative", "label_overkill_font_size", 68.0, 12.0, 160.0), 12.0, 160.0))
+
+
+## 溢出段从"刚过初始血量"到"字号/颜色吃满"需要多砸几颗光团。
+static func settlement_cum_overkill_ramp() -> float:
+	return _num("settlement_cumulative", "label_overkill_ramp", 14.0, 1.0, 60.0)
+
+
+static func settlement_cum_base_color() -> Color:
+	return _color("settlement_cumulative", "label_base_color", "#FF5A46")
+
+
+static func settlement_cum_overkill_color() -> Color:
+	return _color("settlement_cumulative", "label_overkill_color", "#8E0C14")
+
+
+static func settlement_cum_base_outline_color() -> Color:
+	return _color("settlement_cumulative", "label_base_outline_color", "#2A0A06")
+
+
+static func settlement_cum_overkill_outline_color() -> Color:
+	return _color("settlement_cumulative", "label_overkill_outline_color", "#100608")
+
+
+static func settlement_cum_base_outline_size() -> int:
+	return int(clampf(_num("settlement_cumulative", "label_base_outline_size", 8.0, 0.0, 40.0), 0.0, 40.0))
+
+
+static func settlement_cum_overkill_outline_size() -> int:
+	return int(clampf(_num("settlement_cumulative", "label_overkill_outline_size", 14.0, 0.0, 48.0), 0.0, 48.0))
+
+
+static func settlement_cum_punch_scale() -> float:
+	return _num("settlement_cumulative", "punch_scale", 1.25, 1.0, 2.0)
+
+
+static func settlement_cum_punch_overkill_bonus() -> float:
+	return _num("settlement_cumulative", "punch_overkill_bonus", 0.18, 0.0, 0.6)
+
+
+static func settlement_cum_punch_sec() -> float:
+	return _num("settlement_cumulative", "punch_sec", 0.11, 0.02, 0.6)
+
+
+static func settlement_cum_shake_base_amp() -> float:
+	return _num("settlement_cumulative", "shake_base_amp", 3.0, 0.0, 30.0)
+
+
+static func settlement_cum_shake_overkill_bonus_amp() -> float:
+	return _num("settlement_cumulative", "shake_overkill_bonus_amp", 10.0, 0.0, 40.0)
+
+
+static func settlement_cum_burst_base_particles() -> int:
+	return int(clampf(_num("settlement_cumulative", "burst_base_particles", 8.0, 0.0, 48.0), 0.0, 48.0))
+
+
+static func settlement_cum_burst_overkill_bonus_particles() -> int:
+	return int(clampf(_num("settlement_cumulative", "burst_overkill_bonus_particles", 16.0, 0.0, 48.0), 0.0, 48.0))
+
+
+## 本波最后一颗光团撞完后，定格看最终大数字的停顿（任务单指定 0.22s）。
+static func settlement_cum_final_hold_sec() -> float:
+	return _num("settlement_cumulative", "final_hold_sec", 0.22, 0.0, 2.0)
+
+
+static func settlement_cum_fade_out_sec() -> float:
+	return _num("settlement_cumulative", "fade_out_sec", 0.18, 0.0, 2.0)
+
+
+## 连珠加速：前 N 颗按 start 间隔，之后逐颗缩短到 end（任务单 0.14 → 0.045）。
+static func settlement_volley_accelerate_after() -> int:
+	return int(clampf(_num("settlement_cumulative", "volley_accelerate_after", 5.0, 1.0, 40.0), 1.0, 40.0))
+
+
+static func settlement_volley_stagger_start_sec() -> float:
+	return _num("settlement_cumulative", "volley_stagger_start_sec", 0.14, 0.01, 0.5)
+
+
+static func settlement_volley_stagger_end_sec() -> float:
+	return _num("settlement_cumulative", "volley_stagger_end_sec", 0.045, 0.005, 0.5)
+
+
+## 连珠加速曲线的每颗衰减比（越小 = 越快压到 end 间隔）。
+static func settlement_volley_accel_decay() -> float:
+	return _num("settlement_cumulative", "volley_accel_decay", 0.55, 0.05, 0.99)
+
+
+# ===========================================================================
+# 2026-12-13 BATON_H1：战前镜头巡礼 + 战斗取景（全部观感旋钮）
+# ===========================================================================
+static func battle_intro_enabled() -> bool:
+	var v: Variant = _section("battle_intro").get("enabled", true)
+	return bool(v)
+
+
+static func battle_intro_player_hold_sec() -> float:
+	return _num("battle_intro", "player_hold_sec", 0.70, 0.0, 5.0)
+
+
+static func battle_intro_pan_to_enemy_sec() -> float:
+	return _num("battle_intro", "pan_to_enemy_sec", 0.55, 0.05, 3.0)
+
+
+static func battle_intro_enemy_hold_sec() -> float:
+	return _num("battle_intro", "enemy_hold_sec", 0.70, 0.0, 5.0)
+
+
+static func battle_intro_pan_back_sec() -> float:
+	return _num("battle_intro", "pan_back_sec", 0.55, 0.05, 3.0)
+
+
+static func battle_intro_battle_settle_sec() -> float:
+	return _num("battle_intro", "battle_settle_sec", 0.45, 0.05, 3.0)
+
+
+static func battle_intro_zoom() -> float:
+	return _num("battle_intro", "intro_zoom", 0.84, 0.5, 1.2)
+
+
+static func battle_intro_pan_ease_power() -> float:
+	return _num("battle_intro", "pan_ease_power", 3.0, 1.0, 6.0)
+
+
+## 移镜进度到哪一拍放敌方空降（0.68 = 镜头快到位时砸下，到位即落地）。
+static func battle_intro_enemy_drop_ratio() -> float:
+	return _num("battle_intro", "enemy_drop_pan_ratio", 0.68, 0.2, 1.0)
+
+
+static func battle_intro_skip_grace_sec() -> float:
+	return _num("battle_intro", "skip_grace_sec", 0.12, 0.0, 1.0)
+
+
+## 标准机位在几何解之上轻微后退的倍率（1.05~1.08 = 任务单的 5%~8%）。
+static func battle_framing_dist_scale() -> float:
+	return _num("battle_framing", "dist_scale", 1.06, 1.0, 1.30)
+
+
+## 塔顶探针高度（米）。
+static func battle_framing_tower_top_height() -> float:
+	return _num("battle_framing", "tower_top_height_m", 7.2, 1.0, 16.0)
+
+
+## 塔顶距屏幕四边的最小安全边距（占屏比；0.05 = 5%）。
+static func battle_framing_tower_safe_margin() -> float:
+	return _num("battle_framing", "tower_safe_margin", 0.05, 0.0, 0.20)
+
+
+## 我方后排塔群在包络框后方的额外呼吸（米，含塔底座半径）。
+static func battle_framing_tower_rear_pad() -> float:
+	return _num("battle_framing", "tower_rear_pad_m", 1.6, 0.0, 8.0)
+
+
+## 敌方前排塔群的纵深（米，从敌线向战场中心）。
+static func battle_framing_tower_enemy_depth() -> float:
+	return _num("battle_framing", "tower_enemy_depth_m", 3.0, 0.0, 12.0)
+
+
+# ===========================================================================
+# 2026-12-13 BATON_H2：全局弯曲箭头横幅 / 卡名颜色规范 / 虚幻锻锤升级 / 只读地图 / 事件悬停
+#   全部读 juice_config.json；脚本里不写死任何观感数字或颜色。
+# ===========================================================================
+static func proceed_arrow_size() -> Vector2:
+	return Vector2(
+		_num("run_proceed_arrow", "width", 300.0, 120.0, 640.0),
+		_num("run_proceed_arrow", "height", 88.0, 40.0, 200.0))
+
+
+static func proceed_arrow_curve() -> float:
+	return _num("run_proceed_arrow", "curve_px", 9.0, 0.0, 40.0)
+
+
+static func proceed_arrow_head_width() -> float:
+	return _num("run_proceed_arrow", "head_width", 44.0, 12.0, 120.0)
+
+
+static func proceed_arrow_border_width() -> float:
+	return _num("run_proceed_arrow", "border_width", 2.0, 0.5, 6.0)
+
+
+static func proceed_arrow_font_size() -> int:
+	return int(clampf(_num("run_proceed_arrow", "font_size", 25.0, 10.0, 48.0), 10.0, 48.0))
+
+
+static func proceed_arrow_hover_shift() -> float:
+	return _num("run_proceed_arrow", "hover_shift_px", 6.0, 0.0, 24.0)
+
+
+static func proceed_arrow_hover_brighten() -> float:
+	return _num("run_proceed_arrow", "hover_brighten", 0.22, 0.0, 0.8)
+
+
+static func proceed_arrow_hover_sec() -> float:
+	return _num("run_proceed_arrow", "hover_sec", 0.12, 0.0, 0.6)
+
+
+static func proceed_arrow_press_scale() -> float:
+	return _num("run_proceed_arrow", "press_scale", 0.965, 0.85, 1.0)
+
+
+static func proceed_arrow_press_sec() -> float:
+	return _num("run_proceed_arrow", "press_sec", 0.07, 0.0, 0.4)
+
+
+static func proceed_arrow_release_sec() -> float:
+	return _num("run_proceed_arrow", "release_sec", 0.14, 0.0, 0.6)
+
+
+static func proceed_arrow_fill_color() -> Color:
+	return _color("run_proceed_arrow", "fill_color", "#1A1410")
+
+
+static func proceed_arrow_fill_alpha() -> float:
+	return _num("run_proceed_arrow", "fill_alpha", 0.94, 0.0, 1.0)
+
+
+static func proceed_arrow_inner_fill_alpha() -> float:
+	return _num("run_proceed_arrow", "inner_fill_alpha", 0.35, 0.0, 1.0)
+
+
+static func proceed_arrow_border_color() -> Color:
+	return _color("run_proceed_arrow", "border_color", "#D9A83F")
+
+
+static func proceed_arrow_glow_color() -> Color:
+	return _color("run_proceed_arrow", "glow_color", "#F4D07A")
+
+
+static func proceed_arrow_text_color() -> Color:
+	return _color("run_proceed_arrow", "text_color", "#F6E9C8")
+
+
+static func proceed_arrow_disabled_alpha() -> float:
+	return _num("run_proceed_arrow", "disabled_alpha", 0.42, 0.05, 1.0)
+
+
+## 卡牌名称：未升级 = 纯白；已升级 = 翠绿（`#5CE65C`）。
+static func card_name_base_color() -> Color:
+	return _color("card_name", "base_color", "#FFFFFF")
+
+
+static func card_name_upgraded_color() -> Color:
+	return _color("card_name", "upgraded_color", "#5CE65C")
+
+
+## 升级后发生变动的数值（描述里的数字）用同一支翠绿。
+static func card_upgraded_value_color() -> Color:
+	return _color("card_name", "upgraded_value_color", "#5CE65C")
+
+
+static func upgrade_card_size() -> Vector2:
+	return Vector2(
+		_num("card_upgrade_effect", "card_w", 200.0, 120.0, 320.0),
+		_num("card_upgrade_effect", "card_h", 326.0, 180.0, 520.0))
+
+
+static func upgrade_card_scale() -> float:
+	return _num("card_upgrade_effect", "card_scale", 1.25, 1.0, 1.8)
+
+
+static func upgrade_center_sec() -> float:
+	return _num("card_upgrade_effect", "center_sec", 0.16, 0.04, 1.0)
+
+
+static func upgrade_card_enter_scale() -> float:
+	return _num("card_upgrade_effect", "card_enter_scale", 0.8, 0.4, 1.0)
+
+
+static func upgrade_morph_punch_scale() -> float:
+	return _num("card_upgrade_effect", "morph_punch_scale", 1.06, 1.0, 1.3)
+
+
+static func upgrade_morph_flash_color() -> Color:
+	return _color("card_upgrade_effect", "morph_flash_color", "#D9FFD2")
+
+
+static func upgrade_morph_flash_gain() -> float:
+	return _num("card_upgrade_effect", "morph_flash_gain", 1.35, 1.0, 2.0)
+
+
+static func upgrade_dissolve_sec() -> float:
+	return _num("card_upgrade_effect", "dissolve_sec", 0.16, 0.02, 0.8)
+
+
+static func upgrade_dissolve_scale() -> float:
+	return _num("card_upgrade_effect", "dissolve_scale", 1.35, 1.0, 3.0)
+
+
+static func upgrade_strike_count() -> int:
+	return int(clampf(_num("card_upgrade_effect", "strike_count", 3.0, 1.0, 6.0), 1.0, 6.0))
+
+
+static func upgrade_windup_sec() -> float:
+	return _num("card_upgrade_effect", "windup_sec", 0.10, 0.02, 0.6)
+
+
+static func upgrade_slam_sec() -> float:
+	return _num("card_upgrade_effect", "slam_sec", 0.07, 0.02, 0.4)
+
+
+static func upgrade_impact_pause_sec() -> float:
+	return _num("card_upgrade_effect", "impact_pause_sec", 0.03, 0.0, 0.3)
+
+
+static func upgrade_hold_sec() -> float:
+	return _num("card_upgrade_effect", "hold_sec", 0.35, 0.1, 1.5)
+
+
+static func upgrade_fly_sec() -> float:
+	return _num("card_upgrade_effect", "fly_sec", 0.18, 0.05, 0.8)
+
+
+static func upgrade_fly_end_scale() -> float:
+	return _num("card_upgrade_effect", "fly_end_scale", 0.14, 0.02, 0.9)
+
+
+## 演出总时长（供自检断言落在 1.1s ~ 1.3s；点击加速只改回放，不改这个标称值）。
+static func upgrade_total_sec() -> float:
+	return upgrade_center_sec() \
+		+ float(upgrade_strike_count()) * (upgrade_windup_sec() + upgrade_slam_sec()
+			+ upgrade_impact_pause_sec()) \
+		+ upgrade_hold_sec() + upgrade_fly_sec()
+
+
+static func upgrade_dim_alpha() -> float:
+	return _num("card_upgrade_effect", "dim_alpha", 0.74, 0.0, 1.0)
+
+
+static func upgrade_blur_radius() -> float:
+	return _num("card_upgrade_effect", "blur_radius", 2.4, 0.0, 12.0)
+
+
+static func upgrade_blur_samples() -> int:
+	return int(clampf(_num("card_upgrade_effect", "blur_samples", 8.0, 1.0, 24.0), 1.0, 24.0))
+
+
+static func upgrade_hammer_glow_color() -> Color:
+	return _color("card_upgrade_effect", "hammer_glow_color", "#BFD8FF")
+
+
+static func upgrade_hammer_edge_color() -> Color:
+	return _color("card_upgrade_effect", "hammer_edge_color", "#F2D48A")
+
+
+static func upgrade_hammer_alpha() -> float:
+	return _num("card_upgrade_effect", "hammer_alpha", 0.86, 0.1, 1.0)
+
+
+static func upgrade_hammer_scale() -> float:
+	return _num("card_upgrade_effect", "hammer_scale", 1.0, 0.4, 2.0)
+
+
+static func upgrade_hammer_offset() -> Vector2:
+	var arr: Variant = _section("card_upgrade_effect").get("hammer_offset", [118.0, -120.0])
+	if arr is Array and (arr as Array).size() >= 2:
+		return Vector2(float((arr as Array)[0]), float((arr as Array)[1]))
+	return Vector2(118.0, -120.0)
+
+
+static func upgrade_hammer_windup_deg() -> float:
+	return _num("card_upgrade_effect", "hammer_windup_deg", -38.0, -80.0, 0.0)
+
+
+static func upgrade_hammer_slam_deg() -> float:
+	return _num("card_upgrade_effect", "hammer_slam_deg", 18.0, 0.0, 60.0)
+
+
+static func upgrade_spark_count() -> int:
+	return int(clampf(_num("card_upgrade_effect", "spark_count", 11.0, 0.0, 40.0), 0.0, 40.0))
+
+
+static func upgrade_spark_color() -> Color:
+	return _color("card_upgrade_effect", "spark_color", "#FFB454")
+
+
+static func upgrade_spark_sec() -> float:
+	return _num("card_upgrade_effect", "spark_sec", 0.38, 0.05, 1.5)
+
+
+static func upgrade_spark_speed() -> float:
+	return _num("card_upgrade_effect", "spark_speed", 210.0, 20.0, 600.0)
+
+
+static func upgrade_spark_size() -> float:
+	return _num("card_upgrade_effect", "spark_size", 4.0, 1.0, 14.0)
+
+
+static func upgrade_shake_px() -> float:
+	return _num("card_upgrade_effect", "shake_px", 5.0, 0.0, 24.0)
+
+
+static func upgrade_shake_sec() -> float:
+	return _num("card_upgrade_effect", "shake_sec", 0.06, 0.01, 0.3)
+
+
+static func upgrade_accel_scale() -> float:
+	return _num("card_upgrade_effect", "accel_scale", 3.0, 1.2, 10.0)
+
+
+static func upgrade_title_flash_sec() -> float:
+	return _num("card_upgrade_effect", "title_flash_sec", 0.22, 0.05, 1.0)
+
+
+static func map_overlay_dim_alpha() -> float:
+	return _num("run_map_overlay", "dim_alpha", 0.68, 0.0, 0.98)
+
+
+static func map_overlay_margin() -> float:
+	return _num("run_map_overlay", "margin_px", 36.0, 0.0, 200.0)
+
+
+static func map_overlay_width_ratio() -> float:
+	return _num("run_map_overlay", "width_ratio", 0.92, 0.4, 1.0)
+
+
+static func map_overlay_height_ratio() -> float:
+	return _num("run_map_overlay", "height_ratio", 0.86, 0.4, 1.0)
+
+
+static func map_overlay_open_sec() -> float:
+	return _num("run_map_overlay", "open_sec", 0.14, 0.0, 0.8)
+
+
+static func map_overlay_close_sec() -> float:
+	return _num("run_map_overlay", "close_sec", 0.12, 0.0, 0.8)
+
+
+static func event_tip_card_size() -> Vector2:
+	return Vector2(
+		_num("run_event_tip", "card_w", 176.0, 100.0, 260.0),
+		_num("run_event_tip", "card_h", 300.0, 160.0, 440.0))
+
+
+static func event_tip_gap() -> float:
+	return _num("run_event_tip", "gap", 14.0, 0.0, 60.0)
+
+
+static func event_tip_pad() -> float:
+	return _num("run_event_tip", "pad", 12.0, 0.0, 48.0)
+
+
+static func event_tip_max_width() -> float:
+	return _num("run_event_tip", "max_width", 560.0, 200.0, 1200.0)
+
+
+static func event_tip_screen_margin() -> float:
+	return _num("run_event_tip", "screen_margin", 16.0, 0.0, 120.0)
+
+
+static func event_tip_fade_sec() -> float:
+	return _num("run_event_tip", "fade_sec", 0.10, 0.0, 0.6)
+
+
+static func event_tip_title_size() -> int:
+	return int(clampf(_num("run_event_tip", "title_size", 16.0, 8.0, 36.0), 8.0, 36.0))
+
+
+static func event_tip_body_size() -> int:
+	return int(clampf(_num("run_event_tip", "body_size", 15.0, 8.0, 32.0), 8.0, 32.0))
+
+
+static func event_tip_card_col_max() -> int:
+	return int(clampf(_num("run_event_tip", "card_col_max", 2.0, 1.0, 4.0), 1.0, 4.0))
+
+
+# ===========================================================================
+# BATON_I-1：结算瞄准虚线 / 光团随机落点 / 鞭尸四段 / 实时人口反馈
+#   全部是观感旋钮：真值在 `juice_config.json` 的 aim_line / landing / death_stage /
+#   pop_live 四块；缺字段一律回落本文件的默认值（绝不 push_error 刷屏）。
+# ===========================================================================
+static func aim_line_color() -> Color:
+	return _color("aim_line", "color", "#F2D287")
+
+
+static func aim_line_width() -> float:
+	return clampf(float(_section("aim_line").get("width", 1.9)), 0.5, 6.0)
+
+
+static func aim_line_dash_px() -> float:
+	return clampf(float(_section("aim_line").get("dash_px", 12.0)), 2.0, 40.0)
+
+
+static func aim_line_gap_px() -> float:
+	return clampf(float(_section("aim_line").get("gap_px", 9.0)), 1.0, 40.0)
+
+
+static func aim_line_flow_hz() -> float:
+	return clampf(float(_section("aim_line").get("flow_hz", 1.15)), 0.0, 6.0)
+
+
+static func aim_line_arc_px() -> float:
+	return clampf(float(_section("aim_line").get("arc_px", 34.0)), -120.0, 160.0)
+
+
+static func aim_line_glow_alpha() -> float:
+	return clampf(float(_section("aim_line").get("glow_alpha", 0.20)), 0.0, 0.6)
+
+
+static func aim_fade_sec() -> float:
+	return clampf(float(_section("aim_line").get("fade_sec", 0.26)), 0.02, 1.5)
+
+
+## 光团落点：距头像中心的半径比例（相对头像半径）。任务单：65% ~ 75%。
+static func landing_radius_min_ratio() -> float:
+	return clampf(float(_section("landing").get("radius_min_ratio", 0.65)), 0.0, 1.0)
+
+
+static func landing_radius_max_ratio() -> float:
+	return clampf(float(_section("landing").get("radius_max_ratio", 0.75)), 0.0, 1.0)
+
+
+## 溢出段里有多大比例的光团定向砸向「战败」文本包围盒。
+static func landing_text_hit_ratio() -> float:
+	return clampf(float(_section("landing").get("text_hit_ratio", 0.35)), 0.0, 1.0)
+
+
+static func death_lethal_hitstop_sec() -> float:
+	return clampf(float(_section("death_stage").get("lethal_hitstop_sec", 0.16)), 0.0, 0.6)
+
+
+static func death_lethal_ripple_sec() -> float:
+	return clampf(float(_section("death_stage").get("lethal_ripple_sec", 0.30)), 0.05, 1.2)
+
+
+static func death_lethal_ripple_scale() -> float:
+	return clampf(float(_section("death_stage").get("lethal_ripple_scale", 2.6)), 0.6, 5.0)
+
+
+static func death_stamp_font_size() -> int:
+	return int(clampf(float(_section("death_stage").get("stamp_font_size", 46.0)), 16.0, 96.0))
+
+
+static func death_stamp_sec() -> float:
+	return clampf(float(_section("death_stage").get("stamp_sec", 0.22)), 0.05, 1.0)
+
+
+static func death_crack_per_stage() -> int:
+	return int(clampf(float(_section("death_stage").get("crack_per_stage", 3.0)), 1.0, 12.0))
+
+
+static func death_crack_max_stage() -> int:
+	return int(clampf(float(_section("death_stage").get("crack_max_stage", 3.0)), 1.0, 6.0))
+
+
+static func death_crack_hits_per_level() -> int:
+	return int(clampf(float(_section("death_stage").get("crack_hits_per_level", 2.0)), 1.0, 8.0))
+
+
+static func death_shard_min() -> int:
+	return int(clampf(float(_section("death_stage").get("shard_min", 12.0)), 4.0, 24.0))
+
+
+static func death_shard_max() -> int:
+	return int(clampf(float(_section("death_stage").get("shard_max", 16.0)), 4.0, 32.0))
+
+
+static func death_shard_life_sec() -> float:
+	return clampf(float(_section("death_stage").get("shard_life_sec", 0.62)), 0.1, 2.0)
+
+
+static func death_shard_speed() -> float:
+	return clampf(float(_section("death_stage").get("shard_speed", 190.0)), 20.0, 600.0)
+
+
+static func death_shard_gravity() -> float:
+	return clampf(float(_section("death_stage").get("shard_gravity", 520.0)), 0.0, 2000.0)
+
+
+static func death_final_freeze_sec() -> float:
+	return clampf(float(_section("death_stage").get("final_freezeframe_sec", 0.18)), 0.0, 1.0)
+
+
+## 实时人口：阵亡那一下的暗红闪 + 微缩弹跳。
+static func pop_flash_color() -> Color:
+	return _color("pop_live", "flash_color", "#FF5242")
+
+
+static func pop_flash_alpha() -> float:
+	return clampf(float(_section("pop_live").get("flash_alpha", 0.55)), 0.0, 1.0)
+
+
+static func pop_flash_sec() -> float:
+	return clampf(float(_section("pop_live").get("flash_sec", 0.22)), 0.02, 1.0)
+
+
+static func pop_punch_scale() -> float:
+	return clampf(float(_section("pop_live").get("punch_scale", 1.14)), 1.0, 1.8)
+
+
+static func pop_punch_sec() -> float:
+	return clampf(float(_section("pop_live").get("punch_sec", 0.16)), 0.02, 0.6)

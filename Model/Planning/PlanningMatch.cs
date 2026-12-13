@@ -308,6 +308,14 @@ namespace WarIsland.Model
 
         private readonly Rng _rng;
         private int _serial;
+        /// <summary>
+        /// 首轮是否吃 `planning.json › hand.opening` 的**固定起手**（BATON_I-1）。
+        ///
+        /// 正式游玩必须给 `false`：固定起手会按 defId 从抽牌堆里挑牌，
+        /// 完全绕过洗牌顺序 —— 种子再真随机，首轮 5 张也永远一模一样。
+        /// 只有"要确定性首手"的自检 / 旧卡面演示才允许 `true`。
+        /// </summary>
+        private readonly bool _useOpeningHand;
 
         /// <summary>
         /// `deck == null` → 用 planning.json 的初始 12 张；
@@ -315,11 +323,12 @@ namespace WarIsland.Model
         /// 空列表就是空牌组（不偷偷回退到初始牌组）。
         /// </summary>
         public PlanningMatch(PlanningConfig cfg, UnitCatalog units, int seed,
-            IReadOnlyList<DeckCardSpec> deck = null)
+            IReadOnlyList<DeckCardSpec> deck = null, bool useOpeningHand = true)
         {
             Cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             Units = units ?? throw new ArgumentNullException(nameof(units));
             _rng = new Rng(seed);
+            _useOpeningHand = useOpeningHand;
 
             if (deck == null)
             {
@@ -428,7 +437,7 @@ namespace WarIsland.Model
             // BeginPlanning（自检/调试），未打出的牌必须进弃牌堆，绝不凭空蒸发。
             if (Hand.Count > 0) DiscardHand();
 
-            if (PlanningIndex == 1 && Cfg.OpeningHand.Count > 0)
+            if (PlanningIndex == 1 && _useOpeningHand && Cfg.OpeningHand.Count > 0)
             {
                 foreach (var id in Cfg.OpeningHand)
                 {

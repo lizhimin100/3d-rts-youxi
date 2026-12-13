@@ -210,15 +210,23 @@ static func _walk_tint(n: Node, color: Color, outline: bool = false) -> void:
 			if src != null and String(src.resource_name).begins_with("自然_"):
 				continue
 			var dup: Material = src.duplicate() if src != null else null
+			# 2026-12-13 BATON_H1：这一格网格有没有"真顶点色"（COLOR_0 非全白）。
+			# 新单位（豺狼人/史莱姆/民兵/长枪兵/黑铁战士）的颜色**全部**烘在顶点色里，
+			# 材质 baseColor 是纯白 —— 不开 vertex_color_use_as_albedo 就是整具泛白。
+			var vcol := _has_vertex_color(mi, i)
 			if dup is BaseMaterial3D:
 				var bm := dup as BaseMaterial3D
-				# 只给"中性色"表面吃队伍色（石/布/铁这些本来就发灰的），
-				# 木料/金/草这些高饱和部件保留本色 —— 否则整座基地会被染成一坨蓝。
-				var c0: Color = bm.albedo_color
-				var mx: float = maxf(maxf(c0.r, c0.g), c0.b)
-				var mn: float = minf(minf(c0.r, c0.g), c0.b)
-				if mx - mn < 0.16:
-					bm.albedo_color = c0.lerp(color, 0.30)
+				if vcol:
+					bm.vertex_color_use_as_albedo = true
+					# 顶点色已是美术真色：绝不再往队伍色拉（白底 × 淡蓝会把整只怪洗成粉白）。
+				else:
+					# 只给"中性色"表面吃队伍色（石/布/铁这些本来就发灰的），
+					# 木料/金/草这些高饱和部件保留本色 —— 否则整座基地会被染成一坨蓝。
+					var c0: Color = bm.albedo_color
+					var mx: float = maxf(maxf(c0.r, c0.g), c0.b)
+					var mn: float = minf(minf(c0.r, c0.g), c0.b)
+					if mx - mn < 0.16:
+						bm.albedo_color = c0.lerp(color, 0.30)
 			elif dup is ShaderMaterial:
 				var sm := dup as ShaderMaterial
 				if _has_uniform(sm, "tint"):
@@ -234,6 +242,27 @@ static func _walk_tint(n: Node, color: Color, outline: bool = false) -> void:
 			mi.set_surface_override_material(i, dup)
 	for c in n.get_children():
 		_walk_tint(c, color, outline)
+
+
+## 这一格网格是否带 COLOR_0 顶点色（且不是"全白占位"）。
+## 只读一次网格数组，模型构建期调用，不进每帧热路径。
+static func _has_vertex_color(mi: MeshInstance3D, surface: int) -> bool:
+	if mi == null or mi.mesh == null:
+		return false
+	var arrays: Array = mi.mesh.surface_get_arrays(surface)
+	if arrays.size() <= Mesh.ARRAY_COLOR:
+		return false
+	var cols: Variant = arrays[Mesh.ARRAY_COLOR]
+	if not (cols is PackedColorArray):
+		return false
+	var list: PackedColorArray = cols
+	if list.is_empty():
+		return false
+	# 全白 = 导出器只为"满足材质槽"塞的占位色，不算真顶点色（不该拦住队伍色）。
+	for c in list:
+		if c.r < 0.995 or c.g < 0.995 or c.b < 0.995:
+			return true
+	return false
 
 
 ## 材质上有没有这个 uniform

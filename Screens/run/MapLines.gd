@@ -121,8 +121,12 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, 26.0, 14, lc)
 
 
-## 一条边属于哪一类：已走 > 活跃（通向当前可选）> 未来可达 > 废线。
+## 一条边属于哪一类：已走 > 活跃（通向当前 / 当前可选）> 未来可达 > 废线。
 func _edge_kind(from_disp: String, to_disp: String) -> String:
+	if to_disp == "current":
+		return "walked" if from_disp == "completed" else "active"
+	if from_disp == "current":
+		return "active" if to_disp == "available" or to_disp == "reachable" else "locked"
 	if from_disp == "completed" and (to_disp == "completed" or to_disp == "available"):
 		return "walked"
 	if to_disp == "available":

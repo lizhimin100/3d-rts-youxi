@@ -37,7 +37,71 @@ namespace WarIsland.Model
             RunSeedSensitivity(report, planning, units);
             RunReshuffleKeepsAdvancing(report, planning, units);
             RunConstantReseedRepro(report, planning);
+            RunOpeningHandRandom(report, planning, units);
             return report;
+        }
+
+        // =====================================================================
+        // ④ 首回合手牌：正式局必须真随机（BATON_I-1）
+        //
+        // 病根不在洗牌、也不在种子：`planning.json › hand.opening` 的固定起手会按
+        // defId 从抽牌堆里**点名取牌**，完全绕过洗牌顺序 —— 种子再真随机，首轮也恒定。
+        // 正式局因此必须走 `useOpeningHand:false`（= 正常的 DrawCards 5 张）。
+        //
+        // 反向验错：把 `useOpeningHand:true`（旧路径）原样跑 5 场，它必然一模一样 ——
+        // 证明这条断言真的抓得住回归，不是永远绿灯。
+        // =====================================================================
+        private static void RunOpeningHandRandom(CheckReport report, PlanningConfig planning, UnitCatalog units)
+        {
+            var hands = new List<string>();
+            var dup = new List<string>();
+            for (int i = 0; i < 5; i++)
+            {
+                var m = new PlanningMatch(planning, units, 41000000 + i * 7919, null, false);
+                m.BeginPlanning();
+                hands.Add(HandOrder(m));
+                if (hands.Count > 1 && hands[hands.Count - 1] == hands[0]) dup.Add(i.ToString());
+            }
+            bool allSame = hands.Count == 5;
+            for (int i = 1; i < hands.Count; i++) if (hands[i] != hands[0]) allSame = false;
+            report.Expect(!allSame,
+                "首回合手牌真随机：连续 5 场（不同真随机种子）首轮 5 张不得完全一致",
+                $"hands=[{string.Join(" | ", hands)}]");
+            report.Expect(hands.Count == 5 && hands[0].Split(',').Length == planning.Draw,
+                $"首回合抽满 {planning.Draw} 张（从洗好的抽牌堆正常抽，而不是点名取牌）",
+                $"first={hands[0]}");
+
+            // 首手来源必须是 draw / reshuffle，绝不是 opening（固定起手已被生产路径关掉）。
+            var probe = new PlanningMatch(planning, units, 5150001, null, false);
+            probe.BeginPlanning();
+            bool anyOpening = false;
+            for (int i = 0; i < probe.HandSources.Count; i++)
+                if (string.Equals(probe.HandSources[i], "opening", StringComparison.Ordinal)) anyOpening = true;
+            report.Expect(probe.HandSources.Count == planning.Draw && !anyOpening,
+                "首回合手牌来源全部是 draw（正式局不再走 opening 固定起手）",
+                string.Join(",", probe.HandSources));
+
+            // 反向验错：旧的固定起手路径（useOpeningHand:true）必然 5 场完全相同。
+            var olds = new List<string>();
+            for (int i = 0; i < 5; i++)
+            {
+                var m = new PlanningMatch(planning, units, 41000000 + i * 7919, null, true);
+                m.BeginPlanning();
+                olds.Add(HandOrder(m));
+            }
+            bool oldSame = true;
+            for (int i = 1; i < olds.Count; i++) if (olds[i] != olds[0]) oldSame = false;
+            report.Expect(oldSame,
+                "首回合手牌反向验错：旧固定起手路径 5 场必然完全相同（本检查抓得住它）",
+                $"same={oldSame} first={olds[0]}");
+        }
+
+        /// <summary>手牌内容序列（defId@star），不读 Serial —— 跨场 Serial 必然不同，会假绿。</summary>
+        private static string HandOrder(PlanningMatch m)
+        {
+            var parts = new string[m.Hand.Count];
+            for (int i = 0; i < m.Hand.Count; i++) parts[i] = $"{m.Hand[i].DefId}@{m.Hand[i].Star}";
+            return string.Join(",", parts);
         }
 
         // =====================================================================

@@ -142,13 +142,14 @@ static func proc_at(pos: Vector3) -> Dictionary:
 	}
 
 
-## 取（并缓存）一份网格。tier: 0 近 / 1 中 / 2 远
-static func mesh(season: String, tier: int, variant: int, height: float) -> ArrayMesh:
-	var key := "%s|%d|%d|%.2f" % [season, tier, variant, height]
+## 取（并缓存）一份网格。tier: 0 近 / 1 中 / 2 远；crown_style: ProcTree.CROWN_*
+static func mesh(season: String, tier: int, variant: int, height: float,
+		crown_style: int = ProcTree.CROWN_LEGACY_CARDS) -> ArrayMesh:
+	var key := "%s|%d|%d|%.2f|%d" % [season, tier, variant, height, crown_style]
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var t0: int = Time.get_ticks_usec()
-	var m: ArrayMesh = ProcTree.build(season, tier, variant * 7919 + 13, height)
+	var m: ArrayMesh = ProcTree.build(season, tier, variant * 7919 + 13, height, crown_style)
 	_gen_ms += float(Time.get_ticks_usec() - t0) / 1000.0
 	_gen_count += 1
 	_mesh_cache[key] = m
@@ -175,6 +176,7 @@ static func build_visual(def: Variant, proc: Dictionary) -> Node3D:
 		season = season_of(id, seed_val)
 	var variant: int = variant_of(seed_val)
 	var height: float = float(def.get("height")) if def != null else 5.5
+	var crown_style: int = int(proc.get("crown_style", ProcTree.CROWN_LEGACY_CARDS))
 	root.name = ROOT_PREFIX + "程序化树"
 
 	# 每棵树的"体型"：缩放 / 倾斜 / 下沉。三者都只动**这个视觉根**，
@@ -188,7 +190,7 @@ static func build_visual(def: Variant, proc: Dictionary) -> Node3D:
 	root.position.y = -clampf(float(proc.get("sink", 0.0)), 0.0, 0.5)
 
 	if not USE_LOD:
-		var mi := _make_mesh_node(season, 0, variant, height, "LOD0")
+		var mi := _make_mesh_node(season, 0, variant, height, "LOD0", crown_style)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mi.visibility_range_end = VIEW_CULL
 		root.add_child(mi)
@@ -200,7 +202,7 @@ static func build_visual(def: Variant, proc: Dictionary) -> Node3D:
 		Vector2(LOD_MID_END, 0.0),
 	]
 	for tier in 3:
-		var mi := _make_mesh_node(season, tier, variant, height, "LOD%d" % tier)
+		var mi := _make_mesh_node(season, tier, variant, height, "LOD%d" % tier, crown_style)
 		# 只有近档投影：远档一片小树影，收益不大，阴影 pass 却要多渲染一遍
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON \
 			if bool(ProcTree.TIERS[tier]["shadow"]) \
@@ -214,10 +216,10 @@ static func build_visual(def: Variant, proc: Dictionary) -> Node3D:
 
 
 static func _make_mesh_node(season: String, tier: int, variant: int, height: float,
-		node_name: String) -> MeshInstance3D:
+		node_name: String, crown_style: int = ProcTree.CROWN_LEGACY_CARDS) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
-	mi.mesh = mesh(season, tier, variant, height)
+	mi.mesh = mesh(season, tier, variant, height, crown_style)
 	mi.material_override = material()
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	return mi

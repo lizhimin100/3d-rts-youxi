@@ -71,8 +71,13 @@ namespace WarIsland.Model
         public int CpCapBonus;
         /// <summary>指挥所给的额外抽牌。</summary>
         public int ExtraDraw;
-        /// <summary>战场人口（pop_weight 合计）。**没有上限**，只做读数。</summary>
+        /// <summary>战场人口（pop_weight 合计，= 本轮编成）。**没有上限**，只做读数。</summary>
         public int ArmyPop;
+        /// <summary>
+        /// **实时存活人口**（BATON_I-1）：战斗期每阵亡 1 名非塔单兵立刻减少；
+        /// 结算瞬间 == 可分伤光点总数（同一份名册、同一条口径）。
+        /// </summary>
+        public int LiveArmyPop;
         public int ArmyUnits;
         /// <summary>本轮 defense 卡已经立起来的塔座数（规划期读数；塔不再由棋盘被动投射）。</summary>
         public int PlannedTowers;
@@ -280,6 +285,8 @@ namespace WarIsland.Model
         private string _outcome = "";
         /// <summary>上一轮结算打出的分伤点数（0 = 这轮没打出去）。</summary>
         private int _lastPool;
+        /// <summary>清场前定格的实时存活人口（BATON_I-1：分伤期 HUD 与光点总数同源）。</summary>
+        private int _lastLivePop;
         /// <summary>
         /// 上一轮是否**僵持平局**（BATON_E）：60 秒到点、双方都还有活着的单位或塔。
         /// 平局轮次不改基地血、不产生光点、也不结束远征 —— 表现层据此播「平局」横幅后回规划。
@@ -305,7 +312,8 @@ namespace WarIsland.Model
             TalentCatalog talents = null,
             EnemyCatalog enemyCatalog = null,
             IReadOnlyList<DeckCardSpec> deck = null,
-            double playerBaseHpMax = -1.0)
+            double playerBaseHpMax = -1.0,
+            bool useOpeningHand = true)
         {
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             InstantTrain = instantTrain;
@@ -315,7 +323,8 @@ namespace WarIsland.Model
             Player = new PlayerBodyState(Statuses);
 
             var notes = new List<string>();
-            Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes, deck);
+            Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes, deck,
+                useOpeningHand);
             Board.Sink = this;
             _log.AddRange(notes);
 
@@ -410,6 +419,7 @@ namespace WarIsland.Model
             _settled = true;
             RoundKind = "";
             _lastPool = 0;
+            _lastLivePop = 0;
             Board.BeginPlanning();
             _plan = new ArmyPlan();
             Battle = NewPlanningBattle();
@@ -681,6 +691,7 @@ namespace WarIsland.Model
             if (!HasEnemies || Enemies.AliveCount == 0) return false;
             if (pool <= 0) pool = 8;
             _lastPool = pool;
+            _lastLivePop = Battle != null ? Battle.LivePop(0) : 0;
             DamageAllocation draft = Enemies.BeginAllocation(pool);
             if (draft == null) return false;
             RoundKind = "allocation";
@@ -705,6 +716,16 @@ namespace WarIsland.Model
         {
             DamageAllocation d = AllocationDraft;
             return d != null && d.TryFill(index);
+        }
+
+        /// <summary>
+        /// BATON_H1：「全部分配」—— 目标存活就把**剩余全部点数**无条件堆给它（允许任意溢出）。
+        /// 界面不得再做 min(remaining, hp) 截断；规则只在 <see cref="DamageAllocation.TryDump"/> 一处。
+        /// </summary>
+        public bool AllocateDump(int index)
+        {
+            DamageAllocation d = AllocationDraft;
+            return d != null && d.TryDump(index);
         }
 
         /// <summary>把剩下的点数据灌满所有存活敌人（"整团"拖拽也走这条）。</summary>
@@ -862,6 +883,9 @@ namespace WarIsland.Model
             bool up = timeUp && Battle.Time >= level.RoundSeconds - 0.06;
             RoundResult rr = RoundResolver.Settle(Math.Max(_roundIndex, 0), round.Label, Battle, Tuning,
                 _playerHp, _enemyHp, up);
+            // BATON_I-1：清场（PurgeSide）之前先把实时人口定格 —— 分伤期 HUD 继续显示这个数，
+            // 它必须与随后生成的"可分配光点总数"严格一致。
+            _lastLivePop = Battle.LivePop(0);
             _playerHp = rr.PlayerBaseHpAfter;
             if (HasEnemies)
             {
@@ -1028,6 +1052,7 @@ namespace WarIsland.Model
                 CpCapBonus = Match.CpCapBonus,
                 ExtraDraw = Match.ExtraDraw,
                 ArmyPop = Match.ArmyPop,
+                LiveArmyPop = _executing && Battle != null ? Battle.LivePop(0) : _lastLivePop,
                 ArmyUnits = _plan != null && _plan.UnitCount > 0 ? _plan.UnitCount : ArmyCount(),
                 PlannedTowers = Math.Max(_plan != null ? _plan.Towers.Count : 0, Board.TowerSquads.Count),
                 NextFillTile = Board.NextFillTile(),

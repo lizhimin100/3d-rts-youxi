@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="StageVariantConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/world/stage/StageVariantConfig.gd" id="1_variant"]
+[ext_resource type="Resource" path="res://Screens/world/stage/presets/hills_theme.tres" id="2_theme"]
+
+[resource]
+script = ExtResource("1_variant")
+variant_id = "hills_overcast"
+note = "变体 C · 阴云密林：微雨前夕冷灰漫射光（太阳能量 0.86、角直径 1.4 让阴影完全软掉）；树木密度 1.7 倍加密围合；深草压暗 0.24；云影 0.22。精英战候选之一。"
+theme = ExtResource("2_theme")
+sun_pitch_deg = -62.0
+sun_yaw_deg = -18.0
+sun_color = Color(0.866667, 0.894118, 0.917647, 1)
+sun_energy = 0.86
+sun_shadow = true
+sun_shadow_blur = 1.45
+sun_angular_distance = 1.4
+sun_shadow_max_distance = 170.0
+sun_shadow_bias = 0.03
+sun_shadow_normal_bias = 1.1
+fill_color = Color(0.623529, 0.705882, 0.8, 1)
+fill_energy = 0.62
+fill_pitch_deg = -30.0
+fill_yaw_deg = 150.0
+sky_top = Color(0.494118, 0.533333, 0.580392, 1)
+sky_horizon = Color(0.784314, 0.811765, 0.823529, 1)
+sky_ground = Color(0.431373, 0.439216, 0.407843, 1)
+sky_energy = 0.78
+ambient_color = Color(0.721569, 0.760784, 0.784314, 1)
+ambient_energy = 0.86
+tonemap_mode = "aces"
+exposure = 0.96
+contrast = 1.0
+saturation = 0.88
+fog_enabled = true
+fog_light_color = Color(0.721569, 0.768627, 0.776471, 1)
+fog_density = 1.0
+fog_begin = 80.0
+fog_end = 230.0
+fog_curve = 1.8
+fog_strength = 1.15
+cloud_shadow_strength = 0.22
+road_strength = 0.42
+road_width = 7.0
+rock_ring_start = 19.0
+rock_strength = 0.78
+vignette_strength = 0.28
+dirt_patch_strength = 0.22
+albedo_gain = 0.9
+ground_tint = Color(0.894118, 0.937255, 0.913725, 1)
+grass_deep_darken = 0.26
+tree_density = 1.7
+cliff_large_count = 10
+cliff_medium_count = 8
+bush_count = 14
+rock_count = 18
+ruin_count = 0
+scatter_seed = 20261215
+cliff_ring_back = 24.0
+cliff_ring_front = -33.0
+cliff_ring_side = 24.0
+bush_edge_z = 11.0
+cliff_tint = 0.5

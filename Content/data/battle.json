@@ -3,8 +3,8 @@
 	"note": "战斗场景全局口味（2026-11-25 Phase 3 由 squad.json 迁名而来）。formation：自动布阵间距（全游戏数值）；combat：硬核/停火线/转向；settle：幸存单位 base_damage 单轮上限。旧的 outpost / free_defend / zone_dps_per_unit 已删除（占区抽血不再存在）。 2026-11-28 第 1 棒：新增 map 块 —— 独立战斗地图（灰褐沙石演武台 + 石栏 + 战旗）的全部观感参数；代码里不写死颜色/尺寸。战场地图与规划草地是两张独立场景，不再共用一张地图挪镜头。 2026-12-11 BATON_E：**狂暴段（berserk 块）已物理删除** —— 60 秒上限到点、双方仍有活着的单位或塔 = 僵持平局（0 光点 / 0 本体血 / 平局横幅 / 回规划）。",
 	"formation": {
 		"file_pitch": 96,
-		"rank_pitch": 144,
-		"line_gap": 240,
+		"rank_pitch": 124,
+		"line_gap": 206,
 		"tower_file_pitch": 260,
 		"tower_files_max": 5,
 		"max_per_row_unit": 10,
@@ -12,7 +12,7 @@
 		"max_files": 24,
 		"tile_files": 4,
 		"countdown_seconds": 3.0,
-		"note": "file_pitch/rank_pitch = 阵位间距（游戏数值）；tower_file_pitch = 防御塔专属横向间距（260 = 3.90m）；max_per_row_unit = 普通单位（近战/远程/攻城）单排硬上限 10，满了向自家方向折下一排；max_per_row_tower = 防御塔单排硬上限 5（塔更宽，单独一档）；tower_files_max 保留为旧口径别名（同样 5）；countdown_seconds = 战前布阵倒计时（三段状态机的第一段，0 = 直接开打，只给无头推演用）。"
+		"note": "file_pitch/rank_pitch = 阵位间距（游戏数值）；tower_file_pitch = 防御塔专属横向间距（260 = 3.90m）；max_per_row_unit = 普通单位（近战/远程/攻城）单排硬上限 10，满了向自家方向折下一排；max_per_row_tower = 防御塔单排硬上限 5（塔更宽，单独一档）；tower_files_max 保留为旧口径别名（同样 5）；countdown_seconds = 战前布阵倒计时（三段状态机的第一段，0 = 直接开打，只给无头推演用）。2026-12-13 BATON_H1：rank_pitch 144→124 / line_gap 240→206（纵深收紧约 14%，塔群更贴近前排、更少出框）；tower_file_pitch 保持 260 —— 塔占地半径 98×2 + 0.9m 呼吸缝 = 下限 256，横向不能再压。"
 	},
 	"combat": {
 		"hard_core_factor": 0.9,
@@ -25,7 +25,23 @@
 		"note": "单轮单方最多扣 48 点基地血（36 名 3 星 = 108，必须封顶）；差值结算也走这个上限。"
 	},
 	"map": {
-		"note": "独立战斗地图观感（Screens/world/battle/中立战斗场景.tscn）。作战区 Y=0 绝对平整；台面比镜头范围大一圈，外围暗土裙边保证任何机位不露虚空。",
+		"note": "独立战斗地图观感（Screens/world/battle/中立战斗场景.tscn）。作战区 Y=0 绝对平整。2026-12-12 Baton G-2：地面换成《青绿丘陵》舞台（PlaneMesh + stage_ground.gdshader stage_mode=1），旧的 top_color/rail_*/banner_* 保留为 战斗地形.gd 的回滚值（已停用）。环境光雾改由 Screens/world/stage/presets/*.tres 的 StageVariantConfig 提供；look.post 仍是全项目共享的 PC 高品质档。",
+		"camera": {
+			"note": "战斗主相机取景（Baton G-2）。默认距离 = clamp(阵型包络框装下距离, 110px 近界, 85px 远界)：包络框决定想看多全，像素带决定最小能看懂多大。实测 1.744m 步兵 ≈ 86px（旧机位 66m 只有 34px）。安全盒左右不对称：right=0.64 表示右侧 18% 让给敌人头像/气泡栏。envelope_pad_* = 包络框相对两条部署线 / 最宽一排的外扩（米，0 = 只用真实阵位）。",
+			"pitch_deg": 42.0,
+			"fov": 45.0,
+			"safe_left": -0.94,
+			"safe_right": 0.64,
+			"safe_top": 0.86,
+			"safe_bottom": -0.86,
+			"dist_max": 46.0,
+			"focus_shift": 0.0,
+			"envelope_pad_x": 0.0,
+			"envelope_pad_z": 0.0,
+			"unit_height_m": 1.744,
+			"unit_px_min": 85.0,
+			"unit_px_max": 110.0
+		},
 		"thickness": 2.4,
 		"top_color": "#7E7669",
 		"side_color": "#4A3C2E",

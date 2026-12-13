@@ -1,0 +1,12 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/ui/ProceedArrowButton.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+
+[node name="ProceedArrowButton" type="BaseButton"]
+custom_minimum_size = Vector2(300, 88)
+offset_right = 300.0
+offset_bottom = 88.0
+focus_mode = 0
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")

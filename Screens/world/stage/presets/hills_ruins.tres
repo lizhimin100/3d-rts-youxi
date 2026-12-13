@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="StageVariantConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/world/stage/StageVariantConfig.gd" id="1_variant"]
+[ext_resource type="Resource" path="res://Screens/world/stage/presets/hills_theme.tres" id="2_theme"]
+
+[resource]
+script = ExtResource("1_variant")
+variant_id = "hills_ruins"
+note = "变体 B · 遗迹高地：清晨冷青薄雾（雾只在 70m 之外的远景，战区不吃雾）；敌军侧单排巨崖 14 座气势压阵（同时充当右侧敌人栏的沉稳背景板）；前景侧翼 3 组遗迹里程碑；云影 0.10。关底 Boss 战固定使用。"
+theme = ExtResource("2_theme")
+sun_pitch_deg = -38.0
+sun_yaw_deg = 34.0
+sun_color = Color(0.862745, 0.921569, 1, 1)
+sun_energy = 1.12
+sun_shadow = true
+sun_shadow_blur = 1.2
+sun_angular_distance = 0.9
+sun_shadow_max_distance = 190.0
+sun_shadow_bias = 0.035
+sun_shadow_normal_bias = 1.2
+fill_color = Color(0.705882, 0.784314, 0.894118, 1)
+fill_energy = 0.5
+fill_pitch_deg = -34.0
+fill_yaw_deg = 168.0
+sky_top = Color(0.368627, 0.494118, 0.619608, 1)
+sky_horizon = Color(0.847059, 0.901961, 0.92549, 1)
+sky_ground = Color(0.478431, 0.513725, 0.470588, 1)
+sky_energy = 0.95
+ambient_color = Color(0.752941, 0.831373, 0.886275, 1)
+ambient_energy = 0.72
+tonemap_mode = "aces"
+exposure = 0.98
+contrast = 1.02
+saturation = 0.96
+fog_enabled = true
+fog_light_color = Color(0.776471, 0.85098, 0.894118, 1)
+fog_density = 1.0
+fog_begin = 70.0
+fog_end = 200.0
+fog_curve = 2.2
+fog_strength = 0.75
+cloud_shadow_strength = 0.1
+road_strength = 0.4
+road_width = 6.5
+rock_ring_start = 18.0
+rock_strength = 0.75
+vignette_strength = 0.22
+dirt_patch_strength = 0.18
+albedo_gain = 0.95
+ground_tint = Color(0.92549, 0.980392, 0.980392, 1)
+grass_deep_darken = 0.18
+tree_density = 1.1
+cliff_large_count = 14
+cliff_medium_count = 4
+bush_count = 8
+rock_count = 18
+ruin_count = 3
+scatter_seed = 20261214
+cliff_ring_back = 22.0
+cliff_ring_front = -32.0
+cliff_ring_side = 25.0
+bush_edge_z = 11.0
+cliff_tint = 0.56

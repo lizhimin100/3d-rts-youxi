@@ -253,6 +253,12 @@ namespace WarIsland.Model
             report.Expect(activeCount == 0,
                 "敌人本体栏读的「已生效状态」在意图执行前同样为空", $"active={activeCount}");
 
+            // ---- BATON_I-1：豺狼人掠夺者的战鼓 Buff 只活到本轮战斗结束 ----
+            // 实测病根：`plunder` 是 value 型状态（整场累加），EndRound 不会碰它；
+            // 而 ApplyIntentStatuses 也不看 scope —— 于是"本轮战鼓"留到下一轮规划期
+            // （意图执行前）就提前显示出来了。现在由 EnemyRun 按"开战挂上 → 回合撤掉"收口。
+            RunRoundScopedBuffCleanup(report, catalog, statuses);
+
             // ---- 2026-11-28 第 6 棒：塔是物理实体，且四条不变式逐条反着验 ----
             var defaultTower = units.Get("enemy_defense_tower");
             report.Expect(defaultTower != null && defaultTower.IsTower && defaultTower.Static
@@ -314,6 +320,39 @@ namespace WarIsland.Model
             report.Expect(builtBefore == builtAfter && towersA == 2 && towersB == 2,
                 "棋盘哨塔：塔实体与棋盘建筑解耦（建筑数不变 / 下一轮塔照旧重新立起）",
                 $"buildings {builtBefore}→{builtAfter} towers {towersA}→{towersB}");
+
+            // ---- BATON_I-1：实时人口 == 光点池（同一份名册，弩兵等远程单位全覆盖）----
+            var popTuning = BattleTuning.FromDict(tuningDict);
+            var popBattle = new BattleSim(units, rules, towerArena, planning, 9811, popTuning, statuses);
+            System.Numerics.Vector2 spawn = towerArena.TileSpawnWorld(0);
+            int foot = popBattle.AddUnit(0, "alliance_footman", 1, spawn.X, spawn.Y);      // 1★ = 2
+            _ = foot;
+            popBattle.AddUnit(0, "alliance_crossbowman", 1, spawn.X + 1.0, spawn.Y);      // 1★ = 2
+            int cross = popBattle.AddUnit(0, "alliance_crossbowman", 1, spawn.X + 2.0, spawn.Y); // 1★ = 2
+            popBattle.AddUnit(0, "alliance_archer", 1, spawn.X + 3.0, spawn.Y);           // 1★ = 1
+            popBattle.AddUnit(0, "watchtower_bolt", 1, spawn.X + 4.0, spawn.Y);           // 塔 = 0
+            popBattle.BeginFormation(0.0);
+            int liveFull = popBattle.LivePop(0);
+            report.Expect(liveFull == 7,
+                $"实时人口 = 全部存活非塔单位的 pop_weight 合计（步兵2 + 弩兵2 + 弩兵2 + 弓手1 = {liveFull}，塔不计）",
+                $"live={liveFull}");
+            report.Expect(Math.Abs(popBattle.SurvivorBaseDamage(0) - liveFull) < 1e-9,
+                "结算口径与人口读数是同一条实现（SurvivorBaseDamage == LivePop）",
+                $"live={liveFull} dmg={popBattle.SurvivorBaseDamage(0):0.#}");
+
+            // 阵亡一名弩兵 → 人口立刻 -2（不是等回合结束才变）。
+            popBattle.DebugSetHp(cross, 0.0);
+            popBattle.Run(0.2);
+            int liveAfter = popBattle.LivePop(0);
+            report.Expect(liveAfter == liveFull - 2,
+                $"阵亡 1 名弩兵 → 实时人口立刻从 {liveFull} 降到 {liveAfter}（远程单位逐个体现在口径里）",
+                $"before={liveFull} after={liveAfter}");
+
+            // 敌方全灭时的分伤池 == 实时人口（任务单要求"战斗结束瞬间 100% 一致"）。
+            RoundResult popRound = RoundResolver.Settle(0, "probe", popBattle, popTuning, 80.0, 80.0, true);
+            report.Expect(popRound.DamagePool == popBattle.LivePop(0),
+                $"分伤光点池 == 战斗结束瞬间的实时人口（{popRound.DamagePool} / {popBattle.LivePop(0)}）",
+                $"pool={popRound.DamagePool} live={popBattle.LivePop(0)} survivors={popBattle.Survivors(0).Count}");
 
             // ---- 分伤：正常一遍 ----
             var fresh = new EnemyRun(catalog, roster, 4242);
@@ -460,6 +499,39 @@ namespace WarIsland.Model
             report.Expect(oneFill, "单敌 [全部分配] 一次灌满 → 确认可收尾",
                 a5 != null ? $"{a5.Allocated}/{a5.Pool}" : "null");
 
+            // ---- BATON_H1：[全部分配] 解除溢出截断（多敌同场也把剩余点数全砸给一个目标）----
+            // 任务单口径：只要目标还活着，就不许再按 min(remaining, hp) 截断、也不许因"超血量"拒绝。
+            var dDump = new EnemyRun(catalog, pairRoster, 77);
+            dDump.RollIntents();
+            dDump.Bodies[0].Hp = 5;
+            dDump.Bodies[0].Block = 0;
+            dDump.Bodies[1].Hp = Math.Max(dDump.Bodies[1].MaxHp, 20);
+            dDump.Bodies[1].Block = 0;
+            DamageAllocation aDump = dDump.BeginAllocation(20);
+            bool dumpSet = aDump != null && aDump.TryDump(0);
+            bool dumpAll = dumpSet && aDump.Alloc[0] == 20 && aDump.Remaining == 0
+                && aDump.Allocated == 20 && aDump.Cap[0] == 5;
+            report.Expect(dumpAll,
+                "BATON_H1 [全部分配]：5 血目标也一次接收全部 20 点（不再被 Cap 截断）",
+                aDump != null ? $"alloc={aDump.Alloc[0]} cap={aDump.Cap[0]} remain={aDump.Remaining}" : "null");
+            AllocationResult dumpHit = dDump.ConfirmAllocationBatch(0);
+            report.Expect(dumpHit.Ok && dumpHit.KilledCount == 1 && dumpHit.Hits.Count == 1
+                          && dumpHit.Hits[0].Requested == 20 && dumpHit.Hits[0].HpBefore == 5
+                          && dumpHit.Hits[0].HpAfter == 0,
+                "BATON_H1 溢出分配确认：请求 20 点 → 5 血目标照样打死（HP 5→0，多余伤害自然作废）",
+                dumpHit.Ok && dumpHit.Hits.Count > 0
+                    ? $"req={dumpHit.Hits[0].Requested} hp={dumpHit.Hits[0].HpBefore}->{dumpHit.Hits[0].HpAfter}"
+                    : dumpHit.Reason);
+            var dDumpDead = new EnemyRun(catalog, pairRoster, 78);
+            dDumpDead.RollIntents();
+            dDumpDead.Bodies[0].Hp = 0;
+            DamageAllocation aDumpDead = dDumpDead.BeginAllocation(10);
+            bool dumpDeadRejected = aDumpDead != null && !aDumpDead.TryDump(0)
+                && aDumpDead.LastReason == "dead_target";
+            report.Expect(dumpDeadRejected,
+                "反向验错：[全部分配] 对已阵亡目标仍然拒绝（dead_target）",
+                aDumpDead != null ? aDumpDead.LastReason : "null");
+
             // ---- 确定性 AI 集火残血 ----
             var d6 = new EnemyRun(catalog, pairRoster, 13);
             d6.RollIntents();
@@ -505,6 +577,60 @@ namespace WarIsland.Model
                 if (JVal.Str(d, "id", "") == id) return d;
             }
             return null;
+        }
+
+        // =====================================================================
+        // BATON_I-1：本轮 Buff 的清理（豺狼人掠夺者「战鼓」不得漏到下一轮规划期）
+        // =====================================================================
+        private static void RunRoundScopedBuffCleanup(CheckReport report, EnemyCatalog catalog,
+            StatusCatalog statuses)
+        {
+            var roster = new List<EnemySpawn> { new EnemySpawn { Id = "gnoll_plunderer" } };
+            var run = new EnemyRun(catalog, roster, 5150001, statuses);
+            run.BeginRoundStatuses();
+            run.RollIntents();
+            EnemyBodyState body = run.Bodies[0];
+            string firstIntent = body.Intent != null ? body.Intent.IntentId : "";
+            bool firstClean = body.Statuses == null || body.Statuses.SnapshotActive().Count == 0;
+            report.Expect(firstIntent == "plunder_drum" && firstClean,
+                "豺狼人掠夺者：第 1 轮抽到「掠夺战鼓」，意图执行前状态栏恒空",
+                $"intent={firstIntent} active={(body.Statuses == null ? "-" : body.Statuses.Describe())}");
+
+            EnemyWavePlan plan = run.BuildBattlePlan();
+            run.ApplyIntentStatuses(null, plan);
+            bool applied = body.Statuses != null && body.Statuses.SnapshotActive().Count > 0;
+            report.Expect(applied,
+                "豺狼人掠夺者：战鼓真正执行（开战）后，掠夺 Buff 立刻出现在本体状态里",
+                body.Statuses == null ? "-" : body.Statuses.Describe());
+
+            // 回合结束 → 下一轮规划开始（抽下一条意图）。此时**绝不能**再看到上一轮的 Buff。
+            run.EndRoundStatuses();
+            bool clearedAtRoundEnd = body.Statuses == null || body.Statuses.SnapshotActive().Count == 0;
+            report.Expect(clearedAtRoundEnd,
+                "豺狼人掠夺者：回合结束后「掠夺」被撤掉（this_round 载荷不跨轮）",
+                body.Statuses == null ? "-" : body.Statuses.Describe());
+
+            run.BeginRoundStatuses();
+            run.RollIntents();
+            bool nextClean = body.Statuses == null || body.Statuses.SnapshotActive().Count == 0;
+            report.Expect(nextClean,
+                "豺狼人掠夺者：下一轮规划期（意图执行前）状态栏绝不提前显示该 Buff",
+                body.Statuses == null ? "-" : body.Statuses.Describe());
+
+            // 反向验错：不做"回合结束撤掉"的旧路径（只调 BeginRound 不调 EndRoundStatuses）
+            // 必须留下 Buff —— 证明上面那条断言不是永远绿灯。
+            var legacy = new EnemyRun(catalog, roster, 5150002, statuses);
+            legacy.BeginRoundStatuses();
+            legacy.RollIntents();
+            EnemyWavePlan p2 = legacy.BuildBattlePlan();
+            legacy.ApplyIntentStatuses(null, p2);
+            legacy.BeginRoundStatuses();
+            legacy.RollIntents();
+            bool legacyLeaks = legacy.Bodies[0].Statuses != null
+                && legacy.Bodies[0].Statuses.SnapshotActive().Count > 0;
+            report.Expect(legacyLeaks,
+                "豺狼人掠夺者反向验错：不撤本轮 Buff 的旧路径会把「掠夺」漏到下一轮（断言抓得住）",
+                legacy.Bodies[0].Statuses == null ? "-" : legacy.Bodies[0].Statuses.Describe());
         }
     }
 }

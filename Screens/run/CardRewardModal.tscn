@@ -114,6 +114,21 @@ layout_mode = 2
 mouse_filter = 2
 alignment = 1
 
+[node name="BackButton" type="Button" parent="Center/Window/Margin/VBox/Footer"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(168, 52)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.973, 0.882, 1)
+theme_override_colors/font_pressed_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+theme_override_styles/disabled = ExtResource("9_btn_d")
+text = ""
+
 [node name="SkipButton" type="Button" parent="Center/Window/Margin/VBox/Footer"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(168, 52)

@@ -42,13 +42,19 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	env.adjustment_brightness = 1.0
 
 	# 距离雾：**必须用深度模式**。指数雾在 60m 处就吃掉三成对比度，整片战场发白发灰。
+	# 2026-12-12 Baton G-2：`fog.enabled` / `fog.strength` 由 StageVariantConfig 提供 ——
+	# 晴空变体可以关雾，阴云/薄雾变体按倍率把雾收近（战区永远不吃雾）。
 	var fog: Dictionary = look.get("fog", {})
-	env.fog_enabled = true
+	var fog_strength := maxf(float(fog.get("strength", 1.0)), 0.05)
+	env.fog_enabled = bool(fog.get("enabled", true))
 	env.fog_light_color = hex(fog, "color", "#C8D4DC")
 	if String(fog.get("mode", "depth")) == "depth":
+		var begin_m := float(fog.get("begin", 120.0))
+		var end_m := float(fog.get("end", 440.0))
 		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_depth_begin = float(fog.get("begin", 120.0))
-		env.fog_depth_end = float(fog.get("end", 440.0))
+		env.fog_depth_begin = begin_m
+		# strength > 1 = 雾更浓（可见距离更短）；< 1 = 更透。begin 永远不动（战区不糊）。
+		env.fog_depth_end = maxf(begin_m + 1.0, begin_m + (end_m - begin_m) / fog_strength)
 		env.fog_depth_curve = float(fog.get("curve", 1.6))
 		env.fog_density = 1.0
 	else:

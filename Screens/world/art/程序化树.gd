@@ -98,6 +98,33 @@ const TIERS: Array[Dictionary] = [
 ## 取 2：近/中/远三档都能分出 3~9 个球，冠内明暗才不是一个整球。
 const CLUSTER_LEVEL := 2
 
+## 树冠模式（2026-12-12 Baton G-1）：两种画风同屏对比用，默认仍是旧卡片。
+##   LEGACY_CARDS            —— 原柔化叶卡（alpha scissor 图集 + 球形法线）
+##   LOWPOLY_FLAT_CLUSTERS   —— 保留枝干骨架与 Seed 池，只把末梢叶片换成
+##                              Flat Shading 硬切低模多面体树冠块（每"杈"一块）
+const CROWN_LEGACY_CARDS := 0
+const CROWN_LOWPOLY_FLAT_CLUSTERS := 1
+## 低模树冠块基色：略深于阳光草甸 #6D7D50（同屏时树冠压得住草地，不糊成一片）。
+## ★ 顶点色走**线性**空间（TreeLibrary.material 的 vertex_color_is_srgb 默认关）：
+##   #6D7D50 的 sRGB→线性 ≈ (0.153, 0.205, 0.080)，再压 12% 得这里的值。
+##   直接填 sRGB 数值（0.427/0.490/0.314）会渲染成一片浅黄绿，和 #6D7D50 完全不是一回事。
+const CLUSTER_BASE := Color(0.135, 0.180, 0.070)
+## 正二十面体的 12 顶点 / 20 面（索引）—— 硬切多面体树冠块的最小骨架
+const CLUSTER_VERTS: Array[Vector3] = [
+	Vector3(-1, 1.618034, 0), Vector3(1, 1.618034, 0),
+	Vector3(-1, -1.618034, 0), Vector3(1, -1.618034, 0),
+	Vector3(0, -1, 1.618034), Vector3(0, 1, 1.618034),
+	Vector3(0, -1, -1.618034), Vector3(0, 1, -1.618034),
+	Vector3(1.618034, 0, -1), Vector3(1.618034, 0, 1),
+	Vector3(-1.618034, 0, -1), Vector3(-1.618034, 0, 1),
+]
+const CLUSTER_FACES: Array = [
+	[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+	[1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+	[3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+	[4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+]
+
 ## 纹理图集：UV 里两块区域 —— 叶片轮廓 / 全不透明（树干取色）
 const ATLAS_SIZE := 256
 const UV_LEAF := Rect2(0.015, 0.515, 0.47, 0.47)
@@ -114,7 +141,9 @@ static var _atlas: ImageTexture = null
 
 ## 长一棵树。season = 品种（春/夏/秋/冬），tier = 0近 / 1中 / 2远，
 ## seed_val = 变体种子（同一个种子永远长出同一棵树）。
-static func build(season: String, tier: int, seed_val: int, target_height: float = 5.5) -> ArrayMesh:
+## crown_style = 树冠模式（见 CROWN_*；默认旧卡片，低模块只换末梢叶片，不动骨架/Seed）。
+static func build(season: String, tier: int, seed_val: int, target_height: float = 5.5,
+		crown_style: int = CROWN_LEGACY_CARDS) -> ArrayMesh:
 	var sp: Dictionary = SEASONS.get(season, SEASONS[DEFAULT_SEASON])
 	var prof: Dictionary = TIERS[clampi(tier, 0, TIERS.size() - 1)]
 	var st := {
@@ -140,7 +169,10 @@ static func build(season: String, tier: int, seed_val: int, target_height: float
 		"i": PackedInt32Array(),
 	}
 	_emit_trunk(st, out)
-	_emit_leaves(st, centers, out)
+	if crown_style == CROWN_LOWPOLY_FLAT_CLUSTERS:
+		_emit_flat_clusters(st, centers, out)
+	else:
+		_emit_leaves(st, centers, out)
 
 	var mesh := ArrayMesh.new()
 	if out["v"].is_empty():
@@ -588,6 +620,69 @@ static func _emit_leaves(st: Dictionary, centers: Dictionary, out: Dictionary) -
 		idx.append(base_idx)
 		idx.append(base_idx + 2)
 		idx.append(base_idx + 3)
+
+
+## 低模树冠块（CROWN_LOWPOLY_FLAT_CLUSTERS）：**每个"杈"一块硬切多面体**。
+##
+## 纪律：
+##   · 骨架/分杈/Seed 池全部沿用旧路径（同一个 seed 的树形完全一致，只换末梢表达）；
+##   · Flat Shading：每个三角面独立顶点 + 面法线，棱角立得住（不做平滑法线）；
+##   · 一块只用 20 面（60 顶点），3~9 块 = 200~540 顶点，比叶卡还便宜；
+##   · 基色略深于 #6D7D50，靠"面朝向 + 冠内深度"出体积，不靠多材质。
+static func _emit_flat_clusters(st: Dictionary, centers: Dictionary, out: Dictionary) -> void:
+	var v: PackedVector3Array = out["v"]
+	var nn: PackedVector3Array = out["n"]
+	var cc: PackedColorArray = out["c"]
+	var uv: PackedVector2Array = out["uv"]
+	var idx: PackedInt32Array = out["i"]
+	var cmap: Dictionary = centers.get("c", {})
+	var rmap: Dictionary = centers.get("r", {})
+	if cmap.is_empty():
+		return
+	var seed_val: int = int(st["seed"])
+	var max_y := 0.0
+	for key in cmap:
+		max_y = maxf(max_y, (cmap[key] as Vector3).y)
+	max_y = maxf(max_y, 0.001)
+	for key in cmap:
+		var gid: int = int(key)
+		var c: Vector3 = cmap[key]
+		var radius: float = maxf(float(rmap.get(gid, 0.6)) * 1.06, 0.30)
+		var tint: float = 0.86 + _hash01(seed_val, 0, gid, 907) * 0.10
+		var height_k: float = 0.86 + 0.14 * clampf(c.y / max_y, 0.0, 1.0)
+		var col0: Color = Color(CLUSTER_BASE.r * tint, CLUSTER_BASE.g * tint,
+			CLUSTER_BASE.b * tint, 1.0)
+		# 12 个顶点先按块做一次确定性抖动：同一块石头/树冠不是"完美正二十面体"
+		var pts: Array[Vector3] = []
+		pts.resize(CLUSTER_VERTS.size())
+		for vi in CLUSTER_VERTS.size():
+			var k: float = 0.80 + _hash01(seed_val, 0, gid * 37 + vi, 311) * 0.36
+			pts[vi] = c + CLUSTER_VERTS[vi].normalized() * (radius * k)
+		for fi in CLUSTER_FACES.size():
+			var f: Array = CLUSTER_FACES[fi]
+			var a: Vector3 = pts[int(f[0])]
+			var b: Vector3 = pts[int(f[1])]
+			var c2: Vector3 = pts[int(f[2])]
+			var nrm: Vector3 = (b - a).cross(c2 - a)
+			if nrm.length_squared() < 1e-10:
+				continue
+			nrm = nrm.normalized()
+			# 面朝向 + 冠内高度：朝上的面亮、底部的面暗；再给每面 ±3% 硬切明暗差
+			var shade: float = (0.62 + 0.38 * clampf(nrm.y * 0.5 + 0.5, 0.0, 1.0))
+			shade *= height_k
+			shade *= 0.97 + _hash01(seed_val, 0, gid * 53 + fi, 419) * 0.06
+			var col: Color = Color(col0.r * shade, col0.g * shade, col0.b * shade, 1.0)
+			var base_idx: int = v.size()
+			# 顶点顺序 a, c, b：Godot 正面 = 顺时针（与程序化岩石同一口径）
+			for p in [a, c2, b]:
+				v.append(p)
+				nn.append(nrm)
+				cc.append(col)
+				uv.append(UV_OPAQUE)
+			idx.append(base_idx)
+			idx.append(base_idx + 1)
+			idx.append(base_idx + 2)
+
 
 
 ## 把整棵树归一化到目标高度，并且根部落在 y = 0

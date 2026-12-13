@@ -51,6 +51,12 @@ namespace WarIsland.Model
         /// <summary>来源敌人（报告/事件用）。</summary>
         public string SourceId = "";
         public string IntentId = "";
+        /// <summary>
+        /// 生效范围：`this_round`（只活到本轮战斗结束）/ `next_round`（下一轮才挂上）。
+        /// BATON_I-1：`this_round` 的载荷必须在回合结束时**真的撤掉** ——
+        /// 否则"掠夺战鼓"给的 Buff 会留到下一轮规划期（意图执行前）提前显示。
+        /// </summary>
+        public string Scope = "this_round";
     }
 
     /// <summary>
@@ -139,6 +145,12 @@ namespace WarIsland.Model
         private const int HpSeedSalt = 0x48505EED;
         private readonly List<EnemyStatusApply> _pendingBuffs = new List<EnemyStatusApply>();
         /// <summary>
+        /// 本轮已真正落地的 `this_round` 本体 Buff（BATON_I-1）：回合结束必须撤掉。
+        /// 为什么不能靠状态定义自己衰减：`plunder` 这类状态是 `value`（层数），
+        /// <see cref="StatusStack.EndRound"/> 不会碰它 —— 生命周期只能由"范围"决定。
+        /// </summary>
+        private readonly List<EnemyStatusApply> _roundScopedBuffs = new List<EnemyStatusApply>();
+        /// <summary>
         /// 待生效的玩家 Debuff（BATON_12 铁律）：敌方行动在**本轮战斗结束时**施加的负面，
         /// 必须等到**下一轮规划开始**才落到玩家本体上 —— 绝不在当前战斗结算里提前白扣 1 层。
         /// </summary>
@@ -220,9 +232,19 @@ namespace WarIsland.Model
             }
         }
 
-        /// <summary>每名本体回合结束：所有持续型 Debuff 层数 -1。</summary>
+        /// <summary>每名本体回合结束：先撤掉本轮开战挂上的本体 Buff，再让持续型 Debuff 层数 -1。</summary>
         public void EndRoundStatuses()
         {
+            // BATON_I-1：`this_round` 的载荷在这里真正撤掉 —— 下一轮规划期的状态栏
+            // （意图执行前）必须干净，绝不能看到上一轮战鼓留下的 Buff。
+            for (int i = 0; i < _roundScopedBuffs.Count; i++)
+            {
+                EnemyStatusApply b = _roundScopedBuffs[i];
+                EnemyBodyState body = FindBody(b.SourceId);
+                if (body == null || body.Statuses == null) continue;
+                body.Statuses.Remove(b.StatusId);
+            }
+            _roundScopedBuffs.Clear();
             for (int i = 0; i < Bodies.Count; i++)
             {
                 if (Bodies[i].Statuses != null) Bodies[i].Statuses.EndRound();
@@ -246,6 +268,17 @@ namespace WarIsland.Model
                 EnemyBodyState body = FindBody(b.SourceId);
                 if (body == null || body.Statuses == null) continue;
                 body.Statuses.Apply(b.StatusId, Math.Max(b.Stacks, 1));
+                // BATON_I-1：凡是"开战这一刻"挂上的本体 Buff，都只活到本轮战斗结束。
+                // `scope` 只决定**什么时候挂**（this_round = 本轮开战 / next_round = 下一轮开战），
+                // 不决定活多久 —— 活多久由这里统一收口，否则战鼓 Buff 会漏到下一轮规划期。
+                _roundScopedBuffs.Add(new EnemyStatusApply
+                {
+                    StatusId = b.StatusId,
+                    Stacks = Math.Max(b.Stacks, 1),
+                    SourceId = b.SourceId,
+                    IntentId = b.IntentId,
+                    Scope = b.Scope,
+                });
             }
         }
 
@@ -597,6 +630,7 @@ namespace WarIsland.Model
                             Stacks = Math.Max(st.Stacks, 1),
                             SourceId = body.Id,
                             IntentId = it.IntentId,
+                            Scope = string.IsNullOrEmpty(st.Scope) ? "this_round" : st.Scope,
                         };
                         plan.Debuffs.Add(deb);
                         _pendingDebuffs.Add(deb);
@@ -620,6 +654,7 @@ namespace WarIsland.Model
                         Stacks = Math.Max(st.Stacks, 1),
                         SourceId = body.Id,
                         IntentId = it.IntentId,
+                        Scope = string.IsNullOrEmpty(st.Scope) ? "this_round" : st.Scope,
                     };
                     if (st.Scope == "next_round")
                     {

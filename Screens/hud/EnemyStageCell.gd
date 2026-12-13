@@ -87,6 +87,23 @@ var _retreating := false
 var _retreat_fading := false
 var _retreat_done := false
 var _retreat_tween: Tween = null
+## BATON_H1：单一累积伤害跳字（每名敌人只有一个标签，命中一颗就原位累加）。
+var _cum_label: Label = null
+var _cum_total := 0
+## 本波开始时的有效血量（血量 + 格挡）：累积值超过它就是"鞭尸溢出段"。
+var _cum_threshold := 1
+var _cum_tween: Tween = null
+var _cum_fade: Tween = null
+## BATON_I-1：致命一击的「战败」印章 + 头像裂纹层（鞭尸段 1~3）。
+var _stamp: Label = null
+var _stamp_rect := Rect2()
+var _cracks: Control = null
+var _crack_stage := 0
+var _hit_since_crack := 0
+## 碎片序列号：同一格连续多次爆裂也用不同的形状分布。
+var _shatter_serial := 0
+## 本格累计爆出的碎片数（探针用）。
+var _shard_total := 0
 
 
 func _ready() -> void:
@@ -106,6 +123,20 @@ func _ready() -> void:
 	_bubble.connect("hovered", _on_bubble_hovered)
 	_bubble.connect("unhovered", _on_bubble_unhovered)
 	# BATON_D：状态徽章 = 竖向列，贴在头像**左侧**；每列最多 4 个，超出向左开第二列。
+	# BATON_I-1：头像裂纹层（程序化折线，z 序在头像之上、数字之下）。
+	_cracks = Control.new()
+	_cracks.name = "Cracks"
+	# 中文文件名必须用 \u 转义（写死文案预算把路径里的 CJK 也算一个中文串）。
+	_cracks.set_script(load("res://Screens/hud/" + "\u88c2\u7eb9\u906e\u7f69.gd") as Script)
+	_cracks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cracks.z_index = 4
+	_cracks.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cracks.size = _drop_root.size
+	_drop_root.add_child(_cracks)
+	_cracks.call("configure", _ring.position + _ring.size * 0.5, _ring.size.x * 0.5)
+	_cracks.call("set_per_stage", Juice.death_crack_per_stage())
+	_cracks.call("set_max_stage", Juice.death_crack_max_stage())
+	_cracks.call("set_stage", 0)
 	_status_strip = RAIL_SCENE.instantiate() as Control
 	_status_strip.name = "StatusRail"
 	_status_strip.set("vertical", true)
@@ -130,6 +161,7 @@ func _ready() -> void:
 		fill.text = I18n.t("alloc.whole")
 	_alloc_amount.text = "0"
 	_avatar_hover.gui_input.connect(_on_avatar_input)
+	_build_cum_label()
 
 
 func setup_bubble(visuals: Dictionary) -> void:
@@ -178,8 +210,19 @@ func chain_payload() -> Dictionary:
 	var hp := int(e.get("hp", 0))
 	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
 	var threat := int(e.get("threat", 0))
+	# BATON_H1 铁律：Level 1 的「自身状态」**只读敌人当前已生效的运行时状态**
+	# （`e.statuses` = Model 的 SnapshotActive，已剔除 next_turn 计划态）。
+	# 意图里"本回合即将施加"的载荷一律进下面的「意图 · 即将施加」独立分段，
+	# 绝不允许混进状态栏 / 状态列表 —— 否则玩家会看到"力量 +2 还没发生就先挂上了"。
 	var rows: Array = []
 	var notes: Array = []
+	for raw_st in e.get("statuses", []):
+		var st_now: Dictionary = raw_st
+		var sid_now := String(st_now.get("id", ""))
+		if sid_now.is_empty():
+			continue
+		rows.append(TooltipData.status_row(sid_now, int(st_now.get("stacks", 0)), "", meta))
+	var upcoming: Array = []
 	for st in intent.get("apply_statuses", []):
 		var row: Dictionary = st
 		var sid := String(row.get("status_id", ""))
@@ -188,7 +231,7 @@ func chain_payload() -> Dictionary:
 		var target := String(row.get("target", ""))
 		var stacks := int(row.get("stacks", 1))
 		if target != "player_army":
-			rows.append(TooltipData.status_row(sid, stacks, target, meta))
+			upcoming.append(TooltipData.status_row(sid, stacks, target, meta))
 		notes.append(TooltipData.status_note(sid, stacks, target, meta))
 	var block := int(e.get("block", 0))
 	if block > 0:
@@ -200,20 +243,31 @@ func chain_payload() -> Dictionary:
 		})
 	var cards: Array = []
 	for u in intent.get("spawn_units", []):
-		var row: Dictionary = u
-		var uid := String(row.get("unit_id", ""))
+		var row2: Dictionary = u
+		var uid := String(row2.get("unit_id", ""))
 		if uid.is_empty():
 			continue
-		cards.append(TooltipData.unit_card(uid, int(row.get("star", 1)), int(row.get("count", 0)),
+		cards.append(TooltipData.unit_card(uid, int(row2.get("star", 1)), int(row2.get("count", 0)),
 			defs, tiers, _vars("unit", uid)))
 	for t in intent.get("spawn_towers", []):
-		var row: Dictionary = t
-		var uid := String(row.get("unit_id", ""))
-		if uid.is_empty():
+		var row3: Dictionary = t
+		var uid2 := String(row3.get("unit_id", ""))
+		if uid2.is_empty():
 			continue
-		cards.append(TooltipData.unit_card(uid, int(row.get("star", 1)), int(row.get("count", 0)),
-			defs, tiers, _vars("unit", uid)))
+		cards.append(TooltipData.unit_card(uid2, int(row3.get("star", 1)), int(row3.get("count", 0)),
+			defs, tiers, _vars("unit", uid2)))
 	var vars := {"hp": hp, "max": max_hp, "threat": threat}
+	var blocks: Array = [
+		{"header_key": "tooltip.enemy.action_title", "text": _action_text(intent)},
+		{"header_key": "tooltip.enemy.status_title", "rows": rows,
+			"empty_key": "tooltip.enemy.no_status"},
+	]
+	if not upcoming.is_empty():
+		blocks.append({
+			"header_key": "tooltip.enemy.intent_status_title",
+			"rows": upcoming,
+			"note": I18n.t("tooltip.enemy.intent_status_note"),
+		})
 	var payload := {
 		"source": "enemy",
 		"dir": -1,
@@ -221,11 +275,7 @@ func chain_payload() -> Dictionary:
 		"title": String(e.get("id", "")),
 		"title_vars": vars,
 		"subtitle_key": "tooltip.enemy.subtitle",
-		"l1_blocks": [
-			{"header_key": "tooltip.enemy.action_title", "text": _action_text(intent)},
-			{"header_key": "tooltip.enemy.status_title", "rows": rows,
-				"empty_key": "tooltip.enemy.no_status"},
-		],
+		"l1_blocks": blocks,
 		"l2_title_key": "tooltip.enemy.l2_title",
 		"l2_cards": cards,
 		"l2_notes": notes,
@@ -656,13 +706,11 @@ func orb_hit() -> void:
 	_spawn_ring(Color(1.0, 0.86, 0.52, 1.0), 0.24, 1.0)
 
 
-## BATON_14：每颗光团撞击的完整一拍（抖动 + 闪白 + 溅射 + 大号 -1 跳字）。
-## 音画同步的关键：这一拍与 `orb_damage` 在同一帧发生，血条不会提前扣。
-func hit_tick(hp_lost: int = 1) -> void:
+## BATON_14：每颗光团撞击的完整一拍（抖动 + 闪白 + 溅射）。
+## BATON_H1：**不再每颗另起 -1 跳字** —— 数字统一由 `cumulative_hit` 的单一累积标签负责；
+## 这一拍只保留震颤/白闪/粒子，与 `orb_damage` 在同一帧发生，血条不会提前扣。
+func hit_tick(_hp_lost: int = 1) -> void:
 	orb_hit()
-	if hp_lost > 0:
-		_spawn_float("-%d" % hp_lost, Color(1.0, 0.44, 0.35, 1.0), 26.0,
-			Juice.alloc_hit_float_size(), Juice.alloc_hit_float_outline())
 
 
 ## 一轮齐射命中这名敌人：震位 + 白闪 + 大号粗描边跳字 + 金色爆裂；HP 归零则碎裂消散。
@@ -680,6 +728,238 @@ func hit(hp_lost: int, killed: bool, big: bool = true) -> void:
 	if killed and not _shattered:
 		# 兜底：调用方没给遗言时也不能把头像留在"阵亡 ×"态；战场会再补真实 defeat key。
 		shatter("")
+
+
+## BATON_H1：累积伤害标签 —— 每名敌人**只有一个**，默认隐藏，首颗光团命中时显现。
+## 位置在头像显著中心偏上；溢出段只让这同一个数字变大/变深，绝不另起 OVERKILL 文案。
+func _build_cum_label() -> void:
+	_cum_label = Label.new()
+	_cum_label.name = "CumDamage"
+	_cum_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cum_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cum_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_cum_label.z_index = 8
+	_cum_label.visible = false
+	_cum_label.modulate = Color(1, 1, 1, 0)
+	_cum_label.pivot_offset = Vector2.ZERO
+	_drop_root.add_child(_cum_label)
+	_apply_cum_style(0.0)
+
+
+## 按"溢出强度" t（0 = 普通段，1 = 溢出段吃满）刷字号 / 颜色 / 描边。
+func _apply_cum_style(t: float) -> void:
+	if _cum_label == null:
+		return
+	var fs := int(round(lerpf(float(Juice.settlement_cum_base_font_size()),
+		float(Juice.settlement_cum_overkill_font_size()), clampf(t, 0.0, 1.0))))
+	var col := Juice.settlement_cum_base_color().lerp(
+		Juice.settlement_cum_overkill_color(), clampf(t, 0.0, 1.0))
+	var outline := Juice.settlement_cum_base_outline_color().lerp(
+		Juice.settlement_cum_overkill_outline_color(), clampf(t, 0.0, 1.0))
+	var ow := int(round(lerpf(float(Juice.settlement_cum_base_outline_size()),
+		float(Juice.settlement_cum_overkill_outline_size()), clampf(t, 0.0, 1.0))))
+	_cum_label.add_theme_font_size_override("font_size", fs)
+	_cum_label.add_theme_color_override("font_color", col)
+	_cum_label.add_theme_color_override("font_outline_color", outline)
+	_cum_label.add_theme_constant_override("outline_size", ow)
+	_cum_label.add_theme_color_override("font_shadow_color", Color(0.03, 0.02, 0.02, 0.85))
+	_cum_label.add_theme_constant_override("shadow_offset_y", 2)
+	var w := Juice.settlement_cum_label_width()
+	_cum_label.size = Vector2(w, float(fs) * 1.6)
+	# 位置 = **头像环中心偏上**（普通格/紧凑格自适应）：横向也锚在头像上，
+	# 紧凑格（头像在左、血条在右）的数字不会压到血条读数。
+	var cx := _ring.position.x + _ring.size.x * 0.5
+	# BATON_I-1：数字整体抬到头像"上缘"——溢出段字号会涨到 60+，留在正中会把
+	# 「战败」章与裂纹全遮住（鞭尸段看不到裂纹 = 这段演出白做）。
+	var cy := _ring.position.y + _ring.size.y * 0.5 - float(fs) * 0.95 + \
+		Juice.settlement_cum_label_offset_y()
+	_cum_label.position = Vector2(cx - w * 0.5, cy - float(fs) * 0.8)
+	_cum_label.pivot_offset = _cum_label.size * 0.5
+
+
+## 一颗光团命中：同一个数字原位累加。wave_hp = 本波初始有效血量（血红段 / 溢出段的分界）。
+func cumulative_hit(amount: int, wave_hp: int) -> void:
+	if amount <= 0 or _cum_label == null:
+		return
+	if _cum_total <= 0:
+		_cum_total = 0
+		_cum_threshold = maxi(wave_hp, 1)
+		if _cum_fade != null and _cum_fade.is_valid():
+			_cum_fade.kill()
+	_cum_total += amount
+	var over := maxi(_cum_total - _cum_threshold, 0)
+	var t := clampf(float(over) / maxf(Juice.settlement_cum_overkill_ramp(), 1.0), 0.0, 1.0)
+	_apply_cum_style(t)
+	_cum_label.text = "-%d" % _cum_total
+	_cum_label.visible = true
+	_cum_label.modulate = Color(1, 1, 1, 1)
+	_punch_cum(t)
+	# BATON_I-1：每命中 `crack_hits_per_level` 颗，头像表面就多裂一级
+	# （1~2 道细裂 → 密布蛛网深裂）。裂纹跟着"被砸的次数"走，不跟溢出点数走 ——
+	# 溢出击杀时那几点常常只有 1~2，按点数算永远裂不到第二级。
+	_hit_since_crack += 1
+	if _hit_since_crack >= Juice.death_crack_hits_per_level():
+		_hit_since_crack = 0
+		bump_cracks()
+	# 受创震颤 / 白闪 / 命中火花随溢出段同步加重（越砸越狠）。
+	var amp := lerpf(Juice.settlement_cum_shake_base_amp(),
+		Juice.settlement_cum_shake_base_amp() + Juice.settlement_cum_shake_overkill_bonus_amp(), t)
+	shuffle_avatar(amp, 0.12)
+	_flash_white(lerpf(Juice.alloc_hit_flash_alpha(), Juice.alloc_hit_flash_big_alpha(), t),
+		Juice.alloc_hit_flash_sec() * 0.6)
+	_spawn_ring(Color(1.0, 0.86, 0.52, 1.0).lerp(Color(1.0, 0.45, 0.28, 1.0), t),
+		lerpf(0.24, 0.40, t), lerpf(1.0, 1.5, t))
+	var n := int(round(lerpf(float(Juice.settlement_cum_burst_base_particles()),
+		float(Juice.settlement_cum_burst_base_particles()
+			+ Juice.settlement_cum_burst_overkill_bonus_particles()), t)))
+	_burst(n)
+
+
+## BATON_I-1：致命一击瞬间（敌人血量**首次**归零）的「战败」印章。
+## 只盖章，绝不退场：头像继续吃溢出光团、继续裂、继续跳数字（鞭尸段 1）。
+func defeat_stamp() -> void:
+	if _stamp != null and is_instance_valid(_stamp) and _stamp.visible:
+		return
+	if _stamp == null or not is_instance_valid(_stamp):
+		_stamp = Label.new()
+		_stamp.name = "DefeatStamp"
+		_stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_stamp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_stamp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_stamp.z_index = 9
+		_stamp.add_theme_color_override("font_color", Color(1.0, 0.90, 0.72, 1.0))
+		_stamp.add_theme_color_override("font_outline_color", Color(0.32, 0.03, 0.03, 1.0))
+		_stamp.add_theme_constant_override("outline_size", 10)
+		_stamp.add_theme_color_override("font_shadow_color", Color(0.05, 0.02, 0.02, 0.9))
+		_stamp.add_theme_constant_override("shadow_offset_y", 3)
+		_drop_root.add_child(_stamp)
+	_stamp.text = I18n.t("enemy.stamp.defeated")
+	_stamp.add_theme_font_size_override("font_size", Juice.death_stamp_font_size())
+	var fs := Juice.death_stamp_font_size()
+	_stamp.size = Vector2(fs * 4.2, fs * 1.9)
+	# 章在头像**中心偏中**（与累积数字错开半个字高，读起来不打架）。
+	_stamp.position = _ring.position + _ring.size * 0.5 - _stamp.size * 0.5 \
+		+ Vector2(0.0, _ring.size.y * 0.22)
+	_stamp.pivot_offset = _stamp.size * 0.5
+	_stamp_rect = Rect2(_drop_root.global_position + _stamp.position, _stamp.size)
+	_stamp.visible = true
+	_stamp.scale = Vector2(1.9, 1.9)
+	_stamp.modulate = Color(1, 1, 1, 0)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_stamp, "scale", Vector2.ONE, Juice.death_stamp_sec()) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_stamp, "modulate:a", 1.0, Juice.death_stamp_sec() * 0.45)
+	# 冲击波纹：从内向外迅速扩开淡出的一圈半透明高亮。
+	_spawn_ring(Color(1.0, 0.94, 0.82, 1.0), Juice.death_lethal_ripple_sec(),
+		Juice.death_lethal_ripple_scale())
+
+
+## 「战败」文本的屏幕矩形（光团定向砸字用）。
+## 注意：开火那一刻印章还没出现（它要等致命一击才盖章），所以这里**按同一套几何预演**，
+## 让溢出光团真的能砸进字的包围盒，而不是拿到一个空矩形。
+func defeat_text_rect() -> Rect2:
+	if _stamp != null and is_instance_valid(_stamp) and _stamp.visible:
+		_stamp_rect = Rect2(_stamp.global_position, _stamp.size * _stamp.scale)
+		return _stamp_rect
+	var fs := Juice.death_stamp_font_size()
+	var size2 := Vector2(fs * 4.2, fs * 1.9)
+	var pos2 := _ring.global_position + _ring.size * 0.5 - size2 * 0.5 \
+		+ Vector2(0.0, _ring.size.y * 0.22)
+	return Rect2(pos2, size2)
+
+
+## 头像圆环半径（像素）。
+func avatar_radius() -> float:
+	return _ring.size.x * 0.5
+
+
+## 裂纹长一级（每次溢出命中到阈值就调一次）。
+func bump_cracks() -> void:
+	if _cracks == null or not is_instance_valid(_cracks):
+		return
+	# 摆放尺寸可能因为紧凑格/缩格变化 —— 每次长裂都按当前头像环重算一次中心与半径。
+	_cracks.call("configure", _ring.position + _ring.size * 0.5, _ring.size.x * 0.5)
+	_crack_stage = mini(_crack_stage + 1, Juice.death_crack_max_stage())
+	_cracks.call("set_stage", _crack_stage)
+
+
+func crack_stage() -> int:
+	return _crack_stage
+
+
+## BATON_I-1：鞭尸四段的运行读数（自检/截图断言读它，不靠肉眼猜）。
+## `stamp` = 战败章是否盖出；`crack` = 裂纹阶段（0~max）；`shards` = 已爆出的碎片数。
+func death_stage_probe() -> String:
+	var stamp_on := 0
+	if _stamp != null and is_instance_valid(_stamp) and _stamp.visible:
+		stamp_on = 1
+	return "stamp=%d crack=%d/%d shards=%d cum=%d" % [
+		stamp_on, _crack_stage, Juice.death_crack_max_stage(), _shard_total, _cum_total]
+
+
+## BATON_I-1 三重兜底之二/之三：把所有浮动跳字立刻清掉（退场 / 波次收尾 / 切阶段）。
+func clear_floats() -> void:
+	if _drop_root == null or not is_instance_valid(_drop_root):
+		return
+	for child in _drop_root.get_children():
+		var n := child as Node
+		if n == null or not is_instance_valid(n):
+			continue
+		if not n.has_meta("float_jump"):
+			continue
+		var tw = n.get_meta("tw_live", null)
+		if tw != null and (tw as Tween).is_valid():
+			(tw as Tween).kill()
+		n.queue_free()
+
+
+## 弹跳：普通段 1.25x，溢出段再加 overkill_bonus（最高约 1.43x），统一回弹到 1.0。
+func _punch_cum(t: float) -> void:
+	var s := Juice.settlement_cum_punch_scale() + Juice.settlement_cum_punch_overkill_bonus() * t
+	if _cum_tween != null and _cum_tween.is_valid():
+		_cum_tween.kill()
+	_cum_label.scale = Vector2(s, s)
+	_cum_tween = create_tween()
+	_cum_tween.tween_property(_cum_label, "scale", Vector2.ONE,
+		Juice.settlement_cum_punch_sec()).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## 本波没打死 → 最后一颗落定后淡出累积数字（下一波从 0 重新累加）。
+func cumulative_fade() -> void:
+	if _cum_label == null or not _cum_label.visible:
+		return
+	if _cum_fade != null and _cum_fade.is_valid():
+		_cum_fade.kill()
+	_cum_fade = create_tween()
+	_cum_fade.tween_property(_cum_label, "modulate:a", 0.0,
+		Juice.settlement_cum_fade_out_sec())
+	_cum_fade.tween_callback(func() -> void:
+		_cum_total = 0
+		if _cum_label != null:
+			_cum_label.visible = false)
+
+
+## 立即清掉累积数字（切场景 / 重新 apply 时用）。
+func cumulative_clear() -> void:
+	_cum_total = 0
+	if _cum_tween != null and _cum_tween.is_valid():
+		_cum_tween.kill()
+	if _cum_fade != null and _cum_fade.is_valid():
+		_cum_fade.kill()
+	if _cum_label != null:
+		_cum_label.visible = false
+		_cum_label.modulate = Color(1, 1, 1, 0)
+		_cum_label.scale = Vector2.ONE
+
+
+## 截图/自检读数：`cum=-12 over=1 size=58 show=1 threshold=5`
+func cumulative_probe() -> String:
+	var fs := 0
+	if _cum_label != null:
+		fs = _cum_label.get_theme_font_size("font_size")
+	return "cum=%d over=%d size=%d show=%d threshold=%d" % [
+		_cum_total, maxi(_cum_total - _cum_threshold, 0), fs,
+		1 if (_cum_label != null and _cum_label.visible) else 0, _cum_threshold]
 
 
 ## 白闪（柔边径向光；旧实现是方块，已在 BATON_5 修掉）。alpha / 时长走 juice。
@@ -774,7 +1054,15 @@ func shatter(defeat_text: String) -> void:
 	var ft := create_tween()
 	ft.tween_property(_shatter, "modulate:a", 1.0, 0.08)
 	_shatter_shake()
-	_shatter_shards()
+	# BATON_I-1 段 4：先定格 `final_freezeframe_sec`（让玩家看清满身裂痕 + 最终大数字），
+	# 再把头像连同「战败」一起炸成 12~16 块不规则碎片飞散淡出。
+	var freeze := Juice.death_final_freeze_sec()
+	if freeze > 0.0:
+		var wait := create_tween()
+		wait.tween_interval(freeze)
+		wait.tween_callback(func() -> void: _explode_shards())
+	else:
+		_explode_shards()
 	# 遗言气泡：立即切台词（不淡入、不等阶段刷新）；停留由战场的 enemy_defeat_hold_sec 控制。
 	_bubble_phase = "defeated"
 	_bubble.call("show_intent", text, [], "")
@@ -796,6 +1084,9 @@ func retreat_fade(hold_sec: float = -1.0, fade_sec: float = -1.0,
 		return
 	_retreating = true
 	_defeated = true
+	# BATON_I-1 兜底①：这名敌人开始退场，立刻清掉它自己的累积数字与所有浮动跳字。
+	cumulative_clear()
+	clear_floats()
 	var hold := hold_sec if hold_sec >= 0.0 else Juice.settlement_enemy_death_crack_hold_sec()
 	var fade := fade_sec if fade_sec > 0.0 else Juice.settlement_enemy_death_fade_sec()
 	var px := retreat_px if retreat_px >= 0.0 else Juice.settlement_enemy_death_retreat_px()
@@ -819,7 +1110,10 @@ func retreat_fade(hold_sec: float = -1.0, fade_sec: float = -1.0,
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	if _bubble != null and is_instance_valid(_bubble):
 		tw.parallel().tween_property(_bubble, "modulate:a", 0.0, fade)
-	tw.tween_callback(func() -> void: _retreat_done = true)
+	tw.tween_callback(func() -> void:
+		_retreat_done = true
+		# BATON_H1：退场结束才清理累积大数字（定格期玩家要看清最终值）。
+		cumulative_clear())
 	_retreat_tween = tw
 
 
@@ -922,6 +1216,61 @@ func _shatter_shards() -> void:
 		st.chain().tween_callback(shard.queue_free)
 
 
+## BATON_I-1 段 4：头像 + 「战败」一起炸成 12~16 块**不规则多边形碎片**，
+## 向四周飞散（带自转 + 重力 + 淡出）。数量/速度/重力/寿命全部读 juice_config › death_stage。
+func _explode_shards() -> void:
+	var lo := Juice.death_shard_min()
+	var hi := maxi(Juice.death_shard_max(), lo)
+	var count := lo
+	if hi > lo:
+		count = lo + int(absf(sin(float(_index) * 3.7 + float(_shatter_serial))) * float(hi - lo + 1))
+		count = clampi(count, lo, hi)
+	_shatter_serial += 1
+	_shard_total += count
+	var speed := Juice.death_shard_speed()
+	var life := Juice.death_shard_life_sec()
+	var gravity := Juice.death_shard_gravity()
+	var center := _ring.position + _ring.size * 0.5
+	var radius := _ring.size.x * 0.5
+	for i in count:
+		var poly := Polygon2D.new()
+		var edges := 3 + (i % 3)
+		var base := maxf(radius * (0.10 + float(i % 4) * 0.035), 4.0)
+		var pts := PackedVector2Array()
+		for k in edges:
+			var a := TAU * float(k) / float(edges) + _hash01(i * 7 + k) * 0.9
+			var rr := base * (0.55 + _hash01(i * 13 + k * 3) * 0.95)
+			pts.append(Vector2(cos(a), sin(a)) * rr)
+		poly.polygon = pts
+		poly.color = Color(0.86, 0.64, 0.34, 0.96) if i % 2 == 0 \
+			else Color(0.56, 0.38, 0.18, 0.96)
+		poly.position = center + Vector2(cos(TAU * float(i) / float(count)),
+			sin(TAU * float(i) / float(count))) * (radius * 0.18)
+		poly.z_index = 7
+		_drop_root.add_child(poly)
+		var ang := TAU * float(i) / float(count) + _hash01(i * 5 + 2) * 0.55
+		var spd := speed * (0.55 + _hash01(i * 11 + 5) * 0.85)
+		var vx := cos(ang) * spd
+		var vy := sin(ang) * spd * 0.62 - spd * 0.55
+		var land := poly.position + Vector2(vx * life,
+			vy * life + 0.5 * gravity * life * life)
+		var tw := create_tween().set_parallel(true)
+		tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(poly, "position:x", land.x, life)
+		var twy := create_tween()
+		twy.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		twy.tween_property(poly, "position:y", land.y, life)
+		tw.tween_property(poly, "rotation", (_hash01(i * 3 + 1) - 0.5) * 9.0, life)
+		tw.tween_property(poly, "modulate:a", 0.0, life * 0.75).set_delay(life * 0.25)
+		tw.chain().tween_callback(poly.queue_free)
+
+
+## 固定 0..1 哈希（碎片形状/速度同一场可复现）。
+func _hash01(n: int) -> float:
+	var x := float(n) * 12.9898 + 78.233
+	return absf(sin(x) * 43758.5453) - floor(absf(sin(x) * 43758.5453))
+
+
 func _spawn_float(text: String, color: Color, y_off: float = 30.0,
 		font_size: int = -1, outline: int = -1) -> void:
 	var label := Label.new()
@@ -939,9 +1288,12 @@ func _spawn_float(text: String, color: Color, y_off: float = 30.0,
 	var bw := maxf(float(fs) * 4.0, 90.0)
 	label.position = Vector2(size.x * 0.5 - bw * 0.5, y_off)
 	label.size = Vector2(bw, float(fs) * 1.6)
+	# BATON_I-1：所有浮动跳字都打上标记 —— 退场 / 波次收尾 / 切阶段时按标记强制清。
+	label.set_meta("float_jump", true)
 	_drop_root.add_child(label)
 	var sec := Juice.alloc_hit_float_sec()
 	var tw := create_tween().set_parallel(true)
+	label.set_meta("tw_live", tw)
 	tw.tween_property(label, "position:y", label.position.y - Juice.alloc_hit_float_rise(), sec) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(label, "modulate:a", 0.0, sec * 0.55).set_delay(sec * 0.45)

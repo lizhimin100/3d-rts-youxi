@@ -1,16 +1,17 @@
 extends Control
-## 职责：战后战利品（金币领取 + 三选一抓牌 + 跳过）。
+## 职责：战后《战斗胜利 / 战利品》面板 —— 只渲染**本场真实掉落**的条目 + 右下角弯曲「继续前进」箭头。
 ## 属于：Screens/run
-## 纪律：只发玩家意图信号；金币 / 牌组由 RunRoot 调 Model 改写，本层不做规则。
+## 纪律：
+##   · 只发玩家意图信号；金币 / 卷轴 / 牌组全部由 RunRoot 调 Model 改写，本层不做规则；
+##   · **绝不渲染空项**：金币为 0 不画金币行、本场没掉卷轴不画卷轴行、没有候选卡不画卡牌行；
+##   · 文案 100% 走 `Content/i18n/ui.csv`；观感参数读 `juice_config.json`；
+##   · 卡牌三选一不在本面板里画：点「卡牌奖励」只发 `card_modal_requested`，由独立弹窗负责。
 
 signal claim_gold_requested
-## BATON_14：卷轴入袋（数据槽；效果留第 15 棒）。
 signal claim_scroll_requested
 signal card_chosen_requested(index: int)
 signal skip_requested
 signal continue_requested
-## BATON_A：卡牌三选一已搬进独立弹窗 `CardRewardModal.tscn` ——
-## 本面板只负责"发一个请求"，绝不自己画那三张卡（旧实现挤在底栏，点不动）。
 signal card_modal_requested
 
 const Juice := preload("res://Screens/world/art/juice_config.gd")
@@ -22,15 +23,17 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _gold_button: Button = %GoldButton
 @onready var _scroll_button: Button = %ScrollButton
 @onready var _reveal_button: Button = %RevealButton
-@onready var _skip_button: Button = %SkipButton
-@onready var _continue_button: Button = %ContinueButton
 @onready var _notice: Label = %Notice
+@onready var _proceed: BaseButton = %RewardProceedArrow
 
 var _pending: Dictionary = {}
 var _tween: Tween = null
 var _open := false
-## 卡牌三选一是否已请求展开（真正的三张卡在 `CardRewardModal` 里画）。
+## 卡牌三选一是否已经处理/跳过（用于探针与行显隐）。
 var _reveal_open := false
+## 已飘过 "+N" 的金币行 / 卷轴行：刷新时保持隐藏，绝不回闪。
+var _gold_float_done := false
+var _scroll_float_done := false
 
 
 func _ready() -> void:
@@ -38,8 +41,8 @@ func _ready() -> void:
 	_gold_button.pressed.connect(func() -> void: claim_gold_requested.emit())
 	_scroll_button.pressed.connect(func() -> void: claim_scroll_requested.emit())
 	_reveal_button.pressed.connect(_on_reveal)
-	_skip_button.pressed.connect(func() -> void: skip_requested.emit())
-	_continue_button.pressed.connect(func() -> void: continue_requested.emit())
+	_proceed.pressed.connect(func() -> void: continue_requested.emit())
+	_proceed.set_label(I18n.t("run.proceed.default"))
 	_dim.modulate.a = Juice.run_dim_alpha()
 
 
@@ -51,73 +54,116 @@ func open(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_var
 	_open = true
 	visible = true
 	_reveal_open = false
+	_gold_float_done = false
+	_scroll_float_done = false
 	_title.text = I18n.t("run.reward.title")
 	_reveal_button.text = I18n.t("run.reward.cards")
-	_skip_button.text = I18n.t("run.reward.skip")
-	_continue_button.text = I18n.t("run.reward.continue")
 	_rebuild(info, planning, units_doc, all_vars)
 	refresh(info)
 	_play_open()
 
 
+## 每次 Model 快照变化后调用：按真实掉落动态生成条目（空项一律隐藏）。
 func refresh(info: Dictionary) -> void:
 	_pending = info.get("pending_reward", {})
 	if _notice != null:
 		_notice.text = ""
 	if _pending.is_empty():
+		_gold_button.visible = false
+		_scroll_button.visible = false
+		_reveal_button.visible = false
+		_proceed.set_arrow_enabled(false)
 		return
 	var node_type := String(_pending.get("node_type", "battle"))
 	_subtitle.text = I18n.t("run.reward.subtitle." + node_type)
-	var gold := int(_pending.get("gold", 0))
-	var claimed := bool(_pending.get("gold_claimed", false))
-	_gold_button.text = ("✓ " + I18n.t("run.reward.gold_claimed", {"gold": gold})) if claimed \
-		else I18n.t("run.reward.gold", {"gold": gold})
-	_gold_button.disabled = claimed
 
-	# 卷轴槽：数据槽永远可见（未掉落显示"本场未掉落"），领取后打勾并禁用。
+	var gold := int(_pending.get("gold", 0))
+	var gold_claimed := bool(_pending.get("gold_claimed", false))
+	if gold > 0 and not gold_claimed and not _gold_float_done:
+		_gold_button.visible = true
+		_gold_button.disabled = false
+		_gold_button.text = I18n.t("run.reward.gold", {"gold": gold})
+	elif gold > 0 and gold_claimed and not _gold_float_done:
+		# 点击后第一帧：立刻入账 + 飞字 + 该行消失（绝不留在界面上"已领取"占位）。
+		_gold_float_done = true
+		_float_text("+" + str(gold), _row_center(_gold_button), Juice.reward_title_color())
+		_gold_button.visible = false
+	else:
+		_gold_button.visible = false
+
 	var scroll_id := String(_pending.get("scroll_id", ""))
 	var scroll_claimed := bool(_pending.get("scroll_claimed", false))
-	if scroll_id.is_empty():
-		_scroll_button.text = I18n.t("run.reward.scroll.none")
-		_scroll_button.disabled = true
+	if not scroll_id.is_empty() and not scroll_claimed and not _scroll_float_done:
+		_scroll_button.visible = true
+		_scroll_button.disabled = false
+		_scroll_button.text = I18n.t("run.reward.scroll",
+			{"name": I18n.t("scroll." + scroll_id + ".name")})
+	elif not scroll_id.is_empty() and scroll_claimed and not _scroll_float_done:
+		_scroll_float_done = true
+		_float_text("+" + I18n.t("scroll." + scroll_id + ".name"),
+			_row_center(_scroll_button), Juice.reward_title_color())
+		_scroll_button.visible = false
 	else:
-		var scroll_name := I18n.t("scroll." + scroll_id + ".name")
-		_scroll_button.text = ("✓ " + I18n.t("run.reward.scroll.claimed", {"name": scroll_name})) \
-			if scroll_claimed else I18n.t("run.reward.scroll", {"name": scroll_name})
-		_scroll_button.disabled = scroll_claimed
+		_scroll_button.visible = false
 
+	var choices: Array = _pending.get("choices", [])
 	var resolved := bool(_pending.get("resolved", false))
-	var skipped := bool(_pending.get("skipped", false))
+	_reveal_open = resolved
+	var has_cards := not choices.is_empty()
+	_reveal_button.visible = has_cards and not resolved
+	_reveal_button.disabled = resolved
+	if has_cards:
+		_reveal_button.text = I18n.t("run.reward.cards")
 	if resolved:
-		_reveal_button.text = ("✓ " + (I18n.t("run.reward.skipped") if skipped
-			else I18n.t("run.reward.chosen", {"name": _chosen_name()})))
-		_reveal_button.disabled = true
-	else:
-		_reveal_button.disabled = false
-	_skip_button.disabled = resolved
-	# 金币、卷轴（未掉落算已了结）、卡牌三件都处理完才允许继续。
+		var skipped := bool(_pending.get("skipped", false))
+		var chosen := String(_pending.get("chosen_card_id", ""))
+		if not skipped and not chosen.is_empty():
+			_notice.text = I18n.t("run.reward.chosen", {"name": I18n.t("card." + chosen)})
+
+	# 只有**真实存在的条目**都处理完，右下角弯曲箭头才可点。
+	var gold_done := gold <= 0 or gold_claimed
 	var scroll_done := scroll_id.is_empty() or scroll_claimed
-	_continue_button.disabled = not (claimed and scroll_done and resolved)
-
-
-func _chosen_name() -> String:
-	var chosen := String(_pending.get("chosen_card_id", ""))
-	if chosen.is_empty():
-		return ""
-	return I18n.t("card." + chosen)
+	var cards_done := not has_cards or resolved
+	_proceed.set_arrow_enabled(gold_done and scroll_done and cards_done)
 
 
 func _rebuild(info: Dictionary, _planning: Dictionary, _units_doc: Dictionary,
 		_all_vars: Dictionary) -> void:
 	_pending = info.get("pending_reward", {})
-	# BATON_A：三张奖励卡由 `CardRewardModal`（独立居中弹窗）负责渲染，
-	# 这里不再往底栏塞卡（旧的"挤在底部、点不动"就是它）。
+
+
+func _row_center(row: Control) -> Vector2:
+	if row == null or not is_instance_valid(row):
+		return size * 0.5
+	return row.get_global_rect().get_center() - get_global_rect().position
+
+
+## 领取反馈：+N 从行位置向上飘并淡出（不阻塞后续刷新）。
+func _float_text(text: String, at: Vector2, color: Color) -> void:
+	var lbl := Label.new()
+	lbl.name = "LootFloat"
+	lbl.text = text
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_color_override("font_color", color)
+	lbl.add_theme_color_override("font_outline_color", Color(0.07, 0.05, 0.04, 0.9))
+	lbl.add_theme_constant_override("outline_size", 5)
+	add_child(lbl)
+	lbl.reset_size()
+	lbl.position = at - lbl.size * 0.5
+	var tw := create_tween().set_parallel(true)
+	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 64.0, 0.55)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.55)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(lbl):
+			lbl.queue_free())
 
 
 func _on_reveal() -> void:
 	if bool(_pending.get("resolved", false)):
 		return
-	# BATON_A：点这一行 = 打开独立的居中三选一弹窗（卡牌本体与点击都在那边）。
+	# 点这一行 = 打开独立的居中三选一弹窗（卡牌本体与点击都在那边）。
 	_reveal_open = true
 	card_modal_requested.emit()
 
@@ -153,10 +199,28 @@ func _finish_close() -> void:
 
 
 func probe_text() -> String:
-	return "open=%d gold=%d claimed=%d scroll=%s scroll_claimed=%d resolved=%d revealed=%d" % [
+	var choices: Array = _pending.get("choices", [])
+	return ("open=%d gold=%d claimed=%d scroll=%s scroll_claimed=%d resolved=%d revealed=%d " +
+		"gold_row=%d scroll_row=%d card_row=%d choices=%d arrow=%d") % [
 		1 if _open else 0, int(_pending.get("gold", 0)),
 		1 if bool(_pending.get("gold_claimed", false)) else 0,
 		String(_pending.get("scroll_id", "")),
 		1 if bool(_pending.get("scroll_claimed", false)) else 0,
 		1 if bool(_pending.get("resolved", false)) else 0,
-		1 if _reveal_open else 0]
+		1 if _reveal_open else 0,
+		1 if (_gold_button != null and _gold_button.visible) else 0,
+		1 if (_scroll_button != null and _scroll_button.visible) else 0,
+		1 if (_reveal_button != null and _reveal_button.visible) else 0,
+		choices.size(),
+		1 if (_proceed != null and not _proceed.disabled) else 0]
+
+
+## 截图钩子：金币行 / 卷轴行的真实中心（飞字起点，自检用）。
+func debug_row_center(which: String) -> Vector2:
+	match which:
+		"gold":
+			return _gold_button.get_global_rect().get_center()
+		"scroll":
+			return _scroll_button.get_global_rect().get_center()
+		_:
+			return _reveal_button.get_global_rect().get_center()

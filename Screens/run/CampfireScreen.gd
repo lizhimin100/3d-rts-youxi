@@ -28,7 +28,7 @@ const TechPickerScene := preload("res://Screens/run/TechPicker.tscn")
 @onready var _forge_hint: Label = %ForgeHint
 @onready var _forge_btn: Button = %ForgeButton
 @onready var _status: Label = %StatusLabel
-@onready var _continue_btn: Button = %ContinueButton
+@onready var _proceed: BaseButton = %CampfireProceedArrow
 @onready var _compare: Control = %ForgeCompare
 @onready var _compare_title: Label = %CompareTitle
 @onready var _before_title: Label = %BeforeTitle
@@ -63,7 +63,7 @@ func _ready() -> void:
 	_forge_title.text = I18n.t("run.campfire.forge.title")
 	_forge_desc.text = I18n.t("run.campfire.forge.desc")
 	_forge_btn.text = I18n.t("run.campfire.forge.button")
-	_continue_btn.text = I18n.t("run.campfire.continue")
+	_proceed.set_label(I18n.t("run.proceed.default"))
 	_compare_title.text = I18n.t("run.campfire.compare.title")
 	_before_title.text = I18n.t("run.campfire.compare.before")
 	_after_title.text = I18n.t("run.campfire.compare.after")
@@ -71,7 +71,7 @@ func _ready() -> void:
 	_cancel.text = I18n.t("run.common.cancel")
 	_rest_btn.pressed.connect(func() -> void: rest_requested.emit())
 	_forge_btn.pressed.connect(func() -> void: forge_pick_requested.emit())
-	_continue_btn.pressed.connect(func() -> void: leave_requested.emit())
+	_proceed.pressed.connect(func() -> void: leave_requested.emit())
 	_confirm.pressed.connect(_on_confirm)
 	_cancel.pressed.connect(hide_compare)
 	_compare.visible = false
@@ -168,7 +168,7 @@ func set_campfire(info: Dictionary, planning: Dictionary, units_doc: Dictionary,
 	if _tech_btn != null:
 		_tech_btn.disabled = _acted or _tech_options.is_empty()
 		_tech_desc.text = I18n.t("run.campfire.tech.done", {"name": I18n.t("tech." + String(fire.get("researched_tech_id", "")) + ".name")}) 			if researched else I18n.t("run.campfire.tech.desc")
-	_continue_btn.disabled = not _acted
+	_proceed.set_arrow_enabled(acted)
 	_status.visible = _acted
 	if rested:
 		_status.text = I18n.t("run.campfire.rest.done", {"hp": healed})
@@ -206,28 +206,7 @@ func hide_compare() -> void:
 
 
 func _upgraded_row(card_id: String, planning: Dictionary) -> Dictionary:
-	var def := RunCards.find_card(planning, card_id)
-	var up: Dictionary = def.get("upgrade", {})
-	var row := {
-		"card_id": card_id,
-		"upgraded": true,
-		"rarity": String(up.get("rarity", def.get("rarity", "common"))),
-		"card_type": String(def.get("card_type", "strategy")),
-		"lifecycle": String(def.get("lifecycle", "normal")),
-		"cost_cp": int(up.get("cost_cp", def.get("cost_cp", 0))),
-		"building_star": int(up.get("building_star", 1)),
-		"building_id": String(def.get("building", "")),
-		"unit_id": "",
-		"effect": String(def.get("effect", "")),
-		"target_mode": String(def.get("target_mode", "none_global")),
-		"name_key": String(up.get("name_key", "")),
-		"desc_key": String(up.get("desc_key", "")),
-	}
-	if String(row["name_key"]).is_empty():
-		row["name_key"] = "card." + card_id
-	if String(row["desc_key"]).is_empty():
-		row["desc_key"] = "card." + card_id + ".desc"
-	return row
+	return RunCards.row(planning, card_id, true)
 
 
 func _mount(slot: Control, meta: Dictionary) -> void:

@@ -186,8 +186,12 @@
 		"triple_shot": "res://Content/art/图标/技能/triple_shot.png"
 	},
 	"shaders": {
+		"banner_wind": "res://Content/art/着色器/banner_wind.gdshader",
+		"focus_blur": "res://Content/art/着色器/focus_blur.gdshader",
+		"stage_ground": "res://Content/art/着色器/stage_ground.gdshader",
 		"卡通": "res://Content/art/着色器/卡通.gdshader",
 		"卡通主体": "res://Content/art/着色器/卡通主体.gdshader",
+		"圆形遮罩": "res://Content/art/着色器/圆形遮罩.gdshader",
 		"地形": "res://Content/art/着色器/地形.gdshader",
 		"建造显影": "res://Content/art/着色器/建造显影.gdshader",
 		"战场迷雾": "res://Content/art/着色器/战场迷雾.gdshader",

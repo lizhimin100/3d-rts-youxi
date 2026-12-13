@@ -189,6 +189,13 @@ static func _make(kind: String, base: String, team_color: Color, src: Material,
 			# 只用资产包给的图集 + ORM。glTF 里 metallicFactor / roughnessFactor 缺省 = 1，
 			# 也就是"全交给贴图"；旧版写死 roughness=1.0 / metallic=0.55 等于把 ORM 的 B 通道废掉。
 			bm.albedo_color = Color(1, 1, 1, 1)
+			# ★ 2026-12-13 BATON_H1（12 个新单位泛白的**根因**）：
+			#   这批 GLB 的 `主体` 是 baseColorFactor = 纯白 + 无贴图，真实颜色全部烘在
+			#   **顶点色 COLOR_0** 里（豺狼人皮甲 0.18/0.11/0.07、史莱姆的绿/岩灰…）。
+			#   Godot 的 glTF 导入**不会**自动打开 `vertex_color_use_as_albedo`（实测 false），
+			#   而这里又把 albedo_color 写死纯白 → 整具模型只剩白色，在正午强光下就是"泛白"。
+			#   打开顶点色乘算后，主体立刻回到美术真色；对老的带贴图资产（方块人）没有副作用。
+			bm.vertex_color_use_as_albedo = true
 			# ★ 2026-10-31：`metallic = 1.0` 只在**真有 ORM 图**时才成立（B 通道给金属度）。
 			#   方块人（单位资产）没有 ORM 图：写死 1.0 等于"整只兵纯金属"，实机是一条黑影。
 			#   没有 ORM 就保留 glb 里带的 metallicFactor / roughnessFactor（方块人是 0 / 0.88）。

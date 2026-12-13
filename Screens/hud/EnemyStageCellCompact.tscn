@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=21 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/EnemyStageCell.gd" id="1_cell"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -16,6 +16,12 @@
 [ext_resource type="Texture2D" path="res://Content/ui/icons/enemy_gnoll_warlord.svg" id="13_portrait"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hp_trail.tres" id="15_trail"]
 [ext_resource type="Texture2D" path="res://Content/ui/textures/avatar_shatter_mask.png" id="16_shatter"]
+[ext_resource type="Shader" path="res://Content/art/着色器/圆形遮罩.gdshader" id="17_avatar_mask"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_avatar_mask"]
+shader = ExtResource("17_avatar_mask")
+shader_parameter/softness = 0.008
+shader_parameter/inner_scale = 1.0
 
 [node name="EnemyStageCell" type="Control"]
 custom_minimum_size = Vector2(232, 192)
@@ -81,6 +87,7 @@ mouse_filter = 2
 theme_override_styles/panel = ExtResource("4_ring")
 
 [node name="Portrait" type="TextureRect" parent="DropRoot"]
+material = SubResource("ShaderMaterial_avatar_mask")
 layout_mode = 0
 offset_left = 8.0
 offset_top = 8.0

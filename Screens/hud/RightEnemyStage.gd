@@ -464,6 +464,69 @@ func hit_tick(index: int, hp_lost: int = 1) -> void:
 	_cells[index].call("hit_tick", hp_lost)
 
 
+## BATON_H1：单一累积伤害跳字 —— 同一名敌人只有一个标签，命中一颗就原位累加。
+## wave_hp = 本波初始有效血量（超过它才进入鞭尸溢出段）。
+func cumulative_hit(index: int, amount: int, wave_hp: int) -> void:
+	if index < 0 or index >= _cells.size():
+		return
+	_cells[index].call("cumulative_hit", amount, wave_hp)
+
+
+## 本波没打死：最后一颗落定后让累积数字淡出（下一波从 0 重新累加）。
+func cumulative_fade(index: int) -> void:
+	if index < 0 or index >= _cells.size():
+		return
+	_cells[index].call("cumulative_fade")
+
+
+## 截图/自检读数：`cum=-12 over=1 size=58 show=1 threshold=5`
+func cumulative_probe(index: int = 0) -> String:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return "cum=0 over=0 size=0 show=0 threshold=1"
+	return String(_cells[index].call("cumulative_probe"))
+
+
+## 切场景 / 换轮：把所有格的累积数字清干净。
+func cumulative_clear_all() -> void:
+	for cell in _cells:
+		cell.call("cumulative_clear")
+
+
+## BATON_I-1 兜底②/③：整波收尾 / 退出结算时，把所有格上的浮动跳字一并销毁。
+func clear_floats_all() -> void:
+	for cell in _cells:
+		if cell.has_method("clear_floats"):
+			cell.call("clear_floats")
+
+
+## BATON_I-1 段 1：某名敌人血量**首次归零** → 盖章「战败」+ 冲击波纹（不离场）。
+func defeat_stamp(index: int) -> void:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return
+	_cells[index].call("defeat_stamp")
+
+
+## 头像圆半径（像素；光团随机落点的分母）。
+func avatar_radius(index: int) -> float:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return 0.0
+	return float(_cells[index].call("avatar_radius"))
+
+
+## BATON_I-1：鞭尸四段读数（`stamp/crack/shards/cum`）。
+func death_stage_probe(index: int = 0) -> String:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return "stamp=0 crack=0 shards=0 cum=0"
+	return String(_cells[index].call("death_stage_probe"))
+
+
+## 「战败」文本的屏幕矩形（光团定向砸字用；空 = 还没盖章）。
+func defeat_text_rect(index: int) -> Rect2:
+	if index < 0 or index >= _cells.size() or not _cells[index].visible:
+		return Rect2()
+	return _cells[index].call("defeat_text_rect")
+
+
 # ===========================================================================
 # BATON_14：血条解耦 / 白血追赶条 / 裂开遗言
 # ===========================================================================

@@ -329,8 +329,10 @@ namespace WarIsland.Bridge
                 };
             }
 
+            // BATON_I-1：正式游玩**不吃固定起手** —— 首轮 5 张必须从洗好的抽牌堆里真随机抽，
+            // 否则种子再真随机，首轮手牌也永远一模一样（planning.json 的 hand.opening 只留给自检）。
             var session = new CampaignSession(units, rules, planning, arena, seed, instantTrain,
-                -1.0, -1.0, ToPlainDict(tuningDict), statuses, talents, enemyCatalog);
+                -1.0, -1.0, ToPlainDict(tuningDict), statuses, talents, enemyCatalog, null, -1.0, false);
             int handle = _nextHandle++;
             _sessions[handle] = session;
             return new Godot.Collections.Dictionary
@@ -989,6 +991,18 @@ namespace WarIsland.Bridge
             return AllocationDictWith(session, ok, index, 0);
         }
 
+        /// <summary>
+        /// BATON_H1：「全部分配」—— 只要目标存活，就把剩余全部点数无条件堆给它（允许任意溢出）。
+        /// 界面只调这一个入口，绝不自己算 `min(remaining, hp)`。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignAllocateDump(int handle, int index)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            bool ok = session.AllocateDump(index);
+            return AllocationDictWith(session, ok, index, 0);
+        }
+
         /// <summary>「整团」：把剩下的点数据灌满所有存活敌人（拖整团光点走这条）。</summary>
         public Godot.Collections.Dictionary CampaignAllocateAll(int handle)
         {
@@ -1244,6 +1258,7 @@ namespace WarIsland.Bridge
                 { "cp_cap_effective", st.CpCap + st.CpCapBonus },
                 { "extra_draw", st.ExtraDraw },
                 { "army_pop", st.ArmyPop },
+                { "live_army_pop", st.LiveArmyPop },
                 { "merge_cards", st.MergeCards },
                 { "army_units", st.ArmyUnits },
                 { "planned_towers", st.PlannedTowers },

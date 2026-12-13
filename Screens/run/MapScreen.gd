@@ -70,6 +70,9 @@ var _last_pan_pos := Vector2.ZERO
 var _right_down := false
 var _right_start := Vector2.ZERO
 var _right_moved := false
+## BATON_H2：只读浮层模式 —— 节点绝不接点击、画笔工具整组隐藏；
+## 滚轮 / 拖拽浏览仍然保留（只读 = 能看能滚，不能跳走）。
+var readonly := false
 
 
 func _ready() -> void:
@@ -99,6 +102,18 @@ func _apply_visual_knobs() -> void:
 func setup_draw_state(state: RefCounted) -> void:
 	_draw_state = state
 	_draw_layer.call("setup", state)
+	_update_probe()
+
+
+## 只读浮层：节点不再可点、画笔工具整组收起；浏览（滚轮 / 拖拽）保持可用。
+func set_readonly(on: bool) -> void:
+	readonly = on
+	if _toolbar != null:
+		_toolbar.visible = not on
+		if on:
+			_toolbar.call("set_tool", 0)
+	_tool_mode = 0
+	_set_nodes_clickable(not on)
 	_update_probe()
 
 
@@ -154,7 +169,7 @@ func set_map(info: Dictionary, focus: bool = true) -> void:
 		node.call("setup", row, MAP_ICON_DIR + "node_" + String(row.get("type", "battle")) + ".svg",
 			-1.0)
 		node.connect("node_pressed", _on_node_pressed)
-		node.mouse_filter = Control.MOUSE_FILTER_IGNORE if _tool_mode != 0 \
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE if (_tool_mode != 0 or readonly) \
 			else Control.MOUSE_FILTER_STOP
 		_nodes.append(node)
 	_layout_dirty = true
@@ -165,8 +180,8 @@ func set_map(info: Dictionary, focus: bool = true) -> void:
 
 
 ## 展示层级推导（只看拓扑，不改规则）：
-##   completed = 已通关；available = 当前可选；
-##   reachable = 从任一 available 沿 next 还能走到的节点（含岔路整条）；
+##   completed = 已通关；current = **当前所在房间**（房间内打开只读地图时高亮）；
+##   available = 当前可选；reachable = 从 current / available 沿 next 还能走到的节点（含岔路整条）；
 ##   locked    = 已错过的分支 / 更深但当前走不到的节点。
 func _rows_with_display(nodes: Array) -> Array:
 	var by_id: Dictionary = {}
@@ -179,6 +194,15 @@ func _rows_with_display(nodes: Array) -> Array:
 		var st := String(row.get("state", "locked"))
 		if st == "completed":
 			display[id] = "completed"
+		elif st == "current":
+			display[id] = "current"
+			# 房间内打开地图：当前节点的出边就是"前方可选分支"——
+			# 规则层此刻还不会把它们标 available（玩家尚未离开房间），这里只做展示高亮。
+			for next_raw in row.get("next", []):
+				var next_id := int(next_raw)
+				if not display.has(next_id) or String(display[next_id]) == "locked":
+					display[next_id] = "available"
+					queue.append(next_id)
 		elif st == "available":
 			display[id] = "available"
 			queue.append(id)
@@ -221,6 +245,8 @@ func _on_resized() -> void:
 
 
 func _on_node_pressed(node_id: int) -> void:
+	if readonly:
+		return
 	node_selected.emit(node_id)
 
 
@@ -406,9 +432,10 @@ func _is_empty_map_space(at: Vector2) -> bool:
 	return true
 
 
-## 只有"导航态"才让节点接左键；画笔 / 橡皮擦 / 平移中一律让开。
+## 只有"导航态"才让节点接左键；画笔 / 橡皮擦 / 平移 / 只读浮层一律让开。
 func _set_nodes_clickable(clickable: bool) -> void:
-	var filter := Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
+	var filter := Control.MOUSE_FILTER_STOP if (clickable and not readonly) \
+		else Control.MOUSE_FILTER_IGNORE
 	for node in _nodes:
 		if is_instance_valid(node):
 			node.mouse_filter = filter
@@ -524,9 +551,10 @@ func _update_probe() -> void:
 		var raw_type: Variant = (n as Node).get("node_type")
 		if raw_type != null and str(raw_type) == "boss":
 			boss_z = (n as Control).z_index
-	map_probe = "nodes=%d edges=%d available=%d completed=%d layer=%d layers=%d scroll=%.0f boss_z=%d" % [
+	map_probe = "nodes=%d edges=%d available=%d completed=%d layer=%d layers=%d scroll=%.0f boss_z=%d readonly=%d" % [
 		int((_info.get("nodes", []) as Array).size()), edges, available, completed,
-		int(_info.get("layer", 0)), int(_info.get("layers", 9)), _scroll, boss_z]
+		int(_info.get("layer", 0)), int(_info.get("layers", 9)), _scroll, boss_z,
+		1 if readonly else 0]
 	scroll_probe = "scroll=%.1f target=%.1f max=%.1f" % [_scroll, _scroll_target, _max_scroll()]
 	canvas_probe = "content_h=%.0f clip_h=%.0f ratio=%.2f speed=%.0f max=%.0f" % [
 		_content_height, _clip_size().y,

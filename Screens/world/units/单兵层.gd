@@ -26,6 +26,9 @@ const UNIT_CAP := 220
 const DROP_HEIGHT := 7.2
 const DROP_TIME := 0.52
 const DROP_STAGGER := 0.065
+## 2026-12-13 BATON_H1：战前巡礼期间"敌方先不下落"，等镜头拖到敌方半场再放行。
+var _enemy_drop_hold := false
+var _held_drop: Array[int] = []
 
 const ATTACK_HOLD := 0.36
 const FLASH_TIME := 0.11
@@ -184,7 +187,19 @@ func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_
 			fresh.append(sq)
 	# 空降错峰：同一帧新出现的 N 个人按 0.065 秒依次落地（不是"啪"一下全站好）
 	for i in fresh.size():
-		_make_unit(fresh[i], float(i) * DROP_STAGGER)
+		var fresh_row: Dictionary = fresh[i]
+		_make_unit(fresh_row, float(i) * DROP_STAGGER)
+		# BATON_H1：巡礼期间敌方单位先挂"不下落"（不可见），等镜头到敌方半场再放开。
+		if _enemy_drop_hold and int(fresh_row.get("side", 0)) == 1:
+			var sid_hold := int(fresh_row.get("id", 0))
+			var rec_hold: Dictionary = _units.get(sid_hold, {})
+			if not rec_hold.is_empty():
+				rec_hold["drop_t"] = -1.0e9
+				rec_hold["landed"] = false
+				var hold_root: Node3D = rec_hold.get("root", null)
+				if is_instance_valid(hold_root):
+					hold_root.visible = false
+				_held_drop.append(sid_hold)
 	# 离场：一次少一大片 = 轮末清场（直接淡出）；零散少人 = 战死（播倒地）
 	var missing: Array = []
 	for sid in _units.keys():
@@ -208,6 +223,40 @@ func model_instance_count() -> int:
 		if is_instance_valid(node) and (node as Node3D).visible:
 			n += 1
 	return n
+
+
+# ===========================================================================
+# 2026-12-13 BATON_H1：战前巡礼 —— 敌方延迟空降
+# ===========================================================================
+## 开：之后新出现的 side=1 单位先停在"未落地 + 不可见"，直到 `release_enemy_drop`。
+## 关：立刻放行所有被扣住的敌方单位（幂等）。
+func set_enemy_drop_hold(on: bool) -> void:
+	_enemy_drop_hold = on
+	if not on:
+		release_enemy_drop()
+
+
+## 放行被扣住的敌方单位：按 DROP_STAGGER 依次下落（`.0` 是负 delay = 排队）。
+## 返回真正放行的数量；没有扣住的单位时返回 0（调用方不需要判空）。
+func release_enemy_drop() -> int:
+	_enemy_drop_hold = false
+	if _held_drop.is_empty():
+		return 0
+	var k := 0
+	for sid in _held_drop:
+		var rec: Dictionary = _units.get(sid, {})
+		if rec.is_empty():
+			continue
+		rec["drop_t"] = -float(k) * DROP_STAGGER
+		rec["landed"] = false
+		k += 1
+	_held_drop.clear()
+	return k
+
+
+## 当前被巡礼扣住、还没放行的敌方单位数（探针/自检读）。
+func held_enemy_drop_count() -> int:
+	return _held_drop.size()
 
 
 # ===========================================================================
@@ -928,6 +977,17 @@ func pending_drop_count() -> int:
 		if not bool((_units[sid] as Dictionary).get("landed", false)):
 			n += 1
 	return n
+
+
+## 某一方是否已全部落地（巡礼段 1 的星闪门禁用；没有该方单位 = true）。
+func side_units_landed(side: int) -> bool:
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		if int(rec.get("side", 0)) != side:
+			continue
+		if not bool(rec.get("landed", false)):
+			return false
+	return true
 
 
 ## 探针（截图/自检）：`badge2=3 badge3=1 flash=4`。

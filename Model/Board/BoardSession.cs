@@ -146,12 +146,12 @@ namespace WarIsland.Model
         }
 
         private BoardSession(PlanningConfig cfg, UnitCatalog units, BoardArena arena, int seed,
-            IReadOnlyList<DeckCardSpec> deck = null)
+            IReadOnlyList<DeckCardSpec> deck = null, bool useOpeningHand = true)
         {
             Cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             Units = units ?? throw new ArgumentNullException(nameof(units));
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
-            Match = new PlanningMatch(cfg, units, seed, deck);
+            Match = new PlanningMatch(cfg, units, seed, deck, useOpeningHand);
         }
 
         /// <summary>
@@ -165,10 +165,11 @@ namespace WarIsland.Model
             IDictionary<string, object> layout,
             int seed,
             List<string> notes,
-            IReadOnlyList<DeckCardSpec> deck = null)
+            IReadOnlyList<DeckCardSpec> deck = null,
+            bool useOpeningHand = true)
         {
             var arena = BoardArena.FromShell(shell, layout, notes);
-            var session = new BoardSession(cfg, units, arena, seed, deck);
+            var session = new BoardSession(cfg, units, arena, seed, deck, useOpeningHand);
             session.LoadStartBuildings(notes);
             return session;
         }

@@ -25,6 +25,18 @@ const GRASS_VARIANTS := 1
 const KIND_ROCK := "岩石"
 const KIND_GRASS := "草丛"
 
+## 阳光草甸三色（2026-12-12 Baton G-1）：主草 #6D7D50 ~ #6A8054，少量 #586942 压深。
+## 这三个色是**sRGB 屏幕口径**，只在合批实例色上用（顶点色是乘法明暗）。
+const GRASS_SUN_A := Color(0.427, 0.490, 0.314)   # #6D7D50
+const GRASS_SUN_B := Color(0.416, 0.502, 0.329)   # #6A8054
+const GRASS_SUN_C := Color(0.345, 0.412, 0.259)   # #586942
+
+## 岩石主题默认三色板（albedo 口径，和 自然材质库 的 rock / rock_dark 同档）。
+## `rock_base_color` 只替换"受光面"，暗面由它 ×0.31 派生；moss/dirt 各管一层叠加。
+const ROCK_BASE_DEFAULT := Color(0.150, 0.155, 0.160)
+const ROCK_MOSS_DEFAULT := Color(0.062, 0.100, 0.040)
+const ROCK_DIRT_DEFAULT := Color(0.235, 0.196, 0.145)
+
 ## 岩石基色（在 2.35 的暖主光下大约出 0.5 的灰，太亮就成石膏）
 ## 岩石基色：**和地形崖壁、金矿的石材同一档冷灰**（调色板的 rock / rock_dark）。
 ##
@@ -53,22 +65,180 @@ static func variants(kind: String) -> int:
 
 
 ## 取（并缓存）一份自然物网格。variant 取模到合法范围，调用方不用管。
-static func mesh(kind: String, variant: int) -> ArrayMesh:
+## `palette` 只对岩石生效（主题三色板，见 rock_palette）；草叶不吃它 —— 草的绿色由实例色染。
+static func mesh(kind: String, variant: int, palette: Dictionary = {}) -> ArrayMesh:
 	var n: int = maxi(1, variants(kind))
 	var v: int = ((variant % n) + n) % n
+	var pal := rock_palette_defaults(palette) if kind == KIND_ROCK else {}
 	var key := "%s|%d" % [kind, v]
+	if kind == KIND_ROCK:
+		key += "|%s" % _palette_sig(pal)
 	if _cache.has(key):
 		return _cache[key]
 	var t0: int = Time.get_ticks_usec()
 	var m: ArrayMesh
 	match kind:
 		KIND_ROCK:
-			m = _build_rock(v)
+			m = _build_rock(v, pal)
 		_:
 			m = _build_grass(v)
 	_gen_ms += float(Time.get_ticks_usec() - t0) / 1000.0
 	_cache[key] = m
 	return m
+
+
+# ===========================================================================
+# 主题色板 / 确定性撒点（2026-12-12 Baton G-1）
+# ===========================================================================
+#
+# 为什么要把"撒点"收在这里：旧场景（岩石_场景.tscn）是**手摆单件**，
+# 想换主题色就得回去改 GLB；而程序化岩石本来就该"给种子 + 给禁区 + 给三色板"。
+# 这一层只负责**确定性**地算出位置/朝向/缩放/颜色，不负责挂场景树。
+
+## 岩石主题三色板。只传想要改的那几项，缺省回落默认（= 现役观感，视觉零变化）。
+static func rock_palette(base: Color, moss: Color, dirt: Color) -> Dictionary:
+	return rock_palette_defaults({"base": base, "moss": moss, "dirt": dirt})
+
+
+static func rock_palette_defaults(palette: Dictionary) -> Dictionary:
+	var base: Color = palette.get("base", ROCK_BASE_DEFAULT)
+	var derived_dark := Color(base.r * 0.31, base.g * 0.31, base.b * 0.31, 1.0)
+	return {
+		"base": base,
+		"dark": palette.get("dark", derived_dark),
+		"moss": palette.get("moss", ROCK_MOSS_DEFAULT),
+		"dirt": palette.get("dirt", ROCK_DIRT_DEFAULT),
+	}
+
+
+## 阳光草甸色板（合批实例色用）。顺序 = 主色 / 次色 / 深色，按种子取。
+static func grass_palette() -> Array[Color]:
+	return [GRASS_SUN_A, GRASS_SUN_B, GRASS_SUN_C]
+
+
+static func _palette_sig(pal: Dictionary) -> String:
+	return "%s_%s_%s_%s" % [
+		(pal.get("base", Color.BLACK) as Color).to_html(false),
+		(pal.get("dark", Color.BLACK) as Color).to_html(false),
+		(pal.get("moss", Color.BLACK) as Color).to_html(false),
+		(pal.get("dirt", Color.BLACK) as Color).to_html(false)]
+
+
+## 确定性哈希 → [0,1)。同一 (种子, 序号, 盐) 永远同一个数；不用全局 RNG 流。
+static func _hash01(seed_val: int, index: int, salt: int) -> float:
+	var h: int = (seed_val & 0x7fffffff) ^ ((index + 1) * 374761393) ^ ((salt + 3) * 668265263)
+	h = (h ^ (h >> 13)) & 0x7fffffff
+	h = (h * 1274126177) & 0x7fffffff
+	h = (h ^ (h >> 16)) & 0x7fffffff
+	return float(h % 1000003) / 1000003.0
+
+
+## 确定性撒点。返回 [{pos: Vector3, yaw: float, scale: float, color: Color, variant: int}]。
+##
+## 参数：
+##   area        撒点矩形（世界 XZ；y 恒 0，由调用方按地面高度再抬）
+##   count       期望数量（禁区太多时会少于它，绝不"硬塞进禁区"）
+##   seed_val    种子（同种子同结果；换关/换主题换种子即可）
+##   scale_range 每株缩放区间
+##   banned      禁区矩形数组（棋盘/作战区/建筑占地/手牌遮挡带）—— 硬性，不降级
+##   palette     岩石三色板（草不读它；草色走 grass_palette）
+static func scatter(kind: String, area: Rect2, count: int, seed_val: int,
+		scale_range: Vector2 = Vector2(0.8, 1.2), banned: Array[Rect2] = [],
+		palette: Dictionary = {}) -> Array:
+	var out: Array = []
+	if count <= 0 or area.size.x <= 0.0 or area.size.y <= 0.0:
+		return out
+	var pal := rock_palette_defaults(palette) if kind == KIND_ROCK else {}
+	var pal_grass := grass_palette()
+	var cfg_colors: Variant = palette.get("colors", [])
+	if kind != KIND_ROCK and cfg_colors is Array and not (cfg_colors as Array).is_empty():
+		var picked: Array[Color] = []
+		for c in (cfg_colors as Array):
+			if c is Color:
+				picked.append(c as Color)
+		if not picked.is_empty():
+			pal_grass = picked
+	var tries := count * 12
+	var i := 0
+	while out.size() < count and i < tries:
+		var rx := _hash01(seed_val, i, 11)
+		var rz := _hash01(seed_val, i, 23)
+		var x := area.position.x + rx * area.size.x
+		var z := area.position.y + rz * area.size.y
+		i += 1
+		var blocked := false
+		for b in banned:
+			if (b as Rect2).has_point(Vector2(x, z)):
+				blocked = true
+				break
+		if blocked:
+			continue
+		var s := lerpf(scale_range.x, scale_range.y, _hash01(seed_val, i, 37))
+		var col := Color(1, 1, 1, 1)
+		if kind == KIND_ROCK:
+			# 逐实例色只做 ±8% 明度抖动：三色板已经在网格顶点色里，不能再乘第二种基色
+			var lum := 0.94 + _hash01(seed_val, i, 53) * 0.12
+			col = Color(lum, lum, lum, 1.0)
+		else:
+			var pick := _hash01(seed_val, i, 61)
+			col = pal_grass[0] if pick < 0.55 else (pal_grass[1] if pick < 0.86 else pal_grass[2])
+			var lum2 := 0.92 + _hash01(seed_val, i, 67) * 0.16
+			col = Color(col.r * lum2, col.g * lum2, col.b * lum2, 1.0)
+		out.append({
+			"pos": Vector3(x, 0.0, z),
+			"yaw": _hash01(seed_val, i, 71) * TAU,
+			"scale": s,
+			"color": col,
+			"variant": int(_hash01(seed_val, i, 83) * float(variants(kind))),
+			"palette": pal,
+		})
+	return out
+
+
+## 把一组撒点烘成一个 MultiMeshInstance3D（调用方 add_child；返回 null = 没有可画的）。
+## 岩石走 rock_material（顶点色 + 逐实例明度），草走 TreeLibrary.material（镂空叶卡 + 实例色）。
+static func make_multimesh(kind: String, spots: Array) -> MultiMeshInstance3D:
+	if spots.is_empty():
+		return null
+	var mesh0: ArrayMesh = mesh(kind, 0, (spots[0] as Dictionary).get("palette", {}))
+	if mesh0 == null:
+		return null
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh0
+	mm.use_colors = true
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		var sp: Dictionary = spots[i]
+		var pos: Vector3 = sp.get("pos", Vector3.ZERO)
+		var yaw: float = float(sp.get("yaw", 0.0))
+		var s: float = float(sp.get("scale", 1.0))
+		# 草/石头都往下压一点点：坡地边缘不露底盘
+		var sink := 0.06 if kind != KIND_ROCK else 0.10
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s))
+		mm.set_instance_transform(i, Transform3D(basis, pos - Vector3(0.0, sink * s, 0.0)))
+		mm.set_instance_color(i, sp.get("color", Color(1, 1, 1, 1)))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Proc_%s" % kind
+	mmi.multimesh = mm
+	mmi.material_override = rock_material() if kind == KIND_ROCK else TreeLibrary.material()
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
+
+
+## 单件岩石（替代 岩石_场景.tscn 的默认依赖）：返回一个可直接 add_child 的 MeshInstance3D。
+static func make_rock(seed_val: int = 0, scale_val: float = 1.0,
+		palette: Dictionary = {}) -> MeshInstance3D:
+	var pal := rock_palette_defaults(palette)
+	var v := int(_hash01(seed_val, 1, 83) * float(ROCK_VARIANTS))
+	var mi := MeshInstance3D.new()
+	mi.name = "ProcRock"
+	mi.mesh = mesh(KIND_ROCK, v, pal)
+	mi.material_override = rock_material()
+	mi.scale = Vector3.ONE * maxf(scale_val, 0.01)
+	mi.rotation.y = _hash01(seed_val, 2, 71) * TAU
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
 
 
 ## 岩石专用材质：**不贴图、不 alpha scissor**。
@@ -132,7 +302,7 @@ const ROCK_SHAPES: Array[Dictionary] = [
 ## 二十面体细分 → 按噪声推拉半径。
 ## 为什么不用球体：低模球看起来像"石头形状的球"；二十面体的三角面随机推拉之后
 ## 才有"被敲过的棱角"。法线按**面**算（平面着色），棱角才立得住。
-static func _build_rock(variant: int) -> ArrayMesh:
+static func _build_rock(variant: int, pal: Dictionary = {}) -> ArrayMesh:
 	var prof: Dictionary = ROCK_SHAPES[variant % ROCK_SHAPES.size()]
 	var noise := FastNoiseLite.new()
 	noise.seed = 7717 + variant * 131
@@ -173,7 +343,7 @@ static func _build_rock(variant: int) -> ArrayMesh:
 			verts.append(p)
 			normals.append(nrm)          # 法线仍按 (b-a)×(c-a) 朝外，与绕序无关
 			uvs.append(ProcTree.UV_OPAQUE)
-			colors.append(_rock_color(p, nrm, noise, strata))
+			colors.append(_rock_color(p, nrm, noise, strata, pal))
 		idx.append(base)
 		idx.append(base + 1)
 		idx.append(base + 2)
@@ -201,12 +371,16 @@ static func _rock_point(dir: Vector3, noise: FastNoiseLite, amp: float,
 
 ## 石头颜色：上亮下暗（顶点 AO）+ 噪声斑驳 + 层理暗带 + 朝上的面掺苔 + 根部吃土色
 static func _rock_color(p: Vector3, nrm: Vector3, noise: FastNoiseLite,
-		strata: FastNoiseLite) -> Color:
+		strata: FastNoiseLite, pal: Dictionary = {}) -> Color:
+	var c_base: Color = pal.get("base", ROCK_LIGHT)
+	var c_dark: Color = pal.get("dark", ROCK_DARK)
+	var c_moss: Color = pal.get("moss", MOSS)
+	var c_dirt: Color = pal.get("dirt", ROCK_DIRT_DEFAULT)
 	var up: float = clampf(nrm.y * 0.5 + 0.5, 0.0, 1.0)
 	var height: float = clampf(p.y * 0.9 + 0.55, 0.0, 1.0)
 	var mott: float = 0.80 + 0.34 * (noise.get_noise_3d(p.x * 3.4, p.y * 3.4, p.z * 3.4) * 0.5 + 0.5)
 	var shade: float = (0.42 + 0.58 * up) * (0.55 + 0.45 * height) * mott
-	var col: Color = ROCK_DARK.lerp(ROCK_LIGHT, clampf(shade, 0.0, 1.0))
+	var col: Color = c_dark.lerp(c_base, clampf(shade, 0.0, 1.0))
 	# 层理：一条低频噪声切出来的暗带（只压 12% 亮度，多了会像"条纹木头"）
 	var band: float = strata.get_noise_3d(p.x * 2.2, p.y * 3.6, p.z * 2.2)
 	if band > 0.22:
@@ -215,10 +389,10 @@ static func _rock_color(p: Vector3, nrm: Vector3, noise: FastNoiseLite,
 	var moss_mask: float = clampf((up - 0.62) / 0.38, 0.0, 1.0)
 	var moss_noise: float = noise.get_noise_3d(p.x * 2.2 + 11.0, p.y * 2.2, p.z * 2.2)
 	if moss_noise > 0.18:
-		col = col.lerp(MOSS, moss_mask * 0.50)
+		col = col.lerp(c_moss, moss_mask * 0.50)
 	# 根部吃土：最底下 18% 掺一点暖土色，石头才像"从土里长出来"而不是"摆在地上"
 	if p.y < -0.02:
-		col = col.lerp(Color(0.235, 0.196, 0.145), clampf((-p.y - 0.02) * 2.2, 0.0, 0.42))
+		col = col.lerp(c_dirt, clampf((-p.y - 0.02) * 2.2, 0.0, 0.42))
 	return col
 
 

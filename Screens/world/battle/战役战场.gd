@@ -19,6 +19,8 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 const TooltipData := preload("res://Screens/hud/TooltipData.gd")
 ## BATON_A：真随机种子的唯一来源（交互局取熵；test_mode 走确定值）
 const SeedSource := preload("res://Screens/run/seed_source.gd")
+## Baton G-2：舞台变体路由（normal / elite / boss → hills_* 变体 id）。
+const StageVariantLib := preload("res://Screens/world/stage/StageVariantLibrary.gd")
 
 const PLANNING_SCENE := "res://Screens/world/battle/" + "\u89c4\u5212\u68cb\u76d8\u573a\u666f.tscn"
 const BATTLE_SCENE := "res://Screens/world/battle/" + "\u4e2d\u7acb\u6218\u6597\u573a\u666f.tscn"
@@ -31,6 +33,10 @@ const TRANSITION_SCENE := "res://Screens/hud/" + "\u573a\u666f\u8f6c\u573a.tscn"
 ## 这里只保留另外三个需要独立 CanvasLayer 层级的场景。
 const ALLOC_PANEL_SCENE := "res://Screens/hud/" + "\u7ed3\u7b97\u5206\u4f24\u9762\u677f.tscn"
 const ORB_LAYER_SCENE := "res://Screens/hud/" + "\u5149\u70b9\u52a8\u6548\u5c42.tscn"
+## BATON_I-1：结算瞄准虚线层（士兵 → 敌人头像，只画不挡输入）。
+const AIM_LINE_SCENE := "res://Screens/hud/" + "\u7784\u51c6\u865a\u7ebf\u5c42.tscn"
+## BATON_I-1：待命标记锚在身体中心偏上（米）—— 从胸口起画圈/拉线，不贴地。
+const MARK_ANCHOR_Y := 1.05
 
 const UNITS_JSON := "res://Content/data/units.json"
 const COMBAT_JSON := "res://Content/data/combat.json"
@@ -60,6 +66,12 @@ var _run_layers := 9
 var _run_deck_rows: Array = []
 ## BATON_E：本局已研究的付费科技（随 run 上下文传入；每场开战前灌进战役）。
 var _run_techs: Array = []
+## 2026-12-12 Baton G-2：本场节点类型（battle / elite / boss）—— 舞台变体自动路由用。
+var _run_node_type := ""
+## 制作人预览覆盖：`debug_force_stage_variant("hills_ruins")` 一键切看 4 套变体。
+var _debug_variant := ""
+## 本场实际使用的舞台变体 id（截图/自检读这个属性，不读源码）。
+var stage_probe := ""
 var _techs_doc: Dictionary = {}
 var _run_host: Node = null
 var _run_reported := false
@@ -206,6 +218,10 @@ var _transition: Control = null
 var _enemy_bar: Control = null
 var _alloc_panel: Control = null
 var _orb_layer: Control = null
+## BATON_I-1：瞄准虚线层（士兵 → 敌人头像；只画，不接输入）
+var _aim_layer: Control = null
+## 瞄准虚线读数（截图/自检读 `lines=N`）
+var aim_line_probe := ""
 ## 确认结算后光点还在飞：这期间面板收起、别再刷新池子
 var _alloc_striking := false
 ## 只允许进一次分伤态（防止 _finish_round 被多调一次多扣一次血）
@@ -271,6 +287,10 @@ var enemy_shatter_probe := ""
 ## 战前布阵倒计时的读数（截图/自检直接断言这两个）
 var battle_phase := ""
 var countdown_step := 0
+## 2026-12-13 BATON_H1：战前 4 段镜头巡礼读数（截图/自检读）。
+var intro_probe := "stage=0 active=0 speed=1.0"
+## 本场是否已经因为巡礼段 1 播过星闪（防重复起闪）。
+var _intro_star_flashed := false
 
 var _drag_from := Vector2.ZERO
 var _dragging := false
@@ -489,10 +509,13 @@ func set_requested_level(level_id: String) -> void:
 ## 只带「关卡 + 持久牌组副本 + 本体血量/上限 + 展示用金币/层数」；战后由 host 结算。
 ## `battle_seed` = 本场专属种子（由 RunRoot 按 run 种子 ⊕ 节点 ⊕ 场次派生）；
 ## <= 0 时交互局取真熵、test_mode 退回固定种子 —— 绝不"每场都洗同一副牌"。
+## 2026-12-12 Baton G-2：`node_type`（battle / elite / boss）= 舞台变体自动路由的唯一依据。
 func set_run_context(level_id: String, hp: int, hp_max: int, deck_rows: Array, gold: int,
-		layer: int, layers: int, host: Node, battle_seed: int = 0, techs: Array = []) -> void:
+		layer: int, layers: int, host: Node, battle_seed: int = 0, techs: Array = [],
+		node_type: String = "") -> void:
 	_requested_level = level_id
 	_run_active = true
+	_run_node_type = node_type
 	_run_techs = techs.duplicate(true)
 	_run_hp = hp
 	_run_hp_max = maxi(hp_max, 1)
@@ -515,6 +538,12 @@ func is_run_battle() -> bool:
 ## BATON_15：长局顶栏卷轴要用同一个战斗会话 handle 结算规划期效果。
 func campaign_handle() -> int:
 	return _handle
+
+
+## BATON_H2：把战斗 HUD 顶栏的「地图」图标接到 RunRoot 的只读大地图浮层。
+func bind_run_map(cb: Callable) -> void:
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("bind_map_requested"):
+		_hud.call("bind_map_requested", cb)
 
 
 ## BATON_15B：战斗规划期顶栏金币旁的 3 个卷轴槽宿主 —— RunRoot 把**唯一**那组卷轴栏
@@ -610,6 +639,12 @@ func _build_hud() -> void:
 		_orb_layer = orb_packed.instantiate() as Control
 		_orb_layer.name = "OrbLayer"
 		canvas.add_child(_orb_layer)
+	# BATON_I-1：瞄准虚线层（在光点层之下、HUD 之上；MOUSE_FILTER_IGNORE 绝不挡点击）
+	var aim_packed := load(AIM_LINE_SCENE) as PackedScene
+	if aim_packed != null:
+		_aim_layer = aim_packed.instantiate() as Control
+		_aim_layer.name = "AimLineLayer"
+		canvas.add_child(_aim_layer)
 	# 转场遮罩：独立 CanvasLayer（最高层），吃掉幕布期间的输入
 	var trans_layer := CanvasLayer.new()
 	trans_layer.name = "TransitionLayer"
@@ -721,15 +756,104 @@ func _enter_battle_scene() -> void:
 	_battle_scene = packed.instantiate() as Node3D
 	_battle_scene.name = "NeutralBattle"
 	add_child(_battle_scene)
+	# Baton G-2：舞台变体的随机种子 —— 正式局取真熵（每场都可能换天气），
+	# test_mode（无头/截图/推演）恒为 0 走确定性，截图与自检才可复现。
+	var stage_seed := 0
+	if not App.test_mode:
+		stage_seed = SeedSource.entropy()
 	_battle_scene.call("build", {
 		"arena": _arena,
 		"battle_map": _tuning.get("map", {}),
 		"battlefield": _level.get("battlefield", {}),
+		# 2026-12-12 Baton G-2：阵型参数交给战斗场景算"包络框"（默认机位按它取景）。
+		"formation": _tuning.get("formation", {}),
 		"shell_size": _shell.get("size", {}),
 		"r1": float(_mdl.call("R1")),
 		"unit_defs": _unit_defs,
+		"node_type": _run_node_type,
+		"stage_seed": stage_seed,
+		"force_variant": _debug_variant,
 	})
+	stage_probe = String(_battle_scene.call("stage_variant_id"))
 	_active_scene = "battle"
+	# 2026-12-13 BATON_H1：战前镜头巡礼（正式局才播；无头/截图/测试模式直接跳过）。
+	_intro_star_flashed = false
+	if _battle_scene.has_signal("intro_step") and not _battle_scene.is_connected("intro_step", _on_battle_intro_step):
+		_battle_scene.connect("intro_step", _on_battle_intro_step)
+	if _should_play_intro():
+		_battle_scene.call("begin_intro", {
+			"player_hold_sec": Juice.battle_intro_player_hold_sec(),
+			"pan_to_enemy_sec": Juice.battle_intro_pan_to_enemy_sec(),
+			"enemy_hold_sec": Juice.battle_intro_enemy_hold_sec(),
+			"pan_back_sec": Juice.battle_intro_pan_back_sec(),
+			"battle_settle_sec": Juice.battle_intro_battle_settle_sec(),
+			"intro_zoom": Juice.battle_intro_zoom(),
+			"pan_ease_power": Juice.battle_intro_pan_ease_power(),
+			"enemy_drop_pan_ratio": Juice.battle_intro_enemy_drop_ratio(),
+			"skip_grace_sec": Juice.battle_intro_skip_grace_sec(),
+		})
+		_battle_scene.call("set_intro_speed", time_scale)
+
+
+## 2026-12-13 BATON_H1：本次战斗场景载入后是否播巡礼。
+## 三个否定条件：测试模式（无头/截图/推演必须确定性）、配置关闭、没有倒计时（0 = 直接开打）。
+func _should_play_intro() -> bool:
+	if App.test_mode:
+		return false
+	if not Juice.battle_intro_enabled():
+		return false
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return false
+	if not _battle_scene.has_method("intro_active"):
+		return false
+	var cd := float((_tuning.get("formation", {}) as Dictionary).get("countdown_seconds", 0.0))
+	return cd > 0.01
+
+
+## 巡礼段回调（1 我方落位 / 2 拖向敌方 / 3 拉回我方 / 4 开战回位）。
+func _on_battle_intro_step(step: int) -> void:
+	intro_probe = "stage=%d active=%d speed=%.1f" % [step,
+		1 if _battle_intro_active() else 0, time_scale]
+	# 段 1 结束：镜头开始拖向敌方。我方落地门禁一满足就起整军星闪（2★/3★ 才闪）。
+	if step == 2 and not _intro_star_flashed:
+		_intro_star_flashed = true
+		_arm_star_flash_after_player_landing()
+
+
+## 2026-12-13 BATON_H1：巡礼版星闪门禁 —— 只等我方落地（敌方还被扣在半空）。
+## 计时器全部 ignore_time_scale：倍速/顿帧都不影响这条判定。
+func _arm_star_flash_after_player_landing() -> void:
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return
+	var waited := 0.0
+	while waited < 4.0:
+		if phase_name != "battle":
+			return
+		if not _battle_scene.has_method("player_units_landed") \
+				or bool(_battle_scene.call("player_units_landed")):
+			break
+		await get_tree().create_timer(0.03, true, false, true).timeout
+		waited += 0.03
+	_trigger_star_flash_wave()
+
+
+func _battle_intro_active() -> bool:
+	return _battle_scene != null and is_instance_valid(_battle_scene) \
+		and _battle_scene.has_method("intro_active") and bool(_battle_scene.call("intro_active"))
+
+
+## 巡礼跳过（Space / 点击）：立刻放行敌方空降并回标准机位。
+func _skip_battle_intro() -> void:
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return
+	if not _battle_scene.has_method("intro_can_skip") or not bool(_battle_scene.call("intro_can_skip")):
+		return
+	_battle_scene.call("skip_intro")
+	intro_probe = "stage=9 active=0 speed=%.1f" % time_scale
+	# 跳过时敌方还没落地 → 现在放行；星闪仍等我方落地（绝不提前过曝）。
+	if not _intro_star_flashed:
+		_intro_star_flashed = true
+		_arm_star_flash_after_player_landing()
 
 
 func _free_battle_scene() -> void:
@@ -791,9 +915,12 @@ func _process(delta: float) -> void:
 		# 就把还在打的战斗直接推进结算 —— 玩家看到的就是"战斗被跳过"。
 		if battle_phase == "combat_active":
 			phase_left = maxf(_round_seconds - float(step.get("time", 0.0)), 0.0)
+			# 2026-12-13 BATON_H1：正式开战 → 巡礼段 4（0.45s 平滑回标准全景机位）。
+			if _battle_intro_active():
+				_battle_scene.call("intro_to_standard")
 		# 只有正式交战才自动跟随；倒计时/结算保持固定机位（否则截图机位会被拉走）
 		if battle_phase == "combat_active" and _battle_scene != null and is_instance_valid(_battle_scene):
-			_battle_scene.call("follow_friend_centroid", _view)
+			_battle_scene.call("follow_battle_centroid", _view)
 		if phase_left <= 0.0 or bool(_view.get("finished", false)):
 			_finish_round()
 	_hud_tick += delta
@@ -1338,6 +1465,36 @@ func debug_show_reject(code: String) -> bool:
 	return true
 
 
+## 截图钩子（Baton G-2）：强制本场舞台变体（`hills_sunny` / `hills_pass` /
+## `hills_ruins` / `hills_overcast`）。必须在开战（_enter_battle_scene）之前调用；
+## 空串 = 恢复"按节点类型自动路由"。只挑 .tres，不碰任何规则/数值。
+func debug_force_stage_variant(variant_id: String) -> bool:
+	var want := variant_id.strip_edges()
+	if want.is_empty():
+		_debug_variant = ""
+		return true
+	if not StageVariantLib.has_variant(want):
+		return false
+	_debug_variant = want
+	return true
+
+
+## 当前舞台变体读数（截图/自检读运行时真值）。
+## 返回 `variant=hills_sunny` 或 `variant=`（还没进战斗场景）。
+func stage_text() -> String:
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return "variant=%s" % _debug_variant
+	return "variant=%s" % String(_battle_scene.call("stage_variant_id"))
+
+
+## 战斗舞台探针（地形 + 机位两行合一）：截图/自检只读这一处。
+func stage_full_report() -> String:
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return "stage=0"
+	return "%s | %s" % [String(_battle_scene.call("stage_report")),
+		String(_battle_scene.call("camera_probe"))]
+
+
 ## 截图钩子：立刻收起牌堆检视弹窗（等价于按 Esc / 点遮罩 / 点关闭按钮）。
 func debug_close_pile_viewer() -> bool:
 	if _hud == null or not is_instance_valid(_hud) or not _hud.has_method("close_pile_viewer"):
@@ -1431,7 +1588,12 @@ func _swap_to_battle() -> void:
 	_play_intent_fx()
 	_refresh(true)
 	# BATON_F_FIX2：升星白闪必须等**双方最后一名入场单位完全落地**后才统一起闪（绝不提前）。
-	_arm_star_flash_after_landing()
+	# 2026-12-13 BATON_H1：巡礼期间敌方被扣在半空，门禁改成"我方落地即闪"，
+	# 由巡礼段 1 结束的回调触发；没有巡礼时仍走原来的双方落地门禁。
+	if _battle_intro_active():
+		star_flash_probe = "n=0 wait=intro"
+	else:
+		_arm_star_flash_after_landing()
 
 
 ## BATON_F_FIX2：落地门禁 —— 非阻塞地等 `all_units_landed`，落地瞬间再整军齐闪。
@@ -1485,6 +1647,8 @@ func _finish_round(animate: bool = true) -> void:
 	# 清场之前先把双方的屏幕位置与幸存者数抓下来 —— 光团要从"他们站的地方"升起来。
 	# （Model 清场后 `_view.units` 会被抹空，所以这两个数必须在 CampaignSettleRound 之前取。）
 	_pending_orb_points = _survivor_screen_points()
+	# BATON_I-1：幸存我方战斗单位的**唯一名册**（Model 快照，清场前定格）。
+	_capture_settle_roster()
 	var player_survivors := _survivor_unit_count(0)
 	var loss_points := _enemy_raid_screen_points()
 	var loss_hp_before := float(_view.get("player_hp", 0.0))
@@ -1548,7 +1712,9 @@ func _start_win_morph() -> void:
 	_alloc_auto_armed = false
 	_unit_target.clear()
 	_ascend_origin.clear()
-	_settle_units.clear()
+	# BATON_I-1：名册已在 `_finish_round` 里从 Model 快照定格，这里**绝不重抓**（此时已清场）。
+	if _settle_units.is_empty():
+		_capture_settle_roster()
 	wave_index = 1
 	status_text = ""
 	var hold := Juice.settlement_ascend_duration_sec()
@@ -1752,6 +1918,15 @@ func _enter_result() -> void:
 	phase_name = "result"
 	status_text = _result_text()
 	_alloc_entered = false
+	# BATON_I-1 兜底③：进胜利/失败页之前把跳字、累积数字、瞄准虚线全清空。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		if _enemy_bar.has_method("clear_floats_all"):
+			_enemy_bar.call("clear_floats_all")
+		if _enemy_bar.has_method("cumulative_clear_all"):
+			_enemy_bar.call("cumulative_clear_all")
+	if _aim_layer != null and is_instance_valid(_aim_layer):
+		_aim_layer.call("clear_lines", true)
+		aim_line_probe = String(_aim_layer.call("probe_text"))
 	# 结算收尾：此刻才统一清场（幸存模型凯旋发光 → 淡出）。
 	if _battle_scene != null and is_instance_valid(_battle_scene):
 		_battle_scene.call("end_settle_hold", Juice.settle_unit_clear_fade_sec())
@@ -1780,13 +1955,17 @@ func _enter_allocation() -> void:
 	settle_stage = "target_select"
 	_unit_target.clear()
 	_ascend_origin.clear()
-	_settle_units.clear()
+	# BATON_I-1：名册来自 `_finish_round` 的 Model 快照（此时已清场，重抓会得到空表）。
+	if _settle_units.is_empty():
+		_capture_settle_roster()
 	wave_index = 1
 	status_text = ""
 	if _battle_scene != null and is_instance_valid(_battle_scene):
-		_battle_scene.call("refresh", _view, _selected, _status_meta)
+		# 先挂聚光再 refresh：反过来的话 update_view 会先用"已清场快照"覆盖 sq，
+		# begin_settle_morph 就一个人都挑不出来（模型原地发光的演出直接没了）。
 		_battle_scene.call("begin_settle_morph", 0, true, Juice.settle_orb_emerge_duration())
 		_battle_scene.call("set_settle_color", 0, Juice.settlement_gold_color())
+		_battle_scene.call("refresh", _view, _selected, _status_meta)
 	_pending_orb_points = []
 	_spawn_settle_marks(0, true)
 	_sync_allocation_orbs()
@@ -1842,33 +2021,91 @@ func _unit_pop_weight(u: Dictionary) -> int:
 #   唯一的一份分配映射表是 `_unit_target`（uid → 敌人下标）；Model 的 rows.amount
 #   只是"该敌人名下所有士兵 pop_weight 之和"，每次改动后由 `_apply_unit_targets` 重算。
 # ===========================================================================
+## 清场之前先把"幸存我方战斗单位"的名册从 **Model 快照**抓下来（BATON_I-1）。
+##
+## 为什么不再用 3D 层的 `settle_survivors`：
+##   · 3D 层每帧只保留"最近一次快照"的 `sq`，还带着未清场的死亡动画记录 ——
+##     实测会出现名册 17 人 / Model 只有 12 人（5 具正在倒地的尸体被算成可分配士兵），
+##     或者反过来漏掉刚生成的远程单位；
+##   · 快照里的 `alive / is_tower / star` 是**规则真值**，`pop_weight` 又只从 units.json 取，
+##     于是"名册权重合计"与 Model 的 `LivePop(0)`（= 分伤池）天然逐点相等。
+func _capture_settle_roster() -> void:
+	_settle_units.clear()
+	_settle_side = 0
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("side", 0)) != 0:
+			continue
+		if not bool(u.get("alive", true)):
+			continue
+		if bool(u.get("is_tower", false)):
+			continue
+		var w := _unit_pop_weight(u)
+		if w <= 0:
+			continue
+		_settle_units.append({
+			"uid": int(u.get("id", 0)),
+			"count": w,
+			"star": int(u.get("star", 1)),
+			"world": Vector3(float(u.get("x", 0.0)), 0.0, float(u.get("z", 0.0))),
+		})
+
+## 世界点 → 屏幕点；在镜头背后时夹到视口边缘（标记不能凭空消失）。
+func _screen_or_edge(cam: Camera3D, w: Vector3) -> Vector2:
+	var pos := cam.unproject_position(w)
+	# 画面外的点（含镜头背后）一律夹到视口边缘：投影出来是负坐标的话，
+	# 光点层会按"没有这条标记"直接跳过 —— 那就是几只光团凭空蒸发。
+	var vs := get_viewport().get_visible_rect().size
+	return Vector2(clampf(pos.x, 4.0, vs.x - 4.0), clampf(pos.y, 4.0, vs.y - 4.0))
+
+
 ## 把某一方的幸存非塔士兵投影成待命标记（脚底光圈 + pop_weight 小点）。
 ## 返回 [{uid, count}]；同时写入 `_settle_units`（派生分配映射的唯一名册）。
+## BATON_I-1：我方名册已由 <see cref="_capture_settle_roster"/> 在清场前定格；
+## 这里只做"世界米 → 屏幕像素"的一次投影，不再从 3D 层的缓存里数人头。
 func _spawn_settle_marks(side: int, gold: bool) -> Array:
-	_settle_units.clear()
 	_settle_side = side
-	if _battle_scene == null or not is_instance_valid(_battle_scene):
-		return []
+	if side != 0 and _settle_units.is_empty():
+		# 敌方反击：沿用 3D 层的实时幸存者（这一路不参与点数分配，只做演出）。
+		_capture_settle_roster_from_layer(1)
 	var cam := _active_camera()
 	if cam == null:
 		return []
-	var raw_survivors: Variant = _battle_scene.call("settle_survivors", side)
-	var survivors: Array = raw_survivors if raw_survivors is Array else []
 	var marks: Array = []
-	for raw in survivors:
-		var s: Dictionary = raw
-		var w: Vector3 = s.get("world", Vector3.ZERO)
-		if cam.is_position_behind(w):
-			continue
-		var uid := int(s.get("uid", 0))
-		var cnt := maxi(int(s.get("count", 1)), 1)
-		marks.append({"uid": uid, "pos": cam.unproject_position(w), "count": cnt})
-		_settle_units.append({"uid": uid, "count": cnt, "star": int(s.get("star", 1))})
+	for raw in _settle_units:
+		var u: Dictionary = raw
+		var w: Vector3 = u.get("world", Vector3.ZERO) + Vector3(0.0, MARK_ANCHOR_Y, 0.0)
+		# BATON_I-1：**每名幸存者都必有一条标记**（标记 = 分发单元，少一条就是少几颗光团）。
+		# 镜头背后/画面外的极端情形（调试直插的坐标）把点夹进视口，绝不静默丢兵。
+		marks.append({
+			"uid": int(u.get("uid", 0)),
+			"pos": _screen_or_edge(cam, w),
+			"count": maxi(int(u.get("count", 1)), 1),
+		})
 	var tint: Color = Juice.settlement_gold_color() if gold else Juice.settlement_raid_color()
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("spawn_marks", marks, tint)
 	_sync_settle_marks()
 	return marks
+
+
+## 敌方反击专用：从 3D 层的幸存者清单补一份名册（只用于演出，不进分配）。
+func _capture_settle_roster_from_layer(side: int) -> void:
+	_settle_units.clear()
+	_settle_side = side
+	if _battle_scene == null or not is_instance_valid(_battle_scene):
+		return
+	var raw_survivors: Variant = _battle_scene.call("settle_survivors", side)
+	var survivors: Array = raw_survivors if raw_survivors is Array else []
+	for raw in survivors:
+		var s: Dictionary = raw
+		_settle_units.append({
+			"uid": int(s.get("uid", 0)),
+			"count": maxi(int(s.get("count", 1)), 1),
+			"star": int(s.get("star", 1)),
+			"world": Vector3(float((s.get("world", Vector3.ZERO) as Vector3).x), 0.0,
+				float((s.get("world", Vector3.ZERO) as Vector3).z)),
+		})
 
 
 ## `_settle_units` 的总 pop_weight（= 确认后会产生几颗光团）。
@@ -1923,30 +2160,26 @@ func _prune_settle_units(uids: Array) -> void:
 	_sync_settle_marks()
 
 
-## BATON_F_FIX：结算期每帧把"待命士兵标记"重新投影一次（实时屏幕坐标 → 框选/点选才对得准）。
-## 相机静止但单位仍有落位/呼吸动作；一次投影就定死会让选框与脚下金圈错位。
+## BATON_F_FIX：结算期每帧把"待命士兵标记"重新投影一次（相机静止但单位仍有落位/呼吸动作）。
+## BATON_I-1：名册已定格在 `_settle_units`（Model 快照），这里只重算屏幕坐标。
 func _sync_settle_mark_positions() -> void:
 	if _orb_layer == null or not is_instance_valid(_orb_layer):
-		return
-	if _battle_scene == null or not is_instance_valid(_battle_scene):
 		return
 	if not bool(_orb_layer.call("has_marks")):
 		return
 	var cam := _active_camera()
 	if cam == null:
 		return
-	var raw: Variant = _battle_scene.call("settle_survivors", _settle_side)
-	var survivors: Array = raw if raw is Array else []
 	var pts: Array = []
-	for row in survivors:
-		var s: Dictionary = row
-		var w: Vector3 = s.get("world", Vector3.ZERO)
+	for raw in _settle_units:
+		var u: Dictionary = raw
+		var w: Vector3 = u.get("world", Vector3.ZERO) + Vector3(0.0, MARK_ANCHOR_Y, 0.0)
 		if cam.is_position_behind(w):
 			continue
 		pts.append({
-			"uid": int(s.get("uid", 0)),
-			"pos": cam.unproject_position(w),
-			"count": maxi(int(s.get("count", 1)), 1),
+			"uid": int(u.get("uid", 0)),
+			"pos": _screen_or_edge(cam, w),
+			"count": maxi(int(u.get("count", 1)), 1),
 		})
 	_orb_layer.call("update_mark_positions", pts)
 
@@ -2060,40 +2293,6 @@ func _unassign_one_unit(index: int, prefer: Array = []) -> bool:
 	return true
 
 
-## 模式 A 落点：把当前选中的士兵**整批**改派给 `index`（与 Mode B 写同一份映射表）。
-## BATON_F_FIX：**不再按"加上去会不会超阈值"拦人**。只要这名敌人还没被凑够致死伤
-## （`left > 0`），整批框选一律放行 —— 溢出击杀是设计允许的（单兵不可拆）。
-## 只有"已经够了还继续堆"才温和阻止，并提示 `lethal_enough`。
-func _assign_selected_units(index: int) -> bool:
-	if _orb_layer == null or not is_instance_valid(_orb_layer):
-		return false
-	var uids: Array = _orb_layer.call("selected_marks")
-	if uids.is_empty():
-		return false
-	var left := _alloc_cap_left(index)
-	if left <= 0:
-		status_text = I18n.t("battle.reason.lethal_enough")
-		_refresh(true)
-		return false
-	var weight := 0
-	for uid in uids:
-		# 已挂在别的敌人名下的先撤回来（改派），再统一派给新目标。
-		if _unit_target.has(int(uid)):
-			_unit_target.erase(int(uid))
-		weight += _unit_weight(int(uid))
-	# 先把本批从 Model 撤下来，再统一派给新目标。
-	_apply_unit_targets()
-	if weight <= 0:
-		return false
-	for uid in uids:
-		_unit_target[int(uid)] = index
-	_orb_layer.call("clear_mark_selection")
-	_clear_aim()
-	_apply_unit_targets()
-	_refresh(true)
-	return true
-
-
 ## 拖光点 / [−][+] 的唯一入口（BATON_2：以**整名士兵**为最小分配单元）。
 ## 双模共用同一份 `_unit_target`：这里改完，战场框选高亮与数字预览立刻一起变。
 func _on_alloc_step(index: int, delta: int) -> void:
@@ -2115,9 +2314,10 @@ func _on_alloc_step(index: int, delta: int) -> void:
 	_refresh(true)
 
 
-## [全部分配]（BATON_2：按整名士兵往容量里塞；index < 0 = 全部敌人依次塞满后统一确认）。
-## BATON_F_FIX：**只剩 1 名存活敌人时 = 一键全部轰击**，把剩下的每一名士兵都砸上去
-## （允许大量溢出 —— 任务单明确"全场仅剩这 1 名敌人时可一键全部轰击直接放行"）。
+## [全部分配]（BATON_H1：无条件放行 —— 只要目标还活着，就把**当前所有剩余待命单位**全派给它）。
+## 旧口径按 `cap - 已分配` 一颗颗塞，塞到致死阈值就停（多敌同场时"剩 1 血只能派 1 名"），
+## 任务单明确要求解除这个截断：点【全部分配】= 剩余士兵全上，溢出伤害自然作废。
+## index < 0 = 全部敌人依次塞满后统一确认（调试入口保留）。
 func _on_alloc_fill(index: int) -> void:
 	if phase_name != "allocation" or _alloc_striking:
 		return
@@ -2129,20 +2329,12 @@ func _on_alloc_fill(index: int) -> void:
 			var idx0 := int(row.get("index", -1))
 			if idx0 < 0 or not bool(row.get("alive", false)):
 				continue
-			var guard_all := 0
-			while _assign_one_unit(idx0) and guard_all < 64:
-				guard_all += 1
-		_refresh(true)
-		_confirm_allocation()
-		return
-	if _alive_enemy_count() <= 1:
-		_dump_everything_to(index)
-		_arm_allocation_auto()
+			_dump_everything_to(idx0)
+		# BATON_I-1：**不替玩家确认** —— 只把点数分完，等「确定」被真点。
+		_sync_aim_lines()
 		_refresh(true)
 		return
-	var guard := 0
-	while _assign_one_unit(index) and guard < 64:
-		guard += 1
+	_dump_everything_to(index)
 	_arm_allocation_auto()
 	_refresh(true)
 
@@ -2156,219 +2348,51 @@ func _alive_enemy_count() -> int:
 	return n
 
 
-## 把"所有还没分配的士兵"都派给这一个目标（允许溢出击杀）。
+## 把"所有还没分配的士兵"都派给这一个目标（允许任意溢出击杀）。
+## BATON_H1：Model 侧走 `CampaignAllocateDump`（剩余点数一次性全给、不看致死阈值），
+## 界面绝不自己按 `min(remaining, hp)` 截断 —— 否则"残血敌人 + 大量士兵"会卡在 lethal_enough。
 func _dump_everything_to(index: int) -> void:
+	var row := _alloc_row(index)
+	if row.is_empty() or not bool(row.get("alive", false)):
+		return
 	for raw in _settle_units:
 		var u: Dictionary = raw
 		var uid := int(u.get("uid", -1))
 		if uid < 0 or _unit_target.has(uid):
 			continue
 		_unit_target[uid] = index
-	_apply_unit_targets()
+	# 规则唯一入口：Model 的 TryDump（目标存活即无条件接收全部剩余点数）。
+	var res: Dictionary = _mdl.call("CampaignAllocateDump", _handle, index)
+	if not bool(res.get("ok", false)):
+		status_text = I18n.t("battle.reason." + String(res.get("reason", "blocked")))
+	_state = _mdl.call("CampaignInfo", _handle)
+	_sync_settle_marks()
 
 
-## 2026-12-05 BATON_8：分伤输入全部收口在这里（只有 allocation 态会进）。
-##   · 左键拖拽空白 = RTS 框选（半透明暗金矩形）
-##   · 左键单击光团 = 单选；双击 = 全选；Shift = 追加
-##   · 选中后移动 = 动态贝塞尔瞄准箭头；左键点敌人头像/区域 = 把这批光团打给它
-##   · 右键 = 取消选择；没有选择时右键 = 清空整份草稿（所有光团退回待分配）
+## BATON_I-1：分伤输入只剩**一个动作** —— 右键清空草稿。
+## 框选 / 单点选兵 / 拖出瞄准箭头全部物理移除：分配只有右栏的 `[−] n [+] [全部]` +
+## 底部「确定」，箭头由系统按分配关系自动画（`瞄准虚线层`），玩家不需要也不应该再"选兵"。
 func _allocation_input(event: InputEvent) -> void:
-	if _alloc_striking:
+	if _alloc_striking or phase_name != "allocation":
 		return
-	if _orb_layer == null or not is_instance_valid(_orb_layer):
+	if not (event is InputEventMouseButton):
 		return
-	# BATON_2：VICTORY_HOLD / TARGET_SELECT 阶段选的是**战场活体士兵**（不是光团）。
-	if settle_stage == "victory_hold" or settle_stage == "target_select":
-		_settle_select_input(event)
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			if int(_orb_layer.call("selected_count")) > 0:
-				_orb_layer.call("clear_selection")
-				_clear_aim()
-			else:
-				_mdl.call("CampaignAllocateClear", _handle)
-				_state = _mdl.call("CampaignInfo", _handle)
-				_refresh(true)
-			return
-		if mb.button_index != MOUSE_BUTTON_LEFT:
-			return
-		if mb.pressed:
-			if mb.double_click:
-				var all := int(_orb_layer.call("select_all"))
-				if all > 0:
-					_begin_aim(mb.position)
-				return
-			var picked := int(_orb_layer.call("pick_at", mb.position))
-			if picked >= 0:
-				_orb_layer.call("select_orb", picked, not mb.shift_pressed)
-				_begin_aim(mb.position)
-				return
-			_alloc_boxing = true
-			_orb_layer.call("begin_box", mb.position)
-			return
-		if _alloc_boxing:
-			_alloc_boxing = false
-			var rect: Rect2 = _orb_layer.call("end_box")
-			if rect.size.length() < 10.0:
-				_orb_layer.call("clear_selection")
-				_clear_aim()
-			else:
-				_orb_layer.call("select_rect", rect, mb.shift_pressed)
-				_orb_layer.call("keep_box", rect)
-				_begin_aim(mb.position)
-			return
-		var slot := _slot_at_screen(mb.position)
-		if slot >= 0 and int(_orb_layer.call("selected_count")) > 0:
-			# 鼠标松开落在敌人格（头像热区之外的血条/名字）也立刻发射，
-			# 与头像点击走同一条零延迟入口；框选松手不会走到这里。
-			_on_enemy_avatar_clicked(slot)
-		return
-	if event is InputEventMouseMotion:
-		var mm := event as InputEventMouseMotion
-		if _alloc_boxing:
-			_orb_layer.call("update_box", mm.position)
-			return
-		if int(_orb_layer.call("selected_count")) > 0:
-			var slot2 := _slot_at_screen(mm.position)
-			_orb_layer.call("aim", true, mm.position, slot2 >= 0)
-			_set_aim_target(slot2)
-
-
-## BATON_2 状态 2：双模选敌的"战场侧"输入（**与右侧 +/- 写同一份 `_unit_target`**）。
-##   · 左键点发光士兵 = 单选；双击 = 全选；Shift = 追加
-##   · 拖框 = 框选一片士兵；松开后显示动态箭头 → 点/松在敌人头像 = 整批派给它
-##   · 右键 = 取消选择（不清草稿）
-func _settle_select_input(event: InputEvent) -> void:
-	if _alloc_striking:
-		return
-	if _orb_layer == null or not is_instance_valid(_orb_layer):
-		return
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
-			_orb_layer.call("clear_mark_selection")
-			_clear_aim()
-			return
-		if mb.button_index != MOUSE_BUTTON_LEFT:
-			return
-		if mb.pressed:
-			if mb.double_click:
-				if int(_orb_layer.call("select_all_marks")) > 0:
-					_begin_aim(mb.position)
-				return
-			var uid := int(_orb_layer.call("pick_mark", mb.position))
-			if uid >= 0:
-				_orb_layer.call("select_mark", uid, not mb.shift_pressed)
-				_begin_aim(mb.position)
-				return
-			_alloc_boxing = true
-			_orb_layer.call("begin_box", mb.position)
-			return
-		if _alloc_boxing:
-			_alloc_boxing = false
-			var rect: Rect2 = _orb_layer.call("end_box")
-			if rect.size.length() < 10.0:
-				_orb_layer.call("clear_mark_selection")
-				_clear_aim()
-			else:
-				_orb_layer.call("select_rect_marks", rect, mb.shift_pressed)
-				_orb_layer.call("keep_box", rect)
-				_begin_aim(mb.position)
-			return
-		var slot := _slot_at_screen(mb.position)
-		if slot >= 0 and int(_orb_layer.call("selected_mark_count")) > 0:
-			_assign_selected_units(slot)
-		return
-	if event is InputEventMouseMotion:
-		var mm := event as InputEventMouseMotion
-		if _alloc_boxing:
-			_orb_layer.call("update_box", mm.position)
-			return
-		if int(_orb_layer.call("selected_mark_count")) > 0:
-			var slot2 := _slot_at_screen(mm.position)
-			_orb_layer.call("aim", true, mm.position, slot2 >= 0)
-			_set_aim_target(slot2)
-
-
-## 截图钩子：摆出"RTS 框选 + 瞄准箭头"的姿态（走的是输入同一条公开函数，不改 Model）。
-## 框选矩形会留下淡金色"选区余晖"，与箭头、敌人分配器可以同屏。
-func debug_alloc_box_select() -> bool:
-	if phase_name != "allocation" or _alloc_striking:
-		return false
-	if _orb_layer == null or not is_instance_valid(_orb_layer):
-		return false
-	var b: Rect2 = _orb_layer.call("bounds")
-	if b.size.x <= 1.0 and b.size.y <= 1.0:
-		return false
-	var from := b.position - Vector2(110.0, 90.0)
-	var to := b.end + Vector2(110.0, 90.0)
-	var rect := Rect2(from, to - from).abs()
-	_orb_layer.call("begin_box", from)
-	_orb_layer.call("update_box", to)
-	_orb_layer.call("end_box")
-	# BATON_2：TARGET_SELECT 阶段框的是**活体士兵标记**；光团阶段仍是旧 `select_rect`。
-	if bool(_orb_layer.call("has_marks")):
-		var n2 := int(_orb_layer.call("select_rect_marks", rect, false))
-		if n2 <= 0:
-			return false
-		_orb_layer.call("keep_box", rect)
-		var aim_to2 := Vector2(to.x, to.y)
-		if _enemy_bar != null and is_instance_valid(_enemy_bar):
-			var c2: Vector2 = _enemy_bar.call("slot_center", 0)
-			if c2.x >= 0.0:
-				aim_to2 = c2
-		_orb_layer.call("set_aim_origin", _orb_layer.call("mark_centroid"))
-		_orb_layer.call("aim", true, aim_to2, true)
-		_set_aim_target(0)
-		alloc_orb_probe = String(_orb_layer.call("probe_text"))
-		return true
-	var n := int(_orb_layer.call("select_rect", rect, false))
-	if n <= 0:
-		return false
-	_orb_layer.call("keep_box", rect)
-	var aim_to := Vector2(to.x, to.y)
-	if _enemy_bar != null and is_instance_valid(_enemy_bar):
-		var c: Vector2 = _enemy_bar.call("slot_center", 0)
-		if c.x >= 0.0:
-			aim_to = c
-	_orb_layer.call("aim", true, aim_to, true)
-	_set_aim_target(0)
-	alloc_orb_probe = String(_orb_layer.call("probe_text"))
-	return true
-
-
-## 模式 A 落点：左键点敌人头像 = 把当前框选/点选的士兵**整批派给它**（不立刻发射）。
-## 真正的发射统一由【确认轰击】触发 —— 双模先分配、后开火，避免误触提前开火。
-func _on_enemy_avatar_clicked(index: int) -> void:
-	if phase_name != "allocation" or _alloc_striking:
-		return
-	if settle_stage == "victory_hold" or settle_stage == "target_select":
-		_assign_selected_units(index)
-		return
-	# 兼容旧光团交互（调试钩子 / 旧截图路径）：立刻点杀这一批。
-	var alloc: Dictionary = _state.get("allocation", {})
-	var amount := _alloc_amount(index)
-	var row := _alloc_row(index)
-	if row.is_empty() or not bool(row.get("alive", false)):
-		return
-	var cap_left := maxi(int(row.get("cap", 0)) - amount, 0)
-	var remaining := int(alloc.get("remaining", 0))
-	var selected := int(_orb_layer.call("selected_count")) if _orb_layer != null else 0
-	var want := mini(mini(selected, cap_left), remaining)
-	if want > 0:
-		var add: Dictionary = _mdl.call("CampaignAllocateAdd", _handle, index, want)
-		if not bool(add.get("ok", false)):
-			status_text = I18n.t("battle.reason." + String(add.get("reason", "blocked")))
+	var mb := event as InputEventMouseButton
+	if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		# 右键 = 清空整份草稿（所有士兵退回待命），只改 Model 草稿，绝不发射。
+		if _mdl != null:
+			_mdl.call("CampaignAllocateClear", _handle)
 			_state = _mdl.call("CampaignInfo", _handle)
-			_refresh(true)
-			return
-		_state = _mdl.call("CampaignInfo", _handle)
-		_sync_allocation_orbs()
+		_unit_target.clear()
+		_sync_settle_marks()
+		_sync_aim_lines()
 		_refresh(true)
-	if _alloc_amount(index) > 0:
-		_fire_target(index)
+
+
+## BATON_I-1：点头像不再"整批派兵" —— 分配只有右栏按钮一条路。
+## 保留空壳是为了不断掉 `avatar_clicked` 信号（节点契约不改名），行为恒为空操作。
+func _on_enemy_avatar_clicked(_index: int) -> void:
+	return
 
 
 func _alloc_row(index: int) -> Dictionary:
@@ -2433,6 +2457,8 @@ func _ensure_units_for(index: int) -> void:
 
 
 ## 把 Model 的 applied 行转成"每颗光团该扣多少"的运行计划。
+## BATON_H1：额外记下 `wave_hp`（本波开始时的有效血量 = 血量 + 格挡）——
+## 累积伤害跳字在"超过本波初始血量"时才进入鞭尸溢出段（字号放大 / 颜色加深）。
 func _fill_hit_rows(applied: Array) -> void:
 	for raw in applied:
 		var h: Dictionary = raw
@@ -2440,6 +2466,7 @@ func _fill_hit_rows(applied: Array) -> void:
 		if idx < 0:
 			continue
 		var hp_lost := int(h.get("hp_lost", 0))
+		var wave_hp := maxi(int(h.get("hp_before", 0)) + int(h.get("block_before", 0)), 1)
 		_hit_rows[idx] = {
 			"requested": int(h.get("requested", 0)),
 			"left": int(h.get("requested", 0)),
@@ -2447,23 +2474,13 @@ func _fill_hit_rows(applied: Array) -> void:
 			"hp_left": hp_lost,
 			"block_absorbed": int(h.get("block_absorbed", 0)),
 			"killed": bool(h.get("killed", false)),
+			"wave_hp": wave_hp,
+			"total": 0,
 		}
 
 
-func _begin_aim(pos: Vector2) -> void:
-	if _orb_layer == null:
-		return
-	var slot := _slot_at_screen(pos)
-	# BATON_2：marks 阶段箭头从"选中的那几名士兵的质心"出发（光团阶段仍用光团质心）。
-	if bool(_orb_layer.call("has_marks")):
-		_orb_layer.call("set_aim_origin", _orb_layer.call("mark_centroid"))
-	_orb_layer.call("aim", true, pos, slot >= 0)
-	_set_aim_target(slot)
-
-
+## BATON_I-1：手动瞄准箭头已移除；`_clear_aim` 只负责收掉"头像高亮"。
 func _clear_aim() -> void:
-	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("aim", false, Vector2.ZERO, false)
 	_set_aim_target(-1)
 
 
@@ -2472,67 +2489,90 @@ func _set_aim_target(index: int) -> void:
 		_enemy_bar.call("set_aim_target", index)
 
 
-## 每 0.1s 刷新时，把 Model 的分配数反向同步成"哪几颗光团已锁定"（界面不维护第二份数）。
+## BATON_I-1：按"uid → 敌人"映射表重建瞄准虚线（每条 = 一名已经派出去的士兵）。
+## 起点 = 该士兵 3D 身体中心偏上的**当前相机投影**；终点 = 敌人头像中心。
+func _sync_aim_lines() -> void:
+	if _aim_layer == null or not is_instance_valid(_aim_layer):
+		return
+	if phase_name != "allocation" or _alloc_striking:
+		return
+	if settle_stage != "victory_hold" and settle_stage != "target_select":
+		return
+	var rows: Array = []
+	var cam := _active_camera()
+	if cam != null:
+		for raw in _settle_units:
+			var u: Dictionary = raw
+			var uid := int(u.get("uid", -1))
+			var idx := int(_unit_target.get(uid, -1))
+			if idx < 0:
+				continue
+			var from_w: Vector3 = u.get("world", Vector3.ZERO) + Vector3(0.0, MARK_ANCHOR_Y, 0.0)
+			var from_pos := _screen_or_edge(cam, from_w)
+			var to := Vector2(-1.0, -1.0)
+			if _enemy_bar != null and is_instance_valid(_enemy_bar):
+				to = _enemy_bar.call("slot_center", idx)
+			if to.x < 0.0:
+				continue
+			rows.append({
+				"uid": uid,
+				"from": from_pos,
+				"to": to,
+			})
+	_aim_layer.call("set_lines", rows)
+	aim_line_probe = String(_aim_layer.call("probe_text"))
+
+
+## 每 0.1s 刷新时，把 Model 的分配数反向同步成"哪一颗光团已锁定"（界面不维护第二份数）。
 func _sync_allocation_orbs() -> void:
 	if _orb_layer == null or not is_instance_valid(_orb_layer) or _alloc_striking:
 		return
-	# BATON_2：TARGET_SELECT 阶段挂的是「士兵待命标记」——同步的是 uid→敌人 的映射表；
-	# 不是光团（光团只在确认轰击、升空化光之后才存在）。
 	if bool(_orb_layer.call("has_marks")):
+		# TARGET_SELECT：同步的是 uid→敌人 的映射表（光团还没生成）。
 		_sync_settle_marks()
-		var map := {}
-		for r in _state.get("allocation", {}).get("rows", []):
-			var d: Dictionary = r
-			var idx := int(d.get("index", -1))
-			if idx < 0 or not bool(d.get("alive", true)):
-				continue
-			var c := Vector2(-1, -1)
-			if _enemy_bar != null and is_instance_valid(_enemy_bar):
-				c = _enemy_bar.call("slot_center", idx)
-			if c.x >= 0.0:
-				map[idx] = c
-		_orb_layer.call("set_targets", map)
+		_orb_layer.call("set_target_areas", _target_areas())
 		alloc_orb_probe = String(_orb_layer.call("probe_text"))
 		return
-	var rows: Array = _state.get("allocation", {}).get("rows", [])
-	_orb_layer.call("sync_rows", rows)
+	_orb_layer.call("sync_rows", _state.get("allocation", {}).get("rows", []))
+	_orb_layer.call("set_target_areas", _target_areas())
+	alloc_orb_probe = String(_orb_layer.call("probe_text"))
+
+
+## 每名敌人头像的"落点圆域"：中心 / 半径 / 「战败」文本矩形 / 本波有效血量。
+## 光团最后一跳从这里**随机采样**（见 `光点动效层.strike`），界面不写死"死锁正中心"。
+func _target_areas() -> Dictionary:
 	var map := {}
+	var rows: Array = _state.get("allocation", {}).get("rows", [])
 	for r in rows:
 		var d: Dictionary = r
 		var idx := int(d.get("index", -1))
 		if idx < 0 or not bool(d.get("alive", true)):
 			continue
-		var c := Vector2(-1, -1)
+		var center := Vector2(-1, -1)
+		var radius := 40.0
+		var text_rect := Rect2()
 		if _enemy_bar != null and is_instance_valid(_enemy_bar):
-			c = _enemy_bar.call("slot_center", idx)
-		if c.x >= 0.0:
-			map[idx] = c
-	_orb_layer.call("set_targets", map)
-	alloc_orb_probe = String(_orb_layer.call("probe_text"))
+			center = _enemy_bar.call("slot_center", idx)
+			radius = float(_enemy_bar.call("avatar_radius", idx))
+			text_rect = _enemy_bar.call("defeat_text_rect", idx)
+		if center.x < 0.0:
+			continue
+		var row: Dictionary = _hit_rows.get(idx, {})
+		map[idx] = {
+			"center": center,
+			"radius": maxf(radius, 8.0),
+			"text_rect": text_rect,
+			"hp_left": int(row.get("hp_left", d.get("hp", 0))),
+		}
+	return map
 
 
-## 所有光团都分配完 → 自动轰击（"一键速通"）。只由玩家操作触发，调试钩子不触发。
+## BATON_I-1：**严禁自动轰击**。
+## 旧实现只要"点数分完"就起一个计时器替玩家按确认 —— 玩家还没点「确定」，
+## 光团已经飞出去（实战反馈的 P0）。现在这里只剩一个空壳：武装标志恒 false，
+## 真正的开火入口**只有**敌人舞台底部那个「确定」按钮的 `pressed` 信号。
 func _arm_allocation_auto() -> void:
-	_alloc_auto_armed = true
-	_try_auto_confirm()
-
-
-func _try_auto_confirm() -> void:
-	if not _alloc_auto_armed or _alloc_striking or phase_name != "allocation":
-		return
-	# BATON_F_FIX：判据从"有没有剩点"改成 Model 给的 `can_confirm`
-	#（每个活敌人都已必死时，剩点无处可放也算分完 —— 否则残血/溢出场景会永远卡在确认键）。
-	var alloc: Dictionary = _state.get("allocation", {})
-	if not bool(alloc.get("can_confirm", int(alloc.get("remaining", 0)) <= 0)):
-		return
 	_alloc_auto_armed = false
-	var wait: float = Juice.alloc_auto_confirm_sec()
-	if wait <= 0.0:
-		_confirm_allocation()
-		return
-	await get_tree().create_timer(wait, true, false, true).timeout
-	if phase_name == "allocation" and not _alloc_striking:
-		_confirm_allocation()
 
 
 func _slot_at_screen(pos: Vector2) -> int:
@@ -2631,13 +2671,16 @@ func _launch_volley(only_targets: Array, side: int) -> void:
 		_after_allocation()
 		return
 	_settle_side = side
+	# BATON_H1：新一波 = 新的累积段 —— 先把上一波残留的累积数字清干净再开火。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar) and side == 0:
+		_enemy_bar.call("cumulative_clear_all")
 	# 兼容旧光团路径（旧截图钩子直接 spawn 光团）：没有士兵标记就直接连珠。
 	if _settle_units.is_empty() and not bool(_orb_layer.call("has_marks")):
 		settle_stage = "volley"
 		_orb_layer.call("strike", Callable(self, "_on_orb_hit"),
 			Callable(self, "_after_allocation"), only_targets,
 			Juice.settlement_orb_launch_delay_sec(),
-			Juice.settlement_volley_stagger_sec())
+			Juice.settlement_volley_stagger_start_sec())
 		return
 	settle_stage = "ascend"
 	var gold := side == 0
@@ -2656,6 +2699,9 @@ func _launch_volley(only_targets: Array, side: int) -> void:
 	var h := Juice.settlement_ascend_height_m()
 	var dur := Juice.settlement_ascend_duration_sec()
 	var st := Juice.settlement_ascend_unit_stagger_sec()
+	# BATON_I-1：这一批士兵离地起飞，就逐条淡出它们各自的瞄准虚线（错峰对齐升空节奏）。
+	if side == 0 and _aim_layer != null and is_instance_valid(_aim_layer):
+		_aim_layer.call("fade_uids", uids, st)
 	var n := int(_battle_scene.call("begin_settle_ascend", uids, h, dur, st))
 	var total_time := dur + st * float(maxi(n - 1, 0)) + 0.02
 	orb_morph_probe = "phase=ascend stage=ascend units=%d h=%.2f dur=%.2f" % [n, h, dur]
@@ -2685,13 +2731,18 @@ func _launch_volley(only_targets: Array, side: int) -> void:
 	settle_stage = "volley"
 	orb_morph_probe = "phase=volley stage=volley wave=%d orbs=%d units=%d" % [wave_index, orbs, n]
 	_refresh(true)
-	var stagger := Juice.settlement_volley_stagger_sec()
+	var stagger := Juice.settlement_volley_stagger_start_sec()
 	var launch := Juice.settlement_orb_launch_delay_sec()
 	if side == 1:
 		_orb_layer.call("set_raid_target", _player_avatar_center())
+		# 敌方反击走自己的 raid 错峰（juice 的 enemy_raid.strike_stagger），
+		# 不吃"我方连珠加速"那套 0.14→0.045 曲线。
 		_orb_layer.call("raid_run", Callable(self, "_on_loss_orb_hit"),
-			Callable(self, "_on_loss_raid_done"), launch, stagger)
+			Callable(self, "_on_loss_raid_done"), launch, -1.0)
 		return
+	# BATON_I-1：开火前把"头像圆域 / 战败文本矩形 / 本波有效血量"交给光团层，
+	# 每颗光团在自己的圆域里随机采样落点（溢出段按比例砸字）。
+	_orb_layer.call("set_target_areas", _target_areas())
 	_orb_layer.call("strike", Callable(self, "_on_orb_hit"),
 		Callable(self, "_after_allocation"), only_targets, launch, stagger)
 
@@ -2706,8 +2757,11 @@ func _player_avatar_center() -> Vector2:
 	return target
 
 
-## 每颗光团命中：音画同步扣 1 点 display_hp + 白血追赶条 + 跳跃字。
-## 不在这里换整份 Model 快照 —— 撞到几颗就扣几点，最后一颗才裂开头像。
+## 每颗光团命中：音画同步扣 1 点 display_hp + 白血追赶条 + **单一累积伤害跳字**。
+## BATON_H1 铁律：
+##   ① 每名敌人只有**一个**数字标签，命中一颗就原位累加（不再每颗另起 -1 跳字）；
+##   ② 血量归零**绝不立刻碎裂** —— 血条锁 0、头像继续受创震颤，接住本波剩余每一颗；
+##   ③ 直到本波最后一颗（`left` 归零）撞完，停 `settlement_cum_final_hold_sec` 才裂开退场。
 func _on_orb_hit(index: int) -> void:
 	if index < 0:
 		return
@@ -2716,6 +2770,7 @@ func _on_orb_hit(index: int) -> void:
 		return
 	var first := int(row.get("left", 1)) >= int(row.get("requested", 1))
 	row["left"] = int(row.get("left", 1)) - 1
+	row["total"] = int(row.get("total", 0)) + 1
 	var display := 0
 	var did_damage := false
 	if int(row.get("hp_left", 0)) > 0:
@@ -2723,23 +2778,53 @@ func _on_orb_hit(index: int) -> void:
 		did_damage = true
 		if _enemy_bar != null and is_instance_valid(_enemy_bar):
 			display = int(_enemy_bar.call("orb_damage", index, 1))
-			_enemy_bar.call("hit_tick", index)
 	_hit_rows[index] = row
 	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
 		return
+	# BATON_I-1 段 1：血量**首次**归零的那一颗 = 致命一击 ——
+	# 顿帧 + 冲击波纹 + 盖「战败」章，但**绝不退场**（血条锁 0，继续吃溢出光团）。
+	if did_damage and int(row.get("hp_left", 0)) <= 0 and not bool(row.get("lethal_marked", false)):
+		row["lethal_marked"] = true
+		_enemy_bar.call("defeat_stamp", index)
+		_hitstop(Juice.death_lethal_hitstop_sec())
+	# 累积跳字 + 轻反馈：同一颗数字原位变大，不再另起浮字。
+	_enemy_bar.call("cumulative_hit", index, 1, int(row.get("wave_hp", 1)))
 	# 第一颗撞上给"重接触"（大闪/大爆裂），但不把整段伤害提前结算；
 	# 连珠余势只做轻反馈，顿帧只留给第一击与击杀瞬间。
 	if first:
 		_hitstop(Juice.alloc_hitstop_sec())
 		_enemy_bar.call("hit", index, 0, int(row.get("block_absorbed", 0)), false)
-	elif not did_damage:
-		_enemy_bar.call("orb_hit", index)
-	if did_damage and display <= 0 and bool(row.get("killed", false)):
-		_enemy_bar.call("shatter", index, _defeat_text(index))
-		_enemy_shattered_this_round = true
-		_hitstop(Juice.alloc_hitstop_big_sec())
+	# BATON_H1：归零只锁血条，不碎裂；等本波最后一颗撞完再延迟终结。
+	if int(row.get("left", 0)) <= 0:
+		_schedule_final_shatter(index, row)
 	if _enemy_bar.has_method("shatter_probe"):
 		enemy_shatter_probe = String(_enemy_bar.call("shatter_probe"))
+
+
+## BATON_H1：本波最后一颗撞完 → 停顿 `final_hold_sec` 让玩家看清最终累积大数字 →
+## 再触发碎裂定格 + 退场淡出 + 清理累积数字。只对"本波已归零"的敌人生效；
+## 没打死的敌人只清掉累积标签（下一波重新从 0 累加）。
+func _schedule_final_shatter(index: int, row: Dictionary) -> void:
+	if bool(row.get("shatter_scheduled", false)):
+		return
+	row["shatter_scheduled"] = true
+	_hit_rows[index] = row
+	var zeroed := int(row.get("hp_left", 0)) <= 0 and bool(row.get("killed", false))
+	var hold := Juice.settlement_cum_final_hold_sec()
+	if not zeroed:
+		# 没打死：最后一颗落定就淡出累积数字（不留一个孤零零的旧数字）。
+		if _enemy_bar != null and is_instance_valid(_enemy_bar):
+			_enemy_bar.call("cumulative_fade", index)
+		return
+	# 立刻打上"本场会碎裂"的标记：`_finalize_settlement` 在 0.22s 停顿结束前就会开始等，
+	# 标记必须早于它，否则收尾会把裂开+淡出动画截断。
+	_enemy_shattered_this_round = true
+	await get_tree().create_timer(maxf(hold, 0.0), true, false, true).timeout
+	if phase_name != "allocation":
+		return
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		_enemy_bar.call("shatter", index, _defeat_text(index))
+	_hitstop(Juice.alloc_hitstop_big_sec())
 
 
 func _defeat_text(index: int) -> String:
@@ -2770,6 +2855,15 @@ func _hitstop(sec: float) -> void:
 ##   · 还有存活敌人 + 还有待命士兵 → 重置本波临时分配映射，回到 WAVE_SELECT 继续下一波。
 func _after_allocation() -> void:
 	_alloc_striking = false
+	# BATON_I-1 兜底②：一整波落定（正常播完或快进）→ 清掉所有残留跳字与瞄准虚线。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		if _enemy_bar.has_method("clear_floats_all"):
+			_enemy_bar.call("clear_floats_all")
+		if _enemy_bar.has_method("cumulative_clear_all"):
+			_enemy_bar.call("cumulative_clear_all")
+	if _aim_layer != null and is_instance_valid(_aim_layer):
+		_aim_layer.call("clear_lines", true)
+		aim_line_probe = String(_aim_layer.call("probe_text"))
 	_alloc_auto_armed = false
 	Engine.time_scale = 1.0
 	if _enemy_bar != null and is_instance_valid(_enemy_bar):
@@ -2805,10 +2899,21 @@ func _after_allocation() -> void:
 ## 收尾：遗言停留 → 统一清场幸存模型 → 下一轮 / 结果。
 func _finalize_settlement() -> void:
 	settle_stage = "complete"
+	# BATON_I-1 兜底③：进入收尾就先把跳字/虚线清干净，绝不带进胜利页或下一轮。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		if _enemy_bar.has_method("clear_floats_all"):
+			_enemy_bar.call("clear_floats_all")
+		if _enemy_bar.has_method("cumulative_clear_all"):
+			_enemy_bar.call("cumulative_clear_all")
+	if _aim_layer != null and is_instance_valid(_aim_layer):
+		_aim_layer.call("clear_lines", true)
+		aim_line_probe = String(_aim_layer.call("probe_text"))
 	# 状态 5：所有光团撞完 + 任何敌人退场演出（裂开定格 + 右移淡出）都结束，
 	# 再停顿 settle_end_pause_sec 才释放战斗冻结（干净收场）。
 	if _enemy_shattered_this_round or _player_shattered_this_round:
-		var tail := Juice.settlement_enemy_death_crack_hold_sec() \
+		# BATON_H1：碎裂被推迟到本波最后一颗之后 final_hold_sec，收尾等待必须把它算进去。
+		var tail := Juice.settlement_cum_final_hold_sec() \
+			+ Juice.settlement_enemy_death_crack_hold_sec() \
 			+ Juice.settlement_enemy_death_fade_sec()
 		await get_tree().create_timer(maxf(tail, 0.0), true, false, true).timeout
 	await get_tree().create_timer(Juice.settlement_end_pause_sec(), true, false, true).timeout
@@ -2880,6 +2985,8 @@ func _swap_to_planning() -> void:
 	_loss_total = 0
 	_enemy_shattered_this_round = false
 	_player_shattered_this_round = false
+	intro_probe = "stage=0 active=0 speed=%.1f" % time_scale
+	_intro_star_flashed = false
 	if _orb_layer != null and is_instance_valid(_orb_layer):
 		_orb_layer.call("clear")
 	_enter_planning_scene()
@@ -2990,6 +3097,11 @@ func _refresh(force: bool) -> void:
 		star_badge_probe = star_badge_text()
 	elif _battle_scene != null and is_instance_valid(_battle_scene):
 		star_badge_probe = battle_star_probe()
+		# 2026-12-13 BATON_H1：巡礼读数（截图/自检逐帧读真值）。
+		if _battle_scene.has_method("intro_stage"):
+			intro_probe = "stage=%d active=%d speed=%.1f" % [
+				int(_battle_scene.call("intro_stage")),
+				1 if _battle_intro_active() else 0, time_scale]
 
 
 ## 纯文本探针（每帧刷，很便宜）：场景/转场/手牌。
@@ -3068,15 +3180,20 @@ func _refresh_enemies() -> void:
 		alloc_probe = String(_alloc_panel.call("probe_text"))
 		if panel_phase == "allocation":
 			_sync_allocation_orbs()
+			_sync_aim_lines()
+		elif _aim_layer != null and is_instance_valid(_aim_layer) and not _alloc_striking:
+			# 非分伤态（规划/战斗/结果）：整层清空，绝不把上一条虚线留在屏幕上。
+			_aim_layer.call("clear_lines", true)
+			aim_line_probe = String(_aim_layer.call("probe_text"))
 
 
 func _visual_ok() -> bool:
 	if _active_scene != "planning":
 		# 战斗地图的验收只看"平整 + 有兵 + 有石台"，草地探针不适用
 		return terrain_probe.contains("flat=1") and model_instances > 0
-	if not terrain_probe.contains("shader=1") or not terrain_probe.contains("tex=4"):
+	if not terrain_probe.contains("stage=1") or not terrain_probe.contains("shader=1"):
 		return false
-	if not terrain_probe.contains("atlas=2") or terrain_probe.contains("matmap=0"):
+	if not terrain_probe.contains("tex=5") or not terrain_probe.contains("kit=1"):
 		return false
 	if not board_probe.contains("ok=1"):
 		return false
@@ -3198,6 +3315,7 @@ func _extra_hud() -> Dictionary:
 		"selected_info": _selected_info(),
 		"hand_cards": _state.get("hand_cards", []),
 		"army_pop": int(_state.get("army_pop", 0)),
+		"live_army_pop": int(_state.get("live_army_pop", _state.get("army_pop", 0))),
 		"merge_cards": int(_state.get("merge_cards", 0)),
 		"enemy_comp": _state.get("enemy_comp", []),
 		"battle_phase": battle_phase,
@@ -3375,6 +3493,19 @@ func _merge_fx_dict() -> Dictionary:
 func _unhandled_input(event: InputEvent) -> void:
 	if _handle == 0:
 		return
+	# 2026-12-13 BATON_H1：巡礼期间 Space / 点击 = 立即快进到开战状态。
+	# 宽限期内的那一下（比如点【结束规划】的抬手）不算跳过。
+	if _battle_intro_active():
+		var skip := false
+		if event is InputEventKey:
+			var kb := event as InputEventKey
+			skip = kb.pressed and not kb.echo and (kb.keycode == KEY_SPACE or kb.keycode == KEY_ESCAPE)
+		elif event is InputEventMouseButton:
+			skip = (event as InputEventMouseButton).pressed
+		if skip and _battle_scene != null and is_instance_valid(_battle_scene) \
+				and bool(_battle_scene.call("intro_can_skip")):
+			_skip_battle_intro()
+			return
 	# 分伤态：战场输入全部走双模分配（框选 / 箭头 / 右键取消），不再选格子/拖牌
 	if phase_name == "allocation":
 		_allocation_input(event)
@@ -3909,6 +4040,28 @@ func debug_allocate_spread() -> bool:
 	return moved > 0
 
 
+## BATON_I-1 截图钩子：真实派 2 名士兵 → 系统自动拉出「士兵 → 敌人头像」的瞄准虚线。
+func debug_alloc_aim() -> bool:
+	if phase_name != "allocation" or _alloc_striking:
+		return false
+	if settle_stage != "victory_hold" and settle_stage != "target_select":
+		return false
+	if _settle_units.is_empty():
+		return false
+	var target := 0
+	for r in _state.get("allocation", {}).get("rows", []):
+		if bool((r as Dictionary).get("alive", false)):
+			target = int((r as Dictionary).get("index", -1))
+			break
+	# 走玩家真实按钮的同一条入口（[_on_alloc_step] → _assign_one_unit → Model 草稿）。
+	_on_alloc_step(target, 1)
+	_on_alloc_step(target, 1)
+	_sync_settle_marks()
+	_sync_aim_lines()
+	_refresh(true)
+	return _aim_layer != null and int(_aim_layer.call("line_count")) > 0
+
+
 ## 把剩下的士兵依次派给存活敌人（为了截"预分配状态"这一帧）。
 func debug_allocate_all() -> bool:
 	if phase_name != "allocation" or _alloc_striking:
@@ -3977,12 +4130,50 @@ func debug_alloc_kill_lowest() -> bool:
 	return _fire_target(best)
 
 
+## BATON_I-1 自检读数：结算名册（Model 快照）× Model 实时人口 × 光点总数。
+## `units` = 名册人数 / `weight` = 名册 pop_weight 合计 / `live` = Model 的 LiveArmyPop。
+func debug_roster_probe() -> String:
+	var live := int(_state.get("live_army_pop", -1))
+	return "units=%d weight=%d live=%d towers=%d" % [
+		_settle_units.size(), _units_total_weight(), live, _count_tower_survivors()]
+
+
+## 场上还活着的防御塔座数（只用于探针：证明塔被排除在名册外）。
+func _count_tower_survivors() -> int:
+	var n := 0
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if bool(u.get("is_tower", false)) and bool(u.get("alive", true)):
+			n += 1
+	return n
+
+
+## 截图/自检钩子：三格敌人的累积伤害读数（验证"单一标签、原位累加"）。
+func debug_cum_probe() -> String:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return "cum=off"
+	var parts: Array[String] = []
+	for i in 3:
+		parts.append(String(_enemy_bar.call("cumulative_probe", i)))
+	return " | ".join(parts)
+
+
 func debug_raid_probe() -> String:
 	return loss_raid_probe
 
 
 func debug_shatter_probe() -> String:
 	return enemy_shatter_probe
+
+
+## BATON_I-1 自检读数：鞭尸四段（战败章 / 裂纹阶段 / 碎片数 / 累积数字）。
+func debug_death_stage() -> String:
+	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
+		return "stamp=0 crack=0 shards=0 cum=0"
+	var parts: Array[String] = []
+	for i in 3:
+		parts.append(String(_enemy_bar.call("death_stage_probe", i)))
+	return " | ".join(parts)
 
 
 ## BATON_14 截图钩子：玩家战败反击 + 定格玩家白血追赶条。
@@ -4098,11 +4289,19 @@ func debug_hover_enemy(index: int = 0) -> bool:
 
 
 ## 截图/自检钩子：对场上第一座防御塔打开单体聚焦（塔与兵走同一条表现链）。
+## 2026-12-12 Baton G-2：**钉住**这张卡 —— 默认机位拉近后，指针不在卡上时宽限一到就会收，
+## 截图/自检永远抓不到；钉住后它就像 `debug_pin_focus_unit` 一样稳定可读。
 func debug_hover_tower() -> bool:
 	for raw in _view.get("units", []):
 		var row: Dictionary = raw
 		if bool(row.get("is_tower", false)) and bool(row.get("alive", true)):
-			return _show_focus_for(int(row.get("id", -1)))
+			if not _show_focus_for(int(row.get("id", -1))):
+				return false
+			if _hud != null and is_instance_valid(_hud):
+				var tip: Variant = _hud.call("tooltip_manager")
+				if tip != null and is_instance_valid(tip):
+					tip.call("set_pin", true)
+			return true
 	return false
 
 
@@ -4705,6 +4904,9 @@ func set_time_scale(scale: float) -> void:
 		return
 	time_scale = float(_mdl.call("BattleSetTimeScale", _handle, _snap_time_scale(scale)))
 	status_text = I18n.t("battle.speed", {"x": "%.0f" % time_scale})
+	# 2026-12-13 BATON_H1：整套战前巡礼严格受倍速同步缩放。
+	if _battle_scene != null and is_instance_valid(_battle_scene) and _battle_scene.has_method("set_intro_speed"):
+		_battle_scene.call("set_intro_speed", time_scale)
 
 
 ## 点一下倍速 = 往后走一档（1→2→3→1）。HUD 按钮与快捷键都只走这里。

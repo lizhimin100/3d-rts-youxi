@@ -1,0 +1,63 @@
+[gd_resource type="Resource" script_class="StageVariantConfig" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://Screens/world/stage/StageVariantConfig.gd" id="1_variant"]
+[ext_resource type="Resource" path="res://Screens/world/stage/presets/hills_theme.tres" id="2_theme"]
+
+[resource]
+script = ExtResource("1_variant")
+variant_id = "hills_sunny"
+note = "主体 · 晴朗山谷：正午明快暖白光、通透阴影、左右围合对称微合、云影 0.12。普通战候选之一。"
+theme = ExtResource("2_theme")
+sun_pitch_deg = -56.0
+sun_yaw_deg = -28.0
+sun_color = Color(1, 0.941176, 0.823529, 1)
+sun_energy = 1.34
+sun_shadow = true
+sun_shadow_blur = 1.05
+sun_angular_distance = 0.6
+sun_shadow_max_distance = 180.0
+sun_shadow_bias = 0.035
+sun_shadow_normal_bias = 1.15
+fill_color = Color(0.662745, 0.760784, 0.878431, 1)
+fill_energy = 0.4
+fill_pitch_deg = -30.0
+fill_yaw_deg = 150.0
+sky_top = Color(0.435294, 0.658824, 0.839216, 1)
+sky_horizon = Color(0.894118, 0.92549, 0.917647, 1)
+sky_ground = Color(0.556863, 0.541176, 0.447059, 1)
+sky_energy = 1.0
+ambient_color = Color(0.776471, 0.839216, 0.894118, 1)
+ambient_energy = 0.66
+tonemap_mode = "aces"
+exposure = 1.02
+contrast = 1.05
+saturation = 1.06
+fog_enabled = true
+fog_light_color = Color(0.823529, 0.862745, 0.847059, 1)
+fog_density = 1.0
+fog_begin = 110.0
+fog_end = 280.0
+fog_curve = 1.4
+fog_strength = 0.85
+cloud_shadow_strength = 0.12
+road_strength = 0.44
+road_width = 7.0
+rock_ring_start = 20.0
+rock_strength = 0.7
+vignette_strength = 0.2
+dirt_patch_strength = 0.2
+albedo_gain = 0.96
+ground_tint = Color(0.94902, 1, 0.921569, 1)
+grass_deep_darken = 0.15
+tree_density = 1.0
+cliff_large_count = 10
+cliff_medium_count = 6
+bush_count = 12
+rock_count = 16
+ruin_count = 0
+scatter_seed = 20261212
+cliff_ring_back = 26.0
+cliff_ring_front = -34.0
+cliff_ring_side = 26.0
+bush_edge_z = 11.0
+cliff_tint = 0.66

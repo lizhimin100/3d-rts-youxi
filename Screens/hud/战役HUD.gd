@@ -18,6 +18,9 @@ extends Control
 ##   · 卡牌能不能打只看 Model 给的 available / reason / target_mode，界面不自己推规则；
 ##   · 节点名是"可点击契约"（screens.json 的 click 指它），改名要同步 screens.json。
 
+## BATON_H2：顶栏右侧「地图」按钮 → RunRoot 打开只读大地图浮层（战斗内自动暂停）。
+signal map_requested
+
 const CARD_SCENE_PATH := "res://Screens/hud/" + "\u5361\u724c.tscn"
 ## BATON_14：玩家 0 血头像裂成两半的**可编辑场景**（不在脚本里拼布局）。
 const AVATAR_SHATTER_SPLIT := preload("res://Screens/hud/AvatarShatterSplit.tscn")
@@ -107,6 +110,12 @@ var _avatar_shattered := false
 @onready var _cp_value: Label = %CpValue
 @onready var _boost_badge: Label = %BoostBadge
 @onready var _pop_value: Label = %PopValue
+## BATON_I-1：实时人口的"上次数值"（阵亡那一下要闪一下暗红 + 微缩弹跳）。
+var _pop_last := -1
+var _pop_tween: Tween = null
+## 人口数字的常态色（第一次闪动前缓存；多次连闪也回得到原色）。
+var _pop_base_color := Color(0.878, 0.925, 0.965, 1.0)
+var _pop_base_taken := false
 @onready var _draw_value: Label = %DrawValue
 @onready var _draw_icon: TextureRect = %DrawIcon
 @onready var _discard_value: Label = %DiscardValue
@@ -904,10 +913,16 @@ func _toggle_speed() -> void:
 	_root.call("set_time_scale", 2.0 if cur < 1.5 else 1.0)
 
 
-## 顶部右侧的"杀戮尖塔式路线图"按钮：本版只做外壳与点击反馈。
+## 顶部右侧的"杀戮尖塔式路线图"按钮：长局里由 RunRoot 绑成只读大地图浮层。
 func _on_map_pressed() -> void:
 	_pulse(_map_button)
-	_show_toast(I18n.t("battle.hud.map_tip"), 1.2)
+	map_requested.emit()
+
+
+## RunRoot 注入唯一的开关回调（战斗内也能打开只读大地图）。
+func bind_map_requested(cb: Callable) -> void:
+	if not map_requested.is_connected(cb):
+		map_requested.connect(cb)
 
 
 ## 设置齿轮：本版只做外壳与点击反馈（真正的设置面板还没做，绝不放假的开关）。
@@ -1109,6 +1124,28 @@ func _refresh_info(extra: Dictionary) -> void:
 		_info_status.call("apply", info.get("statuses", []), extra.get("status_meta", {}))
 
 
+## BATON_I-1：有人阵亡 → 人口数字暗红闪一下 + 微缩弹跳（清晰但不吵眼）。
+func _pop_flash() -> void:
+	if _pop_value == null or not is_instance_valid(_pop_value):
+		return
+	if _pop_tween != null and _pop_tween.is_valid():
+		_pop_tween.kill()
+	if not _pop_base_taken:
+		_pop_base_color = _pop_value.get_theme_color("font_color")
+		_pop_base_taken = true
+	_pop_value.add_theme_color_override("font_color", Juice.pop_flash_color())
+	_pop_value.pivot_offset = _pop_value.size * 0.5
+	_pop_value.scale = Vector2.ONE * Juice.pop_punch_scale()
+	_pop_tween = create_tween().set_parallel(true)
+	_pop_tween.tween_property(_pop_value, "scale", Vector2.ONE, Juice.pop_punch_sec()) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_pop_tween.tween_property(_pop_value, "modulate:a", 0.55, Juice.pop_flash_sec() * 0.5)
+	_pop_tween.chain().tween_property(_pop_value, "modulate:a", 1.0, Juice.pop_flash_sec() * 0.5)
+	_pop_tween.chain().tween_callback(func() -> void:
+		_pop_value.add_theme_color_override("font_color", _pop_base_color)
+		_pop_value.scale = Vector2.ONE)
+
+
 func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> void:
 	var cp := int(state.get("cp", 0))
 	var cap := int(state.get("cp_cap", 0))
@@ -1120,8 +1157,17 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 	_boost_badge.visible = mult > 1.001
 	if _boost_badge.visible:
 		_boost_badge.text = "+%d%%" % int(round((mult - 1.0) * 100.0))
-	# 兵力 = pop_weight 合计（没有上限）；读数直接来自 Model。
-	_pop_value.text = str(int(extra.get("army_pop", 0)))
+	# 兵力读数（BATON_I-1）：
+	#   · 规划期 = 本轮编成（army_pop）；
+	#   · 战斗 / 结算期 = **实时存活人口**（live_army_pop）—— 每阵亡 1 名立刻减，
+	#     收场瞬间与"可分伤光点总数"严格相等。
+	var pop := int(extra.get("army_pop", 0))
+	if phase != PHASE_PLANNING:
+		pop = int(extra.get("live_army_pop", pop))
+	if _pop_last >= 0 and pop < _pop_last:
+		_pop_flash()
+	_pop_last = pop
+	_pop_value.text = str(pop)
 	if _draw_tick_guard <= 0:
 		_draw_value.text = str(int(state.get("draw_pile", 0)))
 	if _discard_tick_guard <= 0:

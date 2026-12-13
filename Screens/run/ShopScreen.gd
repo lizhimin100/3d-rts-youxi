@@ -27,7 +27,7 @@ const CARD_SIZE := Vector2(190, 312)
 @onready var _remove_price: Label = %RemovePrice
 @onready var _remove_btn: Button = %RemoveButton
 @onready var _used_label: Label = %UsedLabel
-@onready var _leave_btn: Button = %LeaveButton
+@onready var _proceed: BaseButton = %ShopProceedArrow
 @onready var _toast: Control = %Toast
 
 var _tiles: Array[Control] = []
@@ -50,10 +50,10 @@ func _ready() -> void:
 	_service_title.text = I18n.t("run.shop.remove.title")
 	_service_desc.text = I18n.t("run.shop.remove.desc")
 	_remove_btn.text = I18n.t("run.shop.remove.button")
-	_leave_btn.text = I18n.t("run.shop.leave")
 	_used_label.text = I18n.t("run.shop.remove.used")
 	_remove_btn.pressed.connect(func() -> void: remove_requested.emit())
-	_leave_btn.pressed.connect(func() -> void: leave_requested.emit())
+	_proceed.set_label(I18n.t("run.proceed.default"))
+	_proceed.pressed.connect(func() -> void: leave_requested.emit())
 	_build_tech_shelf()
 	_toast.call("clear")
 

@@ -410,6 +410,10 @@ func _rebuild_l1() -> void:
 					_l1_body.add_child(_mk_label(empty, "TooltipNote", "l1_note", content_w))
 			for row in rows:
 				_l1_body.add_child(_mk_row(row as Dictionary, content_w))
+		# BATON_H1：分段小注解（意图"即将施加"的那条必须明确写清"执行后才生效"）。
+		var note := String(b.get("note", ""))
+		if not note.is_empty():
+			_l1_body.add_child(_mk_label(note, "TooltipNote", "l1_note", content_w))
 	_l1.custom_minimum_size = Vector2(w, 0)
 	_l1.size = Vector2(w, 1)
 	var min_x := _l1_body.get_combined_minimum_size().x

@@ -36,6 +36,7 @@ const SELECT_ICON := "res://Content/ui/icons/reward_select.svg"
 @onready var _hint: Label = %Hint
 @onready var _card_row: HBoxContainer = %CardRow
 @onready var _notice: Label = %Notice
+@onready var _back_button: Button = %BackButton
 @onready var _skip_button: Button = %SkipButton
 @onready var _inspect_layer: Control = %InspectLayer
 @onready var _inspect_dim: Panel = %InspectDim
@@ -84,6 +85,8 @@ var _tween: Tween = null
 var _hover_tween: Tween = null
 var _trail_serial := 0
 var _closed_count := 0
+## BATON_H2：跳过按钮真实命中次数（截图配方用它证明"点的是跳过，不是别的按钮"）。
+var _skip_calls := 0
 
 
 func _ready() -> void:
@@ -94,6 +97,7 @@ func _ready() -> void:
 	_inspect_layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	_inspect_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card_row.add_theme_constant_override("separation", int(round(Juice.reward_card_gap())))
+	_back_button.pressed.connect(_on_back)
 	_skip_button.pressed.connect(_on_skip)
 	_inspect_close.pressed.connect(_close_inspect)
 	_upgrade_button.pressed.connect(_toggle_upgrade)
@@ -118,6 +122,8 @@ func _apply_static_texts() -> void:
 	_title.text = I18n.t("run.reward.modal.title")
 	_title.add_theme_color_override("font_color", Juice.reward_title_color())
 	_hint.text = I18n.t("run.reward.modal.hint")
+	_back_button.text = I18n.t("run.reward.back")
+	_back_button.focus_mode = Control.FOCUS_NONE
 	_skip_button.text = I18n.t("run.reward.skip")
 	_skip_button.focus_mode = Control.FOCUS_NONE
 	_inspect_title.text = I18n.t("run.reward.inspect.title")
@@ -147,6 +153,7 @@ func open(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_var
 	_fly_state = "idle"
 	_fly_card = null
 	_close_left = -1.0
+	_skip_calls = 0
 	_open = true
 	visible = true
 	modulate.a = 1.0
@@ -327,42 +334,9 @@ func _clear_cards() -> void:
 
 
 ## 一张奖励卡的行数据（`upgraded=true` = 锻造 `+` 版本，用于查看子层的对照）。
+## 行字段的唯一构造口在 RunCards.row（营火 / 奖励 / 升级演出共用，绝不各写一份）。
 func _row_of(card_id: String, upgraded: bool) -> Dictionary:
-	var def := RunCards.find_card(_planning, card_id)
-	var up: Dictionary = {}
-	if upgraded:
-		var raw: Variant = def.get("upgrade", {})
-		if raw is Dictionary:
-			up = raw
-	var card_type := String(up.get("card_type", def.get("card_type", "strategy")))
-	var rarity := String(up.get("rarity", def.get("rarity", "common")))
-	var name_key := String(up.get("name_key", def.get("name_key", "card." + card_id)))
-	var desc_key := String(up.get("desc_key", def.get("desc_key", "card." + card_id + ".desc")))
-	var cost := int(up.get("cost_cp", def.get("cost_cp", 0)))
-	var star := int(up.get("building_star", def.get("building_star", 1)))
-	if star < 1:
-		star = 1
-	var entries: Array = up.get("spawn_entries", def.get("spawn_entries", []))
-	var unit_id := ""
-	for raw_entry in entries:
-		var e: Dictionary = raw_entry
-		if unit_id.is_empty():
-			unit_id = String(e.get("unit_id", ""))
-	return {
-		"card_id": card_id,
-		"upgraded": upgraded,
-		"rarity": rarity,
-		"card_type": card_type,
-		"lifecycle": String(up.get("lifecycle", def.get("lifecycle", "normal"))),
-		"cost_cp": cost,
-		"building_star": star,
-		"building_id": String(up.get("building", def.get("building", ""))),
-		"unit_id": unit_id,
-		"effect": String(up.get("effect", def.get("effect", ""))),
-		"target_mode": String(up.get("target_mode", def.get("target_mode", "none_global"))),
-		"name_key": name_key,
-		"desc_key": desc_key,
-	}
+	return RunCards.row(_planning, card_id, upgraded)
 
 
 func _meta_of(card_id: String, upgraded: bool) -> Dictionary:
@@ -469,6 +443,7 @@ func _choose(index: int) -> void:
 
 
 func _on_skip() -> void:
+	_skip_calls += 1
 	if _locked:
 		return
 	if _inspect_index >= 0:
@@ -476,6 +451,15 @@ func _on_skip() -> void:
 	_locked = true
 	_fly_state = "skipped"
 	skip_requested.emit()
+	close()
+
+
+## 「返回」= 只关弹窗，不动 Model：战利品页的卡牌奖励行仍保留未领取。
+func _on_back() -> void:
+	if _locked:
+		return
+	if _inspect_index >= 0:
+		_close_inspect()
 	close()
 
 
@@ -752,7 +736,7 @@ func _on_inspect_dim_input(event: InputEvent) -> void:
 			accept_event()
 
 
-## Esc / 右键：先关查看子层，再关本弹窗（不吞输入）。
+## Esc / 右键：先关查看子层；否则等于「返回」（绝不吞掉未领取的奖励）。
 func _unhandled_input(event: InputEvent) -> void:
 	if not _open:
 		return
@@ -761,8 +745,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if k.pressed and k.keycode == KEY_ESCAPE:
 			if _inspect_index >= 0:
 				_close_inspect()
-			elif not _locked:
-				_on_skip()
+			else:
+				_on_back()
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
@@ -770,8 +754,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
 			if _inspect_index >= 0:
 				_close_inspect()
-			elif not _locked:
-				_on_skip()
+			else:
+				_on_back()
 			get_viewport().set_input_as_handled()
 
 
@@ -789,11 +773,12 @@ func _probe_reset() -> void:
 
 
 func probe_text() -> String:
-	return "open=%d vis=%d locked=%d choices=%d hover=%d inspect=%d insp=%d upgrade=%d fly=%s deck_target=%d,%d closed=%d" % [
+	return ("open=%d vis=%d locked=%d choices=%d hover=%d inspect=%d insp=%d upgrade=%d " +
+		"fly=%s deck_target=%d,%d closed=%d skip_calls=%d") % [
 		1 if _open else 0, 1 if visible else 0, 1 if _locked else 0, _choices.size(), _hover_index,
 		_inspect_index, 1 if _inspect_index >= 0 else 0, 1 if _upgrade_open else 0,
 		_fly_state + "@%.2f" % _fly_progress,
-		int(_deck_rect.position.x), int(_deck_rect.position.y), _closed_count]
+		int(_deck_rect.position.x), int(_deck_rect.position.y), _closed_count, _skip_calls]
 
 
 func debug_orbit() -> String:
@@ -864,3 +849,13 @@ func debug_choose(index: int) -> bool:
 		return false
 	_choose(index)
 	return true
+
+
+## 自检钩子：「返回」（关弹窗但不动 Model，奖励行保持未领取）。
+func debug_back() -> void:
+	_on_back()
+
+
+## 自检钩子：「跳过」（放弃卡牌奖励并回战利品页）。
+func debug_skip() -> void:
+	_on_skip()

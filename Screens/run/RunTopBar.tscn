@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/RunTopBar.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://Screens/run/ScrollSlotBar.tscn" id="12_scrollbar"]
@@ -12,6 +12,7 @@
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_hp.svg" id="9_hp"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_gold.svg" id="10_gold"]
 [ext_resource type="Texture2D" path="res://Content/ui/icons/icon_map.svg" id="11_deck"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/icon_draw_pile.svg" id="15_deck_pile"]
 
 [sub_resource type="StyleBoxFlat" id="sep_gold"]
 bg_color = Color(0.851, 0.71, 0.361, 0.35)
@@ -195,6 +196,26 @@ focus_mode = 0
 theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
 theme_override_colors/font_hover_color = Color(1, 0.965, 0.855, 1)
 theme_override_colors/font_pressed_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("6_btn_n")
+theme_override_styles/hover = ExtResource("7_btn_h")
+theme_override_styles/pressed = ExtResource("8_btn_p")
+icon = ExtResource("15_deck_pile")
+icon_alignment = 0
+expand_icon = false
+theme_override_constants/icon_max_width = 34
+text = ""
+
+[node name="MapButton" type="Button" parent="Frame/Margin/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(118, 48)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+toggle_mode = true
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_colors/font_hover_color = Color(1, 0.965, 0.855, 1)
+theme_override_colors/font_pressed_color = Color(1, 0.949, 0.78, 1)
 theme_override_font_sizes/font_size = 18
 theme_override_styles/normal = ExtResource("6_btn_n")
 theme_override_styles/hover = ExtResource("7_btn_h")

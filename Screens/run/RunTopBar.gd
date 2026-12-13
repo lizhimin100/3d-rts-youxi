@@ -4,6 +4,8 @@ extends Control
 ## 纪律：只读 RunState 快照；玩家点击只发信号，不直接改状态。
 
 signal deck_requested
+## BATON_H2：顶栏右侧常驻「地图」按钮 → 只读大地图浮层（与 M 键同一个开关）。
+signal map_requested
 
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 
@@ -14,6 +16,7 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 @onready var _layer_value: Label = %LayerValue
 @onready var _deck_btn: Button = %DeckButton
 @onready var _deck_count: Label = %DeckCount
+@onready var _map_btn: Button = %MapButton
 
 var _gold_display := 0.0
 var _gold_tween: Tween = null
@@ -35,7 +38,16 @@ func _ready() -> void:
 	_deck_btn.pressed.connect(func() -> void: deck_requested.emit())
 	_deck_btn.mouse_entered.connect(func() -> void: _scale_btn(1.035, 0.10))
 	_deck_btn.mouse_exited.connect(func() -> void: _scale_btn(1.0, 0.12))
+	_map_btn.pressed.connect(func() -> void: map_requested.emit())
+	_map_btn.mouse_entered.connect(func() -> void: _scale_button(_map_btn, 1.05, 0.10))
+	_map_btn.mouse_exited.connect(func() -> void: _scale_button(_map_btn, 1.0, 0.12))
 	set_state(0, 0, 0, 1, 9, false)
+
+
+## 打开只读大地图时点亮顶栏地图按钮（再点一次 = 关闭）。
+func set_map_active(on: bool) -> void:
+	_map_btn.button_pressed = on
+	_map_btn.modulate = Color(1.18, 1.1, 0.92, 1.0) if on else Color(1, 1, 1, 1)
 
 
 ## 金币旁唯一的那组 3 槽卷轴栏（单实例：战斗规划期由 RunRoot 临时挂到战斗 HUD 上，
@@ -47,6 +59,8 @@ func scroll_bar() -> Control:
 func setup_texts() -> void:
 	_deck_btn.text = I18n.t("run.top.deck")
 	_deck_btn.tooltip_text = I18n.t("run.top.deck_tip")
+	_map_btn.text = I18n.t("run.top.map")
+	_map_btn.tooltip_text = I18n.t("run.top.map_tip")
 	_layer_value.tooltip_text = I18n.t("run.top.layer_tip")
 	_deck_count.text = str(_deck_n)
 	_deck_count.tooltip_text = I18n.t("run.top.deck_count_tip")
@@ -192,10 +206,14 @@ func _punch() -> void:
 
 
 func _scale_btn(target: float, dur: float) -> void:
-	_deck_btn.pivot_offset = _deck_btn.size * 0.5
+	_scale_button(_deck_btn, target, dur)
+
+
+func _scale_button(btn: Button, target: float, dur: float) -> void:
+	btn.pivot_offset = btn.size * 0.5
 	var t := create_tween()
 	t.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	t.tween_property(_deck_btn, "scale", Vector2.ONE * target, dur)
+	t.tween_property(btn, "scale", Vector2.ONE * target, dur)
 
 
 func probe_text() -> String:

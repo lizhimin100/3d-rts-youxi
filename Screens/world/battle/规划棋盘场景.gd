@@ -10,7 +10,9 @@ extends Node3D
 ##   · 地面/棋盘/建筑/单位全部走既有表现层脚本，不复制第二套画法。
 
 const ENV_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u73af\u5883.gd"
-const TERRAIN_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u5730\u5f62.gd"
+## 2026-12-12 Baton G-1：《夯土演兵场》原地替换旧高度场（旧 战役地形.gd 保留不删）。
+## 节点名仍叫 Terrain、接口仍是 height_at / material_report —— 上层零改动。
+const TERRAIN_PATH := "res://Screens/world/battle/" + "\u6f14\u5175\u573a.gd"
 const BOARD_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u68cb\u76d8.gd"
 const BUILDINGS_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u5efa\u7b51\u5c42.gd"
 const CAMERA_PATH := "res://Screens/world/battle/" + "\u6218\u5f79\u955c\u5934.gd"
@@ -57,7 +59,7 @@ func build(ctx: Dictionary) -> void:
 	terrain.name = "Terrain"
 	terrain.set_script(load(TERRAIN_PATH) as Script)
 	add_child(terrain)
-	terrain.call("build", _shell, _look)
+	terrain.call("build", _shell, _look, ctx)
 
 	board = Node3D.new()
 	board.name = "Board"

@@ -49,11 +49,31 @@ static func spawn(parent: Node, model: Node3D, delay: float = 0.0) -> Node3D:
 	var script := load(SELF_PATH) as Script
 	if script == null:
 		return null
+	# BATON_H1（泛白真凶之一）：同一个模型上**只许有一层白闪**。
+	# 旧实现允许重复 spawn：第二层把第一层的白色 overlay 当成"原材质"存下来，
+	# 第一层结束时还原成 null、第二层结束时又把白色 overlay 还回去 ——
+	# 模型从此永久挂着一层纯白叠加（正是"单位泛白"的观感）。
+	# 现在：已有一层就复用（重置计时），绝不叠第二层。
+	var existing := parent.get_node_or_null("StarFlash")
+	if existing != null and is_instance_valid(existing) and not bool(existing.get("_finished")):
+		existing.call("restart", delay)
+		return existing as Node3D
 	var node := script.new() as Node3D
 	node.name = "StarFlash"
 	parent.add_child(node)
 	node.call("setup", model, delay)
 	return node
+
+
+## 复用已有白闪：把计时归零重新呼吸（材质 overlay 保持同一份，不会叠层）。
+func restart(delay: float = 0.0) -> void:
+	_delay = maxf(delay, 0.0)
+	_t = 0.0
+	_finished = false
+	if _mat != null:
+		_mat.albedo_color = Color(_col.r, _col.g, _col.b, 0.0)
+		_mat.emission_energy_multiplier = 0.0
+	set_process(true)
 
 
 func setup(model: Node3D, delay: float) -> void:

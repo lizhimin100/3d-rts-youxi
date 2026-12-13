@@ -1,0 +1,47 @@
+[gd_resource type="ShaderMaterial" load_steps=7 format=3]
+
+[ext_resource type="Shader" path="res://Content/art/着色器/stage_ground.gdshader" id="1_stage"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/grass_muted.png" id="2_grass"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/dirt_base.png" id="3_dirt"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/dirt_cracked.png" id="4_cracked"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/rock_ground.png" id="5_rock"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/road_flagstone.png" id="6_road"]
+
+[resource]
+resource_name = "StageGroundHills"
+render_priority = 0
+shader = ExtResource("1_stage")
+shader_parameter/tex_grass = ExtResource("2_grass")
+shader_parameter/tex_dirt = ExtResource("3_dirt")
+shader_parameter/tex_cracked = ExtResource("4_cracked")
+shader_parameter/tex_rock = ExtResource("5_rock")
+shader_parameter/tex_road = ExtResource("6_road")
+shader_parameter/tile_size_m = 7.0
+shader_parameter/stage_mode = 1
+shader_parameter/stage_center = Vector2(0.0, 0.0)
+shader_parameter/stage_half = Vector2(120.0, 70.0)
+shader_parameter/stage_round = 6.0
+shader_parameter/edge_noise_m = 6.0
+shader_parameter/edge_soft_m = 12.0
+shader_parameter/edge_darken = 0.1
+shader_parameter/cracked_strength = 0.28
+shader_parameter/entry_road_strength = 0.0
+shader_parameter/road_strength = 0.62
+shader_parameter/road_width = 9.0
+shader_parameter/road_wobble = 5.5
+shader_parameter/road_center_z = 0.0
+shader_parameter/dirt_patch_strength = 0.45
+shader_parameter/dirt_patch_scale_m = 46.0
+shader_parameter/rock_inner_m = 26.0
+shader_parameter/rock_soft_m = 16.0
+shader_parameter/rock_strength = 0.85
+shader_parameter/grass_deep_darken = 0.15
+shader_parameter/grass_deep_cool = 0.55
+shader_parameter/grass_deep_scale_m = 23.0
+shader_parameter/cloud_wind_dir = Vector2(0.86, 0.51)
+shader_parameter/cloud_speed_mps = 2.2
+shader_parameter/cloud_scale_m = 56.0
+shader_parameter/cloud_shadow_strength = 0.12
+shader_parameter/vignette_strength = 0.22
+shader_parameter/albedo_gain = 1.0
+shader_parameter/macro_variation = 0.06

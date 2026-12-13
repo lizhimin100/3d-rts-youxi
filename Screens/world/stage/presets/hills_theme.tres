@@ -1,0 +1,38 @@
+[gd_resource type="Resource" script_class="StageThemeConfig" load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Screens/world/stage/StageThemeConfig.gd" id="1_theme"]
+[ext_resource type="ShaderMaterial" path="res://Content/art/材质/stage_ground_hills_default.tres" id="2_ground"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/grass_muted.png" id="3_grass"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/dirt_base.png" id="4_dirt"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/dirt_cracked.png" id="5_cracked"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/rock_ground.png" id="6_rock"]
+[ext_resource type="Texture2D" path="res://美术/地形纹理/road_flagstone.png" id="7_road"]
+[ext_resource type="PackedScene" path="res://美术/装饰品/丘陵/hills_cliff_large.glb" id="8_cliff_l"]
+[ext_resource type="PackedScene" path="res://美术/装饰品/丘陵/hills_cliff_medium.glb" id="9_cliff_m"]
+[ext_resource type="PackedScene" path="res://美术/装饰品/丘陵/hills_bush_low.glb" id="10_bush"]
+[ext_resource type="PackedScene" path="res://美术/装饰品/丘陵/hills_ruin_milestone.glb" id="11_ruin"]
+[ext_resource type="PackedScene" path="res://美术/装饰品/丘陵/hills_tree_pine_a.glb" id="12_pine"]
+[ext_resource type="PackedScene" path="res://美术/装饰品/丘陵/hills_tree_broadleaf_b.glb" id="13_broadleaf"]
+
+[resource]
+script = ExtResource("1_theme")
+theme_id = "hills"
+note = "青绿丘陵：草地为主、中路透出土斑、外围崖脚铺岩石接地。地面材质模板 = stage_ground.gdshader（stage_mode=1），5 张底材与摆件池在本主题下唯一。树默认走 ProcTree(LOWPOLY_FLAT_CLUSTERS)（制作人 G-1 拍板），GLB 树池保留供切换。"
+ground_material = ExtResource("2_ground")
+tex_grass = ExtResource("3_grass")
+tex_dirt = ExtResource("4_dirt")
+tex_cracked = ExtResource("5_cracked")
+tex_rock = ExtResource("6_rock")
+tex_road = ExtResource("7_road")
+tile_size_m = 7.0
+prop_cliff_large = ExtResource("8_cliff_l")
+prop_cliff_medium = ExtResource("9_cliff_m")
+prop_bush_low = ExtResource("10_bush")
+prop_ruin_milestone = ExtResource("11_ruin")
+prop_tree_pine = ExtResource("12_pine")
+prop_tree_broadleaf = ExtResource("13_broadleaf")
+rock_base = Color(0.164706, 0.172549, 0.168627, 1)
+rock_moss = Color(0.333333, 0.419608, 0.235294, 1)
+rock_dirt = Color(0.415686, 0.337255, 0.219608, 1)
+grass_tint_palette = PackedColorArray(0.427451, 0.490196, 0.313725, 1, 0.415686, 0.501961, 0.329412, 1, 0.345098, 0.411765, 0.258824, 1)
+tree_palette = PackedColorArray(0.219608, 0.333333, 0.192157, 1, 0.258824, 0.376471, 0.207843, 1, 0.184314, 0.290196, 0.164706, 1)

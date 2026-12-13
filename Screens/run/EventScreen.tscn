@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/EventScreen.gd" id="1_script"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
@@ -11,6 +11,7 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="9_gold_p"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_disabled.tres" id="10_gold_d"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel_soft.tres" id="11_soft"]
+[ext_resource type="PackedScene" path="res://Screens/ui/ProceedArrowButton.tscn" id="14_arrow"]
 
 [node name="EventScreen" type="Control"]
 visible = false
@@ -165,21 +166,6 @@ theme_override_font_sizes/font_size = 19
 text = ""
 autowrap_mode = 3
 
-[node name="ContinueButton" type="Button" parent="Window/Margin/HBox/Content/ResultPanel/ResultVBox"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 54)
-layout_mode = 2
-focus_mode = 0
-theme_override_colors/font_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_colors/font_hover_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_colors/font_pressed_color = Color(0.086, 0.071, 0.059, 1)
-theme_override_font_sizes/font_size = 20
-theme_override_styles/normal = ExtResource("7_gold_n")
-theme_override_styles/hover = ExtResource("8_gold_h")
-theme_override_styles/pressed = ExtResource("9_gold_p")
-theme_override_styles/disabled = ExtResource("10_gold_d")
-text = ""
-
 [node name="Notice" type="Label" parent="Window/Margin/HBox/Content"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -188,3 +174,18 @@ theme_override_colors/font_color = Color(0.965, 0.365, 0.302, 1)
 theme_override_font_sizes/font_size = 15
 text = ""
 autowrap_mode = 3
+
+[node name="EventProceedArrow" parent="." instance=ExtResource("14_arrow")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -336.0
+offset_top = -124.0
+offset_right = -36.0
+offset_bottom = -36.0
+grow_horizontal = 0
+grow_vertical = 0

@@ -62,7 +62,20 @@ const BATTLE_SCRIPT := "res://Screens/world/battle/战役战场.gd"
 const CAMERA_SCRIPT := "res://Screens/world/battle/战役镜头.gd"
 const BOARD_SCRIPT := "res://Screens/world/battle/战役棋盘.gd"
 const BUILDINGS_SCRIPT := "res://Screens/world/battle/战役建筑层.gd"
-const TERRAIN_SCRIPT := "res://Screens/world/battle/战役地形.gd"
+const TERRAIN_SCRIPT := "res://Screens/world/battle/演兵场.gd"
+## 2026-12-12 Baton G-1：旧高度场地形已停用（文件保留作回滚点），规划场景不许再引用它。
+const LEGACY_TERRAIN_SCRIPT := "res://Screens/world/battle/战役地形.gd"
+const STAGE_GROUND_SHADER := "res://Content/art/着色器/stage_ground.gdshader"
+const STAGE_GROUND_PLANNING := "res://Content/art/材质/stage_ground_planning.tres"
+const STAGE_GROUND_HILLS := "res://Content/art/材质/stage_ground_hills_default.tres"
+## 2026-12-12 Baton G-2：战斗舞台 = 战场丘陵.gd + 两层 StageTheme/StageVariant 资源。
+const BATTLE_STAGE_SCRIPT := "res://Screens/world/battle/战场丘陵.gd"
+const LEGACY_BATTLE_TERRAIN := "res://Screens/world/battle/战斗地形.gd"
+const STAGE_DIR := "res://Screens/world/stage/"
+const STAGE_LIBRARY := "res://Screens/world/stage/StageVariantLibrary.gd"
+const STAGE_PRESET_DIR := "res://Screens/world/stage/presets/"
+const BATTLE_SCENE_3D := "res://Screens/world/battle/中立战斗场景.tscn"
+const STAGE_VARIANT_IDS := ["hills_sunny", "hills_pass", "hills_ruins", "hills_overcast"]
 const UNIT_LAYER := "res://Screens/world/units/单兵层.gd"
 const BLOOD_LAYER := "res://Screens/world/units/单位血条.gd"
 const HUD_SCRIPT := "res://Screens/hud/战役HUD.gd"
@@ -213,6 +226,8 @@ func _run() -> void:
 	_check_legacy_removed()
 	_check_low_value_bands()
 	_check_dual_scene()
+	_check_stage_variants()
+	await _check_battle_framing()
 	_check_base_removed()
 	await _check_tower_visual_size()
 	await _check_planning_framing()
@@ -247,6 +262,8 @@ func _run() -> void:
 	await _check_baton_e_ui()
 	_check_baton_f()
 	_check_baton_f_text()
+	await _check_baton_h1()
+	await _check_baton_h2()
 	_finish()
 
 
@@ -1907,8 +1924,8 @@ func _check_phase1_kinematics() -> void:
 	var fp := float(formation.get("file_pitch", 0.0))
 	var rp := float(formation.get("rank_pitch", 0.0))
 	var lg := float(formation.get("line_gap", 0.0))
-	_ok("自动布阵间距 = 96 / 144 / 240（游戏数值）",
-		is_equal_approx(fp, 96.0) and is_equal_approx(rp, 144.0) and is_equal_approx(lg, 240.0),
+	_ok("自动布阵间距 = 96 / 124 / 206（游戏数值；BATON_H1 纵深收紧约 14%）",
+		is_equal_approx(fp, 96.0) and is_equal_approx(rp, 124.0) and is_equal_approx(lg, 206.0),
 		"file=%.0f rank=%.0f gap=%.0f" % [fp, rp, lg])
 	var hard := float(combat.get("hard_core_factor", 1.0))
 	var stand := float(combat.get("stand_off_ratio", 1.0))
@@ -2000,9 +2017,16 @@ func _check_squad_visuals() -> void:
 		bl2.contains("building_x") and bl2.contains("building_z"))
 	_ok("建筑层把超格模型缩进格子（不压邻格）", bl2.contains("holder.scale"))
 	var terr := _read(TERRAIN_SCRIPT)
-	_ok("地形用底壳高度场生成网格（不是一块 PlaneMesh 涂色）",
-		terr.contains("heights") and terr.contains("PRIMITIVE_TRIANGLES") and not terr.contains("PlaneMesh"))
-	_ok("地形装饰实例化既有资产（RtsDecorLib，不现拼占位）", terr.contains("RtsDecorLib"))
+	# 2026-12-12 Baton G-1：规划地面从"高度场网格"换成"一整块 PlaneMesh + 舞台地面材质"。
+	# 断言盯三件事：真的用了 PlaneMesh、真的挂 planning .tres、height_at 接口仍在（上层不掉）。
+	_ok("规划地面是一整块 PlaneMesh（Y=0）+ 舞台地面材质（height_at 接口保留）",
+		terr.contains("PlaneMesh") and terr.contains("stage_ground_planning")
+		and terr.contains("func height_at") and not terr.contains("heights"))
+	_ok("规划场景改为实例化 演兵场.gd（旧 战役地形.gd 文件保留作回滚点）",
+		_read("res://Screens/world/battle/规划棋盘场景.gd").contains("\\u6f14\\u5175\\u573a.gd")
+		and _read(LEGACY_TERRAIN_SCRIPT).length() > 0)
+	_ok("演兵场装饰走 RtsDecorLib / ProcProp（不现拼占位）",
+		terr.contains("RtsDecorLib") and terr.contains("ProcProp"))
 
 
 ## 读脚本里的 `const NAME := 数字`
@@ -2011,6 +2035,33 @@ func _const_value(src: String, name: String) -> String:
 	re.compile("const\\s+" + name + "\\s*:?=\\s*([0-9.]+)")
 	var m := re.search(src)
 	return m.get_string(1) if m != null else "0"
+
+
+## 5×4 棋盘的**世界矩形**（只算 role=build 的格子；与取景/建造同一批格）。
+## 演兵场摆件的"不许压棋盘"断言用它，不在检查里另写一份格子坐标。
+func _build_board_rect() -> Rect2:
+	var doc := JsonFile.read_dict(SHELLS_JSON, {})
+	var shells: Array = doc.get("shells", [])
+	if shells.is_empty():
+		return Rect2()
+	var lo := Vector2(1e9, 1e9)
+	var hi := Vector2(-1e9, -1e9)
+	for t in ((shells[0] as Dictionary).get("tiles", [])):
+		var row: Dictionary = t
+		if String(row.get("role", "build")) != "build":
+			continue
+		# 只算玩家侧 5×4：中立/敌方也有 build 格，混进来会变成"整条 156m 大矩形"
+		if String(row.get("side", "")) != "player":
+			continue
+		var x := float(row.get("x", 0.0))
+		var z := float(row.get("z", 0.0))
+		var hw := float(row.get("w", 7.0)) * 0.5
+		var hd := float(row.get("d", 7.0)) * 0.5
+		lo = Vector2(minf(lo.x, x - hw), minf(lo.y, z - hd))
+		hi = Vector2(maxf(hi.x, x + hw), maxf(hi.y, z + hd))
+	if lo.x > hi.x:
+		return Rect2()
+	return Rect2(lo, hi - lo)
 
 
 func _check_camera_rules() -> void:
@@ -2067,12 +2118,114 @@ func _check_scene_visuals() -> void:
 		and assets.contains("tex_grass") and assets.contains("bind_terrain_material"))
 
 	var terr := _read(TERRAIN_SCRIPT)
-	_ok("地形用工程里的地形材质（不再现造纯色材质）",
-		terr.contains("make_terrain_material") and terr.contains("bind_terrain_material"))
-	_ok("地块是立体块（顶面 + 侧壁 + 倒角 + 底面）",
-		terr.contains("_add_block_surfaces") and terr.contains("bevel") and terr.contains("base_y"))
-	_ok("侧壁/底面吃皮肤表材质（不是纯色）",
-		terr.contains("skin_material") and terr.contains("block_side"))
+	# 2026-12-12 Baton G-1：地面材质的唯一真源 = stage_ground.gdshader + 两份 .tres。
+	# 静态断言（文件结构与 uniform 名）+ 运行时断言（资源真的能加载成 ShaderMaterial 且绑了 5 张贴图）。
+	var shader_src := _read(STAGE_GROUND_SHADER)
+	_ok("舞台地面着色器有 7m 尺度 + 双模式 + 5 张地形纹理 + 哑光钳位",
+		shader_src.contains("tile_size_m = 7.0") and shader_src.contains("stage_mode")
+		and shader_src.contains("tex_grass") and shader_src.contains("tex_dirt")
+		and shader_src.contains("tex_cracked") and shader_src.contains("tex_rock")
+		and shader_src.contains("tex_road") and shader_src.contains("ROUGHNESS = 0.95")
+		and shader_src.contains("SPECULAR = 0.03") and shader_src.contains("METALLIC = 0.0")
+		and shader_src.contains("vec3(0.95)"))
+	_ok("云影 / 暗角 / 深草三件氛围外挂都有数据旋钮（默认 0.12 / 0.22 / 0.15）",
+		shader_src.contains("cloud_shadow_strength = 0.12")
+		and shader_src.contains("vignette_strength = 0.22")
+		and shader_src.contains("grass_deep_darken = 0.15"))
+	for pair in [["规划校场", STAGE_GROUND_PLANNING, 0], ["丘陵默认", STAGE_GROUND_HILLS, 1]]:
+		var tag := String((pair as Array)[0])
+		var path := String((pair as Array)[1])
+		var mat: Variant = load(path) if ResourceLoader.exists(path) else null
+		_ok("%s：舞台地面材质能加载且是 ShaderMaterial（%s）" % [tag, path], mat is ShaderMaterial)
+		if mat is ShaderMaterial:
+			var sm := mat as ShaderMaterial
+			var bound := 0
+			for key in ["tex_grass", "tex_dirt", "tex_cracked", "tex_rock", "tex_road"]:
+				if sm.get_shader_parameter(StringName(key)) is Texture2D:
+					bound += 1
+			_ok("%s：5 张地形纹理全部绑上（实测 %d / 5）" % [tag, bound], bound == 5)
+			_ok("%s：stage_mode = %d（数据与文件一致）" % [tag, int((pair as Array)[2])],
+				int(sm.get_shader_parameter("stage_mode")) == int((pair as Array)[2]))
+
+	# --- 《夯土演兵场》摆件规则（2026-12-12 Baton G-1）---
+	# ① 8 件摆件必须都在数据里被引用；② 任何摆件不许压到 5×4 棋盘上；
+	# ③ 近相机最下方只许 ≤0.6m 的低矮摆件（硬规则，不是"差不多"）。
+	var camp: Dictionary = JsonFile.read_dict("res://Content/data/juice_config.json", {}) \
+		.get("camp_stage", {})
+	var props: Dictionary = camp.get("props", {})
+	var files := {}
+	var on_board: Array[String] = []
+	var board_rect := _build_board_rect()
+	for key in ["camp", "fences", "low_edge"]:
+		for row in (props.get(key, []) as Array):
+			var rd: Dictionary = row
+			var f := String(rd.get("file", ""))
+			if not f.is_empty():
+				files[f] = true
+			if board_rect.has_point(Vector2(float(rd.get("x", 0.0)), float(rd.get("z", 0.0)))):
+				on_board.append("%s@%s,%s" % [f, str(rd.get("x")), str(rd.get("z"))])
+	for k2 in ["banner", "campfire"]:
+		var extra := String((camp.get(k2, {}) as Dictionary).get("file", ""))
+		if not extra.is_empty():
+			files[extra] = true
+	_ok("《夯土演兵场》8 件摆件齐全（去重 %d 件）" % files.size(), files.size() >= 8)
+	_ok("摆件严格避开 5×4 棋盘（%s）" % str(board_rect), on_board.is_empty(),
+		", ".join(on_board))
+	var low_bad: Array[String] = []
+	for row2 in (props.get("low_edge", []) as Array):
+		var lr: Dictionary = row2
+		if float(lr.get("max_height_m", 99.0)) > 0.6:
+			low_bad.append(String(lr.get("file", "")))
+	_ok("近相机最下方只放 ≤0.6m 低矮摆件（%d 件）" % (props.get("low_edge", []) as Array).size(),
+		not (props.get("low_edge", []) as Array).is_empty() and low_bad.is_empty(),
+		", ".join(low_bad))
+	var terr2 := _read(TERRAIN_SCRIPT)
+	_ok("军旗：ArtKit.apply_team_color + BannerCloth 风动 shader（换色不被顶掉）",
+		terr2.contains("apply_team_color") and terr2.contains("BannerCloth")
+		and terr2.contains("banner_wind"))
+	var fire_cfg: Dictionary = camp.get("campfire", {})
+	_ok("营火：暖光不投影 + 火星 ≤ 20 颗（数据 %s 颗）"
+		% str(fire_cfg.get("spark_count")),
+		terr2.contains("shadow_enabled = false") and terr2.contains("GPUParticles3D")
+		and int(fire_cfg.get("spark_count", 99)) <= 20)
+
+	# --- 程序化自然物：确定性撒点（种子 / 禁区 / 缩放 / 三色板）---
+	var prop_script := load("res://Screens/world/art/程序化自然物.gd") as Script
+	var prop_consts: Dictionary = prop_script.get_script_constant_map() if prop_script != null else {}
+	var grass_a: Color = prop_consts.get("GRASS_SUN_A", Color.BLACK)
+	var grass_b: Color = prop_consts.get("GRASS_SUN_B", Color.BLACK)
+	var grass_c: Color = prop_consts.get("GRASS_SUN_C", Color.BLACK)
+	_ok("草丛三色板 = 阳光草甸 #6D7D50 / #6A8054 / #586942",
+		grass_a.to_html(false) == "6d7d50" and grass_b.to_html(false) == "6a8054"
+		and grass_c.to_html(false) == "586942",
+		"%s / %s / %s" % [grass_a.to_html(false), grass_b.to_html(false), grass_c.to_html(false)])
+	var banned: Array[Rect2] = [Rect2(Vector2(5.0, 5.0), Vector2(10.0, 10.0))]
+	var spots_a: Array = prop_script.call("scatter", prop_consts.get("KIND_ROCK", "岩石"),
+		Rect2(Vector2(0.0, 0.0), Vector2(20.0, 20.0)), 6, 777, Vector2(0.8, 1.0), banned)
+	var spots_b: Array = prop_script.call("scatter", prop_consts.get("KIND_ROCK", "岩石"),
+		Rect2(Vector2(0.0, 0.0), Vector2(20.0, 20.0)), 6, 777, Vector2(0.8, 1.0), banned)
+	var in_ban := 0
+	for sp in spots_a:
+		var p3: Vector3 = (sp as Dictionary).get("pos", Vector3.ZERO)
+		if (banned[0] as Rect2).has_point(Vector2(p3.x, p3.z)):
+			in_ban += 1
+	_ok("撒点确定性（同种子同结果：%d / %d）+ 禁区硬拒绝（越界 %d）"
+		% [spots_a.size(), spots_b.size(), in_ban],
+		spots_a.size() == 6 and spots_b.size() == 6 and in_ban == 0
+		and str(spots_a[0].get("pos")) == str(spots_b[0].get("pos")))
+
+	# --- 程序化树：两种树冠模式（骨架同一份，只换末梢表达）---
+	var mesh_legacy: ArrayMesh = ProcTree.build("夏", 0, 4242, 5.0, ProcTree.CROWN_LEGACY_CARDS)
+	var mesh_lowpoly: ArrayMesh = ProcTree.build("夏", 0, 4242, 5.0,
+		ProcTree.CROWN_LOWPOLY_FLAT_CLUSTERS)
+	var n_legacy := 0
+	var n_low := 0
+	if mesh_legacy != null and mesh_legacy.get_surface_count() > 0:
+		n_legacy = (mesh_legacy.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	if mesh_lowpoly != null and mesh_lowpoly.get_surface_count() > 0:
+		n_low = (mesh_lowpoly.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	_ok("树冠双模式都能长出来（旧卡片 %d 顶点 / 低模硬切 %d 顶点，低模更省）"
+		% [n_legacy, n_low], n_legacy > 0 and n_low > 0 and n_low < n_legacy)
 
 	var brd := _read(BOARD_SCRIPT)
 	_ok("棋盘是半透明色层（透出地形纹理，不是不透明色块）",
@@ -2719,17 +2872,370 @@ func _check_dual_scene() -> void:
 	_ok("战斗场景是紧凑地图：部署线间距来自 battlefield，场地按 STAGE_PAD 收紧",
 		battle_src.contains("deploy_player") and battle_src.contains("STAGE_PAD")
 		and battle_src.contains("_battle_rect"))
-	var terr_src := _read("res://Screens/world/battle/战斗地形.gd")
-	_ok("战斗地形 Y=0 绝对平整（height_at 恒 0）且四周有暗土裙边",
-		terr_src.contains("func height_at") and terr_src.contains("return 0.0")
-		and terr_src.contains("_build_skirt") and terr_src.contains("SHADOW_CASTING_SETTING"))
-	_ok("战斗地表与规划草地明确区分（石砖网格 + 岩石/裂纹底材 + 石栏 + 战旗）",
-		terr_src.contains("_quad_y") and terr_src.contains("stone_cell_m")
-		and terr_src.contains("_build_rails") and terr_src.contains("_build_banners"))
+	# 2026-12-12 Baton G-2：石砖演武台换成《青绿丘陵》舞台（旧 战斗地形.gd 保留作回滚点）。
+	var stage_src := _read(BATTLE_STAGE_SCRIPT)
+	_ok("战斗地面换成《青绿丘陵》：一整块 PlaneMesh（Y=0）+ 舞台地面材质 stage_mode=1",
+		stage_src.contains("PlaneMesh") and stage_src.contains("stage_mode\", 1")
+		and stage_src.contains("func height_at") and stage_src.contains("return 0.0"))
+	_ok("战斗场景实例化 战场丘陵.gd（旧 战斗地形.gd 文件保留作回滚点）",
+		battle_src.contains("\\u6218\\u573a\\u4e18\\u9675.gd")
+		and _read(LEGACY_BATTLE_TERRAIN).length() > 0)
+	_ok("战场摆件全部来自 StageThemeConfig 的摆件池（不现拼占位盒）",
+		stage_src.contains("prop_cliff_large") and stage_src.contains("prop_cliff_medium")
+		and stage_src.contains("prop_bush_low") and stage_src.contains("prop_ruin_milestone")
+		and not stage_src.contains("BoxMesh"))
 	var battle_doc: Dictionary = JsonFile.read_dict(BATTLE_JSON, {})
 	var map_doc: Dictionary = battle_doc.get("map", {})
-	_ok("战斗地图观感参数全部在 battle.json 的 map 块（颜色/石栏/战旗）",
-		map_doc.has("top_color") and map_doc.has("rail_color") and map_doc.has("banner_count"))
+	_ok("战斗相机取景参数收口在 battle.json › map.camera（距离/安全盒/包络外扩）",
+		(map_doc.get("camera", {}) as Dictionary).has("safe_right")
+		and (map_doc.get("camera", {}) as Dictionary).has("dist_max")
+		and (map_doc.get("camera", {}) as Dictionary).has("envelope_pad_z"))
+
+
+# ===========================================================================
+# 6j-bis. Baton G-2 舞台变体：两层资源 + 节点类型路由（读真实 .tres，不读源码字符串）
+# ===========================================================================
+func _check_stage_variants() -> void:
+	var lib_sc := load(STAGE_LIBRARY) as Script
+	_ok("舞台变体库可加载（StageVariantLibrary.gd）", lib_sc != null)
+	if lib_sc == null:
+		return
+	var lib: RefCounted = lib_sc.new() as RefCounted
+	var ids: Array = _arr(lib.call("ids"))
+	var missing: Array[String] = []
+	for want in STAGE_VARIANT_IDS:
+		if not ids.has(want):
+			missing.append(String(want))
+	_ok("4 套变体 .tres 全部可加载（%s）" % ", ".join(ids), missing.is_empty(),
+		"缺 " + ", ".join(missing))
+	# 主题：5 张底材 + 6 件摆件池 + 地面材质指向 stage_ground.gdshader
+	var theme_bad: Array[String] = []
+	var shader_bad: Array[String] = []
+	var cloud_bad: Array[String] = []
+	for id in STAGE_VARIANT_IDS:
+		var cfg: Resource = lib.call("get_variant", String(id))
+		if cfg == null:
+			continue
+		var theme: Variant = cfg.get("theme")
+		if theme == null:
+			theme_bad.append(String(id) + ":no-theme")
+			continue
+		var tex_n := int((theme as Object).call("texture_count"))
+		var prop_n := int((theme as Object).call("prop_count"))
+		if tex_n != 5 or prop_n < 6:
+			theme_bad.append("%s:tex=%d prop=%d" % [id, tex_n, prop_n])
+		var mat: Variant = (theme as Object).get("ground_material")
+		if not (mat is ShaderMaterial):
+			shader_bad.append(String(id) + ":no-material")
+		else:
+			var sh: Shader = (mat as ShaderMaterial).shader
+			if sh == null or String(sh.resource_path) != STAGE_GROUND_SHADER:
+				shader_bad.append(String(id) + ":" + (String(sh.resource_path) if sh != null else "-"))
+			elif int((mat as ShaderMaterial).get_shader_parameter("stage_mode")) != 1:
+				shader_bad.append(String(id) + ":mode!=" + str(
+					(mat as ShaderMaterial).get_shader_parameter("stage_mode")))
+		# 云影强度按 Task Spec 的四档（0.12 / 0.14 / 0.10 / 0.22）
+		var want_cloud := {"hills_sunny": 0.12, "hills_pass": 0.14,
+			"hills_ruins": 0.10, "hills_overcast": 0.22}
+		if absf(float(cfg.get("cloud_shadow_strength")) - float(want_cloud[id])) > 0.001:
+			cloud_bad.append("%s=%.2f" % [id, float(cfg.get("cloud_shadow_strength"))])
+	_ok("每套变体都挂在同一份 hills 主题上（5 张底材 + 6 件摆件池）", theme_bad.is_empty(),
+		", ".join(theme_bad))
+	_ok("地面材质是 stage_ground.gdshader 且 stage_mode = 1（战斗丘陵）", shader_bad.is_empty(),
+		", ".join(shader_bad))
+	_ok("四档流动云影强度 0.12 / 0.14 / 0.10 / 0.22", cloud_bad.is_empty(), ", ".join(cloud_bad))
+	var overcast: Resource = lib.call("get_variant", "hills_overcast")
+	var density := float(overcast.get("tree_density")) if overcast != null else 0.0
+	_ok("阴云密林树木密度 %.2fx ∈ [1.6, 1.8]（加密围合）" % density,
+		density >= 1.6 and density <= 1.8)
+	# 节点类型 → 候选池（规则形状，不是数值）
+	var normal_pool: Array = _arr(lib.call("route_for", "battle"))
+	var elite_pool: Array = _arr(lib.call("route_for", "elite"))
+	var boss_pool: Array = _arr(lib.call("route_for", "boss"))
+	_ok("普通战候选池 = [hills_sunny, hills_pass]",
+		normal_pool.size() == 2 and normal_pool.has("hills_sunny") and normal_pool.has("hills_pass"),
+		str(normal_pool))
+	_ok("精英战候选池 = [hills_pass, hills_overcast]",
+		elite_pool.size() == 2 and elite_pool.has("hills_pass") and elite_pool.has("hills_overcast"),
+		str(elite_pool))
+	_ok("Boss 战严格固定 hills_ruins（候选池只有 1 个）",
+		boss_pool.size() == 1 and String(boss_pool[0]) == "hills_ruins", str(boss_pool))
+	# 路由结果：Boss 恒遗迹高地 / 普通与精英必落在各自候选池里 / 同种子可复现
+	var boss_hit := 0
+	for s in [0, 7, 13013, 99991, 20261212]:
+		if String(lib.call("pick", "boss", int(s), "")) == "hills_ruins":
+			boss_hit += 1
+	_ok("Boss 战 5 个不同种子全部路由到 hills_ruins", boss_hit == 5, "hit=%d/5" % boss_hit)
+	var pool_bad: Array[String] = []
+	for s in range(0, 24):
+		if not normal_pool.has(String(lib.call("pick", "battle", s * 7919 + 1, ""))):
+			pool_bad.append("normal@" + str(s))
+		if not elite_pool.has(String(lib.call("pick", "elite", s * 7919 + 1, ""))):
+			pool_bad.append("elite@" + str(s))
+	_ok("普通/精英战的 24 个种子都只落在各自候选池里", pool_bad.is_empty(),
+		", ".join(pool_bad.slice(0, 4)))
+	var a := String(lib.call("pick", "battle", 424242, ""))
+	var b := String(lib.call("pick", "battle", 424242, ""))
+	_ok("同种子同节点类型 → 同变体（无头测试可复现）", a == b and not a.is_empty(), a + " vs " + b)
+	var forced := String(lib.call("pick", "boss", 1, "hills_overcast"))
+	_ok("debug_force_variant_id 覆盖 Boss 的固定路由（force → hills_overcast）",
+		forced == "hills_overcast", forced)
+	var unknown_force := String(lib.call("pick", "boss", 1, "no_such_variant"))
+	_ok("未知 force id 不改变路由（仍回落 hills_ruins）", unknown_force == "hills_ruins", unknown_force)
+
+
+# ===========================================================================
+# 6j-ter. Baton G-2 战斗机位：1920×1080 下单位体量 / 安全盒 / 四角不露空
+# ===========================================================================
+func _check_battle_framing() -> void:
+	var packed := load(BATTLE_SCENE_3D) as PackedScene
+	_ok("战斗 3D 场景可加载（中立战斗场景.tscn）", packed != null)
+	if packed == null:
+		return
+	var battle_doc: Dictionary = JsonFile.read_dict(BATTLE_JSON, {})
+	var map_doc: Dictionary = battle_doc.get("map", {})
+	var cam_cfg: Dictionary = map_doc.get("camera", {})
+	var levels_doc: Dictionary = JsonFile.read_dict(LEVELS_JSON, {})
+	var level := _first_compact_level(levels_doc)
+	var shells_doc: Dictionary = JsonFile.read_dict(SHELLS_JSON, {})
+	var shells: Array = shells_doc.get("shells", [])
+	var shell_size: Dictionary = (shells[0] as Dictionary).get("size", {}) if not shells.is_empty() else {}
+	var mdl := _mdl()
+	var r1 := float(mdl.call("R1")) if mdl != null else 0.015
+	var node: Node3D = packed.instantiate() as Node3D
+	root.add_child(node)
+	var win := root.get_window()
+	var old_size := win.size
+	win.size = Vector2i(1920, 1080)
+	await process_frame
+	await process_frame
+	node.call("build", {
+		"arena": {},
+		"battle_map": map_doc,
+		"battlefield": level.get("battlefield", {}),
+		"formation": battle_doc.get("formation", {}),
+		"shell_size": shell_size,
+		"r1": r1,
+		"unit_defs": {},
+		"node_type": "battle",
+		"stage_seed": 1,
+		"force_variant": "",
+	})
+	await process_frame
+	var cam_node: Variant = node.get("camera")
+	if cam_node == null or not is_instance_valid(cam_node):
+		_ok("战斗相机已建立", false)
+		node.queue_free()
+		win.size = old_size
+		return
+	cam_node.call("reframe")
+	await process_frame
+	# 2026-12-13 BATON_H1：喂一份**真实形状**的快照（两排各 10 兵 + 两队各 2 塔），
+	# 让取景走 `_apply_live_frame` 的点云求解 —— 验的是"玩家真会看到的那一帧"。
+	var bf: Dictionary = level.get("battlefield", {})
+	var origin_x := -float(shell_size.get("x", 400.0)) * 0.5
+	var player_x := origin_x + float(bf.get("deploy_player", 12000.0)) * r1
+	var enemy_x := origin_x + float(bf.get("deploy_enemy", 13600.0)) * r1
+	var fmt: Dictionary = battle_doc.get("formation", {})
+	var rank_m := float(fmt.get("rank_pitch", 124.0)) * r1
+	var gap_m := float(fmt.get("line_gap", 206.0)) * r1
+	var file_m := float(fmt.get("file_pitch", 96.0)) * r1
+	var tower_depth := rank_m * 2.0 + gap_m
+	var tower_top := JuiceCfg.battle_framing_tower_top_height()
+	var view_units: Array = []
+	var uid := 1
+	var tower_pos: Array[Vector2] = []
+	for side in [0, 1]:
+		var line_x := player_x if side == 0 else enemy_x
+		for k in 10:
+			view_units.append({"id": uid, "side": side, "unit_id": "alliance_footman",
+				"x": line_x, "z": -file_m * 4.5 + float(k) * file_m,
+				"hp": 10.0, "max_hp": 10.0, "alive": true, "is_tower": false,
+				"heading": 0.0, "star": 1})
+			uid += 1
+		for k in 2:
+			var tx := line_x - tower_depth if side == 0 else line_x - 3.0
+			var tz := (float(k) - 0.5) * float(fmt.get("tower_file_pitch", 260.0)) * r1
+			view_units.append({"id": uid, "side": side, "unit_id": "watchtower_bolt",
+				"x": tx, "z": tz, "hp": 10.0, "max_hp": 10.0, "alive": true,
+				"is_tower": true, "heading": 0.0, "star": 1})
+			tower_pos.append(Vector2(tx, tz))
+			uid += 1
+	node.call("refresh", {"units": view_units}, [], {})
+	await process_frame
+	# 2026-12-13 BATON_H1：战前巡礼 4 段状态机（可启动 / 段 1 / 可快进回标准机位）。
+	var drop_fired := [false]
+	if node.has_signal("intro_enemy_drop"):
+		node.connect("intro_enemy_drop", func() -> void: drop_fired[0] = true)
+	var intro_started := bool(node.call("begin_intro", {}))
+	var intro_stage1 := int(node.call("intro_stage"))
+	# 3 倍速下整段 2.5s/3 ≈ 0.83s；等 1.1s 足够走完段 2（并放行敌方空降）。
+	node.call("set_intro_speed", 3.0)
+	await create_timer(1.1).timeout
+	var intro_stage2 := int(node.call("intro_stage"))
+	# 段 4：开战回位 0.45s（3 倍速 ≈ 0.15s）后必须自动结束。
+	node.call("intro_to_standard")
+	await create_timer(0.35).timeout
+	var seg4_done := not bool(node.call("intro_active"))
+	# BATON_I-1：巡礼 → 标准机位的交接帧必须**逐分量一致**（旧实现 `_focus` 停在玩家半场，
+	# 交接后被 lerp 拽回去 = 镜头"向玩家半场抽搐一下"）。
+	var handoff: Dictionary = cam_node.call("framing_report")
+	var hand_now_x := float(handoff.get("focus_now_x", 1e9))
+	var hand_now_z := float(handoff.get("focus_now_z", 1e9))
+	var hand_now_d := float(handoff.get("dist_now", -1.0))
+	var hand_std_x := float(handoff.get("std_focus_x", -1e9))
+	var hand_std_d := float(handoff.get("std_dist", -1.0))
+	_ok("BATON_I-1 巡礼交接帧：相机真值逐分量等于标准机位（x %.3f≈%.3f / dist %.2f≈%.2f）" % [
+			hand_now_x, hand_std_x, hand_now_d, hand_std_d],
+		absf(hand_now_x - hand_std_x) < 0.02 and absf(hand_now_d - hand_std_d) < 0.05
+			and absf(hand_now_z) < 0.35,
+		"now=(%.3f, %.3f) d=%.2f std=(%.3f, %.2f)" % [
+			hand_now_x, hand_now_z, hand_now_d, hand_std_x, hand_std_d])
+	# 再开一次，验证 Space/点击快进。
+	node.call("begin_intro", {})
+	await process_frame
+	node.call("skip_intro")
+	await process_frame
+	_ok("BATON_H1 战前巡礼可启动（stage=%d）且 Space/点击立即快进回标准机位（active=%d）" % [
+			intro_stage1, 1 if bool(node.call("intro_active")) else 0],
+		intro_started and intro_stage1 == 1 and not bool(node.call("intro_active")))
+	_ok("BATON_H1 巡礼段 2 拖向敌方时放行敌方空降（stage=%d / drop=%d）" % [
+			intro_stage2, 1 if drop_fired[0] else 0],
+		drop_fired[0] and intro_stage2 >= 2)
+	_ok("BATON_H1 开战回位段 4 自动收束到标准机位（active=%d）" % [
+			1 if bool(node.call("intro_active")) else 0], seg4_done)
+	var fr: Dictionary = cam_node.call("framing_report")
+	var px := float(fr.get("unit_px", 0.0))
+	var dist := float(fr.get("dist", 0.0))
+	var env_fit := float(fr.get("env_fit", 0.0))
+	var safe: Dictionary = fr.get("safe", {})
+	_ok("完整阵型（含后排塔）入画后的标准步兵高度 %.0fpx（≥60，不再是 50px 蚂蚁）" % px,
+		px >= 60.0 and px <= 130.0, "dist=%.1f px=%.1f" % [dist, px])
+	# 反着验：旧机位（装下整块战场 ≈ 92m，再乘 0.72 ≈ 66m）必被上一条打红。
+	var unit_h := float(cam_cfg.get("unit_height_m", 1.744))
+	var old_px := unit_h / (2.0 * 66.0 * tan(deg_to_rad(45.0) * 0.5)) * 1080.0
+	_ok("反着验：旧 66m 机位只有 %.0fpx，必被体量断言打红" % old_px, old_px < 60.0,
+		"old_px=%.1f" % old_px)
+	_ok("默认机位 ≥ 包络框装下距离（%.1f ≥ %.1f，塔群绝不靠裁切硬塞）" % [dist, env_fit],
+		dist >= env_fit - 0.05 and dist < float(fr.get("fit", 0.0)) * 0.92, str(fr))
+	var cam3: Camera3D = cam_node.get("camera")
+	var vp := root.get_window().size
+	# ① 塔顶安全边距：直接读相机算好的运行时投影（5% 边距 + 不钻右侧敌人栏）。
+	var tm: Dictionary = node.call("tower_margin_report")
+	_ok("后排/最外侧塔顶四边安全边距 ≥5%%（左 %.1f%% / 上 %.1f%% / 下 %.1f%% / 右 %.1f%%，%d 个探针）" % [
+			float(tm.get("left", 0.0)) * 100.0, float(tm.get("top", 0.0)) * 100.0,
+			float(tm.get("bottom", 0.0)) * 100.0, float(tm.get("right", 0.0)) * 100.0,
+			int(tm.get("probes", 0))],
+		bool(tm.get("ok", false)) and int(tm.get("probes", 0)) >= 4, str(tm))
+	# ② 反向验错：把机位硬拉回旧 26.7m，塔顶必然跌破 5% 边距（证明断言不是永远绿灯）。
+	if cam3 != null and not tower_pos.is_empty():
+		cam_node.call("set_distance", 26.7)
+		cam_node.call("snap")
+		var worst := 1.0
+		for tp in tower_pos:
+			var sp := cam3.unproject_position(Vector3(tp.x, tower_top, tp.y))
+			var nx := sp.x / float(vp.x) * 2.0 - 1.0
+			var ny := 1.0 - sp.y / float(vp.y) * 2.0
+			worst = minf(worst, minf(minf(nx + 1.0, 1.0 - nx), minf(ny + 1.0, 1.0 - ny)))
+		_ok("反向验错：拉回旧 26.7m 时塔顶最小边距 %.1f%% < 5%%（旧机位确实出框）" % (worst * 50.0),
+			worst * 50.0 < 5.0, "worst=%.2f%%" % (worst * 50.0))
+		cam_node.call("reframe")
+		await process_frame
+	# ③ 每个真实单位都在安全盒内（点云取景的直接判据）。
+	var bad := 0
+	if cam3 != null and vp.x > 8:
+		for u in view_units:
+			var ud: Dictionary = u
+			var sp2 := cam3.unproject_position(Vector3(float(ud["x"]), 0.0, float(ud["z"])))
+			var nx2 := sp2.x / float(vp.x) * 2.0 - 1.0
+			var ny2 := 1.0 - sp2.y / float(vp.y) * 2.0
+			if nx2 < float(safe.get("left", -1.0)) - 0.02 \
+					or nx2 > float(safe.get("right", 1.0)) + 0.02 \
+					or ny2 > float(safe.get("top", 1.0)) + 0.02 \
+					or ny2 < float(safe.get("bottom", -1.0)) - 0.02:
+				bad += 1
+	_ok("双方全部单位 + 后排塔都在安全盒内（越界 %d / %d）" % [bad, view_units.size()],
+		bad == 0, "bad=%d" % bad)
+	var env: Array = fr.get("envelope", [])
+	var rect_arr: Array = fr.get("rect", [])
+	# ④ 更硬的一条（零容差）：两条部署线的中点 + 最宽一排的两端必须在画面里
+	var strict_bad := 0
+	if cam3 != null and rect_arr.size() >= 4 and env.size() >= 4 and vp.x > 8:
+		var zone := [
+			Vector3(float(rect_arr[0]) + 9.0, 0.0, 0.0),
+			Vector3(float(rect_arr[0]) + float(rect_arr[2]) - 9.0, 0.0, 0.0),
+			Vector3(float(env[0]) + float(env[2]) * 0.5, 0.0, float(env[1])),
+			Vector3(float(env[0]) + float(env[2]) * 0.5, 0.0, float(env[1]) + float(env[3])),
+		]
+		for p in zone:
+			var sp3 := cam3.unproject_position(p)
+			if sp3.x < 0.0 or sp3.y < 0.0 or sp3.x > float(vp.x) or sp3.y > float(vp.y):
+				strict_bad += 1
+	_ok("两条部署线中点 + 最宽一排两端都在画面内（0 容差）", strict_bad == 0,
+		"bad=%d" % strict_bad)
+	# 四角不露空：屏幕四角的视线必须落在整块地平面内
+	var ground_bad := 0
+	var ground_half := Vector2(0.0, 0.0)
+	if cam3 != null and rect_arr.size() >= 4 and vp.x > 8:
+		# 地平面尺寸与战场矩形同口径（战场丘陵.gd 的 GROUND_MIN_* 是下限，这里只验"打得中"）。
+		var center := Vector2(float(rect_arr[0]) + float(rect_arr[2]) * 0.5,
+			float(rect_arr[1]) + float(rect_arr[3]) * 0.5)
+		ground_half = Vector2(230.0, 170.0)
+		for corner in [Vector2(0, 0), Vector2(float(vp.x), 0.0),
+				Vector2(0.0, float(vp.y)), Vector2(float(vp.x), float(vp.y))]:
+			var from := cam3.project_ray_origin(corner)
+			var dir := cam3.project_ray_normal(corner)
+			if absf(dir.y) < 0.00001:
+				ground_bad += 1
+				continue
+			var t := -from.y / dir.y
+			if t <= 0.0:
+				ground_bad += 1
+				continue
+			var hit := from + dir * t
+			if absf(hit.x - center.x) > ground_half.x or absf(hit.z - center.y) > ground_half.y:
+				ground_bad += 1
+	_ok("屏幕四角的视线全部落在地平面内（42° 俯角下不露天空断口）", ground_bad == 0,
+		"bad=%d" % ground_bad)
+	# 舞台真的建出来了：5 张贴图 + 崖壁 + 灌木 <= 0.8m
+	var stage_txt := String(node.call("stage_report"))
+	_ok("战斗舞台探针：shader=1 / tex=5 / mode=1 / y=0.00",
+		stage_txt.contains("stage=1") and stage_txt.contains("tex=5")
+		and stage_txt.contains("mode=1") and stage_txt.contains("y=0.00"), stage_txt)
+	_ok("崖壁围合与灌木都建出来了（cliff>=8 bush>=4）",
+		_probe_int(stage_txt, "cliff=") >= 8 and _probe_int(stage_txt, "bush=") >= 4, stage_txt)
+	node.queue_free()
+	await process_frame
+	win.size = old_size
+	await process_frame
+
+
+## 取一场"紧凑战场"的关卡（width <= 4000）：45m 间距的旧关卡不参与体量判定。
+func _first_compact_level(levels_doc: Dictionary) -> Dictionary:
+	var fallback: Dictionary = {}
+	for row in levels_doc.get("levels", []):
+		var lv: Dictionary = row
+		var bf: Dictionary = lv.get("battlefield", {})
+		if bf.is_empty():
+			continue
+		if fallback.is_empty():
+			fallback = lv
+		if float(bf.get("width", 0.0)) <= 4000.0 and not (lv.get("assembly", {}) as Dictionary).is_empty():
+			return lv
+	return fallback
+
+
+## 从探针串里取 `key=数字`（探针格式由被检代码自己产出，这里不重推公式）。
+func _probe_int(text: String, key: String) -> int:
+	var i := text.find(key)
+	if i < 0:
+		return -1
+	var j := i + key.length()
+	var num := ""
+	while j < text.length() and (text[j] == "-" or text[j].is_valid_int() or text[j] == "."):
+		num += text[j]
+		j += 1
+	return int(num) if num.is_valid_int() else -1
 
 
 # ===========================================================================
@@ -5501,6 +6007,8 @@ func _check_deck_randomness() -> void:
 	var shuffle_fail := 0
 	var repro_lines := 0
 	var repro_fail := 0
+	var first_lines := 0
+	var first_fail := 0
 	for line in lines:
 		var s := String(line)
 		var bad := s.begins_with("FAIL")
@@ -5510,10 +6018,15 @@ func _check_deck_randomness() -> void:
 		if s.contains("反向验错"):
 			repro_lines += 1
 			if bad: repro_fail += 1
+		if s.contains("首回合"):
+			first_lines += 1
+			if bad: first_fail += 1
 		if s.contains("换种子") or s.contains("同种子") or s.contains("重洗"):
 			seed_lines += 1
 		if s.begins_with("OK") or bad:
 			print("  · " + s)
+	_ok("BATON_I-1 首回合手牌真随机：连续 5 场首轮 5 张不得完全一致（%d 项断言）" % first_lines,
+		first_lines >= 3 and first_fail == 0, _err_text(res.get("errors", [])))
 	_ok("DeckRandomness：换种子换牌序 / 同种子同牌序 / 同场每次重洗都不同（%d 项）" % shuffle_lines,
 		shuffle_lines >= 3 and shuffle_fail == 0, _err_text(res.get("errors", [])))
 	_ok("DeckRandomness 反向验错：常量重新播种的旧路径必然重复，被本检查抓红（%d 项）" % repro_lines,
@@ -6022,21 +6535,16 @@ func _check_alloc_ui() -> void:
 		var op := String(orbs.call("probe_text"))
 		_ok("光团：幸存者原地化作 5 颗悬停光团（orbs=5 / 不再是 flashes）",
 			op.contains("orbs=5") and op.contains("assigned=0"), op)
-		var all := int(orbs.call("select_all"))
-		_ok("光团：双击全选选中全部 5 颗（sel=5）", all == 5 and String(orbs.call("probe_text")).contains("sel=5"),
-			String(orbs.call("probe_text")))
-		var boxed := int(orbs.call("select_rect", Rect2(60, 140, 120, 120)))
-		_ok("光团：RTS 框选只命中框内光团（重新框选会先清空旧选择）", boxed >= 1 and boxed < 5,
-			"boxed=%d %s" % [boxed, String(orbs.call("probe_text"))])
-		orbs.call("clear_selection")
-		_ok("光团：右键取消把选择清零", String(orbs.call("probe_text")).contains("sel=0"),
-			String(orbs.call("probe_text")))
+		# BATON_I-1：框选 / 单点选兵 / 瞄准箭头全部物理删除 —— 只有"按草稿反相同步"这一条路。
+		_ok("BATON_I-1 光团层已移除框选 / 点选 / 瞄准入口（begin_box / select_rect / aim 都不存在）",
+			not orbs.has_method("begin_box") and not orbs.has_method("select_rect") \
+			and not orbs.has_method("select_orb") and not orbs.has_method("aim"),
+			"box=%s rect=%s orb=%s aim=%s" % [
+				str(orbs.has_method("begin_box")), str(orbs.has_method("select_rect")),
+				str(orbs.has_method("select_orb")), str(orbs.has_method("aim"))])
 		orbs.call("sync_rows", [{"index": 0, "amount": 2}, {"index": 1, "amount": 0}])
 		var op2 := String(orbs.call("probe_text"))
 		_ok("光团：Model 草稿反向同步成 2 颗已锁定（assigned=2）", op2.contains("assigned=2"), op2)
-		orbs.call("select_all")
-		_ok("光团：已分配的光团不再被框选（最多 3 颗可选）",
-			int(orbs.call("selected_count")) == 3, String(orbs.call("probe_text")))
 		orbs.call("clear")
 		_ok("光团：clear 之后 0 颗残留", String(orbs.call("probe_text")).contains("orbs=0"),
 			String(orbs.call("probe_text")))
@@ -6754,32 +7262,33 @@ func _check_run_ui() -> void:
 		"res://Screens/run/EventOption.tscn",
 		"res://Screens/run/ScrollSlotBar.tscn",
 		"res://Screens/run/ScrollShopRow.tscn",
+		"res://Screens/run/RunMapOverlay.tscn",
 	]
 	var missing: Array[String] = []
 	for path in scenes:
 		if not FileAccess.file_exists(path):
 			missing.append(path)
-	_ok("长局 16 个界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
+	_ok("长局界面场景都是可编辑 .tscn（%d 个）" % scenes.size(), missing.is_empty(), ", ".join(missing))
 
 	var specs := {
 		"RunRoot.tscn": ["RunLayer", "RunTopBar", "MapScreen", "ShopScreen", "CampfireScreen",
 			"EventScreen", "RewardOverlay", "RunEndOverlay", "DeckPicker", "DeckViewer",
-			"BattleSlot"],
+			"BattleSlot", "MapOverlay", "UpgradeFx"],
 		"MapScreen.tscn": ["Parchment", "Vignette", "TopFrame", "BottomFrame", "Title",
 			"Subtitle", "MapClip", "MapLines", "LegendPanel", "LegendRows", "Hint"],
 		"RunMapNode.tscn": ["Glow", "Icon", "TypeLabel", "Seal", "Medallion", "Ring"],
 		"EventScreen.tscn": ["Window", "Art", "Title", "Desc", "OptionList",
-			"ResultPanel", "ResultText", "ContinueButton", "Notice"],
+			"ResultPanel", "ResultText", "EventProceedArrow", "Notice"],
 		"ScrollSlotBar.tscn": ["ScrollSlot_0", "ScrollSlot_1", "ScrollSlot_2",
 			"ScrollUseMenu", "ScrollUseButton", "ScrollDiscardButton"],
-		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton", "SkipButton",
-			"ContinueButton", "ScrollButton", "Notice"],
+		"BattleRewardOverlay.tscn": ["GoldButton", "RevealButton",
+			"RewardProceedArrow", "ScrollButton", "Notice"],
 		"CardRewardModal.tscn": ["Dim", "Window", "Title", "Hint", "CardRow", "SkipButton",
 			"InspectLayer", "InspectDim", "InspectWindow", "BaseSlot", "PlusSlot", "MiniRow",
 			"UpgradeButton", "FlyLayer"],
 		"ShopScreen.tscn": ["StockGrid", "ScrollShelf", "RemovePrice", "RemoveButton",
-			"LeaveButton", "Toast"],
-		"CampfireScreen.tscn": ["RestButton", "ForgeButton", "ForgeCompare", "ConfirmForge", "ContinueButton"],
+			"ShopProceedArrow", "Toast"],
+		"CampfireScreen.tscn": ["RestButton", "ForgeButton", "ForgeCompare", "ConfirmForge", "CampfireProceedArrow"],
 		"RunEndOverlay.tscn": ["Title", "LayerStat", "EnemyStat", "GoldStat", "DeckGrid", "RestartButton"],
 	}
 	var bad_nodes: Array[String] = []
@@ -8234,6 +8743,10 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 			_ok("[%s] 聚焦卡完整渲染血/攻/甲（不是建筑模式）" % tag,
 				fp.contains("stats=3"), fp)
 			# 防御塔也走同一条链（塔名走 ui.csv，卡片仍渲染血/攻/甲）
+			# 指针必须先挪开：`_update_battle_focus` 每帧按指针位置重开聚焦卡，
+			# 停在步兵身上会把刚打开的塔卡抢回步兵（Baton G-2 机位拉近后才会暴露）。
+			_tt_push(vp, Vector2(6, 6))
+			await create_timer(0.35).timeout
 			inst.call("debug_spawn_enemy_towers", 1)
 			await create_timer(0.20).timeout
 			var ok_tower := bool(inst.call("debug_hover_tower"))
@@ -8565,13 +9078,12 @@ func _check_baton14() -> void:
 		var overlay: Control = reward_scene.instantiate() as Control
 		root.add_child(overlay)
 		await process_frame
-		var need_nodes := ["GoldButton", "ScrollButton", "RevealButton",
-			"SkipButton", "ContinueButton"]
+		var need_nodes := ["GoldButton", "ScrollButton", "RevealButton", "RewardProceedArrow"]
 		var lack: Array[String] = []
 		for n in need_nodes:
 			if overlay.find_child(String(n), true, false) == null:
 				lack.append(String(n))
-		_ok("BATON_14 尖塔式战利品：金币 / 卷轴 / 卡牌 / 跳过 / 继续 五区齐全",
+		_ok("BATON_14 尖塔式战利品：金币 / 卷轴 / 卡牌 / 弯曲继续箭头 四区齐全",
 			lack.is_empty(), ", ".join(lack))
 		overlay.call("open", {"pending_reward": {
 			"node_type": "battle", "gold": 25, "gold_claimed": false,
@@ -8595,12 +9107,23 @@ func _check_baton14() -> void:
 		for _i in 6:
 			await process_frame
 		await create_timer(1.0).timeout
-		var enter_ok := bool(battle.call("debug_enter_allocation", true))
+		# BATON_I-1：名册改为**真实幸存者**（不再算正在倒地的尸体）后点数变少，
+		# 这里补 8 名步兵（真实 BattleSpawn，不改任何数值）确保足够喂死最低血的那名敌人。
+		var enter_ok := bool(battle.call("debug_enter_allocation", true, 8))
 		await create_timer(0.9).timeout
 		var settle_probe := str(battle.get("settle_morph_probe"))
 		var vis_n := _probe_num(settle_probe, "visible=")
 		_ok("BATON_14 结算状态机：光团发射前幸存模型仍在原地可见（visible=%.0f / deaths_since=0）" % vis_n,
 			enter_ok and vis_n > 0.0 and settle_probe.contains("deaths_since=0"), settle_probe)
+		# BATON_I-1：名册必须来自 Model 快照 —— 人数/权重/实时人口/光点总数逐项相等，
+		# 且防御塔一律不在名册里（旧实现在这里会多算正在倒地的尸体，或者漏掉远程单位）。
+		var roster := String(battle.call("debug_roster_probe"))
+		var r_units := _probe_num(roster, "units=")
+		var r_weight := _probe_num(roster, "weight=")
+		var r_live := _probe_num(roster, "live=")
+		_ok("BATON_I-1 结算名册 = Model 实时人口 = 光点总数（%s）" % roster,
+			r_units > 0.0 and r_weight == r_live and r_weight > 0.0,
+			roster)
 		var kill_ok := bool(battle.call("debug_alloc_kill_lowest"))
 		# BATON_2：升空 0.32s + 化光 + 蓄力 0.10s + 最多 48 颗 × 0.06s 错峰 + 飞行 0.30s + 余量。
 		var kill_wait := JuiceCfg.settlement_ascend_duration_sec() \
@@ -8608,6 +9131,24 @@ func _check_baton14() -> void:
 			+ 48.0 * JuiceCfg.settlement_volley_stagger_sec() + 1.4
 		await create_timer(kill_wait).timeout
 		var sh_probe := str(battle.get("enemy_shatter_probe"))
+		# BATON_I-1 鞭尸四段：战败章 + 裂纹（阶段 > 0）+ 碎片数 12~16，全部读运行时真值。
+		var death := String(battle.call("debug_death_stage"))
+		var stamp_n := 0
+		var crack_max := 0.0
+		var shards_n := 0.0
+		for seg in death.split("|"):
+			var one := String(seg)
+			stamp_n = maxi(stamp_n, int(_probe_num(one, "stamp=")))
+			var cr := one.find("crack=")
+			if cr >= 0:
+				var tail := one.substr(cr + 6)
+				var slash := tail.find("/")
+				if slash > 0:
+					crack_max = maxf(crack_max, float(tail.substr(0, slash)))
+			shards_n = maxf(shards_n, _probe_num(one, "shards="))
+		_ok("BATON_I-1 鞭尸四段：战败章已盖 / 裂纹到阶段 %.0f / 碎片 %.0f 块（%s）" % [
+				crack_max, shards_n, death],
+			stamp_n == 1 and crack_max >= 1.0 and shards_n >= 12.0 and shards_n <= 16.0, death)
 		_ok("BATON_14 归零演出：最后一颗光团撞击触发头像裂开 + 失败气泡，且仍在分伤态",
 			kill_ok and sh_probe.contains("shattered=") and not sh_probe.contains("shattered=0")
 			and sh_probe.contains("bubble=") and not sh_probe.contains("bubble=0")
@@ -9064,6 +9605,251 @@ func _has_gold_near(bar: Node) -> bool:
 			return true
 		p = p.get_parent()
 	return false
+
+
+# ===========================================================================
+# 2026-12-13 BATON_H1：累积伤害跳字 / 连珠加速 / 意图状态解耦 / 12 新单位泛白巡检 / 星级缩容
+# ===========================================================================
+func _check_baton_h1() -> void:
+	var juice_doc := JsonFile.read_dict("res://Content/data/juice_config.json", {})
+	var cum: Dictionary = juice_doc.get("settlement_cumulative", {})
+	var cum_need := ["label_base_font_size", "label_overkill_font_size", "label_base_color",
+		"label_overkill_color", "punch_scale", "punch_overkill_bonus", "final_hold_sec",
+		"volley_accelerate_after", "volley_stagger_start_sec", "volley_stagger_end_sec",
+		"volley_accel_decay"]
+	var miss: Array[String] = []
+	for k in cum_need:
+		if not cum.has(k):
+			miss.append("settlement_cumulative." + String(k))
+	var intro: Dictionary = juice_doc.get("battle_intro", {})
+	for k in ["player_hold_sec", "pan_to_enemy_sec", "enemy_hold_sec", "pan_back_sec",
+			"battle_settle_sec", "intro_zoom", "enemy_drop_pan_ratio"]:
+		if not intro.has(k):
+			miss.append("battle_intro." + String(k))
+	var frame: Dictionary = juice_doc.get("battle_framing", {})
+	for k in ["dist_scale", "tower_top_height_m", "tower_safe_margin"]:
+		if not frame.has(k):
+			miss.append("battle_framing." + String(k))
+	_ok("BATON_H1 观感旋钮全部收口 juice_config.json（累积伤害/连珠/巡礼/取景，%d 项）" % (
+			cum_need.size() + 10), miss.is_empty(), ", ".join(miss))
+	_ok("BATON_H1 连珠加速曲线：%d 颗后从 %.2fs 逐颗逼近 %.3fs" % [
+			JuiceCfg.settlement_volley_accelerate_after(),
+			JuiceCfg.settlement_volley_stagger_start_sec(),
+			JuiceCfg.settlement_volley_stagger_end_sec()],
+		JuiceCfg.settlement_volley_stagger_end_sec() < JuiceCfg.settlement_volley_stagger_start_sec()
+		and JuiceCfg.settlement_volley_accelerate_after() >= 3)
+	_ok("BATON_H1 终结延迟退场：本波最后一颗后停 %.2fs 才碎裂" % JuiceCfg.settlement_cum_final_hold_sec(),
+		is_equal_approx(JuiceCfg.settlement_cum_final_hold_sec(), 0.22))
+	# ---- BATON_I-1：瞄准虚线 / 随机落点 / 鞭尸四段 / 实时人口 的旋钮全部收口 ----
+	var i_need := {
+		"aim_line": ["color", "width", "dash_px", "gap_px", "flow_hz", "arc_px",
+			"glow_alpha", "fade_sec"],
+		"landing": ["radius_min_ratio", "radius_max_ratio", "text_hit_ratio"],
+		"death_stage": ["lethal_hitstop_sec", "lethal_ripple_sec", "lethal_ripple_scale",
+			"stamp_font_size", "stamp_sec", "crack_per_stage", "crack_max_stage",
+			"crack_hits_per_level", "shard_min", "shard_max", "shard_life_sec",
+			"shard_speed", "shard_gravity", "final_freezeframe_sec"],
+		"pop_live": ["flash_color", "flash_alpha", "flash_sec", "punch_scale", "punch_sec"],
+	}
+	var i_miss: Array[String] = []
+	var i_total := 0
+	for sec in i_need.keys():
+		var block: Dictionary = juice_doc.get(sec, {})
+		for k in i_need[sec]:
+			i_total += 1
+			if not block.has(k):
+				i_miss.append("%s.%s" % [String(sec), String(k)])
+	_ok("BATON_I-1 观感旋钮全部收口 juice_config.json（虚线/落点/鞭尸/人口，%d 项）" % i_total,
+		i_miss.is_empty(), ", ".join(i_miss))
+	_ok("BATON_I-1 光团落点在头像圆内 65%%~75%% 半径环带（%.2f ~ %.2f）" % [
+			JuiceCfg.landing_radius_min_ratio(), JuiceCfg.landing_radius_max_ratio()],
+		is_equal_approx(JuiceCfg.landing_radius_min_ratio(), 0.65)
+		and is_equal_approx(JuiceCfg.landing_radius_max_ratio(), 0.75))
+	_ok("BATON_I-1 碎片数量 12~16 / 致命顿帧 0.16s / 终结定格 0.18s（实测 %d~%d / %.2f / %.2f）" % [
+			JuiceCfg.death_shard_min(), JuiceCfg.death_shard_max(),
+			JuiceCfg.death_lethal_hitstop_sec(), JuiceCfg.death_final_freeze_sec()],
+		JuiceCfg.death_shard_min() >= 12 and JuiceCfg.death_shard_max() <= 16
+		and is_equal_approx(JuiceCfg.death_lethal_hitstop_sec(), 0.16)
+		and is_equal_approx(JuiceCfg.death_final_freeze_sec(), 0.18))
+	_ok("BATON_H1 星级缩容 40%%：单位 %.0fpx / 建筑 %.0fpx（缩放系数 %.2f）" % [
+			JuiceCfg.star_badge_px_unit(), JuiceCfg.star_badge_px_building(),
+			JuiceCfg.star_badge_scale()],
+		JuiceCfg.star_badge_scale() >= 0.55 and JuiceCfg.star_badge_scale() <= 0.65
+		and JuiceCfg.star_badge_px_unit() <= 20.0 and JuiceCfg.star_badge_px_building() <= 24.0)
+
+	# ---- ① 单一累积伤害跳字：同一标签原位累加，溢出段放大/加深 ----
+	var cell_scene := load("res://Screens/hud/EnemyStageCell.tscn") as PackedScene
+	if cell_scene != null:
+		var cell: Control = cell_scene.instantiate() as Control
+		root.add_child(cell)
+		await process_frame
+		await process_frame
+		cell.call("apply", 0, {"id": "x", "hp": 5, "max_hp": 5, "alive": true,
+			"name_key": "enemy.gnoll_sentry.name", "portrait": ""}, {}, false, true, "allocation")
+		await process_frame
+		var p0 := String(cell.call("cumulative_probe"))
+		cell.call("cumulative_hit", 3, 5)
+		var p1 := String(cell.call("cumulative_probe"))
+		cell.call("cumulative_hit", 9, 5)
+		var p2 := String(cell.call("cumulative_probe"))
+		var size_base := _probe_num(p1, "size=")
+		var size_over := _probe_num(p2, "size=")
+		_ok("BATON_H1 累积伤害：单个标签从 %s → %s（-12 原位累加，不另起 OVERKILL）" % [p1, p2],
+			p0.contains("show=0") and p1.contains("cum=3") and p2.contains("cum=12")
+			and p2.contains("show=1") and int(_probe_num(p2, "over=")) == 7)
+		_ok("BATON_H1 溢出段字号变大（%.0f → %.0f px）" % [size_base, size_over],
+			size_over > size_base and size_base >= float(JuiceCfg.settlement_cum_base_font_size()) - 1.0)
+		cell.call("cumulative_clear")
+		await process_frame
+		_ok("BATON_H1 累积数字可清理（切波/切场景不留残影）",
+			String(cell.call("cumulative_probe")).contains("show=0"))
+		cell.queue_free()
+		await process_frame
+
+	# ---- ② 意图状态与当前状态严格解耦（悬停 Level 1 只读 active statuses）----
+	var stage_scene := load("res://Screens/hud/RightEnemyStage.tscn") as PackedScene
+	var edoc := JsonFile.read_dict(ENEMIES_JSON, {})
+	var meta: Dictionary = {}
+	for row in JsonFile.read_dict(STATUS_JSON, {}).get("statuses", []):
+		var s: Dictionary = row
+		meta[String(s.get("id", ""))] = s
+	if stage_scene != null:
+		var stage: Control = stage_scene.instantiate() as Control
+		root.add_child(stage)
+		await process_frame
+		stage.call("setup_bubble", edoc.get("category_visuals", {}))
+		stage.call("set_chain_context", {"status_meta": meta})
+		var enemy_clean := {
+			"id": "gnoll_warlord", "name_key": "enemy.gnoll_warlord.name", "portrait": "",
+			"desc_key": "enemy.gnoll_warlord.desc", "hp": 30, "max_hp": 30, "block": 0,
+			"block_cap": 99, "alive": true, "statuses": [],
+			"intent": {
+				"id": "warcry", "intent_name_key": "enemy.gnoll_warlord.intent.warcry",
+				"bubble_text_key": "enemy.gnoll_warlord.bubble.warcry",
+				"action_desc_key": "enemy.gnoll_warlord.action.warcry",
+				"categories": ["buff"], "spawn_units": [], "spawn_towers": [],
+				"apply_statuses": [{"status_id": "strength", "stacks": 2,
+					"target": "enemy_army", "scope": "this_round"}],
+			},
+		}
+		stage.call("apply", [enemy_clean], {}, "planning")
+		await process_frame
+		var payload: Dictionary = stage.call("chain_payload_at", 0)
+		var blocks: Array = payload.get("l1_blocks", [])
+		var active_rows := -1
+		var intent_rows := -1
+		for b in blocks:
+			var bd: Dictionary = b
+			if String(bd.get("header_key", "")) == "tooltip.enemy.status_title":
+				active_rows = (bd.get("rows", []) as Array).size()
+			elif String(bd.get("header_key", "")) == "tooltip.enemy.intent_status_title":
+				intent_rows = (bd.get("rows", []) as Array).size()
+		_ok("BATON_H1 悬停面板：意图 Buff 不混进「自身状态」（active=%d / intent=%d）" % [
+				active_rows, intent_rows],
+			active_rows == 0 and intent_rows == 1, str(blocks))
+		# 反向：状态真的生效后才进「自身状态」列表。
+		var enemy_armed: Dictionary = enemy_clean.duplicate(true)
+		enemy_armed["statuses"] = [{"id": "strength", "stacks": 2}]
+		stage.call("apply", [enemy_armed], {}, "planning")
+		await process_frame
+		var payload2: Dictionary = stage.call("chain_payload_at", 0)
+		var active_rows2 := -1
+		for b in payload2.get("l1_blocks", []):
+			var bd2: Dictionary = b
+			if String(bd2.get("header_key", "")) == "tooltip.enemy.status_title":
+				active_rows2 = (bd2.get("rows", []) as Array).size()
+		_ok("反向验错：状态真正生效后立刻进「自身状态」（active=%d）" % active_rows2,
+			active_rows2 == 1, str(payload2.get("l1_blocks", [])))
+		stage.queue_free()
+		await process_frame
+
+	# ---- ③ 12 个新单位泛白巡检：换色后 0 违规；原始 GLB 必被抓出（反向验错）----
+	await _check_unit_whitening()
+
+
+## 泛白指纹：有真顶点色却没开 `vertex_color_use_as_albedo`，或"纯白 albedo + 无贴图 + 无顶点色"
+## （= 只剩白色）。只查 BaseMaterial3D；MatKit 的 ShaderMaterial 有自己的调色板，不算违规。
+func _white_violations(root: Node) -> int:
+	var n := 0
+	for mi in _all_meshes(root):
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var cols: Variant = null
+			var arrays: Array = mi.mesh.surface_get_arrays(i)
+			if arrays.size() > Mesh.ARRAY_COLOR:
+				cols = arrays[Mesh.ARRAY_COLOR]
+			var real_vcol := false
+			if cols is PackedColorArray:
+				for c in (cols as PackedColorArray):
+					if c.r < 0.995 or c.g < 0.995 or c.b < 0.995:
+						real_vcol = true
+						break
+			var m: Material = mi.get_surface_override_material(i)
+			if m == null:
+				m = mi.mesh.surface_get_material(i)
+			if not (m is BaseMaterial3D):
+				continue
+			var bm := m as BaseMaterial3D
+			if real_vcol and not bm.vertex_color_use_as_albedo:
+				n += 1
+				continue
+			var white := bm.albedo_color.r > 0.98 and bm.albedo_color.g > 0.98 \
+				and bm.albedo_color.b > 0.98 and bm.albedo_color.a > 0.5
+			if white and bm.albedo_texture == null and not bm.vertex_color_use_as_albedo:
+				n += 1
+	return n
+
+
+func _all_meshes(root: Node) -> Array:
+	var out: Array = []
+	var stack: Array = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D:
+			out.append(n)
+		for c in n.get_children():
+			stack.append(c)
+	return out
+
+
+func _check_unit_whitening() -> void:
+	var art := load("res://Screens/world/art/美术接口.gd")
+	if art == null:
+		_ok("BATON_H1 泛白巡检：ArtKit 可用", false, "美术接口.gd 加载失败")
+		return
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var checked := 0
+	var bad: Array[String] = []
+	var raw_bad := 0
+	for row in units_doc.get("units", []):
+		var u: Dictionary = row
+		if not bool(u.get("enabled", false)) or not bool(u.get("render", true)):
+			continue
+		var path := String(u.get("model_path", ""))
+		if path.is_empty() or not ResourceLoader.exists(path):
+			continue
+		checked += 1
+		var raw := (load(path) as PackedScene).instantiate() as Node3D
+		if raw != null:
+			if _white_violations(raw) > 0:
+				raw_bad += 1
+			raw.free()
+		var built: Variant = art.call("build_model", path, float(u.get("model_scale", 1.0)),
+			Vector3(0.6, 1.7, 0.5))
+		var model := built as Node3D
+		if model == null:
+			bad.append(String(u.get("id", "")) + ":build")
+			continue
+		art.call("apply_team_color", model, Color(0.16, 0.38, 0.78))
+		var v := _white_violations(model)
+		if v > 0:
+			bad.append("%s(%d)" % [String(u.get("id", "")), v])
+		model.free()
+	_ok("BATON_H1 泛白巡检：%d 件上场模型换色后 0 件泛白（顶点色/主体/透明槽全部正确）" % checked,
+		checked >= 12 and bad.is_empty(), ", ".join(bad))
+	_ok("反向验错：未换色的原始 GLB 至少有一件会被泛白指纹抓出（断言不是空跑）",
+		raw_bad > 0, "raw_bad=%d" % raw_bad)
 
 
 func _parent_chain(bar: Node) -> String:
@@ -9682,3 +10468,376 @@ func _check_baton_f_text() -> void:
 	_ok("BATON_F 文案：%d 条 ui.csv 无空列、占位变量全部在已知词表（0 个未解析）" % total,
 		empty.is_empty() and unknown.is_empty(),
 		"空列:" + ",".join(empty.slice(0, 4)) + " 未知变量:" + ",".join(unknown.slice(0, 6)))
+
+
+# ===========================================================================
+# BATON_H2：胜利战利品页 / 弯曲前进箭头 / 卡名颜色规范 / 虚幻锻锤升级 / 只读地图 / 事件悬停
+# ---------------------------------------------------------------------------
+# 纪律：断言全部读**活体场景 + 真实 Model 快照**，不读源码字符串猜行为；
+#       每条都能"故意改坏"打红（空卷轴行、自动弹三选一、返回当跳过、卡名不白、地图可点、
+#       事件复读文案、升级总时长越界、战斗内不暂停）。
+# ===========================================================================
+func _check_baton_h2() -> void:
+	var planning := JsonFile.read_dict(PLANNING_JSON, {})
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var vars := {"card": {}}
+
+	# ---- ① 全局弯曲箭头：四类房间同一组件、同一右下角安全位、同一文案 ----
+	var rooms := {
+		"BattleRewardOverlay.tscn": "RewardProceedArrow",
+		"ShopScreen.tscn": "ShopProceedArrow",
+		"CampfireScreen.tscn": "CampfireProceedArrow",
+		"EventScreen.tscn": "EventProceedArrow",
+	}
+	var arrows_ok := true
+	var anchors: Array = []
+	var arrow_miss: Array[String] = []
+	for file in rooms.keys():
+		var packed := load("res://Screens/run/" + String(file)) as PackedScene
+		if packed == null:
+			arrow_miss.append(String(file) + " load 失败")
+			arrows_ok = false
+			continue
+		var inst: Control = packed.instantiate() as Control
+		root.add_child(inst)
+		await process_frame
+		await process_frame
+		var arrow := inst.find_child(String(rooms[file]), true, false) as BaseButton
+		if arrow == null:
+			arrow_miss.append(String(file) + " 缺箭头")
+			arrows_ok = false
+			inst.queue_free()
+			continue
+		var script_path := ""
+		var sc := arrow.get_script() as Script
+		if sc != null:
+			script_path = String(sc.resource_path)
+		var vp := root.get_visible_rect().size
+		var r := arrow.get_global_rect()
+		var anchored := r.end.x > vp.x - 80.0 and r.end.y > vp.y - 80.0 and r.size.x >= 180.0
+		var label := str(arrow.get("label_text"))
+		if not script_path.ends_with("ProceedArrowButton.gd") or not anchored \
+				or label != _tr("run.proceed.default"):
+			arrows_ok = false
+			arrow_miss.append("%s 脚本=%s 锚点=%s 文案=%s" % [file, script_path.get_file(),
+				str(anchored), label])
+		anchors.append(Vector2(vp.x - r.end.x, vp.y - r.end.y))
+		inst.queue_free()
+		await process_frame
+	var same_anchor := true
+	if anchors.size() == 4:
+		for a in anchors:
+			if (a as Vector2).distance_to(anchors[0]) > 1.0:
+				same_anchor = false
+	_ok("BATON_H2 四类节点房间统一挂载弯曲「继续前进」箭头（脚本 / 文案 / 右下角安全位一致）",
+		arrows_ok and same_anchor, ", ".join(arrow_miss))
+
+	# ---- ② 战利品页：只渲染真实存在的条目（空卷轴行绝不出现）----
+	var reward_scene := load("res://Screens/run/BattleRewardOverlay.tscn") as PackedScene
+	if reward_scene == null:
+		_ok("BATON_H2 战利品场景可加载", false, "load 失败")
+		return
+	var reward: Control = reward_scene.instantiate() as Control
+	root.add_child(reward)
+	await process_frame
+	reward.call("open", {"pending_reward": {
+		"node_type": "battle", "gold": 25, "gold_claimed": false,
+		"scroll_id": "", "scroll_claimed": false,
+		"resolved": false, "choices": ["attack_infantry", "conscript", "charge"]}},
+		planning, units_doc, vars)
+	await process_frame
+	var p1 := String(reward.call("probe_text"))
+	_ok("BATON_H2 战利品动态条目：有金币 / 无卷轴 / 有卡牌 → gold_row=1 scroll_row=0 card_row=1（%s）" % p1,
+		p1.contains("gold_row=1") and p1.contains("scroll_row=0") and p1.contains("card_row=1")
+		and p1.contains("arrow=0"), p1)
+	var scroll_btn := reward.find_child("ScrollButton", true, false) as Control
+	_ok("BATON_H2 本场未掉落时卷轴行根本不渲染（不做「本场未掉落」空行 / 置灰行）",
+		scroll_btn != null and not scroll_btn.visible)
+	# 金币点击后：立刻入账 + +N 飞字 + 该行消失
+	reward.call("refresh", {"pending_reward": {
+		"node_type": "battle", "gold": 25, "gold_claimed": true,
+		"scroll_id": "", "scroll_claimed": false,
+		"resolved": false, "choices": ["attack_infantry"]}})
+	await process_frame
+	var p2 := String(reward.call("probe_text"))
+	var float_n := reward.find_child("LootFloat", true, false)
+	_ok("BATON_H2 金币行点击 → claimed=1 / gold_row=0 / 飞出 +N 字后消失",
+		p2.contains("claimed=1") and p2.contains("gold_row=0") and float_n != null, p2)
+	# 只有卷轴、没有金币 / 卡牌：金币行与卡牌行同样不得出现
+	reward.call("open", {"pending_reward": {
+		"node_type": "elite", "gold": 0, "gold_claimed": false,
+		"scroll_id": "scroll_strength", "scroll_claimed": false,
+		"resolved": true, "skipped": true, "choices": []}},
+		planning, units_doc, vars)
+	await process_frame
+	var p3 := String(reward.call("probe_text"))
+	_ok("BATON_H2 反向：无金币 / 无卡牌时只剩卷轴行（gold_row=0 card_row=0 scroll_row=1）",
+		p3.contains("gold_row=0") and p3.contains("card_row=0") and p3.contains("scroll_row=1"), p3)
+	reward.call("refresh", {"pending_reward": {
+		"node_type": "elite", "gold": 0, "gold_claimed": false,
+		"scroll_id": "scroll_strength", "scroll_claimed": true,
+		"resolved": true, "skipped": true, "choices": []}})
+	await process_frame
+	var p4 := String(reward.call("probe_text"))
+	_ok("BATON_H2 卷轴领取后行消失，全部真实条目处理完 → 弯曲箭头可点（arrow=1）",
+		p4.contains("scroll_row=0") and p4.contains("arrow=1"), p4)
+	reward.queue_free()
+	await process_frame
+
+	# ---- ③ 卡名颜色唯一规范：#FFFFFF / #5CE65C + 尾缀 +；升级变动数值翠绿 ----
+	var RunCardsRef := load("res://Screens/run/RunCards.gd")
+	var card_vars := {"card": {"attack_infantry": {"count": 4}}}
+	var base_meta: Dictionary = RunCardsRef.meta(
+		RunCardsRef.row(planning, "attack_infantry", false), planning, units_doc, card_vars)
+	var up_meta: Dictionary = RunCardsRef.meta(
+		RunCardsRef.row(planning, "attack_infantry", true), planning, units_doc, card_vars)
+	var card: Control = (load(CARD_SCENE) as PackedScene).instantiate() as Control
+	root.add_child(card)
+	await process_frame
+	card.call("setup", base_meta)
+	await process_frame
+	var base_title := String(card.call("title_visual_probe"))
+	card.call("setup", up_meta)
+	await process_frame
+	var up_title := String(card.call("title_visual_probe"))
+	var up_desc := String(card.call("desc_visual_probe")).to_lower()
+	_ok("BATON_H2 未升级卡名 = 纯白 #FFFFFF（%s）" % base_title,
+		base_title.contains("color=ffffff") and not base_title.contains("+"))
+	_ok("BATON_H2 已升级卡名 = 翠绿 #5CE65C 且末尾恰好一个 +（%s）" % up_title,
+		up_title.contains("color=5ce65c") and up_title.contains("+")
+		and not up_title.contains("++"))
+	_ok("BATON_H2 升级后变动的数值显示翠绿（bbcode 里命中 #5ce65c 的新数值）",
+		up_desc.contains("[color=#5ce65c]5[/color]") or up_desc.contains("[color=#5CE65C]".to_lower()),
+		up_desc.substr(0, 160))
+	card.queue_free()
+	await process_frame
+
+	# ---- ④ 虚幻锻锤升级演出：总时长 / 3 锤 / 第 3 锤蜕变 / 点击加速 ----
+	var run_packed := load("res://Screens/run/RunRoot.tscn") as PackedScene
+	if run_packed == null:
+		_ok("BATON_H2 RunRoot 可加载", false, "load 失败")
+		return
+	var inst: Node = run_packed.instantiate()
+	root.add_child(inst)
+	for _i in 6:
+		await process_frame
+	await create_timer(0.6).timeout
+	var total := JuiceCfg.upgrade_total_sec()
+	_ok("BATON_H2 升级演出总时长 %.2fs 落在 1.1s ~ 1.3s（参数收口 juice_config）" % total,
+		total >= 1.1 and total <= 1.3, "%.3f" % total)
+	var fx := inst.find_child("UpgradeFx", true, false)
+	var hammer := fx.find_child("PhantomHammer", true, false) if fx != null else null
+	var sparks := fx.find_child("Sparks", true, false) if fx != null else null
+	_ok("BATON_H2 虚空锻锤与锻造火星是程序化节点（PhantomHammer / CPUParticles2D Sparks）",
+		hammer != null and sparks != null and sparks is CPUParticles2D)
+	var started := bool(inst.call("debug_play_upgrade", "attack_infantry"))
+	await create_timer(0.30).timeout
+	var mid := str(inst.get("upgrade_probe"))
+	await create_timer(total + 0.6).timeout
+	var done := str(inst.get("upgrade_probe"))
+	_ok("BATON_H2 升级演出真实播放：中段 playing=1 / 3 锤，结束 phase=done finished=1（%s → %s）" % [
+		mid, done],
+		started and mid.contains("playing=1") and mid.contains("strikes=")
+		and done.contains("phase=done") and done.contains("finished=1"), done)
+	_ok("BATON_H2 第 3 锤落下后卡面切到升级数据：卡名翠绿 + 尾缀 +（%s）" % done,
+		done.contains("color=5ce65c") and done.contains("+"), done)
+	var started2 := bool(inst.call("debug_play_upgrade", "attack_infantry"))
+	await create_timer(0.18).timeout
+	if fx != null:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = true
+		ev.position = Vector2(12, 12)
+		fx.call("_gui_input", ev)
+	await create_timer(0.8).timeout
+	var fast := str(inst.get("upgrade_probe"))
+	_ok("BATON_H2 点击任意位置可加速结束（accel=1 / playing=0）",
+		started2 and fast.contains("accel=1") and fast.contains("playing=0"), fast)
+
+	# ---- ⑤ 只读大地图浮层：房间内打开 / 当前节点高亮 / 节点锁死 / 可滚到 Boss ----
+	inst.call("debug_show_shop")
+	await create_timer(0.5).timeout
+	var overlay := inst.find_child("MapOverlay", true, false)
+	var ov_map := inst.find_child("OverlayMap", true, false)
+	inst.call("debug_open_map_overlay")
+	await create_timer(0.25).timeout
+	var mp := str(inst.get("map_overlay_probe"))
+	_ok("BATON_H2 房间内打开只读大地图：open=1 / readonly=1 / 地图真实渲染（%s）" % mp,
+		mp.contains("open=1") and mp.contains("readonly=1") and mp.contains("nodes="), mp)
+	var info: Dictionary = inst.get("_info")
+	var active := int(info.get("active_node", -1))
+	var disp := ""
+	if overlay != null and active >= 0:
+		disp = str(overlay.call("debug_node_display", active))
+	_ok("BATON_H2 地图高亮玩家当前所在节点（active=%d display=%s）" % [active, disp],
+		active >= 0 and disp == "current", disp)
+	var ov_nodes: Array = []
+	if ov_map != null:
+		ov_nodes = ov_map.find_children("RunNode_*", "Button", true, false)
+	var clickable := 0
+	for n in ov_nodes:
+		var b := n as Button
+		if b != null and b.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			clickable += 1
+	_ok("BATON_H2 只读锁定：浮层里 %d 个节点全部 MouseFilter=IGNORE（点不跳房间）" % ov_nodes.size(),
+		ov_nodes.size() > 0 and clickable == 0, "clickable=%d" % clickable)
+	var scroll_before := ""
+	if ov_map != null:
+		scroll_before = str(ov_map.get("scroll_probe"))
+	if overlay != null:
+		overlay.call("debug_scroll_to_layer", int(info.get("layers", 9)))
+	await create_timer(0.35).timeout
+	var scroll_after := ""
+	if ov_map != null:
+		scroll_after = str(ov_map.get("scroll_probe"))
+	_ok("BATON_H2 可滚动浏览整层路线（含关底 Boss 路线）：target %.1f → %.1f / max %.1f" % [
+		_probe_num(scroll_before, "target="), _probe_num(scroll_after, "target="),
+		_probe_num(scroll_after, "max=")],
+		_probe_num(scroll_after, "max=") > 0.0
+		and absf(_probe_num(scroll_after, "target=") - _probe_num(scroll_before, "target=")) > 1.0
+		and _probe_num(scroll_after, "target=") < 5.0, scroll_after)
+	if overlay != null:
+		overlay.call("_unhandled_input", _h2_key(KEY_M))
+	await create_timer(0.35).timeout
+	var overlay_still_open := false
+	if overlay != null:
+		overlay_still_open = bool(overlay.call("is_open"))
+	_ok("BATON_H2 按 M 平滑关闭浮层（关闭后地图开关复位）",
+		not bool(inst.call("map_overlay_open")) and not overlay_still_open)
+
+	# ---- ⑥ 战斗内：HUD 地图按钮可开 / 自动暂停 / 关闭恢复 ----
+	inst.call("debug_start_battle")
+	await create_timer(1.4).timeout
+	var hud := inst.find_child("BattleHUD", true, false)
+	var map_btn: Button = null
+	if hud != null:
+		map_btn = hud.find_child("MapButton", true, false) as Button
+	if map_btn != null:
+		map_btn.pressed.emit()
+	await create_timer(0.25).timeout
+	var opened_in_battle := bool(inst.call("map_overlay_open"))
+	var paused_in_battle := paused
+	if overlay != null:
+		overlay.call("_unhandled_input", _h2_key(KEY_ESCAPE))
+	await create_timer(0.4).timeout
+	_ok("BATON_H2 战斗内点 HUD 地图按钮 → 浮层打开并暂停战斗（paused=%s）" % str(paused_in_battle),
+		opened_in_battle and paused_in_battle, "open=%s paused=%s" % [str(opened_in_battle), str(paused_in_battle)])
+	_ok("BATON_H2 关闭浮层后战斗恢复（paused=false）",
+		not paused and not bool(inst.call("map_overlay_open")), "paused=%s" % str(paused))
+
+	# ---- ⑦ 事件悬停：诅咒牌实景 + 机制词条；纯数值选项不弹重复气泡 ----
+	inst.call("debug_show_event", "event_black_iron_peddler")
+	await create_timer(0.9).timeout
+	var event := inst.find_child("EventScreen", true, false)
+	var tip := ""
+	var tip_texts := {}
+	if event != null:
+		event.call("debug_hover_option", 0, true)
+		await create_timer(0.25).timeout
+		tip = str(inst.get("event_tip_probe"))
+		tip_texts = event.call("debug_tip_texts") as Dictionary
+	_ok("BATON_H2 事件选项悬停：自动解析诅咒卡 → cards=1，并命中机制词条（%s）" % tip,
+		tip.contains("cards=1") and tip.contains("kws=") and not tip.contains("kws=0"), tip)
+	var curse_name := _tr("card.curse_iron_shackle")
+	var echo_name := _tr("enchant.echo.name")
+	var kw_names: Array = tip_texts.get("keywords", [])
+	var has_echo := false
+	for raw in kw_names:
+		if String(raw) == echo_name:
+			has_echo = true
+	_ok("BATON_H2 悬停区挂的是完整卡牌组件（诅咒牌标题 = %s）" % curse_name,
+		String(tip_texts.get("card", "")).contains(curse_name), str(tip_texts.get("card", "")))
+	_ok("BATON_H2 机制词条直读统一词典（%s + 标准解释；命中：%s）" % [echo_name, str(kw_names)],
+		has_echo and not String(tip_texts.get("desc", "")).is_empty(), str(kw_names))
+	var tip_box: Control = null
+	if event != null:
+		tip_box = event.find_child("EventHoverTip", true, false) as Control
+	var tip_all := ""
+	if tip_box != null:
+		for lbl in tip_box.find_children("*", "Label", true, false):
+			tip_all += String((lbl as Label).text) + "|"
+	_ok("BATON_H2 悬停说明绝不复读选项按钮文案（不含「烙印军令」）",
+		not tip_all.contains("烙印军令"), tip_all.substr(0, 120))
+	if tip_box != null:
+		var tr := tip_box.get_global_rect()
+		var vp2 := root.get_visible_rect().size
+		_ok("BATON_H2 悬停说明自适应不出屏（%.0f,%.0f → %.0f,%.0f / 屏幕 %.0fx%.0f）" % [
+			tr.position.x, tr.position.y, tr.end.x, tr.end.y, vp2.x, vp2.y],
+			tr.position.x >= 0.0 and tr.position.y >= 0.0
+			and tr.end.x <= vp2.x + 0.5 and tr.end.y <= vp2.y + 0.5)
+	if event != null:
+		event.call("debug_hover_option", 0, false)
+		event.call("debug_hover_option", 1, true)
+		await create_timer(0.2).timeout
+		var tip2 := str(inst.get("event_tip_probe"))
+		_ok("BATON_H2 纯金币 / 纯数值选项（无卡牌、无词条）不弹无意义气泡",
+			tip2.begins_with("tip=0"), tip2)
+	# 事件里的「锻造」入口必须与营火共用同一支虚幻锻锤演出。
+	inst.call("debug_show_event", "event_blacksmith")
+	await create_timer(0.9).timeout
+	inst.call("_on_event_option", 0)
+	await create_timer(0.35).timeout
+	inst.call("_on_picker_confirmed", 0)
+	await create_timer(0.35).timeout
+	var ev_up := str(inst.get("upgrade_probe"))
+	_ok("BATON_H2 事件「锻造」入口 → 同一支虚幻锻锤升级演出（playing=1）",
+		ev_up.contains("playing=1"), ev_up)
+	await create_timer(JuiceCfg.upgrade_total_sec() + 0.5).timeout
+	inst.queue_free()
+	await process_frame
+
+	# ---- ⑧ 胜利 → 战利品页 → 三选一 / 返回 / 跳过 → 继续前进 回大地图（完整闭环）----
+	var run2: Node = run_packed.instantiate()
+	root.add_child(run2)
+	for _i in 6:
+		await process_frame
+	await create_timer(0.6).timeout
+	run2.call("debug_show_reward_no_scroll")
+	await create_timer(0.4).timeout
+	var rp1 := str(run2.get("reward_probe"))
+	var runp1 := str(run2.get("run_probe"))
+	_ok("BATON_H2 两段式：战斗胜利先停在战利品页，三选一绝不自动弹出（reward=1 modal=0）",
+		runp1.contains("reward=1") and runp1.contains("modal=0") and rp1.contains("open=1"), runp1)
+	_ok("BATON_H2 战利品页按真实掉落生成（有金币 / 有卡牌 / 无卷轴行）：%s" % rp1,
+		rp1.contains("gold_row=1") and rp1.contains("card_row=1") and rp1.contains("scroll_row=0"), rp1)
+	run2.call("debug_open_reward_modal")
+	await create_timer(0.35).timeout
+	_ok("BATON_H2 点「卡牌奖励」行才弹三选一（modal=1）",
+		str(run2.get("run_probe")).contains("modal=1")
+		and str(run2.get("reward_modal_probe")).contains("choices=3"))
+	run2.call("debug_reward_back")
+	await create_timer(0.45).timeout
+	var rp_back := str(run2.get("reward_probe"))
+	_ok("BATON_H2 三选一「返回」：回战利品页且奖励未消费（modal=0 resolved=0 card_row=1）",
+		str(run2.get("run_probe")).contains("modal=0") and rp_back.contains("resolved=0")
+		and rp_back.contains("card_row=1"), rp_back)
+	run2.call("debug_open_reward_modal")
+	await create_timer(0.35).timeout
+	run2.call("debug_reward_skip")
+	await create_timer(0.45).timeout
+	var rp_skip := str(run2.get("reward_probe"))
+	_ok("BATON_H2 三选一「跳过」：卡牌奖励行标记已处理并移除（resolved=1 card_row=0）",
+		rp_skip.contains("resolved=1") and rp_skip.contains("card_row=0"), rp_skip)
+	run2.call("debug_reward_claim_gold")
+	await create_timer(0.08).timeout
+	var rp_gold := str(run2.get("reward_probe"))
+	var loot_float := run2.find_child("LootFloat", true, false)
+	_ok("BATON_H2 金币行点击 → 立即入账 + 飞字 + 行消失（claimed=1 gold_row=0）",
+		rp_gold.contains("claimed=1") and rp_gold.contains("gold_row=0") and loot_float != null,
+		rp_gold)
+	run2.call("debug_reward_continue")
+	await create_timer(0.4).timeout
+	_ok("BATON_H2 点右下角弯曲箭头「继续前进」→ 关闭战利品页回大地图（reward=0）",
+		str(run2.get("run_probe")).contains("reward=0")
+		and str(run2.get("reward_probe")).contains("open=0"))
+	run2.queue_free()
+	await process_frame
+
+
+func _h2_key(code: Key) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = true
+	return ev
+

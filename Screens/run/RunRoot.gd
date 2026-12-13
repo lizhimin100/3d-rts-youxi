@@ -35,6 +35,10 @@ const EVENTS_JSON := "res://Content/data/events.json"
 @onready var _deck_picker: Control = %DeckPicker
 @onready var _deck_viewer: Control = %DeckViewer
 @onready var _battle_slot: Node = %BattleSlot
+## BATON_H2：只读大地图浮层（独立 CanvasLayer：战斗场景里 RunLayer 隐藏时它照样能开）。
+@onready var _map_overlay: Control = %MapOverlay
+## BATON_H2：全局虚幻锻锤升级演出（营火 / 事件 / 任意升级入口共用这一份）。
+@onready var _upgrade_fx: Control = %UpgradeFx
 ## BATON_15B：金币旁**唯一**那组 3 槽卷轴栏。地图 / 商店 / 营火挂在长局顶栏上，
 ## 进战斗规划期用 `reparent` 临时挂到战斗 HUD 的 ScrollSlotHost，退出再挂回来 ——
 ## 全场景树永远只有这一份，不存在"第二条卷轴栏"。
@@ -64,6 +68,11 @@ var process_probe := 0
 var _probe_wait := 0.0
 var _battle: Node = null
 var _data_ok := false
+## BATON_H2：只读地图浮层是否打开；战斗内打开时由它负责暂停 / 恢复。
+var _map_open := false
+var _map_paused_tree := false
+## BATON_H2：升级演出（1.1~1.3s）期间的阻塞标志：演出没播完，营火/事件不刷新界面。
+var _upgrade_playing := false
 
 ## 截图 / 自检探针（shot_runner 读场景属性）。
 var run_probe := "hp=0 gold=0 layer=0"
@@ -82,6 +91,10 @@ var reward_probe := ""
 var reward_modal_probe := ""
 ## BATON_A：顶栏牌堆图标读数（基准坐标 / 抖动后漂移 / 张数 / 飞牌终点矩形）。
 var deck_probe := ""
+## BATON_H2：只读地图浮层 / 升级演出 / 事件悬停说明读数。
+var map_overlay_probe := ""
+var upgrade_probe := ""
+var event_tip_probe := ""
 
 
 func _ready() -> void:
@@ -196,6 +209,7 @@ func _build_scroll_meta() -> void:
 ## 战斗浮条已删除（BATON_15B）：卷轴只认长局顶栏金币旁那一组 3 槽，进战斗时整组搬过去。
 func _wire() -> void:
 	_topbar.connect("deck_requested", _open_deck_viewer)
+	_topbar.connect("map_requested", toggle_map_overlay)
 	_scroll_bar = _topbar.call("scroll_bar") as Control
 	if _scroll_bar != null:
 		scroll_mount = "top"
@@ -213,13 +227,16 @@ func _wire() -> void:
 	_reward.connect("claim_gold_requested", _on_claim_gold)
 	_reward.connect("claim_scroll_requested", _on_claim_scroll)
 	_reward.connect("card_chosen_requested", _on_reward_card)
-	_reward.connect("skip_requested", _on_reward_skip)
 	_reward.connect("continue_requested", _on_reward_continue)
 	_reward.connect("card_modal_requested", _open_card_modal)
 	_card_modal.connect("card_chosen_requested", _on_card_modal_chosen)
 	_card_modal.connect("skip_requested", _on_reward_skip)
 	_card_modal.connect("deck_hit", _on_reward_deck_hit)
 	_card_modal.connect("closed", _on_card_modal_closed)
+	if _upgrade_fx != null and is_instance_valid(_upgrade_fx):
+		_upgrade_fx.connect("finished", _on_upgrade_finished)
+	if _map_overlay != null and is_instance_valid(_map_overlay):
+		_map_overlay.connect("closed", _on_map_overlay_closed)
 	_shop.connect("buy_requested", _on_shop_buy)
 	_shop.connect("scroll_buy_requested", _on_shop_scroll_buy)
 	_shop.connect("tech_buy_requested", _on_shop_buy_tech)
@@ -242,6 +259,7 @@ func _wire() -> void:
 func _start_new_run(seed_value: Variant = "") -> void:
 	if not _data_ok:
 		return
+	_close_map_overlay()
 	_free_battle()
 	# BATON_C：新局 = 新的一张空白卷轴；战斗 / 商店 / 营火 / 地图重开都不清笔画。
 	if _map_draw_state != null:
@@ -273,6 +291,7 @@ func _start_new_run(seed_value: Variant = "") -> void:
 	_event.visible = false
 	_picker_context = ""
 	_event_pending_option = -1
+	_upgrade_playing = false
 	_scroll_sig = ""
 	_refresh_all()
 	_show_map()
@@ -411,10 +430,16 @@ func _probe_update() -> void:
 			canvas_height_px = ch as float
 	if _topbar != null and _topbar.has_method("deck_shake_probe"):
 		deck_probe = String(_topbar.call("deck_shake_probe"))
+	if _map_overlay != null and is_instance_valid(_map_overlay) and _map_overlay.has_method("probe_text"):
+		map_overlay_probe = String(_map_overlay.call("probe_text"))
+	if _upgrade_fx != null and is_instance_valid(_upgrade_fx) and _upgrade_fx.has_method("probe_text"):
+		upgrade_probe = String(_upgrade_fx.call("probe_text"))
+	if _event != null and is_instance_valid(_event) and _event.has_method("tip_probe"):
+		event_tip_probe = String(_event.call("tip_probe"))
 	var modal_open := 0
 	if _card_modal != null and is_instance_valid(_card_modal) and bool(_card_modal.call("is_open")):
 		modal_open = 1
-	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d" % [
+	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d map_open=%d upgrade=%d event_tip=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 9)),
 		int(_info.get("deck_count", 0)),
@@ -429,7 +454,10 @@ func _probe_update() -> void:
 		battle_phase, hand_n, picker_sel, event_open, event_resolved, event_id,
 		scroll_menu, scroll_mount, process_probe, modal_open,
 		int(_info.get("researched_techs", []).size()) if _info.get("researched_techs", []) is Array else 0,
-		_shop_tech_sold()]
+		_shop_tech_sold(),
+		1 if _map_open else 0,
+		1 if _upgrade_playing else 0,
+		1 if event_tip_probe.begins_with("tip=1") else 0]
 
 
 ## BATON_E：商店里已经买走的科技格数（probe 用，避免和卡牌 else "sold=" 混读）。
@@ -461,6 +489,69 @@ func _show_map() -> void:
 	_probe_update()
 
 
+# ===========================================================================
+# BATON_H2 只读大地图浮层（顶栏按钮 / M 键 / Esc / 点空白遮罩关闭）
+# ===========================================================================
+func toggle_map_overlay() -> void:
+	if _map_open:
+		_close_map_overlay()
+	else:
+		_open_map_overlay()
+
+
+func _open_map_overlay() -> void:
+	if _handle == 0 or _map_overlay == null or not is_instance_valid(_map_overlay):
+		return
+	if _map_open:
+		return
+	_map_open = true
+	_topbar.call("set_map_active", true)
+	# 战斗内打开：暂停战斗（浮层 process_mode=ALWAYS，自己照常响应 M / Esc / 关闭按钮）。
+	if _battle != null and is_instance_valid(_battle) and not get_tree().paused:
+		get_tree().paused = true
+		_map_paused_tree = true
+	_map_overlay.call("open", _info)
+	_probe_update()
+
+
+func _close_map_overlay() -> void:
+	if _map_overlay != null and is_instance_valid(_map_overlay) \
+			and bool(_map_overlay.call("is_open")):
+		_map_overlay.call("close")
+	_release_map_pause()
+	_map_open = false
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.call("set_map_active", false)
+	_probe_update()
+
+
+func _on_map_overlay_closed() -> void:
+	_release_map_pause()
+	_map_open = false
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.call("set_map_active", false)
+	_probe_update()
+
+
+func _release_map_pause() -> void:
+	if _map_paused_tree:
+		_map_paused_tree = false
+		get_tree().paused = false
+
+
+## 全局快捷键 M：打开 / 关闭只读大地图（任意节点房间 + 战斗中）。Esc 由浮层自己处理。
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var k := event as InputEventKey
+		if not k.pressed or k.echo:
+			return
+		if k.keycode == KEY_M:
+			if _map_open:
+				return
+			toggle_map_overlay()
+			get_viewport().set_input_as_handled()
+
+
 func _show_shop() -> void:
 	_run_layer.visible = true
 	_map.visible = true
@@ -489,7 +580,7 @@ func _show_event() -> void:
 	_shop.visible = false
 	_campfire.visible = false
 	_event.visible = true
-	_event.call("set_event", _info, _planning, _units, _card_vars)
+	_event.call("set_event", _info, _planning, _units, _card_vars, _events_doc)
 	_event.call("refresh", _info)
 	_refresh_topbar(true)
 	_probe_update()
@@ -509,7 +600,7 @@ func _on_node_selected(node_id: int) -> void:
 	var kind := String(enter.get("kind", ""))
 	match kind:
 		"battle":
-			_start_battle(String(enter.get("level_id", "")))
+			_start_battle(String(enter.get("level_id", "")), String(enter.get("node_type", "")))
 		"shop":
 			_refresh_all()
 			_show_shop()
@@ -524,7 +615,8 @@ func _on_node_selected(node_id: int) -> void:
 # ===========================================================================
 # 战斗
 # ===========================================================================
-func _start_battle(level_id: String) -> void:
+func _start_battle(level_id: String, node_type: String = "") -> void:
+	_close_map_overlay()
 	if _battle != null and is_instance_valid(_battle):
 		_free_battle()
 	var scene := (load(BATTLE_SCENE_PATH) as PackedScene).instantiate()
@@ -538,9 +630,13 @@ func _start_battle(level_id: String) -> void:
 	scene.call("set_run_context", level_id, int(_info.get("hp", 80)),
 		int(_info.get("max_hp", 80)), _info.get("deck", []),
 		int(_info.get("gold", 0)), _display_layer(),
-		int(_info.get("layers", 9)), self, battle_seed, _info.get("researched_techs", []))
+		int(_info.get("layers", 9)), self, battle_seed, _info.get("researched_techs", []),
+		node_type)
 	_run_layer.visible = false
 	_battle_slot.add_child(scene)
+	# BATON_H2：战斗 HUD 顶栏的「地图」图标接到唯一那份只读大地图浮层。
+	if scene.has_method("bind_run_map"):
+		scene.call("bind_run_map", Callable(self, "toggle_map_overlay"))
 	_mount_scroll_bar_in_battle()
 	_refresh_scroll_bars()
 	_probe_update()
@@ -575,8 +671,8 @@ func on_battle_finished(outcome: String, player_hp: int) -> void:
 	elif _info.get("pending_reward", null) != null:
 		_show_map()
 		_reward.call("open", _info, _planning, _units, _card_vars)
-		# BATON_A：战后直接把三选一弹到屏幕正中（StS 口径）；跳过 / 选完自然回到战利品面板。
-		_open_card_modal()
+		# BATON_H2 两段式：先停在《战斗胜利 / 战利品》页；
+		# 玩家点「卡牌奖励」行才弹三选一（绝不自动弹出）。
 		_probe_update()
 	else:
 		_show_map()
@@ -735,6 +831,29 @@ func _on_reward_continue() -> void:
 
 
 # ===========================================================================
+# BATON_H2 全局虚幻锻锤升级演出（营火 / 事件共用；未来商店 / 奖励升级也走这里）
+# ===========================================================================
+func _play_upgrade_fx(card_id: String) -> void:
+	if card_id.is_empty():
+		return
+	if _upgrade_fx == null or not is_instance_valid(_upgrade_fx):
+		return
+	if bool(_upgrade_fx.call("is_playing")):
+		return
+	var anchor := Rect2()
+	if _topbar != null and _topbar.has_method("deck_anchor_rect"):
+		anchor = _topbar.call("deck_anchor_rect") as Rect2
+	_upgrade_playing = true
+	_upgrade_fx.call("play", card_id, _planning, _units, _card_vars, anchor)
+	_probe_update()
+
+
+func _on_upgrade_finished() -> void:
+	_upgrade_playing = false
+	_probe_update()
+
+
+# ===========================================================================
 # 商店
 # ===========================================================================
 func _on_shop_buy(slot: int) -> void:
@@ -851,11 +970,18 @@ func _on_picker_cards_confirmed(indices: Array) -> void:
 
 
 func _on_forge_confirmed(deck_index: int) -> void:
+	# 升级前的那一行（牌组快照）—— 升级演出要用它做"原卡"卡面。
+	var before_row := _deck_row(deck_index)
 	var res: Dictionary = _mdl.call("RunCampfireForge", _handle, deck_index)
 	_info = res
 	if bool(res.get("ok", false)):
+		var card_id := String(res.get("card_id", ""))
+		if card_id.is_empty():
+			card_id = String(before_row.get("card_id", ""))
 		_campfire.call("show_toast", I18n.t("run.campfire.forge.done", {
-			"name": I18n.t("card." + String(res.get("card_id", "")))}), 1.5)
+			"name": I18n.t("card." + card_id)}), 1.5)
+		# BATON_H2：营火锻造 → 全局虚幻锻锤升级演出（与事件升级共用同一份）。
+		_play_upgrade_fx(card_id)
 	else:
 		_campfire.call("show_toast", _reason_text(String(res.get("reason", ""))))
 	_refresh_all()
@@ -936,7 +1062,6 @@ func _model_event_choose(index: int, deck_index: int) -> void:
 	var res: Dictionary = _mdl.call("RunEventChoose", _handle, index, deck_index)
 	_apply_event_result(index, res)
 
-
 ## 多选版：下标数组原样交给 Model（规则层负责数量 / 去重 / 资格）。
 func _model_event_choose_many(index: int, indices: Array) -> void:
 	var res: Dictionary = _mdl.call("RunEventChooseMany", _handle, index, indices)
@@ -970,8 +1095,33 @@ func _apply_event_result(index: int, res: Dictionary) -> void:
 	_event_pending_option = -1
 	_scroll_sig = ""
 	_event.call("refresh", _info)
+	# BATON_H2：事件里的「锻造 / 随机升级」→ 与营火同一支虚幻锻锤演出。
+	if _event_option_upgrades(index):
+		var ev_snap: Variant = res.get("event", {})
+		if ev_snap is Dictionary:
+			var cid := String((ev_snap as Dictionary).get("result_card_id", ""))
+			if not cid.is_empty():
+				_play_upgrade_fx(cid)
 	_refresh_topbar(true)
 	_probe_update()
+
+
+## 当前事件的选择项是否是"升级卡牌"（只读 events.json 的 upgrade_card / random_upgrade_card）。
+func _event_option_upgrades(index: int) -> bool:
+	if _events_doc.is_empty() or index < 0:
+		return false
+	var ev: Dictionary = _info.get("event", {})
+	var event_id := String(ev.get("event_id", ""))
+	for raw in _events_doc.get("events", []):
+		var row: Dictionary = raw
+		if String(row.get("id", "")) != event_id:
+			continue
+		var opts: Array = row.get("options", [])
+		if index >= opts.size():
+			return false
+		var opt: Dictionary = opts[index]
+		return bool(opt.get("upgrade_card", false)) or bool(opt.get("random_upgrade_card", false))
+	return false
 
 
 func _on_event_continue() -> void:
@@ -1102,6 +1252,89 @@ func debug_show_reward_modal() -> void:
 	_open_card_modal()
 
 
+# ===========================================================================
+# BATON_H2 截图 / 自检钩子（胜利战利品 / 地图浮层 / 升级演出）
+# ===========================================================================
+## 找一个**有金币、没有掉卷轴**的真实战斗奖励，停在《战斗胜利 / 战利品》页：
+## 用来核验"本场没掉卷轴时绝不渲染空卷轴行"。
+func debug_show_reward_no_scroll() -> void:
+	var found := false
+	for i in 96:
+		_start_new_run(str(13013 + i))
+		var node := _find_available(-1, "battle")
+		if node.is_empty():
+			return
+		_mdl.call("RunEnterNode", _handle, int(node.get("id", -1)))
+		_info = _mdl.call("RunBattleFinished", _handle, "win", 70)
+		var pending: Variant = _info.get("pending_reward", null)
+		if pending is Dictionary:
+			var pd: Dictionary = pending
+			var choices: Array = pd.get("choices", [])
+			if int(pd.get("gold", 0)) > 0 and String(pd.get("scroll_id", "")).is_empty() \
+					and not choices.is_empty():
+				found = true
+				break
+	# 全部种子都掉卷轴（极不可能）：仍停在最后一局的战利品页，让截图配方自己报红。
+	print("[run] debug_show_reward_no_scroll found=%s" % str(found))
+	_refresh_all()
+	_show_map()
+	_reward.call("open", _info, _planning, _units, _card_vars)
+	_probe_update()
+
+
+## 真实入口：打开卡牌三选一（战利品页的「卡牌奖励」行走的就是这条）。
+func debug_open_reward_modal() -> void:
+	if not bool(_reward.call("is_open")):
+		debug_show_reward_no_scroll()
+	_open_card_modal()
+
+
+func debug_reward_back() -> void:
+	if _card_modal != null and is_instance_valid(_card_modal):
+		_card_modal.call("debug_back")
+	_probe_update()
+
+
+func debug_reward_skip() -> void:
+	if _card_modal != null and is_instance_valid(_card_modal) \
+			and bool(_card_modal.call("is_open")):
+		_card_modal.call("debug_skip")
+		return
+	_on_reward_skip()
+	_probe_update()
+
+
+func debug_reward_claim_gold() -> void:
+	_on_claim_gold()
+
+
+func debug_reward_continue() -> void:
+	_on_reward_continue()
+
+
+## 打开 / 关闭只读大地图浮层（与顶栏按钮、M 键同一条代码路径）。
+func debug_open_map_overlay() -> void:
+	_open_map_overlay()
+
+
+func debug_close_map_overlay() -> void:
+	_close_map_overlay()
+
+
+func map_overlay_open() -> bool:
+	return _map_open
+
+
+## 播一次升级演出（默认用一张真实存在 upgrade 段的卡：attack_infantry）。
+func debug_play_upgrade(card_id: String = "attack_infantry") -> bool:
+	_play_upgrade_fx(card_id)
+	return _upgrade_playing
+
+
+func upgrade_playing() -> bool:
+	return _upgrade_playing
+
+
 ## BATON_A 截图钩子：点亮第 index 张奖励卡的悬停态（放大 + 金色光晕）。
 func debug_reward_hover(index: int) -> void:
 	if _card_modal != null and is_instance_valid(_card_modal):
@@ -1143,7 +1376,7 @@ func debug_start_battle() -> void:
 	if enter.is_empty():
 		return
 	var level_id := String(enter.get("level_id", ""))
-	_start_battle(level_id)
+	_start_battle(level_id, String(enter.get("node_type", "")))
 
 
 ## BATON_F 截图钩子：真实拾取【老兵印记】（遗物 → enchant_card 随机刻轻便），
@@ -1159,7 +1392,7 @@ func debug_battle_enchanted_card() -> void:
 	var enter := _debug_navigate("battle", "")
 	if enter.is_empty():
 		return
-	_start_battle(String(enter.get("level_id", "")))
+	_start_battle(String(enter.get("level_id", "")), String(enter.get("node_type", "")))
 
 
 func debug_show_shop() -> void:
@@ -1211,7 +1444,7 @@ func debug_scroll_battle() -> void:
 	_info = _mdl.call("RunInfo", _handle)
 	var enter := _debug_navigate("battle", "")
 	if not enter.is_empty():
-		_start_battle(String(enter.get("level_id", "")))
+		_start_battle(String(enter.get("level_id", "")), String(enter.get("node_type", "")))
 	_refresh_all()
 
 

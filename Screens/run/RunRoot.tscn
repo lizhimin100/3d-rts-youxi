@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/RunRoot.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://Screens/run/EventScreen.tscn" id="10_event"]
@@ -11,6 +11,8 @@
 [ext_resource type="PackedScene" path="res://Screens/run/RunDeckPicker.tscn" id="8_picker"]
 [ext_resource type="PackedScene" path="res://Screens/hud/DeckPileViewer.tscn" id="9_deck"]
 [ext_resource type="PackedScene" path="res://Screens/run/CardRewardModal.tscn" id="11_cardreward"]
+[ext_resource type="PackedScene" path="res://Screens/run/RunMapOverlay.tscn" id="12_mapoverlay"]
+[ext_resource type="PackedScene" path="res://Screens/ui/CardUpgradeEffectOverlay.tscn" id="13_upgradefx"]
 
 [node name="RunRoot" type="Node"]
 script = ExtResource("1_script")
@@ -94,4 +96,13 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 
 [node name="BattleSlot" type="Node" parent="."]
+unique_name_in_owner = true
+
+[node name="OverlayLayer" type="CanvasLayer" parent="."]
+layer = 9
+
+[node name="MapOverlay" parent="OverlayLayer" instance=ExtResource("12_mapoverlay")]
+unique_name_in_owner = true
+
+[node name="UpgradeFx" parent="OverlayLayer" instance=ExtResource("13_upgradefx")]
 unique_name_in_owner = true

@@ -154,7 +154,7 @@
 		"note": "2026-12-06 BATON_14：胜方幸存单位**保留模型原地发光凯旋**，光团从胸口升腾抽离；归零瞬间头像裂开 + 失败气泡停留。时长/颜色/震幅全部是观感旋钮，代码不写死。",
 		"orb_emerge_duration": 0.28,
 		"orb_emerge_rise_px": 54.0,
-		"unit_glow_alpha": 0.50,
+		"unit_glow_alpha": 0.5,
 		"unit_glow_ring_alpha_ratio": 0.85,
 		"unit_glow_pillar_alpha_ratio": 0.22,
 		"unit_glow_pillar_radius": 0.075,
@@ -177,6 +177,54 @@
 		"shatter_shard_speed": 130.0,
 		"shatter_shard_sec": 0.55,
 		"shatter_flash_alpha": 0.9
+	},
+	"settlement_cumulative": {
+		"note": "2026-12-13 BATON_H1：战后分伤「单一累积伤害跳字」+ 连珠加速 + 终结延迟退场的全部观感旋钮。每名敌人**只有一个**数字标签（首颗光团命中时显现、原位累加），溢出段只让同一个数字变大变深，绝不另起 OVERKILL 文案。字号/颜色/弹跳/受创震幅/粒子密度全部按 overkill 颗粒数线性插值；连珠从第 accelerate_after 颗起逐颗缩短间隔；血条归零后**不立即碎裂**，等本波最后一颗撞完再停 final_hold_sec 才裂开。只影响表现，不改任何分伤规则。",
+		"label_offset_y_px": 0.0,
+		"label_width_px": 220.0,
+		"label_base_font_size": 44,
+		"label_overkill_font_size": 68,
+		"label_overkill_ramp": 14,
+		"label_base_color": "#FF5A46",
+		"label_overkill_color": "#8E0C14",
+		"label_base_outline_color": "#2A0A06",
+		"label_overkill_outline_color": "#100608",
+		"label_base_outline_size": 8,
+		"label_overkill_outline_size": 14,
+		"punch_scale": 1.25,
+		"punch_overkill_bonus": 0.18,
+		"punch_sec": 0.11,
+		"shake_base_amp": 3.0,
+		"shake_overkill_bonus_amp": 10.0,
+		"burst_base_particles": 8,
+		"burst_overkill_bonus_particles": 16,
+		"final_hold_sec": 0.22,
+		"fade_out_sec": 0.18,
+		"volley_accelerate_after": 5,
+		"volley_stagger_start_sec": 0.14,
+		"volley_stagger_end_sec": 0.045,
+		"volley_accel_decay": 0.55
+	},
+	"battle_intro": {
+		"note": "2026-12-13 BATON_H1：战前 4 段镜头巡礼（我方落位 → 拖向敌方+空降 → 拉回我方 → 开战回标准机位）。全部是观感旋钮，代码不写死；整套时长受战斗倍速（1x/2x/3x）同步缩放，Space / 点击立即快进到标准机位，无头与截图（App.test_mode）自动跳过。intro_zoom < 1 = 巡礼时略微拉近看手办质感。",
+		"enabled": true,
+		"player_hold_sec": 0.7,
+		"pan_to_enemy_sec": 0.55,
+		"enemy_hold_sec": 0.7,
+		"pan_back_sec": 0.55,
+		"battle_settle_sec": 0.45,
+		"intro_zoom": 0.84,
+		"pan_ease_power": 3.0,
+		"enemy_drop_pan_ratio": 0.68,
+		"skip_grace_sec": 0.12
+	},
+	"battle_framing": {
+		"note": "2026-12-13 BATON_H1：战斗主相机取景的观感旋钮（与 battle.json › map.camera 的数值并存，这里只管 H-1 新增的三件事）。dist_scale = 标准机位在几何解上轻微后退的倍率（1.05~1.08）；tower_top_height_m = 塔顶探针高度（米）；tower_safe_margin = 塔顶距屏幕边缘的最小安全边距（占屏比，0.05 = 5%）。包络框必须把**后排防御塔的完整纵深**算进去，塔顶绝不出框。",
+		"dist_scale": 1.06,
+		"tower_top_height_m": 7.2,
+		"tower_safe_margin": 0.05,
+		"tower_rear_pad_m": 1.6,
+		"tower_enemy_depth_m": 3.0
 	},
 	"settlement": {
 		"note": "2026-12-07 BATON_2：战后 5 段式结算（VICTORY_HOLD 原地聚光 → TARGET_SELECT 双模选敌 → ASCEND 升空化光 → VOLLEY 连珠轰击 → COMPLETE 收尾）的**全部**手感旋钮。代码里不写死任何一个数：升空高度/时长/错峰、化光收缩、光团蓄力与连珠错峰、敌方胜利的自动锁定等待、多敌人 0 血碎裂停顿与淡出位移/缩放/时长、收尾停顿、敌我聚光色。只影响表现，不改任何战斗数值；防御塔（pop_weight 0）不参与。",
@@ -208,10 +256,12 @@
 		"star_flash_unit_stagger": 0.03,
 		"star_flash_color": "#FFFFFF",
 		"star_flash_emission_energy": 1.8,
+		"star_badge_scale": 0.6,
 		"star_badge_px_unit": 30.0,
 		"star_badge_px_building": 36.0,
-		"star_badge_offset_x_px": 18.0,
-		"star_badge_offset_y_px": 10.0,
+		"star_badge_offset_x_px": 12.0,
+		"star_badge_offset_y_px": 7.0,
+		"note_badge_scale": "2026-12-13 BATON_H1：星徽在战斗与规划场景统一缩小 40%（star_badge_scale=0.60，任务单 35%~45%），偏移同步收小；仍保持清晰可辨但不再喧宾夺主。改这里下一场即生效。",
 		"star_badge_chevron_color": "#E8DDBE",
 		"star_badge_star_color": "#F5D882",
 		"star_badge_shadow_color": "#241C12"
@@ -333,6 +383,7 @@
 	"map_visual": {
 		"note": "BATON_15B 大地图对比度：节点 5 态透明度 / 底托与双环描边 / 图标色 / 虚线宽色 / 羊皮纸压稳。只影响观感，节点状态仍只认 RunState。",
 		"node_available_alpha": 1.0,
+		"node_current_alpha": 1.0,
 		"node_reachable_alpha": 0.92,
 		"node_completed_alpha": 0.92,
 		"node_locked_alpha": 0.48,
@@ -346,6 +397,7 @@
 		"node_pulse_min": 0.52,
 		"node_glow_color": "#F0C46A",
 		"node_tint_available": "#FFFFFF",
+		"node_tint_current": "#EAF7FF",
 		"node_tint_reachable": "#F4E7CE",
 		"node_tint_completed": "#CDBC9E",
 		"node_tint_locked": "#8C8378",
@@ -370,7 +422,10 @@
 		"path_node_inset": 0.32,
 		"path_shadow_color": "#16120F",
 		"path_shadow_alpha_mul": 0.45,
-		"path_shadow_offset": [1.5, 1.5],
+		"path_shadow_offset": [
+			1.5,
+			1.5
+		],
 		"layer_number_color": "#8A6A44",
 		"layer_number_alpha": 0.72,
 		"parchment_tint": "#F2E8D4",
@@ -395,7 +450,7 @@
 		"auto_center_ratio": 0.5,
 		"pen_color": "#4DA6FF",
 		"pen_width": 5.0,
-		"pen_edge_alpha": 0.30,
+		"pen_edge_alpha": 0.3,
 		"pen_edge_width_add": 5.0,
 		"eraser_radius": 28.0,
 		"min_point_step": 3.0,
@@ -498,7 +553,7 @@
 	"status_ring": {
 		"note": "BATON_D 战斗单位**地面**状态环（头顶零图标）：与 RA2 星徽同层但不同半径。增益内环 / 负面外环；同侧多状态时按 status_ring_cycle_seconds 呼吸轮换颜色，避免混色。半径以米为单位，颜色六色固定映射。",
 		"status_ring_cycle_seconds": 1.2,
-		"inner_radius_m": 0.40,
+		"inner_radius_m": 0.4,
 		"outer_radius_m": 0.74,
 		"ring_width_m": 0.05,
 		"inner_alpha": 1.0,
@@ -511,5 +566,353 @@
 		"timid_color": "#2A2A32",
 		"fragile_color": "#5FB6E8",
 		"weak_color": "#B07CE0"
+	},
+	"camp_stage": {
+		"note": "《夯土演兵场》表现旋钮（2026-12-12 Baton G-1）。地面/摆件/军旗/营火全部读这里，脚本不写死魔数。坐标是世界米；棋盘 = 5×4 格 × 7m，几何中心 (-70.4, 0)。",
+		"ground": {
+			"material": "res://Content/art/材质/stage_ground_planning.tres",
+			"size_scale": 1.15,
+			"stage_center": [
+				-70.4,
+				0.0
+			],
+			"stage_half": [
+				22.1,
+				17.9
+			],
+			"stage_round": 4.5,
+			"edge_noise_m": 6.5,
+			"edge_soft_m": 12.0,
+			"edge_darken": 0.1,
+			"cracked_strength": 0.32,
+			"entry_road_strength": 0.55,
+			"cloud_shadow_strength": 0.12,
+			"vignette_strength": 0.22,
+			"albedo_gain": 0.94,
+			"note": "stage_half 必须 ≥ 棋盘半尺寸 + 2m；地面 PlaneMesh = 底壳尺寸 × size_scale（58°/FOV42 下不露边）。"
+		},
+		"props": {
+			"note": "后高前低 / 左重右轻 / 四周微围合。近相机最下方（z ≥ 16.5）只许 low_edge（高 ≤ 0.6m），绝不遮挡手牌与底行棋盘。",
+			"camp": [
+				{
+					"file": "camp_watchtower.glb",
+					"x": -103.5,
+					"z": -2.0,
+					"yaw": 22.0,
+					"scale": 0.9
+				},
+				{
+					"file": "camp_training_dummy.glb",
+					"x": -48.5,
+					"z": -8.0,
+					"yaw": 68.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_training_dummy.glb",
+					"x": -47.5,
+					"z": -2.0,
+					"yaw": 24.0,
+					"scale": 0.92
+				},
+				{
+					"file": "camp_armor_rack.glb",
+					"x": -47.5,
+					"z": 4.0,
+					"yaw": 52.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_supplies_cluster.glb",
+					"x": -47.0,
+					"z": 15.0,
+					"yaw": 118.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_supplies_cluster.glb",
+					"x": -51.0,
+					"z": 17.6,
+					"yaw": 42.0,
+					"scale": 0.9
+				}
+			],
+			"fences": [
+				{
+					"file": "camp_wooden_fence.glb",
+					"x": -108.0,
+					"z": -14.0,
+					"yaw": 90.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_wooden_fence.glb",
+					"x": -108.0,
+					"z": -2.0,
+					"yaw": 90.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_wooden_fence.glb",
+					"x": -108.0,
+					"z": 8.0,
+					"yaw": 90.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_wooden_fence.glb",
+					"x": -112.0,
+					"z": -10.0,
+					"yaw": 90.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_wooden_fence.glb",
+					"x": -38.5,
+					"z": 8.0,
+					"yaw": 90.0,
+					"scale": 1.0
+				},
+				{
+					"file": "camp_wooden_fence.glb",
+					"x": -38.5,
+					"z": 16.0,
+					"yaw": 90.0,
+					"scale": 1.0
+				}
+			],
+			"low_edge": [
+				{
+					"file": "camp_low_edge_props.glb",
+					"x": -96.0,
+					"z": 20.5,
+					"yaw": 18.0,
+					"scale": 0.9,
+					"max_height_m": 0.6
+				},
+				{
+					"file": "camp_low_edge_props.glb",
+					"x": -43.0,
+					"z": 20.5,
+					"yaw": 96.0,
+					"scale": 0.85,
+					"max_height_m": 0.6
+				},
+				{
+					"file": "camp_low_edge_props.glb",
+					"x": -104.0,
+					"z": 14.0,
+					"yaw": -34.0,
+					"scale": 0.9,
+					"max_height_m": 0.6
+				}
+			]
+		},
+		"banner": {
+			"file": "camp_faction_banner.glb",
+			"x": -99.0,
+			"z": -8.0,
+			"yaw": 18.0,
+			"scale": 1.0,
+			"cloth_node": "BannerCloth",
+			"wind_strength": 0.1,
+			"wind_speed": 1.7,
+			"shader": "res://Content/art/着色器/banner_wind.gdshader",
+			"note": "军旗：先走 ArtKit.apply_team_color（team / team_trim），再给 BannerCloth 挂风动 shader，albedo_color = 同一个玩家色。"
+		},
+		"campfire": {
+			"file": "camp_campfire.glb",
+			"x": -47.5,
+			"z": 9.0,
+			"yaw": 0.0,
+			"scale": 1.0,
+			"glow_energy": 1.8,
+			"light_color": "#FFB264",
+			"light_energy": 0.85,
+			"light_range": 8.5,
+			"light_height": 0.95,
+			"flicker_hz": 2.3,
+			"flicker_amp": 0.18,
+			"spark_count": 18,
+			"spark_color": "#FF8A3C",
+			"spark_life": 2.4,
+			"spark_speed": 0.9,
+			"spark_size": 0.045,
+			"note": "营火：自发光槽（emissiveStrength 2.6）压到 glow_energy，避免泛白；OmniLight shadow_enabled=false + 呼吸闪烁；火星 ≤ 20 颗。"
+		},
+		"nature": {
+			"rock": {
+				"count": 12,
+				"seed": 20261212,
+				"area": [
+					-112.0,
+					-33.0,
+					78.0,
+					50.0
+				],
+				"scale": [
+					0.55,
+					1.05
+				],
+				"base_color": "#2A2C2B",
+				"moss_color": "#556B3C",
+				"dirt_color": "#6A5638"
+			},
+			"grass": {
+				"count": 64,
+				"seed": 20261213,
+				"area": [
+					-112.0,
+					-33.0,
+					78.0,
+					50.0
+				],
+				"scale": [
+					0.7,
+					1.15
+				],
+				"palette": [
+					"#6D7D50",
+					"#6A8054",
+					"#586942"
+				]
+			},
+			"bottom_band_z": 16.5,
+			"note": "岩石/草丛只长在四周外缘与围栏脚下：禁区 = 棋盘外扩 6m + 近相机带 z ≥ bottom_band_z，硬性拒绝，绝不侵入棋盘。"
+		}
+	},
+	"run_proceed_arrow": {
+		"note": "BATON_H2 全局「继续前进」弯曲箭头横幅（战利品 / 商店 / 营火 / 事件共用）。尺寸 / 弧度 / 悬停位移与提亮 / 按下回弹全部在这里；脚本不写死观感数字。",
+		"width": 300.0,
+		"height": 88.0,
+		"curve_px": 9.0,
+		"head_width": 44.0,
+		"border_width": 2.0,
+		"font_size": 25,
+		"hover_shift_px": 6.0,
+		"hover_brighten": 0.22,
+		"hover_sec": 0.12,
+		"press_scale": 0.965,
+		"press_sec": 0.07,
+		"release_sec": 0.14,
+		"fill_color": "#1A1410",
+		"fill_alpha": 0.94,
+		"inner_fill_alpha": 0.35,
+		"border_color": "#D9A83F",
+		"glow_color": "#F4D07A",
+		"text_color": "#F6E9C8",
+		"disabled_alpha": 0.42
+	},
+	"card_name": {
+		"note": "BATON_H2 卡牌名称颜色全局规范（唯一真源）：未升级纯白 #FFFFFF；已升级翠绿 #5CE65C 且末尾固定 + 号；升级后变动数值同样用翠绿。手牌 / 牌库 / 商店 / 奖励 / 事件预览 / 升级预览全部走 卡牌.gd 这一份。",
+		"base_color": "#FFFFFF",
+		"upgraded_color": "#5CE65C",
+		"upgraded_value_color": "#5CE65C"
+	},
+	"card_upgrade_effect": {
+		"note": "BATON_H2 虚幻锻锤升级演出（营火 / 事件 / 任意升级入口共用）。总时长 = center + strikes*(windup+slam+pause) + hold + fly ≈ 1.26s；点击加速倍率只影响演出，不改规则。",
+		"card_w": 200.0,
+		"card_h": 326.0,
+		"card_scale": 1.25,
+		"center_sec": 0.16,
+		"card_enter_scale": 0.8,
+		"strike_count": 3,
+		"windup_sec": 0.1,
+		"slam_sec": 0.07,
+		"impact_pause_sec": 0.03,
+		"hold_sec": 0.35,
+		"fly_sec": 0.18,
+		"fly_end_scale": 0.14,
+		"dim_alpha": 0.74,
+		"blur_radius": 2.4,
+		"blur_samples": 8,
+		"hammer_glow_color": "#BFD8FF",
+		"hammer_edge_color": "#F2D48A",
+		"hammer_alpha": 0.86,
+		"hammer_scale": 1.0,
+		"hammer_offset": [
+			118.0,
+			-120.0
+		],
+		"hammer_windup_deg": -38.0,
+		"hammer_slam_deg": 18.0,
+		"spark_count": 11,
+		"spark_color": "#FFB454",
+		"spark_sec": 0.38,
+		"spark_speed": 210.0,
+		"spark_size": 4.0,
+		"shake_px": 5.0,
+		"shake_sec": 0.06,
+		"accel_scale": 3.0,
+		"title_flash_sec": 0.22,
+		"morph_punch_scale": 1.06,
+		"morph_flash_color": "#D9FFD2",
+		"morph_flash_gain": 1.35,
+		"dissolve_sec": 0.16,
+		"dissolve_scale": 1.35
+	},
+	"run_map_overlay": {
+		"note": "BATON_H2 只读大地图浮层：半透明暗色遮罩 + 居中地图框（留出可点击关闭的空白边）。",
+		"dim_alpha": 0.68,
+		"margin_px": 36.0,
+		"width_ratio": 0.92,
+		"height_ratio": 0.86,
+		"open_sec": 0.14,
+		"close_sec": 0.12
+	},
+	"run_event_tip": {
+		"note": "BATON_H2 随机事件选项悬停说明：卡牌实景预览 + 机制词条（只读 events.json / 统一词条表，绝不复读按钮文案）。",
+		"card_w": 176.0,
+		"card_h": 300.0,
+		"gap": 14.0,
+		"pad": 12.0,
+		"max_width": 560.0,
+		"screen_margin": 16.0,
+		"fade_sec": 0.1,
+		"title_size": 16,
+		"body_size": 15,
+		"card_col_max": 2
+	},
+	"aim_line": {
+		"note": "BATON_I-1 结算瞄准虚线：柔和发光的动态流动虚线（士兵 3D 身体中心 → 敌人头像中心）",
+		"color": "#F2D287",
+		"width": 1.9,
+		"dash_px": 12.0,
+		"gap_px": 9.0,
+		"flow_hz": 1.15,
+		"arc_px": 34.0,
+		"glow_alpha": 0.2,
+		"fade_sec": 0.26
+	},
+	"landing": {
+		"note": "BATON_I-1 光团随机落点：头像圆内 65%~75% 半径环带随机采样；溢出段按比例砸「战败」文本",
+		"radius_min_ratio": 0.65,
+		"radius_max_ratio": 0.75,
+		"text_hit_ratio": 0.35
+	},
+	"death_stage": {
+		"note": "BATON_I-1 鞭尸四段：致命顿帧/波纹/战败章 → 裂纹蔓延 → 砸字 → 爆裂退场",
+		"lethal_hitstop_sec": 0.16,
+		"lethal_ripple_sec": 0.3,
+		"lethal_ripple_scale": 2.6,
+		"stamp_font_size": 46,
+		"stamp_sec": 0.22,
+		"crack_per_stage": 3,
+		"crack_max_stage": 3,
+		"crack_hits_per_level": 2,
+		"shard_min": 12,
+		"shard_max": 16,
+		"shard_life_sec": 0.62,
+		"shard_speed": 190.0,
+		"shard_gravity": 520.0,
+		"final_freezeframe_sec": 0.18
+	},
+	"pop_live": {
+		"note": "BATON_I-1 战斗期实时人口：每阵亡 1 名，数字立刻 -N 并暗红闪 + 微缩弹跳",
+		"flash_color": "#FF5242",
+		"flash_alpha": 0.55,
+		"flash_sec": 0.22,
+		"punch_scale": 1.14,
+		"punch_sec": 0.16
 	}
 }

@@ -88,8 +88,19 @@ static func scene(kind: StringName) -> PackedScene:
 
 
 ## 实例化一个装饰。parent 不为空时顺手挂进去（不设位置，调用方自己摆）。
+##
+## 2026-12-12 Baton G-1：**岩石默认改走程序化**（ProcProp）。
+## 旧 `Content/art/场景/岩石_场景.tscn` 不删，只是不再是默认路径 ——
+## 想回旧手摆件仍可直接 load 那个场景；种类名与调用方签名不变。
 static func instantiate(kind: StringName, parent: Node3D = null) -> Node3D:
-	var ps := scene(kind)
+	var k := _normalize(kind)
+	if k == &"rock":
+		var rock := ProcProp.make_rock(0, 1.0)
+		rock.name = "Proc_%s" % String(k)
+		if parent != null:
+			parent.add_child(rock)
+		return rock
+	var ps := scene(k)
 	if ps == null:
 		return null
 	var n := ps.instantiate() as Node3D
@@ -100,6 +111,22 @@ static func instantiate(kind: StringName, parent: Node3D = null) -> Node3D:
 	if parent != null:
 		parent.add_child(n)
 	return n
+
+
+## 程序化撒点（岩石 / 草丛）：确定性种子 + 硬性禁区 + 主题三色板。
+## 撒点规则在 ProcProp.scatter（唯一实现），这里只负责挂到场景树并设可见距离。
+static func scatter(kind: StringName, area: Rect2, count: int, seed_val: int,
+		scale_range: Vector2, banned: Array[Rect2], parent: Node3D,
+		palette: Dictionary = {}) -> MultiMeshInstance3D:
+	var k := _normalize(kind)
+	var proc_kind := ProcProp.KIND_ROCK if k == &"rock" else ProcProp.KIND_GRASS
+	var spots := ProcProp.scatter(proc_kind, area, count, seed_val, scale_range, banned, palette)
+	var mmi := ProcProp.make_multimesh(proc_kind, spots)
+	if mmi == null:
+		return null
+	if parent != null:
+		parent.add_child(mmi)
+	return mmi
 
 
 # ===========================================================================
@@ -140,12 +167,14 @@ static func make_multimesh(kind: StringName, transforms: Array,
 	var k := _normalize(kind)
 	if transforms.is_empty():
 		return null
-	# ★ 草丛改程序化：网格现生成（3 张交叉卡片），材质和树/岩石共用同一份。
-	#   顶点色只放"根暗尖亮"的明暗，绿色仍由调用方传的实例色染 ——
-	#   地表细节 那套染色管线一行没改。
+	# ★ 草丛 / 岩石改程序化：网格现生成，材质和树共用同一份或走岩石专用材质。
+	#   草丛顶点色只放"根暗尖亮"的明暗，绿色仍由调用方传的实例色染 ——
+	#   地表细节 那套染色管线一行没改；岩石的三色板已经烘在顶点色里。
 	var proc_mesh: ArrayMesh = null
 	if k == &"grass":
 		proc_mesh = ProcProp.mesh(ProcProp.KIND_GRASS, 0)
+	elif k == &"rock":
+		proc_mesh = ProcProp.mesh(ProcProp.KIND_ROCK, 0)
 	var mesh: Mesh = proc_mesh if proc_mesh != null else batch_mesh(k)
 	if mesh == null:
 		return null
@@ -167,7 +196,10 @@ static func make_multimesh(kind: StringName, transforms: Array,
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "装饰_%s" % String(k)
 	mmi.multimesh = mm
-	mmi.material_override = TreeLibrary.material() if proc_mesh != null else _batch_material(k)
+	var mat: Material = _batch_material(k)
+	if proc_mesh != null:
+		mat = ProcProp.rock_material() if k == &"rock" else TreeLibrary.material()
+	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var dist: float = float(VIEW_DISTANCE.get(k, 0.0))
 	if dist > 0.0:

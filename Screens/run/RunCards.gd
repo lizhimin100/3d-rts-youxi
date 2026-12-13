@@ -25,7 +25,26 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 	if name_key.is_empty():
 		name_key = "card." + card_id
 	var desc_key := String(row.get("desc_key", ""))
-	var card_vars: Dictionary = (all_vars.get("card", {}) as Dictionary).get(card_id, {})
+	var base_vars: Dictionary = (all_vars.get("card", {}) as Dictionary).get(card_id, {})
+	# BATON_H2：升级卡把"未升级版本的描述原文"一起交给卡面，
+	# 让升级后发生变动的数值显示翠绿（唯一真源仍是同一张卡的两份 desc key）。
+	var desc_base := ""
+	if upgraded:
+		var base_key := "card." + card_id + ".desc"
+		if I18n.has(base_key):
+			desc_base = I18n.tc(base_key, base_vars)
+		else:
+			desc_base = fallback_desc(kind, def, base_vars)
+	# 升级产出的数量在 `upgrade.spawn_entries` 里（不随基础卡 vars 走）：
+	# 卡面描述必须显示升级后的真实数量，否则 "+" 版会继续印旧数字。
+	var card_vars := base_vars
+	if upgraded:
+		var up_raw: Variant = def.get("upgrade", {})
+		if up_raw is Dictionary:
+			var up_entries: Array = (up_raw as Dictionary).get("spawn_entries", [])
+			if not up_entries.is_empty():
+				card_vars = base_vars.duplicate()
+				card_vars["count"] = _entry_count(up_entries)
 	var desc := ""
 	if not desc_key.is_empty() and I18n.has(desc_key):
 		desc = I18n.tc(desc_key, card_vars)
@@ -82,6 +101,7 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 		"display_name": I18n.t(name_key),
 		"tag_line": tag,
 		"desc": desc,
+		"desc_base": desc_base,
 		"tip": tip,
 		"art": icon_for(kind, def, row, planning, units_doc),
 		"enchantment_id": enchant_id,
@@ -97,6 +117,43 @@ static func find_card(planning: Dictionary, card_id: String) -> Dictionary:
 		if String(row.get("id", "")) == card_id:
 			return row
 	return {}
+
+
+## 一张卡的牌组行（**升级行的唯一构造口**）：普通 / 锻造 + 版本都由这里生成，
+## 卡面渲染、营火对比、奖励查看、升级演出共用同一份字段口径（含 upgrade{} 覆盖）。
+static func row(planning: Dictionary, card_id: String, upgraded: bool) -> Dictionary:
+	var def := find_card(planning, card_id)
+	var up: Dictionary = {}
+	if upgraded:
+		var raw: Variant = def.get("upgrade", {})
+		if raw is Dictionary:
+			up = raw
+	var card_type := String(up.get("card_type", def.get("card_type", KIND_STRATEGY)))
+	var rarity := String(up.get("rarity", def.get("rarity", "common")))
+	var name_key := String(up.get("name_key", def.get("name_key", "card." + card_id)))
+	var desc_key := String(up.get("desc_key", def.get("desc_key", "card." + card_id + ".desc")))
+	var star := maxi(int(up.get("building_star", def.get("building_star", 1))), 1)
+	var entries: Array = up.get("spawn_entries", def.get("spawn_entries", []))
+	var unit_id := ""
+	for raw_entry in entries:
+		var e: Dictionary = raw_entry
+		if unit_id.is_empty():
+			unit_id = String(e.get("unit_id", ""))
+	return {
+		"card_id": card_id,
+		"upgraded": upgraded,
+		"rarity": rarity,
+		"card_type": card_type,
+		"lifecycle": String(up.get("lifecycle", def.get("lifecycle", "normal"))),
+		"cost_cp": int(up.get("cost_cp", def.get("cost_cp", 0))),
+		"building_star": star,
+		"building_id": String(up.get("building", def.get("building", ""))),
+		"unit_id": unit_id,
+		"effect": String(up.get("effect", def.get("effect", ""))),
+		"target_mode": String(up.get("target_mode", def.get("target_mode", "none_global"))),
+		"name_key": name_key,
+		"desc_key": desc_key,
+	}
 
 
 static func kind_of(card_type: String) -> String:
@@ -144,3 +201,10 @@ static func fallback_desc(kind: String, def: Dictionary, card_vars: Dictionary) 
 			return I18n.t("battle.card.desc_tactic", {"pct": int(round((mult - 1.0) * 100.0))})
 		_:
 			return I18n.t("battle.card.desc_attack", {"units": maxi(int(card_vars.get("count", 1)), 1)})
+
+
+static func _entry_count(entries: Array) -> int:
+	var n := 0
+	for raw in entries:
+		n += int((raw as Dictionary).get("count", 0))
+	return n

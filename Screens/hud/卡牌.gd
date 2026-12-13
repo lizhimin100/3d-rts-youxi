@@ -73,6 +73,11 @@ var _press_at := Vector2.ZERO
 var _dragging := false
 var _hover := false
 var _shake: Tween = null
+## BATON_H2：卡名颜色规范（未升级纯白 / 已升级翠绿 + 尾缀 +）走 juice_config 唯一真源；
+## 每个卡实例复制一份 LabelSettings，绝不改共享 .tres（否则会把所有卡一起改色）。
+var _title_settings: LabelSettings = null
+## 未升级版本的描述原文：用于找出"升级后发生变动的数值"，让它们显示翠绿。
+var desc_base := ""
 
 @onready var _visual: PanelContainer = %Visual
 @onready var _band: Panel = %TypeBand
@@ -100,6 +105,7 @@ var _shake: Tween = null
 @onready var _enchant_icon: TextureRect = %EnchantIcon
 
 static var _re_hl: RegEx = null
+static var _re_num: RegEx = null
 
 
 func _ready() -> void:
@@ -107,6 +113,9 @@ func _ready() -> void:
 	pivot_offset = size * 0.5
 	mouse_entered.connect(_on_mouse_entered)
 	mouse_exited.connect(_on_mouse_exited)
+	if _title.label_settings != null:
+		_title_settings = _title.label_settings.duplicate() as LabelSettings
+		_title.label_settings = _title_settings
 	_glow_hot.visible = false
 	_glow_ok.visible = false
 	_glow_bad.visible = false
@@ -131,16 +140,19 @@ func setup(meta: Dictionary) -> void:
 	star = int(meta.get("star", 1))
 	upgraded = bool(meta.get("upgraded", false))
 	free = bool(meta.get("free_this_turn", false))
+	desc_base = String(meta.get("desc_base", ""))
 	enchantment_id = String(meta.get("enchantment_id", ""))
 	enchantment_name = String(meta.get("enchantment_name", ""))
 	enchantment_desc = String(meta.get("enchantment_desc", ""))
 	enchantment_icon = String(meta.get("enchantment_icon", ""))
-	_title.text = String(meta.get("display_name", card_id))
-	if upgraded:
-		# 已锻造：卡名亮金（颜色来自主题，脚本不写字面色值）。
-		_title.add_theme_color_override("font_color", get_theme_color("font_color", "BattleNumberGold"))
-	else:
-		_title.remove_theme_color_override("font_color")
+	# BATON_H2 唯一规范：未升级 = 纯白；已升级 = 翠绿 + 名称末尾固定 `+`。
+	# 数据里的升级名可能已经带 `+`（如 `card.attack_infantry.plus` = 「训练+」），
+	# 这里只在末尾没有 `+` 时补一个 —— 永远恰好一个，不会出现 `++`。
+	var display_name := String(meta.get("display_name", card_id))
+	if upgraded and not display_name.ends_with("+"):
+		display_name += "+"
+	_title.text = display_name
+	_apply_title_color()
 	_cost.text = str(cost)
 	_units.text = I18n.t("battle.card.units", {"n": int(meta.get("units", 0))}) \
 		if int(meta.get("units", 0)) > 0 else ""
@@ -270,6 +282,27 @@ func _window_height() -> float:
 	return get_viewport_rect().size.y
 
 
+## 卡名颜色：未升级纯白 / 已升级翠绿（都在 juice_config.json › card_name）。
+func _apply_title_color() -> void:
+	var color := Juice.card_name_upgraded_color() if upgraded else Juice.card_name_base_color()
+	if _title_settings != null:
+		_title_settings.font_color = color
+	_title.add_theme_color_override("font_color", color)
+
+
+## 自检 / 截图唯一的卡名读数口：文本（含尾缀 +）与**真实生效**的 LabelSettings 颜色。
+func title_visual_probe() -> String:
+	var c := Color.WHITE
+	if _title_settings != null:
+		c = _title_settings.font_color
+	return "text=%s|color=%s|upgraded=%d" % [_title.text, c.to_html(false), 1 if upgraded else 0]
+
+
+## 自检用：描述真正提交给 RichTextLabel 的 bbcode（含升级变动数值的翠绿色码）。
+func desc_visual_probe() -> String:
+	return _desc.text if _desc != null else ""
+
+
 ## 描述里的关键数字与【建筑名】点亮成暗金（bbcode；颜色来自 juice_config）。
 ##
 ## 2026-12-04 BATON_3 重写（历史 bug：`0C86A]` / 裸露 `[/color]`）：
@@ -279,6 +312,8 @@ func _window_height() -> float:
 ##     **只对纯文本片段**做一次单遍扫描（`【…】` 或连续数字 → 包一层 color），标签原样透传；
 ##   · 一遍扫描 + 片段隔离 = 不可能出现嵌套色码、不可能误伤 `#RRGGBB`。
 ##   · 另外支持**字面 `\n`**：ui.csv 是单行 CSV，卡面换行用 `\n` 两个字符写，渲染前转成真换行。
+##   · BATON_H2：升级后**发生变动的数值**（升级描述里新出现 / 变化了的数字）改用翠绿，
+##     数据来源是同一张卡未升级版本的描述原文（RunCards 喂进来的 desc_base）。
 func _highlight(text: String) -> String:
 	if text.is_empty():
 		return text
@@ -286,8 +321,16 @@ func _highlight(text: String) -> String:
 		_re_hl = RegEx.new()
 		# 【建筑名】 或 连续数字（先匹配括号名，避免名字里的数字被单独拆开）
 		_re_hl.compile("(\u3010[^\u3011]*\u3011)|(\\d+)")
+	if _re_num == null:
+		_re_num = RegEx.new()
+		_re_num.compile("\\d+")
 	var src := text.replace("\\n", "\n")
 	var color := Juice.card_highlight_color()
+	var changed_color := "#" + Juice.card_upgraded_value_color().to_html(false)
+	var base_numbers := {}
+	if upgraded and not desc_base.is_empty():
+		for m in _re_num.search_all(desc_base.replace("\\n", "\n")):
+			base_numbers[m.get_string()] = true
 	var out := ""
 	var i := 0
 	var n := src.length()
@@ -301,20 +344,26 @@ func _highlight(text: String) -> String:
 		var next_tag := src.find("[", i)
 		if next_tag < 0:
 			next_tag = n
-		out += _highlight_plain(src.substr(i, next_tag - i), color)
+		out += _highlight_plain(src.substr(i, next_tag - i), color, changed_color, base_numbers)
 		i = next_tag
 	return out
 
 
 ## 纯文本片段的单遍高亮：命中项包一层 [color]，其余原样。绝不递归、绝不二次替换。
-func _highlight_plain(chunk: String, color: String) -> String:
+func _highlight_plain(chunk: String, color: String, changed_color: String,
+		base_numbers: Dictionary) -> String:
 	if chunk.is_empty():
 		return chunk
 	var out := ""
 	var last := 0
 	for m in _re_hl.search_all(chunk):
+		var token := m.get_string()
+		var use := color
+		if not token.begins_with("\u3010") and not base_numbers.is_empty() \
+				and not base_numbers.has(token):
+			use = changed_color
 		out += chunk.substr(last, m.get_start() - last)
-		out += "[color=%s]%s[/color]" % [color, m.get_string()]
+		out += "[color=%s]%s[/color]" % [use, token]
 		last = m.get_end()
 	out += chunk.substr(last)
 	return out

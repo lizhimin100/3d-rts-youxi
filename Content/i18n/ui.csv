@@ -794,23 +794,24 @@ alloc.title,战利结算,Spoils of war,分伤状态条标题（BATON_8）
 alloc.title.single,战利结算,Spoils of war,分伤状态条标题（单敌同一条，不再预填）
 alloc.unit,点待分配,pts left,分伤状态条单位
 alloc.whole,全部分配,All,敌人下方分配条：把剩余点数全灌给这名敌人
-alloc.confirm,确认轰击,Strike,敌人下方主按钮（单/多敌同一个）
-alloc.confirm_single,确认轰击,Strike,敌人下方主按钮（单敌）
-alloc.hint.single,框选光团 → 点敌人头像；或点头像下方 + 分配,Box-select orbs then click the enemy — or use the + bar below,分伤操作提示（单敌）
-alloc.hint.drag,框选金色光团 → 指向敌人 │ 右键取消 │ 或点头像下方 + 分配,"Box-select gold orbs, then aim at an enemy — right-click to cancel, or use the + bar below",分伤操作提示
-alloc.hint.spent,点数已分完 点「确认轰击」,All points allocated — press Strike,分伤提示
+alloc.confirm,确定,Confirm,敌人下方主按钮（单/多敌同一个）
+alloc.confirm_single,确定,Confirm,敌人下方主按钮（单敌）
+alloc.hint.single,点头像下方 + 分配点数 │ 右键清空 │ 点「确定」轰击,Use the + bar under the portrait — right-click to clear — then Confirm,分伤操作提示（单敌）
+alloc.hint.drag,点头像下方 + 分配点数 │ 右键清空 │ 点「确定」轰击,Use the + bar under the portrait — right-click to clear — then Confirm,分伤操作提示
+alloc.hint.spent,点数已分完 点「确定」,All points assigned — press Confirm,分伤提示
 alloc.minus,减一颗光团,Remove one orb,分配条按钮说明
 alloc.plus,加一颗光团,Add one orb,分配条按钮说明
 alloc.fill,全部分配给这名敌人,Assign all remaining to this enemy,分配条按钮说明
-alloc.confirm_tip,所有光团已分配 → 连珠轰击,All orbs assigned — unleash the volley,确认轰击按钮悬停说明
+alloc.confirm_tip,点数已分好 → 点「确定」开始连珠轰击,Points assigned — press Confirm to unleash the volley,确定按钮悬停说明
 alloc.remaining,剩余 {n} 点,{n} pts left,敌人舞台剩余读数
 alloc.wave_assigned,本波已分配,Wave assigned,分伤状态条大数字的单位（BATON_F_FIX2 多段式分波）
 alloc.wave_line,本波已分配: {a}  |  战场待命: {b},Wave assigned: {a} | Standing by: {b},分伤状态条双读数（本波已分配 / 待命）
 alloc.title.wave,战利结算 · 第 {n} 波,Spoils of war · Wave {n},多段式分波结算的标题（第 2 波起）
 alloc.enemy_readout,已分配: {a} / 剩余血量: {hp},Assigned: {a} / HP left: {hp},敌人头像下方分配读数
 alloc.enemy_lethal,已分配: {a} / 剩余血量: {hp} · 击杀预览,Assigned: {a} / HP left: {hp} · Lethal,已分配达到剩余血量时的醒目击杀预览
-alloc.confirm_n,确认轰击 ({n}),Strike ({n}),确认轰击按钮动态显示本波已分配点数
+alloc.confirm_n,确定 ({n}),Confirm ({n}),确定按钮动态显示本波已分配点数
 enemy.fallen,已倒下,Fallen,敌人阵亡浮字
+enemy.stamp.defeated,战败,Defeated,致命一击盖在敌人头像上的印章
 enemy.gnoll_warlord.name,灰牙督军,Greyfang Warlord,敌人本体名
 enemy.gnoll_warlord.desc,豺狼人的战团头目。靠正面压上与战吼取胜。,Leader of the warband. Wins by frontal charges and war cries.,敌人本体说明
 enemy.gnoll_warlord.defeat,我的旗……倒了……,My banner... falls...,BATON_14 敌人裂开时的失败气泡（严禁数字）
@@ -920,6 +921,8 @@ tooltip.status.now,当前生效,Active now,状态徽章悬停：一级段落头
 tooltip.status.detail_title,状态详解,Status details,状态徽章悬停：二级说明标题
 tooltip.enemy.action_title,本轮行动,This round,敌人连环说明 Level 1 上半块
 tooltip.enemy.status_title,自身状态,Self status,敌人连环说明 Level 1 下半块
+tooltip.enemy.intent_status_title,意图 · 即将施加,Intent · applied on execute,本回合意图即将挂上的 Buff（此刻还没生效，严禁混进「自身状态」）
+tooltip.enemy.intent_status_note,执行后才生效，当前数值未受影响,Applies after this round's action,意图状态分段下方的提醒
 tooltip.enemy.no_status,无状态,No status.,敌人没有任何强化/格挡时的极简提示
 tooltip.enemy.l2_title,本回合涉及,In play this round,敌人连环说明 Level 2 标题
 tooltip.enemy.subtitle,本体 {hp}/{max} · 威胁 {threat},Body {hp}/{max} · threat {threat},敌人连环说明副标题
@@ -1268,7 +1271,7 @@ run.card.star,★{n},★{n},BATON_13 卡面
 run.rarity.common,普通,Common,BATON_13 稀有度
 run.rarity.uncommon,罕见,Uncommon,BATON_13 稀有度
 run.rarity.rare,稀有,Rare,BATON_13 稀有度
-run.reward.title,战利品,Spoils of War,BATON_13 战利品
+run.reward.title,战斗胜利 · 战利品,VICTORY · Spoils of War,BATON_H2 战斗胜利战利品页
 run.reward.subtitle.battle,战斗胜利 · 从敌人身上搜出,VICTORY · Scavenged from the foe,BATON_13 战利品
 run.reward.subtitle.elite,精英战胜利 · 更厚的战利品,ELITE VICTORY · Richer spoils,BATON_13 战利品
 run.reward.subtitle.boss,关底胜利 · 第一层属于你,BOSS VICTORY · The first layer is yours,BATON_13 战利品
@@ -1618,3 +1621,15 @@ run.picker.confirm.transform,确认变化,Confirm Transform,BATON_F 牌组选择
 run.picker.need_more,还需选择 {n} 张,Choose {n} more,BATON_F 牌组选择器
 battle.reason.unplayable,这张牌无法打出（诅咒），只能移除它,This card cannot be played (curse); remove it instead,BATON_F 诅咒悬停
 run.event.skipped,队伍没有在此停留。,The column did not linger here.,BATON_F 导航占位（只给自检用）
+run.proceed.default,继续前进,Continue,BATON_H2 全局弯曲箭头（战利品 / 商店 / 营火 / 事件）
+run.top.map,地图,Map,BATON_H2 顶栏常驻地图按钮
+run.top.map_tip,打开只读大地图（快捷键 M）,Open the read-only map (M),BATON_H2 顶栏常驻地图按钮
+run.map.overlay.title,行军大地图,Campaign Map,BATON_H2 只读大地图浮层
+run.map.overlay.readonly,只读 · 不能跳转,Read-only · No travel,BATON_H2 只读大地图浮层
+run.map.overlay.hint,滚轮或拖拽浏览整层路线 · 按 M / Esc 或点空白处关闭,Scroll or drag to browse · M / Esc or click outside to close,BATON_H2 只读大地图浮层
+run.map.overlay.close,关闭,Close,BATON_H2 只读大地图浮层
+run.reward.back,返回,Back,BATON_H2 卡牌奖励二级弹窗
+run.upgrade.title,锻造完成,Upgrade Complete,BATON_H2 虚幻锻锤升级演出
+run.upgrade.hint,点击加速,Click to speed up,BATON_H2 虚幻锻锤升级演出
+run.event.tip.cards,关联卡牌,Linked Card,BATON_H2 事件选项悬停说明
+run.event.tip.keywords,机制词条,Mechanics,BATON_H2 事件选项悬停说明

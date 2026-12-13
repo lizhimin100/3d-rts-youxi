@@ -222,6 +222,30 @@ namespace WarIsland.Model
             return TrySet(index, want);
         }
 
+        /// <summary>
+        /// BATON_H1：「全部分配」的唯一 Model 入口。
+        /// 只要目标**当前仍存活**，就把草稿里**全部剩余点数**无条件堆给它 ——
+        /// 不看致死阈值（Cap）、不做 `min(remaining, hp)` 截断、不做任何溢出拦截。
+        /// 单兵是不可再拆的最小分配单元，"多出来的伤害自然作废"是设计允许的口径
+        /// （与 <see cref="EnemyRun.ConfirmAllocationBatch"/> 的 Overkill 落账完全一致）。
+        /// 目标已阵亡 → `dead_target`；点数已经分完 → 幂等成功（没有可再堆的点）。
+        /// </summary>
+        public bool TryDump(int index)
+        {
+            if (index < 0 || index >= Alloc.Length) return Reject("bad_target");
+            if (!Alive[index]) return Reject("dead_target");
+            if (Remaining <= 0)
+            {
+                LastReason = "ok";
+                return true;
+            }
+            int next = Allocated - Alloc[index] + Alloc[index] + Remaining;
+            Alloc[index] += Remaining;
+            Allocated = next;
+            LastReason = "ok";
+            return true;
+        }
+
         /// <summary>把剩下的点数按顺序灌满所有存活敌人（仅 1 名敌人时等价于"一键确认"）。</summary>
         public void FillAll()
         {

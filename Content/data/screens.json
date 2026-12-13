@@ -335,7 +335,7 @@
 			"delay": 6.0,
 			"expect_scene_state": [
 				"terrain_probe",
-				"tex=4"
+				"tex=5"
 			],
 			"shot_camera": {
 				"focus": [
@@ -346,7 +346,7 @@
 				"pitch": 40.0
 			},
 			"wait_after": 0.6,
-			"$note": "地表纹理验收：贴地近拍草地/泥土底材 —— 必须看得出草叶与斑驳（不是纯色塑料）；断言证明 4 张底材 + 2 张图集真的绑在材质上。"
+			"$note": "地表纹理验收：贴地近拍演兵场夯土/草地 —— 必须看得出草叶与斑驳（不是纯色塑料）；断言证明 5 张底材真的绑在新舞台地面材质上。"
 		},
 		"battle_board": {
 			"scene": "res://Screens/scenes/战役.tscn",
@@ -2010,11 +2010,15 @@
 		"battle_damage_alloc": {
 			"description": "战后分伤态（单敌）：幸存单兵**原地**化作悬停金色光团（不再汇聚到底部池子）+ 顶部「剩余点数」读数条 + 敌人下方常驻 [-][n][+][全部] 与「确认轰击」",
 			"scene": "res://Screens/scenes/战役.tscn",
-			"delay": 8.0,
+			"level": "level_t1_02_slime_trio",
+			"delay": 3.0,
 			"calls": [
 				{
 					"call": "debug_enter_allocation",
-					"args": [],
+					"args": [
+						false,
+						8
+					],
 					"wait": 0.9,
 					"expect_state": [
 						[
@@ -2041,10 +2045,11 @@
 			],
 			"wait_after": 0.2
 		},
-		"battle_alloc_box": {
-			"description": "分伤双模 · 模式 A：战场空白处拉出暗金 RTS 框选矩形 → 选中光团 → 贝塞尔瞄准箭头指向敌人；右侧敌人下方常驻快捷分配器同屏",
+		"battle_alloc_aim": {
+			"description": "分伤瞄准虚线：点 [+] 派出士兵后，系统从每名士兵的 3D 体心自动拉一条柔和发光的动态流动虚线精准指向敌人头像（不再需要框选 / 手动画箭头）",
 			"scene": "res://Screens/scenes/战役.tscn",
-			"delay": 8.0,
+			"level": "level_t1_02_slime_trio",
+			"delay": 3.0,
 			"calls": [
 				{
 					"call": "debug_enter_allocation",
@@ -2058,12 +2063,12 @@
 					]
 				},
 				{
-					"call": "debug_alloc_box_select",
+					"call": "debug_alloc_aim",
 					"args": [],
-					"wait": 0.25,
+					"wait": 0.35,
 					"expect_state": [
 						[
-							"alloc_orb_probe",
+							"aim_line_probe",
 							"aim=1"
 						]
 					]
@@ -2075,11 +2080,7 @@
 					"on"
 				],
 				[
-					"alloc_orb_probe",
-					"sel="
-				],
-				[
-					"alloc_orb_probe",
+					"aim_line_probe",
 					"aim=1"
 				],
 				[
@@ -2088,7 +2089,52 @@
 				]
 			],
 			"wait_after": 0.12,
-			"$note": "框选矩形与瞄准箭头都走玩家真实输入的同一条公开函数（begin_box / select_rect / aim）；Model 草稿一点没动，所以分配器仍显示 0。选区余晖保留到落点，让玩家看清「现在选中的是这一片」。"
+			"$note": "虚线由系统按 uid→敌人 的分配关系自动生成（瞄准虚线层 / MOUSE_FILTER_IGNORE，绝不挡点击）；框选与手动画箭头已物理删除。"
+		},
+		"battle_whip_cracks": {
+			"description": "BATON_I-1 鞭尸四段：致命一击盖章「战败」+ 冲击波纹 → 溢出连珠继续砸、头像裂纹逐级蔓延、累积数字变大变深 → 最后一颗后定格 0.18s 再爆裂成 12~16 块碎片退场",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 3.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [
+						false,
+						8
+					],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_alloc_kill_lowest",
+					"args": [],
+					"wait": 2.95,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"allocation"
+				],
+				[
+					"enemy_probe",
+					"alloc="
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "真实分批点杀路径：最低血敌人被喂满 → 盖章/裂纹/爆裂全部走生产代码。"
 		},
 		"battle_alloc_wave2": {
 			"description": "BATON_F_FIX2 多段式分波：本波只派 2 名士兵 → 确认轰击 → 本波光团升空/连珠 → 波次收尾回到 WAVE_SELECT（第 2 波），未派出的士兵原地待命",
@@ -2190,11 +2236,15 @@
 		"battle_settle_volley": {
 			"description": "BATON_2 结算状态 3+4：确认轰击 → 士兵凭空升空 → 高空化光收缩 → 光团拖尾弧线连珠砸向敌人头像（同时验证升空后模型已消失、光团颗数 = pop_weight）",
 			"scene": "res://Screens/scenes/战役.tscn",
-			"delay": 8.0,
+			"level": "level_t1_02_slime_trio",
+			"delay": 3.0,
 			"calls": [
 				{
 					"call": "debug_enter_allocation",
-					"args": [],
+					"args": [
+						false,
+						8
+					],
 					"wait": 0.9,
 					"expect_state": [
 						[
@@ -3340,7 +3390,7 @@
 			"$note": "真实战斗收场 → Enemies.BeginAllocation 的真实草稿；部分点数已分配，池子里仍有余量。"
 		},
 		"baton14_alloc_emerge_aim": {
-			"description": "BATON_14 结算保留实体：胜方幸存单兵**模型留在原地发光**，金色光团从胸口升腾；RTS 框选 + 瞄准箭头指向敌人（不再原地化光消失）",
+			"description": "BATON_14 结算保留实体：胜方幸存单兵**模型留在原地发光**，金色光团从胸口升腾；系统自动画「士兵 → 敌人」瞄准虚线（不再原地化光消失）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"level": "level_t1_02_slime_trio",
 			"delay": 8.0,
@@ -3354,7 +3404,7 @@
 					"wait": 0.95
 				},
 				{
-					"call": "debug_alloc_box_select",
+					"call": "debug_alloc_aim",
 					"args": [],
 					"wait": 0.25,
 					"expect_state": [
@@ -3363,7 +3413,7 @@
 							"allocation"
 						],
 						[
-							"alloc_orb_probe",
+							"aim_line_probe",
 							"aim=1"
 						]
 					]
@@ -3371,7 +3421,7 @@
 			],
 			"expect_scene_state": [
 				[
-					"alloc_orb_probe",
+					"aim_line_probe",
 					"aim=1"
 				],
 				[
@@ -3457,8 +3507,8 @@
 			"wait_after": 0.0,
 			"$note": "真实战败反击路径；玩家血条由 set_hp_preview 逐颗推进，debug_hold_hp_trail 只定格残条。"
 		},
-		"baton14_enemy_shatter": {
-			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑）+ 弹出失败遗言气泡",
+		"h1_alloc_cumulative": {
+			"description": "BATON_H1 分伤累积伤害：同一名敌人头顶只有一个数字，连珠每命中一颗就原位累加（首颗即显现）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"level": "level_t1_02_slime_trio",
 			"delay": 8.0,
@@ -3466,7 +3516,45 @@
 				{
 					"call": "debug_enter_allocation",
 					"args": [
-						true
+						true,
+						8
+					],
+					"wait": 0.95
+				},
+				{
+					"call": "debug_alloc_kill_lowest",
+					"args": [],
+					"wait": 1.35
+				},
+				{
+					"call": "debug_cum_probe",
+					"args": [],
+					"wait": 0.0
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"allocation"
+				],
+				[
+					"enemy_probe",
+					"alloc="
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "真实分批点杀路径：光团正在连珠命中，敌人头像上方应看到一个累积数字（不是每颗一个 -1）。"
+		},
+		"baton14_enemy_shatter": {			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑）+ 弹出失败遗言气泡",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 8.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [
+						true,
+						8
 					],
 					"wait": 0.95
 				},
@@ -4840,7 +4928,7 @@
 				},
 				{
 					"click": "ConfirmForge",
-					"wait": 0.6,
+					"wait": 1.8,
 					"expect_state": [
 						[
 							"run_probe",
@@ -4856,7 +4944,7 @@
 				]
 			],
 			"wait_after": 0.35,
-			"$note": "确认后 RunState.Campfire.Forged=true，牌组里的 Upgraded=true；下一场战斗会带上 +。"
+			"$note": "确认后先播 1.1~1.3s 虚幻锻锤升级演出，再回营火界面（牌组里该牌 Upgraded=true）。"
 		},
 		"run_campfire_rest": {
 			"description": "BATON_13 营火休整：真点「休整」→ RunState 回血并标记行动完成，继续前进解锁",
@@ -4895,6 +4983,348 @@
 			],
 			"wait_after": 0.3,
 			"$note": "同一营火只能休整或锻造一次；按钮在行动后禁用，继续前进才可用。"
+		},
+		"run_reward_loot": {
+			"description": "BATON_H2 战斗胜利战利品页：真实掉落才生成条目（金币 / 卡牌都在，本场没掉卷轴 → 绝不渲染空卷轴行）+ 右下角弯曲「继续前进」箭头",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward_no_scroll",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						],
+						[
+							"run_probe",
+							"modal=0"
+						],
+						[
+							"reward_probe",
+							"gold_row=1"
+						],
+						[
+							"reward_probe",
+							"scroll_row=0"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"modal=0"
+				],
+				[
+					"reward_probe",
+					"scroll_row=0"
+				]
+			],
+			"wait_after": 0.3,
+			"$note": "两段式：胜利先停战利品页，三选一不自动弹；卷轴行仅在真实掉落时出现。"
+		},
+		"run_reward_flow": {
+			"description": "BATON_H2 战利品完整闭环：点金币行入账飞字 → 点卡牌行开三选一 → 返回（奖励保留）→ 再开 → 跳过（行移除）→ 点右下角弯曲箭头继续前进回大地图",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward_no_scroll",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "GoldButton",
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"reward_probe",
+							"claimed=1"
+						],
+						[
+							"reward_probe",
+							"gold_row=0"
+						]
+					]
+				},
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"run_probe",
+							"modal=1"
+						]
+					]
+				},
+				{
+					"click": "BackButton",
+					"settle": 0.35,
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"run_probe",
+							"modal=0"
+						],
+						[
+							"reward_probe",
+							"resolved=0"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						]
+					]
+				},
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4
+				},
+				{
+					"click": "SkipButton",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"reward_modal_probe",
+							"skip_calls=1"
+						],
+						[
+							"reward_probe",
+							"resolved=1"
+						],
+						[
+							"reward_probe",
+							"card_row=0"
+						]
+					]
+				},
+				{
+					"click": "RewardProceedArrow",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"reward=0"
+				]
+			],
+			"wait_after": 0.35,
+			"$note": "返回 = 只关弹窗（不消费奖励）；跳过 = RunRewardSkip；继续 = RunRewardLeave 回大地图。"
+		},
+		"run_map_overlay": {
+			"description": "BATON_H2 房间内打开只读大地图浮层：半透明遮罩 + 当前节点高亮（current）+ 已走路径 / 前方分支 + 关底 Boss 路线，严格只读",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_shop",
+					"args": [],
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"shop=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "MapButton",
+					"expect": "MapOverlay",
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"run_probe",
+							"map_open=1"
+						],
+						[
+							"map_overlay_probe",
+							"open=1"
+						],
+						[
+							"map_overlay_probe",
+							"readonly=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"map_overlay_probe",
+					"cur=1"
+				],
+				[
+					"run_probe",
+					"map_open=1"
+				]
+			],
+			"wait_after": 0.35,
+			"$note": "顶栏「地图」按钮与 M 键同一条路径；浮层里 MapScreen 进入 readonly（节点全 MouseFilter=IGNORE）。"
+		},
+		"run_reward_map": {
+			"description": "BATON_H2 胜利战利品页常驻地图入口：真点顶栏「地图」→ 只读大地图浮层压在战利品页之上（不丢失战利品状态）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_reward_no_scroll",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "MapButton",
+					"expect": "MapOverlay",
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"run_probe",
+							"map_open=1"
+						],
+						[
+							"run_probe",
+							"reward=1"
+						],
+						[
+							"map_overlay_probe",
+							"readonly=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"map_open=1"
+				],
+				[
+					"run_probe",
+					"reward=1"
+				]
+			],
+			"wait_after": 0.3,
+			"$note": "顶栏 z_index 高于战利品遮罩：胜利页上地图按钮真实可点；关掉浮层战利品页原样恢复。"
+		},
+		"run_event_hover_tip": {
+			"description": "BATON_H2 随机事件选项悬停：左侧完整卡牌实景（黑铁枷锁诅咒牌）+ 右侧机制词条（回响等标准解释），绝不复读按钮文案",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_show_event",
+					"args": [
+						"event_black_iron_peddler"
+					],
+					"wait": 1.0,
+					"expect_state": [
+						[
+							"run_probe",
+							"event=1"
+						],
+						[
+							"run_probe",
+							"event_id=event_black_iron_peddler"
+						]
+					]
+				}
+			],
+			"hovers": [
+				{
+					"control": "EventOption_0",
+					"wait": 0.55,
+					"expect": "EventHoverTip",
+					"expect_state": [
+						[
+							"event_tip_probe",
+							"cards=1"
+						],
+						[
+							"event_tip_probe",
+							"kws="
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"event_tip_probe",
+					"cards=1"
+				],
+				[
+					"run_probe",
+					"event_tip=1"
+				]
+			],
+			"wait_after": 0.3,
+			"$note": "卡牌预览直接实例化 卡牌.tscn；词条直读 KeywordDict（状态表 / 附魔表 / 徽章文案）。"
+		},
+		"run_upgrade_effect": {
+			"description": "BATON_H2 虚幻锻锤升级演出：卡牌居中放大 + 半透明灵体锻锤砸击 + 火星迸溅（截图停在锤击过程中）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.0,
+			"calls": [
+				{
+					"call": "debug_play_upgrade",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.45,
+					"expect_state": [
+						[
+							"upgrade_probe",
+							"playing=1"
+						],
+						[
+							"upgrade_probe",
+							"total=1.2"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"upgrade_probe",
+					"playing=1"
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "total=1.2x 断言总时长在 1.1~1.3s；锤击过程里的火星 / 卡面震动都能在截图上看到。"
 		},
 		"run_end_victory": {
 			"description": "BATON_13 关底胜利结算：征服第一层 · 胜利 + 到达层数/击败敌人/累计金币/最终牌组缩略",
@@ -5536,6 +5966,136 @@
 			],
 			"wait_after": 0.35,
 			"$note": "文案与选项全部来自 events.json + ui.csv；插图是可替换的图槽。"
+		},
+		"tree_style_compare": {
+			"description": "Baton G-1 画风对比台：联盟步兵 / 丘陵松与阔叶 GLB / ProcTree(LEGACY_CARDS) / ProcTree(LOWPOLY_FLAT_CLUSTERS) / ProcProp 岩石同屏，统一布光与新草地平面",
+			"scene": "res://Screens/world/art/\u6811\u6728\u6837\u5f0f\u5bf9\u6bd4.tscn",
+			"delay": 2.5,
+			"expect_scene_state": [
+				["probe", "trees=2"],
+				["probe", "proc_legacy=1"],
+				["probe", "proc_lowpoly=1"],
+				["probe", "rocks=1"],
+				["probe", "ground=1"]
+			],
+			"wait_after": 0.5,
+			"$note": "只读资产对比，不跑玩法；断言证明两种树冠模式与岩石都真的建出来了。"
+		},
+
+		"g2_stage_sunny": {
+			"description": "Baton G-2 主体 · 晴朗山谷：正午暖白光 + 通透阴影，双方折排列阵，右侧敌人 UI 让位；1920x1080 实机（默认机位，不摆拍）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{"call": "debug_force_stage_variant", "args": ["hills_sunny"], "wait": 0.05},
+				{"call": "debug_add_cp", "args": [6], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["attack_infantry"], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["defense_watchtower"], "wait": 0.15}
+			],
+			"drag": [
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=5"], "wait": 0.45},
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=9"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=1"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=2"], "wait": 0.45}
+			],
+			"clicks_after": [
+				{"click": "StartButton", "expect_state": ["phase_name", "battle"], "wait": 2.9}
+			],
+			"expect_scene_state": [
+				["battle_phase", "formation_countdown"],
+				["stage_probe", "hills_sunny"],
+				["army_units", ">=9"]
+			],
+			"defer_camera": true,
+			"wait_after": 0.25,
+			"$note": "机位是游戏自己算的默认机位（不传 shot_camera）：验的就是'玩家一进战场看到什么'。stage_probe 读运行时真值。"
+		},
+
+		"g2_stage_pass": {
+			"description": "Baton G-2 变体 A · 隘口狭道：黄昏低角度金橙光 + 拉长阴影，两侧中崖向中路微收、崖脚岩石加重；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{"call": "debug_force_stage_variant", "args": ["hills_pass"], "wait": 0.05},
+				{"call": "debug_add_cp", "args": [6], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["attack_infantry"], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["defense_watchtower"], "wait": 0.15}
+			],
+			"drag": [
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=5"], "wait": 0.45},
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=9"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=1"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=2"], "wait": 0.45}
+			],
+			"clicks_after": [
+				{"click": "StartButton", "expect_state": ["phase_name", "battle"], "wait": 2.9}
+			],
+			"expect_scene_state": [
+				["battle_phase", "formation_countdown"],
+				["stage_probe", "hills_pass"],
+				["army_units", ">=9"]
+			],
+			"defer_camera": true,
+			"wait_after": 0.25,
+			"$note": "与主体同机位同兵力，只换变体 .tres —— 四张图之间的差别只可能来自舞台数据。"
+		},
+
+		"g2_stage_ruins": {
+			"description": "Baton G-2 变体 B · 遗迹高地（Boss 固定）：清晨冷青远景薄雾 + 敌军侧单排巨崖压阵 + 前景侧翼 3 组遗迹里程碑；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{"call": "debug_force_stage_variant", "args": ["hills_ruins"], "wait": 0.05},
+				{"call": "debug_add_cp", "args": [6], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["attack_infantry"], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["defense_watchtower"], "wait": 0.15}
+			],
+			"drag": [
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=5"], "wait": 0.45},
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=9"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=1"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=2"], "wait": 0.45}
+			],
+			"clicks_after": [
+				{"click": "StartButton", "expect_state": ["phase_name", "battle"], "wait": 2.9}
+			],
+			"expect_scene_state": [
+				["battle_phase", "formation_countdown"],
+				["stage_probe", "hills_ruins"],
+				["army_units", ">=9"]
+			],
+			"defer_camera": true,
+			"wait_after": 0.25,
+			"$note": "hills_ruins 也是 Boss 战的固定变体（StageVariantLibrary 的 boss 路由唯一候选）。"
+		},
+
+		"g2_stage_overcast": {
+			"description": "Baton G-2 变体 C · 阴云密林：冷灰漫射光 + 树木 1.7x 加密围合 + 深草压暗 0.24 + 云影 0.22；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{"call": "debug_force_stage_variant", "args": ["hills_overcast"], "wait": 0.05},
+				{"call": "debug_add_cp", "args": [6], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["attack_infantry"], "wait": 0.15},
+				{"call": "debug_grant_card", "args": ["defense_watchtower"], "wait": 0.15}
+			],
+			"drag": [
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=5"], "wait": 0.45},
+				{"card": "StrategyCard_attack_infantry", "to_tile": 7, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["army_units", ">=9"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=1"], "wait": 0.45},
+				{"card": "StrategyCard_defense_watchtower", "to_tile": 3, "steps": 8, "hold": 0.26, "action": "release", "expect_after": ["planned_towers", ">=2"], "wait": 0.45}
+			],
+			"clicks_after": [
+				{"click": "StartButton", "expect_state": ["phase_name", "battle"], "wait": 2.9}
+			],
+			"expect_scene_state": [
+				["battle_phase", "formation_countdown"],
+				["stage_probe", "hills_overcast"],
+				["army_units", ">=9"]
+			],
+			"defer_camera": true,
+			"wait_after": 0.25,
+			"$note": "精英战候选变体；树密度 1.7x 由 StageVariantConfig.tree_density 驱动，--check 已断言区间 [1.6,1.8]。"
 		}
 
 	}
