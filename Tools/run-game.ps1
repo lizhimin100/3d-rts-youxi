@@ -21,6 +21,59 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 
+# PS 5.1 的 Start-Process 会把当前环境变量逐个塞进大小写不敏感的字典：从 Git Bash / MSYS
+# 启动时若同时存在 Path/PATH（或 http_proxy/HTTP_PROXY 这类大小写重复键），就会报
+# "已添加项。字典中的关键字…" 导致子进程根本起不来。
+# 只在当前进程内存里去重：不改注册表/用户环境、不清空其它变量、不打印变量值（B01）。
+function Repair-DuplicateProcessEnv {
+    $vars = [Environment]::GetEnvironmentVariables()
+    $groups = @{}
+    foreach ($k in @($vars.Keys)) {
+        $name = [string]$k
+        $upper = $name.ToUpperInvariant()
+        if (-not $groups.ContainsKey($upper)) { $groups[$upper] = @() }
+        $groups[$upper] += $name
+    }
+    $fixed = 0
+    foreach ($upper in @($groups.Keys)) {
+        $names = @($groups[$upper])
+        if ($names.Count -le 1) { continue }
+        $values = @()
+        foreach ($n in $names) {
+            $v = [Environment]::GetEnvironmentVariable($n)
+            if (-not [string]::IsNullOrEmpty($v)) { $values += $v }
+        }
+        $merged = ""
+        if ($upper -eq "PATH") {
+            # PATH 合并全部同名变体的片段并按原顺序去重，保留 dotnet / Godot 等查找能力
+            $parts = New-Object System.Collections.Generic.List[string]
+            $seen = @{}
+            foreach ($v in $values) {
+                foreach ($seg in ([string]$v).Split(';')) {
+                    $t = $seg.Trim()
+                    if ($t.Length -eq 0) { continue }
+                    $key = $t.ToLowerInvariant()
+                    if (-not $seen.ContainsKey($key)) {
+                        $seen[$key] = $true
+                        $parts.Add($t)
+                    }
+                }
+            }
+            $merged = ($parts -join ';')
+        } else {
+            foreach ($v in $values) { if ($v.Length -gt 0) { $merged = $v } }
+        }
+        foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $null) }
+        $canon = if ($upper -eq "PATH") { "Path" } else { $names[0] }
+        [Environment]::SetEnvironmentVariable($canon, $merged)
+        $fixed += 1
+    }
+    if ($fixed -gt 0) {
+        Write-Host "[run-game] 环境变量大小写去重：$fixed 组（仅当前进程）"
+    }
+}
+Repair-DuplicateProcessEnv
+
 function Show-Usage {
     @"
 用法：
@@ -31,7 +84,7 @@ function Show-Usage {
   Tools/run-game.ps1 --squad                 试玩真小队（框选 / 移动 / 集火 / 驻守）
   Tools/run-game.ps1 --battle --level=<id>   直接单场调试（不经过长局路线图）
   Tools/run-game.ps1 --shot <画面> <输出.png> 离屏截图（hud 画面会真点一次「建造」）
-  Tools/run-game.ps1 --shot theme out.png --shot-res=1920x1080  指定分辨率截图（默认 1600x900）
+  Tools/run-game.ps1 --shot theme out.png --shot-res=1920x1080  指定分辨率截图（默认 1920x1080）
   Tools/run-game.ps1 --import                重新扫描资源（加了新类名/新场景后跑一次）
   Tools/run-game.ps1 --round-test            半回合制自检（规划/执行/CP/小队/部署，无窗口）
   Tools/run-game.ps1 --help                  这张表
@@ -142,8 +195,8 @@ $mode = "run"
 $pass = @()
 $shotName = $null
 $shotOut = $null
-## 截图分辨率（默认沿用旧口径 1600x900；低中端手机验收传 1600x720）
-$shotRes = "1600x900"
+## 截图分辨率（正式默认 1920x1080；其他显式尺寸仍可用 --shot-res=1600x720 兼容）
+$shotRes = "1920x1080"
 ## 短局/长局开关：必须放在 `--` 之后，OS.get_cmdline_user_args() 才收得到。
 $userMode = ""
 ## 其它游戏参数（--map= / --speed= / --no-adjutant …）：同样必须放在 `--` 之后。

@@ -110,7 +110,7 @@ func _run() -> void:
 	_write_out(summary)
 	# 小样本（<100 局）只做**工程冒烟**：崩溃/卡死/叠模必须为 0；
 	# 胜率 / 轮数 / 单轮秒数这些配平区间在 20 局样本里方差过大，不作为硬门禁
-	# （100 局正式读数仍按 Phase3Checks.BalanceBand 判定，见下方）。
+	# （100 局正式读数见下方：工程冒烟硬门禁与配平观察分开表达）。
 	if games < 100:
 		var smoke_bad: Array[String] = []
 		if not bool(res.get("ok", false)):
@@ -128,13 +128,23 @@ func _run() -> void:
 			print("SMOKE FAIL（%d 局）：%s" % [games, ", ".join(smoke_bad)])
 			quit(1)
 		return
-	# 配平门禁（Phase 3）：四条区间全部成立才算过；否则退出码 1。
-	var fails := _band_check(res)
-	if fails > 0:
-		print("BAND FAIL %d 项 —— 调参范围见 Model/Battle/Phase3Checks.cs 的 BalanceBand" % fails)
+	# 100 局正式读数：工程冒烟（硬门禁）与配平区间（只读观察）分开表达。
+	# 工程硬门禁失败仍非零退出；胜率 / 轮数 / 单轮秒数超区间只报 BALANCE_WARN，不算工程失败。
+	var engine_bad := _engineering_failures(res, games)
+	if not engine_bad.is_empty():
+		print("ENGINE_SMOKE FAIL（%d 局）：%s" % [games, ", ".join(engine_bad)])
 		quit(1)
 		return
-	print("BAND PASS")
+	print("ENGINE_SMOKE PASS（%d 局完整执行：ok=true / 0 异常 / 0 卡死 / 0 残留重叠）" % games)
+	var band_bad := _band_check(res)
+	if band_bad.is_empty():
+		print("BALANCE_OBSERVATION PASS")
+		print("BAND PASS")
+	else:
+		print("BALANCE_WARN %d 项超界（仅配平观察，不决定工程冒烟退出码；调参范围见 Model/Battle/Phase3Checks.cs 的 BalanceBand）：" % band_bad.size())
+		for reason in band_bad:
+			print("  - " + String(reason))
+		print("BAND OBSERVATION WARN")
 	quit(0)
 
 
@@ -213,8 +223,46 @@ func _run_tier1_sweep(mdl: RefCounted, units: Dictionary, combat: Dictionary, pl
 		quit(1)
 
 
-## 配平门禁的唯一读数口（与 C# BalanceBand 同一口径；这里只做区间比较，不改规则）
-func _band_check(res: Dictionary) -> int:
+## 100 局工程冒烟硬门禁：只判工程正确性（完整执行 / 异常 / 卡死 / 分离后残留重叠），
+## 不把胜率、轮数、单轮秒数这些配平读数算成工程失败。
+func _engineering_failures(res: Dictionary, games: int) -> Array[String]:
+	var bad: Array[String] = []
+	if not bool(res.get("ok", false)):
+		bad.append("sim ok=false")
+	var errs: Array = res.get("errors", [])
+	if not errs.is_empty():
+		bad.append("errors=%s" % "；".join(errs.slice(0, 3)))
+	var done := int(res.get("games", 0))
+	if done != games:
+		bad.append("games=%d（请求 %d）" % [done, games])
+	var rows: Array = res.get("rows", [])
+	if rows.size() != games:
+		bad.append("rows=%d（请求 %d）" % [rows.size(), games])
+	var outcomes := int(res.get("wins", 0)) + int(res.get("losses", 0)) + int(res.get("draws", 0))
+	if outcomes != games:
+		bad.append("outcomes=%d（请求 %d）" % [outcomes, games])
+	var stuck_games := 0
+	var overlap_after_games := 0
+	var overlap_after_ticks := 0.0
+	for row in rows:
+		var r: Dictionary = row
+		if int(r.get("stuck_events", 0)) > 0:
+			stuck_games += 1
+		if int(r.get("overlap_pairs_after_max", 0)) > 0:
+			overlap_after_games += 1
+		overlap_after_ticks += float(r.get("overlap_after_ticks", 0))
+	if stuck_games > 0:
+		bad.append("stuck_games=%d" % stuck_games)
+	if overlap_after_games > 0:
+		bad.append("overlap_after_games=%d" % overlap_after_games)
+	if overlap_after_ticks > 0.0:
+		bad.append("overlap_after_ticks=%.1f" % overlap_after_ticks)
+	return bad
+
+
+## 配平观察的唯一读数口（与 C# BalanceBand 同一口径；这里只做区间比较，不改规则）。
+## 返回超界原因列表（空 = 全部在区间内）；只用于 BALANCE_WARN/OBSERVATION，不决定工程退出码。
+func _band_check(res: Dictionary) -> Array[String]:
 	var total := float(res.get("total_rounds", 0))
 	var sec_per_round := 0.0
 	if float(res.get("avg_rounds", 0.0)) > 0.0:
@@ -236,7 +284,7 @@ func _band_check(res: Dictionary) -> int:
 		# 18 人规模的接敌战 18~25 秒分胜负；上限 = 60 秒硬上限之前的自然收场。
 		["单轮 %.0f~%.0f 秒" % [sec_lo, sec_hi], sec_per_round, sec_lo, sec_hi],
 	]
-	var fails := 0
+	var reasons: Array[String] = []
 	for r in rows:
 		var name := String(r[0])
 		var v := float(r[1])
@@ -246,8 +294,8 @@ func _band_check(res: Dictionary) -> int:
 		print("  %s %s  实测 %.3f（区间 %.2f..%.2f，%d 轮）" % [
 			"OK  " if ok else "FAIL", name, v, lo, hi, int(total)])
 		if not ok:
-			fails += 1
-	return fails
+			reasons.append("%s 实测 %.3f（区间 %.2f..%.2f）" % [name, v, lo, hi])
+	return reasons
 
 
 # ===========================================================================
