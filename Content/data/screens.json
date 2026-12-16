@@ -1243,7 +1243,7 @@
 			"$note": "松手前截的是瞄准态：aim_probe 必须 state=legal（指向兵营格），松手后 army_units ≥ 3。"
 		},
 		"card_drag_cancel": {
-			"description": "拖拽中右键取消：箭头收起、卡牌平滑弹回手牌槽（不扣 CP、不丢牌）",
+			"description": "拖拽中右键取消：箭头收起、卡牌平滑弹回手牌槽（不扣 CP、不丢牌、瞄准/选中退出）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"drag": [
@@ -1253,13 +1253,57 @@
 					"steps": 8,
 					"hold": 0.22,
 					"expect_state": [
-						"aim_probe",
-						"state=legal"
+						[
+							"aim_probe",
+							"tile=7 state=legal ring=1"
+						],
+						[
+							"hand_probe",
+							"aim_on=1"
+						],
+						[
+							"hand_probe",
+							"prod=1"
+						]
 					],
 					"action": "cancel",
 					"expect_after": [
-						"army_units",
-						">=5"
+						[
+							"army_units",
+							"<=0"
+						],
+						[
+							"hand_count",
+							">=5"
+						],
+						[
+							"hand_count",
+							"<=5"
+						],
+						[
+							"aim_probe",
+							"state=none"
+						],
+						[
+							"hand_probe",
+							"cards=5"
+						],
+						[
+							"hand_probe",
+							"drag=0 sel=0"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						],
+						[
+							"hand_probe",
+							"aim_on=0"
+						],
+						[
+							"hand_probe",
+							"prod=0"
+						]
 					],
 					"wait": 0.7
 				}
@@ -1270,7 +1314,117 @@
 				"pitch": 50.0
 			},
 			"wait_after": 0.4,
-			"$note": "取消之后手牌还是 5 张、军队还是 0 —— 证明取消不是打出去再撤销。"
+			"$note": "取消之后手牌还是 5 张、军队还是 0、CP 不变、瞄准/选中/箭头/产兵提示全部退出 —— 证明取消不是打出去再撤销，且同一轮左键松开不会重新选牌。"
+		},
+		"card_drag_cancel_reinput": {
+			"description": "连续右键取消后重新独立拖动：取消不残留状态，下一次真实拖动能且只能正常出牌一次",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 7,
+					"steps": 8,
+					"hold": 0.22,
+					"expect_state": [
+						[
+							"aim_probe",
+							"tile=7 state=legal ring=1"
+						]
+					],
+					"action": "cancel",
+					"expect_after": [
+						[
+							"army_units",
+							"<=0"
+						],
+						[
+							"hand_count",
+							"<=5"
+						],
+						[
+							"aim_probe",
+							"state=none"
+						],
+						[
+							"hand_probe",
+							"drag=0 sel=0"
+						]
+					],
+					"wait": 0.7
+				},
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 7,
+					"steps": 8,
+					"hold": 0.22,
+					"expect_state": [
+						[
+							"aim_probe",
+							"tile=7 state=legal ring=1"
+						]
+					],
+					"action": "cancel",
+					"expect_after": [
+						[
+							"army_units",
+							"<=0"
+						],
+						[
+							"hand_count",
+							"<=5"
+						],
+						[
+							"aim_probe",
+							"state=none"
+						],
+						[
+							"hand_probe",
+							"drag=0 sel=0"
+						]
+					],
+					"wait": 0.7
+				},
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 7,
+					"steps": 10,
+					"hold": 0.25,
+					"expect_state": [
+						[
+							"aim_probe",
+							"tile=7 state=legal ring=1"
+						]
+					],
+					"action": "release",
+					"expect_after": [
+						[
+							"army_units",
+							">=5"
+						],
+						[
+							"army_units",
+							"<=7"
+						],
+						[
+							"hand_count",
+							"<=4"
+						],
+						[
+							"aim_probe",
+							"state=none"
+						]
+					],
+					"wait": 0.7
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 7,
+				"dist": 30.0,
+				"pitch": 50.0
+			},
+			"wait_after": 0.4,
+			"$note": "前两次取消均不产兵/不退牌；第三次独立拖动松手正式出牌只产 7 兵（<=7 防重复生产）、手牌降为 4。"
 		},
 		"card_discard": {
 			"description": "结束规划·第 1 段（DISCARDING_HAND）：点下去立刻锁输入，整排手牌依次甩进右下弃牌堆，每一张落地都迸一小簇暖金火花",

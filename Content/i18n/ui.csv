@@ -1004,6 +1004,10 @@ card.build_barracks_veteran,老兵兵营,Veteran Barracks,卡牌显示名（BATO
 card.build_barracks_veteran.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（星级相加）
 card.build_barracks_veteran.tip,1★ 兵营会升到 3★。,A 1-star barracks becomes 3-star., capped at 3. A maxed tile rejects the card.,卡牌悬停（星级相加）
 battle.hud.ascend_to_max,将升至满星 3★,Will reach max 3★,建造牌悬停提示（BATON_9）
+battle.production.card,{star}★ {unit} ×{n},{star}★ {unit} ×{n},策略牌主体
+battle.production.building,建筑额外 {star}★ {unit} ×{n},Building bonus {star}★ {unit} ×{n},建筑额外生产
+battle.production.permanent,常驻额外 {star}★ {unit} ×{n},Power bonus {star}★ {unit} ×{n},常驻额外生产
+battle.production.echo,回响 · {line},Echo · {line},回响批次
 card.badge.strategy,策略牌,Strategy Card,策略牌词条（卡面类型徽章悬停）
 card.badge.strategy.desc,只能在具有对应策略的格子上发动的卡牌。,A card that can only be played on a tile with the matching strategy.,策略牌词条说明（BATON_10）
 tooltip.building.passive,被动：{name},Passive: {name},建筑卡：被动策略行

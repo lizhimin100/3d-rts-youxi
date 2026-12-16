@@ -1087,7 +1087,15 @@ namespace WarIsland.Model
                 int units = 0;
                 if (card.SpawnsEntities)
                 {
-                    units = Board.PreviewYield(card, out cells, out towers);
+                    cells = Board.StrategyCells(card, out int onlyTile);
+                    if (onlyTile > 0)
+                    {
+                        foreach (ProductionRow row in Board.PreviewProduction(inst.Token, onlyTile).Rows)
+                        {
+                            units += row.Squad.Units;
+                            if (row.Squad.IsTower) towers += row.Squad.Units;
+                        }
+                    }
                 }
                 if (card.TowerCard) units = towers;
 

@@ -411,9 +411,21 @@ namespace WarIsland.Bridge
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
             TargetCheck check = session.TargetOf(token, tile);
+            var rows = new Godot.Collections.Array();
+            if (check.Ok && tile > 0 && check.Kind == CardKinds.Strategy)
+            {
+                ProductionPreview preview = session.Board.PreviewProduction(token, tile);
+                foreach (ProductionRow row in preview.Rows)
+                    rows.Add(new Godot.Collections.Dictionary
+                    {
+                        { "unit", row.Squad.UnitId }, { "count", row.Squad.Units },
+                        { "star", row.Squad.Star }, { "source", row.Source }, { "pass", row.Pass },
+                    });
+            }
             return new Godot.Collections.Dictionary
             {
                 { "ok", check.Ok },
+                { "production", rows },
                 { "token", check.Token },
                 { "card_id", check.CardId },
                 { "kind", check.Kind },

@@ -4,6 +4,17 @@ using Vec2 = System.Numerics.Vector2;
 
 namespace WarIsland.Model
 {
+    public sealed record ProductionRow(PlannedSquad Squad, string Source, int Pass, int Vigor);
+
+    public sealed class ProductionPreview
+    {
+        public bool Valid;
+        public bool Complete;
+        public int Tile;
+        public string Building = "";
+        public readonly List<ProductionRow> Rows = new();
+    }
+
     /// <summary>布局卡上的一个开局槽位（tile = 战术格，star = 开局星级）。</summary>
     public sealed class BoardLayoutSlot
     {
@@ -822,46 +833,29 @@ namespace WarIsland.Model
             return true;
         }
 
-        /// <summary>
-        /// 这张 attack/defense 牌**此刻**打出去会产出多少（HUD 卡面读数，与 PlayActivate 同一口径）：
-        /// `yield` = 兵的人数 + 塔的座数；`cells` = 能接这张牌的地块数；`towers` = 其中的塔座数。
-        /// </summary>
-        public int PreviewYield(CardDef card, out int cells, out int towers)
+        // 未指向时只判可用性，不把多个建筑的产量叠在一张牌上。
+        public int StrategyCells(CardDef card, out int onlyTile)
         {
-            cells = 0;
-            towers = 0;
-            if (card == null || !card.SpawnsEntities) return 0;
-            var buffs = CellBuffs();
-            int total = 0;
-            bool trainCard = !card.TowerCard;
+            int count = 0;
+            onlyTile = 0;
             foreach (BoardBuilding b in _byTile.Values)
-            {
-                if (!IsStrategyCell(b.Tile, card)) continue;
-                cells += 1;
-                CellBuff buff = buffs.TryGetValue(b.Tile, out CellBuff cb) ? cb : new CellBuff();
-                for (int i = 0; i < card.SpawnEntries.Count; i++)
-                {
-                    SpawnEntry entry = card.SpawnEntries[i];
-                    UnitDef unit = Units.Get(entry.UnitId);
-                    if (unit == null || !unit.Enabled) continue;
-                    bool isTower = unit.IsTower || unit.Static;
-                    int men = Match.CountOf(entry.Count);
-                    if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
-                    else towers += men;
-                    total += men;
-                }
-                // 本格被动策略额外产出的固定兵种（地面军团 / 箭术专精…）也算进卡面读数。
-                if (trainCard)
-                {
-                    for (int k = 0; k < buff.BonusSpawns.Count; k++)
-                    {
-                        UnitDef unit = Units.Get(buff.BonusSpawns[k].UnitId);
-                        if (unit == null || !unit.Enabled || unit.IsTower || unit.Static) continue;
-                        total += Math.Max(buff.BonusSpawns[k].Count, 1);
-                    }
-                }
-            }
-            return total;
+                if (IsStrategyCell(b.Tile, card)) { count++; onlyTile = b.Tile; }
+            if (count != 1) onlyTile = 0;
+            return count;
+        }
+
+        public ProductionPreview PreviewProduction(string token, int tile)
+        {
+            var result = new ProductionPreview { Tile = tile };
+            if (tile <= 0 || !CheckTarget(token, tile).Ok) return result;
+            CardInstance inst = Match.InstanceOf(token);
+            if (inst == null || inst.Token != token || !Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)
+                || !card.SpawnsEntities || !IsStrategyCell(tile, card)) return result;
+            result.Valid = true;
+            result.Building = BuildingAt(tile).DefId;
+            ResolveProduction(inst, card, new List<int> { tile }, result.Rows.Add, null);
+            result.Complete = true;
+            return result;
         }
 
         /// <summary>旧口径（friendly_recruit_tile）—— 已并入统一策略判定，只保留转发。</summary>
@@ -1056,8 +1050,34 @@ namespace WarIsland.Model
             Match.RemoveFromHand(inst);
             ConsumeAfterPlay(inst);
 
-            var buffs = CellBuffs();
             int total = 0;
+            ResolveProduction(inst, card, targets, row =>
+            {
+                PlannedSquad sq = row.Squad;
+                if (sq.IsTower)
+                {
+                    _towerSquads.Add(sq);
+                    _lastTowers += sq.Units;
+                }
+                else Match.Army.Add(sq);
+                produced?.Add(sq);
+                total += sq.Units;
+            }, _log);
+
+            // 打出自带废除（坚毅 / 坚毅+）：主效果结算完之后再动牌堆。
+            ApplyAbolishAfterPlay(card, inst);
+            // BATON_12「愤怒」：策略牌打出成功 → 局层通知持有 rage 的敌人。
+            Sink?.OnStrategyPlayed();
+            _log.Add($"activate:{card.Id}→{total}");
+            return total;
+        }
+
+        // 只读计算，每批按原顺序交付；预览只收集新记录，不传日志或提交回调。
+        private void ResolveProduction(CardInstance inst, CardDef card, List<int> targets,
+            Action<ProductionRow> emit, List<string> log)
+        {
+            string token = inst.Token;
+            var buffs = CellBuffs();
             // 训练牌才会触发"本格每次训练"的被动策略（地面军团 / 箭术专精）；
             // 立塔牌只吃粮食给养之类的人数加成（塔本身不吃 +1 人）。
             bool trainCard = !card.TowerCard;
@@ -1070,7 +1090,7 @@ namespace WarIsland.Model
                 ? 1 + Math.Max(inst.EnchantValue, 1) : 1;
             for (int pass = 0; pass < passes; pass++)
             {
-            if (pass > 0) _log.Add($"enchant_echo:{card.Id}:#{pass + 1}");
+            if (pass > 0) log?.Add($"enchant_echo:{card.Id}:#{pass + 1}");
             foreach (int cell in targets)
             {
                 BoardBuilding b = BuildingAt(cell);
@@ -1083,7 +1103,7 @@ namespace WarIsland.Model
                     UnitDef unit = Units.Get(entry.UnitId);
                     if (unit == null || !unit.Enabled)
                     {
-                        _log.Add($"activate:{token}=unit_missing({entry.UnitId})");
+                        log?.Add($"activate:{token}=unit_missing({entry.UnitId})");
                         continue;
                     }
                     bool isTower = unit.IsTower || unit.Static;
@@ -1108,21 +1128,13 @@ namespace WarIsland.Model
                     // BATON_12：铁匠铺只给兵、伐木场只给塔 —— 按产出物分流，不靠建筑 id 特判。
                     foreach (StrategyUnitBuff st in buff.StatusesFor(isTower))
                         AddOrStackStatus(squad.Statuses, st.StatusId, st.Stacks);
+                    emit(new ProductionRow(squad, "card", pass, i == 0 ? vigorBonus : 0));
                     if (isTower)
-                    {
-                        _towerSquads.Add(squad);
-                        _lastTowers += men;
-                        _log.Add($"tower:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
-                    }
+                        log?.Add($"tower:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
                     else
-                    {
-                        Match.Army.Add(squad);
-                        _log.Add($"spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})" +
+                        log?.Add($"spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})" +
                                  (buff.UnitsAdd > 0 ? $"({buff.Describe()})" : "") +
                                  (rangeAdd > 0.0 ? $"+{rangeAdd:0}射程" : ""));
-                    }
-                    produced?.Add(squad);
-                    total += men;
                 }
 
                 // 建筑专属触发策略（被动，on_train）：额外生成固定兵种，星级 = 本格建筑星级。
@@ -1149,10 +1161,8 @@ namespace WarIsland.Model
                         };
                         foreach (StrategyUnitBuff st in buff.StatusesFor(false))
                             AddOrStackStatus(squad.Statuses, st.StatusId, st.Stacks);
-                        Match.Army.Add(squad);
-                        produced?.Add(squad);
-                        total += men;
-                        _log.Add($"bonus_spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
+                        emit(new ProductionRow(squad, "building", pass, 0));
+                        log?.Add($"bonus_spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
                     }
                 }
             }
@@ -1182,20 +1192,11 @@ namespace WarIsland.Model
                         Units = men,
                         IsTower = false,
                     };
-                    Match.Army.Add(squad);
-                    produced?.Add(squad);
-                    total += men;
-                    _log.Add($"power_spawn:{unit.Id}×{men}★{star}(permanent)");
+                    emit(new ProductionRow(squad, "permanent", pass, 0));
+                    log?.Add($"power_spawn:{unit.Id}×{men}★{star}(permanent)");
                 }
             }
             }   // end pass（回响 = 第二遍真实产出）
-
-            // 打出自带废除（坚毅 / 坚毅+）：主效果结算完之后再动牌堆。
-            ApplyAbolishAfterPlay(card, inst);
-            // BATON_12「愤怒」：策略牌打出成功 → 局层通知持有 rage 的敌人。
-            Sink?.OnStrategyPlayed();
-            _log.Add($"activate:{card.Id}→{total}");
-            return total;
         }
 
         /// <summary>
@@ -1282,7 +1283,7 @@ namespace WarIsland.Model
                 if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
                 if (card.SpawnsEntities)
                 {
-                    PreviewYield(card, out int cells, out int _);
+                    int cells = StrategyCells(card, out _);
                     if (cells <= 0) n += 1;
                     continue;
                 }

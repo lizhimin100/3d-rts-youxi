@@ -3314,6 +3314,43 @@ func _check_runtime_interactions() -> void:
 		and int(inst.get("army_units")) == 0,
 		str(inst.get("hand_probe")))
 
+	# ②b 拖拽中右键取消：真实按下 → 拖动 → 合法瞄准 → 右键取消 → 同一轮左键松开。
+	# 取消时左键还按着，随后的左键 release 必须被消费掉：不许重新选牌 / 提交出牌。
+	card = _find_ui(inst, "StrategyCard_attack_infantry")
+	if card != null:
+		c = card as Control
+		center = c.get_global_rect().get_center()
+		var drag_target: Vector2 = inst.call("screen_pos_of_tile", 7)
+		_push_motion(center)
+		await process_frame
+		_push_button(center, MOUSE_BUTTON_LEFT, true)
+		await process_frame
+		for i in range(1, 9):
+			_push_motion(center.lerp(drag_target, float(i) / 8.0))
+			await process_frame
+		await create_timer(0.22).timeout
+		await process_frame
+		var aim_before := str(inst.get("aim_probe"))
+		var hud_before := str(inst.get("hand_probe"))
+		_push_button(drag_target, MOUSE_BUTTON_RIGHT, true)
+		await process_frame
+		_push_button(drag_target, MOUSE_BUTTON_RIGHT, false)
+		await process_frame
+		_push_button(drag_target, MOUSE_BUTTON_LEFT, false)
+		await create_timer(0.35).timeout
+		await process_frame
+		var hud_after := str(inst.get("hand_probe"))
+		_ok("拖拽右键取消后同一轮左键松开不重新选牌/不出牌（瞄准 %s）" % aim_before,
+			aim_before.contains("tile=7") and aim_before.contains("state=legal")
+			and hud_before.contains("aim_on=1")
+			and str(inst.get("aim_probe")).contains("state=none")
+			and not hud_after.contains("sel=1") and not hud_after.contains("drag=1")
+			and hud_after.contains("aim_on=0") and hud_after.contains("prod=0")
+			and int(inst.get("hand_count")) == hand_before
+			and int((inst.get("_state") as Dictionary).get("cp", -2)) == cp_before
+			and int(inst.get("army_units")) == 0,
+			"aim_after=[%s] %s" % [str(inst.get("aim_probe")), hud_after])
+
 	# ③ 再单击 → 点兵营格 → 真的打出去（扣 CP / 产兵）
 	card = _find_ui(inst, "StrategyCard_attack_infantry")
 	if card != null:
@@ -10430,7 +10467,7 @@ func _check_baton_f_text() -> void:
 		"atk": true, "armor": true, "d": true, "raw": true, "m": true,
 		"atkspd": true, "cap": true, "cd": true, "comp": true, "desc": true, "dmg": true,
 		"max": true, "now": true, "pool": true, "range": true, "role": true, "speed": true,
-		"state": true, "tile": true, "type": true, "used": true,
+		"state": true, "tile": true, "type": true, "used": true, "line": true,
 	}
 	var f := FileAccess.open("res://Content/i18n/ui.csv", FileAccess.READ)
 	if f == null:

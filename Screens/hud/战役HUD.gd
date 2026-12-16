@@ -170,6 +170,8 @@ var _stat_bands: RefCounted = null
 var _player_status: Control = null
 ## 建造升星悬停提示（BATON_9：1★卡拍 2★建筑 → “将升至满星 3★”）
 var _ascend_hint: Label = null
+var _last_target: Dictionary = {}
+var _production_visible := false
 ## 单位图鉴说明（ui.csv 的 unit.<id>.desc，带 {hp}/{atk}/{armor} 变量）：运行时补一行，不改场景文件
 var _info_col: VBoxContainer = null
 var _info_desc: Label = null
@@ -421,6 +423,17 @@ func _on_aim_changed(tile: int, legal: bool) -> void:
 		_update_ascend_hint(tile, str(card.get("card_id")))
 		return
 	_hide_ascend_hint()
+	if legal and tile > 0 and is_instance_valid(card) and _ascend_hint != null and int(_last_target.get("tile", 0)) == tile and str(_last_target.get("token", "")) == str(card.get("card_id")):
+		var lines := PackedStringArray()
+		for row in _last_target.get("production", []):
+			var line := I18n.t("battle.production." + str(row.source), {
+				"star": row.star, "unit": I18n.t("unit." + str(row.unit)), "n": row.count})
+			if int(row["pass"]) > 0:
+				line = I18n.t("battle.production.echo", {"line": line})
+			lines.append(line)
+		if not lines.is_empty():
+			_production_visible = true
+			_show_tile_hint(tile, "\n".join(lines))
 	if _root.has_method("clear_build_aim"):
 		_root.call("clear_build_aim")
 	if not _root.has_method("set_aim_tile"):
@@ -445,16 +458,26 @@ func _update_ascend_hint(tile: int, token: String) -> void:
 	if dest < 3:
 		_hide_ascend_hint()
 		return
-	_ascend_hint.text = I18n.t("battle.hud.ascend_to_max")
+	_show_tile_hint(tile, I18n.t("battle.hud.ascend_to_max"))
+
+
+func _show_tile_hint(tile: int, text: String) -> void:
+	_ascend_hint.text = text
 	_ascend_hint.visible = true
 	_ascend_hint.reset_size()
 	var sp := Vector2.ZERO
 	if _root.has_method("screen_pos_of_tile"):
 		sp = _root.call("screen_pos_of_tile", tile)
-	_ascend_hint.position = Vector2(sp.x - _ascend_hint.size.x * 0.5, sp.y - _ascend_hint.size.y - 46.0)
+	var box := _ascend_hint.size
+	var view := get_viewport().get_visible_rect().size
+	var top := sp.y - box.y - 46.0
+	if top < 0.0:
+		top = sp.y + 46.0
+	_ascend_hint.position = Vector2(clampf(sp.x - box.x * 0.5, 0.0, maxf(view.x - box.x, 0.0)), clampf(top, 0.0, maxf(view.y - box.y, 0.0)))
 
 
 func _hide_ascend_hint() -> void:
+	_production_visible = false
 	if _ascend_hint != null:
 		_ascend_hint.visible = false
 
@@ -469,7 +492,9 @@ func _resolve_tile(screen_pos: Vector2) -> int:
 func _check_target(token: String, tile: int) -> Dictionary:
 	if _root == null or not _root.has_method("target_check"):
 		return {"ok": true, "reason": "ok", "code": "ok", "mode": "none_global"}
-	return _root.call("target_check", token, tile)
+	var check: Dictionary = _root.call("target_check", token, tile)
+	_last_target = check
+	return check
 
 
 func _on_viewport_resized() -> void:
@@ -1817,8 +1842,11 @@ func probe_text() -> String:
 	var top_frames := count_top_frames()
 	var pile := String(_pile_viewer.call("probe_text")) if _pile_viewer != null else "open=0"
 	# BATON_9：升星提示是否真的亮着（截图配方要能断言，不靠肉眼看图）。
-	var ascend := "1" if _ascend_hint != null and _ascend_hint.visible else "0"
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d ascend=%s" % [
+	var ascend := "1" if _ascend_hint != null and _ascend_hint.visible and not _production_visible else "0"
+	# 取消闭环取证：箭头（瞄准曲线）与产兵提示的真实当前态（只读，不影响玩法）。
+	var aim_on := "1" if _anim != null and bool(_anim.call("is_aiming")) else "0"
+	var prod_on := "1" if _ascend_hint != null and _ascend_hint.visible and _production_visible else "0"
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d ascend=%s aim_on=%s prod=%s" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
@@ -1826,7 +1854,7 @@ func probe_text() -> String:
 		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
 		_flow,
 		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile,
-		_reshuffle_shows, ascend]
+		_reshuffle_shows, ascend, aim_on, prod_on]
 
 
 ## BATON_D：玩家本体状态徽章个数（截图/自检探针；0 = 不显示）。

@@ -105,6 +105,9 @@ var _cards: Array[Control] = []
 var _tweens: Dictionary = {}
 var _hovered: Control = null
 var _drag: Control = null
+## 拖拽中右键取消后，同一次物理左键的松手必须被消费掉（既不重新选牌也不出牌）；
+## 下一次独立按下（press）时清空。
+var _swallow_release: Control = null
 ## 单击吸附态（2026-11-28 双模出牌）：不按住鼠标也保持"已选中"。
 var _selected: Control = null
 var _selected_mode := ""
@@ -192,6 +195,11 @@ func find_by_token(token: String) -> Control:
 
 func is_dragging() -> bool:
 	return _drag != null
+
+
+## 瞄准曲线是否还亮着（真实当前态只读探针用）。
+func is_aiming() -> bool:
+	return _aim != null and bool(_aim.call("is_aiming"))
 
 
 ## 单击吸附态（卡牌已选中、等待第二次点击）。
@@ -576,6 +584,7 @@ func hover(card: Control, on: bool) -> void:
 func press(card: Control, at: Vector2) -> void:
 	if _locked:
 		return
+	_swallow_release = null
 	_press_at = at
 	_hovered = null
 	card.set_meta("press_on_selected", _selected == card)
@@ -660,6 +669,10 @@ func _begin_drag(card: Control, at: Vector2) -> void:
 func release(card: Control, at: Vector2, was_drag: bool) -> void:
 	if _locked:
 		return
+	if _swallow_release != null and _swallow_release == card:
+		# 右键取消时左键还按着；这次物理左键松开属于已取消的拖动，不许再进入选定/出牌。
+		_swallow_release = null
+		return
 	if _drag == card:
 		var mode := _drag_mode
 		var tile := 0 if mode == "none_global" else _drag_tile
@@ -715,6 +728,7 @@ func cancel(card: Control) -> void:
 		return
 	if _drag != card:
 		return
+	_swallow_release = card
 	var mode := _drag_mode
 	_end_drag_visual(card)
 	relayout(true)
@@ -834,6 +848,7 @@ func _end_selection() -> void:
 		_card_visual(card, "idle")
 	_aim.call("set_active", false)
 	_set_band(false, false)
+	_probe = "idle"
 	aim_changed.emit(0, false)
 	selection_changed.emit(false, "")
 
@@ -843,6 +858,7 @@ func _end_drag_visual(card: Control) -> void:
 	_dragging = false
 	_drag_tile = 0
 	_drag_tile_ok = false
+	_probe = "idle"
 	_card_visual(card, "idle")
 	_aim.call("set_active", false)
 	_set_band(false, false)

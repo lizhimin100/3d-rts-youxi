@@ -412,6 +412,381 @@ namespace WarIsland.Model
                           PassiveOf(enemies, "black_iron_lord", EnemyPassives.BlackIron),
                 "三大敌人被动挂载（掠夺 / 愤怒 / 黑铁）");
 
+            // =============================================================
+            // ⑪ PreviewProduction 对照真实出牌：T01–T15（新单格产出预览 API）
+            // =============================================================
+            // 口径：preview 是只读推演，绝不提交；真实产出走 Board.PlayAt(token, tile) /
+            // CampaignSession.PlayCardAt(token, tile) **单格**新增 Army/TowerSquads，逐字段对照。
+            // 不使用旧的 PlayActivate(token, 0) 全格口径。所有棋盘用手牌为空的干净局面，避免同 token 串牌。
+
+            // T01 无农场：孤立兵营 1★ 训练 = 卡 3 + 地面军团 2 = 5
+            var t01 = FreshBoard(cfg, units, shellDict, layoutDict, 13001);
+            int t01Tile = t01.Arena.TileAt(2, 1);
+            bool t01Placed = PlaceBuilding(t01, "build_barracks", t01Tile, 1);
+            CardInstance t01Card = t01.Match.NewInstance("attack_infantry", 1, false, false);
+            t01.Match.AddToHand(t01Card);
+            t01.Match.AddCp(10, true);
+            bool t01Ok = PreviewMatchesPlay(t01, t01Card.Token, t01Tile,
+                out ProductionPreview t01Prev, out PlayResult t01Play, out string t01Detail);
+            report.Expect(t01Placed && t01Ok && t01Play.Ok && UnitsOf(t01Prev) == 5,
+                "T01 预览·无农场：孤立兵营 1★ 训练 5 人 = 真实单格新增 Army",
+                $"units={UnitsOf(t01Prev)} {t01Detail}");
+
+            // T02 有农场：开局兵营 (0,1) 与 1★ 农场 (0,0) 纵向相邻 → 卡 3+2 + 地面军团 2 = 7
+            var t02 = FreshBoard(cfg, units, shellDict, layoutDict, 13002);
+            int t02Tile = t02.Arena.TileAt(0, 1);
+            CardInstance t02Card = t02.Match.NewInstance("attack_infantry", 1, false, false);
+            t02.Match.AddToHand(t02Card);
+            t02.Match.AddCp(10, true);
+            bool t02Ok = PreviewMatchesPlay(t02, t02Card.Token, t02Tile,
+                out ProductionPreview t02Prev, out PlayResult t02Play, out string t02Detail);
+            report.Expect(t02Ok && t02Play.Ok && UnitsOf(t02Prev) == 7 &&
+                          t02Prev.Rows.Count > 0 && t02Prev.Rows[0].Squad.UnitsAdd == 2,
+                "T02 预览·有农场：相邻 1★ 农场 +2 → 7 人 = 真实单格新增 Army",
+                $"units={UnitsOf(t02Prev)} foodAdd={(t02Prev.Rows.Count > 0 ? t02Prev.Rows[0].Squad.UnitsAdd : -1)} {t02Detail}");
+
+            var supplied = FreshBoard(cfg, units, shellDict, layoutDict, 13020);
+            int suppliedTile = supplied.Arena.TileAt(0, 1);
+            supplied.Match.AddCp(10, true);
+            void SuppliedCase(string id, int star, int expected)
+            {
+                supplied.SetBuildingStarForCheck(suppliedTile, star);
+                var card = supplied.Match.NewInstance(id, 1, false, false);
+                supplied.Match.AddToHand(card);
+                var preview = supplied.PreviewProduction(card.Token, suppliedTile);
+                int army = supplied.Match.Army.Count, towers = supplied.TowerSquads.Count;
+                var played = supplied.PlayAt(card.Token, suppliedTile);
+                bool same = RowsMatchNewSquads(preview, supplied, army, towers, out string detail);
+                report.Expect(played.Ok && same && UnitsOf(preview) == expected &&
+                    preview.Rows.TrueForAll(row => row.Squad.Star == star), $"给养叠加 {id} {star}★ → {expected}", detail);
+            }
+            SuppliedCase("attack_infantry", 2, 8);
+            SuppliedCase("conscript", 1, 10);
+
+            // T03 两同名兵营分别：两座兵营按各自星级/落点出人，互不串台
+            var t03 = FreshBoard(cfg, units, shellDict, layoutDict, 13003);
+            int t03A = t03.Arena.TileAt(2, 1), t03B = t03.Arena.TileAt(3, 1);
+            bool t03Placed = PlaceBuilding(t03, "build_barracks", t03A, 1) &&
+                             PlaceBuilding(t03, "build_barracks", t03B, 1);
+            t03.SetBuildingStarForCheck(t03B, 2);
+            CardInstance t03Card = t03.Match.NewInstance("attack_infantry", 1, false, false);
+            t03.Match.AddToHand(t03Card);
+            t03.Match.AddCp(10, true);
+            ProductionPreview t03Pa = t03.PreviewProduction(t03Card.Token, t03A);
+            int t03ArmyA = t03.Match.Army.Count;
+            PlayResult t03PlayA = t03.PlayAt(t03Card.Token, t03A);
+            bool t03MatchA = RowsMatchNewSquads(t03Pa, t03, t03ArmyA, t03.TowerSquads.Count, out string t03DetailA);
+            CardInstance t03Card2 = t03.Match.NewInstance("attack_infantry", 1, false, false);
+            t03.Match.AddToHand(t03Card2);
+            t03.Match.AddCp(10, true);
+            ProductionPreview t03Pb = t03.PreviewProduction(t03Card2.Token, t03B);
+            int t03ArmyB = t03.Match.Army.Count;
+            PlayResult t03PlayB = t03.PlayAt(t03Card2.Token, t03B);
+            bool t03MatchB = RowsMatchNewSquads(t03Pb, t03, t03ArmyB, t03.TowerSquads.Count, out string t03DetailB);
+            report.Expect(t03Placed && t03PlayA.Ok && t03PlayB.Ok && t03MatchA && t03MatchB &&
+                          UnitsOf(t03Pa) == 5 && UnitsOf(t03Pb) == 6 &&
+                          t03Pa.Rows.Count > 0 && t03Pb.Rows.Count > 0 &&
+                          t03Pa.Rows[0].Squad.SourceTile == t03A && t03Pb.Rows[0].Squad.SourceTile == t03B &&
+                          t03Pb.Rows[0].Squad.Star == 2,
+                "T03 预览·两同名分别：两座兵营各按本格星级/落点产兵（5 / 6）",
+                $"A={UnitsOf(t03Pa)} B={UnitsOf(t03Pb)} {t03DetailA} | {t03DetailB}");
+
+            // T04 升级卡：attack_infantry+ 卡面 5 人 + 地面军团 2 = 7
+            var t04 = FreshBoard(cfg, units, shellDict, layoutDict, 13004);
+            int t04Tile = t04.Arena.TileAt(3, 1);
+            PlaceBuilding(t04, "build_barracks", t04Tile, 1);
+            CardInstance t04Card = t04.Match.NewInstance("attack_infantry", 1, false, false, true);
+            t04.Match.AddToHand(t04Card);
+            t04.Match.AddCp(10, true);
+            bool t04Ok = PreviewMatchesPlay(t04, t04Card.Token, t04Tile,
+                out ProductionPreview t04Prev, out PlayResult t04Play, out string t04Detail);
+            report.Expect(t04Ok && t04Play.Ok && UnitsOf(t04Prev) == 7 &&
+                          t04Prev.Rows.Count > 0 && t04Prev.Rows[0].Squad.Units == 5,
+                "T04 预览·升级卡：锻造 + 卡面 5 人 + 地面军团 2 = 7",
+                $"units={UnitsOf(t04Prev)} {t04Detail}");
+
+            // T05 高星兵营 3★：卡 3 + 地面军团 3★ +5 = 8，批次星级 = 3
+            var t05 = FreshBoard(cfg, units, shellDict, layoutDict, 13005);
+            int t05Tile = t05.Arena.TileAt(3, 1);
+            PlaceBuilding(t05, "build_barracks", t05Tile, 1);
+            t05.SetBuildingStarForCheck(t05Tile, 3);
+            CardInstance t05Card = t05.Match.NewInstance("attack_infantry", 1, false, false);
+            t05.Match.AddToHand(t05Card);
+            t05.Match.AddCp(10, true);
+            bool t05Ok = PreviewMatchesPlay(t05, t05Card.Token, t05Tile,
+                out ProductionPreview t05Prev, out PlayResult t05Play, out string t05Detail);
+            report.Expect(t05Ok && t05Play.Ok && UnitsOf(t05Prev) == 8 &&
+                          t05Prev.Rows.Count > 1 && t05Prev.Rows[1].Squad.Units == 5 &&
+                          t05Prev.Rows[1].Squad.Star == 3,
+                "T05 预览·高星 3★：地面军团 +5 → 8 人且批次星级 = 3",
+                $"units={UnitsOf(t05Prev)} {t05Detail}");
+
+            // T06 靶场：箭术专精额外产 1 名弩手（card 2 + building 1 = 3）
+            var t06 = FreshBoard(cfg, units, shellDict, layoutDict, 13006);
+            int t06Tile = t06.Arena.TileAt(2, 1);
+            bool t06Placed = PlaceBuilding(t06, "build_archery_range", t06Tile, 1);
+            CardInstance t06Card = t06.Match.NewInstance("ambush", 1, false, false);
+            t06.Match.AddToHand(t06Card);
+            t06.Match.AddCp(10, true);
+            bool t06Ok = PreviewMatchesPlay(t06, t06Card.Token, t06Tile,
+                out ProductionPreview t06Prev, out PlayResult t06Play, out string t06Detail);
+            report.Expect(t06Placed && t06Ok && t06Play.Ok && UnitsOf(t06Prev) == 3 &&
+                          t06Prev.Rows.Count == 2 &&
+                          t06Prev.Rows[0].Source == "card" && t06Prev.Rows[1].Source == "building" &&
+                          t06Prev.Rows[1].Squad.UnitId == "alliance_crossbowman",
+                "T06 预览·靶场：箭术专精额外产 1 弩手（2+1=3，来源 card/building）",
+                $"units={UnitsOf(t06Prev)} {t06Detail}");
+
+            // T07 混合：conscript 两种兵 + 兵营额外步兵，三条来源行
+            var t07 = FreshBoard(cfg, units, shellDict, layoutDict, 13007);
+            int t07Tile = t07.Arena.TileAt(3, 1);
+            PlaceBuilding(t07, "build_barracks", t07Tile, 1);
+            CardInstance t07Card = t07.Match.NewInstance("conscript", 1, false, false);
+            t07.Match.AddToHand(t07Card);
+            t07.Match.AddCp(10, true);
+            bool t07Ok = PreviewMatchesPlay(t07, t07Card.Token, t07Tile,
+                out ProductionPreview t07Prev, out PlayResult t07Play, out string t07Detail);
+            report.Expect(t07Ok && t07Play.Ok && UnitsOf(t07Prev) == 6 && t07Prev.Rows.Count == 3 &&
+                          t07Prev.Rows[0].Squad.UnitId == "alliance_footman" &&
+                          t07Prev.Rows[1].Squad.UnitId == "alliance_crossbowman" &&
+                          t07Prev.Rows[2].Source == "building",
+                "T07 预览·混合：征召 2 步兵+2 弩手 + 地面军团 2 = 6（card/card/building）",
+                $"units={UnitsOf(t07Prev)} {t07Detail}");
+
+            // T08 塔：立塔卡产 2 座哨塔实体，走 TowerSquads 对照
+            var t08 = FreshBoard(cfg, units, shellDict, layoutDict, 13008);
+            int t08Tile = t08.Arena.TileAt(1, 0);
+            CardInstance t08Card = t08.Match.NewInstance("defense_watchtower", 1, false, false);
+            t08.Match.AddToHand(t08Card);
+            t08.Match.AddCp(10, true);
+            bool t08Ok = PreviewMatchesPlay(t08, t08Card.Token, t08Tile,
+                out ProductionPreview t08Prev, out PlayResult t08Play, out string t08Detail);
+            report.Expect(t08Ok && t08Play.Ok && t08Play.Towers == 2 && TowersOf(t08Prev) == 2 &&
+                          t08Prev.Rows.Count == 1 && t08Prev.Rows[0].Squad.IsTower &&
+                          t08Prev.Rows[0].Source == "card",
+                "T08 预览·塔：哨塔卡 2 座实体 = 真实单格新增 TowerSquads",
+                $"towers={TowersOf(t08Prev)} {t08Detail}");
+
+            // T09a 回响：整段主效果跑两遍，Pass = 0/0/1/1，10 人
+            var t09e = FreshBoard(cfg, units, shellDict, layoutDict, 13009);
+            int t09eTile = t09e.Arena.TileAt(3, 1);
+            PlaceBuilding(t09e, "build_barracks", t09eTile, 1);
+            CardInstance t09Echo = t09e.Match.NewInstance("attack_infantry", 1, false, false);
+            t09Echo.EnchantId = "ench_echo";
+            t09Echo.EnchantEffect = "echo";
+            t09Echo.EnchantValue = 1;
+            t09e.Match.AddToHand(t09Echo);
+            t09e.Match.AddCp(10, true);
+            bool t09eOk = PreviewMatchesPlay(t09e, t09Echo.Token, t09eTile,
+                out ProductionPreview t09ePrev, out PlayResult t09ePlay, out string t09eDetail);
+            bool t09ePass = t09ePrev.Rows.Count == 4 &&
+                            t09ePrev.Rows[0].Pass == 0 && t09ePrev.Rows[1].Pass == 0 &&
+                            t09ePrev.Rows[2].Pass == 1 && t09ePrev.Rows[3].Pass == 1;
+
+            // T09b 活力：第一批次 +4（Vigor=4），卡 7 + 地面军团 2 = 9
+            var t09v = FreshBoard(cfg, units, shellDict, layoutDict, 13010);
+            int t09vTile = t09v.Arena.TileAt(3, 1);
+            PlaceBuilding(t09v, "build_barracks", t09vTile, 1);
+            CardInstance t09Vigor = t09v.Match.NewInstance("attack_infantry", 1, false, false);
+            t09Vigor.EnchantId = "ench_vigor";
+            t09Vigor.EnchantEffect = "vigor";
+            t09Vigor.EnchantValue = 4;
+            t09v.Match.AddToHand(t09Vigor);
+            t09v.Match.AddCp(10, true);
+            bool t09vOk = PreviewMatchesPlay(t09v, t09Vigor.Token, t09vTile,
+                out ProductionPreview t09vPrev, out PlayResult t09vPlay, out string t09vDetail);
+
+            // T09c 常驻：全面动员后每次训练额外 3 民兵（Source=permanent）
+            var t09p = FreshBoard(cfg, units, shellDict, layoutDict, 13011);
+            int t09pTile = t09p.Arena.TileAt(3, 1);
+            PlaceBuilding(t09p, "build_barracks", t09pTile, 1);
+            CardInstance t09Mob = t09p.Match.NewInstance("general_mobilization", 1, false, false);
+            t09p.Match.AddToHand(t09Mob);
+            t09p.Match.AddCp(10, true);
+            PlayResult t09MobPlay = t09p.PlayAt(t09Mob.Token, 0);
+            CardInstance t09Perm = t09p.Match.NewInstance("attack_infantry", 1, false, false);
+            t09p.Match.AddToHand(t09Perm);
+            t09p.Match.AddCp(10, true);
+            bool t09pOk = PreviewMatchesPlay(t09p, t09Perm.Token, t09pTile,
+                out ProductionPreview t09pPrev, out PlayResult t09pPlay, out string t09pDetail);
+            bool t09pPermanent = false;
+            for (int i = 0; i < t09pPrev.Rows.Count; i++)
+                if (t09pPrev.Rows[i].Source == "permanent" &&
+                    t09pPrev.Rows[i].Squad.UnitId == "alliance_militia" &&
+                    t09pPrev.Rows[i].Squad.Units == 3) t09pPermanent = true;
+            report.Expect(t09eOk && t09ePlay.Ok && UnitsOf(t09ePrev) == 10 && t09ePass &&
+                          t09vOk && t09vPlay.Ok && UnitsOf(t09vPrev) == 9 &&
+                          t09vPrev.Rows.Count > 0 && t09vPrev.Rows[0].Vigor == 4 &&
+                          t09vPrev.Rows[0].Squad.Units == 7 &&
+                          t09MobPlay.Ok && t09pOk && t09pPlay.Ok && UnitsOf(t09pPrev) == 8 && t09pPermanent,
+                "T09 预览·回响/活力/常驻：两遍 Pass 0/0/1/1 共 10 · 活力 +4 共 9 · 常驻 +3 民兵共 8",
+                $"echo={UnitsOf(t09ePrev)}/{t09eDetail} vigor={UnitsOf(t09vPrev)}/{t09vDetail} " +
+                $"permanent={UnitsOf(t09pPrev)}/{t09pDetail}");
+
+            // T10 非法：无目标 / 无 CP → 预览 invalid 且状态不变，真实出牌同样被拒
+            var t10 = FreshBoard(cfg, units, shellDict, layoutDict, 13012);
+            int t10Tile = t10.Arena.TileAt(3, 1);
+            PlaceBuilding(t10, "build_barracks", t10Tile, 1);
+            CardInstance t10Card = t10.Match.NewInstance("attack_infantry", 1, false, false);
+            t10.Match.AddToHand(t10Card);
+            string t10StampTile = StateStamp(t10);
+            ProductionPreview t10NoTile = t10.PreviewProduction(t10Card.Token, 0);
+            bool t10TileState = StateStamp(t10) == t10StampTile;
+            while (t10.Match.SpendCp(1)) { }
+            string t10StampCp = StateStamp(t10);
+            ProductionPreview t10NoCp = t10.PreviewProduction(t10Card.Token, t10Tile);
+            bool t10CpState = StateStamp(t10) == t10StampCp;
+            PlayResult t10Rej = t10.PlayAt(t10Card.Token, t10Tile);
+            bool t10RejState = StateStamp(t10) == t10StampCp;
+            report.Expect(!t10NoTile.Valid && !t10NoTile.Complete && t10NoTile.Rows.Count == 0 &&
+                          !t10NoCp.Valid && t10NoCp.Rows.Count == 0 &&
+                          t10TileState && t10CpState && !t10Rej.Ok && t10RejState,
+                "T10 预览·非法：无目标/无 CP 都不产出且状态不变，真实出牌同样被拒",
+                $"noTile valid={t10NoTile.Valid} rows={t10NoTile.Rows.Count}; " +
+                $"noCp valid={t10NoCp.Valid} cp={t10.Match.Cp} tileState={t10TileState} cpState={t10CpState} " +
+                $"rej={t10Rej.Line()} rejState={t10RejState}");
+
+            // T11 反复预览状态全不变（含牌堆随机事件）：与未预览的同种子棋盘逐步对照
+            var deck11 = new List<DeckCardSpec>();
+            for (int i = 0; i < 3; i++) deck11.Add(new DeckCardSpec { CardId = "attack_infantry" });
+            deck11.Add(new DeckCardSpec { CardId = "resolve" });
+            for (int i = 0; i < 6; i++) deck11.Add(new DeckCardSpec { CardId = "attack_infantry" });
+            var t11a = BoardSession.Create(cfg, units, shellDict, layoutDict, 13013,
+                new List<string>(), deck11, false);
+            var t11b = BoardSession.Create(cfg, units, shellDict, layoutDict, 13013,
+                new List<string>(), deck11, false);
+            t11a.BeginPlanning();
+            t11b.BeginPlanning();
+            int t11aTile = t11a.Arena.TileAt(3, 1), t11bTile = t11b.Arena.TileAt(3, 1);
+            PlaceBuilding(t11a, "build_barracks", t11aTile, 1);
+            PlaceBuilding(t11b, "build_barracks", t11bTile, 1);
+            string t11Start = StateStamp(t11a);
+            bool t11SameStart = t11Start == StateStamp(t11b);
+            CardInstance t11Card = t11a.Match.InstanceOf("attack_infantry");
+            string t11Token = t11Card != null ? t11Card.Token : "";
+            ProductionPreview t11First = t11a.PreviewProduction(t11Token, t11aTile);
+            bool t11Deterministic = true;
+            for (int i = 0; i < 30; i++)
+                if (DescribeRows(t11a.PreviewProduction(t11Token, t11aTile)) != DescribeRows(t11First))
+                    t11Deterministic = false;
+            int t11ExhaustBefore = t11a.Match.Exhaust.Count;
+            CardInstance t11Resolve = t11a.Match.InstanceOf("resolve");
+            string t11ResolveToken = t11Resolve != null ? t11Resolve.Token : "";
+            if (!string.IsNullOrEmpty(t11ResolveToken))
+                for (int i = 0; i < 10; i++)
+                    t11a.PreviewProduction(t11ResolveToken, t11a.Arena.TileAt(1, 0));
+            bool t11NoAbolish = t11a.Match.Exhaust.Count == t11ExhaustBefore;
+            bool t11Unchanged = StateStamp(t11a) == t11Start;
+            t11a.Match.DrawCards(2);
+            t11b.Match.DrawCards(2);
+            bool t11RngSame = HandTokens(t11a) == HandTokens(t11b);
+            report.Expect(t11SameStart && t11Deterministic && t11NoAbolish && t11Unchanged && t11RngSame,
+                "T11 预览·反复幂等：30 次预览不改状态/不触发废除/不吞 RNG（抽牌与对照桌一致）",
+                $"startSame={t11SameStart} deterministic={t11Deterministic} noAbolish={t11NoAbolish} " +
+                $"unchanged={t11Unchanged} rngSame={t11RngSame}");
+
+            // T12 取消后打一次：反复预览但不出牌，真正出牌一次只产一份
+            var t12 = FreshBoard(cfg, units, shellDict, layoutDict, 13014);
+            int t12Tile = t12.Arena.TileAt(3, 1);
+            PlaceBuilding(t12, "build_barracks", t12Tile, 1);
+            CardInstance t12Card = t12.Match.NewInstance("attack_infantry", 1, false, false);
+            t12.Match.AddToHand(t12Card);
+            t12.Match.AddCp(10, true);
+            var onceSink = new SinkProbe();
+            t12.Sink = onceSink;
+            int expectedCp = t12.Match.Cp - t12.Match.CostOf(t12Card);
+            int t12ArmyBefore = t12.Match.Army.Count;
+            ProductionPreview t12Prev = t12.PreviewProduction(t12Card.Token, t12Tile);
+            for (int i = 0; i < 8; i++) t12.PreviewProduction(t12Card.Token, t12Tile); // 悬停/取消
+            bool t12CancelClean = t12.Match.Army.Count == t12ArmyBefore && onceSink.Strategies == 0 && onceSink.Lost == 0;
+            int t12TowerBefore = t12.TowerSquads.Count;
+            PlayResult t12Play = t12.PlayAt(t12Card.Token, t12Tile);
+            bool t12Once = RowsMatchNewSquads(t12Prev, t12, t12ArmyBefore, t12TowerBefore, out string t12Detail);
+            report.Expect(t12CancelClean && t12Play.Ok && t12Once && t12.Match.Cp == expectedCp && onceSink.Strategies == 1 && onceSink.Lost == 0 && UnitsOf(t12Prev) == 5,
+                "T12 预览·取消后打一次：连续预览不出兵，出牌一次只产一份 5 人",
+                $"units={UnitsOf(t12Prev)} cancelClean={t12CancelClean} {t12Detail}");
+
+            // T13 同 ID 升级/非升级：两张同 defId 各自预览并对照真实产出
+            var t13 = FreshBoard(cfg, units, shellDict, layoutDict, 13015);
+            int t13Tile = t13.Arena.TileAt(3, 1);
+            PlaceBuilding(t13, "build_barracks", t13Tile, 1);
+            CardInstance t13Plain = t13.Match.NewInstance("attack_infantry", 1, false, false, false);
+            CardInstance t13Up = t13.Match.NewInstance("attack_infantry", 1, false, false, true);
+            t13.Match.AddToHand(t13Plain);
+            t13.Match.AddToHand(t13Up);
+            t13.Match.AddCp(10, true);
+            ProductionPreview t13p = t13.PreviewProduction(t13Plain.Token, t13Tile);
+            ProductionPreview t13u = t13.PreviewProduction(t13Up.Token, t13Tile);
+            int t13Army0 = t13.Match.Army.Count;
+            PlayResult t13PlayP = t13.PlayAt(t13Plain.Token, t13Tile);
+            bool t13MatchP = RowsMatchNewSquads(t13p, t13, t13Army0, t13.TowerSquads.Count, out string t13DetailP);
+            t13.Match.AddCp(10, true);
+            int t13Army1 = t13.Match.Army.Count;
+            PlayResult t13PlayU = t13.PlayAt(t13Up.Token, t13Tile);
+            bool t13MatchU = RowsMatchNewSquads(t13u, t13, t13Army1, t13.TowerSquads.Count, out string t13DetailU);
+            report.Expect(t13PlayP.Ok && t13PlayU.Ok && t13MatchP && t13MatchU &&
+                          UnitsOf(t13p) == 5 && UnitsOf(t13u) == 7 &&
+                          t13p.Rows.Count > 0 && t13u.Rows.Count > 0 &&
+                          t13p.Rows[0].Squad.Units == 3 && t13u.Rows[0].Squad.Units == 5,
+                "T13 预览·同 ID 升级/非升级：卡面 3→5 分别对照，互不串牌",
+                $"plain={UnitsOf(t13p)} up={UnitsOf(t13u)} {t13DetailP} | {t13DetailU}");
+
+            // T14 正式入口：CampaignSession.State() 的手牌读数走 PreviewProduction；PlayCardAt 单格对照
+            BattleArena t14Arena = BattleArena.FromDict(
+                FindLevelRow(levelsDict, "level_t1_01_gnoll_sentry"), shellDict, layoutDict, null, units, null);
+            var t14 = new CampaignSession(units, rules, cfg, t14Arena, 13016, false,
+                -1.0, -1.0, null, statuses, null, null, new List<DeckCardSpec>(), -1.0, false);
+            t14.BeginPlanning();
+            CardInstance t14Card = t14.Match.NewInstance("attack_infantry", 1, false, false);
+            t14.Match.AddToHand(t14Card);
+            t14.Match.AddCp(10, true);
+            CampaignInfo t14Info = t14.State();
+            HandCardEntry t14Entry = null;
+            for (int i = 0; i < t14Info.HandCards.Count; i++)
+                if (t14Info.HandCards[i].Token == t14Card.Token) { t14Entry = t14Info.HandCards[i]; break; }
+            int t14Tile = t14.Board.Arena.TileAt(0, 1);
+            ProductionPreview t14Prev = t14.Board.PreviewProduction(t14Card.Token, t14Tile);
+            int t14ArmyBefore = t14.Match.Army.Count;
+            int t14TowerBefore = t14.Board.TowerSquads.Count;
+            PlayResult t14Play = t14.PlayCardAt(t14Card.Token, t14Tile);
+            string t14Detail = "";
+            bool t14Match = t14Entry != null && RowsMatchNewSquads(
+                t14Prev, t14.Board, t14ArmyBefore, t14TowerBefore, out t14Detail);
+            report.Expect(t14Match && t14Play.Ok && t14Entry.Units == UnitsOf(t14Prev) &&
+                          t14Entry.Cells == 1 && UnitsOf(t14Prev) == 7,
+                "T14 正式入口：State() 手牌 Units 由预览给出，PlayCardAt 单格产出逐字段对照",
+                $"entryUnits={(t14Entry == null ? -1 : t14Entry.Units)} cells={(t14Entry == null ? -1 : t14Entry.Cells)} " +
+                $"preview={UnitsOf(t14Prev)} {t14Detail}");
+
+            // T15 故意篡改负例：改坏预览 1 人必须被对照判红；改回即恢复。另验预览实时读建筑星级。
+            var t15 = FreshBoard(cfg, units, shellDict, layoutDict, 13017);
+            int t15Tile = t15.Arena.TileAt(3, 1);
+            PlaceBuilding(t15, "build_barracks", t15Tile, 1);
+            CardInstance t15Card = t15.Match.NewInstance("attack_infantry", 1, false, false);
+            t15.Match.AddToHand(t15Card);
+            t15.Match.AddCp(10, true);
+            int t15Base = UnitsOf(t15.PreviewProduction(t15Card.Token, t15Tile));
+            t15.SetBuildingStarForCheck(t15Tile, 3);
+            int t15Star3 = UnitsOf(t15.PreviewProduction(t15Card.Token, t15Tile));
+            t15.SetBuildingStarForCheck(t15Tile, 1);
+            int t15RestoredStar = UnitsOf(t15.PreviewProduction(t15Card.Token, t15Tile));
+            ProductionPreview t15Good = t15.PreviewProduction(t15Card.Token, t15Tile);
+            int t15ArmyBefore = t15.Match.Army.Count;
+            PlayResult t15Play = t15.PlayAt(t15Card.Token, t15Tile);
+            bool t15GoodMatch = RowsMatchNewSquads(t15Good, t15, t15ArmyBefore,
+                t15.TowerSquads.Count, out _);
+            t15Good.Rows[0].Squad.Units += 1;                       // 故意篡改
+            bool t15BadMatch = RowsMatchNewSquads(t15Good, t15, t15ArmyBefore,
+                t15.TowerSquads.Count, out _);
+            t15Good.Rows[0].Squad.Units -= 1;                       // 改回
+            bool t15Restored = RowsMatchNewSquads(t15Good, t15, t15ArmyBefore,
+                t15.TowerSquads.Count, out string t15RestoredDetail);
+            report.Expect(t15Play.Ok && t15Base == 5 && t15Star3 == 8 && t15RestoredStar == 5 &&
+                          t15GoodMatch && !t15BadMatch && t15Restored,
+                "T15 故意篡改负例：预览改坏 1 人必红、改回即绿；星级 1★/3★/1★ = 5/8/5",
+                $"star={t15Base}/{t15Star3}/{t15RestoredStar} good={t15GoodMatch} " +
+                $"tampered={t15BadMatch} restored={t15Restored} {t15RestoredDetail}");
+
             return report;
         }
 
@@ -475,13 +850,14 @@ namespace WarIsland.Model
         private sealed class SinkProbe : ICardEffectSink
         {
             public PlayerBodyState Player;
-            public void OnPlayerHpLost(int amount) { }
+            public int Strategies, Lost;
+            public void OnPlayerHpLost(int amount) { Lost += amount; }
             public void OnSelfStatus(string statusId, int stacks)
             {
                 if (Player != null && !string.IsNullOrEmpty(statusId)) Player.Statuses.Apply(statusId, stacks);
             }
             public void OnEnemyStatus(string statusId, int stacks) { }
-            public void OnStrategyPlayed() { }
+            public void OnStrategyPlayed() { Strategies++; }
         }
 
         private static IDictionary<string, object> FindLevelRow(IDictionary<string, object> levelsDict, string id)
@@ -604,6 +980,118 @@ namespace WarIsland.Model
                 { "intent_visuals", new Dictionary<string, object>() },
                 { "enemies", new List<object> { body } },
             };
+        }
+
+        // =================================================================
+        // PreviewProduction 对照工具（T01–T15；只读预览 vs 真实单格出牌）
+        // =================================================================
+
+        /// <summary>干净手牌局面：空牌组 + 不走起手，避免同 token 的起手牌串台。</summary>
+        private static BoardSession FreshBoard(PlanningConfig cfg, UnitCatalog units,
+            IDictionary<string, object> shell, IDictionary<string, object> layout, int seed)
+        {
+            var board = BoardSession.Create(cfg, units, shell, layout, seed,
+                new List<string>(), new List<DeckCardSpec>(), false);
+            board.BeginPlanning();
+            return board;
+        }
+
+        private static int UnitsOf(ProductionPreview p)
+        {
+            if (p == null) return -1;
+            int n = 0;
+            for (int i = 0; i < p.Rows.Count; i++) n += p.Rows[i].Squad.Units;
+            return n;
+        }
+
+        private static int TowersOf(ProductionPreview p)
+        {
+            if (p == null) return -1;
+            int n = 0;
+            for (int i = 0; i < p.Rows.Count; i++)
+                if (p.Rows[i].Squad.IsTower) n += p.Rows[i].Squad.Units;
+            return n;
+        }
+
+        private static string DescribeRows(ProductionPreview p)
+        {
+            if (p == null) return "<null>";
+            var parts = new List<string>();
+            for (int i = 0; i < p.Rows.Count; i++)
+            {
+                ProductionRow r = p.Rows[i];
+                parts.Add($"{r.Source}#{r.Pass}:{r.Squad.UnitId}x{r.Squad.Units}s{r.Squad.Star}" +
+                          (r.Squad.IsTower ? "T" : "") + (r.Vigor > 0 ? "v" + r.Vigor : ""));
+            }
+            return "[" + string.Join(" ", parts) + "]";
+        }
+
+        /// <summary>预览行逐字段 == 真实出牌后新增的 Army/TowerSquads（按 IsTower 分流，保持原顺序）。</summary>
+        private static bool SquadEq(PlannedSquad a, PlannedSquad b)
+        {
+            if (a == null || b == null) return false;
+            if (a.UnitId != b.UnitId || a.Star != b.Star || a.Units != b.Units ||
+                a.IsTower != b.IsTower || a.SourceBuilding != b.SourceBuilding ||
+                a.SourcePlot != b.SourcePlot || a.SourceTile != b.SourceTile ||
+                a.UnitsAdd != b.UnitsAdd || Math.Abs(a.RangeAdd - b.RangeAdd) > 1e-9) return false;
+            if (a.Statuses.Count != b.Statuses.Count) return false;
+            for (int i = 0; i < a.Statuses.Count; i++)
+                if (a.Statuses[i].StatusId != b.Statuses[i].StatusId ||
+                    a.Statuses[i].Stacks != b.Statuses[i].Stacks) return false;
+            return true;
+        }
+
+        /// <summary> armyBefore/towersBefore = 出牌前的计数；对照出牌后新增的那一段。</summary>
+        private static bool RowsMatchNewSquads(ProductionPreview p, BoardSession board,
+            int armyBefore, int towersBefore, out string detail)
+        {
+            var previewArmy = new List<PlannedSquad>();
+            var previewTowers = new List<PlannedSquad>();
+            for (int i = 0; i < p.Rows.Count; i++)
+                (p.Rows[i].Squad.IsTower ? previewTowers : previewArmy).Add(p.Rows[i].Squad);
+            int actualArmy = board.Match.Army.Count - armyBefore;
+            int actualTowers = board.TowerSquads.Count - towersBefore;
+            bool ok = p.Valid && p.Complete &&
+                      previewArmy.Count == actualArmy && previewTowers.Count == actualTowers;
+            if (ok)
+                for (int i = 0; i < previewArmy.Count; i++)
+                    ok &= SquadEq(previewArmy[i], board.Match.Army[armyBefore + i]);
+            if (ok)
+                for (int i = 0; i < previewTowers.Count; i++)
+                    ok &= SquadEq(previewTowers[i], board.TowerSquads[towersBefore + i]);
+            detail = $"rows={DescribeRows(p)} army={previewArmy.Count}/{actualArmy} " +
+                     $"tower={previewTowers.Count}/{actualTowers}";
+            return ok;
+        }
+
+        /// <summary>先只读预览，再走真实单格出牌 Board.PlayAt，交付新增 Army/TowerSquads 对照。</summary>
+        private static bool PreviewMatchesPlay(BoardSession board, string token, int tile,
+            out ProductionPreview preview, out PlayResult play, out string detail)
+        {
+            detail = "";
+            preview = board.PreviewProduction(token, tile);
+            int armyBefore = board.Match.Army.Count;
+            int towersBefore = board.TowerSquads.Count;
+            play = board.PlayAt(token, tile);
+            return play.Ok && RowsMatchNewSquads(preview, board, armyBefore, towersBefore, out detail);
+        }
+
+        private static string HandTokens(BoardSession b)
+        {
+            var tokens = new List<string>();
+            for (int i = 0; i < b.Match.Hand.Count; i++) tokens.Add(b.Match.Hand[i].Token);
+            return string.Join(",", tokens);
+        }
+
+        /// <summary>一次快照：CP/手牌/三堆/已产 Army 与塔/日志与洗牌计数，验预览绝不改状态。</summary>
+        private static string StateStamp(BoardSession b)
+        {
+            return $"cp={b.Match.Cp}|hand={HandTokens(b)}" +
+                   $"|draw={b.Match.DrawPile.Count}|discard={b.Match.Discard.Count}" +
+                   $"|exhaust={b.Match.Exhaust.Count}|army={b.Match.Army.Count}" +
+                   $"|tower={b.TowerSquads.Count}|act={b.Match.Actions.Count}" +
+                   $"|deckEv={b.Match.DeckEvents.Count}" +
+                   $"|reshuffle={b.Match.ReshuffleThisRound}/{b.Match.ReshuffleTotal}";
         }
     }
 }
