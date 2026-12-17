@@ -85,8 +85,8 @@ namespace WarIsland.Model
             report.Expect(!anyLegacyField, "units.json 不再有 pop_cost / base_damage（口径已并入 pop_weight）");
 
             UnitDef footman = units.Get("alliance_footman");
-            report.Expect(footman != null && footman.PopWeightOf(1) == 2.0 && footman.PopWeightOf(3) == 4.0,
-                "步兵 pop_weight 是 2/3/4（1→2→3 星）",
+            report.Expect(footman != null && footman.PopWeightOf(1) == 2.0 && footman.PopWeightOf(2) == 2.0 && footman.PopWeightOf(3) == 2.0,
+                "步兵 pop_weight 固定 2/2/2（1★/2★/3★ 同人口，逐星级数组结构保留）",
                 footman != null ? $"{footman.PopWeightOf(1)}/{footman.PopWeightOf(2)}/{footman.PopWeightOf(3)}" : "missing");
 
             UnitDef tower = units.Get("watchtower_bolt");

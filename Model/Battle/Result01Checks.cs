@@ -54,6 +54,7 @@ namespace WarIsland.Model
 
             int seed = 20261216;
             RunPopulationCases(report, units, rules, arena, planning, tuning, statuses, level, seed);
+            RunFixedPopulationCases(report, units, unitsDict, rules, arena, planning, tuning, statuses, seed);
             RunAllocationCases(report, catalog, statuses, units, rules, arena, planning, tuning, seed);
             RunCampaignSessionCases(report, units, rules, planning, arena, tuningDict, statuses, catalog,
                 seed, tuning);
@@ -87,7 +88,7 @@ namespace WarIsland.Model
                 $"hp={towerSettle.PlayerBaseHpAfter:0.#}/{towerSettle.EnemyBaseHpAfter:0.#} towers={towerBattle.AliveTowers(0)}");
 
             // ---- R02~R06：47 / 48 / 49 / 80 / 120 人口全量结算 ----
-            // 3★ 弓手 pop_weight = 4、1★ 弓手 = 1（units.json 现行真值）→ 任意人口可精确拼出。
+            // POPULATION_01：3★ 弓手固定 2、1★ 民兵固定 1 → 任意人口可精确拼出。
             int[] pops = { 47, 48, 49, 80, 120 };
             string[] tags = { "R02", "R03", "R04", "R05", "R06" };
             for (int i = 0; i < pops.Length; i++)
@@ -110,8 +111,8 @@ namespace WarIsland.Model
 
             // ---- R07：敌方获胜 >48 人口，玩家承受完整真实伤害 ----
             var enemyBattle = NewBattle(units, rules, arena, planning, tuning, statuses, seed + 107);
-            bool enemySpawned = AddBatch(enemyBattle, arena, 1, "bandit_marauder", 3, 13)
-                && AddBatch(enemyBattle, arena, 1, "bandit_scout", 1, 2); // 13×6 + 2×1 = 80
+            bool enemySpawned = AddBatch(enemyBattle, arena, 1, "bandit_marauder", 3, 24)
+                && AddBatch(enemyBattle, arena, 1, "bandit_scout", 1, 8); // 24×3 + 8×1 = 80
             enemyBattle.BeginFormation(0.0);
             int enemyLive = enemyBattle.LivePop(1);
             RoundResult enemyWin = RoundResolver.Settle(0, "RESULT_01", enemyBattle, tuning,
@@ -131,14 +132,14 @@ namespace WarIsland.Model
             Vec2 o = arena.TileSpawnWorld(0);
             bool mixSpawned =
                 AddBatch(mixBattle, arena, 0, "alliance_footman", 1, 1) &&        // 2
-                AddBatch(mixBattle, arena, 0, "alliance_crossbowman", 2, 1) &&   // 3
-                AddBatch(mixBattle, arena, 0, "alliance_royal_knight", 2, 1) &&   // 6
-                AddBatch(mixBattle, arena, 0, "alliance_archer", 3, 1) &&         // 4
+                AddBatch(mixBattle, arena, 0, "alliance_crossbowman", 2, 1) &&   // 1
+                AddBatch(mixBattle, arena, 0, "alliance_royal_knight", 2, 1) &&   // 4
+                AddBatch(mixBattle, arena, 0, "alliance_archer", 3, 1) &&         // 2
                 AddBatch(mixBattle, arena, 0, "alliance_cavalry", 1, 1) &&        // 2
-                AddBatch(mixBattle, arena, 0, "alliance_royal_knight", 2, 8) &&   // 48
+                AddBatch(mixBattle, arena, 0, "alliance_royal_knight", 2, 8) &&   // 32
                 AddBatch(mixBattle, arena, 0, "watchtower_bolt", 1, 2);           // 0
             int deadFoot = mixBattle.AddUnit(0, "alliance_footman", 1, o.X + 20.0, o.Y + 2.0);       // 2（死）
-            int deadKnight = mixBattle.AddUnit(0, "alliance_royal_knight", 3, o.X + 22.0, o.Y + 2.0); // 8（死）
+            int deadKnight = mixBattle.AddUnit(0, "alliance_royal_knight", 3, o.X + 22.0, o.Y + 2.0); // 4（死）
             mixBattle.DebugSetHp(deadFoot, 0.0);
             mixBattle.DebugSetHp(deadKnight, 0.0);
             mixBattle.BeginFormation(0.0);
@@ -147,10 +148,10 @@ namespace WarIsland.Model
             RoundResult mixSettle = RoundResolver.Settle(0, "RESULT_01", mixBattle, tuning,
                 1000.0, 1000.0, false);
             bool mixOk = mixSpawned && deadFoot >= 0 && deadKnight >= 0
-                && mixLive == 65 && mixRaw == 65 && mixSettle.DamagePool == 65
-                && Math.Abs(mixSettle.PlayerBaseDamageApplied - 65.0) < 1e-9
+                && mixLive == 43 && mixRaw == 43 && mixSettle.DamagePool == 43
+                && Math.Abs(mixSettle.PlayerBaseDamageApplied - 43.0) < 1e-9
                 && mixBattle.AliveTowers(0) == 2 && mixBattle.Survivors(0).Count == 15;
-            report.Expect(mixOk, "[R08] 混合兵种/权重 + 死亡单位 + 存活塔：只累计有效幸存人口 = 65",
+            report.Expect(mixOk, "[R08] 混合兵种/权重 + 死亡单位 + 存活塔：只累计有效幸存人口 = 43",
                 $"live={mixLive} raw={mixRaw} pool={mixSettle.DamagePool} " +
                 $"survivors={mixBattle.Survivors(0).Count} towers={mixBattle.AliveTowers(0)}");
 
@@ -174,6 +175,204 @@ namespace WarIsland.Model
             report.Expect(drawOk, "[R09] 僵持平局：双方不产生战果（0 池 / 0 伤害 / 血量不变）",
                 $"draw={drawBattle.Draw} pool={drawSettle.DamagePool} " +
                 $"hp={drawSettle.PlayerBaseHpAfter:0.#}/{drawSettle.EnemyBaseHpAfter:0.#}");
+        }
+
+        // =====================================================================
+        // P01~P12：同兵种各星级固定基础人口（POPULATION_01）
+        //   · 对照正式 units.json 真实 ID 的已知字面人口；
+        //   · P11 只在内存副本上验证逐星级配置仍被读取（不污染正式配置）；
+        // =====================================================================
+        private static void RunFixedPopulationCases(CheckReport report, UnitCatalog units,
+            IDictionary<string, object> unitsDict, CombatRules rules, BattleArena arena,
+            PlanningConfig planning, BattleTuning tuning, StatusCatalog statuses, int seed)
+        {
+            // P01 玩家步兵
+            UnitDef footman = units.Get("alliance_footman");
+            report.Expect(AllStars(footman, 2), "[P01] 正式玩家步兵（alliance_footman）1★/2★/3★ 人口 = 2/2/2",
+                PopText(footman));
+
+            // P02 民兵与弩手
+            UnitDef militia = units.Get("alliance_militia");
+            UnitDef crossbow = units.Get("alliance_crossbowman");
+            report.Expect(AllStars(militia, 1) && AllStars(crossbow, 1),
+                "[P02] 玩家民兵（alliance_militia）/ 弩手（alliance_crossbowman）各星级人口 = 1",
+                $"militia={PopText(militia)} crossbow={PopText(crossbow)}");
+
+            // P03 弓箭手 / 长枪兵=2，且真实 ID 不混淆
+            UnitDef archer = units.Get("alliance_archer");
+            UnitDef pikeman = units.Get("alliance_pikeman");
+            bool idsOk = archer != null && pikeman != null && crossbow != null
+                && archer.Id == "alliance_archer" && pikeman.Id == "alliance_pikeman"
+                && crossbow.Id == "alliance_crossbowman"
+                && archer.Id != crossbow.Id && archer.Id != pikeman.Id;
+            report.Expect(AllStars(archer, 2) && AllStars(pikeman, 2) && idsOk,
+                "[P03] 弓箭手（alliance_archer）/ 长枪兵（alliance_pikeman）人口 = 2，弓箭手≠弩手真实 ID",
+                $"archer={PopText(archer)} pikeman={PopText(pikeman)} ids={idsOk}");
+
+            // P04 玩家骑士身份（皇家骑士 / 新骑士）均为 4
+            UnitDef royal = units.Get("alliance_royal_knight");
+            UnitDef knight = units.Get("alliance_knight");
+            report.Expect(AllStars(royal, 4) && AllStars(knight, 4),
+                "[P04] 玩家皇家骑士（alliance_royal_knight）/ 新骑士（alliance_knight）人口 = 4/4/4",
+                $"royal={PopText(royal)} knight={PopText(knight)}");
+
+            // P05 基础防御塔全 0，且真实实体 / 存活判定保留
+            string[] towerIds = { "watchtower_bolt", "arrow_tower_bolt", "enemy_defense_tower", "black_iron_tower" };
+            bool towerPopOk = true; bool towerLiveOk = true;
+            string towerDetail = "";
+            for (int ti = 0; ti < towerIds.Length; ti++)
+            {
+                string tid = towerIds[ti];
+                UnitDef t = units.Get(tid);
+                towerPopOk &= AllStars(t, 0) && t != null && t.IsTower && t.Static;
+                if (t == null) { towerLiveOk = false; continue; }
+                int side = tid == "enemy_defense_tower" || tid == "black_iron_tower" ? 1 : 0;
+                var tb = NewBattle(units, rules, arena, planning, tuning, statuses, seed + 500 + ti);
+                Vec2 tp = arena.TileSpawnWorld(0);
+                int uid = tb.AddUnit(side, tid, 1, tp.X, tp.Y);
+                tb.BeginFormation(0.0);
+                bool one = uid >= 0 && tb.LivePop(side) == 0 && tb.Survivors(side).Count == 1
+                    && tb.AliveTowers(side) == 1;
+                towerLiveOk &= one;
+                towerDetail += $"{tid}:{tb.LivePop(side)}/{tb.Survivors(side).Count}/{tb.AliveTowers(side)} ";
+            }
+            report.Expect(towerPopOk && towerLiveOk,
+                "[P05] 全部基础防御塔各星级人口 = 0，且仍保留真实实体 / 存活 / 塔计数",
+                towerDetail.Trim());
+
+            // P06 敌方各兵种固定为各自原 1★ 值（修改前 1★ 字面真值）
+            string[] enemyIds = { "bandit_scout", "bandit_marauder", "bandit_chief", "bandit_lord",
+                "bandit_sentry", "bandit_plunderer", "small_slime", "medium_slime", "black_iron_warrior",
+                "iron_knight", "murloc_slave", "murloc_raider", "murloc_hunter", "murloc_lord" };
+            int[] enemyPops = { 1, 3, 1, 2, 1, 3, 1, 2, 3, 4, 1, 1, 1, 2 };
+            bool enemyOk = enemyIds.Length == enemyPops.Length;
+            string enemyDetail = "";
+            for (int i = 0; i < enemyIds.Length; i++)
+            {
+                UnitDef d = units.Get(enemyIds[i]);
+                if (!AllStars(d, enemyPops[i])) { enemyOk = false; enemyDetail += $"{enemyIds[i]}={PopText(d)} "; }
+            }
+            report.Expect(enemyOk,
+                "[P06] 敌方各兵种（含铁之骑士）1★/2★/3★ 均等于修改前各自 1★ 值",
+                enemyDetail.Trim());
+
+            // P07 未指定玩家单位固定为各自原 1★ 值
+            string[] otherPlayerIds = { "alliance_ranger", "alliance_cavalry", "alliance_siege_engine",
+                "alliance_spellbreaker", "alliance_golem" };
+            int[] otherPlayerPops = { 1, 2, 3, 2, 3 };
+            bool otherOk = otherPlayerIds.Length == otherPlayerPops.Length;
+            string otherDetail = "";
+            for (int i = 0; i < otherPlayerIds.Length; i++)
+            {
+                UnitDef d = units.Get(otherPlayerIds[i]);
+                if (!AllStars(d, otherPlayerPops[i])) { otherOk = false; otherDetail += $"{otherPlayerIds[i]}={PopText(d)} "; }
+            }
+            report.Expect(otherOk,
+                "[P07] 未指定玩家单位按自身原 1★ 固定：游侠1 / 骑兵2 / 攻城车3 / 破法者2 / 禁魔傀儡3",
+                otherDetail.Trim());
+
+            // P08 混编真实定义 + 多星级：2 步兵 + 3 弩手 + 2 民兵 + 1 骑士 + 1 塔 = 13
+            var mix = NewBattle(units, rules, arena, planning, tuning, statuses, seed + 508);
+            Vec2 p = arena.TileSpawnWorld(0);
+            var spawns = new (string id, int star)[]
+            {
+                ("alliance_footman", 1), ("alliance_footman", 3),
+                ("alliance_crossbowman", 1), ("alliance_crossbowman", 2), ("alliance_crossbowman", 3),
+                ("alliance_militia", 1), ("alliance_militia", 1),
+                ("alliance_royal_knight", 2), ("watchtower_bolt", 1),
+            };
+            bool mixSpawn = true;
+            for (int i = 0; i < spawns.Length; i++)
+            {
+                int uid = mix.AddUnit(0, spawns[i].id, spawns[i].star, p.X + i * 1.0, p.Y);
+                if (uid < 0) mixSpawn = false;
+            }
+            mix.BeginFormation(0.0);
+            int mixLivePop = mix.LivePop(0);
+            double mixRawPop = mix.SurvivorBaseDamage(0);
+            RoundResult mixRr = RoundResolver.Settle(0, "POPULATION_01", mix, tuning, 1000.0, 1000.0, false);
+            report.Expect(mixSpawn && mixLivePop == 13 && Math.Abs(mixRawPop - 13.0) < 1e-9
+                && mixRr.DamagePool == 13 && mix.AliveTowers(0) == 1
+                && mix.Survivors(0).Count == 9,
+                "[P08] 混编多星级幸存人口：2步兵 + 3弩手 + 2民兵 + 1骑士 + 1塔 = 4+3+2+4+0 = 13",
+                $"spawn={mixSpawn} live={mixLivePop} raw={mixRawPop:0.#} pool={mixRr.DamagePool} " +
+                $"units={mix.Survivors(0).Count} towers={mix.AliveTowers(0)}");
+
+            // P09 10 名 1★ 步兵与 10 名 3★ 步兵全幸存均为 20 点战果
+            var b1 = NewBattle(units, rules, arena, planning, tuning, statuses, seed + 509);
+            var b3 = NewBattle(units, rules, arena, planning, tuning, statuses, seed + 510);
+            bool s1 = AddBatch(b1, arena, 0, "alliance_footman", 1, 10);
+            bool s3 = AddBatch(b3, arena, 0, "alliance_footman", 3, 10);
+            b1.BeginFormation(0.0); b3.BeginFormation(0.0);
+            RoundResult r1 = RoundResolver.Settle(0, "POPULATION_01", b1, tuning, 1000.0, 1000.0, false);
+            RoundResult r3 = RoundResolver.Settle(0, "POPULATION_01", b3, tuning, 1000.0, 1000.0, false);
+            report.Expect(s1 && s3 && b1.LivePop(0) == 20 && b3.LivePop(0) == 20
+                && r1.DamagePool == 20 && r3.DamagePool == 20
+                && Math.Abs(b1.SurvivorBaseDamage(0) - 20.0) < 1e-9
+                && Math.Abs(b3.SurvivorBaseDamage(0) - 20.0) < 1e-9,
+                "[P09] 10 名 1★ 步兵与 10 名 3★ 步兵全幸存：均为 20 点战果（高星不额外加单体人口）",
+                $"s1={s1} s3={s3} live1={b1.LivePop(0)} live3={b3.LivePop(0)} " +
+                $"pool1={r1.DamagePool} pool3={r3.DamagePool}");
+
+            // P10 边界 47/48/49/80/120
+            int[] bounds = { 47, 48, 49, 80, 120 };
+            string boundDetail = ""; bool boundsOk = true;
+            foreach (int want in bounds)
+            {
+                bool sp; RoundResult br = SettlePool(units, rules, arena, planning, tuning, statuses,
+                    seed + 510 + want, want, out sp);
+                bool one = sp && br.DamagePool == want && Math.Abs(br.PlayerBaseDamage - want) < 1e-9;
+                boundsOk &= one;
+                boundDetail += $"{want}:{br.DamagePool} ";
+            }
+            report.Expect(boundsOk, "[P10] RESULT_01 边界 47/48/49/80/120 战果池 = 目标值（不截断）",
+                boundDetail.Trim());
+
+            // P11 逐星级配置能力仍保留：只在内存副本改 1/5/9，正式配置不动
+            var clone = (IDictionary<string, object>)DeepClone(unitsDict);
+            var cloneRows = clone["units"] as IList<object>;
+            bool patched = false;
+            if (cloneRows != null)
+            {
+                foreach (object ro in cloneRows)
+                {
+                    var row = ro as IDictionary<string, object>;
+                    if (row == null || JVal.Str(row, "id", "") != "alliance_footman") continue;
+                    row["pop_weight"] = new List<object> { 1.0, 5.0, 9.0 };
+                    patched = true;
+                    break;
+                }
+            }
+            var notes11 = new List<string>();
+            UnitCatalog flex = patched ? UnitCatalog.FromDict(clone, rules, notes11) : null;
+            UnitDef flexFoot = flex != null ? flex.Get("alliance_footman") : null;
+            UnitDef formalFoot = units.Get("alliance_footman");
+            bool schemaKept = patched && flexFoot != null && flexFoot.PopWeight.Length == 3
+                && Math.Abs(flexFoot.PopWeightOf(1) - 1.0) < 1e-9
+                && Math.Abs(flexFoot.PopWeightOf(2) - 5.0) < 1e-9
+                && Math.Abs(flexFoot.PopWeightOf(3) - 9.0) < 1e-9
+                && AllStars(formalFoot, 2);
+            report.Expect(schemaKept,
+                "[P11] 逐星级人口配置能力保留：内存副本 footman=1/5/9 按星读取，正式配置仍 2/2/2",
+                $"patched={patched} flex={PopText(flexFoot)} formal={PopText(formalFoot)}");
+
+            // P12 单位数据 / 实际实体 / 名册 / 分配池同口径（以 3★ 弩手 ×2 实测）
+            var ent = NewBattle(units, rules, arena, planning, tuning, statuses, seed + 512);
+            Vec2 ep = arena.TileSpawnWorld(0);
+            int eA = ent.AddUnit(0, "alliance_crossbowman", 3, ep.X, ep.Y);
+            int eB = ent.AddUnit(0, "alliance_crossbowman", 3, ep.X + 1.0, ep.Y);
+            ent.BeginFormation(0.0);
+            double entSum = 0.0;
+            foreach (BattleUnit bu in ent.Survivors(0)) entSum += bu.Def.PopWeightOf(bu.Star);
+            RoundResult entRr = RoundResolver.Settle(0, "POPULATION_01", ent, tuning, 1000.0, 1000.0, false);
+            bool p12 = eA >= 0 && eB >= 0 && ent.Survivors(0).Count == 2
+                && AllStars(crossbow, 1) && Math.Abs(entSum - 2.0) < 1e-9
+                && ent.LivePop(0) == 2 && Math.Abs(ent.SurvivorBaseDamage(0) - 2.0) < 1e-9
+                && entRr.DamagePool == 2;
+            report.Expect(p12,
+                "[P12] 正式口径同源：单位定义 / 实际实体 / 存活名册 / 战果分配池 = 2（3★ 弩手 ×2）",
+                $"ids={eA}/{eB} entities={ent.Survivors(0).Count} sum={entSum:0.#} live={ent.LivePop(0)} " +
+                $"raw={ent.SurvivorBaseDamage(0):0.#} pool={entRr.DamagePool}");
         }
 
         // =====================================================================
@@ -224,7 +423,8 @@ namespace WarIsland.Model
                 && run11.TotalAllocated == 80;
             report.Expect(overSet && overHit,
                 "[R11] 80 点集中给 10HP 单目标：允许过量、不自动重分配、死亡只记一次",
-                $"requested={res11?.Hits[0].Requested ?? -1} hp_after={res11?.Hits[0].HpAfter ?? -1} " +
+                $"requested={(res11 != null && res11.Hits.Count > 0 ? res11.Hits[0].Requested : -1)} " +
+                $"hp_after={(res11 != null && res11.Hits.Count > 0 ? res11.Hits[0].HpAfter : -1)} " +
                 $"other_hp={(run11.Bodies.Count > 1 ? run11.Bodies[1].Hp : -1)} killed={res11?.KilledCount ?? -1}");
 
             AllocationResult dup11 = run11.ConfirmAllocation();
@@ -337,7 +537,7 @@ namespace WarIsland.Model
             EnemyBodyState body = hasBody ? s14.Enemies.Bodies[0] : null;
             if (body != null) SetBody(body, 300, 300, 0);
             int basePop = s14.Battle != null ? s14.Battle.LivePop(0) : -1;
-            bool addArchers = s14.Battle != null && AddBatch(s14.Battle, arena, 0, "alliance_archer", 3, 30); // 30×4=120
+            bool addArchers = s14.Battle != null && AddBatch(s14.Battle, arena, 0, "alliance_royal_knight", 3, 30); // 30×4=120
             KillSide(s14.Battle, 1);
             bool pre14 = hasBody && body != null && basePop == 0 && addArchers
                 && s14.Battle.LivePop(0) == 120;
@@ -350,7 +550,7 @@ namespace WarIsland.Model
                 && st14.Enemies.Count >= 1 && st14.Enemies[0].Hp == 300
                 && s14.AllocationDraft != null && s14.AllocationDraft.Pool == 120;
             report.Expect(settle14,
-                "[R14] 会话端到端：30 名 3★ 弓手（120 人口）→ 正式结算产出完整 120 点战果池",
+                "[R14] 会话端到端：30 名 3★ 皇家骑士（120 人口）→ 正式结算产出完整 120 点战果池",
                 $"kind={st14.RoundKind} pool={(st14.Allocation != null ? st14.Allocation.Pool : -1)} " +
                 $"live={st14.LiveArmyPop} body_hp={(st14.Enemies.Count > 0 ? st14.Enemies[0].Hp : -1)}");
 
@@ -388,8 +588,8 @@ namespace WarIsland.Model
             KillSide(sE.Battle, 0);
             KillSide(sE.Battle, 1);
             bool addEnemy = sE.Battle != null
-                && AddBatch(sE.Battle, arena, 1, "bandit_marauder", 3, 13)
-                && AddBatch(sE.Battle, arena, 1, "bandit_scout", 1, 2); // 80
+                && AddBatch(sE.Battle, arena, 1, "bandit_marauder", 3, 24)
+                && AddBatch(sE.Battle, arena, 1, "bandit_scout", 1, 8); // 80
             int eLive = sE.Battle != null ? sE.Battle.LivePop(1) : -1;
             sE.SettleRound();
             CampaignInfo stE = sE.State();
@@ -427,15 +627,15 @@ namespace WarIsland.Model
             return ok;
         }
 
-        /// <summary>用 3★ 弓手（pop 4）+ 1★ 弓手（pop 1）拼出精确人口并调真实 RoundResolver.Settle。</summary>
+        /// <summary>用 3★ 弓手（pop 2）+ 1★ 民兵（pop 1）拼出精确人口并调真实 RoundResolver.Settle。</summary>
         private static RoundResult SettlePool(UnitCatalog units, CombatRules rules, BattleArena arena,
             PlanningConfig planning, BattleTuning tuning, StatusCatalog statuses, int seed, int pop,
             out bool spawned)
         {
             var b = NewBattle(units, rules, arena, planning, tuning, statuses, seed);
-            bool part1 = AddBatch(b, arena, 0, "alliance_archer", 3, pop / 4);
-            int rem = pop % 4;
-            bool part2 = rem == 0 || AddBatch(b, arena, 0, "alliance_archer", 1, rem);
+            bool part1 = AddBatch(b, arena, 0, "alliance_archer", 3, pop / 2);
+            int rem = pop % 2;
+            bool part2 = rem == 0 || AddBatch(b, arena, 0, "alliance_militia", 1, rem);
             spawned = part1 && part2;
             b.BeginFormation(0.0);
             return RoundResolver.Settle(0, "RESULT_01", b, tuning, 1000.0, 1000.0, false);
@@ -482,6 +682,37 @@ namespace WarIsland.Model
             session.EndPlanning();
             session.BeginRound();
             return session;
+        }
+
+        private static bool AllStars(UnitDef d, int pop)
+        {
+            if (d == null) return false;
+            for (int star = 1; star <= 3; star++)
+                if (Math.Abs(d.PopWeightOf(star) - pop) > 1e-9) return false;
+            return true;
+        }
+
+        private static string PopText(UnitDef d)
+        {
+            if (d == null) return "missing";
+            return $"{d.PopWeightOf(1):0.#}/{d.PopWeightOf(2):0.#}/{d.PopWeightOf(3):0.#}";
+        }
+
+        private static object DeepClone(object v)
+        {
+            if (v is IDictionary<string, object> d)
+            {
+                var nd = new Dictionary<string, object>();
+                foreach (var kv in d) nd[kv.Key] = DeepClone(kv.Value);
+                return nd;
+            }
+            if (v is IList<object> l)
+            {
+                var nl = new List<object>();
+                foreach (object x in l) nl.Add(DeepClone(x));
+                return nl;
+            }
+            return v;
         }
 
         private static IDictionary<string, object> FindLevelDict(IDictionary<string, object> levelsDict, string id)

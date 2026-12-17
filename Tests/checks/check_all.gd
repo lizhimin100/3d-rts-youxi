@@ -10904,18 +10904,51 @@ func _check_result01() -> void:
 	for line in lines:
 		text += String(line) + "\n"
 	var tags := ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09",
-		"R10", "R11", "R12", "R14"]
+		"R10", "R11", "R12", "R14",
+		"P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12"]
 	var missing: Array[String] = []
 	for tag in tags:
 		if not text.contains("[" + String(tag) + "]"):
 			missing.append(String(tag))
-	_ok("RESULT_01 Model 自检（R01~R12 / R14 已注册并执行）%d 项" % int(res.get("checks", 0)),
+	_ok("RESULT_01 Model 自检（R01~R12 / R14 与 P01~P12 已注册并执行）%d 项" % int(res.get("checks", 0)),
 		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20 and missing.is_empty(),
 		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
 	if not bool(res.get("ok", true)):
 		for line in lines:
 			if String(line).begins_with("FAIL"):
 				print("  · " + String(line))
+
+	# ---- [P12] 单位情报卡（TooltipData）与 Model 单位定义使用同一正式人口口径 ----
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var defs := {}
+	for raw_def in units_doc.get("units", []):
+		if raw_def is Dictionary:
+			defs[String((raw_def as Dictionary).get("id", ""))] = raw_def
+	var td: Script = load("res://Screens/hud/TooltipData.gd") as Script
+	var intel_bad: Array[String] = []
+	var intel_cases := [
+		["alliance_crossbowman", 3, 1], ["alliance_footman", 3, 2],
+		["alliance_royal_knight", 1, 4], ["alliance_royal_knight", 3, 4],
+		["alliance_knight", 2, 4], ["alliance_militia", 3, 1], ["watchtower_bolt", 3, 0],
+	]
+	if td == null:
+		intel_bad.append("TooltipData 不可用")
+	else:
+		for item in intel_cases:
+			var iuid := String(item[0])
+			var ist := int(item[1])
+			var iwant := int(item[2])
+			var card: Dictionary = td.call("unit_card", iuid, ist, 2, defs, {})
+			if int(card.get("pop", -1)) != iwant:
+				intel_bad.append("%s@%d=%s(want %d)" % [iuid, ist, str(card.get("pop", "-")), iwant])
+	var probe: Dictionary = mdl.call("UnitProbe", units_doc, JsonFile.read_dict(COMBAT_JSON, {}), "alliance_crossbowman")
+	var probe_pw: Array = probe.get("pop_weight", [])
+	if not bool(probe.get("ok", false)) or probe_pw.size() != 3 \
+			or int(round(float(probe_pw[0]))) != 1 or int(round(float(probe_pw[1]))) != 1 \
+			or int(round(float(probe_pw[2]))) != 1:
+		intel_bad.append("UnitProbe crossbow=%s" % str(probe_pw))
+	_ok("[P12] 单位情报卡与 Model 单位定义人口一致（弩手1 / 步兵2 / 两骑士4 / 民兵1 / 塔0）",
+		intel_bad.is_empty(), "; ".join(intel_bad))
 
 	# ---- RESULT_01 桥接直通矩阵：47/48/49/80/120 全部经 CampaignSession/桥接往返 ----
 	var bridge_bad: Array[String] = []

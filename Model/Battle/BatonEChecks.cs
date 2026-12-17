@@ -448,17 +448,17 @@ namespace WarIsland.Model
             Vec2 p0 = arena.TileSpawnWorld(0);
             Vec2 far = arena.LaneToWorld(level.Battlefield.DeployEnemy, 0.0);
             int kid = battle.AddUnit(0, "alliance_knight", 2, p0.X, p0.Y);
-            // A：低人口(2) / 低血 6/12；先只放 A，第 1 次冲锋必然选它（当前/最近目标）。
+            // A：低人口(1★ 哨兵 = 1) / 低血 6/12；先只放 A，第 1 次冲锋必然选它（当前/最近目标）。
             int a = battle.AddUnit(1, "bandit_sentry", 1, far.X, far.Y);
             battle.DebugSetHp(a, 6.0);
             int first = battle.ChargeTargetProbe(kid, 0);
-            // 再放 B：高人口(4) / 8/22，第 2 次起应当越过近处低血 A 去挑 B。
+            // 再放 B：高人口(1★ 掠夺者 = 3) / 8/22，第 2 次起应当越过近处低血 A 去挑 B。
             int b = battle.AddUnit(1, "bandit_plunderer", 1, far.X, far.Y + 6.0);
             battle.DebugSetHp(b, 8.0);
             int second = battle.ChargeTargetProbe(kid, 1);
             report.Expect(first == a, "BATON_E 冲锋 AI：第 1 次取当前/最近目标",
                 $"first={first} (near={a})");
-            report.Expect(second == b, "BATON_E 冲锋 AI：第 2 次起取 pop_weight 最高（4 > 2）",
+            report.Expect(second == b, "BATON_E 冲锋 AI：第 2 次起取 pop_weight 最高（3 > 1）",
                 $"second={second} (far/heavy={b})");
 
             // 同 pop_weight 时取 current_hp 最低：把 B 降血再挑。

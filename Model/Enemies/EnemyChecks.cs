@@ -325,16 +325,16 @@ namespace WarIsland.Model
             var popTuning = BattleTuning.FromDict(tuningDict);
             var popBattle = new BattleSim(units, rules, towerArena, planning, 9811, popTuning, statuses);
             System.Numerics.Vector2 spawn = towerArena.TileSpawnWorld(0);
-            int foot = popBattle.AddUnit(0, "alliance_footman", 1, spawn.X, spawn.Y);      // 1★ = 2
+            int foot = popBattle.AddUnit(0, "alliance_footman", 1, spawn.X, spawn.Y);      // 固定 2
             _ = foot;
-            popBattle.AddUnit(0, "alliance_crossbowman", 1, spawn.X + 1.0, spawn.Y);      // 1★ = 2
-            int cross = popBattle.AddUnit(0, "alliance_crossbowman", 1, spawn.X + 2.0, spawn.Y); // 1★ = 2
-            popBattle.AddUnit(0, "alliance_archer", 1, spawn.X + 3.0, spawn.Y);           // 1★ = 1
+            popBattle.AddUnit(0, "alliance_crossbowman", 1, spawn.X + 1.0, spawn.Y);      // 固定 1
+            int cross = popBattle.AddUnit(0, "alliance_crossbowman", 1, spawn.X + 2.0, spawn.Y); // 固定 1
+            popBattle.AddUnit(0, "alliance_archer", 1, spawn.X + 3.0, spawn.Y);           // 固定 2
             popBattle.AddUnit(0, "watchtower_bolt", 1, spawn.X + 4.0, spawn.Y);           // 塔 = 0
             popBattle.BeginFormation(0.0);
             int liveFull = popBattle.LivePop(0);
-            report.Expect(liveFull == 7,
-                $"实时人口 = 全部存活非塔单位的 pop_weight 合计（步兵2 + 弩兵2 + 弩兵2 + 弓手1 = {liveFull}，塔不计）",
+            report.Expect(liveFull == 6,
+                $"实时人口 = 全部存活非塔单位的 pop_weight 合计（步兵2 + 弩兵1 + 弩兵1 + 弓手2 = {liveFull}，塔不计）",
                 $"live={liveFull}");
             report.Expect(Math.Abs(popBattle.SurvivorBaseDamage(0) - liveFull) < 1e-9,
                 "结算口径与人口读数是同一条实现（SurvivorBaseDamage == LivePop）",
@@ -344,7 +344,7 @@ namespace WarIsland.Model
             popBattle.DebugSetHp(cross, 0.0);
             popBattle.Run(0.2);
             int liveAfter = popBattle.LivePop(0);
-            report.Expect(liveAfter == liveFull - 2,
+            report.Expect(liveAfter == liveFull - 1,
                 $"阵亡 1 名弩兵 → 实时人口立刻从 {liveFull} 降到 {liveAfter}（远程单位逐个体现在口径里）",
                 $"before={liveFull} after={liveAfter}");
 

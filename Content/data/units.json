@@ -43,8 +43,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				2,
-				3,
-				4
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -120,8 +120,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				2,
-				3,
-				4
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -192,9 +192,9 @@
 			"projectile": true,
 			"projectile_speed": 26.0,
 			"pop_weight": [
-				1,
 				2,
-				4
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -256,9 +256,9 @@
 			"projectile": true,
 			"projectile_speed": 32.0,
 			"pop_weight": [
-				2,
-				3,
-				4
+				1,
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -320,8 +320,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				2,
-				3,
-				5
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -356,8 +356,8 @@
 			"projectile_speed": 30.0,
 			"pop_weight": [
 				1,
-				2,
-				4
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -392,8 +392,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				4,
-				6,
-				8
+				4,
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -429,7 +429,7 @@
 			"pop_weight": [
 				1,
 				1,
-				2
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -492,8 +492,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				1,
-				2,
-				4
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -528,8 +528,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				3,
-				4,
-				6
+				3,
+				3
 			],
 			"static": false,
 			"passive_trait": null,
@@ -565,8 +565,8 @@
 			"projectile_speed": 24.0,
 			"pop_weight": [
 				1,
-				2,
-				4
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -601,8 +601,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				2,
-				4,
-				8
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -638,7 +638,7 @@
 			"pop_weight": [
 				1,
 				1,
-				2
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -673,8 +673,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				3,
-				4,
-				6
+				3,
+				3
 			],
 			"static": false,
 			"passive_trait": "plunder",
@@ -710,7 +710,7 @@
 			"pop_weight": [
 				1,
 				1,
-				2
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -745,8 +745,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				2,
-				3,
-				4
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -781,8 +781,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				3,
-				4,
-				6
+				3,
+				3
 			],
 			"static": false,
 			"passive_trait": null,
@@ -817,8 +817,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				4,
-				6,
-				8
+				4,
+				4
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1020,8 +1020,8 @@
 			"projectile_speed": 20.0,
 			"pop_weight": [
 				3,
-				4,
-				6
+				3,
+				3
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1056,8 +1056,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				1,
-				2,
-				4
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1092,8 +1092,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				1,
-				2,
-				4
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1128,8 +1128,8 @@
 			"projectile_speed": 24.0,
 			"pop_weight": [
 				1,
-				2,
-				4
+				1,
+				1
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1164,8 +1164,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				2,
-				4,
-				8
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1200,8 +1200,8 @@
 			"projectile_speed": 26.0,
 			"pop_weight": [
 				2,
-				3,
-				4
+				2,
+				2
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1269,8 +1269,8 @@
 			"projectile_speed": 0.0,
 			"pop_weight": [
 				3,
-				5,
-				8
+				3,
+				3
 			],
 			"static": false,
 			"passive_trait": null,
@@ -1329,9 +1329,9 @@
 			"projectile": false,
 			"projectile_speed": 0.0,
 			"pop_weight": [
-				2,
-				3,
-				5
+				4,
+				4,
+				4
 			],
 			"static": false,
 			"passive_trait": null,
