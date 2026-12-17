@@ -276,6 +276,12 @@ namespace WarIsland.Model
         /// <summary>事件排出来的额外战斗（打完才能继续前进）。</summary>
         public RunQueuedBattle QueuedBattle { get; private set; }
 
+        /// <summary>
+        /// CAMP_REFORGE_02：本局远征的蓝图拥有与五槽装配。
+        /// 生命周期 = 整场远征（跨遭遇保留）；新远征 = 新建 RunState，重置为初始装配。
+        /// </summary>
+        public readonly ExpeditionBlueprints Blueprints;
+
         public bool HasRelic(string relicId)
         {
             return !string.IsNullOrEmpty(relicId) && Relics.Contains(relicId);
@@ -294,6 +300,7 @@ namespace WarIsland.Model
             ScrollDefs = scrolls ?? ScrollCatalog.FromDict(null, new List<string>());
             EventDefs = events ?? EventCatalog.FromDict(null, new List<string>());
             Seed = seed;
+            Blueprints = ExpeditionBlueprints.NewExpedition(Planning.Blueprints);
             _rng = new Rng(seed);
             MaxHp = Math.Max(config.MaxHp, 1);
             Hp = Math.Min(Math.Max(config.StartHp, 1), MaxHp);

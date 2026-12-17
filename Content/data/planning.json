@@ -19,6 +19,33 @@
 			"build_barracks"
 		]
 	},
+	"blueprints": {
+		"note": "CAMP_REFORGE_02 蓝图正式配置（制作人批准）：固定 5 槽装配、每轮 1 次使用、首轮费用 -1（最低 0）。基础费用只映射已存在且可建造的建筑；民兵营 / 骑士营 / 礼拜堂尚无正式建筑定义，未伪造。直接升星费用与所属蓝图新建基础费用相同（唯一真源 = 本表 costs，不另设第二份升星费用）。",
+		"slots": 5,
+		"uses_per_round": 1,
+		"first_round_discount": 1,
+		"initial_loadout": [
+			"barracks",
+			"farm",
+			"watchtower",
+			"",
+			""
+		],
+		"initial_owned": [
+			"barracks",
+			"farm",
+			"watchtower"
+		],
+		"costs": {
+			"barracks": 1,
+			"archery_range": 1,
+			"watchtower": 1,
+			"farm": 1,
+			"blacksmith": 2,
+			"lumber_mill": 1,
+			"town_hall": 3
+		}
+	},
 	"merge": {
 		"required": 2,
 		"max_star": 3,

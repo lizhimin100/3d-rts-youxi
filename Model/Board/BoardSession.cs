@@ -97,6 +97,13 @@ namespace WarIsland.Model
         private readonly List<string> _log = new List<string>();
         private readonly List<BoardEvent> _events = new List<BoardEvent>();
 
+        /// <summary>CAMP_REFORGE_02：远征级蓝图拥有与装配（跨遭遇保留；由 RunState 或新远征默认状态提供）。</summary>
+        public ExpeditionBlueprints Blueprints { get; private set; }
+        /// <summary>本轮各已装配蓝图的剩余使用次数（按蓝图身份记账；BeginPlanning 重置为默认次数）。</summary>
+        private readonly Dictionary<string, int> _blueprintUsesLeft = new Dictionary<string, int>(StringComparer.Ordinal);
+        /// <summary>当前是否处于规划阶段（BeginPlanning 置真 / EndPlanning 置假）。</summary>
+        private bool _planningActive;
+
         public int PlanningIndex => Match.PlanningIndex;
         public int LastEconomyCp { get; private set; }
         public IReadOnlyList<string> Log => _log;
@@ -163,6 +170,7 @@ namespace WarIsland.Model
             Units = units ?? throw new ArgumentNullException(nameof(units));
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             Match = new PlanningMatch(cfg, units, seed, deck, useOpeningHand);
+            Blueprints = ExpeditionBlueprints.NewExpedition(Cfg.Blueprints);
         }
 
         /// <summary>
@@ -448,6 +456,8 @@ namespace WarIsland.Model
             Match.ExtraDraw = drawBonus;
 
             Match.BeginPlanning();
+            _planningActive = true;
+            ResetBlueprintUses();
             MergeCardsGranted = 0;
             _towerSquads.Clear();
             LastEconomyCp = MechanicBus.CollectCp(Cfg, new List<BoardBuilding>(_byTile.Values));
@@ -455,6 +465,213 @@ namespace WarIsland.Model
             if (cpBonus > 0) Match.AddCp(cpBonus);
             _log.Add($"planning:{Match.PlanningIndex}:eco+{LastEconomyCp}" +
                      (cpBonus > 0 ? $":command+{cpBonus}(cap+{capBonus},draw+{drawBonus})" : ""));
+        }
+
+        /// <summary>CAMP_REFORGE_02：每轮开始按已装配蓝图重置本轮剩余次数（未用不累积）。</summary>
+        private void ResetBlueprintUses()
+        {
+            _blueprintUsesLeft.Clear();
+            if (Cfg.Blueprints == null || Blueprints == null) return;
+            int uses = Math.Max(Cfg.Blueprints.UsesPerRound, 0);
+            IReadOnlyList<string> slots = Blueprints.Slots;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                string id = slots[i];
+                if (string.IsNullOrEmpty(id)) continue;
+                _blueprintUsesLeft[id] = uses;
+            }
+        }
+
+        /// <summary>
+        /// 绑定远征级蓝图状态（拥有 + 装配）。必须在第一轮 BeginPlanning 之前调用；
+        /// 本棒不做战斗中动态换装，规划开始后拒绝重绑。
+        /// </summary>
+        public bool BindBlueprints(ExpeditionBlueprints blueprints)
+        {
+            if (blueprints == null) return false;
+            if (_planningActive || Match.PlanningIndex > 0) return false;
+            Blueprints = blueprints;
+            _blueprintUsesLeft.Clear();
+            return true;
+        }
+
+        /// <summary>某蓝图本轮剩余使用次数（未装配 / 未开始本轮 = 0）。</summary>
+        public int BlueprintUsesRemaining(string blueprintId)
+        {
+            if (string.IsNullOrEmpty(blueprintId)) return 0;
+            return _blueprintUsesLeft.TryGetValue(blueprintId, out int n) ? n : 0;
+        }
+
+        /// <summary>蓝图正式预览：只读判定，不改 CP / 次数 / 棋盘 / 事件。</summary>
+        public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
+        {
+            return EvaluateBlueprint(blueprintId, tile);
+        }
+
+        /// <summary>
+        /// 蓝图正式执行：先用与预览相同的判定重新核实当前状态，再一次性兑现
+        /// 建筑结果 + 真实规划 CP + 蓝图剩余机会；任何失败都零扣费 / 零扣次 / 零棋盘变化。
+        /// 不触碰普通手牌与抽牌 / 弃牌 / 废除堆。
+        /// </summary>
+        public BlueprintResult ExecuteBlueprint(string blueprintId, int tile)
+        {
+            BlueprintPreview p = EvaluateBlueprint(blueprintId, tile);
+            var result = new BlueprintResult
+            {
+                Ok = false,
+                Reason = p.Reason,
+                BlueprintId = p.BlueprintId,
+                Tile = tile,
+                Action = p.Action,
+                CurrentStar = p.CurrentStar,
+                ResultStar = p.ResultStar,
+                BaseCostCp = p.BaseCostCp,
+                CostCp = p.CostCp,
+                UsesRemaining = p.UsesRemaining,
+                CpAfter = Match.Cp,
+            };
+            if (!p.Valid)
+            {
+                _log.Add($"blueprint:{p.BlueprintId}@{tile}={p.Reason}");
+                return result;
+            }
+            if (!Match.SpendCp(p.CostCp))
+            {
+                result.Reason = BlueprintReasons.NoCp;
+                _log.Add($"blueprint:{p.BlueprintId}@{tile}={BlueprintReasons.NoCp}");
+                return result;
+            }
+            _blueprintUsesLeft[p.BlueprintId] = p.UsesRemainingAfter;
+            if (p.IsUpgrade)
+            {
+                BoardBuilding existing = BuildingAt(tile);
+                int oldStar = existing.Star;
+                existing.Stack = 0;
+                existing.Star = p.ResultStar;
+                MergeUpgrades += 1;
+                SyncPlanBuilding(existing);
+                Emit("upgraded", tile, existing.DefId, existing.Star);
+                _log.Add($"blueprint_upgrade:{existing.DefId}@{tile}=★{oldStar}→★{existing.Star}cp-{p.CostCp}");
+            }
+            else
+            {
+                var bb = new BoardBuilding
+                {
+                    Tile = tile,
+                    DefId = p.BlueprintId,
+                    Star = p.ResultStar,
+                    Stack = 0,
+                    Source = "blueprint",
+                };
+                _byTile[tile] = bb;
+                Match.AddBuilding(tile, p.BlueprintId, bb.Star);
+                Emit("placed", tile, p.BlueprintId, bb.Star);
+                _log.Add($"blueprint_build:{p.BlueprintId}@{tile}★{bb.Star}cp-{p.CostCp}");
+            }
+            result.Ok = true;
+            result.Reason = BlueprintReasons.Ok;
+            result.UsesRemaining = p.UsesRemainingAfter;
+            result.CpAfter = Match.Cp;
+            return result;
+        }
+
+        /// <summary>预览与执行共用的唯一判定（纯读）。</summary>
+        private BlueprintPreview EvaluateBlueprint(string blueprintId, int tile)
+        {
+            string id = blueprintId ?? "";
+            var p = new BlueprintPreview { BlueprintId = id, Tile = tile };
+            if (string.IsNullOrEmpty(id))
+            {
+                p.Reason = BlueprintReasons.EmptySlot;
+                return p;
+            }
+            if (Cfg.Blueprints == null || !Cfg.Blueprints.IsKnownBlueprint(id))
+            {
+                p.Reason = BlueprintReasons.UnknownBlueprint;
+                return p;
+            }
+            if (Blueprints == null || !Blueprints.IsOwned(id))
+            {
+                p.Reason = BlueprintReasons.NotOwned;
+                return p;
+            }
+            int slot = Blueprints.SlotOf(id);
+            p.Slot = slot;
+            if (slot < 0)
+            {
+                p.Reason = BlueprintReasons.NotEquipped;
+                return p;
+            }
+            if (!_planningActive || Match.PlanningIndex <= 0)
+            {
+                p.Reason = BlueprintReasons.NotPlanning;
+                return p;
+            }
+            p.FirstRound = Match.PlanningIndex == 1;
+            int uses = BlueprintUsesRemaining(id);
+            p.UsesRemaining = uses;
+            p.UsesRemainingAfter = uses;
+            p.CpNow = Match.Cp;
+            p.CpAfter = Match.Cp;
+            if (uses <= 0)
+            {
+                p.Reason = BlueprintReasons.UsesExhausted;
+                return p;
+            }
+            if (tile <= 0 || !Arena.IsActive(tile))
+            {
+                p.Reason = BlueprintReasons.IllegalTile;
+                return p;
+            }
+            BoardBuilding here = BuildingAt(tile);
+            int baseCost;
+            if (here == null)
+            {
+                p.Action = "build";
+                p.CurrentStar = 0;
+                p.ResultStar = MergePipeline.StarForEmpty(Cfg, 1);
+                if (!Cfg.Blueprints.TryBaseCost(id, out baseCost))
+                {
+                    p.Reason = BlueprintReasons.CostMissing;
+                    return p;
+                }
+            }
+            else
+            {
+                p.CurrentStar = here.Star;
+                p.ResultStar = here.Star;
+                if (!string.Equals(here.DefId, id, StringComparison.Ordinal))
+                {
+                    p.Reason = BlueprintReasons.WrongBuilding;
+                    return p;
+                }
+                p.Action = "upgrade";
+                if (here.Star >= Cfg.MaxStar)
+                {
+                    p.Reason = BlueprintReasons.MaxStar;
+                    return p;
+                }
+                p.ResultStar = MergePipeline.StarSum(Cfg, here.Star, 1);
+                if (!Cfg.Blueprints.TryUpgradeCost(id, out baseCost))
+                {
+                    p.Reason = BlueprintReasons.CostMissing;
+                    return p;
+                }
+            }
+            p.BaseCostCp = baseCost;
+            p.Discount = p.FirstRound ? Math.Max(Cfg.Blueprints.FirstRoundDiscount, 0) : 0;
+            p.CostCp = Math.Max(0, baseCost - p.Discount);
+            p.CpNow = Match.Cp;
+            p.CpAfter = Match.Cp - p.CostCp;
+            if (Match.Cp < p.CostCp)
+            {
+                p.Reason = BlueprintReasons.NoCp;
+                return p;
+            }
+            p.Valid = true;
+            p.Reason = BlueprintReasons.Ok;
+            p.UsesRemainingAfter = uses - 1;
+            return p;
         }
 
         /// <summary>
@@ -1222,6 +1439,7 @@ namespace WarIsland.Model
         public void EndPlanning()
         {
             // BATON_F：把 sink 交给牌桌，让「回合结束仍在手牌」的诅咒能扣到本体血 / 记抽牌惩罚。
+            _planningActive = false;
             Match.EndPlanning(Sink);
             _log.Add("planning:end");
         }

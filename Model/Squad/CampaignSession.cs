@@ -524,6 +524,53 @@ namespace WarIsland.Model
             return true;
         }
 
+        /// <summary>
+        /// CAMP_REFORGE_02：把本局远征的蓝图状态（拥有 + 装配）绑定到本场遭遇。
+        /// 必须在第一轮 BeginPlanning 之前调用（战斗中不做动态换装）。
+        /// </summary>
+        public bool ApplyRunBlueprints(ExpeditionBlueprints blueprints)
+        {
+            bool ok = Board.BindBlueprints(blueprints);
+            if (ok) _log.Add($"run-blueprints:slots={Board.Blueprints.Slots.Count}");
+            return ok;
+        }
+
+        /// <summary>蓝图正式预览（只读；不扣 CP / 次数，不生成建筑）。</summary>
+        public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
+        {
+            if (_executing)
+            {
+                return new BlueprintPreview
+                {
+                    BlueprintId = blueprintId ?? "",
+                    Tile = tile,
+                    Reason = BlueprintReasons.NotPlanning,
+                };
+            }
+            return Board.PreviewBlueprint(blueprintId, tile);
+        }
+
+        /// <summary>蓝图正式执行（规划期唯一入口；重新核实状态，成功后同步战场建筑账本）。</summary>
+        public BlueprintResult ExecuteBlueprintAt(string blueprintId, int tile)
+        {
+            if (_executing)
+            {
+                return new BlueprintResult
+                {
+                    BlueprintId = blueprintId ?? "",
+                    Tile = tile,
+                    Reason = BlueprintReasons.NotPlanning,
+                };
+            }
+            BlueprintResult result = Board.ExecuteBlueprint(blueprintId, tile);
+            if (result.Ok)
+            {
+                SyncArenaBuildings();
+                _log.Add($"blueprint:{result.BlueprintId}@{tile}<{result.Action}>cp={result.CostCp}");
+            }
+            return result;
+        }
+
         /// <summary>拆除：空出的格子成为下一个顺次填充位。</summary>
         public bool DemolishBuilding(int tile)
         {

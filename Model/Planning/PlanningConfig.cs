@@ -757,6 +757,9 @@ namespace WarIsland.Model
         public int Rows = 3;
         public List<StartBuilding> StartBuildings = new List<StartBuilding>();
 
+        /// <summary>CAMP_REFORGE_02 蓝图正式配置（5 槽 / 每轮次数 / 首轮减费 / 基础费用）。</summary>
+        public BlueprintConfig Blueprints = new BlueprintConfig();
+
         // ---- 建筑落位（表现层规格，但安全阵列区要读它避开底座）----
         /// <summary>建筑底座水平占地 / 单格边长（合法 0.38~0.44）。</summary>
         public double FootprintRatio = 0.41;
@@ -908,6 +911,9 @@ namespace WarIsland.Model
                 var mult = JVal.DoubleArray(merge, "star_cost_mult", 3);
                 if (mult != null) cfg.StarCostMult = mult;
             }
+
+            // ---- CAMP_REFORGE_02：蓝图正式配置（唯一数值源 = planning.json › blueprints）----
+            cfg.Blueprints = BlueprintConfig.FromDict(JVal.Dict(d, "blueprints"), notes);
 
             // ---- 星级档位（2026-12-02：star_tiers 是唯一真源；旧的 star 段已删除）----
             var tiers = JVal.Dict(d, "star_tiers");
@@ -1414,6 +1420,7 @@ namespace WarIsland.Model
                 errors.Add($"cp.start={CpStart} 必须等于 cp.per_planning={CpPerPlanning}（3 CP 经济不跨轮结余）");
             if (Draw < 1 || MaxHand < Draw)
                 errors.Add($"hand 配置非法（draw={Draw} max={MaxHand}）");
+            Blueprints.Validate(this, errors);
 
             if (MergeRequired != 2)
                 errors.Add($"merge.required={MergeRequired}，规格是 2 合 1（2026-12-05 BATON_4 起原地升星）");

@@ -631,7 +631,7 @@ func _start_battle(level_id: String, node_type: String = "") -> void:
 		int(_info.get("max_hp", 80)), _info.get("deck", []),
 		int(_info.get("gold", 0)), _display_layer(),
 		int(_info.get("layers", 9)), self, battle_seed, _info.get("researched_techs", []),
-		node_type)
+		node_type, _handle)
 	_run_layer.visible = false
 	_battle_slot.add_child(scene)
 	# BATON_H2：战斗 HUD 顶栏的「地图」图标接到唯一那份只读大地图浮层。

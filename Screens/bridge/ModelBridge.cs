@@ -377,6 +377,25 @@ namespace WarIsland.Bridge
             };
         }
 
+        /// <summary>
+        /// CAMP_REFORGE_02：把本局远征的蓝图拥有/装配绑定到本场遭遇（必须在首次 BeginPlanning 之前）。
+        /// 正式入口：RunRoot 把远征 handle 随 set_run_context 传入战役场景，战役场景在建会话后、
+        /// 首次 BeginPlanning 前调用这里；失败不改变会话状态，由调用方判定致命。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignApplyRunBlueprints(int handle, int runHandle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            RunState run = Run(runHandle);
+            if (run == null) return Err("远征已失效");
+            bool ok = session.ApplyRunBlueprints(run.Blueprints);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", ok },
+                { "slots", ok ? session.Board.Blueprints.Slots.Count : 0 },
+            };
+        }
+
         private CampaignSession Session(int handle)
         {
             _sessions.TryGetValue(handle, out CampaignSession session);
@@ -2621,6 +2640,47 @@ namespace WarIsland.Bridge
                 asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
                 ToPlainDict(enemyDict), ToPlainDict(statusDict),
                 ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_02 蓝图底层自检（BP01~BP20）：五槽装配 / 初始蓝图 / 每轮次数 /
+        /// 共享规划 CP / 首轮减费 / 新建 / 直接升星 / 预览与执行 / 跨轮与跨遭遇生命周期。
+        /// 规则全在 Model，GDScript 只喂数据、读 ok/checks/errors，不重写任何费用或次数公式。
+        /// </summary>
+        public Godot.Collections.Dictionary BlueprintSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary enemyDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = BlueprintChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(enemyDict), ToPlainDict(statusDict), ToPlainDict(tuningDict),
+                ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict), levelId);
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);
             return new Godot.Collections.Dictionary

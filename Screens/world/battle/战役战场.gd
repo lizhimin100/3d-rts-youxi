@@ -68,6 +68,8 @@ var _run_deck_rows: Array = []
 var _run_techs: Array = []
 ## 2026-12-12 Baton G-2：本场节点类型（battle / elite / boss）—— 舞台变体自动路由用。
 var _run_node_type := ""
+## CAMP_REFORGE_02：长局 handle（绑定本局远征蓝图用；单场调试入口为 0）。
+var _run_handle := 0
 ## 制作人预览覆盖：`debug_force_stage_variant("hills_ruins")` 一键切看 4 套变体。
 var _debug_variant := ""
 ## 本场实际使用的舞台变体 id（截图/自检读这个属性，不读源码）。
@@ -472,6 +474,12 @@ func _new_session() -> bool:
 	# 但「单位科技解锁技能」与四维加成都要在出兵那一刻已经生效。
 	if _run_active:
 		_mdl.call("CampaignBindTechs", _handle, _techs_doc, _run_techs)
+	# CAMP_REFORGE_02：本局远征蓝图（拥有 + 装配）也必须在首次 BeginPlanning 之前绑定。
+	if _run_active and _run_handle > 0:
+		var bp_bind: Dictionary = _mdl.call("CampaignApplyRunBlueprints", _handle, _run_handle)
+		if not bool(bp_bind.get("ok", false)):
+			_fatal("run blueprints bind failed")
+			return false
 	_mdl.call("CampaignBeginPlanning", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
@@ -512,10 +520,11 @@ func set_requested_level(level_id: String) -> void:
 ## 2026-12-12 Baton G-2：`node_type`（battle / elite / boss）= 舞台变体自动路由的唯一依据。
 func set_run_context(level_id: String, hp: int, hp_max: int, deck_rows: Array, gold: int,
 		layer: int, layers: int, host: Node, battle_seed: int = 0, techs: Array = [],
-		node_type: String = "") -> void:
+		node_type: String = "", run_handle: int = 0) -> void:
 	_requested_level = level_id
 	_run_active = true
 	_run_node_type = node_type
+	_run_handle = run_handle
 	_run_techs = techs.duplicate(true)
 	_run_hp = hp
 	_run_hp_max = maxi(hp_max, 1)

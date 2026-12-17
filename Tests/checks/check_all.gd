@@ -264,6 +264,7 @@ func _run() -> void:
 	_check_baton_f_text()
 	await _check_baton_h1()
 	await _check_baton_h2()
+	_check_blueprint()
 	await _check_result01()
 	_finish()
 
@@ -10878,6 +10879,45 @@ func _h2_key(code: Key) -> InputEventKey:
 	ev.physical_keycode = code
 	ev.pressed = true
 	return ev
+
+
+# ===========================================================================
+# CAMP_REFORGE_02：蓝图底层（BP01~BP20）
+#   规则全部在 C# BlueprintChecks（真实 RunState / CampaignSession / BoardSession），
+#   这里只喂数据、核对 BP01~BP20 标签齐全与 0 FAIL，不重写费用/次数公式。
+# ===========================================================================
+func _check_blueprint() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_02 蓝图自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("BlueprintSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
+		JsonFile.read_dict(RUN_CONFIG_JSON, {}), JsonFile.read_dict(SCROLLS_JSON, {}),
+		JsonFile.read_dict(EVENTS_JSON, {}), String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags := ["BP01", "BP02", "BP03", "BP04", "BP05", "BP06", "BP07", "BP08", "BP09", "BP10",
+		"BP11", "BP12", "BP13", "BP14", "BP15", "BP16", "BP17", "BP18", "BP19", "BP20"]
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + String(tag) + "]"):
+			missing.append(String(tag))
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and String(line).contains("[BP"):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_02 蓝图底层自检（BP01~BP20 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
 
 
 # ===========================================================================
