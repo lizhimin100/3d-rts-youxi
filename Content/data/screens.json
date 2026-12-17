@@ -2438,6 +2438,90 @@
 			"wait_after": 0.0,
 			"$note": "1.05s 落在「升空 0.32s + 化光 + 蓄力 0.10s + 前几颗已命中」的中间帧：模型已收缩消失、光团在飞，最能看清化光与连珠。"
 		},
+		"result_80": {
+			"description": "RESULT_01 专项：真实幸存人口 >48（20 名额外 3★ 步兵 = 80 人口 + 起手牌幸存者）—— 战果池/名册/光团全量不再被 48 截断；真点确认轰击后按真实人口生成光团连珠",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 3.0,
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [
+						false,
+						20
+					],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						],
+						[
+							"alloc_probe",
+							"pool="
+						]
+					]
+				},
+				{
+					"call": "debug_roster_probe",
+					"args": [],
+					"wait": 0.2,
+					"expect_state": [
+						[
+							"alloc_orb_probe",
+							"marks="
+						],
+						[
+							"enemy_probe",
+							"alloc=on"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"alloc_orb_probe",
+							"assigned="
+						],
+						[
+							"enemy_probe",
+							"alloc=on"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 1.25,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_confirms",
+					">=1"
+				],
+				[
+					"settle_stage",
+					"volley"
+				],
+				[
+					"alloc_orb_probe",
+					"orbs="
+				]
+			],
+			"wait_after": 0.0,
+			"$note": "RESULT_01 截图夹具：复用真实结算/分伤/光团路径，只补 20 名 3★ 步兵并把真实战果池抬到 >48；debug_roster_probe 的返回值会打进 --shot 日志作为 Model 有效战果证据。"
+		},
 		"battle_phase_banner": {
 			"description": "阶段横幅：屏幕中央暗金缎带「规划阶段 / 第 1 回合」淡入停留（0.8s 后上浮收进顶栏回合位）",
 			"scene": "res://Screens/scenes/战役.tscn",

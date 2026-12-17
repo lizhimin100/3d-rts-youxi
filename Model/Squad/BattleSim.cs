@@ -2792,7 +2792,8 @@ namespace WarIsland.Model
         /// 2026-11-28 第 6 棒：**防御塔实体（`is_tower`）一律跳过** —— 不管它的 pop_weight
         /// 填了什么，塔都不进光点池、也不对敌人本体造成任何结算伤害。
         /// （`Static` 也继续跳过：那是"物理上不动"的上一道闸。）
-        /// <paramref name="cap"/> &lt;= 0 表示不封顶。
+        /// 正式结算（RESULT_01）不传 cap，按真实幸存人口全量返回。
+        /// <paramref name="cap"/> &lt;= 0 表示不封顶（可选参数仅保留给显式约束调用方）。
         /// </summary>
         public double SurvivorBaseDamage(int side, int cap = 0)
         {

@@ -41,7 +41,7 @@ namespace WarIsland.Model
     ///   · (col,row) 棋盘 / 按列填满 / 开局 1 兵营 + 2 农场纵向夹心（棋盘外侧无 3D 基地）；
     ///   · 四条建筑联动：兵营授签 / 农场纵向增产 / 哨塔横向加射程 / 出生烙印；
     ///   · 三合一两条轨道（叠打 / 棋盘凑齐）+ 免费高星牌 + 特许落子权 + 跨轮转正；
-    ///   · 结算封顶。
+    ///   · 结算不封顶（RESULT_01：有效战果 = 真实幸存人口全量）。
     /// 每条都能被"故意改坏"打红（反向验错在 Phase2Reverse 里逐条列）。
     /// </summary>
     public static class Phase2Checks
@@ -341,10 +341,10 @@ namespace WarIsland.Model
             report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 3 名变 5 名（1★ 档 +2；地面军团另算）",
                 footmen.Count > 0 ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd}" : "no squad");
 
-            // ---- 12. 结算封顶 ----
-            var applied = RoundResolver.Resolve(999.0, 0.0, tuning.BaseDamageCap, false);
-            report.Expect(Math.Abs(applied.PlayerApplied - tuning.BaseDamageCap) < 1e-9,
-                "单轮基地伤害封顶生效", $"cap={tuning.BaseDamageCap}");
+            // ---- 12. 结算不封顶（RESULT_01：不再套用 48 点固定上限） ----
+            var applied = RoundResolver.Resolve(999.0, 0.0, 0, false);
+            report.Expect(Math.Abs(applied.PlayerApplied - 999.0) < 1e-9,
+                "单轮基地伤害按真实人口全量结算（cap=0 不封顶）", $"applied={applied.PlayerApplied:0.#}");
             var tie = RoundResolver.Resolve(30.0, 12.0, 0, true);
             report.Expect(Math.Abs(tie.PlayerApplied - 18.0) < 1e-9 && Math.Abs(tie.EnemyApplied) < 1e-9,
                 "60 秒双方幸存 → 只扣差值");

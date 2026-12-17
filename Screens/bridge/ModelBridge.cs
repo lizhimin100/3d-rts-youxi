@@ -2595,6 +2595,44 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// RESULT_01 专项自检：有效战果池 = 真实幸存人口全量（取消 48 点固定截断）。
+        /// 覆盖 R01~R12/R14（真实 RoundResolver / DamageAllocation / EnemyRun / CampaignSession），
+        /// GDScript 只读 ok/checks/errors，不重写任何规则。
+        /// </summary>
+        public Godot.Collections.Dictionary Result01SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary enemyDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = Result01Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(enemyDict), ToPlainDict(statusDict),
+                ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
         /// Phase 2 规则自检（4×4 / base_damage / 竖列棋盘 / 单轮波次 / 狂暴 / 结算 / 跳字）+ 3 项反向验错。
         /// GDScript 侧只读 ok/checks/errors，不重写任何规则。
         /// </summary>

@@ -264,6 +264,7 @@ func _run() -> void:
 	_check_baton_f_text()
 	await _check_baton_h1()
 	await _check_baton_h2()
+	await _check_result01()
 	_finish()
 
 
@@ -10877,4 +10878,209 @@ func _h2_key(code: Key) -> InputEventKey:
 	ev.physical_keycode = code
 	ev.pressed = true
 	return ev
+
+
+# ===========================================================================
+# RESULT_01：有效战果 = 真实幸存人口全量（取消 48 点固定截断）
+#   · R01~R12 / R14：C# Result01Checks（真实 RoundResolver / DamageAllocation /
+#     EnemyRun / CampaignSession），这里只喂数据、读结果，不重推规则；
+#   · R13：真实光点动效层（49/80 颗光团生成 / 选择 / 草稿反相同步）+
+#     真实战场结算场景（>48 战果池与快捷分配器同步）。
+# ===========================================================================
+func _check_result01() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("RESULT_01 自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("Result01SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
+		String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags := ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09",
+		"R10", "R11", "R12", "R14"]
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + String(tag) + "]"):
+			missing.append(String(tag))
+	_ok("RESULT_01 Model 自检（R01~R12 / R14 已注册并执行）%d 项" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+	if not bool(res.get("ok", true)):
+		for line in lines:
+			if String(line).begins_with("FAIL"):
+				print("  · " + String(line))
+
+	# ---- RESULT_01 桥接直通矩阵：47/48/49/80/120 全部经 CampaignSession/桥接往返 ----
+	var bridge_bad: Array[String] = []
+	for pop in [47, 48, 49, 80, 120]:
+		var h := _new_session(mdl)
+		if h <= 0:
+			bridge_bad.append("%d:无会话" % int(pop))
+			continue
+		var info0: Dictionary = mdl.call("CampaignInfo", h)
+		var enemies0: Array = info0.get("enemies", [])
+		var hp_before := int((enemies0[0] as Dictionary).get("hp", 0)) if not enemies0.is_empty() else 0
+		var dbg: Dictionary = mdl.call("CampaignDebugAllocation", h, int(pop))
+		var a0: Dictionary = dbg.get("allocation", {})
+		var alloc_res: Dictionary = mdl.call("CampaignAllocate", h, 0, int(pop))
+		var conf: Dictionary = mdl.call("CampaignConfirmAllocation", h)
+		var applied: Array = conf.get("applied", [])
+		var hit: Dictionary = applied[0] if not applied.is_empty() else {}
+		var after: Dictionary = mdl.call("CampaignInfo", h)
+		var enemies_after: Array = after.get("enemies", [])
+		var hp_after := int((enemies_after[0] as Dictionary).get("hp", -1)) if not enemies_after.is_empty() else -1
+		var hp_want := maxi(hp_before - int(pop), 0)
+		var pass_one: bool = int(a0.get("pool", -1)) == int(pop) \
+			and bool(alloc_res.get("ok", false)) \
+			and int(alloc_res.get("pool", -1)) == int(pop) \
+			and int(alloc_res.get("allocated", -1)) == int(pop) \
+			and int(alloc_res.get("remaining", -1)) == 0 \
+			and bool(conf.get("ok", false)) \
+			and int(conf.get("total_applied", -1)) == int(pop) \
+			and int(hit.get("requested", -1)) == int(pop) \
+			and int(hit.get("hp_before", -1)) == hp_before \
+			and int(hit.get("hp_after", -1)) == hp_want \
+			and hp_after == hp_want \
+			and bool(hit.get("killed", false)) == (hp_before <= int(pop))
+		if not pass_one:
+			bridge_bad.append("%d:pool=%s/alloc=%s/apply=%s/hp=%d->%d(want %d)" % [
+				int(pop), str(a0.get("pool", "-")), str(alloc_res.get("allocated", "-")),
+				str(conf.get("total_applied", "-")), hp_before, hp_after, hp_want])
+		mdl.call("CampaignFree", h)
+	_ok("RESULT_01 桥接直通矩阵：47/48/49/80/120 战果池→分配→提交→生命变化全量保真",
+		bridge_bad.is_empty(), "; ".join(bridge_bad))
+
+	# ---- R13 ① 光点动效层：49 / 80 颗光团生成 + 选择 + 草稿反相同步 ----
+	var orb_scene := load("res://Screens/hud/光点动效层.tscn") as PackedScene
+	_ok("[R13] 光点动效层场景可加载", orb_scene != null)
+	if orb_scene != null:
+		var orb: Control = orb_scene.instantiate() as Control
+		root.add_child(orb)
+		await process_frame
+		var marks49: Array = []
+		for i in 12:
+			marks49.append({"uid": i + 1,
+				"pos": Vector2(120.0 + float(i % 6) * 48.0, 240.0 + float(i / 6) * 48.0),
+				"count": 4})
+		marks49.append({"uid": 13, "pos": Vector2(420.0, 240.0), "count": 1})
+		orb.call("spawn_marks", marks49, Color(0.96, 0.85, 0.51, 1.0))
+		var picked_mark := int(orb.call("pick_mark", Vector2(120.0, 240.0)))
+		var rect_sel49 := int(orb.call("select_rect_marks", Rect2(0.0, 0.0, 1920.0, 1080.0), false))
+		var sel_cnt49 := int(orb.call("selected_mark_count"))
+		var sel_w49 := int(orb.call("selected_mark_weight"))
+		var map49 := {}
+		for i in 13:
+			map49[i + 1] = 0
+		orb.call("sync_maps", map49)
+		var orbs49 := int(orb.call("marks_to_orbs", {}, [], null))
+		var probe49 := String(orb.call("probe_text"))
+		_ok("[R13] 49 人口光团：点选/框选 13 名士兵（12×4+1）权重 49 → 生成 49 颗（orbs=49 assigned=49）",
+			picked_mark == 1 and rect_sel49 == 13 and sel_cnt49 == 13 and sel_w49 == 49
+			and orbs49 == 49 and probe49.contains("orbs=49") and probe49.contains("assigned=49"),
+			"pick=%d rect=%d cnt=%d weight=%d orbs=%d probe=%s" % [
+				picked_mark, rect_sel49, sel_cnt49, sel_w49, orbs49, probe49])
+
+		orb.call("clear")
+		var marks80: Array = []
+		for i in 20:
+			marks80.append({"uid": 100 + i,
+				"pos": Vector2(120.0 + float(i % 5) * 48.0, 400.0 + float(i / 5) * 48.0),
+				"count": 4})
+		orb.call("spawn_marks", marks80, Color(0.96, 0.85, 0.51, 1.0))
+		var rect_sel80 := int(orb.call("select_rect_marks", Rect2(0.0, 0.0, 1920.0, 1080.0), true))
+		var sel_cnt80 := int(orb.call("selected_mark_count"))
+		var sel_w80 := int(orb.call("selected_mark_weight"))
+		var map80 := {}
+		for i in 20:
+			map80[100 + i] = 0
+		orb.call("sync_maps", map80)
+		var orbs80 := int(orb.call("marks_to_orbs", {}, [], null))
+		var probe80 := String(orb.call("probe_text"))
+		_ok("[R13] 80 人口光团：框选 20 名 3★ 步兵（20×4）权重 80 → 生成 80 颗（非 48）",
+			rect_sel80 == 20 and sel_cnt80 == 20 and sel_w80 == 80
+			and orbs80 == 80 and probe80.contains("orbs=80") and probe80.contains("assigned=80"),
+			"rect=%d cnt=%d weight=%d orbs=%d probe=%s" % [
+				rect_sel80, sel_cnt80, sel_w80, orbs80, probe80])
+
+		orb.call("clear")
+		orb.call("spawn", [{"pos": Vector2(960.0, 540.0), "count": 80}])
+		orb.call("sync_rows", [{"index": 0, "amount": 80}])
+		var probe_sync := String(orb.call("probe_text"))
+		_ok("[R13] 80 颗光团按草稿反向同步为 80 已锁定（sync_rows 不截断）",
+			probe_sync.contains("orbs=80") and probe_sync.contains("assigned=80"), probe_sync)
+		orb.queue_free()
+		await process_frame
+
+	# ---- R13 ② 真实战场结算场景：>48 战果池 + 快捷分配器同步 ----
+	var battle_packed := load(BATTLE_SCENE) as PackedScene
+	if battle_packed != null:
+		var inst: Node = battle_packed.instantiate()
+		if inst.has_method("set_requested_level"):
+			inst.call("set_requested_level", "level_t1_02_slime_trio")
+		root.add_child(inst)
+		for _i in 6:
+			await process_frame
+		await create_timer(1.0).timeout
+		var enter_ok := bool(inst.call("debug_enter_allocation", false, 20))
+		await create_timer(0.6).timeout
+		var roster := String(inst.call("debug_roster_probe"))
+		var r_units := int(_probe_num(roster, "units="))
+		var r_weight := int(_probe_num(roster, "weight="))
+		var r_live := int(_probe_num(roster, "live="))
+		var ap0 := str(inst.get("alloc_probe"))
+		var pool := int(_probe_num(ap0, "pool="))
+		var assigned0 := int(_probe_num(ap0, "assigned="))
+		var standby0 := int(_probe_num(ap0, "standby="))
+		var op0 := str(inst.get("alloc_orb_probe"))
+		var marks_n := int(_probe_num(op0, "marks="))
+		_ok("[R13] 真实战场 >48 池：名册权重 %d = Model 实时人口 %d = 桥接池 %d，待命 %d" % [
+				r_weight, r_live, pool, standby0],
+			enter_ok and str(inst.get("phase_name")) == "allocation"
+			and r_weight > 48 and r_weight == r_live and pool == r_weight
+			and assigned0 == 0 and standby0 == r_weight and marks_n == r_units and r_units > 0,
+			"roster=%s alloc=%s orb=%s phase=%s" % [roster, ap0, op0, str(inst.get("phase_name"))])
+
+		var partial_ok := bool(inst.call("debug_allocate_partial"))
+		await create_timer(0.25).timeout
+		var ap1 := str(inst.get("alloc_probe"))
+		var assigned1 := int(_probe_num(ap1, "assigned="))
+		var standby1 := int(_probe_num(ap1, "standby="))
+		var st1: Dictionary = inst.get("_state")
+		var al1: Dictionary = st1.get("allocation", {})
+		_ok("[R13] 快捷分配器同步：面板已分配 %d + 待命 %d = 池 %d，Model allocated=%d remaining=%d" % [
+				assigned1, standby1, pool, int(al1.get("allocated", -1)), int(al1.get("remaining", -1))],
+			partial_ok and assigned1 > 0 and assigned1 + standby1 == pool
+			and int(al1.get("allocated", -1)) == assigned1
+			and int(al1.get("remaining", -1)) == standby1
+			and int(al1.get("pool", -1)) == pool,
+			"partial=%s alloc=%s model_pool=%d allocated=%d remaining=%d" % [
+				str(partial_ok), ap1, int(al1.get("pool", -1)),
+				int(al1.get("allocated", -1)), int(al1.get("remaining", -1))])
+
+		inst.call("_on_alloc_fill", 0)
+		await create_timer(0.25).timeout
+		var ap2 := str(inst.get("alloc_probe"))
+		var assigned2 := int(_probe_num(ap2, "assigned="))
+		var standby2 := int(_probe_num(ap2, "standby="))
+		var st2: Dictionary = inst.get("_state")
+		var al2: Dictionary = st2.get("allocation", {})
+		var op2 := str(inst.get("alloc_orb_probe"))
+		var marks_assigned2 := int(_probe_num(op2, "assigned="))
+		_ok("[R13] 快捷分配器「全部分配」：>48 点全额派完（%d/%d，待命 %d），Model 守恒" % [
+				assigned2, pool, standby2],
+			assigned2 == pool and standby2 == 0
+			and int(al2.get("allocated", -1)) == pool
+			and int(al2.get("remaining", -1)) == 0
+			and marks_assigned2 == r_units,
+			"alloc=%s model_alloc=%d model_rem=%d orb=%s" % [
+				ap2, int(al2.get("allocated", -1)), int(al2.get("remaining", -1)), op2])
+		inst.queue_free()
+		await process_frame
 

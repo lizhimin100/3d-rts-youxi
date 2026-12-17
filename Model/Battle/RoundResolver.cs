@@ -14,7 +14,7 @@ namespace WarIsland.Model
         public double Seconds;
         public int PlayerSurvivors;
         public int EnemySurvivors;
-        /// <summary>按幸存单位 pop_weight 算出的"应扣伤害"（已封顶）。</summary>
+        /// <summary>按幸存单位 pop_weight 算出的"应扣伤害"（真实幸存人口全量，不封顶）。</summary>
         public double PlayerBaseDamage;
         public double EnemyBaseDamage;
         /// <summary>实际落到基地血上的伤害（差值结算后可能小于应扣）。</summary>
@@ -61,11 +61,12 @@ namespace WarIsland.Model
     /// <summary>
     /// 单轮结算（唯一实现）：60 秒到点或一方全灭后，按幸存单位的 pop_weight 扣基地血。
     ///
-    /// 规则（2026-11-24 冻结）：
+    /// 规则（2026-11-24 冻结；2026-12-16 RESULT_01 修订）：
     ///   · 只有一方有幸存 → 该方按幸存单位 pop_weight 之和扣对方；
     ///   · 双方都有幸存（极端 60 秒）→ 按两边总和**差值**扣少的一方（相等不扣）；
     ///   · 双方都没有 → 0 / 0；
-    ///   · 单方单轮封顶 `settle.base_damage_cap`（36 名 3 星 = 108，必须封顶）。
+    ///   · 有效战果 = 真实幸存人口全量：**取消 48 点固定上限**（`settle.base_damage_cap`
+    ///     保留在数据里但不再作用于正式战果结算；塔仍跳过，平局仍 0）。
     /// </summary>
     public static class RoundResolver
     {
@@ -90,7 +91,7 @@ namespace WarIsland.Model
         ///       - 任一方 pop_weight 为 0（场上只剩塔）→ 该方"顶住了"，**双方都不扣血**
         ///         （2026-12-05 BATON_4：塔是实体化格挡，硬扛到超时 = 0 扣血，也不反伤敌人）；
         ///   · 一方已被清场（连塔都没了）→ 只有幸存方的非塔 pop_weight 扣对方；
-        ///   · 单方封顶 cap（&lt;=0 不封顶）。
+        ///   · 可选 `cap` 参数仅供调用方显式约束（&lt;=0 不封顶）；正式结算固定传 0（RESULT_01）。
         /// </summary>
         public static AppliedDamage Resolve(double playerRaw, double enemyRaw, int cap, bool bothSurvived)
         {
@@ -134,7 +135,6 @@ namespace WarIsland.Model
             };
             if (battle == null) return r;
 
-            int cap = tuning != null ? tuning.BaseDamageCap : 0;
             r.PlayerSurvivors = battle.Survivors(0).Count;
             r.EnemySurvivors = battle.Survivors(1).Count;
             r.PlayerWiped = r.PlayerSurvivors == 0;
@@ -163,8 +163,9 @@ namespace WarIsland.Model
             }
 
 
-            double pRaw = battle.SurvivorBaseDamage(0, cap);
-            double eRaw = battle.SurvivorBaseDamage(1, cap);
+            // RESULT_01：有效战果 = 真实幸存人口全量，不再套用 settle.base_damage_cap。
+            double pRaw = battle.SurvivorBaseDamage(0);
+            double eRaw = battle.SurvivorBaseDamage(1);
             r.PlayerBaseDamage = pRaw;
             r.EnemyBaseDamage = eRaw;
 

@@ -787,8 +787,8 @@ namespace WarIsland.Model
         // 战后：分伤
         // =================================================================
         /// <summary>
-        /// 进入分伤态。`pool` = 幸存单兵 pop_weight 合计（已被结算层封顶）。
-        /// 只剩 1 名存活敌人时**自动预填全部点数**（一键确认即可收尾）。
+        /// 进入分伤态。`pool` = 幸存单兵 pop_weight 合计（RESULT_01 起为完整真实人口，不再封顶）。
+        /// 只剩 1 名存活敌人时**不再预填**（由玩家/自动分配显式写入）。
         /// </summary>
         public DamageAllocation BeginAllocation(int pool)
         {

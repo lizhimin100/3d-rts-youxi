@@ -43,6 +43,10 @@ namespace WarIsland.Model
         public double FormationSeconds = DefaultFormationSeconds;
 
         // ---- 结算 ----
+        /// <summary>
+        /// `battle.json › settle.base_damage_cap` 的读取/校验保留（数据真源不变），
+        /// 但 2026-12-16 RESULT_01 起正式战果结算不再套用该封顶（RoundResolver.Settle 全量结算）。
+        /// </summary>
         public int BaseDamageCap = 48;
 
         public static BattleTuning FromDict(IDictionary<string, object> d)
