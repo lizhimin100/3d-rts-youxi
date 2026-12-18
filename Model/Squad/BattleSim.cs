@@ -1527,7 +1527,7 @@ namespace WarIsland.Model
                 if (!s.Alive) continue;
                 s.Control.Tick(dt);
                 s.Untargetable = s.Control.Untargetable;
-                // 技能冷却/持续/蓄势：`movingFast` = 上一 tick 真的在接近满速移动。
+                // 技能冷却/持续/蓄势：`movingFast` = 上一 tick 真的在移动（铁骑蓄势 = 连续移动口径，无高速阈值）。
                 if (s.Skills != null)
                 {
                     bool movingFast = s.Moving && s.Speed > 1e-9 && !s.Control.MovementBlocked;
@@ -1703,8 +1703,9 @@ namespace WarIsland.Model
         ///
         /// 规则：
         ///   · 朝目标加速突进（速度按经过时间线性爬升，上限 2×）；
-        ///   · 撞进开火线 → 造成 `普通攻击 + bonus_flat`（叠「铁骑」时 = 普通攻击 ×2 + bonus_flat）
-        ///     并挂上控制效果（击晕 2s 来自数据表）；
+        ///   · 撞进开火线 → 按**正式攻击伤害规则**结算（护甲 / 克制 / 状态都算），
+        ///     额外 +bonus_flat 点攻击，并挂上控制效果（击晕 2s 来自数据表）；
+        ///     叠「铁骑」蓄势时这一击 ×2，且只在这一刻消费一次；
         ///   · 被打断（硬控 / 沉默 / 定身 / 目标消失）→ 由控制矩阵把槽送进满 CD，这里只负责退出。
         ///
         /// 返回 true = 这一 tick 的移动/出手已被冲锋接管（调用方跳过常规指令分支）。
@@ -1740,12 +1741,15 @@ namespace WarIsland.Model
                 double hitAt = s.MaxRange + RangeSlack + TargetPad(t);
                 if (d <= hitAt + 4.0)
                 {
-                    double dmg = s.Def.AttackDamage *
-                                 (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
-                                 + s.AtkFlat;
-                    double chargeMult = s.Skills.ConsumeAttackMult();
-                    dmg = dmg * Math.Max(chargeMult, 1.0) + slot.Atom.ChargeBonusFlat;
-                    ApplyDamage(s, t, dmg, DamageFeedback.Normal);
+                    // KNIGHT_01：撞击走**同一条**正式伤害公式（护甲 / 克制 / 状态都算），
+                    // bonus_flat 作为「额外攻击点」在护甲前加入；蓄势 ×2 只在这一次兑现时消费。
+                    bool impact = ComputeHit(s, t, slot.Atom.ChargeBonusFlat,
+                        out DamageBreakdown br, out StatusAggregate _);
+                    if (impact && br.Hit)
+                    {
+                        ApplyDamage(s, t, br.Damage, br.Feedback);
+                        s.Skills.ConsumePendingMult();
+                    }
                     ApplySkillControls(s, slot, t);
                     s.Skills.FinishCharge(slot);
                     s.Charging = false;
@@ -2323,6 +2327,9 @@ namespace WarIsland.Model
                 // BATON_E：硬控 / 压制 / 缴械（攻击倍率被压到 ≤ 0）→ 攻击计时**暂停**，
                 // 不扣 Cd、不出手，也绝不拿 0 做除数。
                 if (s.Control.AttackBlocked) continue;
+                // KNIGHT_01：冲锋接管期间不额外普攻 —— 一次冲锋只结算一次「撞击」，
+                // 否则起手那一帧会同时打出普通攻击 + 撞击（重复结算 + 重复消费蓄势）。
+                if (s.Charging) continue;
                 if (s.Cd > 0.0) s.Cd -= dt;
                 if (s.Retarget > 0.0) s.Retarget -= dt;
                 else
@@ -2351,22 +2358,8 @@ namespace WarIsland.Model
                 // 红剑/蓝盾（以及任何 attack_add / armor_add 状态）在出手这一帧求值：
                 // 状态数据只有 status_effects.json 一份，数值修正只有这一处加。
                 // BATON_D：本体级 StS 状态（力量/敏捷 + 六对称百分比状态）也在这里一次性投影成数值。
-                var listA = StatusesOf(s.Id);
-                var listD = StatusesOf(ts.Id);
-                StatusAggregate aggA = StatusMath.Aggregate(_statuses, listA);
-                StatusAggregate aggD = StatusMath.Aggregate(_statuses, listD);
-                // 旧红剑/蓝盾（attack_up / armor_down …）的 ±1 修正照旧生效：
-                // StS 状态的 attack_add / armor_add 恒为 0，两族状态各走各的通道，绝不重复计。
-                double attackAdd = _statuses.SumAttackAdd(listA);
-                double armorStatusAdd = _statuses.SumArmorAdd(listD);
-                double baseAttack = s.Def.AttackDamage *
-                                    (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
-                                    + s.AtkFlat;
-                // BATON_E：技能原子在这一帧参与伤害（蓄势 ×2 / 条件加伤），只算一次。
-                baseAttack = ApplySkillAttackMods(s, ts, baseAttack);
-                double effAttack = StatusMath.EffectiveAttack(baseAttack, aggA);
-                double baseArmor = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
-                double effArmor = StatusMath.EffectiveArmor(baseArmor, aggD);
+                // KNIGHT_01：公式收进 ComputeHit（普通攻击与冲锋撞击共用），这里不再展开。
+                bool hitOk = ComputeHit(s, ts, 0.0, out DamageBreakdown br, out StatusAggregate aggA);
 
                 // BATON_E：狂暴段的"护甲归零 / 攻速×2"随机制一起删除，这里只保留纯状态修正。
                 double cooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, aggA);
@@ -2378,40 +2371,15 @@ namespace WarIsland.Model
                 double reloadMult = s.Skills != null ? s.Skills.ReloadMult() : 1.0;
                 if (reloadMult > 1.0) cooldown *= reloadMult;
 
-                // 胆怯把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却。
-                if (effAttack <= 0.0)
+                // 胆怯把攻击打到 0：本次攻击严格 0 伤（不触发保底 1 伤），但仍然消耗一次冷却；
+                // 这一下没有兑现，所以铁骑蓄势**不**被吃掉。
+                if (!hitOk)
                 {
                     CountFeedback(DamageFeedback.Normal, 0.0);
                     PushHit(ts, 0.0, DamageFeedback.Normal, false);
                     s.Cd = Math.Max(cooldown, 0.05);
                     continue;
                 }
-
-                var atk = new CombatAttacker
-                {
-                    Damage = effAttack,
-                    Cooldown = s.Def.AttackCooldown,
-                    AttackType = s.Def.AttackType,
-                    Hit = s.Def.Hit,
-                    CritChance = s.Def.Crit + s.CritAdd,
-                    CritMultiplier = 0.0,
-                    ArmorPenFlat = s.Def.ArmorPenFlat,
-                    ArmorPenPct = s.Def.ArmorPenPct,
-                    AttackMult = 1.0,
-                    AttackAdd = attackAdd,
-                };
-                var def = new CombatDefender
-                {
-                    Armor = effArmor,
-                    ArmorType = ts.Def.ArmorType,
-                    Dodge = ts.Def.Dodge,
-                    ArmorMult = 1.0,
-                    DamageTakenMult = ts.DamageTakenMult,
-                };
-
-                double rollHit = _rng.NextFloat();
-                double rollCrit = _rng.NextFloat();
-                var br = CombatCalculator.Compute(atk, def, _rules, rollHit, rollCrit);
 
                 if (br.Hit)
                 {
@@ -2444,6 +2412,8 @@ namespace WarIsland.Model
                             ApplyDamage(s, ts, part, br.Feedback);
                         }
                     }
+                    // KNIGHT_01：这一击真的兑现了 → 现在才消耗铁骑蓄势（只吃一次）。
+                    if (s.Skills != null) s.Skills.ConsumePendingMult();
                     // 命中后尝试触发 `on_first_hit` 主动技能（顶盾）；沉默/硬控时不能放。
                     TrySkillOnHit(s, ts);
                 }
@@ -2452,8 +2422,7 @@ namespace WarIsland.Model
                     CountFeedback(DamageFeedback.Miss, 0.0);
                     PushHit(ts, 0.0, DamageFeedback.Miss, false);
                 }
-                double cooldownEnd = cooldown;
-                s.Cd = Math.Max(cooldownEnd, 0.05);
+                s.Cd = Math.Max(cooldown, 0.05);
             }
         }
 
@@ -2541,12 +2510,68 @@ namespace WarIsland.Model
         // BATON_E：技能原子 → 战斗结算的四个接缝（唯一实现）
         // =================================================================
         /// <summary>
-        /// 出手前的技能修正：高速蓄势（铁骑 ×2，**只吃一次**）+ 条件加伤（长枪 / 窃魔法刃）。
+        /// **唯一出手伤害计算**（普通攻击 / 冲锋撞击共用，KNIGHT_01）：
+        ///   ① 基础攻 = 单位卡攻 × 星级档位 × 单位倍率 + 技能平铺；
+        ///   ② 技能原子：蓄势倍率（只读，不消耗）+ 条件加伤；
+        ///   ③ 状态投影：攻方 力量/愤怒/胆怯…，守方 坚硬/脆弱…；
+        ///   ④ 4×4 减法公式（护甲 + 克制）+ 额外攻击点（冲锋撞击的 bonus_flat 走这一格）。
+        /// 返回 false = 0 底线守卫（最终攻击 ≤ 0）：本次严格 0 伤，也**不算兑现**（蓄势不消耗）。
+        /// </summary>
+        private bool ComputeHit(BattleUnit s, BattleUnit ts, double extraAttackAdd,
+            out DamageBreakdown br, out StatusAggregate aggA)
+        {
+            br = default;
+            var listA = StatusesOf(s.Id);
+            var listD = StatusesOf(ts.Id);
+            aggA = StatusMath.Aggregate(_statuses, listA);
+            StatusAggregate aggD = StatusMath.Aggregate(_statuses, listD);
+            // 旧红剑/蓝盾（attack_up / armor_down …）的 ±1 修正照旧生效：
+            // StS 状态的 attack_add / armor_add 恒为 0，两族状态各走各的通道，绝不重复计。
+            double attackAdd = _statuses.SumAttackAdd(listA) + extraAttackAdd;
+            double armorStatusAdd = _statuses.SumArmorAdd(listD);
+            double baseAttack = s.Def.AttackDamage *
+                                (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
+                                + s.AtkFlat;
+            baseAttack = ApplySkillAttackMods(s, ts, baseAttack);
+            double effAttack = StatusMath.EffectiveAttack(baseAttack, aggA);
+            if (effAttack <= 0.0) return false;
+
+            double baseArmor = ts.Def.Armor * ts.ArmorMult + ts.ArmorAdd + armorStatusAdd;
+            double effArmor = StatusMath.EffectiveArmor(baseArmor, aggD);
+
+            var atk = new CombatAttacker
+            {
+                Damage = effAttack,
+                Cooldown = s.Def.AttackCooldown,
+                AttackType = s.Def.AttackType,
+                Hit = s.Def.Hit,
+                CritChance = s.Def.Crit + s.CritAdd,
+                CritMultiplier = 0.0,
+                ArmorPenFlat = s.Def.ArmorPenFlat,
+                ArmorPenPct = s.Def.ArmorPenPct,
+                AttackMult = 1.0,
+                AttackAdd = attackAdd,
+            };
+            var def = new CombatDefender
+            {
+                Armor = effArmor,
+                ArmorType = ts.Def.ArmorType,
+                Dodge = ts.Def.Dodge,
+                ArmorMult = 1.0,
+                DamageTakenMult = ts.DamageTakenMult,
+            };
+            br = CombatCalculator.Compute(atk, def, _rules, _rng.NextFloat(), _rng.NextFloat());
+            return true;
+        }
+
+        /// <summary>
+        /// 出手前的技能修正：高速蓄势（铁骑 ×2，**只读不消耗**）+ 条件加伤（长枪 / 窃魔法刃）。
+        /// 消耗点统一在"这一击真的兑现之后"（<see cref="SkillRuntime.ConsumePendingMult"/>）。
         /// </summary>
         private double ApplySkillAttackMods(BattleUnit s, BattleUnit ts, double baseAttack)
         {
             if (s.Skills == null) return baseAttack;
-            double charge = s.Skills.ConsumeAttackMult();
+            double charge = s.Skills.PeekAttackMult();
             if (charge > 1.0) baseAttack *= charge;
             s.Skills.ConditionalBonus(ts.Def, out double flat, out double pct);
             if (Math.Abs(pct) > 1e-9) baseAttack *= 1.0 + pct;

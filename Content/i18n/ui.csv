@@ -1033,7 +1033,7 @@ status.rally_greater.desc,每秒回复 1.5 点生命，所有恢复效果 +75%�
 status.plunder.desc,掠夺战鼓：+1 力量；带掠夺的单位每击杀 1 名非塔单位，下回合额外召来 1 名掠夺者。,Plunder drum: +1 Strength. Plunderers that kill a non-tower unit call another raider next round.,BATON_12 状态说明
 status.rage.desc,头目之怒：玩家每打出 1 张策略牌，持有者 +1 力量并挂下回合 -1 力量。,Rage: each strategy card you play gives the holder +1 Strength and -1 next round.,BATON_12 状态说明
 status.black_iron.desc,黑铁：敌方全军护甲 +1；持有者每回合额外自动构筑 1 座黑铁之塔。,Black Iron: enemy army gains +1 armor; the holder raises an extra Black Iron Tower each round.,BATON_12 状态说明
-unit.alliance_royal_knight,皇家骑士,Royal Knight,BATON_12 兵种名
+unit.alliance_royal_knight,皇家骑士,Royal Knight,历史兵种（KNIGHT_01 起退出正常生产，旧 ID / 图标 / 技能定义保留）
 unit.alliance_royal_knight.desc,血 {hp} / 攻 {atk} / 甲 {armor}。重甲前排，一刀一刀磨。,HP {hp} / ATK {atk} / armor {armor}. An armored front-liner.,单位图鉴
 unit.alliance_militia,民兵,Militia,BATON_12 兵种名
 unit.alliance_militia.desc,血 {hp} / 攻 {atk}。便宜、能填线、死得快。,HP {hp} / ATK {atk}. Cheap, expendable, and quick to die.,单位图鉴
@@ -1089,9 +1089,9 @@ card.conscript.desc,【征募】训练 2 名步兵和 2 名弩手。废除。,[R
 card.conscript.plus,征召+,Conscript+,BATON_12 卡牌名（+）
 card.conscript.plus.desc,【征募】训练 {count} 名步兵和弩手。废除。,[Recruit] Train footmen and crossbowmen. Abolish.,卡牌说明（+）
 card.charge,冲锋,Charge,BATON_12 卡牌名
-card.charge.desc,【征募】训练 {count} 名皇家骑士。,[Recruit] Train {count} royal knights.,卡牌说明
+card.charge.desc,【征募】训练 {count} 名骑士。,[Recruit] Train {count} knights.,卡牌说明
 card.charge.plus,冲锋+,Charge+,BATON_12 卡牌名（+）
-card.charge.plus.desc,【征募】训练 {count} 名皇家骑士。,[Recruit] Train {count} royal knights.,卡牌说明（+）
+card.charge.plus.desc,【征募】训练 {count} 名骑士。,[Recruit] Train {count} knights.,卡牌说明（+）
 card.hold_fast,固守,Hold Fast,BATON_12 卡牌名
 card.hold_fast.desc,【工事】构筑 {count} 座箭塔。,[Fieldworks] Build {count} arrow towers.,卡牌说明
 card.hold_fast.plus,固守+,Hold Fast+,BATON_12 卡牌名（+）
@@ -1236,7 +1236,7 @@ card.assault.tip,长枪兵攻高血薄，适合换掉对面重甲。,Pikemen tra
 card.ambush.tip,弩手破甲 1，专治厚甲。,Crossbowmen pierce 1 armor — built for thick plates.,卡牌悬停
 card.resolve.tip,箭塔比哨塔更痛；废除的牌进废牌堆。,Arrow towers hit harder. The abolished card goes to the exhaust pile.,卡牌悬停
 card.conscript.tip,0 CP 的混编，但用完就废除。,A free mixed squad — but it exhausts.,卡牌悬停
-card.charge.tip,皇家骑士是唯一的 4 人口前排。,Royal knights are your only 4-pop front-liner.,卡牌悬停
+card.charge.tip,骑士是唯一的 4 人口重甲前排。,The knight is your only 4-pop heavy front-liner.,卡牌悬停
 card.hold_fast.tip,一排箭塔，换一条线。,A row of arrow towers for a line.,卡牌悬停
 card.build_blacksmith.tip,放在训练行里，兵出门就带甲。,Place it in a training row; troops leave with armor.,卡牌悬停
 card.build_lumber_mill.tip,放在立塔行里，塔立起来就更硬。,Place it in a tower row; towers rise tougher.,卡牌悬停
@@ -1483,7 +1483,7 @@ skill.spell_thief_blade.desc,射程提升；对有魔法池或召唤物的目标
 skill.anti_magic_field.name,禁魔领域,Anti-Magic Field,禁魔傀儡天生被动
 skill.anti_magic_field.desc,免疫一切本体增益/减益、魔法技能与常规硬软控；只被压制控制。,Immune to all hero buffs/debuffs, magic skills and regular CC; only suppression applies.,禁魔傀儡被动说明
 skill.iron_cavalry.name,铁骑,Iron Cavalry,骑士 1★ 被动
-skill.iron_cavalry.desc,移速提升；连续高速移动 1.5 秒后，下一次攻击造成 2 倍伤害。,More move speed; after 1.5s of sustained high-speed movement the next attack deals 2× damage.,骑士被动说明
+skill.iron_cavalry.desc,移速提升 10%；连续移动 1.5 秒后，下一次攻击造成 2 倍伤害（命中兑现后消耗）。,Move speed +10%; after 1.5s of continuous movement the next attack deals 2× damage (spent on hit).,骑士被动说明
 skill.charge.name,冲锋,Charge,骑士 2★ 主动
 skill.charge.desc,朝目标加速突进，撞上造成 普通攻击+2 并击晕 2 秒；被硬控/沉默/定身打断即进入完整冷却。,Rush the target: on impact deal normal attack +2 and stun 2s; interrupted by hard CC, silence or root into full cooldown.,骑士主动说明
 skill.charge.stun.name,冲锋击晕,Charge Stun,冲锋自带的击晕皮相
@@ -1534,8 +1534,8 @@ unit.alliance_spellbreaker,破法者,Spellbreaker,BATON_E 新单位名
 unit.alliance_spellbreaker.desc,反魔远程兵：射程更长，对带魔法池或召唤物目标额外加伤。,Anti-magic ranged unit: extra range and bonus damage against mana users and summons.,BATON_E 单位说明
 unit.alliance_golem,禁魔傀儡,Null Golem,BATON_E 新单位名
 unit.alliance_golem.desc,重甲前排：禁魔领域免疫一切本体状态与常规控制，只被压制控制。,Heavy front-liner: anti-magic field blocks all hero statuses and regular CC; only suppression applies.,BATON_E 单位说明
-unit.alliance_knight,骑士,Knight,BATON_E 新单位名
-unit.alliance_knight.desc,高速近战：铁骑蓄势让下一击翻倍，2★ 起可发动冲锋撞晕目标。,Fast melee: Iron Cavalry doubles the next hit; from 2★ can charge and stun.,BATON_E 单位说明
+unit.alliance_knight,骑士,Knight,KNIGHT_01 正式骑士（唯一玩家骑士身份）
+unit.alliance_knight.desc,重甲骑士：铁骑蓄势让下一击翻倍，2★ 起可发动冲锋撞晕目标。,Heavy cavalry knight: Iron Cavalry doubles the next hit; from 2★ can charge and stun.,KNIGHT_01 单位说明
 run.shop.buy,购买,Buy,商店通用购买按钮
 enchant.echo.name,回响,Echo,BATON_F 附魔
 enchant.echo.desc,打出本牌后，主效果额外再触发 1 次。,"After you play it, the main effect triggers once more.",BATON_F 附魔

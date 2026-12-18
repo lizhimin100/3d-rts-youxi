@@ -73,8 +73,9 @@ namespace WarIsland.Model
         public bool IsUnlocked(SkillSlot slot) => slot.Atom.UnlockStar <= Star;
 
         /// <summary>
-        /// 每 tick 推进：冷却倒计时、持续到期、高速蓄势累计。
-        /// <paramref name="movingFast"/> = 本 tick 是否在以接近满速移动（铁骑蓄势的判定输入）。
+        /// 每 tick 推进：冷却倒计时、持续到期、连续移动蓄势累计。
+        /// <paramref name="movingFast"/> = 本 tick 是否在真的移动（铁骑蓄势的判定输入；
+        /// 规则口径是**连续移动**，不额外要求"高速"阈值）。
         /// </summary>
         public void Tick(double dt, bool movingFast)
         {
@@ -182,9 +183,12 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 取走"下一次攻击的蓄势倍率"（铁骑）：返回后清零，保证只吃一次。
+        /// 取"下一次攻击的蓄势倍率"（铁骑）：**只读**，不清零。
+        /// 为什么拆成两段（KNIGHT_01）：制作人口径是「攻击**实际兑现后**消耗蓄势」——
+        /// 出手前先探一次算出这一击的伤害，等这一下真的打到人（伤害进 ApplyDamage）
+        /// 再调 <see cref="ConsumePendingMult"/> 清账；0 底线守卫 / 未命中的那一下不该吃蓄势。
         /// </summary>
-        public double ConsumeAttackMult()
+        public double PeekAttackMult()
         {
             double mult = 1.0;
             for (int i = 0; i < Slots.Count; i++)
@@ -192,10 +196,23 @@ namespace WarIsland.Model
                 SkillSlot s = Slots[i];
                 if (!IsLive(s) || !s.Atom.HasMechanic(SkillMechanics.SpeedChargeBonus)) continue;
                 if (s.PendingMult > 1.0) mult *= s.PendingMult;
+            }
+            return mult;
+        }
+
+        /// <summary>
+        /// **唯一消耗点**：攻击兑现后清掉蓄势（顺带把连续移动计时归零，需要再走满 min_seconds 才重新蓄）。
+        /// 保证一次蓄势只吃一次（普通攻击与冲锋撞击都不许重复消费）。
+        /// </summary>
+        public void ConsumePendingMult()
+        {
+            for (int i = 0; i < Slots.Count; i++)
+            {
+                SkillSlot s = Slots[i];
+                if (!IsLive(s) || !s.Atom.HasMechanic(SkillMechanics.SpeedChargeBonus)) continue;
                 s.PendingMult = 1.0;
                 s.HighSpeedSeconds = 0.0;
             }
-            return mult;
         }
 
         /// <summary>这次攻击要打几发（三连射 = 3；没有该机制 = 1）。</summary>

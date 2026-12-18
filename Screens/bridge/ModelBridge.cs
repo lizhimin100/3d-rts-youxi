@@ -2824,6 +2824,40 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// KNIGHT_01 骑士统一验收（K01~K15）：身份 / 星级档位 / 人口 / 生产入口 / 旧 ID 兼容 /
+        /// 铁之骑士独立 / 铁骑蓄势（1.5s · 兑现消耗 · 重新积累）/ 冲锋（正式公式 +2 · 8s CD · 2s 晕）。
+        /// 规则全在 Model（UnitCatalog + PlanningConfig + SkillRuntime + BattleSim），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary KnightSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = Knight01Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
         /// CAMP_REFORGE_04 建筑行动验收（A01~A26 / CASE_1~CASE_5）：行动生命周期 / 征募工事竞争 /
         /// 移动·交换·同名合并 / 预览事务 / 过期身份 / 生产快照与来源保护。
         /// 规则全在 Model（BoardSession + CampaignSession + ArmyPlan），GDScript 只读结果。

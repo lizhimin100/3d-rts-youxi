@@ -688,6 +688,34 @@ func anim_report() -> String:
 		_units.size(), bone, dropping, attacking, _jump_live, _jump_total]
 
 
+## 按兵种 id 读运行时真值（截图/自检用）：`total=1 model=1 anim=1 state=fight landed=1`。
+## 为什么要有它：截图只能证明"画出来了"，这里证明"上场的是这名兵、而且真挂了模型"。
+func kind_report(uid: String) -> String:
+	var total := 0
+	var modeled := 0
+	var animated := 0
+	var landed := 0
+	var state := "-"
+	for sid in _units.keys():
+		var rec: Dictionary = _units[sid]
+		var def: Dictionary = rec.get("def", {})
+		if String(def.get("id", "")) != uid:
+			continue
+		total += 1
+		if rec.get("model", null) != null:
+			modeled += 1
+		if rec.get("anim", null) != null:
+			animated += 1
+		if bool(rec.get("landed", false)):
+			landed += 1
+		state = String(rec.get("state", "-"))
+	if total == 0:
+		return "%s total=0 model=0 anim=0 state=- landed=0 all_model=0 all_landed=0" % uid
+	return "%s total=%d model=%d anim=%d state=%s landed=%d all_model=%d all_landed=%d" % [
+		uid, total, modeled, animated, state, landed,
+		1 if modeled == total else 0, 1 if landed == total else 0]
+
+
 # ===========================================================================
 # 伤害跳字（消费 Model 的 events[]，不自己算颜色）
 # ===========================================================================

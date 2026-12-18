@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 240392
+			"size": 242286
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -1003,7 +1003,7 @@
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd",
-			"size": 27070
+			"size": 27337
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd.uid",
@@ -1039,7 +1039,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 205706
+			"size": 206703
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1103,7 +1103,7 @@
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd",
-			"size": 21128
+			"size": 21395
 		},
 		{
 			"path": "Screens/world/battle/规划棋盘场景.gd.uid",
@@ -1167,7 +1167,7 @@
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd",
-			"size": 60422
+			"size": 61450
 		},
 		{
 			"path": "Screens/world/units/单兵层.gd.uid",
@@ -1248,6 +1248,10 @@
 		{
 			"path": "Model/Battle/Grid9Checks.cs",
 			"size": 36131
+		},
+		{
+			"path": "Model/Battle/Knight01Checks.cs",
+			"size": 45735
 		},
 		{
 			"path": "Model/Battle/LevelDef.cs",
@@ -1411,7 +1415,7 @@
 		},
 		{
 			"path": "Model/Combat/SkillRuntime.cs",
-			"size": 12469
+			"size": 13447
 		},
 		{
 			"path": "Model/Combat/SkillRuntime.cs.uid",
@@ -1763,7 +1767,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 155828
+			"size": 157547
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -2027,7 +2031,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 566724
+			"size": 571832
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2103,7 +2107,7 @@
 		},
 		{
 			"path": "Tools/gen/gen_manifest.py",
-			"size": 1638
+			"size": 2248
 		},
 		{
 			"path": "Tools/gen/gen_map_shells.gd",
@@ -2463,7 +2467,7 @@
 		},
 		{
 			"path": "Content/data/planning.json",
-			"size": 32293
+			"size": 32473
 		},
 		{
 			"path": "Content/data/player_layouts.json",
@@ -2479,7 +2483,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 158410
+			"size": 161574
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2511,7 +2515,7 @@
 		},
 		{
 			"path": "Content/data/units.json",
-			"size": 35255
+			"size": 35389
 		},
 		{
 			"path": "Content/i18n/legacy_budget.json",
@@ -2519,19 +2523,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 165033
+			"size": 165155
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 83344
+			"size": 83540
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 83837
+			"size": 83993
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 95595
+			"size": 95795
 		},
 		{
 			"path": "Content/keys/assets.json",

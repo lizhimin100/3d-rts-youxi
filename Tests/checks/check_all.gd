@@ -269,6 +269,7 @@ func _run() -> void:
 	await _check_grid9_interaction()
 	_check_camp_action()
 	await _check_camp_action_interaction()
+	_check_knight01()
 	await _check_result01()
 	_finish()
 
@@ -423,9 +424,9 @@ func _check_units_data() -> void:
 		if not ResourceLoader.exists(ip):
 			icon_bad.append("%s=%s" % [String(row.get("id", "?")), ip])
 	_ok("启用兵种的 icon_path 全部闭环（无死链）", icon_bad.is_empty(), ", ".join(icon_bad))
-	# 视觉口径（2026-12-12 新美术接入）：联盟 4 个兵种 + 2 座哨塔有模型；敌人只留 1 个阵营
-	_ok("场上画 4 个联盟**步兵**兵种（步兵 / 长枪兵 / 弩兵 / 民兵）",
-		_visible_count(units, "alliance", false) == 4,
+	# 视觉口径（2026-12-12 新美术接入 + KNIGHT_01 骑士）：联盟 5 个兵种 + 2 座哨塔有模型；敌人只留 1 个阵营
+	_ok("场上画 5 个联盟**步兵**兵种（步兵 / 长枪兵 / 弩兵 / 民兵 / 骑士）",
+		_visible_count(units, "alliance", false) == 5,
 		"实测 %d" % _visible_count(units, "alliance", false))
 	_ok("哨塔实体渲染开关已打开（2 座 static 塔有模型）",
 		_visible_count(units, "alliance", true) == 2,
@@ -6380,7 +6381,7 @@ func _check_i18n_concise() -> void:
 		["card.defense_watchtower.desc", ["【工事】", "{count}", "哨塔"]],
 		["card.assault.desc", ["【征募】", "{count}", "长枪兵"]],
 		["card.ambush.desc", ["【征募】", "{count}", "弩手"]],
-		["card.charge.desc", ["【征募】", "{count}", "皇家骑士"]],
+		["card.charge.desc", ["【征募】", "{count}", "名骑士"]],
 		["card.build_barracks.desc", ["【兵营】", "星级相加", "废除。"]],
 		["card.build_watchtower.desc", ["【哨塔】", "星级相加", "废除。"]],
 		["card.build_farm.desc", ["【农场】", "星级相加", "废除。"]],
@@ -11121,6 +11122,133 @@ func _check_camp_action() -> void:
 	_ok("CAMP_REFORGE_04 建筑行动自检（A01~A26 / CASE_1~CASE_5 已注册并执行，%d 项）" % int(res.get("checks", 0)),
 		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 31 and fail == 0 and missing.is_empty(),
 		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+
+
+# ===========================================================================
+# KNIGHT_01：骑士统一验收（K01~K15 走 Model 真实调用链；资产/动画在这里验）
+# ===========================================================================
+func _check_knight01() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("KNIGHT_01 骑士自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("KnightSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
+		String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(1, 16):
+		tags.append("K%02d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag + "]"):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+	_ok("KNIGHT_01 骑士统一自检（K01~K15 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 15 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+	_check_knight01_asset()
+
+
+## 正式模型资产：真加载 GLB，验动画名 / 骨骼 / 包围盒（贴地与战场尺度）。
+func _check_knight01_asset() -> void:
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var row := {}
+	for raw in units_doc.get("units", []):
+		var u: Dictionary = raw
+		if String(u.get("id", "")) == "alliance_knight":
+			row = u
+			break
+	var path := String(row.get("model_path", ""))
+	_ok("KNIGHT_01：骑士正式模型指向 精模/骑士.glb 且文件存在",
+		path == "res://Content/art/模型/精模/骑士.glb" and ResourceLoader.exists(path), path)
+	_ok("KNIGHT_01：骑士 render 开关已打开（真模型上场，不是占位盒）",
+		bool(row.get("render", false)), str(row.get("render")))
+	var icon := String(row.get("icon_path", ""))
+	var royal_icon := ""
+	for raw in units_doc.get("units", []):
+		if String((raw as Dictionary).get("id", "")) == "alliance_royal_knight":
+			royal_icon = String((raw as Dictionary).get("icon_path", ""))
+			break
+	_ok("KNIGHT_01：骑士图标 knight.png 存在，且与旧 ID 身份同图",
+		not icon.is_empty() and icon == royal_icon and ResourceLoader.exists(icon), icon)
+	var ps := load(path) as PackedScene
+	if ps == null:
+		_ok("KNIGHT_01：骑士 GLB 可加载", false, path)
+		return
+	_ok("KNIGHT_01：骑士 GLB 可加载", true, path)
+	var inst := ps.instantiate()
+	var anim := _knight_find_anim(inst)
+	var bones := 0
+	for n in _knight_walk(inst):
+		if n is Skeleton3D:
+			bones += (n as Skeleton3D).get_bone_count()
+	var anims: Array[String] = []
+	if anim != null:
+		for name in anim.get_animation_list():
+			anims.append(String(name))
+	var need := ["idle", "walk", "attack", "hurt", "death"]
+	var lack: Array[String] = []
+	for n in need:
+		if not anims.has(n):
+			lack.append(n)
+	_ok("KNIGHT_01：骑士骨骼动画齐全（%d 骨 / %s）" % [bones, ", ".join(anims)],
+		anim != null and bones > 20 and lack.is_empty(), "缺：" + ",".join(lack))
+	var box := [INF, INF, INF, -INF, -INF, -INF]
+	_knight_aabb(inst, Transform3D.IDENTITY, box)
+	var height := float(box[4]) - float(box[1])
+	var ground := float(box[1])
+	_ok("KNIGHT_01：骑士模型贴地（包围盒最低点 %.3f m ≈ 0）" % ground,
+		ground > -0.08 and ground < 0.08, "min_y=%.3f" % ground)
+	_ok("KNIGHT_01：骑士战场尺度合理（高 %.2f m，宽 %.2f / 长 %.2f）" % [
+			height, float(box[3]) - float(box[0]), float(box[5]) - float(box[2])],
+		height > 2.2 and height < 3.4, "h=%.2f" % height)
+	inst.free()
+
+
+func _knight_find_anim(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c in n.get_children():
+		var f := _knight_find_anim(c)
+		if f != null:
+			return f
+	return null
+
+
+func _knight_walk(n: Node) -> Array:
+	var out: Array = [n]
+	for c in n.get_children():
+		out.append_array(_knight_walk(c))
+	return out
+
+
+## 累计变换后的世界包围盒（不依赖节点在树上）；box = [minx,miny,minz,maxx,maxy,maxz]。
+func _knight_aabb(n: Node, parent: Transform3D, box: Array) -> void:
+	var xf := parent
+	if n is Node3D:
+		xf = parent * (n as Node3D).transform
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		var aabb: AABB = (n as MeshInstance3D).mesh.get_aabb()
+		for i in 8:
+			var w: Vector3 = xf * aabb.get_endpoint(i)
+			box[0] = minf(float(box[0]), w.x)
+			box[1] = minf(float(box[1]), w.y)
+			box[2] = minf(float(box[2]), w.z)
+			box[3] = maxf(float(box[3]), w.x)
+			box[4] = maxf(float(box[4]), w.y)
+			box[5] = maxf(float(box[5]), w.z)
+	for c in n.get_children():
+		_knight_aabb(c, xf, box)
 
 
 # ===========================================================================

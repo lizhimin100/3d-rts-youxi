@@ -360,6 +360,10 @@ var merge_fx_serial := 0
 var _merge_fx_tile := 0
 ## BATON_B：战斗开场整军齐闪的探针（`n=4`）。
 var star_flash_probe := ""
+## KNIGHT_01：按兵种 id 读场上真值（截图/自检断言"这名兵真的在场且有模型"）。
+## 口径：截图配方的 calls 先调 set_probe_unit("alliance_knight")，再读 unit_probe。
+var probe_unit_id := ""
+var unit_probe := ""
 
 
 func _ready() -> void:
@@ -1474,6 +1478,17 @@ func debug_grant_card(card_id: String) -> bool:
 	_refresh(true)
 	text_probes()
 	return true
+
+
+## KNIGHT_01 截图/自检钩子：把"按兵种 id 的运行时探针"切到指定兵种并立刻回读。
+## 只读，不改战场、不下命令；正式玩法永远不调它。
+func set_probe_unit(uid: String) -> String:
+	probe_unit_id = uid
+	if _active_scene == "battle" and _battle_scene != null and is_instance_valid(_battle_scene):
+		unit_probe = String(_battle_scene.call("unit_kind_text", uid))
+	elif _active_scene == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
+		unit_probe = String(_planning_scene.call("unit_kind_text", uid))
+	return unit_probe
 
 
 ## BATON_9 截图钩子：给玩家/敌人本体挂一条 StS 状态（strength / weak / vulnerable …），
@@ -3085,6 +3100,7 @@ func _refresh(force: bool) -> void:
 		tracer_probe = String(_planning_scene.call("tracer_text"))
 		tracer_min_y = float(_planning_scene.call("tracer_min_y"))
 		tracer_peak_y = float(_planning_scene.call("tracer_peak_y"))
+		unit_probe = String(_planning_scene.call("unit_kind_text", probe_unit_id))
 		active_camera = _planning_scene.get("camera").get("camera")
 	elif _active_scene == "battle" and _battle_scene != null and is_instance_valid(_battle_scene):
 		_battle_scene.call("refresh", _view, _selected, _status_meta)
@@ -3096,6 +3112,7 @@ func _refresh(force: bool) -> void:
 		tower_scale_probe = String(_battle_scene.call("tower_text"))
 		terrain_probe = String(_battle_scene.call("terrain_text"))
 		settle_morph_probe = String(_battle_scene.call("settle_morph_text"))
+		unit_probe = String(_battle_scene.call("unit_kind_text", probe_unit_id))
 		active_camera = _battle_scene.get("camera").get("camera")
 	real_models = 1 if model_instances > 0 else 0
 

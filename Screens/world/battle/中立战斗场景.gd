@@ -632,6 +632,11 @@ func anim_text() -> String:
 	return String(units.call("anim_report")) if units != null else "units=0 bone=0 drop=0 atk=0 jump=0 jumps=0"
 
 
+## 按兵种 id 读运行时真值（KNIGHT_01 截图/自检：上场的是谁、有没有模型）。
+func unit_kind_text(uid: String) -> String:
+	return String(units.call("kind_report", uid)) if units != null else uid + " total=0 model=0 anim=0 state=- landed=0"
+
+
 func tracer_text() -> String:
 	return String(units.call("tracer_report")) if units != null else "live=0"
 

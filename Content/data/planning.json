@@ -86,7 +86,8 @@
 			"crossbowman": "alliance_crossbowman",
 			"archer": "alliance_archer",
 			"ranger": "alliance_ranger",
-			"royal_knight": "alliance_royal_knight",
+			"royal_knight": "alliance_knight",
+			"knight_legacy": "alliance_royal_knight",
 			"militia": "alliance_militia",
 			"tower": "watchtower_bolt",
 			"arrow_tower": "arrow_tower_bolt"
@@ -136,6 +137,13 @@
 			},
 			{
 				"role": "royal_knight",
+				"unit_id": "alliance_knight",
+				"hp": [28, 41, 56],
+				"attack": [5, 7, 10],
+				"armor": [2.0, 2.0, 3.0]
+			},
+			{
+				"role": "knight_legacy",
 				"unit_id": "alliance_royal_knight",
 				"hp": [32, 46, 64],
 				"attack": [3, 4, 6],
@@ -677,7 +685,7 @@
 			"lifecycle": "normal",
 			"required_tile_strategy": "recruit",
 			"spawn_entries": [
-				{ "unit_id": "alliance_royal_knight", "count": 1 }
+				{ "unit_id": "alliance_knight", "count": 1 }
 			],
 			"target_mode": "strategy_tile",
 			"cost_cp": 2,
@@ -687,7 +695,7 @@
 				"name_key": "card.charge.plus",
 				"desc_key": "card.charge.plus.desc",
 				"spawn_entries": [
-					{ "unit_id": "alliance_royal_knight", "count": 2 }
+					{ "unit_id": "alliance_knight", "count": 2 }
 				]
 			}
 		},
