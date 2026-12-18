@@ -431,20 +431,39 @@ namespace WarIsland.Bridge
             if (session == null) return Err("会话已失效");
             TargetCheck check = session.TargetOf(token, tile);
             var rows = new Godot.Collections.Array();
-            if (check.Ok && tile > 0 && check.Kind == CardKinds.Strategy)
+            int actionOk = check.Kind == CardKinds.Strategy && tile > 0 ? 1 : 0;
+            int actionsLeft = 0;
+            int actionsMax = 0;
+            int sourceId = 0;
+            string previewReason = "ok";
+            if (check.Kind == CardKinds.Strategy && tile > 0)
             {
+                // 预览只读（CAMP_REFORGE_04）：行动耗尽时这里也会明确给出原因。
                 ProductionPreview preview = session.Board.PreviewProduction(token, tile);
-                foreach (ProductionRow row in preview.Rows)
-                    rows.Add(new Godot.Collections.Dictionary
-                    {
-                        { "unit", row.Squad.UnitId }, { "count", row.Squad.Units },
-                        { "star", row.Squad.Star }, { "source", row.Source }, { "pass", row.Pass },
-                    });
+                actionOk = preview.ActionOk ? 1 : 0;
+                actionsLeft = preview.ActionsLeft;
+                actionsMax = preview.ActionsMax;
+                sourceId = preview.SourceBuildingId;
+                previewReason = preview.Reason;
+                if (check.Ok)
+                {
+                    foreach (ProductionRow row in preview.Rows)
+                        rows.Add(new Godot.Collections.Dictionary
+                        {
+                            { "unit", row.Squad.UnitId }, { "count", row.Squad.Units },
+                            { "star", row.Squad.Star }, { "source", row.Source }, { "pass", row.Pass },
+                        });
+                }
             }
             return new Godot.Collections.Dictionary
             {
                 { "ok", check.Ok },
                 { "production", rows },
+                { "action_ok", actionOk == 1 },
+                { "actions_left", actionsLeft },
+                { "actions_max", actionsMax },
+                { "source_building_id", sourceId },
+                { "preview_reason", previewReason },
                 { "token", check.Token },
                 { "card_id", check.CardId },
                 { "kind", check.Kind },
@@ -485,6 +504,67 @@ namespace WarIsland.Bridge
                 { "mode", r.Mode },
                 { "kind", r.Kind },
                 { "cost_cp", r.CostCp },
+            };
+            return d;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_04 建筑拖动**只读预览**：拖到空格 = move / 异名 = swap / 同名 = merge。
+        /// 拖动期间每帧问一次，绝不改棋盘、CP、手牌、行动、支援、部队、事件或随机。
+        /// `from_id` / `to_id` 是上一次预览给出的实例身份（0 = 不做身份核实）；正式执行回传它们防过期。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignBuildingOpPreview(
+            int handle, int fromTile, int toTile, int fromId, int toId)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BuildingOpPreview p = session.PreviewBuildingOp(fromTile, toTile, fromId, toId);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", p.Valid },
+                { "op", p.Op },
+                { "reason", p.Reason },
+                { "from_tile", p.FromTile },
+                { "to_tile", p.ToTile },
+                { "from_id", p.FromId },
+                { "to_id", p.ToId },
+                { "from_def", p.FromDefId },
+                { "to_def", p.ToDefId },
+                { "from_star", p.FromStar },
+                { "to_star", p.ToStar },
+                { "to_star_after", p.ToStarAfter },
+                { "from_actions", p.FromActions },
+                { "to_actions", p.ToActions },
+                { "from_actions_after", p.FromActionsAfter },
+                { "to_actions_after", p.ToActionsAfter },
+                { "loses_star", p.LosesStar },
+                { "line", p.Line() },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_04 建筑操作**正式执行**：松手时调它。内部重新核实当前状态（含实例身份），
+        /// 失败不改任何状态；成功后返回整份 InfoDict 并附 `op = { ok, op, reason, ... }`。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignBuildingOp(
+            int handle, int fromTile, int toTile, int fromId, int toId)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BuildingOpResult r = session.ExecuteBuildingOp(fromTile, toTile, fromId, toId);
+            var d = InfoDict(session);
+            d["op"] = new Godot.Collections.Dictionary
+            {
+                { "ok", r.Ok },
+                { "op", r.Op },
+                { "reason", r.Reason },
+                { "from_tile", r.FromTile },
+                { "to_tile", r.ToTile },
+                { "from_id", r.FromId },
+                { "to_id", r.ToId },
+                { "star", r.Star },
+                { "actions_left", r.ActionsLeft },
+                { "line", r.Line() },
             };
             return d;
         }
@@ -617,9 +697,12 @@ namespace WarIsland.Bridge
                     { "col", session.Board.Arena.ColumnOf(b.Tile) },
                     { "row", session.Board.Arena.RowOf(b.Tile) },
                     { "id", b.DefId },
+                    { "building_id", b.Id },
                     { "star", b.Star },
                     { "stack", b.Stack },
                     { "source", b.Source },
+                    { "actions_left", b.ActionsLeft },
+                    { "actions_max", b.ActionsMax },
                     { "layers", buff.Describe() },
                     { "units_add", buff.UnitsAdd },
                     { "range_add", buff.RangeAdd },
@@ -664,6 +747,9 @@ namespace WarIsland.Bridge
                 { "placeable", info.Placeable },
                 { "next_fill", info.NextFill },
                 { "building", info.BuildingId },
+                { "building_instance", info.BuildingInstance },
+                { "actions_left", info.ActionsLeft },
+                { "actions_max", info.ActionsMax },
                 { "building_name", info.BuildingName },
                 { "building_kind", info.BuildingKind },
                 { "tile_strategy", info.TileStrategy },
@@ -2255,6 +2341,10 @@ namespace WarIsland.Bridge
                     { "tile", b.Tile },
                     { "building", b.DefId },
                     { "star", b.Star },
+                    // CAMP_REFORGE_04：实例身份 + 本轮行动（表现层画微型行动标记，不做规则判断）。
+                    { "building_id", b.Id },
+                    { "actions_left", b.ActionsLeft },
+                    { "actions_max", b.ActionsMax },
                 });
             }
             var enemyBuildings = new Godot.Collections.Array();
@@ -2715,6 +2805,47 @@ namespace WarIsland.Bridge
         {
             IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
             CheckReport report = Grid9Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(enemyDict), ToPlainDict(statusDict), ToPlainDict(tuningDict),
+                ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_04 建筑行动验收（A01~A26 / CASE_1~CASE_5）：行动生命周期 / 征募工事竞争 /
+        /// 移动·交换·同名合并 / 预览事务 / 过期身份 / 生产快照与来源保护。
+        /// 规则全在 Model（BoardSession + CampaignSession + ArmyPlan），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary CampActionSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary enemyDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = CampActionChecks.Run(
                 ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
                 ToPlainDict(levelsDict),
                 asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
@@ -4394,6 +4525,8 @@ namespace WarIsland.Bridge
                 { "avg_rounds", sim.AvgRounds },
                 { "total_rounds", sim.TotalRounds },
                 { "avg_round_base_damage", sim.AvgRoundBaseDamage },
+                { "avg_round_enemy_base_damage", sim.AvgRoundEnemyBaseDamage },
+                { "avg_enemy_base_damage_dealt", sim.AvgEnemyBaseDamageDealt },
                 { "round_seconds_p50", sim.RoundSecondsP50 },
                 { "round_seconds_all", ToGodotArray(sim.RoundSeconds) },
                 { "round_seconds_in_band_rate", sim.RoundSecondsInBandRate },

@@ -87,6 +87,10 @@ namespace WarIsland.Model
         public int TotalBerserkRounds;
         public int TotalTieDiffRounds;
         public double AvgPlayerBaseDamageDealt;
+        /// <summary>敌方打出的基地伤害（只读观测；与 AvgPlayerBaseDamageDealt 同一口径）。</summary>
+        public double AvgEnemyBaseDamageDealt;
+        /// <summary>敌方每轮打出的基地伤害（AvgEnemyBaseDamageDealt / 总轮数）。</summary>
+        public double AvgRoundEnemyBaseDamage;
         /// <summary>建造牌卡手：抽到几张 / 打不出去几张 / 比例。</summary>
         public int BuildCardsDrawn;
         public int BuildCardsStuck;
@@ -240,6 +244,7 @@ namespace WarIsland.Model
                 summary.TotalBerserkRounds += r.BerserkRounds;
                 summary.TotalTieDiffRounds += r.TieDiffRounds;
                 summary.AvgPlayerBaseDamageDealt += r.PlayerBaseDamageDealt;
+                summary.AvgEnemyBaseDamageDealt += r.EnemyBaseDamageDealt;
                 summary.BuildCardsDrawn += r.BuildCardsDrawn;
                 summary.BuildCardsStuck += r.BuildCardsStuck;
                 summary.EarlyCardsSeen += r.EarlyCardsSeen;
@@ -333,6 +338,7 @@ namespace WarIsland.Model
             summary.AvgHeadingFlipsPerSec = Math.Round(summary.AvgHeadingFlipsPerSec / nGames * 100.0) / 100.0;
             double totalBaseDealt = summary.AvgPlayerBaseDamageDealt;
             summary.AvgPlayerBaseDamageDealt = Round1(totalBaseDealt / nGames);
+            summary.AvgEnemyBaseDamageDealt = Round1(summary.AvgEnemyBaseDamageDealt / nGames);
             summary.AvgRounds = Round1((double)summary.TotalRounds / nGames);
             summary.BuildCardStuckRate = summary.BuildCardsDrawn > 0
                 ? Math.Round((double)summary.BuildCardsStuck / summary.BuildCardsDrawn * 1000.0) / 1000.0
@@ -352,6 +358,8 @@ namespace WarIsland.Model
                 summary.RoundSecondsInBandRate = Math.Round((double)inBand / sorted.Count * 1000.0) / 1000.0;
             }
             summary.AvgRoundBaseDamage = summary.TotalRounds > 0 ? Round1(totalBaseDealt / summary.TotalRounds) : 0.0;
+            summary.AvgRoundEnemyBaseDamage = summary.TotalRounds > 0
+                ? Round1(summary.AvgEnemyBaseDamageDealt / summary.TotalRounds) : 0.0;
             summary.BerserkRoundRate = summary.TotalRounds > 0
                 ? Math.Round((double)summary.TotalBerserkRounds / summary.TotalRounds * 1000.0) / 1000.0
                 : 0.0;
@@ -446,6 +454,7 @@ namespace WarIsland.Model
                     BerserkTriggered = rr.BerserkTriggered,
                     Stats = rr.Stats,
                 });
+                r.EnemyBaseDamageDealt += rr.EnemyBaseDamageApplied;
                 if (rr.Stats != null)
                 {
                     r.PlayerDamage += rr.Stats.PlayerDamage;

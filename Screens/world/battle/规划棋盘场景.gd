@@ -247,6 +247,31 @@ func clear_build_aim() -> void:
 		board.call("clear_build_aim")
 
 
+## CAMP_REFORGE_04：建筑拖动高亮（移动=绿 / 交换=蓝 / 合并=金 / 非法=红）。
+func set_building_aim(from_tile: int, to_tile: int, op: String, valid: bool,
+		star_after: int = 0, lose: bool = false) -> void:
+	if board != null and is_instance_valid(board):
+		board.call("set_building_aim", from_tile, to_tile, op, valid, star_after, lose)
+
+
+func clear_building_aim() -> void:
+	if board != null and is_instance_valid(board):
+		board.call("clear_building_aim")
+
+
+func building_aim_text() -> String:
+	if board != null and is_instance_valid(board):
+		return String(board.call("building_aim_report"))
+	return "from=0 to=0 op=none valid=0"
+
+
+## CAMP_REFORGE_04：建筑行动标记探针（由建筑层在每次 rebuild 时量）。
+func action_text() -> String:
+	if buildings != null and is_instance_valid(buildings):
+		return String(buildings.call("action_report"))
+	return "ready=0 spent=0 extra=0"
+
+
 ## 探针：`aim=1 empty=18 stack=1 hover=8 neighbor=2 add=1+0`
 func build_aim_text() -> String:
 	return String(board.call("build_aim_report")) if board != null else "aim=0 empty=0 stack=0 hover=0 neighbor=0 add=0+0"

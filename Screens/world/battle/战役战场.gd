@@ -299,6 +299,22 @@ var _dragging := false
 var _hover_tile := 0
 var _fatal_layer: CanvasLayer = null
 
+# --- CAMP_REFORGE_04：建筑拖动（规划期直接拖 3D 建筑做 移动/交换/同名合并）---
+## 按下时命中的建筑实例与格子（0 = 没按下建筑）；松手前一直是"待定拖动"。
+var _bld_drag_from := 0
+var _bld_drag_id := 0
+## 最近一次预览给出的目标实例身份（正式执行回传它防过期；0 = 空格）。
+var _bld_target_id := 0
+## 超过拖动阈值才算拖动（否则按"点击看格子详情"处理）。
+var _bld_drag_active := false
+## 最近一次只读预览（界面提示与 HUD 文字都读它）。
+var _bld_preview: Dictionary = {}
+## 右键取消后，紧接着的左键松手必须被吞掉 —— 同一次松手不得再触发选格/出牌。
+var _bld_swallow_release := false
+## 探针：`from=3 to=9 op=move valid=1` / `ready=3 spent=1 extra=0`
+var building_aim_probe := "from=0 to=0 op=none valid=0"
+var action_probe := "ready=0 spent=0 extra=0"
+
 # --- 格子详情：悬停（去抖 0.12s）+ 点击锁定（2026-11-28 第 6 棒）---
 ## 指针当前压着的格子（0 = 没压着）
 var _hover_tile_id := 0
@@ -913,6 +929,9 @@ func _process(delta: float) -> void:
 	if _handle == 0:
 		return
 	_tick_closing(delta)
+	# 兜底：换场 / 进入执行 / 会话失效时，建筑拖动绝不留在半途。
+	if _bld_drag_from > 0 and (phase_name != "planning" or _active_scene != "planning"):
+		_reset_building_drag()
 	if phase_name == "battle" and not _switching:
 		# §2.3：真实 delta 必须先截断再喂内核 —— 与 Model 的 MaxStepDelta 同一口径。
 		# 卡顿帧（delta 0.4s）只推进 0.05s 模型时间，不会再"跳帧式前进"。
@@ -1410,6 +1429,9 @@ func _close_tooltips(immediate: bool = true) -> void:
 func _card_busy() -> bool:
 	if armed_card != "":
 		return true
+	# 建筑拖动期间同样不许格子浮窗抢戏（拖动结束立刻恢复）。
+	if _bld_drag_from > 0:
+		return true
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("is_card_busy"):
 		if bool(_hud.call("is_card_busy")):
 			return true
@@ -1538,6 +1560,7 @@ func request_end_planning() -> void:
 func begin_execution() -> bool:
 	if _handle == 0 or phase_name != "planning" or _switching or _closing:
 		return false
+	_reset_building_drag()
 	cancel_arm()
 	cancel_selected_card()
 	set_aim_tile(0, "none")
@@ -3056,6 +3079,8 @@ func _refresh(force: bool) -> void:
 		terrain_probe = String(_planning_scene.call("terrain_text"))
 		board_probe = String(_planning_scene.call("board_text"))
 		aim_probe = String(_planning_scene.call("aim_text"))
+		building_aim_probe = String(_planning_scene.call("building_aim_text"))
+		action_probe = String(_planning_scene.call("action_text"))
 		anim_report = String(_planning_scene.call("anim_text"))
 		tracer_probe = String(_planning_scene.call("tracer_text"))
 		tracer_min_y = float(_planning_scene.call("tracer_min_y"))
@@ -3503,6 +3528,23 @@ func _merge_fx_dict() -> Dictionary:
 # ===========================================================================
 # 输入
 # ===========================================================================
+## CAMP_REFORGE_04：建筑拖动的松手在这里收口。
+## 为什么不用 `_unhandled_input`：松在 HUD / 手牌 / 出征按钮上时事件会被 Control 吃掉，
+## 那样建筑会停在"拖到一半"的状态。这里先拿一次，处理完标记已消费，绝不重复发命令。
+func _input(event: InputEvent) -> void:
+	if _handle == 0:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed:
+			if _bld_drag_from > 0:
+				_finish_building_drag(mb.position)
+				get_viewport().set_input_as_handled()
+			elif _bld_swallow_release:
+				_bld_swallow_release = false
+				get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _handle == 0:
 		return
@@ -3536,15 +3578,26 @@ func _unhandled_input(event: InputEvent) -> void:
 			if mb.pressed:
 				_drag_from = mb.position
 				_dragging = false
+				_begin_building_press(mb.position)
 			else:
 				_finish_left(mb.position)
 			return
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			if _bld_drag_from > 0:
+				_cancel_building_drag()
+				return
 			_right_click(mb.position)
 			return
 	if event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		_mouse_pos = mm.position
+		# 建筑拖动按"已经按下过建筑"的状态机推进，不依赖 button_mask：
+		# 无头注入的 MouseMotion 不带按键位，靠 mask 判断会让拖动在自检里永远不成立。
+		if _bld_drag_from > 0:
+			if mm.position.distance_to(_drag_from) > 6.0:
+				_bld_drag_active = true
+			if _bld_drag_active:
+				_update_building_aim(mm.position)
 		if mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if mm.position.distance_to(_drag_from) > 6.0:
 				_dragging = true
@@ -3567,7 +3620,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				select_all_squads()
 			KEY_ESCAPE:
-				if _has_selected_card():
+				if _bld_drag_from > 0:
+					_cancel_building_drag()
+				elif _has_selected_card():
 					cancel_selected_card()
 				elif armed_card != "":
 					cancel_arm()
@@ -3634,6 +3689,117 @@ func _right_click(pos: Vector2) -> void:
 		return
 	pick_at_screen(pos)
 	status_text = ""
+
+
+# ===========================================================================
+# CAMP_REFORGE_04：建筑拖动（按下 → 阈值 → 预览 → 松手执行 / 取消）
+# ===========================================================================
+## 按下时只登记"按到了哪座建筑"，不改变任何状态；超过 6px 才算拖动。
+func _begin_building_press(pos: Vector2) -> void:
+	_reset_building_drag()
+	_bld_swallow_release = false
+	if _active_scene != "planning" or phase_name != "planning" or _switching or _closing:
+		return
+	if _has_selected_card() or armed_card != "":
+		return
+	var tile := _tile_at_screen(pos)
+	if tile <= 0 or _handle == 0:
+		return
+	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	if not bool(info.get("ok", false)):
+		return
+	var bid := int(info.get("building_instance", 0))
+	if bid <= 0:
+		return
+	_bld_drag_from = tile
+	_bld_drag_id = bid
+	_bld_target_id = 0
+	_bld_drag_active = false
+	_bld_preview = {}
+
+
+## 拖动中每帧只问 Model（预览纯只读），把结果交给棋盘层画 + HUD 写提示。
+func _update_building_aim(pos: Vector2) -> void:
+	if _bld_drag_from <= 0 or _handle == 0:
+		return
+	var to := _tile_at_screen(pos)
+	if to <= 0 or to == _bld_drag_from:
+		# 拖回原格 / 拖出棋盘 = 取消语义：清掉目标高亮，松手不会发命令。
+		_bld_preview = {}
+		_bld_target_id = 0
+		if _planning_scene != null and is_instance_valid(_planning_scene):
+			_planning_scene.call("clear_building_aim")
+			building_aim_probe = String(_planning_scene.call("building_aim_text"))
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_building_hint"):
+			_hud.call("hide_building_hint")
+		return
+	var prev: Dictionary = _mdl.call("CampaignBuildingOpPreview", _handle,
+		_bld_drag_from, to, _bld_drag_id, 0)
+	_bld_preview = prev
+	_bld_target_id = int(prev.get("to_id", 0))
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_building_aim", _bld_drag_from, to,
+			String(prev.get("op", "")), bool(prev.get("ok", false)),
+			int(prev.get("to_star_after", 0)), bool(prev.get("loses_star", false)))
+		building_aim_probe = String(_planning_scene.call("building_aim_text"))
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("show_building_hint"):
+		_hud.call("show_building_hint", prev)
+
+
+## 松手：未越过阈值 = 点击看详情；越过阈值 = 正式执行（Model 重新核实身份与行动）。
+func _finish_building_drag(pos: Vector2) -> void:
+	var active := _bld_drag_active
+	var from := _bld_drag_from
+	var from_id := _bld_drag_id
+	var to_id := _bld_target_id
+	var to := _tile_at_screen(pos) if active else from
+	_reset_building_drag()
+	if not active:
+		if from > 0 and _active_scene == "planning" and phase_name == "planning":
+			select_tile(from)
+		return
+	if from <= 0 or _handle == 0:
+		return
+	# 拖回原格 / 棋盘外松手 = 取消：不发命令、不改状态、不留提示。
+	if to <= 0 or to == from:
+		status_text = ""
+		return
+	var res: Dictionary = _mdl.call("CampaignBuildingOp", _handle, from, to, from_id, to_id)
+	var op: Dictionary = res.get("op", {})
+	var ok := bool(op.get("ok", false))
+	if ok:
+		_state = res
+		_arena = _mdl.call("BattleArenaInfo", _handle)
+		if _planning_scene != null and is_instance_valid(_planning_scene):
+			_planning_scene.call("update_arena", _arena)
+		_drain_board_events()
+		_view = _mdl.call("BattleSnapshot", _handle)
+		status_text = I18n.t("battle.building.done_" + String(op.get("op", "move")))
+	else:
+		status_text = I18n.t("battle.building.failed")
+	_refresh(true)
+
+
+func _cancel_building_drag() -> void:
+	if _bld_drag_from <= 0:
+		return
+	# 右键取消时左键还按着：吞掉紧接着的那次左键松手，绝不误发选格/出牌。
+	_bld_swallow_release = _bld_drag_active
+	_reset_building_drag()
+	status_text = ""
+
+
+func _reset_building_drag() -> void:
+	_bld_drag_from = 0
+	_bld_drag_id = 0
+	_bld_target_id = 0
+	_bld_drag_active = false
+	_bld_preview = {}
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("clear_building_aim")
+		building_aim_probe = String(_planning_scene.call("building_aim_text"))
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_building_hint"):
+		_hud.call("hide_building_hint")
 
 
 func _has_selected_card() -> bool:

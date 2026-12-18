@@ -685,6 +685,9 @@ namespace WarIsland.Model
             CampaignSession s = NewSession(ctx, ctx.Planning, 2026121720, true, exp);
             int barracksTile = FindBuildingTile(s.Board, "barracks");
             int played = 0;
+            // CAMP_REFORGE_04：本检查验证"普通牌花光 CP 后蓝图判 no_cp"，不是行动经济；
+            // 补 2 次额外行动，让同一座兵营在同一轮打满 3 张普通牌（正式规则的 GrantBuildingActions）。
+            s.Board.GrantBuildingActions(barracksTile, 2);
             for (int i = 0; i < 3; i++)
             {
                 PlayResult r = s.PlayCardAt("attack_infantry", barracksTile);

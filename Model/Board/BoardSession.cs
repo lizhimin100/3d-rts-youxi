@@ -12,7 +12,100 @@ namespace WarIsland.Model
         public bool Complete;
         public int Tile;
         public string Building = "";
+        /// <summary>来源建筑实例身份（0 = 空格 / 无建筑）。</summary>
+        public int SourceBuildingId;
+        /// <summary>发动建筑本轮剩余行动（预览只读，不扣）。</summary>
+        public int ActionsLeft;
+        public int ActionsMax;
+        /// <summary>建筑还有行动可发动（无建筑 = true，交给其它原因判定）。</summary>
+        public bool ActionOk = true;
+        /// <summary>预览被拒时的细分原因（ok = 可执行）。</summary>
+        public string Reason = "ok";
         public readonly List<ProductionRow> Rows = new();
+    }
+
+    /// <summary>建筑操作种类（预览与执行的唯一枚举表）。</summary>
+    public static class BuildingOpKinds
+    {
+        public const string Move = "move";
+        public const string Swap = "swap";
+        public const string Merge = "merge";
+    }
+
+    /// <summary>建筑操作细分原因（界面按它选提示，不重推规则）。</summary>
+    public static class BuildingOpReasons
+    {
+        public const string Ok = "ok";
+        public const string NotPlanning = "not_planning";
+        /// <summary>源格没有建筑。</summary>
+        public const string NoSource = "no_source";
+        /// <summary>目标格不存在 / 未激活。</summary>
+        public const string NoTarget = "no_target";
+        /// <summary>拖回原格 = 取消，不是失败。</summary>
+        public const string SameTile = "same_tile";
+        /// <summary>预览时的来源实例已经不是现在这一座。</summary>
+        public const string StaleSource = "stale_source";
+        /// <summary>预览时的目标实例已经不是现在这一座。</summary>
+        public const string StaleTarget = "stale_target";
+        /// <summary>来源建筑本轮没有行动。</summary>
+        public const string NoAction = "no_action";
+        /// <summary>交换目标的行动不足（整体失败，绝不只动一方）。</summary>
+        public const string TargetNoAction = "target_no_action";
+        /// <summary>同名合并的目标已满星（禁止合并，也不会偷偷转成交换）。</summary>
+        public const string MaxStar = "max_star";
+    }
+
+    /// <summary>
+    /// 建筑操作预览（移动 / 交换 / 同名合并）。**纯只读**：不碰棋盘、CP、手牌、行动、支援、部队、事件与随机。
+    /// 界面拿它画目标高亮 / 结果星级 / 损失提示；正式执行重新核实，不盲信缓存。
+    /// </summary>
+    public sealed class BuildingOpPreview
+    {
+        public bool Valid;
+        public string Op = "";
+        public string Reason = BuildingOpReasons.Ok;
+        public int FromTile;
+        public int ToTile;
+        /// <summary>来源建筑实例身份（预览时的真值；执行时回传它防过期）。</summary>
+        public int FromId;
+        /// <summary>目标建筑实例身份（空格 = 0）。</summary>
+        public int ToId;
+        public string FromDefId = "";
+        public string ToDefId = "";
+        public int FromStar;
+        public int ToStar;
+        /// <summary>操作后目标格建筑的星级（移动 = 0；交换 = 原目标星级；合并 = 合并结果）。</summary>
+        public int ToStarAfter;
+        /// <summary>合并后来源建筑退出棋盘（0 行动）。</summary>
+        public int FromActions;
+        public int ToActions;
+        public int FromActionsAfter;
+        public int ToActionsAfter;
+        /// <summary>2★+2★ → 3★：星级相加超过上限，明确提示损失 1★ 投入。</summary>
+        public bool LosesStar;
+
+        public string Line() =>
+            $"{(Valid ? "OK" : "NO")} {Op}@{FromTile}->{ToTile} reason={Reason} " +
+            $"from#{FromId}★{FromStar}(a{FromActions}) to#{ToId}★{ToStar}(a{ToActions}) " +
+            $"→★{ToStarAfter}" + (LosesStar ? " lose_star=1" : "");
+    }
+
+    /// <summary>建筑操作正式执行结果（失败 = 完整状态一致，零半完成）。</summary>
+    public sealed class BuildingOpResult
+    {
+        public bool Ok;
+        public string Op = "";
+        public string Reason = BuildingOpReasons.Ok;
+        public int FromTile;
+        public int ToTile;
+        public int FromId;
+        public int ToId;
+        /// <summary>操作后目标格建筑星级（移动 = 移动过来的星级；交换 = 原来源星级）。</summary>
+        public int Star;
+        public int ActionsLeft;
+
+        public string Line() =>
+            $"{(Ok ? "OK" : "NO")} {Op}@{FromTile}->{ToTile} reason={Reason} star={Star} actions={ActionsLeft}";
     }
 
     /// <summary>布局卡上的一个开局槽位（tile = 战术格，star = 开局星级）。</summary>
@@ -92,6 +185,8 @@ namespace WarIsland.Model
 
         /// <summary>tile → 建筑（唯一的建筑位置表；Plot 直接等于 tile，不再有第二套编号）。</summary>
         private readonly Dictionary<int, BoardBuilding> _byTile = new Dictionary<int, BoardBuilding>();
+        /// <summary>建筑实例身份发号器（移动/交换/合并都不改身份）。</summary>
+        private int _nextBuildingId = 1;
         /// <summary>本轮由 defense 卡产出的塔（每轮清空；塔不再从棋盘被动投射）。</summary>
         private readonly List<PlannedSquad> _towerSquads = new List<PlannedSquad>();
         private readonly List<string> _log = new List<string>();
@@ -225,17 +320,40 @@ namespace WarIsland.Model
                 }
                 if (_byTile.ContainsKey(tile)) continue;
 
-                var bb = new BoardBuilding
-                {
-                    Tile = tile,
-                    DefId = def.Id,
-                    Star = Math.Clamp(sb.Star, 1, Cfg.MaxStar),
-                    Stack = 0,
-                    Source = "layout",
-                };
+                var bb = NewBoardBuilding(tile, def.Id, Math.Clamp(sb.Star, 1, Cfg.MaxStar), "layout");
                 _byTile[tile] = bb;
                 Match.AddBuilding(tile, def.Id, bb.Star);
                 _log.Add($"layout:{def.Id}@({sb.Col},{sb.Row})tile{tile}★{bb.Star}");
+            }
+        }
+
+        /// <summary>
+        /// 新建一座棋盘建筑（**唯一构造口**）：分配稳定实例身份 + 当轮 1 次行动。
+        /// 移动/交换/合并只改 Tile 或移除对象，绝不重新分配身份。
+        /// </summary>
+        private BoardBuilding NewBoardBuilding(int tile, string defId, int star, string source)
+        {
+            return new BoardBuilding
+            {
+                Id = _nextBuildingId++,
+                Tile = tile,
+                DefId = defId,
+                Star = star,
+                Stack = 0,
+                Source = source,
+                ActionsLeft = BoardBuilding.ActionsPerRoundDefault,
+                ActionsMax = BoardBuilding.ActionsPerRoundDefault,
+            };
+        }
+
+        /// <summary>每轮开始：所有建筑恢复**默认 1 次**行动（不跨轮积累）。</summary>
+        private void ResetBuildingActions()
+        {
+            foreach (BoardBuilding b in _byTile.Values)
+            {
+                if (b == null) continue;
+                b.ActionsMax = BoardBuilding.ActionsPerRoundDefault;
+                b.ActionsLeft = b.ActionsMax;
             }
         }
 
@@ -457,6 +575,7 @@ namespace WarIsland.Model
 
             Match.BeginPlanning();
             _planningActive = true;
+            ResetBuildingActions();
             ResetBlueprintUses();
             MergeCardsGranted = 0;
             _towerSquads.Clear();
@@ -555,14 +674,7 @@ namespace WarIsland.Model
             }
             else
             {
-                var bb = new BoardBuilding
-                {
-                    Tile = tile,
-                    DefId = p.BlueprintId,
-                    Star = p.ResultStar,
-                    Stack = 0,
-                    Source = "blueprint",
-                };
+                var bb = NewBoardBuilding(tile, p.BlueprintId, p.ResultStar, "blueprint");
                 _byTile[tile] = bb;
                 Match.AddBuilding(tile, p.BlueprintId, bb.Star);
                 Emit("placed", tile, p.BlueprintId, bb.Star);
@@ -773,14 +885,7 @@ namespace WarIsland.Model
             ConsumeAfterPlay(inst);
 
             int builtStar = MergePipeline.StarForEmpty(Cfg, BuildStarOf(card, inst));
-            var bb = new BoardBuilding
-            {
-                Tile = tile,
-                DefId = card.Building,
-                Star = builtStar,
-                Stack = 0,
-                Source = "build",
-            };
+            var bb = NewBoardBuilding(tile, card.Building, builtStar, "build");
             _byTile[tile] = bb;
             Match.AddBuilding(tile, card.Building, bb.Star);
             _log.Add($"build:{card.Building}@{tile}★{bb.Star}{(inst.FreeThisTurn ? "(free)" : "")}");
@@ -869,12 +974,294 @@ namespace WarIsland.Model
             return true;
         }
 
-        /// <summary>两格互换：冻结版**默认禁止**（保留钩子只为将来遗物，当前恒 false）。</summary>
+        /// <summary>两格互换（正式建筑操作：双方各消耗 1 次行动；任一方不足整体失败）。</summary>
         public bool Swap(int tileA, int tileB)
         {
-            _ = tileA;
-            _ = tileB;
-            return false;
+            BuildingOpResult result = ExecuteBuildingOp(tileA, tileB);
+            return result.Ok && string.Equals(result.Op, BuildingOpKinds.Swap, StringComparison.Ordinal);
+        }
+
+        // =================================================================
+        // 建筑行动（CAMP_REFORGE_04）：行动绑定建筑实例，默认每轮 1 次
+        // =================================================================
+        /// <summary>某格建筑本轮剩余行动（空格 = 0）。</summary>
+        public int ActionsLeftAt(int tile)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            return b != null ? b.ActionsLeft : 0;
+        }
+
+        /// <summary>某格建筑本轮行动上限（空格 = 0）。</summary>
+        public int ActionsMaxAt(int tile)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            return b != null ? b.ActionsMax : 0;
+        }
+
+        /// <summary>这一格建筑现在还能不能主动发动（被动支援不看它）。</summary>
+        public bool HasActionAt(int tile)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            return b != null && b.ActionsLeft > 0;
+        }
+
+        /// <summary>
+        /// 消耗 1 次建筑行动（**唯一扣行动入口**）。0 次时返回 false 且不改状态。
+        /// 只给"同一正式命令只扣一次"的调用点使用：多 spawn_entry / 额外生产 / 农场追加都不重复扣。
+        /// </summary>
+        public bool SpendBuildingAction(int tile, string why = "")
+        {
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null || b.ActionsLeft <= 0) return false;
+            b.ActionsLeft -= 1;
+            _log.Add($"action:-1:{b.DefId}@{tile}→{b.ActionsLeft}" + (string.IsNullOrEmpty(why) ? "" : $"({why})"));
+            return true;
+        }
+
+        /// <summary>
+        /// 本轮临时 +N 次行动（给后续命令 / 遗物留的最小能力；不跨轮积累，BeginPlanning 会重置回默认）。
+        /// </summary>
+        public bool GrantBuildingActions(int tile, int extra)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null || extra <= 0) return false;
+            b.ActionsLeft += extra;
+            if (b.ActionsLeft > b.ActionsMax) b.ActionsMax = b.ActionsLeft;
+            _log.Add($"action:+{extra}:{b.DefId}@{tile}→{b.ActionsLeft}");
+            return true;
+        }
+
+        /// <summary>把某格建筑恢复成本轮上限（0 次 → 上限；不越过上限、不跨轮积累）。</summary>
+        public bool RestoreBuildingActions(int tile)
+        {
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null) return false;
+            b.ActionsLeft = Math.Max(b.ActionsMax, BoardBuilding.ActionsPerRoundDefault);
+            _log.Add($"action:restore:{b.DefId}@{tile}→{b.ActionsLeft}");
+            return true;
+        }
+
+        // =================================================================
+        // 建筑移动 / 交换 / 同名合并（CAMP_REFORGE_04）
+        // =================================================================
+        /// <summary>
+        /// 建筑操作预览（纯只读）：拖到空格 = 移动；拖到异名建筑 = 交换；拖到同名建筑 = 合并。
+        /// 拖回原格 = 取消（SameTile，不是失败）。所有判定只在这里写一次，界面不重推。
+        /// </summary>
+        public BuildingOpPreview PreviewBuildingOp(int fromTile, int toTile, int fromId = 0, int toId = 0)
+        {
+            var p = new BuildingOpPreview { FromTile = fromTile, ToTile = toTile };
+            if (!_planningActive)
+            {
+                p.Reason = BuildingOpReasons.NotPlanning;
+                return p;
+            }
+            BoardBuilding from = BuildingAt(fromTile);
+            if (from == null)
+            {
+                p.Reason = BuildingOpReasons.NoSource;
+                return p;
+            }
+            p.FromId = from.Id;
+            p.FromDefId = from.DefId;
+            p.FromStar = from.Star;
+            p.FromActions = from.ActionsLeft;
+            p.FromActionsAfter = from.ActionsLeft;
+            p.ToStarAfter = 0;
+            if (fromId > 0 && fromId != from.Id)
+            {
+                p.Reason = BuildingOpReasons.StaleSource;
+                return p;
+            }
+            if (fromTile == toTile)
+            {
+                p.Reason = BuildingOpReasons.SameTile;
+                return p;
+            }
+            if (toTile <= 0 || !Arena.IsActive(toTile))
+            {
+                p.Reason = BuildingOpReasons.NoTarget;
+                return p;
+            }
+
+            BoardBuilding to = BuildingAt(toTile);
+            p.ToId = to != null ? to.Id : 0;
+            if (toId > 0 && toId != p.ToId)
+            {
+                p.Reason = BuildingOpReasons.StaleTarget;
+                return p;
+            }
+            if (from.ActionsLeft <= 0)
+            {
+                p.Reason = BuildingOpReasons.NoAction;
+                return p;
+            }
+
+            if (to == null)
+            {
+                p.Op = BuildingOpKinds.Move;
+                p.ToStarAfter = from.Star;
+                p.FromActionsAfter = from.ActionsLeft - 1;
+                p.Valid = true;
+                p.Reason = BuildingOpReasons.Ok;
+                return p;
+            }
+
+            p.ToDefId = to.DefId;
+            p.ToStar = to.Star;
+            p.ToActions = to.ActionsLeft;
+            p.ToActionsAfter = to.ActionsLeft;
+            if (string.Equals(to.DefId, from.DefId, StringComparison.Ordinal))
+            {
+                if (to.Star >= Cfg.MaxStar)
+                {
+                    // 3★ 禁止参与同名合并；也**不许**偷偷降级成交换。
+                    p.Reason = BuildingOpReasons.MaxStar;
+                    return p;
+                }
+                p.Op = BuildingOpKinds.Merge;
+                p.ToStarAfter = MergePipeline.StarSum(Cfg, to.Star, from.Star);
+                p.LosesStar = to.Star + from.Star > Cfg.MaxStar;
+                p.FromActionsAfter = 0;   // 移动方被合并退出棋盘
+                p.Valid = true;
+                p.Reason = BuildingOpReasons.Ok;
+                return p;
+            }
+
+            // 异名 = 交换：双方都必须至少有 1 次行动，否则整体失败。
+            if (to.ActionsLeft <= 0)
+            {
+                p.Reason = BuildingOpReasons.TargetNoAction;
+                return p;
+            }
+            p.Op = BuildingOpKinds.Swap;
+            p.ToStarAfter = to.Star;
+            p.FromActionsAfter = from.ActionsLeft - 1;
+            p.ToActionsAfter = to.ActionsLeft - 1;
+            p.Valid = true;
+            p.Reason = BuildingOpReasons.Ok;
+            return p;
+        }
+
+        /// <summary>
+        /// 建筑操作正式执行：先用与预览**同一份**判定重新核实当前状态（含实例身份），
+        /// 再一次性落盘。失败 = 零变化（不扣行动、不移动、不产生事件）。
+        /// </summary>
+        public BuildingOpResult ExecuteBuildingOp(int fromTile, int toTile, int fromId = 0, int toId = 0)
+        {
+            BuildingOpPreview p = PreviewBuildingOp(fromTile, toTile, fromId, toId);
+            var result = new BuildingOpResult
+            {
+                Op = p.Op,
+                Reason = p.Reason,
+                FromTile = fromTile,
+                ToTile = toTile,
+                FromId = p.FromId,
+                ToId = p.ToId,
+                Star = p.ToStarAfter,
+                ActionsLeft = p.ToActionsAfter,
+            };
+            if (!p.Valid)
+            {
+                _log.Add($"building_op:{p.Op}@{fromTile}->{toTile}={p.Reason}");
+                return result;
+            }
+
+            BoardBuilding from = BuildingAt(fromTile);
+            BoardBuilding to = BuildingAt(toTile);
+            if (from == null || from.Id != p.FromId)
+            {
+                result.Reason = BuildingOpReasons.StaleSource;
+                return result;
+            }
+            if (p.ToId > 0 && (to == null || to.Id != p.ToId))
+            {
+                result.Reason = BuildingOpReasons.StaleTarget;
+                return result;
+            }
+
+            switch (p.Op)
+            {
+                case BuildingOpKinds.Move:
+                    _byTile.Remove(fromTile);
+                    from.Tile = toTile;
+                    _byTile[toTile] = from;
+                    MovePlanBuilding(fromTile, toTile);
+                    from.ActionsLeft = p.FromActionsAfter;
+                    result.Star = from.Star;
+                    result.ActionsLeft = from.ActionsLeft;
+                    Emit("moved", toTile, from.DefId, from.Star);
+                    _log.Add($"move:{from.DefId}#{from.Id}@{fromTile}->{toTile}:action-1");
+                    break;
+
+                case BuildingOpKinds.Swap:
+                    if (to == null)
+                    {
+                        result.Reason = BuildingOpReasons.StaleTarget;
+                        return result;
+                    }
+                    _byTile.Remove(fromTile);
+                    _byTile.Remove(toTile);
+                    from.Tile = toTile;
+                    to.Tile = fromTile;
+                    _byTile[toTile] = from;
+                    _byTile[fromTile] = to;
+                    SwapPlanBuildings(fromTile, toTile);
+                    from.ActionsLeft = p.FromActionsAfter;
+                    to.ActionsLeft = p.ToActionsAfter;
+                    result.Star = from.Star;
+                    result.ActionsLeft = from.ActionsLeft;
+                    Emit("moved", toTile, from.DefId, from.Star);
+                    Emit("moved", fromTile, to.DefId, to.Star);
+                    _log.Add($"swap:{from.DefId}#{from.Id}@{fromTile}<->{to.DefId}#{to.Id}@{toTile}:action-1/action-1");
+                    break;
+
+                case BuildingOpKinds.Merge:
+                    if (to == null)
+                    {
+                        result.Reason = BuildingOpReasons.StaleTarget;
+                        return result;
+                    }
+                    // 移动方消耗 1 次行动后被吃掉；目标保留身份、星级结果与**剩余行动**。
+                    from.ActionsLeft = Math.Max(from.ActionsLeft - 1, 0);
+                    _byTile.Remove(fromTile);
+                    to.Star = p.ToStarAfter;
+                    to.Stack = 0;
+                    Match.RemoveBuilding(fromTile);
+                    SyncPlanBuilding(to);
+                    MergeUpgrades += 1;
+                    result.Star = to.Star;
+                    result.ActionsLeft = to.ActionsLeft;
+                    Emit("upgraded", toTile, to.DefId, to.Star);
+                    Emit("merged_out", fromTile, from.DefId, from.Star);
+                    _log.Add($"merge:{from.DefId}#{from.Id}@{fromTile}+★{from.Star}->#{to.Id}@{toTile}★{to.Star}" +
+                             $":action-1 target_action={to.ActionsLeft}");
+                    break;
+
+                default:
+                    result.Reason = BuildingOpReasons.NoSource;
+                    return result;
+            }
+
+            result.Ok = true;
+            result.Reason = BuildingOpReasons.Ok;
+            return result;
+        }
+
+        /// <summary>移动后把规划块的位置一起搬过去（Match.Buildings 只做计数/快照）。</summary>
+        private void MovePlanBuilding(int fromTile, int toTile)
+        {
+            PlanBuilding pb = Match.BuildingAt(fromTile);
+            if (pb != null) pb.Plot = toTile;
+        }
+
+        /// <summary>交换后把两个规划块的位置互换。</summary>
+        private void SwapPlanBuildings(int tileA, int tileB)
+        {
+            PlanBuilding a = Match.BuildingAt(tileA);
+            PlanBuilding b = Match.BuildingAt(tileB);
+            if (a != null) a.Plot = tileB;
+            if (b != null) b.Plot = tileA;
         }
 
         /// <summary>卡 → 建筑 id（`build_barracks` → `barracks`）。叠打/三合一都按建筑 id 比。</summary>
@@ -1001,6 +1388,7 @@ namespace WarIsland.Model
                 case CardTargetModes.StrategyTile:
                     if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
                     if (!IsStrategyCell(tile, card)) { check.Reason = TargetReasons.NotStrategyTile; return check; }
+                    if (!HasActionForCard(tile, card)) { check.Reason = TargetReasons.NoAction; return check; }
                     check.Ok = true;
                     return check;
 
@@ -1008,6 +1396,7 @@ namespace WarIsland.Model
                     // 旧口径（按 grants 标签）：只为老数据保留报错通道，新卡一律走 strategy_tile。
                     if (tile <= 0) { check.Reason = TargetReasons.NoTarget; return check; }
                     if (!IsRecruitCell(tile, card)) { check.Reason = TargetReasons.NotRecruitTile; return check; }
+                    if (!HasActionForCard(tile, card)) { check.Reason = TargetReasons.NoAction; return check; }
                     check.Ok = true;
                     return check;
 
@@ -1061,14 +1450,61 @@ namespace WarIsland.Model
             return count;
         }
 
+        /// <summary>
+        /// 结构合法 **且** 建筑本轮还有行动的可发动格数（HUD 手牌可用性 / 拖牌预览读它）。
+        /// 与 <see cref="StrategyCells"/> 的区别：后者是"这张牌在这张棋盘上有没有落点"（死手牌口径），
+        /// 这里多问一句"现在还能不能发动"（行动耗尽只是本轮不可用，不是死牌）。
+        /// </summary>
+        public int AvailableStrategyCells(CardDef card, out int onlyTile)
+        {
+            int count = 0;
+            onlyTile = 0;
+            foreach (BoardBuilding b in _byTile.Values)
+            {
+                if (b.ActionsLeft <= 0) continue;
+                if (!IsStrategyCell(b.Tile, card)) continue;
+                count++;
+                onlyTile = b.Tile;
+            }
+            if (count != 1) onlyTile = 0;
+            return count;
+        }
+
+        /// <summary>产兵/立塔牌落到这一格时，建筑是否还有行动（非产兵牌恒 true）。</summary>
+        private bool HasActionForCard(int tile, CardDef card)
+        {
+            if (card == null || !card.SpawnsEntities) return true;
+            return HasActionAt(tile);
+        }
+
         public ProductionPreview PreviewProduction(string token, int tile)
         {
             var result = new ProductionPreview { Tile = tile };
-            if (tile <= 0 || !CheckTarget(token, tile).Ok) return result;
+            BoardBuilding here = BuildingAt(tile);
+            if (here != null)
+            {
+                result.SourceBuildingId = here.Id;
+                result.ActionsLeft = here.ActionsLeft;
+                result.ActionsMax = here.ActionsMax;
+                result.ActionOk = here.ActionsLeft > 0;
+            }
+            if (tile <= 0)
+            {
+                result.Reason = TargetReasons.NoTarget;
+                return result;
+            }
+            TargetCheck check = CheckTarget(token, tile);
+            if (!check.Ok)
+            {
+                result.Reason = check.Reason;
+                return result;
+            }
             CardInstance inst = Match.InstanceOf(token);
             if (inst == null || inst.Token != token || !Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)
-                || !card.SpawnsEntities || !IsStrategyCell(tile, card)) return result;
+                || !card.SpawnsEntities || !IsStrategyCell(tile, card))
+                return result;
             result.Valid = true;
+            result.Reason = TargetReasons.Ok;
             result.Building = BuildingAt(tile).DefId;
             ResolveProduction(inst, card, new List<int> { tile }, result.Rows.Add, null);
             result.Complete = true;
@@ -1241,6 +1677,12 @@ namespace WarIsland.Model
                 _log.Add($"activate:{token}=not_spawn_card");
                 return 0;
             }
+            // CAMP_REFORGE_04：建筑主动生产只在规划阶段成立（执行阶段连手牌都没有，这里防夹具绕过）。
+            if (!_planningActive)
+            {
+                _log.Add($"activate:{token}=not_planning");
+                return 0;
+            }
             int cost = Match.CostOf(inst);
             if (Match.Cp < cost) { _log.Add($"activate:{token}=no_cp"); return 0; }
 
@@ -1248,29 +1690,51 @@ namespace WarIsland.Model
             if (tile > 0)
             {
                 // 指向模式：只对这一格生效（拖到不匹配的地块必须落空，绝不"顺手"打到别处）。
-                if (IsStrategyCell(tile, card)) targets.Add(tile);
+                // CAMP_REFORGE_04：建筑本轮行动耗尽 → 拒绝（被动支援不在此列）。
+                if (IsStrategyCell(tile, card) && HasActionAt(tile)) targets.Add(tile);
             }
             else
             {
-                // 无指向（旧入口）：所有能接这张牌的策略格，按棋盘序逐个发动。
+                // 无指向（旧入口）：所有**还有行动**的匹配策略格，按棋盘序逐个发动。
                 // 必须走 IsStrategyCell（与 CheckTarget 同一份判定），不能只看 active 策略 id，
                 // 否则会绕过 unit_ids / 建筑类型等约束。
                 foreach (BoardBuilding b in _byTile.Values)
                 {
+                    if (b.ActionsLeft <= 0) continue;
                     if (IsStrategyCell(b.Tile, card)) targets.Add(b.Tile);
                 }
                 targets.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
             }
-            if (targets.Count == 0) { _log.Add($"activate:{token}=no_cell"); return 0; }
+            if (targets.Count == 0)
+            {
+                bool hadCell = tile > 0 ? IsStrategyCell(tile, card) : StrategyCells(card, out _) > 0;
+                _log.Add($"activate:{token}{(hadCell ? "=no_action" : "=no_cell")}");
+                return 0;
+            }
+
+            // 先只读推演：真的会有产出，才一次性扣 CP / 手牌 / 建筑行动（失败零变化、零事件）。
+            var pending = new List<ProductionRow>();
+            ResolveProduction(inst, card, targets, pending.Add, null);
+            if (pending.Count == 0)
+            {
+                _log.Add($"activate:{token}=no_production");
+                return 0;
+            }
 
             if (!Match.SpendCp(cost)) { _log.Add($"activate:{token}=no_cp"); return 0; }
             Match.RemoveFromHand(inst);
             ConsumeAfterPlay(inst);
 
             int total = 0;
-            ResolveProduction(inst, card, targets, row =>
+            var paidTiles = new HashSet<int>();
+            for (int i = 0; i < pending.Count; i++)
             {
+                ProductionRow row = pending[i];
                 PlannedSquad sq = row.Squad;
+                // 同一正式生产命令**每座发动建筑只扣 1 次行动** —— 多 spawn_entry / 额外生产 /
+                // 农场追加 / 回响都算同一次命令，不重复扣。
+                if (sq.SourceTile > 0 && paidTiles.Add(sq.SourceTile))
+                    SpendBuildingAction(sq.SourceTile, "activate");
                 if (sq.IsTower)
                 {
                     _towerSquads.Add(sq);
@@ -1279,7 +1743,7 @@ namespace WarIsland.Model
                 else Match.Army.Add(sq);
                 produced?.Add(sq);
                 total += sq.Units;
-            }, _log);
+            }
 
             // 打出自带废除（坚毅 / 坚毅+）：主效果结算完之后再动牌堆。
             ApplyAbolishAfterPlay(card, inst);
@@ -1335,6 +1799,7 @@ namespace WarIsland.Model
                         UnitId = unit.Id,
                         Star = star,
                         SourceBuilding = b.DefId,
+                        SourceBuildingId = b.Id,
                         SourcePlot = cell,
                         SourceTile = cell,
                         Units = men,
@@ -1369,6 +1834,7 @@ namespace WarIsland.Model
                             UnitId = unit.Id,
                             Star = star,
                             SourceBuilding = b.DefId,
+                            SourceBuildingId = b.Id,
                             SourcePlot = cell,
                             SourceTile = cell,
                             Units = men,
@@ -1404,6 +1870,7 @@ namespace WarIsland.Model
                         UnitId = unit.Id,
                         Star = star,
                         SourceBuilding = "permanent",
+                        SourceBuildingId = 0,
                         SourcePlot = 0,
                         SourceTile = targets.Count > 0 ? targets[0] : 0,
                         Units = men,
@@ -1459,6 +1926,7 @@ namespace WarIsland.Model
                     Star = Math.Max(sq.Star, 1),
                     Count = Math.Max(sq.Units, 1),
                     SourceBuilding = sq.SourceBuilding,
+                    SourceBuildingId = sq.SourceBuildingId,
                     SourceTile = sq.SourceTile,
                     RangeAdd = sq.RangeAdd,
                     UnitsAdd = sq.UnitsAdd,

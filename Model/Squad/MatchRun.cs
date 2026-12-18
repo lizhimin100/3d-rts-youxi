@@ -48,6 +48,8 @@ namespace WarIsland.Model
         public int EnemyKills;
         public int StuckEvents;
         public double PlayerBaseDamageDealt;
+        /// <summary>敌方打出的基地伤害（只读观测：CAMP_REFORGE_04 后旧牌组火力下降，单轮可能只由敌方扣血）。</summary>
+        public double EnemyBaseDamageDealt;
         public int RoundsPlayed;
         public int BerserkRounds;
         public int TieDiffRounds;

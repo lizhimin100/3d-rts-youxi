@@ -11,7 +11,9 @@ namespace WarIsland.Model
         public int Count = 1;
         /// <summary>产它的建筑定义 id（光环按来源建筑生效）。</summary>
         public string SourceBuilding = "";
-        /// <summary>产它的棋盘格（表现层落位/调试用）。</summary>
+        /// <summary>生产时来源建筑的实例身份（CAMP_REFORGE_04 生产快照；0 = 非建筑产出）。</summary>
+        public int SourceBuildingId;
+        /// <summary>产它的棋盘格（表现层落位/调试用；也是**生产时**的位置快照）。</summary>
         public int SourceTile;
         /// <summary>
         /// 出生烙印：产它的格子上「视野提升」层数换算出的额外射程（游戏数值）。
@@ -34,6 +36,7 @@ namespace WarIsland.Model
                 Star = Star,
                 Count = Count,
                 SourceBuilding = SourceBuilding,
+                SourceBuildingId = SourceBuildingId,
                 SourceTile = SourceTile,
                 RangeAdd = RangeAdd,
                 UnitsAdd = UnitsAdd,

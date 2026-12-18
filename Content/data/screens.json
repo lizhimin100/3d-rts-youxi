@@ -6690,6 +6690,421 @@
 				]
 			],
 			"wait_after": 0.45
+		},
+		"camp_action_ready": {
+			"description": "CAMP_REFORGE_04 建筑行动可用：开局 3 座建筑右下角各有一枚暖金行动点（ready=3 spent=0），不打开面板即可区分",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"action_probe",
+					"ready=3"
+				],
+				[
+					"action_probe",
+					"spent=0"
+				]
+			],
+			"shot_camera": {
+				"focus": [
+					-70.5,
+					2.0
+				],
+				"dist": 40.0,
+				"pitch": 50.0
+			},
+			"wait_after": 0.6
+		},
+		"camp_action_spent": {
+			"description": "CAMP_REFORGE_04 行动耗尽：真实拖进攻牌到 A2 兵营产兵后，该建筑行动点变灰（spent=1 ready=2），建筑本体亮度不变",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.24,
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							">=5"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"action_probe",
+					"spent=1"
+				],
+				[
+					"action_probe",
+					"ready=2"
+				]
+			],
+			"park_mouse": [
+				0.5,
+				0.02
+			],
+			"park_mouse_wait": 0.6,
+			"map_click_empty": [
+				0.5,
+				0.13
+			],
+			"shot_camera": {
+				"focus": [
+					-70.5,
+					2.0
+				],
+				"dist": 38.0,
+				"pitch": 50.0
+			},
+			"wait_after": 0.6
+		},
+		"camp_move_target": {
+			"description": "CAMP_REFORGE_04 移动目标：拖 A2 兵营悬停 B2 空格，翠绿合法框 + 结果合法（from=3 to=8 op=move valid=1），右键取消零变化",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"bld_drag": [
+				{
+					"from_tile": 3,
+					"to_tile": 8,
+					"steps": 10,
+					"hold": 0.35,
+					"capture": true,
+					"expect_state": [
+						[
+							"building_aim_probe",
+							"from=3"
+						],
+						[
+							"building_aim_probe",
+							"to=8"
+						],
+						[
+							"building_aim_probe",
+							"op=move"
+						],
+						[
+							"building_aim_probe",
+							"valid=1"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						],
+						[
+							"building_aim_probe",
+							"from=0"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 8,
+				"dist": 24.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.4
+		},
+		"camp_swap_target": {
+			"description": "CAMP_REFORGE_04 交换目标：拖 B1 农场悬停 A4 哨塔，蓝色交换框（from=7 to=5 op=swap valid=1），右键取消零变化",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"bld_drag": [
+				{
+					"from_tile": 7,
+					"to_tile": 5,
+					"steps": 10,
+					"hold": 0.35,
+					"capture": true,
+					"expect_state": [
+						[
+							"building_aim_probe",
+							"from=7"
+						],
+						[
+							"building_aim_probe",
+							"to=5"
+						],
+						[
+							"building_aim_probe",
+							"op=swap"
+						],
+						[
+							"building_aim_probe",
+							"valid=1"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						],
+						[
+							"building_aim_probe",
+							"from=0"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-74.5,
+					2.0
+				],
+				"dist": 42.0,
+				"pitch": 50.0
+			},
+			"wait_after": 0.4
+		},
+		"camp_merge_target": {
+			"description": "CAMP_REFORGE_04 合并目标：B3 新建兵营拖到 A2 旧兵营，金色合并框 + 结果星级（op=merge star=2 lose=0），取消后棋盘不变",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_add_cp",
+					"args": [
+						10
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"wait": 0.2,
+					"expect_state": [
+						[
+							"hand_count",
+							">=6"
+						]
+					]
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
+				}
+			],
+			"bld_drag": [
+				{
+					"from_tile": 9,
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.35,
+					"capture": true,
+					"expect_state": [
+						[
+							"building_aim_probe",
+							"op=merge"
+						],
+						[
+							"building_aim_probe",
+							"valid=1"
+						],
+						[
+							"building_aim_probe",
+							"star=2"
+						],
+						[
+							"building_aim_probe",
+							"lose=0"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.4
+		},
+		"camp_merge_overflow": {
+			"description": "CAMP_REFORGE_04 合并溢出：两座 2★ 兵营拖动预览「合并 → 3★」并明确提示损失 1★（star=3 lose=1）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_add_cp",
+					"args": [
+						10
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"wait": 0.2,
+					"expect_state": [
+						[
+							"hand_count",
+							">=6"
+						]
+					]
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
+				}
+			],
+			"calls_before_bld": [
+				{
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						2
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"star_badge_probe",
+							"badge2="
+						]
+					]
+				},
+				{
+					"call": "debug_set_building_star",
+					"args": [
+						9,
+						2
+					],
+					"wait": 0.25
+				}
+			],
+			"bld_drag": [
+				{
+					"from_tile": 9,
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.35,
+					"capture": true,
+					"expect_state": [
+						[
+							"building_aim_probe",
+							"op=merge"
+						],
+						[
+							"building_aim_probe",
+							"valid=1"
+						],
+						[
+							"building_aim_probe",
+							"star=3"
+						],
+						[
+							"building_aim_probe",
+							"lose=1"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.4
+		},
+		"camp_action_cancel": {
+			"description": "CAMP_REFORGE_04 取消恢复：拖 B1 农场到 B3 空格后右键取消，建筑/行动/高亮完整恢复（built=3 ready=3 from=0）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"bld_drag": [
+				{
+					"from_tile": 7,
+					"to_tile": 9,
+					"steps": 10,
+					"hold": 0.30,
+					"expect_state": [
+						[
+							"building_aim_probe",
+							"op=move"
+						],
+						[
+							"building_aim_probe",
+							"valid=1"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						],
+						[
+							"action_probe",
+							"ready=3"
+						],
+						[
+							"building_aim_probe",
+							"from=0"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 7,
+				"dist": 24.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.4
 		}
 	}
 }

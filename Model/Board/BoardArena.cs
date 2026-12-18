@@ -3,20 +3,47 @@ using System.Collections.Generic;
 
 namespace WarIsland.Model
 {
-    /// <summary>棋盘上的一座建筑（tile 为唯一位置；star 由三合一提，stack 记叠打进度）。</summary>
+    /// <summary>
+    /// 棋盘上的一座建筑（tile 为当前位置；star 由三合一提，stack 记叠打进度）。
+    ///
+    /// CAMP_REFORGE_04：建筑行动绑定**实例**（<see cref="Id"/>），不绑定格子或建筑类型。
+    ///   · 默认每轮 1 次行动，跨轮恢复、不累积；
+    ///   · 移动 / 交换 / 作为同名合并的移动方消耗 1 次；
+    ///   · 升星（含直接升星）保留原对象与剩余行动，不扣也不恢复；
+    ///   · 行动耗尽不影响被动支援与被动策略。
+    /// </summary>
     public sealed class BoardBuilding
     {
+        /// <summary>每轮默认行动次数（唯一默认值；额外行动走 BoardSession.GrantBuildingActions）。</summary>
+        public const int ActionsPerRoundDefault = 1;
+
+        /// <summary>稳定实例身份（BoardSession 单调分配；移动/交换/合并都不改，0 = 未登记）。</summary>
+        public int Id;
         public int Tile;
         public string DefId = "";
         public int Star = 1;
         /// <summary>本星级下已叠打进来的同名同星建造牌数（到 `required-1` 就升星）。</summary>
         public int Stack;
-        /// <summary>layout（开局预设）/ build（规划期打牌）/ test（自检）。</summary>
+        /// <summary>layout（开局预设）/ build（规划期打牌）/ blueprint（蓝图）/ test（自检）。</summary>
         public string Source = "build";
+        /// <summary>本轮剩余行动（0 = 已行动；被动支援仍然有效）。</summary>
+        public int ActionsLeft = ActionsPerRoundDefault;
+        /// <summary>本轮可恢复到的行动数（默认 1；额外行动抬高，跨轮重置回默认）。</summary>
+        public int ActionsMax = ActionsPerRoundDefault;
 
         public BoardBuilding Clone()
         {
-            return new BoardBuilding { Tile = Tile, DefId = DefId, Star = Star, Stack = Stack, Source = Source };
+            return new BoardBuilding
+            {
+                Id = Id,
+                Tile = Tile,
+                DefId = DefId,
+                Star = Star,
+                Stack = Stack,
+                Source = Source,
+                ActionsLeft = ActionsLeft,
+                ActionsMax = ActionsMax,
+            };
         }
     }
 

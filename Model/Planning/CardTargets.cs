@@ -67,6 +67,11 @@ namespace WarIsland.Model
         public const string NotBuildingTile = "not_building_tile";
         /// <summary>同名同星建筑已经满星（3★），不再接受叠打升星。</summary>
         public const string MaxStarReached = "max_star";
+        /// <summary>
+        /// 目标建筑本轮行动已耗尽（CAMP_REFORGE_04）：正式征募 / 工事 / 特色策略都不许再发动。
+        /// 被动支援与被动策略不受影响。
+        /// </summary>
+        public const string NoAction = "no_action";
         /// <summary>这张牌必须指格子，但松手时没有落在任何格子上。</summary>
         public const string NoTarget = "no_target";
         /// <summary>规则允许，但落地时被 Model 拒（棋盘满 / 叠打已满星等兜底）。</summary>
@@ -123,6 +128,9 @@ namespace WarIsland.Model
                 case TargetReasons.Blocked:
                     return buildCard ? InvalidBuildTile
                         : (strategyCard ? InvalidStrategyTile : CardUnplayable);
+                case TargetReasons.NoAction:
+                    // 建筑行动耗尽 = 这张牌此刻真的打不出去；不新增第六个面向玩家码，保持五码契约。
+                    return CardUnplayable;
                 default:
                     return CardUnplayable;
             }

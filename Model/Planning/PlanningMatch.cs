@@ -131,6 +131,11 @@ namespace WarIsland.Model
         public string UnitId = "";
         public int Star = 1;
         public string SourceBuilding = "";
+        /// <summary>
+        /// 生产时来源建筑的**实例身份**（CAMP_REFORGE_04）：移动/交换/合并之后仍指回当初那一座；
+        /// 原格重建同类建筑不会把旧军团错误归属给新建筑。
+        /// </summary>
+        public int SourceBuildingId;
         public int SourcePlot;
         public int SourceTile;
         /// <summary>这一批出几名独立单兵（卡面 spawn_entries + 本格粮食层数，再乘「加快训练」）。</summary>

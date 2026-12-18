@@ -44,6 +44,15 @@ var _marks: MeshInstance3D = null
 var _highlight: MeshInstance3D = null
 var _aim: MeshInstance3D = null
 var _selection: MeshInstance3D = null
+## CAMP_REFORGE_04：建筑拖动的来源格 / 目标格高亮（移动=绿 / 交换=蓝 / 合并=金 / 非法=红）。
+var _bld: MeshInstance3D = null
+var _bld_from := 0
+var _bld_to := 0
+var _bld_op := ""
+var _bld_valid := false
+## 合并预览的结果星级 / 是否损失 1★（只用于探针与提示，不参与绘制判定）。
+var _bld_star_after := 0
+var _bld_lose := false
 var _arena: Dictionary = {}
 var _theme: Dictionary = {}
 var _spec: Dictionary = {}
@@ -81,6 +90,7 @@ func _ready() -> void:
 	_highlight = _make_mesh_node("Highlight")
 	_aim = _make_mesh_node("Aim")
 	_selection = _make_mesh_node("Selection")
+	_bld = _make_mesh_node("BuildingAim")
 	# 脉动只在"叠合格 / 邻格环"存在时开（见 set_build_aim）；平时零开销。
 	set_process(false)
 
@@ -101,6 +111,90 @@ func set_aim_tile(index: int, state: String) -> void:
 ## 瞄准探针（截图/自检读运行时真值）：`tile=8 state=legal ring=1`
 func aim_report() -> String:
 	return "tile=%d state=%s ring=%d" % [_aim_tile, _aim_state, 1 if _aim_tile > 0 else 0]
+
+
+# ===========================================================================
+# 建筑拖动高亮（CAMP_REFORGE_04）：来源格 / 目标格 + 操作语义色
+# ===========================================================================
+## `op` = move / swap / merge；`valid=false` 画暗红非法框。拖回原格 / 棋盘外由调用方清空。
+func set_building_aim(from_tile: int, to_tile: int, op: String, valid: bool,
+		star_after: int = 0, lose: bool = false) -> void:
+	_bld_from = from_tile
+	_bld_to = to_tile
+	_bld_op = op
+	_bld_valid = valid
+	_bld_star_after = star_after
+	_bld_lose = lose
+	_rebuild_building_aim()
+
+
+func clear_building_aim() -> void:
+	if _bld_from == 0 and _bld_to == 0:
+		return
+	_bld_from = 0
+	_bld_to = 0
+	_bld_op = ""
+	_bld_valid = false
+	_bld_star_after = 0
+	_bld_lose = false
+	if _bld != null:
+		_bld.mesh = null
+
+
+## 探针（截图/自检读运行时真值）：`from=3 to=9 op=merge valid=1 star=3 lose=0`
+func building_aim_report() -> String:
+	return "from=%d to=%d op=%s valid=%d star=%d lose=%d" % [
+		_bld_from, _bld_to, _bld_op if not _bld_op.is_empty() else "none",
+		1 if _bld_valid else 0, _bld_star_after, 1 if _bld_lose else 0]
+
+
+func _building_op_color() -> Color:
+	if not _bld_valid:
+		return Color(1.0, 0.40, 0.30)
+	match _bld_op:
+		"swap":
+			return Color(0.40, 0.72, 1.0)
+		"merge":
+			return Color(1.0, 0.80, 0.35)
+		_:
+			return Color(0.36, 1.0, 0.58)
+
+
+func _rebuild_building_aim() -> void:
+	if _bld == null:
+		return
+	if _bld_from <= 0:
+		_bld.mesh = null
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lift := _lift()
+	var src := _tile_row(_bld_from)
+	if not src.is_empty():
+		var y := float(src.get("terrain_y", 0.0)) + lift + 0.014
+		var hw := maxf(float(src.get("w", 4.0)) * 0.5 - 0.16, 0.3)
+		var hd := maxf(float(src.get("d", 4.0)) * 0.5 - 0.16, 0.3)
+		_flat_ring_rect(st, float(src.get("x", 0.0)), float(src.get("z", 0.0)),
+			hw, hd, 0.10, y, Color(0.92, 0.92, 0.86, 0.55))
+	if _bld_to > 0:
+		var dst := _tile_row(_bld_to)
+		if not dst.is_empty():
+			var y2 := float(dst.get("terrain_y", 0.0)) + lift + 0.016
+			var hw2 := maxf(float(dst.get("w", 4.0)) * 0.5 - 0.10, 0.3)
+			var hd2 := maxf(float(dst.get("d", 4.0)) * 0.5 - 0.10, 0.3)
+			var col := _building_op_color()
+			var fill := col
+			fill.a = 0.16 if _bld_valid else 0.12
+			_flat_rect(st, float(dst.get("x", 0.0)), float(dst.get("z", 0.0)), hw2, hd2, y2, fill)
+			var ring := col
+			ring.a = 0.92 if _bld_valid else 0.66
+			_flat_ring_rect(st, float(dst.get("x", 0.0)), float(dst.get("z", 0.0)),
+				hw2, hd2, 0.20, y2 + 0.004, ring)
+			if _bld_op == "merge" and _bld_valid:
+				_merge_chevron(st, float(dst.get("x", 0.0)), float(dst.get("z", 0.0)),
+					hw2, hd2, y2 + 0.010, ring)
+	_bld.mesh = st.commit()
+	_bld.material_override = _line_mat()
 
 
 func _rebuild_aim() -> void:
@@ -368,6 +462,7 @@ func _rebuild() -> void:
 	_rebuild_marks()
 	_rebuild_highlight()
 	_rebuild_aim()
+	_rebuild_building_aim()
 	_rebuild_selection()
 
 

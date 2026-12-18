@@ -267,6 +267,8 @@ func _run() -> void:
 	_check_blueprint()
 	_check_grid9()
 	await _check_grid9_interaction()
+	_check_camp_action()
+	await _check_camp_action_interaction()
 	await _check_result01()
 	_finish()
 
@@ -1800,13 +1802,19 @@ func _check_squad_sim() -> void:
 			float(a.get("avg_unfired_engaged_seconds", -1.0)),
 			float(a.get("avg_heading_flips_per_sec", -1.0))])
 	# 2026-11-24：单轮单场死斗（基地血只在 60 秒结算时按幸存 base_damage 扣）
-	_ok("单轮死斗：平均轮数 ≥ 1、单轮扣血 > 0、无僵持",
+	# CAMP_REFORGE_04：建筑行动改为"每座每轮 1 次"后，旧牌组在同一兵营一轮连打 3 张的
+	# 火力不再成立 —— 推演里玩家可能每轮都被压制、由敌方打出基地伤害。判据改成
+	# "任一方单轮扣血 > 0"，仍然卡死"过轮但不结算"的假死斗。
+	var round_dmg := float(a.get("avg_round_base_damage", 0.0)) \
+		+ float(a.get("avg_round_enemy_base_damage", 0.0))
+	_ok("单轮死斗：平均轮数 ≥ 1、单轮任一方扣血 > 0、无僵持",
 		float(a.get("avg_rounds", 0.0)) >= 1.0
-		and float(a.get("avg_round_base_damage", 0.0)) > 0.0
+		and round_dmg > 0.0
 		and int(a.get("draws", 1)) == 0,
-		"rounds=%.2f dmg/round=%.1f draws=%d" % [
-			float(a.get("avg_rounds", -1.0)),
-			float(a.get("avg_round_base_damage", -1.0)),
+		"rounds=%.2f dmg/round=%.1f（玩家 %.1f / 敌方 %.1f）draws=%d" % [
+			float(a.get("avg_rounds", -1.0)), round_dmg,
+			float(a.get("avg_round_base_damage", 0.0)),
+			float(a.get("avg_round_enemy_base_damage", 0.0)),
 			int(a.get("draws", -1))])
 	_ok("狂暴 / 差值结算读数存在（45 秒狂暴 + 60 秒兜底）",
 		a.has("berserk_round_rate") and a.has("tie_diff_round_rate"),
@@ -11074,12 +11082,166 @@ func _check_grid9_interaction() -> void:
 
 
 # ===========================================================================
-# RESULT_01：有效战果 = 真实幸存人口全量（取消 48 点固定截断）
-#   · R01~R12 / R14：C# Result01Checks（真实 RoundResolver / DamageAllocation /
-#     EnemyRun / CampaignSession），这里只喂数据、读结果，不重推规则；
-#   · R13：真实光点动效层（49/80 颗光团生成 / 选择 / 草稿反相同步）+
-#     真实战场结算场景（>48 战果池与快捷分配器同步）。
+# CAMP_REFORGE_04：建筑行动验收（A01~A26 / CASE_1~CASE_5，真实 Model 调用链）
+#   规则全在 C# CampActionChecks（BoardSession / CampaignSession / ArmyPlan），
+#   这里只喂数据、核对标签齐全与 0 FAIL，不重写行动或合并公式。
 # ===========================================================================
+func _check_camp_action() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_04 建筑行动自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("CampActionSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), JsonFile.read_dict(BATTLE_JSON, {}),
+		JsonFile.read_dict(RUN_CONFIG_JSON, {}), JsonFile.read_dict(SCROLLS_JSON, {}),
+		JsonFile.read_dict(EVENTS_JSON, {}), String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(1, 27):
+		tags.append("A%02d" % i)
+	for i in range(1, 6):
+		tags.append("C%02d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag + "]"):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and (String(line).contains("[A") or String(line).contains("[C")):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_04 建筑行动自检（A01~A26 / CASE_1~CASE_5 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 31 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+
+
+# ===========================================================================
+# CAMP_REFORGE_04：建筑拖动真实交互（A27 卡牌拖动互斥 / A28 连续取消后恢复）
+#   真按下 / 真移动 / 真松手；断言读场景与 Model 的运行时真值，不读源码。
+# ===========================================================================
+func _drag_building(inst: Node, from_tile: int, to_tile: int, cancel: bool) -> bool:
+	var a: Vector2 = inst.call("screen_pos_of_tile", from_tile)
+	var b: Vector2 = inst.call("screen_pos_of_tile", to_tile)
+	if a.x < 0.0 or b.x < 0.0:
+		return false
+	_push_motion(a)
+	await process_frame
+	_push_button(a, MOUSE_BUTTON_LEFT, true)
+	await process_frame
+	for i in range(1, 9):
+		_push_motion(a.lerp(b, float(i) / 8.0))
+		await process_frame
+	await create_timer(0.22).timeout
+	if cancel:
+		_push_button(b, MOUSE_BUTTON_RIGHT, true)
+		await process_frame
+		_push_button(b, MOUSE_BUTTON_RIGHT, false)
+		await process_frame
+		# 右键取消后左键还按着：松掉它（UI 会吞掉这次松手，不误发命令）。
+		_push_button(b, MOUSE_BUTTON_LEFT, false)
+	else:
+		_push_button(b, MOUSE_BUTTON_LEFT, false)
+	await create_timer(0.45).timeout
+	await process_frame
+	return true
+
+
+func _board_tile_of(mdl: Object, h: int, def_id: String) -> int:
+	for raw in (mdl.call("CampaignBoard", h) as Array):
+		var b: Dictionary = raw
+		if String(b.get("id", "")) == def_id:
+			return int(b.get("tile", 0))
+	return 0
+
+
+func _actions_at(mdl: Object, h: int, tile: int) -> int:
+	for raw in (mdl.call("CampaignBoard", h) as Array):
+		var b: Dictionary = raw
+		if int(b.get("tile", 0)) == tile:
+			return int(b.get("actions_left", -1))
+	return -1
+
+
+func _check_camp_action_interaction() -> void:
+	var packed := load(BATTLE_SCENE) as PackedScene
+	if packed == null:
+		_ok("建筑拖动交互：战役场景可加载", false)
+		return
+	var inst: Node = packed.instantiate()
+	root.add_child(inst)
+	for _i in 6:
+		await process_frame
+	await create_timer(1.1).timeout
+	var h := int(inst.get("_handle"))
+	var mdl := _mdl()
+	if h <= 0 or mdl == null:
+		_ok("建筑拖动交互：正式会话可用", false, "handle=%d" % h)
+		inst.queue_free()
+		return
+
+	# A27：真实拖牌经过建筑格时，建筑拖动绝不能抢跑（_bld_drag_from 必须保持 0）。
+	var card := _find_ui(inst, "StrategyCard_attack_infantry")
+	if card == null or not (card is Control):
+		_ok("A27 真实卡牌拖动与建筑拖动互斥", false, "找不到 StrategyCard_attack_infantry")
+		inst.queue_free()
+		return
+	var a2 := 3
+	var card_center := (card as Control).get_global_rect().get_center()
+	var tile_pos: Vector2 = inst.call("screen_pos_of_tile", a2)
+	_push_motion(card_center)
+	await process_frame
+	_push_button(card_center, MOUSE_BUTTON_LEFT, true)
+	await process_frame
+	for i in range(1, 8):
+		_push_motion(card_center.lerp(tile_pos, float(i) / 7.0))
+		await process_frame
+	var during := int(inst.get("_bld_drag_from"))
+	var hand_before := int(inst.get("hand_count"))
+	var army_before := int(inst.get("army_units"))
+	_push_button(tile_pos, MOUSE_BUTTON_LEFT, false)
+	await create_timer(0.5).timeout
+	var army_after := int(inst.get("army_units"))
+	_ok("A27 真实卡牌拖动与建筑拖动互斥：拖牌悬停建筑格时建筑拖动未启动，松手只出牌一次",
+		during == 0 and army_after > army_before
+			and int(inst.get("hand_count")) == hand_before - 1,
+		"bld_drag=%d army=%d→%d hand=%d→%d" % [during, army_before, army_after, hand_before, int(inst.get("hand_count"))])
+
+	# A28：连续取消两次建筑拖动 → 完整恢复 → 再正常移动一次 + 再正常出牌一次。
+	var farm_tile := _board_tile_of(mdl, h, "farm")
+	var actions_before := _actions_at(mdl, h, farm_tile)
+	var empty_target := 8 if farm_tile != 8 else 9
+	var cancel1 := await _drag_building(inst, farm_tile, empty_target, true)
+	var cancel2 := await _drag_building(inst, farm_tile, empty_target, true)
+	var farm_still := _board_tile_of(mdl, h, "farm")
+	var actions_after_cancel := _actions_at(mdl, h, farm_still)
+	var move_ok := await _drag_building(inst, farm_still, empty_target, false)
+	var farm_moved := _board_tile_of(mdl, h, "farm") == empty_target
+	var mover_actions := _actions_at(mdl, h, empty_target)
+	# 再出一次牌：A4 哨塔仍未被消耗行动，立塔牌必须照常生效。
+	var towers_before := int(inst.get("planned_towers"))
+	var play_ok := await _drag_card_to_tile(inst, "StrategyCard_defense_watchtower", 5)
+	var towers_after := int(inst.get("planned_towers"))
+	_ok("A28 连续取消后可重新正常移动及出牌（两次右键取消零变化；之后真实拖动移动成功并再次出牌）",
+		cancel1 and cancel2 and farm_still == farm_tile and actions_after_cancel == actions_before
+			and move_ok and farm_moved and mover_actions == 0
+			and play_ok and towers_after > towers_before,
+		"farm=%d still=%d a=%d→%d moved=%s mover_a=%d towers=%d→%d" % [
+			farm_tile, farm_still, actions_before, actions_after_cancel,
+			str(farm_moved), mover_actions, towers_before, towers_after])
+
+	inst.queue_free()
+	await process_frame
+
+
+
 func _check_result01() -> void:
 	var mdl := _mdl()
 	if mdl == null:

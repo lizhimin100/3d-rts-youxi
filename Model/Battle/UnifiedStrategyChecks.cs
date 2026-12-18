@@ -161,6 +161,9 @@ namespace WarIsland.Model
             // ---- ③ 统一星级继承：把兵营提到 ★3，主体与额外兵种都必须 ★3 ----
             board.Match.AddCp(20);
             board.SetBuildingStarForCheck(barracks.Tile, 3);
+            // CAMP_REFORGE_04：本检查验证"星级继承"，不是行动经济 —— 给兵营补 1 次额外行动，
+            // 让同一座建筑在同一轮再训练一次（正式规则的 GrantBuildingActions，不是绕过）。
+            board.GrantBuildingActions(barracks.Tile, 1);
             CardInstance inf3 = board.Match.NewInstance("attack_infantry", 1, false, false);
             board.Match.AddToHand(inf3);
             var produced3 = new List<PlannedSquad>();

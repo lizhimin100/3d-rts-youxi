@@ -67,6 +67,9 @@ namespace WarIsland.Model
 
             board.SetBuildingStarForCheck(smithCell, 3);
             board.Match.AddCp(30);
+            // CAMP_REFORGE_04：本检查验证"铁匠铺按星级给 buff"，不是行动经济；
+            // 补 1 次额外行动让同一座兵营在同一轮再训练一次。
+            board.GrantBuildingActions(smithBarracks, 1);
             var smith3 = TrainAt(board, "attack_infantry", smithBarracks);
             int dex3 = MaxStatus(smith3, "alliance_footman", "dexterity");
             int str3 = MaxStatus(smith3, "alliance_footman", "strength");
@@ -451,6 +454,9 @@ namespace WarIsland.Model
             void SuppliedCase(string id, int star, int expected)
             {
                 supplied.SetBuildingStarForCheck(suppliedTile, star);
+                // CAMP_REFORGE_04：本检查验证"粮食给养按星级叠加"，不是行动经济；
+                // 每个子用例补 1 次额外行动，保证同一座兵营可以连续打两张牌。
+                supplied.GrantBuildingActions(suppliedTile, 1);
                 var card = supplied.Match.NewInstance(id, 1, false, false);
                 supplied.Match.AddToHand(card);
                 var preview = supplied.PreviewProduction(card.Token, suppliedTile);
@@ -721,6 +727,9 @@ namespace WarIsland.Model
             PlayResult t13PlayP = t13.PlayAt(t13Plain.Token, t13Tile);
             bool t13MatchP = RowsMatchNewSquads(t13p, t13, t13Army0, t13.TowerSquads.Count, out string t13DetailP);
             t13.Match.AddCp(10, true);
+            // CAMP_REFORGE_04：本检查验证"同 ID 升级/非升级卡面差异"，不是行动经济；
+            // 补 1 次额外行动让同一座兵营连续打两张牌。
+            t13.GrantBuildingActions(t13Tile, 1);
             int t13Army1 = t13.Match.Army.Count;
             PlayResult t13PlayU = t13.PlayAt(t13Up.Token, t13Tile);
             bool t13MatchU = RowsMatchNewSquads(t13u, t13, t13Army1, t13.TowerSquads.Count, out string t13DetailU);

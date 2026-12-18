@@ -423,6 +423,10 @@ func _on_aim_changed(tile: int, legal: bool) -> void:
 		_update_ascend_hint(tile, str(card.get("card_id")))
 		return
 	_hide_ascend_hint()
+	# CAMP_REFORGE_04：拖到"本轮已行动"的建筑上 → 直接说清原因，而不是含糊闪红。
+	if not legal and tile > 0 and int(_last_target.get("tile", 0)) == tile \
+			and String(_last_target.get("reason", "")) == "no_action":
+		_show_tile_hint(tile, I18n.t("battle.building.no_action"))
 	if legal and tile > 0 and is_instance_valid(card) and _ascend_hint != null and int(_last_target.get("tile", 0)) == tile and str(_last_target.get("token", "")) == str(card.get("card_id")):
 		var lines := PackedStringArray()
 		for row in _last_target.get("production", []):
@@ -461,7 +465,7 @@ func _update_ascend_hint(tile: int, token: String) -> void:
 	_show_tile_hint(tile, I18n.t("battle.hud.ascend_to_max"))
 
 
-func _show_tile_hint(tile: int, text: String) -> void:
+func _show_tile_hint(tile: int, text: String, lift_px: float = 46.0) -> void:
 	_ascend_hint.text = text
 	_ascend_hint.visible = true
 	_ascend_hint.reset_size()
@@ -470,9 +474,9 @@ func _show_tile_hint(tile: int, text: String) -> void:
 		sp = _root.call("screen_pos_of_tile", tile)
 	var box := _ascend_hint.size
 	var view := get_viewport().get_visible_rect().size
-	var top := sp.y - box.y - 46.0
+	var top := sp.y - box.y - lift_px
 	if top < 0.0:
-		top = sp.y + 46.0
+		top = sp.y + lift_px
 	_ascend_hint.position = Vector2(clampf(sp.x - box.x * 0.5, 0.0, maxf(view.x - box.x, 0.0)), clampf(top, 0.0, maxf(view.y - box.y, 0.0)))
 
 
@@ -480,6 +484,40 @@ func _hide_ascend_hint() -> void:
 	_production_visible = false
 	if _ascend_hint != null:
 		_ascend_hint.visible = false
+
+
+## CAMP_REFORGE_04：建筑拖动时的一行极简提示（复用格子上方既有提示条）。
+## 只读 Model 预览里的 op / to_star_after / loses_star / valid；界面不重算合并公式。
+func show_building_hint(info: Dictionary) -> void:
+	var to := int(info.get("to_tile", 0))
+	if to <= 0:
+		hide_building_hint()
+		return
+	if not bool(info.get("ok", false)):
+		var reason := String(info.get("reason", ""))
+		var key := "battle.building.no_action" \
+			if reason == "no_action" or reason == "target_no_action" \
+			else "battle.building.invalid"
+		_show_tile_hint(to, I18n.t(key), 104.0)
+		return
+	var op := String(info.get("op", ""))
+	var text := ""
+	match op:
+		"move":
+			text = I18n.t("battle.building.move")
+		"swap":
+			text = I18n.t("battle.building.swap")
+		"merge":
+			text = I18n.t("battle.building.merge", {"star": int(info.get("to_star_after", 0))})
+			if bool(info.get("loses_star", false)):
+				text += "\n" + I18n.t("battle.building.merge_loss")
+		_:
+			text = I18n.t("battle.building.invalid")
+	_show_tile_hint(to, text, 104.0)
+
+
+func hide_building_hint() -> void:
+	_hide_ascend_hint()
 
 
 func _resolve_tile(screen_pos: Vector2) -> int:

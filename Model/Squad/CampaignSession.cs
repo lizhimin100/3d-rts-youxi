@@ -205,6 +205,11 @@ namespace WarIsland.Model
         public bool Placeable;
         public bool NextFill;
         public string BuildingId = "";
+        /// <summary>建筑实例身份（CAMP_REFORGE_04；0 = 空格）。</summary>
+        public int BuildingInstance;
+        /// <summary>本轮剩余 / 上限行动（空格 = 0）。</summary>
+        public int ActionsLeft;
+        public int ActionsMax;
         public string BuildingName = "";
         public string BuildingKind = "";
         /// <summary>本格授予的地块策略（barracks_recruit / watchtower_defense / archery_recruit）。</summary>
@@ -578,6 +583,48 @@ namespace WarIsland.Model
             bool ok = Board.Demolish(tile);
             if (ok) SyncArenaBuildings();
             return ok;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_04 建筑操作预览（只读）：移动 / 交换 / 同名合并的唯一判定口。
+        /// 非规划阶段一律拒绝（NotPlanning），不碰任何状态。
+        /// </summary>
+        public BuildingOpPreview PreviewBuildingOp(int fromTile, int toTile, int fromId = 0, int toId = 0)
+        {
+            if (_executing)
+            {
+                return new BuildingOpPreview
+                {
+                    FromTile = fromTile,
+                    ToTile = toTile,
+                    Reason = BuildingOpReasons.NotPlanning,
+                };
+            }
+            return Board.PreviewBuildingOp(fromTile, toTile, fromId, toId);
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_04 建筑操作正式执行：重新核实当前棋盘/身份/行动，一次落盘。
+        /// 失败 = 零变化；成功后同步战场建筑账本（表现层据此重建）。
+        /// </summary>
+        public BuildingOpResult ExecuteBuildingOp(int fromTile, int toTile, int fromId = 0, int toId = 0)
+        {
+            if (_executing)
+            {
+                return new BuildingOpResult
+                {
+                    FromTile = fromTile,
+                    ToTile = toTile,
+                    Reason = BuildingOpReasons.NotPlanning,
+                };
+            }
+            BuildingOpResult result = Board.ExecuteBuildingOp(fromTile, toTile, fromId, toId);
+            if (result.Ok)
+            {
+                SyncArenaBuildings();
+                _log.Add($"building-op:{result.Line()}");
+            }
+            return result;
         }
 
         /// <summary>
@@ -1005,6 +1052,9 @@ namespace WarIsland.Model
                     Side = RegionKinds.Player,
                     DefId = b.DefId,
                     Star = b.Star,
+                    Id = b.Id,
+                    ActionsLeft = b.ActionsLeft,
+                    ActionsMax = b.ActionsMax,
                 });
             }
             Arena.PlayerBuildings.Sort((a, b) => a.Tile.CompareTo(b.Tile));
@@ -1038,6 +1088,9 @@ namespace WarIsland.Model
             {
                 info.Empty = false;
                 info.BuildingId = b.DefId;
+                info.BuildingInstance = b.Id;
+                info.ActionsLeft = b.ActionsLeft;
+                info.ActionsMax = b.ActionsMax;
                 info.Star = b.Star;
                 info.Stack = b.Stack;
                 if (Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def))
@@ -1134,7 +1187,8 @@ namespace WarIsland.Model
                 int units = 0;
                 if (card.SpawnsEntities)
                 {
-                    cells = Board.StrategyCells(card, out int onlyTile);
+                    // 行动耗尽只是"本轮不可用"，不是死牌：手牌灰态按**可用格**算。
+                    cells = Board.AvailableStrategyCells(card, out int onlyTile);
                     if (onlyTile > 0)
                     {
                         foreach (ProductionRow row in Board.PreviewProduction(inst.Token, onlyTile).Rows)

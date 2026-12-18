@@ -1004,6 +1004,16 @@ card.build_barracks_veteran,老兵兵营,Veteran Barracks,卡牌显示名（BATO
 card.build_barracks_veteran.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（星级相加）
 card.build_barracks_veteran.tip,1★ 兵营会升到 3★。,A 1-star barracks becomes 3-star., capped at 3. A maxed tile rejects the card.,卡牌悬停（星级相加）
 battle.hud.ascend_to_max,将升至满星 3★,Will reach max 3★,建造牌悬停提示（BATON_9）
+battle.building.move,移动至该格,Move here,建筑拖动提示（CAMP_REFORGE_04 移动）
+battle.building.swap,交换位置（双方各消耗 1 次行动）,Swap places (each spends 1 action),建筑拖动提示（异名交换）
+battle.building.merge,合并 → {star}★,Merge → {star}★,建筑拖动提示（同名合并结果星级）
+battle.building.merge_loss,2★+2★ 封顶 3★，损失 1★,"2★+2★ caps at 3★, 1★ lost",建筑拖动提示（星级相加溢出）
+battle.building.invalid,该操作当前不可执行,This action is not available now,建筑拖动提示（非法目标）
+battle.building.no_action,该建筑本轮已行动,That building has already acted this round,建筑拖动/出牌提示（行动耗尽）
+battle.building.failed,建筑操作未执行,Building action not performed,建筑操作被拒
+battle.building.done_move,建筑已移动,Building moved,建筑移动成功
+battle.building.done_swap,建筑已交换,Buildings swapped,建筑交换成功
+battle.building.done_merge,建筑已合并,Buildings merged,建筑合并成功
 battle.production.card,{star}★ {unit} ×{n},{star}★ {unit} ×{n},策略牌主体
 battle.production.building,建筑额外 {star}★ {unit} ×{n},Building bonus {star}★ {unit} ×{n},建筑额外生产
 battle.production.permanent,常驻额外 {star}★ {unit} ×{n},Power bonus {star}★ {unit} ×{n},常驻额外生产

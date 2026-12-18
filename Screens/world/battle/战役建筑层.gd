@@ -24,6 +24,8 @@ var _spec: Dictionary = {}          # RtsTileSpec.spec_from(planning) 的产物
 var _built := {}                    # "side:tile" -> Node3D
 var _built_box := {}                # "side:tile" -> 模型在 holder 局部空间的 AABB（屏幕投影用）
 var _badges := {}                   # "side:tile" -> 地面星徽 Node3D（1★ 不建）
+## CAMP_REFORGE_04：微型行动标记（可用 = 暖金实心点；耗尽 = 灰点；额外行动挂 ×N）。
+var _actions := {}                  # "side:tile" -> {left, max, node}
 var _measured: Array = []           # 每次 rebuild 的实测值（自检/截图断言读它）
 var _player_color := Color(0.30, 0.62, 1.00)
 var _enemy_color := Color(1.00, 0.32, 0.26)
@@ -59,6 +61,11 @@ func rebuild() -> void:
 		if is_instance_valid(b):
 			b.queue_free()
 	_badges.clear()
+	for k2 in _actions.keys():
+		var a: Node3D = _actions[k2].get("node", null)
+		if a != null and is_instance_valid(a):
+			a.queue_free()
+	_actions.clear()
 	_measured.clear()
 	for b in _arena.get("player_buildings", []):
 		_add(b as Dictionary, "player", _player_color)
@@ -116,6 +123,72 @@ func _add(row: Dictionary, side: String, team_color: Color) -> void:
 	_built_box["%s:%d" % [side, tile_index]] = box
 	_record(side, def_id, tile, holder, box, k, capped)
 	_add_badge("%s:%d" % [side, tile_index], holder, int(row.get("star", 1)), tile)
+	_add_action_marker(side, tile, row)
+
+
+## CAMP_REFORGE_04：建筑行动标记（**常驻极小**，不遮建筑、不遮单位）：
+##   · 可用 = 暖金右下角小方点；耗尽 = 同尺寸灰点（建筑本体亮度不变，被动支援仍看起来有效）；
+##   · 本轮行动上限 > 1 时，在点上方挂一个 `×N` 的小字（额外行动可以一眼读出来）。
+func _add_action_marker(side: String, tile: Dictionary, row: Dictionary) -> void:
+	if side != "player":
+		return
+	var left := int(row.get("actions_left", 0))
+	var cap := int(row.get("actions_max", 0))
+	if cap <= 0:
+		return
+	var key := "%s:%d" % [side, int(tile.get("index", 0))]
+	var holder := Node3D.new()
+	holder.name = "Action_%d" % int(tile.get("index", 0))
+	add_child(holder)
+	var mi := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	# 可用 = 略大一档的暖金点；耗尽 = 更小的灰点（尺寸 + 颜色双通道，远近都能一眼分）。
+	plane.size = Vector2(0.36, 0.36) if left > 0 else Vector2(0.24, 0.24)
+	mi.mesh = plane
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.0, 0.72, 0.20, 0.95) if left > 0 else Color(0.62, 0.62, 0.60, 0.42)
+	mi.material_override = mat
+	holder.add_child(mi)
+	var tw := maxf(float(tile.get("w", 7.0)), 0.01)
+	var td := maxf(float(tile.get("d", 7.0)), 0.01)
+	holder.position = Vector3(
+		float(tile.get("x", 0.0)) + tw * 0.5 - 0.55,
+		float(tile.get("terrain_y", 0.0)) + 0.03,
+		float(tile.get("z", 0.0)) + td * 0.5 - 0.55)
+	if left > 1:
+		var label := Label3D.new()
+		label.text = "×%d" % left
+		label.font_size = 36
+		label.pixel_size = 0.0032
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = false
+		label.modulate = Color(1.0, 0.86, 0.45, 0.95)
+		label.outline_size = 5
+		label.outline_modulate = Color(0.08, 0.06, 0.03, 0.85)
+		label.position = Vector3(0.0, 0.42, 0.0)
+		holder.add_child(label)
+	_actions[key] = {"left": left, "max": cap, "node": holder}
+
+
+## 探针：`ready=3 spent=1 extra=0`（截图 / --check 读运行时真值）。
+func action_report() -> String:
+	var ready := 0
+	var spent := 0
+	var extra := 0
+	for k in _actions.keys():
+		var row: Dictionary = _actions[k]
+		if int(row.get("left", 0)) > 0:
+			ready += 1
+		else:
+			spent += 1
+		if int(row.get("max", 0)) > 1:
+			extra += 1
+	return "ready=%d spent=%d extra=%d" % [ready, spent, extra]
+
 
 
 ## BATON_B：给一座建筑铺地面星徽（1★ 不画；2★ V；3★ 五角星）。

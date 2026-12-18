@@ -443,6 +443,19 @@ func _run() -> void:
 			if not await _drag_card(job as Dictionary):
 				return
 
+	# --- CAMP_REFORGE_04：建筑拖动**之前**的调用（例如先把两座同名建筑都设成 2★）---
+	if recipe.has("calls_before_bld"):
+		if not await _run_calls(recipe["calls_before_bld"] as Array):
+			return
+
+	# --- CAMP_REFORGE_04：真实拖动**建筑**（移动 / 交换 / 合并的高亮静帧与取消）---
+	if recipe.has("bld_drag"):
+		var bdrags: Variant = recipe["bld_drag"]
+		var blist: Array = bdrags if bdrags is Array else [bdrags]
+		for job in blist:
+			if not await _drag_building(job as Dictionary):
+				return
+
 	# --- 可选：调场景上的方法（截图/自检钩子，例如把一轮战斗快进到结算）---
 	# 每项：{call, args?, wait?, expect_state?}；纪律同 clicks —— 调了就要有断言。
 	# 被调的方法自己负责"只加速、不绕规则"（见 战役战场.debug_finish_battle 的注释）。
@@ -578,6 +591,26 @@ func _run() -> void:
 			_fail("点了地图但计划条数没涨（期望 ≥%d，实际 %d）" % [want_n, got_n])
 			return
 		print("[shot] 交互通过：计划条数 = %d" % got_n)
+
+	# --- 可选：在空白处真点一下（收掉悬停/点击弹出的情报卡或格子详情）---
+	if recipe.has("map_click_empty"):
+		var me: Array = recipe["map_click_empty"]
+		var mvs: Vector2 = get_viewport().get_visible_rect().size
+		var mp := Vector2(mvs.x * float(me[0]), mvs.y * float(me[1]))
+		_push_motion(mp)
+		await get_tree().process_frame
+		_push_button(mp, MOUSE_BUTTON_LEFT, true)
+		await get_tree().process_frame
+		_push_button(mp, MOUSE_BUTTON_LEFT, false)
+		await get_tree().create_timer(0.35).timeout
+
+	# --- 可选：把指针停到指定屏幕比例处（截图前收掉悬停浮窗/说明）---
+	if recipe.has("park_mouse"):
+		var fr: Array = recipe["park_mouse"]
+		var vs: Vector2 = get_viewport().get_visible_rect().size
+		var at := Vector2(vs.x * float(fr[0]), vs.y * float(fr[1]))
+		_push_motion(at)
+		await get_tree().create_timer(float(recipe.get("park_mouse_wait", 0.8))).timeout
 
 	# --- 可选：所有交互跑完后**额外等一会**（过场/动画类画面：镜头拉近、网格淡出）---
 	# 只在配方写了 wait_after 时才生效；不写就等于原来的"立刻截"。
@@ -765,6 +798,63 @@ func _drag_card(job: Dictionary) -> bool:
 		await get_tree().process_frame
 		_push_button(start, MOUSE_BUTTON_LEFT, false)
 		print("[shot] 拖回手牌区松手（应回弹）")
+	else:
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+	await get_tree().create_timer(float(job.get("wait", 0.7))).timeout
+	if job.has("expect_after"):
+		if not _assert_state(job["expect_after"] as Array):
+			return false
+	return true
+
+
+## CAMP_REFORGE_04：用真实鼠标事件拖一座**建筑**（按在 3D 格子上，不是手牌 Control）。
+## 动作语义：release = 松手执行；cancel = 右键取消；return = 拖回原格松手（取消）。
+func _drag_building(job: Dictionary) -> bool:
+	var from_tile := int(job.get("from_tile", 0))
+	var to_tile := int(job.get("to_tile", 0))
+	if not _scene.has_method("screen_pos_of_tile"):
+		_fail("场景没有 screen_pos_of_tile（建筑拖动无法定位）")
+		return false
+	var start: Vector2 = _scene.call("screen_pos_of_tile", from_tile)
+	var target: Vector2 = _scene.call("screen_pos_of_tile", to_tile)
+	if start.x < 0.0 or target.x < 0.0:
+		_fail("bld_drag：格子 %d→%d 找不到屏幕位置（start=%s target=%s）" % [
+			from_tile, to_tile, str(start), str(target)])
+		return false
+	print("[shot] bld_drag %d → %d (%s → %s)" % [from_tile, to_tile, str(start), str(target)])
+	_push_motion(start)
+	await get_tree().process_frame
+	_push_button(start, MOUSE_BUTTON_LEFT, true)
+	await get_tree().process_frame
+	var steps := maxi(int(job.get("steps", 8)), 2)
+	for i in range(1, steps + 1):
+		_push_motion(start.lerp(target, float(i) / float(steps)))
+		await get_tree().process_frame
+	await get_tree().create_timer(float(job.get("hold", 0.28))).timeout
+	if bool(job.get("capture", false)):
+		await RenderingServer.frame_post_draw
+		var saved := Screenshot.capture(_out, get_viewport())
+		if saved.is_empty():
+			_fail("建筑拖动中截图失败：" + _out)
+			return false
+		_captured = true
+		print("[shot] 建筑拖动中截图 %s" % saved)
+	if job.has("expect_state"):
+		if not _assert_state(job["expect_state"] as Array):
+			return false
+	var action := String(job.get("action", "release"))
+	if action == "cancel":
+		_push_button(target, MOUSE_BUTTON_RIGHT, true)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_RIGHT, false)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+		print("[shot] 建筑拖动右键取消")
+	elif action == "return":
+		_push_motion(start)
+		await get_tree().process_frame
+		_push_button(start, MOUSE_BUTTON_LEFT, false)
+		print("[shot] 建筑拖回原格松手（取消）")
 	else:
 		_push_button(target, MOUSE_BUTTON_LEFT, false)
 	await get_tree().create_timer(float(job.get("wait", 0.7))).timeout

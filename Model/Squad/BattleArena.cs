@@ -12,6 +12,11 @@ namespace WarIsland.Model
         public string DefId = "";
         public int Star = 1;
         public double YawDeg;
+        /// <summary>玩家建筑实例身份（CAMP_REFORGE_04；0 = 无身份，如敌方建筑）。</summary>
+        public int Id;
+        /// <summary>本轮剩余 / 上限行动（表现层画微型行动标记读它；敌方恒 0/0）。</summary>
+        public int ActionsLeft;
+        public int ActionsMax;
     }
 
     /// <summary>
