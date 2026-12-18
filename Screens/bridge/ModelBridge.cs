@@ -2693,6 +2693,47 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>
+        /// CAMP_REFORGE_03 正式九格验收（G01~G17）：拓扑/几何/邻接/合法格/
+        /// 占用拒绝/九格铺满/开局/蓝图/生产预览/取消/目标/陈列/新遭遇/模拟落点。
+        /// 规则全在 Model（Grid9Topology + BoardArena + BoardSession），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary Grid9SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary enemyDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = Grid9Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(enemyDict), ToPlainDict(statusDict), ToPlainDict(tuningDict),
+                ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
         /// Phase 2 规则自检（4×4 / base_damage / 竖列棋盘 / 单轮波次 / 狂暴 / 结算 / 跳字）+ 3 项反向验错。
         /// GDScript 侧只读 ok/checks/errors，不重写任何规则。
         /// </summary>

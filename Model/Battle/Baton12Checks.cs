@@ -38,9 +38,9 @@ namespace WarIsland.Model
             // =============================================================
             var board = BoardSession.Create(cfg, units, shellDict, layoutDict, 12001, new List<string>());
             board.BeginPlanning();
-            BoardBuilding startBarracks = board.BuildingAtColRow(0, 1);
-            BoardBuilding startFarm = board.BuildingAtColRow(0, 0);
-            BoardBuilding startTower = board.BuildingAtColRow(1, 0);
+            BoardBuilding startBarracks = board.BuildingAtColRow(1, 0);
+            BoardBuilding startFarm = board.BuildingAtColRow(0, 1);
+            BoardBuilding startTower = board.BuildingAtColRow(3, 0);
             report.Expect(startBarracks != null && startFarm != null && startTower != null,
                 "BATON_12：开局棋盘就位（兵营/农场/哨塔）");
 
@@ -54,8 +54,8 @@ namespace WarIsland.Model
                 "反向验错：把农场从 3★ 降回 1★，加成从 +4 回到 +2");
 
             // 铁匠铺：整行（同一 row 的兵营）训练单位 +甲/+攻；只给兵不给塔
-            int smithCell = board.Arena.TileAt(2, 1);
-            int smithBarracks = board.Arena.TileAt(1, 1);
+            int smithCell = board.Arena.TileAt(2, 0);      // A3（与兵营/哨塔同排 A）
+            int smithBarracks = board.Arena.TileAt(4, 0); // A5（同排 A）
             bool smithPlaced = PlaceBuilding(board, "build_blacksmith", smithCell, 1);
             bool smithBarracksPlaced = PlaceBuilding(board, "build_barracks", smithBarracks, 1);
             board.Match.AddCp(30);
@@ -74,7 +74,7 @@ namespace WarIsland.Model
                 "铁匠铺 3★：整行训练单位 +2 甲 +2 攻（按星级差异化）", $"dex={dex3} str={str3}");
 
             // 伐木场：整行防御塔 +甲；兵不吃
-            int millCell = board.Arena.TileAt(2, 0);
+            int millCell = board.Arena.TileAt(0, 0);      // A1（与哨塔同排 A）
             bool millPlaced = PlaceBuilding(board, "build_lumber_mill", millCell, 1);
             board.Match.AddCp(30);
             var towerSquads = new List<PlannedSquad>();
@@ -93,7 +93,7 @@ namespace WarIsland.Model
             // =============================================================
             var abolishBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12002, new List<string>());
             abolishBoard.BeginPlanning();
-            BoardBuilding abTower = abolishBoard.BuildingAtColRow(1, 0);
+            BoardBuilding abTower = abolishBoard.BuildingAtColRow(3, 0);
             abolishBoard.Match.AddCp(30);
             AddFillerCards(abolishBoard, 4);
             int handBefore = abolishBoard.Match.Hand.Count;
@@ -108,7 +108,7 @@ namespace WarIsland.Model
 
             var chooseBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12003, new List<string>());
             chooseBoard.BeginPlanning();
-            BoardBuilding chTower = chooseBoard.BuildingAtColRow(1, 0);
+            BoardBuilding chTower = chooseBoard.BuildingAtColRow(3, 0);
             chooseBoard.Match.AddCp(30);
             AddFillerCards(chooseBoard, 3);
             CardInstance resolvePlus = chooseBoard.Match.NewInstance("resolve", 1, false, false);
@@ -130,7 +130,7 @@ namespace WarIsland.Model
             var autoBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12004, new List<string>());
             autoBoard.BeginPlanning();
             autoBoard.Match.EndPlanning();   // 先清空起手，构造"只剩 1 张可选"的极端态
-            BoardBuilding auTower = autoBoard.BuildingAtColRow(1, 0);
+            BoardBuilding auTower = autoBoard.BuildingAtColRow(3, 0);
             autoBoard.Match.AddCp(30);
             CardInstance only = autoBoard.Match.NewInstance("attack_infantry", 1, false, false);
             autoBoard.Match.AddToHand(only);
@@ -148,7 +148,7 @@ namespace WarIsland.Model
             var zeroBoard = BoardSession.Create(cfg, units, shellDict, layoutDict, 12040, new List<string>());
             zeroBoard.BeginPlanning();
             zeroBoard.Match.EndPlanning();
-            BoardBuilding zeroTower = zeroBoard.BuildingAtColRow(1, 0);
+            BoardBuilding zeroTower = zeroBoard.BuildingAtColRow(3, 0);
             zeroBoard.Match.AddCp(30);
             CardInstance resolveOnly = zeroBoard.Match.NewInstance("resolve", 1, false, false);
             resolveOnly.Upgraded = true;
@@ -349,7 +349,7 @@ namespace WarIsland.Model
                 "全面动员：永久移除本场循环（不进任何牌堆）+ 挂棋盘常驻徽标",
                 $"ok={rm.Ok} power={permBoard.Match.PowerZone.Count} inPiles={inPiles} badge={permBoard.Match.PermanentPlayed.Count}");
             permBoard.Match.AddCp(30);
-            var mobProduced = TrainAt(permBoard, "attack_infantry", permBoard.BuildingAtColRow(0, 1).Tile);
+            var mobProduced = TrainAt(permBoard, "attack_infantry", permBoard.BuildingAtColRow(1, 0).Tile);
             int militia = 0;
             for (int i = 0; i < mobProduced.Count; i++)
                 if (mobProduced[i].UnitId == "alliance_militia") militia += mobProduced[i].Units;
@@ -432,9 +432,9 @@ namespace WarIsland.Model
                 "T01 预览·无农场：孤立兵营 1★ 训练 5 人 = 真实单格新增 Army",
                 $"units={UnitsOf(t01Prev)} {t01Detail}");
 
-            // T02 有农场：开局兵营 (0,1) 与 1★ 农场 (0,0) 纵向相邻 → 卡 3+2 + 地面军团 2 = 7
+            // T02 有农场：开局兵营 A2 (1,0) 与 1★ 农场 B1 (0,1) 跨行相邻 → 卡 3+2 + 地面军团 2 = 7
             var t02 = FreshBoard(cfg, units, shellDict, layoutDict, 13002);
-            int t02Tile = t02.Arena.TileAt(0, 1);
+            int t02Tile = t02.Arena.TileAt(1, 0);
             CardInstance t02Card = t02.Match.NewInstance("attack_infantry", 1, false, false);
             t02.Match.AddToHand(t02Card);
             t02.Match.AddCp(10, true);
@@ -446,7 +446,7 @@ namespace WarIsland.Model
                 $"units={UnitsOf(t02Prev)} foodAdd={(t02Prev.Rows.Count > 0 ? t02Prev.Rows[0].Squad.UnitsAdd : -1)} {t02Detail}");
 
             var supplied = FreshBoard(cfg, units, shellDict, layoutDict, 13020);
-            int suppliedTile = supplied.Arena.TileAt(0, 1);
+            int suppliedTile = supplied.Arena.TileAt(1, 0);
             supplied.Match.AddCp(10, true);
             void SuppliedCase(string id, int star, int expected)
             {
@@ -555,7 +555,7 @@ namespace WarIsland.Model
 
             // T08 塔：立塔卡产 2 座哨塔实体，走 TowerSquads 对照
             var t08 = FreshBoard(cfg, units, shellDict, layoutDict, 13008);
-            int t08Tile = t08.Arena.TileAt(1, 0);
+            int t08Tile = t08.Arena.TileAt(3, 0);
             CardInstance t08Card = t08.Match.NewInstance("defense_watchtower", 1, false, false);
             t08.Match.AddToHand(t08Card);
             t08.Match.AddCp(10, true);
@@ -674,7 +674,7 @@ namespace WarIsland.Model
             string t11ResolveToken = t11Resolve != null ? t11Resolve.Token : "";
             if (!string.IsNullOrEmpty(t11ResolveToken))
                 for (int i = 0; i < 10; i++)
-                    t11a.PreviewProduction(t11ResolveToken, t11a.Arena.TileAt(1, 0));
+                    t11a.PreviewProduction(t11ResolveToken, t11a.Arena.TileAt(3, 0));
             bool t11NoAbolish = t11a.Match.Exhaust.Count == t11ExhaustBefore;
             bool t11Unchanged = StateStamp(t11a) == t11Start;
             t11a.Match.DrawCards(2);
@@ -744,7 +744,7 @@ namespace WarIsland.Model
             HandCardEntry t14Entry = null;
             for (int i = 0; i < t14Info.HandCards.Count; i++)
                 if (t14Info.HandCards[i].Token == t14Card.Token) { t14Entry = t14Info.HandCards[i]; break; }
-            int t14Tile = t14.Board.Arena.TileAt(0, 1);
+            int t14Tile = t14.Board.Arena.TileAt(1, 0);
             ProductionPreview t14Prev = t14.Board.PreviewProduction(t14Card.Token, t14Tile);
             int t14ArmyBefore = t14.Match.Army.Count;
             int t14TowerBefore = t14.Board.TowerSquads.Count;
@@ -797,7 +797,7 @@ namespace WarIsland.Model
         {
             if (farm == null) return -1;
             board.SetBuildingStarForCheck(farm.Tile, star);
-            CellBuff buff = board.BuffAt(board.Arena.TileAt(0, 1));
+            CellBuff buff = board.BuffAt(board.Arena.TileAt(1, 0));
             return buff.UnitsAdd;
         }
 

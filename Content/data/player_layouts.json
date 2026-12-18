@@ -21,7 +21,7 @@
 	"layouts": [
 		{
 			"id": "layout_even_four",
-			"display_name": "平势 · 二十格全开",
+			"display_name": "平势 · 九格全开",
 			"kind": "even",
 			"shell": "shell_ridge_01",
 			"active_tiles": [
@@ -34,38 +34,27 @@
 				7.0,
 				8.0,
 				9.0,
-				10.0,
-				11.0,
-				12.0,
-				13.0,
-				14.0,
-				15.0,
-				16.0,
-				17.0,
-				18.0,
-				19.0,
-				28.0,
-				29.0
+				10.0
 			],
 			"slots": [
 				{
-					"tile": 2.0,
-					"building": "farm",
-					"star": 1.0
-				},
-				{
-					"tile": 7.0,
+					"tile": 3.0,
 					"building": "barracks",
 					"star": 1.0
 				},
 				{
-					"tile": 3.0,
+					"tile": 7.0,
+					"building": "farm",
+					"star": 1.0
+				},
+				{
+					"tile": 5.0,
 					"building": "watchtower",
 					"star": 1.0
 				}
 			],
 			"inactive_render": "ruin",
-			"note": "默认开局：3 列 6 行全开；1 兵营（中列）+ 2 农场（上下两角纵向夹住兵营），三条 lane 各占一格。"
+			"note": "正式九格开局：A2 兵营 + B1 农场（与兵营跨行相邻 → 粮食给养）+ A4 哨塔；其余 6 格可建造。"
 		},
 		{
 			"id": "layout_disadvantage_three",
@@ -82,23 +71,22 @@
 				7.0,
 				8.0,
 				9.0,
-				10.0,
-				11.0,
-				12.0,
-				13.0,
-				14.0,
-				15.0,
-				16.0
+				10.0
 			],
 			"slots": [
 				{
-					"tile": 2.0,
-					"building": "farm",
+					"tile": 3.0,
+					"building": "barracks",
 					"star": 1.0
 				},
 				{
 					"tile": 7.0,
-					"building": "barracks",
+					"building": "farm",
+					"star": 1.0
+				},
+				{
+					"tile": 5.0,
+					"building": "watchtower",
 					"star": 1.0
 				}
 			],
@@ -120,33 +108,22 @@
 				7.0,
 				8.0,
 				9.0,
-				10.0,
-				11.0,
-				12.0,
-				13.0,
-				14.0,
-				15.0,
-				16.0,
-				17.0,
-				18.0,
-				19.0,
-				28.0,
-				29.0
+				10.0
 			],
 			"slots": [
 				{
-					"tile": 2.0,
-					"building": "farm",
+					"tile": 3.0,
+					"building": "barracks",
 					"star": 1.0
 				},
 				{
 					"tile": 7.0,
-					"building": "barracks",
+					"building": "farm",
 					"star": 1.0
 				},
 				{
-					"tile": 12.0,
-					"building": "barracks",
+					"tile": 5.0,
+					"building": "watchtower",
 					"star": 1.0
 				}
 			],

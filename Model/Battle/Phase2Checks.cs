@@ -100,8 +100,9 @@ namespace WarIsland.Model
                 planErrors.Count == 0 ? $"{planning.Cards.Count} 张卡" : string.Join("; ", planErrors.Take(3)));
 
             report.Expect(!ContainsKey(planningDict, "pop"), "planning.json 已删除 pop 段（人口上限拦截取消）");
-            report.Expect(planning.Cols == 5 && planning.Rows == 4, "棋盘是 5 列 × 4 行（(col,row) 二维）",
-                $"{planning.Cols}×{planning.Rows}");
+            report.Expect(planning.Topology == Grid9Topology.TopologyId && planning.Cols == 5 && planning.Rows == 2,
+                "棋盘是正式九格（A 排 5 列 + B 排 4 列，2 行）",
+                $"{planning.Topology} {planning.Cols}×{planning.Rows}");
 
             int keepCnt = 0, farmCnt = 0, producerCnt = 0, defenseCnt = 0;
             foreach (StartBuilding sb in planning.StartBuildings)
@@ -130,19 +131,21 @@ namespace WarIsland.Model
             BoardSession board = BoardSession.Create(planning, units, shellDict, layoutDict, 20261127, notes);
             board.BeginPlanning();
             var arena = board.Arena;
-            report.Expect(arena.ColumnCount == planning.Cols && arena.RowCount == planning.Rows,
-                "(col,row) 拓扑 = 5×4", $"{arena.ColumnCount}×{arena.RowCount}");
+            report.Expect(arena.ColumnCount == planning.Cols && arena.RowCount == planning.Rows
+                          && arena.TileCount == Grid9Topology.CellCount,
+                "(col,row) 拓扑 = 九格（5 列 × 2 行 / 9 格）",
+                $"{arena.ColumnCount}×{arena.RowCount} tiles={arena.TileCount}");
 
-            int barracksTile = arena.TileAt(0, 1);
+            int barracksTile = arena.TileAt(1, 0);
             var startDesc = new System.Text.StringBuilder();
             foreach (var rec in board.Log) startDesc.Append(rec).Append(' ');
             report.Expect(barracksTile > 0 && board.BuildingAt(barracksTile) != null &&
                           board.BuildingAt(barracksTile).DefId == "barracks",
-                "兵营落在 (0,1)",
+                "兵营落在 A2 (1,0)",
                 $"tile={barracksTile} log={startDesc}");
-            report.Expect(board.BuildingAt(arena.TileAt(0, 0)) != null &&
-                          board.BuildingAt(arena.TileAt(1, 0)) != null,
-                "农场在 (0,0)、哨塔在 (1,0)（L 型开局：三种地块策略齐备）");
+            report.Expect(board.BuildingAt(arena.TileAt(0, 1)) != null &&
+                          board.BuildingAt(arena.TileAt(3, 0)) != null,
+                "农场在 B1 (0,1)、哨塔在 A4 (3,0)（九格开局：三种地块策略齐备）");
 
             // 粮食层数：纵向相邻的农场 → 兵营格 +1 人
             CellBuff barracksBuff = board.BuffAt(barracksTile);
@@ -156,7 +159,7 @@ namespace WarIsland.Model
             // 纵向/横向的反向验错：农场只认纵向，哨塔只认横向
             var farmList = new List<BoardBuilding>
             {
-                new BoardBuilding { Tile = arena.TileAt(1, 1), DefId = "farm", Star = 1 },
+                new BoardBuilding { Tile = arena.TileAt(2, 0), DefId = "farm", Star = 1 },
                 new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
             };
             var farmBuffs = TriggerBus.Evaluate(planning, arena, farmList, TriggerBus.OnRecruit);
@@ -167,7 +170,7 @@ namespace WarIsland.Model
             // 现在无论横邻还是纵邻，都不许给任何格子加射程（这条从"正向"翻成"反向验错"）。
             var towerList = new List<BoardBuilding>
             {
-                new BoardBuilding { Tile = arena.TileAt(1, 1), DefId = "watchtower", Star = 1 },
+                new BoardBuilding { Tile = arena.TileAt(2, 0), DefId = "watchtower", Star = 1 },
                 new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
             };
             var towerBuffs = TriggerBus.Evaluate(planning, arena, towerList, TriggerBus.OnRecruit);
@@ -177,7 +180,7 @@ namespace WarIsland.Model
 
             var towerVert = new List<BoardBuilding>
             {
-                new BoardBuilding { Tile = arena.TileAt(0, 0), DefId = "watchtower", Star = 1 },
+                new BoardBuilding { Tile = arena.TileAt(0, 1), DefId = "watchtower", Star = 1 },
                 new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
             };
             var towerVertBuffs = TriggerBus.Evaluate(planning, arena, towerVert, TriggerBus.OnRecruit);
@@ -193,7 +196,7 @@ namespace WarIsland.Model
             report.Expect(noTile == 0, "反向验错③：建造牌不给格子（tile=0 空挥）被拒绝", $"ret={noTile}");
             report.Expect(board.Match.Cp == cpBeforeBuild, "被拒绝的落子不扣 CP", $"cp={board.Match.Cp}");
 
-            int farTile = arena.TileAt(4, 3);
+            int farTile = arena.TileAt(3, 1);
             BuildTargets farTargets = board.GetValidBuildTargets(barracksCard);
             report.Expect(farTargets.Empty.Contains(farTile) && farTargets.Empty.Count == board.EmptyTiles().Count,
                 "GetValidBuildTargets：所有已解锁空格都进 EmptyBuildTiles",
@@ -215,8 +218,8 @@ namespace WarIsland.Model
             // ---- 8. 2 合 1 · 轨道 1（手牌叠打 / 原地立刻升星） ----
             BoardSession stackBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 7, new List<string>());
             stackBoard.BeginPlanning();
-            int stackTile = stackBoard.BuildingAtColRow(0, 1) != null
-                ? stackBoard.BuildingAtColRow(0, 1).Tile : 0;
+            int stackTile = stackBoard.BuildingAtColRow(1, 0) != null
+                ? stackBoard.BuildingAtColRow(1, 0).Tile : 0;
             int starBefore = stackBoard.BuildingAt(stackTile) != null ? stackBoard.BuildingAt(stackTile).Star : 0;
             CardInstance c1 = stackBoard.Match.NewInstance("build_barracks", 1, false, false);
             stackBoard.Match.AddToHand(c1);
@@ -272,7 +275,7 @@ namespace WarIsland.Model
             freeBoard.BeginPlanning();
             CardInstance f1 = freeBoard.Match.NewInstance("build_barracks", 2, true, true);
             freeBoard.Match.AddToHand(f1);
-            int anywhere = arena.TileAt(4, 3);
+            int anywhere = arena.TileAt(3, 1);
             int freePlaced = freeBoard.PlaceBuild(f1.Token, anywhere);
             report.Expect(freePlaced == anywhere, "免费高星牌带特许落子权（可放任意已解锁空格）",
                 $"tile={freePlaced} star={(freeBoard.BuildingAt(anywhere) != null ? freeBoard.BuildingAt(anywhere).Star : 0)}");
@@ -302,7 +305,7 @@ namespace WarIsland.Model
             // （不按列填满，避免顺位落子把三座哨塔凑成三合一，把开局哨塔吃掉。）
             CardInstance rangeCard = imprintBoard.Match.NewInstance("build_archery_range", 1, true, true);
             imprintBoard.Match.AddToHand(rangeCard);
-            int rangeCell = imprintBoard.Arena.TileAt(1, 2);
+            int rangeCell = imprintBoard.Arena.TileAt(1, 1);
             bool rangePlaced = imprintBoard.PlaceBuild(rangeCard.Token, rangeCell) > 0;
 
             int rangeTile = 0;

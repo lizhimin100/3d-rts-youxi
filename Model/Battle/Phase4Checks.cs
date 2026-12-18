@@ -80,8 +80,8 @@ namespace WarIsland.Model
             BoardSession board = BoardSession.Create(planning, units, shellDict, layoutDict, 20261127, new List<string>());
             board.BeginPlanning();
 
-            int barracksTile = board.Arena.TileAt(0, 1);
-            int farmTile = board.Arena.TileAt(0, 0);
+            int barracksTile = board.Arena.TileAt(1, 0);
+            int farmTile = board.Arena.TileAt(0, 1);
             int emptyTile = board.NextFillTile();
             report.Expect(barracksTile > 0 && farmTile > 0 && emptyTile > 0,
                 "夹具就绪：兵营格 / 农场格 / 下一个空位都能定位",
@@ -104,7 +104,7 @@ namespace WarIsland.Model
             report.Expect(!onEmpty.Ok && onEmpty.Reason == TargetReasons.NotStrategyTile,
                 "反向验错：进攻牌指向空位 → 拒绝", onEmpty.Line());
 
-            int towerTile = board.Arena.TileAt(1, 0);
+            int towerTile = board.Arena.TileAt(3, 0);
             TargetCheck onTower = board.CheckTarget(hand.Token, towerTile);
             report.Expect(!onTower.Ok && onTower.Reason == TargetReasons.NotStrategyTile,
                 "反向验错 A：attack 牌打到哨塔格（watchtower_defense）→ 拒绝", onTower.Line());
@@ -133,7 +133,7 @@ namespace WarIsland.Model
 
                 CardInstance rangeCard = board.Match.NewInstance("build_archery_range", 1, true, true);
                 board.Match.AddToHand(rangeCard);
-                int rangeCell = board.Arena.TileAt(1, 2);
+                int rangeCell = board.Arena.TileAt(1, 1);
                 bool rangeOk = board.PlaceBuild(rangeCard.Token, rangeCell) > 0;
                 TargetCheck crossOnRange = board.CheckTarget(crossInst.Token, rangeCell);
                 report.Expect(rangeOk && crossOnRange.Ok,
@@ -166,7 +166,7 @@ namespace WarIsland.Model
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);
             CardInstance brokeHand = brokeBoard.Match.InstanceOf("attack_infantry");
-            int brokeBarracks = brokeBoard.Arena.TileAt(0, 1);
+            int brokeBarracks = brokeBoard.Arena.TileAt(1, 0);
             int brokeHandCount = brokeBoard.Match.Hand.Count;
             int brokeDiscard = brokeBoard.Match.Discard.Count;
             TargetCheck brokeCheck = brokeBoard.CheckTarget(brokeHand.Token, brokeBarracks);
@@ -199,7 +199,7 @@ namespace WarIsland.Model
             // ---- 7. 建造牌：自由选格 + 叠打通道（2026-12-04 BATON_3）----
             BoardSession buildBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 31, new List<string>());
             buildBoard.BeginPlanning();
-            int buildBarracksTile = buildBoard.Arena.TileAt(0, 1);
+            int buildBarracksTile = buildBoard.Arena.TileAt(1, 0);
             int buildingsOnBoard = buildBoard.Buildings.Count;
 
             // 叠打通道：拖到同名未满星建筑格 → 合法，且真的叠进去（不新占格子）
@@ -225,7 +225,7 @@ namespace WarIsland.Model
                 "GetValidBuildTargets 同时给出 EmptyBuildTiles 与 StackMergeTiles", bt.Describe());
 
             // 反向验错：异名建筑格 / 满星建筑格 / 棋盘外 一律拒绝
-            int farmCell = buildBoard.Arena.TileAt(0, 0);
+            int farmCell = buildBoard.Arena.TileAt(0, 1);
             TargetCheck onFarmBuild = buildBoard.CheckTarget(stackProbe.Token, farmCell);
             report.Expect(!onFarmBuild.Ok && onFarmBuild.Reason == TargetReasons.NotBuildingTile,
                 "反向验错：建造牌打到异名建筑（农场）格 → 拒绝", onFarmBuild.Line());
@@ -271,7 +271,7 @@ namespace WarIsland.Model
             // ---- 8. 2 合 1 原地升星：农场两张牌 → ★2，不返免费牌；满星后再打给 MAX_STAR_REACHED ----
             BoardSession freeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 41, new List<string>());
             freeBoard.BeginPlanning();
-            int freeFarm = freeBoard.Arena.TileAt(0, 0);
+            int freeFarm = freeBoard.Arena.TileAt(0, 1);
             CardInstance farm1 = freeBoard.Match.NewInstance("build_farm", 1, false, false);
             freeBoard.Match.AddToHand(farm1);
             int farmAt1 = freeBoard.PlaceBuild(farm1.Token, freeFarm);
@@ -315,7 +315,7 @@ namespace WarIsland.Model
             };
             BoardSession probeBoard = BoardSession.Create(probeCfg, units, shellDict, layoutDict, 53, new List<string>());
             probeBoard.BeginPlanning();
-            int probeBarracks = probeBoard.Arena.TileAt(0, 1);
+            int probeBarracks = probeBoard.Arena.TileAt(1, 0);
             int probeEmpty = probeBoard.NextFillTile();
             CardInstance probe = probeBoard.Match.NewInstance("probe_stack_any", 1, false, false);
             probeBoard.Match.AddToHand(probe);

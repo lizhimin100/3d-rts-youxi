@@ -753,8 +753,12 @@ namespace WarIsland.Model
         public readonly Dictionary<string, TileStrategyDef> TileStrategyTable =
             new Dictionary<string, TileStrategyDef>(StringComparer.Ordinal);
 
-        public int Cols = 6;
-        public int Rows = 3;
+        /// <summary>棋盘拓扑 id（唯一正式拓扑 = grid9：上 A1..A5 + 下 B1..B4 错位九格）。</summary>
+        public string Topology = Grid9Topology.TopologyId;
+        /// <summary>逻辑列数（A 排 5 列；B 排 4 列居中错开半格）。</summary>
+        public int Cols = 5;
+        /// <summary>逻辑行数（0 = A 排，1 = B 排）。</summary>
+        public int Rows = 2;
         public List<StartBuilding> StartBuildings = new List<StartBuilding>();
 
         /// <summary>CAMP_REFORGE_02 蓝图正式配置（5 槽 / 每轮次数 / 首轮减费 / 基础费用）。</summary>
@@ -1035,6 +1039,7 @@ namespace WarIsland.Model
             var board = JVal.Dict(d, "board");
             if (board != null)
             {
+                cfg.Topology = JVal.Str(board, "topology", cfg.Topology);
                 cfg.Cols = JVal.Int(board, "cols", cfg.Cols);
                 cfg.Rows = JVal.Int(board, "rows", cfg.Rows);
                 var start = JVal.List(board, "start");
@@ -1441,14 +1446,13 @@ namespace WarIsland.Model
                 errors.Add($"placement.footprint_ratio={FootprintRatio} 越界（0.38..0.44）");
             if (TowerPreviewMaxSlots < 1 || TowerPreviewMaxSlots > PlanningTowerPreview.MaxSlots)
                 errors.Add($"placement.tower_preview_max_slots={TowerPreviewMaxSlots} 越界（1..{PlanningTowerPreview.MaxSlots}）");
-            // 2026-12-08 BATON_B：冻结规格从 6×3 改为 **5×4（20 格）**。
-            if (Rows < 1 || Rows > 6) errors.Add($"board.rows={Rows} 越界（1..6）");
-            if (Cols != 5 || Rows != 4)
-                errors.Add($"board 冻结规格是 5 列 × 4 行（20 格），现在是 {Cols}×{Rows}");
+            // 2026-12-17 CAMP_REFORGE_03：正式棋盘 = 九格（A 排 5 格 + B 排 4 格，居中错位半格）。
+            if (Topology != Grid9Topology.TopologyId)
+                errors.Add($"board.topology='{Topology}' 非法（正式拓扑 = {Grid9Topology.TopologyId}）");
+            if (Cols != 5 || Rows != 2)
+                errors.Add($"board 正式规格是九格（A 排 5 列 + B 排 4 列，共 2 行），现在是 cols={Cols} rows={Rows}");
 
-            // 开局预设（2026-12-08 BATON_B）：**纯 5×4 棋盘内 L 型 1 农场 + 1 兵营 + 1 哨塔**。
-            // 农场 (0,0)、兵营 (0,1)、哨塔 (1,0)：兵营给 attack 卡落点、哨塔给 defense 卡落点、
-            // 农场贴住兵营（正上方）→ 第 1 回合不存在死手牌。
+            // 开局预设：九格内 1 农场 + 1 兵营 + 1 哨塔；农场与兵营跨行相邻（粮食给养可生效）。
             int startBases = 0, startFarms = 0, startProducers = 0, startDefense = 0;
             var usedCells = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sb in StartBuildings)
@@ -1464,15 +1468,15 @@ namespace WarIsland.Model
                 if (b.Kind == BuildingKinds.Defense) startDefense += 1;
 
                 if (sb.IsKeep) continue;
-                if (sb.Col < 0 || sb.Col >= Cols || sb.Row < 0 || sb.Row >= Rows)
-                    errors.Add($"开局建筑 {sb.Building} 的 (col,row)=({sb.Col},{sb.Row}) 越界");
+                if (Grid9Topology.TileAt(sb.Col, sb.Row) == 0)
+                    errors.Add($"开局建筑 {sb.Building} 的 (col,row)=({sb.Col},{sb.Row}) 不在九格正式拓扑内");
                 else if (!usedCells.Add($"{sb.Col},{sb.Row}"))
                     errors.Add($"开局建筑 ({sb.Col},{sb.Row}) 重复");
             }
             if (startBases != 0)
                 errors.Add($"开局不该再有 3D 基地（kind=keep）开局建筑，现在是 {startBases}");
             if (startFarms != 1 || startProducers != 1 || startDefense != 1)
-                errors.Add($"开局预设必须是 1 农场 + 1 产兵建筑 + 1 防御建筑（纯 5×4 棋盘内），" +
+                errors.Add($"开局预设必须是 1 农场 + 1 产兵建筑 + 1 防御建筑（九格内），" +
                            $"现在是 农{startFarms}/产{startProducers}/防{startDefense}");
 
             foreach (var kv in Buildings)

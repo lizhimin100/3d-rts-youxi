@@ -327,11 +327,12 @@ func _planning_fit(rect: Rect2) -> Dictionary:
 	var bottom := _planning_bottom()
 	var target_ny := (top + bottom) * 0.5
 	var centers := _tile_centers()
+	# CAMP_REFORGE_03：九格是"上5下4错位"非矩形轮廓。取景必须用**真实格角**反求距离，
+	# 不能拿外包矩形四个虚构角当实体（那会把近端左右两角的空白也算成棋盘，凭空拉远 9%）。
+	var ground := _player_ground_probes()
 	var dz := 0.0
-	var dist := _fit_distance_around(center, rect, _margin_x, top,
+	var dist := _fit_distance_ground(center, ground, _margin_x, top,
 		bottom, centers, top)
-	# 迭代次数比旧版多一倍：现在解的是"投影袋"的中心（非线性更强），
-	# 6 次只够把格心点摆正，摆不正 20 格的外轮廓。
 	for _i in _focus_iters * 2:
 		var vp := get_viewport()
 		if vp == null:
@@ -340,24 +341,24 @@ func _planning_fit(rect: Rect2) -> Dictionary:
 		if vs.y <= 1.0 or camera == null:
 			break
 		_place(center + Vector3(0.0, 0.0, dz), dist)
-		var cur := _proj_ny_span(rect)
+		var cur := _proj_ny_span_probes(ground)
 		var mid := (cur.x + cur.y) * 0.5
 		var err := target_ny - mid
 		if absf(err) <= 0.002:
 			break
 		# 差分量灵敏度：不推投影公式，直接把注视点挪 1 米再看外轮廓走多少。
 		_place(center + Vector3(0.0, 0.0, dz + 1.0), dist)
-		var nxt := _proj_ny_span(rect)
+		var nxt := _proj_ny_span_probes(ground)
 		var per := (nxt.x + nxt.y) * 0.5 - mid
 		if absf(per) < 1e-5:
 			break
 		dz += clampf(err / per, -40.0, 40.0)
-		dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
+		dist = _fit_distance_ground(center + Vector3(0.0, 0.0, dz), ground,
 			_margin_x, top, bottom, centers, top)
 		# 距离一变，外轮廓的纵向跨度也变 —— 回到循环顶部重新量
 	_plan_dz = dz
 	# 收尾：用最终 dz 再解一次 dist，保证"最后一轮 dz"与"dist"是同一组解（不留半拍误差）
-	dist = _fit_distance_around(center + Vector3(0.0, 0.0, dz), rect,
+	dist = _fit_distance_ground(center + Vector3(0.0, 0.0, dz), ground,
 		_margin_x, top, bottom, centers, top)
 	# BATON_F_FIX：两个导出旋钮在**几何解之后**生效 —— 只影响取景，不改格子尺寸/位置。
 	dz += plan_focus_dz_bias
@@ -413,6 +414,66 @@ func _is_narrow() -> bool:
 		if vs.y > 1.0:
 			aspect = vs.x / vs.y
 	return aspect >= 2.0
+
+
+## 玩家正式格的**真实四角**（世界 XZ）：九格错位拓扑的外轮廓由这些点组成，
+## 取景/居中/撑满都只认它们，不把错位排布的空白角当棋盘。
+func _player_ground_probes() -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for t in _arena.get("tiles", []):
+		var tile: Dictionary = t
+		if String(tile.get("side", "")) != "player" or String(tile.get("role", "")) != "build":
+			continue
+		var x := float(tile.get("x", 0.0))
+		var z := float(tile.get("z", 0.0))
+		var y := float(tile.get("terrain_y", 0.0))
+		var hw := float(tile.get("w", 1.0)) * 0.5
+		var hd := float(tile.get("d", 1.0)) * 0.5
+		for dx in [-1.0, 1.0]:
+			for dz in [-1.0, 1.0]:
+				out.append(Vector3(x + hw * dx, y, z + hd * dz))
+	if out.is_empty():
+		var r := _player_rect()
+		for dx in [-1.0, 1.0]:
+			for dz in [-1.0, 1.0]:
+				out.append(Vector3(r.position.x + (r.size.x if dx > 0.0 else 0.0), 0.0,
+					r.position.y + (r.size.y if dz > 0.0 else 0.0)))
+	return out
+
+
+## 以一组真实地面探针求"刚好装进安全区"的距离（二分）；roof 探针用格心+顶高。
+func _fit_distance_ground(focus: Vector3, ground: Array[Vector3], margin_x: float,
+		margin_top: float, margin_bottom: float, tops: Array = [],
+		roof_top_margin: float = PLAN_TOP_MARGIN) -> float:
+	var roof: Array[Vector3] = []
+	for p in tops:
+		roof.append((p as Vector3) + Vector3(0.0, _top_probe_h, 0.0))
+	var lo := DIST_MIN
+	var hi := DIST_MAX
+	for _i in 26:
+		var mid := (lo + hi) * 0.5
+		if _fits(focus, ground, mid, margin_x, margin_top, margin_bottom) \
+				and _fits(focus, roof, mid, PLAN_TOP_MARGIN, roof_top_margin, -PLAN_TOP_MARGIN):
+			hi = mid
+		else:
+			lo = mid
+	return clampf(hi, DIST_MIN, DIST_MAX)
+
+
+func _proj_ny_span_probes(probes: Array[Vector3]) -> Vector2:
+	var lo := 1e9
+	var hi := -1e9
+	var vp := get_viewport()
+	if vp == null or camera == null:
+		return Vector2.ZERO
+	var vs := vp.get_visible_rect().size
+	if vs.y <= 1.0:
+		return Vector2.ZERO
+	for p in probes:
+		var ny := 1.0 - camera.unproject_position(p as Vector3).y / vs.y * 2.0
+		lo = minf(lo, ny)
+		hi = maxf(hi, ny)
+	return Vector2(lo, hi)
 
 
 ## 20 格外框四角投影后的 NDC 纵向范围（`x`=下沿、`y`=上沿）。

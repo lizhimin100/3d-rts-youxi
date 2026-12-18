@@ -789,14 +789,15 @@ namespace WarIsland.Model
             bool oldProduction = preview.Valid && preview.Complete && preview.Rows.Count > 0
                 && attack.Ok && attack.Produced > 0 && s.Match.Cp == cp0 - 2
                 && s.Match.Hand.Count == hand0 - 2;
-            bool campOk = s.Board.Arena.ColumnCount == 5 && s.Board.Arena.RowCount == 4
-                && ctx.Planning.Cols == 5 && ctx.Planning.Rows == 4
+            bool campOk = s.Board.Arena.ColumnCount == 5 && s.Board.Arena.RowCount == 2
+                && s.Board.Arena.TileCount == Grid9Topology.CellCount
+                && ctx.Planning.Cols == 5 && ctx.Planning.Rows == 2
                 && startCount == 3 && s.Board.Buildings.Count == 5
                 && s.Board.BuildingAt(startFarm)?.DefId == "farm"
                 && s.Board.BuildingAt(startBarracks)?.DefId == "barracks"
                 && s.Board.BuildingAt(startTower)?.DefId == "watchtower";
             report.Expect(bpUsed && oldBuild && oldProduction && campOk,
-                "[BP20] 旧 build 卡与旧 5×4 正式营地正常回归（旧卡不被蓝图次数限制、不消耗蓝图机会、旧生产可用）",
+                "[BP20] 旧 build 卡与九格正式营地正常回归（旧卡不被蓝图次数限制、不消耗蓝图机会、旧生产可用）",
                 $"bp={bpUsed} oldCard={oldBuild} cp={cp0}->{s.Match.Cp} hand={hand0}->{s.Match.Hand.Count} " +
                 $"preview={preview.Valid}/{preview.Rows.Count} attack={attack.Produced} buildings={s.Board.Buildings.Count}");
         }

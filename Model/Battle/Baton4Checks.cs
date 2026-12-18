@@ -230,7 +230,7 @@ namespace WarIsland.Model
             }
             BoardSession board = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4211, new List<string>());
             board.BeginPlanning();
-            BoardBuilding start = board.BuildingAtColRow(0, 1);
+            BoardBuilding start = board.BuildingAtColRow(1, 0);
             report.Expect(start != null && start.DefId == "barracks" && start.Star == 1,
                 "星级相加 原地升星：开局兵营 ★1 就位", start != null ? $"tile={start.Tile} star={start.Star}" : "missing");
             if (start == null) return;
@@ -267,7 +267,7 @@ namespace WarIsland.Model
             // ②b 反向验错：**棋盘自动合并已停用** —— 第二座同名建筑必须原样并存
             BoardSession twin = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4231, new List<string>());
             twin.BeginPlanning();
-            int keepTile = twin.Arena.TileAt(0, 1);
+            int keepTile = twin.Arena.TileAt(1, 0);
             int newTile = twin.Arena.TileAt(1, 1);
             CardInstance t2 = twin.Match.NewInstance("build_barracks", 1, false, false);
             twin.Match.AddToHand(t2);
@@ -303,7 +303,7 @@ namespace WarIsland.Model
             // ④ BATON_9 星级相加：2★ 建筑 + 1★ 牌 → 直接 3★（不再限制同星；封顶 3★）
             BoardSession cross = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4223, new List<string>());
             cross.BeginPlanning();
-            int crossTile = cross.Arena.TileAt(0, 1);
+            int crossTile = cross.Arena.TileAt(1, 0);
             if (cross.BuildingAt(crossTile) != null) cross.BuildingAt(crossTile).Star = 2;
             CardInstance c4 = cross.Match.NewInstance("build_barracks", 1, false, false);
             cross.Match.AddToHand(c4);
@@ -328,16 +328,16 @@ namespace WarIsland.Model
             BoardSession board = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4111, new List<string>());
             board.BeginPlanning();
 
-            int farmTile = board.Arena.TileAt(0, 0);
-            int upTile = board.Arena.TileAt(0, 1);      // 农场正下方
-            int rightTile = board.Arena.TileAt(1, 0);   // 农场右邻
-            int towerTile = board.Arena.TileAt(1, 0);
-            int besideTower = board.Arena.TileAt(2, 0); // 哨塔右邻
+            int farmTile = board.Arena.TileAt(0, 1);    // B1 农场
+            int upTile = board.Arena.TileAt(1, 0);      // A2 兵营（农场跨行邻格，吃粮食给养）
+            int rightTile = board.Arena.TileAt(1, 1);   // B2 农场同排右邻
+            int towerTile = board.Arena.TileAt(3, 0);   // A4 哨塔
+            int besideTower = board.Arena.TileAt(4, 0); // A5 哨塔右邻
 
             CellBuff below = board.BuffAt(upTile);
             CellBuff right = board.BuffAt(rightTile);
             report.Expect(farmTile > 0 && upTile > 0 && below.UnitsAdd >= 2,
-                "农场仅上下：正下方格吃到「粮食给养」+2 人（1★ 档）", below.Describe());
+                "农场仅跨行：B1 农场相邻 A2 兵营吃到「粮食给养」+2 人（1★ 档）", below.Describe());
             report.Expect(rightTile > 0 && right.UnitsAdd == 0,
                 "农场仅上下：右邻格**不再**吃到任何加成（左右已取消）", right.Describe());
 

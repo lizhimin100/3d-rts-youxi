@@ -23,19 +23,18 @@ namespace WarIsland.Model
     /// <summary>
     /// 棋盘拓扑（BoardArena）—— **只管空间，不管规则**。
     ///
-    /// 口径（2026-12-08 BATON_B 更新）：
-    ///   · 玩家棋盘按**竖列**组织，每列 4 格；列序 = X 从小到大，行序 = Z 从小到大（上→下）；
-    ///   · 新建筑按 (col,row) 自由落位（唯一实现在 BoardSession）；
-    ///   · 这里提供标准网格查询：上下左右邻居、跨格偏移、曼哈顿距离、列/行号；
-    ///   · 光环/经济建筑靠这些查询算空间关系，不许在战斗代码里再写一套坐标判断。
-    ///
-    /// 只读 `map_shells.json` 的 tiles 与 `player_layouts.json` 的 active_tiles；
-    /// 不读 Godot，不写世界坐标（tiles 本身是米，落位由 Screens 处理）。
+    /// 口径（CAMP_REFORGE_03 正式九格）：
+    ///   · 形状 = 上排 A1..A5（5 格）+ 下排 B1..B4（4 格，居中错开半格）；
+    ///   · 身份 / 顺序 / 邻接 / 坐标全部来自 <see cref="Grid9Topology"/>（Model 唯一真源）；
+    ///   · 坐标从底壳 tiles 读入（米），本层按正式拓扑整理成 A1→B4 的稳定顺序；
+    ///   · 邻接查询：同排左右 + 跨行邻居；走真实邻接，不用一维 tile ±1 推邻；
+    ///   · 不读 Godot，不写世界坐标换算，不复制邻接公式到表现层。
     /// </summary>
     public sealed class BoardArena
     {
-        /// <summary>玩家可建造格（不含主堡格），按列/行升序。</summary>
+        /// <summary>玩家可建造格（A1..B4 稳定顺序，共 9 格）。</summary>
         public readonly List<TacticalTile> Tiles = new List<TacticalTile>();
+        /// <summary>逻辑列号（0..4）与行号（0 = A 排 / 1 = B 排）；仅做查询索引，不是坐标公式。</summary>
         public readonly List<int> Columns = new List<int>();
         public readonly List<int> Rows = new List<int>();
         public readonly List<string> Notes = new List<string>();
@@ -52,8 +51,8 @@ namespace WarIsland.Model
         /// <summary>规则钩子：允许两格互换。</summary>
         public bool AllowSwap;
 
-        public int ColumnCount => Columns.Count;
-        public int RowCount => Rows.Count;
+        public int ColumnCount => Grid9Topology.MaxCols;
+        public int RowCount => Grid9Topology.RowCount;
         public int TileCount => Tiles.Count;
 
         public static BoardArena FromShell(
@@ -63,6 +62,8 @@ namespace WarIsland.Model
         {
             var arena = new BoardArena();
             if (notes != null) arena.Notes.AddRange(notes);
+            for (int i = 0; i < Grid9Topology.MaxCols; i++) arena.Columns.Add(i);
+            for (int i = 0; i < Grid9Topology.RowCount; i++) arena.Rows.Add(i);
             if (shell == null)
             {
                 arena.Notes.Add("棋盘缺底壳（shell）");
@@ -90,7 +91,7 @@ namespace WarIsland.Model
                 return arena;
             }
 
-            var player = new List<TacticalTile>();
+            var byIndex = new Dictionary<int, TacticalTile>();
             foreach (object o in tiles)
             {
                 var td = JVal.AsDict(o);
@@ -113,49 +114,38 @@ namespace WarIsland.Model
                     if (arena.KeepTile == 0) arena.KeepTile = t.Index;
                     continue;
                 }
-                if (active.Count > 0 && !active.Contains(t.Index)) continue;
-                player.Add(t);
+                if (t.Role != "build") continue;
+                if (!Grid9Topology.IsLegalTile(t.Index))
+                {
+                    arena.Notes.Add($"底壳含非正式玩家格 tile={t.Index}（九格营地只允许 {Grid9Topology.FirstTile}..{Grid9Topology.LastTile}）");
+                    continue;
+                }
+                if (!byIndex.TryAdd(t.Index, t))
+                    arena.Notes.Add($"底壳格子 {t.Index} 重复");
             }
 
-            // 列 / 行：按坐标聚类（毫米取整，避免浮点误差把同一列拆成两列）
-            var colKeys = new List<int>();
-            var rowKeys = new List<int>();
-            foreach (TacticalTile t in player)
+            // 按正式拓扑稳定顺序（A1..A5 → B1..B4）装载；未激活 / 缺失都记入 Notes 由 Validate 拦住。
+            foreach (Grid9Cell cell in Grid9Topology.Cells)
             {
-                int cx = (int)Math.Round(t.X * 1000.0);
-                int cz = (int)Math.Round(t.Z * 1000.0);
-                if (!colKeys.Contains(cx)) colKeys.Add(cx);
-                if (!rowKeys.Contains(cz)) rowKeys.Add(cz);
-            }
-            colKeys.Sort();
-            rowKeys.Sort();
-            arena.Columns.AddRange(colKeys);
-            arena.Rows.AddRange(rowKeys);
-
-            player.Sort((a, b) =>
-            {
-                int ca = arena.Columns.IndexOf((int)Math.Round(a.X * 1000.0));
-                int cb = arena.Columns.IndexOf((int)Math.Round(b.X * 1000.0));
-                if (ca != cb) return ca.CompareTo(cb);
-                int ra = arena.Rows.IndexOf((int)Math.Round(a.Z * 1000.0));
-                int rb = arena.Rows.IndexOf((int)Math.Round(b.Z * 1000.0));
-                return ra.CompareTo(rb);
-            });
-
-            foreach (TacticalTile t in player)
-            {
-                int col = arena.Columns.IndexOf((int)Math.Round(t.X * 1000.0));
-                int row = arena.Rows.IndexOf((int)Math.Round(t.Z * 1000.0));
-                if (col < 0 || row < 0) continue;
+                if (!byIndex.TryGetValue(cell.Tile, out TacticalTile t))
+                {
+                    arena.Notes.Add($"底壳缺少正式格 {cell.Id}（tile={cell.Tile}）");
+                    continue;
+                }
+                if (active.Count > 0 && !active.Contains(t.Index))
+                {
+                    arena.Notes.Add($"正式格 {cell.Id}（tile={t.Index}）未在布局卡激活");
+                    continue;
+                }
                 arena.Tiles.Add(t);
                 arena._active.Add(t.Index);
                 arena._tileByIndex[t.Index] = t;
-                arena._tileToCol[t.Index] = col;
-                arena._tileToRow[t.Index] = row;
-                arena._cellToTile[Key(col, row)] = t.Index;
+                arena._tileToCol[t.Index] = cell.Col;
+                arena._tileToRow[t.Index] = cell.Row;
+                arena._cellToTile[Key(cell.Col, cell.Row)] = t.Index;
             }
 
-            if (arena.Tiles.Count == 0) arena.Notes.Add("棋盘没有玩家可建造格（active_tiles 是否把格子全关了？）");
+            if (arena.Tiles.Count == 0) arena.Notes.Add("棋盘没有玩家可建造格（九格未配置/未激活？）");
             if (arena.KeepTile == 0) arena.Notes.Add("棋盘没有主堡格（role=keep）");
             return arena;
         }
@@ -169,71 +159,73 @@ namespace WarIsland.Model
             return _tileByIndex.TryGetValue(index, out TacticalTile t) ? t : null;
         }
 
-        public int ColumnOf(int tile) => _tileToCol.TryGetValue(tile, out int c) ? c : -1;
-        public int RowOf(int tile) => _tileToRow.TryGetValue(tile, out int r) ? r : -1;
+        public int ColumnOf(int tile) => _active.Contains(tile) ? Grid9Topology.ColOf(tile) : -1;
+        public int RowOf(int tile) => _active.Contains(tile) ? Grid9Topology.RowOf(tile) : -1;
 
-        /// <summary>格子在网格里的稳定排序键（列优先，再行）。</summary>
+        /// <summary>格子在正式拓扑里的稳定排序键（A1=0 .. B4=8）。</summary>
         public int OrderOf(int tile)
         {
-            int c = ColumnOf(tile);
-            int r = RowOf(tile);
-            if (c < 0 || r < 0) return int.MaxValue;
-            int rows = Math.Max(RowCount, 1);
-            return c * rows + r;
+            if (!_active.Contains(tile)) return int.MaxValue;
+            return Grid9Topology.OrderOf(tile);
         }
 
-        /// <summary>标准四邻：0=上(-行) 1=下(+行) 2=左(-列) 3=右(+列)；没有格子返回 0。</summary>
+        /// <summary>
+        /// 直接邻居（兼容旧 4 向枚举调用）：按稳定棋盘序返回第 dir 个直接邻居；
+        /// 不存在或越界返回 0。九格营地每格最多 4 个直接邻居（端点 2 个 / 下排端 3 个）。
+        /// </summary>
         public int Neighbor(int tile, int dir)
         {
-            switch (dir)
-            {
-                case 0: return Offset(tile, 0, -1);
-                case 1: return Offset(tile, 0, 1);
-                case 2: return Offset(tile, -1, 0);
-                case 3: return Offset(tile, 1, 0);
-                default: return 0;
-            }
+            if (!_active.Contains(tile) || dir < 0) return 0;
+            List<int> list = NeighborsOf(tile);
+            return dir < list.Count ? list[dir] : 0;
         }
 
         /// <summary>(col,row) 处的格子序号；不存在 / 未激活返回 0。</summary>
         public int TileAt(int col, int row)
         {
-            if (col < 0 || row < 0 || col >= ColumnCount || row >= RowCount) return 0;
-            return _cellToTile.TryGetValue(Key(col, row), out int tile) ? tile : 0;
+            if (!_cellToTile.TryGetValue(Key(col, row), out int tile)) return 0;
+            return _active.Contains(tile) ? tile : 0;
         }
 
         /// <summary>
-        /// **唯一的邻接查询**：`GetNeighbors(col, row, AxisMask)`。
-        ///   · Vertical   —— 同列、行 ±radius；
-        ///   · Horizontal —— 同行、列 ±radius；
-        ///   · All        —— 四邻（先竖后横，结果稳定有序）。
-        /// 不存在的格子直接跳过；**绝不用 tile 序号 ±1 推相邻**（那会跨列串行）。
+        /// 唯一邻接查询（按真实邻接步数）：
+        ///   · Vertical   = 跨行相邻（A↔B）；
+        ///   · Horizontal = 同排左右相邻；
+        ///   · All        = 全部直接相邻（跨行 + 同排）；
+        /// radius > 1 时沿同一种边 BFS 走真实邻接步数（不按坐标直线猜）。
+        /// 结果按默认棋盘序稳定返回，不含自身与重复格。
         /// </summary>
         public List<int> GetNeighbors(int col, int row, AxisMask mask, int radius = 1)
         {
             var list = new List<int>();
-            if (mask == AxisMask.None) return list;
-            int r = Math.Max(radius, 1);
-            for (int step = 1; step <= r; step++)
-            {
-                if ((mask & AxisMask.Vertical) != 0)
-                {
-                    AddIf(list, col, row - step);
-                    AddIf(list, col, row + step);
-                }
-                if ((mask & AxisMask.Horizontal) != 0)
-                {
-                    AddIf(list, col - step, row);
-                    AddIf(list, col + step, row);
-                }
-            }
-            return list;
+            int tile = TileAt(col, row);
+            if (tile <= 0 || mask == AxisMask.None) return list;
+            return NeighborsOf(tile, mask, radius);
         }
 
-        private void AddIf(List<int> list, int col, int row)
+        public List<int> NeighborsOf(int tile, AxisMask mask = AxisMask.All, int radius = 1)
         {
-            int t = TileAt(col, row);
-            if (t > 0) list.Add(t);
+            var result = new List<int>();
+            if (!_active.Contains(tile) || mask == AxisMask.None) return result;
+            int maxStep = Math.Max(radius, 1);
+            var seen = new HashSet<int> { tile };
+            var frontier = new List<int> { tile };
+            for (int step = 1; step <= maxStep && frontier.Count > 0; step++)
+            {
+                var next = new List<int>();
+                foreach (int cur in frontier)
+                {
+                    foreach (int n in Grid9Topology.NeighborsByAxis(cur, mask))
+                    {
+                        if (!_active.Contains(n) || !seen.Add(n)) continue;
+                        result.Add(n);
+                        next.Add(n);
+                    }
+                }
+                frontier = next;
+            }
+            result.Sort((a, b) => OrderOf(a).CompareTo(OrderOf(b)));
+            return result;
         }
 
         /// <summary>某个格子 (col,row) 的坐标；调试/自检用。</summary>
@@ -244,40 +236,31 @@ namespace WarIsland.Model
             return col >= 0 && row >= 0;
         }
 
-        /// <summary>跨格偏移（列 +dc、行 +dr）；目标不存在 / 未激活返回 0。</summary>
+        /// <summary>逻辑坐标偏移；越界/不存在返回 0（仅用于兼容旧调用，不参与正式邻接）。</summary>
         public int Offset(int tile, int dCol, int dRow)
         {
             int c = ColumnOf(tile);
             int r = RowOf(tile);
             if (c < 0 || r < 0) return 0;
-            int nc = c + dCol;
-            int nr = r + dRow;
-            if (nc < 0 || nc >= ColumnCount || nr < 0 || nr >= RowCount) return 0;
-            return _cellToTile.TryGetValue(Key(nc, nr), out int found) ? found : 0;
+            return TileAt(c + dCol, r + dRow);
         }
 
-        /// <summary>两格的曼哈顿格距；任一格不在网格上返回 int.MaxValue。</summary>
+        /// <summary>真实邻接最短步数（BFS）；非法/不连通返回 int.MaxValue。</summary>
         public int Manhattan(int a, int b)
         {
-            int ca = ColumnOf(a);
-            int ra = RowOf(a);
-            int cb = ColumnOf(b);
-            int rb = RowOf(b);
-            if (ca < 0 || ra < 0 || cb < 0 || rb < 0) return int.MaxValue;
-            return Math.Abs(ca - cb) + Math.Abs(ra - rb);
+            if (!_active.Contains(a) || !_active.Contains(b)) return int.MaxValue;
+            int steps = Grid9Topology.Steps(a, b);
+            return steps < 0 ? int.MaxValue : steps;
         }
 
-        /// <summary>当前第一个应该填的格子（列优先、行优先，跳过已占/未激活）。0 = 满了。</summary>
+        /// <summary>当前第一个应该填的格子（默认空间顺序 A1→A2→…→B4，跳过已占/未激活）。0 = 满了。</summary>
         public int NextFillTile(ICollection<int> occupied)
         {
-            for (int c = 0; c < ColumnCount; c++)
+            foreach (Grid9Cell cell in Grid9Topology.Cells)
             {
-                for (int r = 0; r < RowCount; r++)
-                {
-                    if (!_cellToTile.TryGetValue(Key(c, r), out int tile)) continue;
-                    if (occupied != null && occupied.Contains(tile)) continue;
-                    return tile;
-                }
+                if (!_active.Contains(cell.Tile)) continue;
+                if (occupied != null && occupied.Contains(cell.Tile)) continue;
+                return cell.Tile;
             }
             return 0;
         }
@@ -285,11 +268,11 @@ namespace WarIsland.Model
         public List<int> EmptyTiles(ICollection<int> occupied)
         {
             var list = new List<int>();
-            for (int i = 0; i < Tiles.Count; i++)
+            foreach (Grid9Cell cell in Grid9Topology.Cells)
             {
-                int t = Tiles[i].Index;
-                if (occupied != null && occupied.Contains(t)) continue;
-                list.Add(t);
+                if (!_active.Contains(cell.Tile)) continue;
+                if (occupied != null && occupied.Contains(cell.Tile)) continue;
+                list.Add(cell.Tile);
             }
             return list;
         }
@@ -300,12 +283,9 @@ namespace WarIsland.Model
             errors.AddRange(Notes);
             if (Tiles.Count == 0) return errors;
 
-            if (RowCount < 1 || ColumnCount < 1)
-                errors.Add("棋盘列/行数为 0");
-            // 2026-12-08 BATON_B：冻结规格 5 列 × 4 行 = 20 格；这里只挡"多到不像棋盘"的底壳，
-            // 精确的 5×4 断言在 Tests/checks（board 配置 + 底壳一致性）里。
-            if (RowCount > 6)
-                errors.Add($"棋盘每列 {RowCount} 行，BATON_B 冻结规格是 4 行/列（检查底壳 tiles）");
+            Grid9Topology.ValidateGeometry(Tiles, errors);
+            if (RowCount != Grid9Topology.RowCount || ColumnCount != Grid9Topology.MaxCols)
+                errors.Add($"棋盘逻辑规模应为 {Grid9Topology.MaxCols} 列 × {Grid9Topology.RowCount} 行（A排5+B排4），现在 {ColumnCount}×{RowCount}");
 
             var seen = new HashSet<int>();
             foreach (TacticalTile t in Tiles)
@@ -316,17 +296,6 @@ namespace WarIsland.Model
                     errors.Add($"棋盘格子 {t.Index} 不是玩家侧");
                 if (t.Index == KeepTile)
                     errors.Add($"主堡格 {t.Index} 不该出现在可建造列表里");
-            }
-
-            for (int c = 0; c < ColumnCount; c++)
-            {
-                int count = 0;
-                for (int r = 0; r < RowCount; r++)
-                {
-                    if (_cellToTile.ContainsKey(Key(c, r))) count++;
-                }
-                if (count == 0)
-                    errors.Add($"棋盘第 {c} 列没有任何格子");
             }
             return errors;
         }

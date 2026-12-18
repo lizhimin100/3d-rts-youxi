@@ -717,11 +717,15 @@ func _unit_card_vars(uid: String, star: int) -> Dictionary:
 	return v
 
 
-## 规划棋盘应有格子数（唯一真源 = planning.json 的 board.cols × board.rows）。
-## 取景探针用它判断"20 格是否全在画面里"，不在检查里写死 18/20。
+## 规划棋盘应有格子数（唯一真源 = Model 给的玩家 build 格，九格正式入口 = 9）。
+## 取景探针用它判断"全部正式格是否都在画面里"，不在检查里写死 18/20。
 func _board_tile_count() -> int:
-	var b: Dictionary = _planning.get("board", {})
-	return maxi(int(b.get("cols", 0)) * int(b.get("rows", 0)), 1)
+	var n := 0
+	for raw in _arena.get("tiles", []):
+		var t: Dictionary = raw
+		if String(t.get("side", "")) == "player" and String(t.get("role", "")) == "build":
+			n += 1
+	return maxi(n, 1)
 
 
 func _enter_planning_scene() -> void:
@@ -3098,7 +3102,7 @@ func _refresh(force: bool) -> void:
 		_planning_scene.call("sync_hud_top_ndc", _hud_top_ndc())
 		var fm: Dictionary = _planning_scene.call("framing_measure", _hud_rects(), _hud_top_bar_bottom())
 		var fr: Dictionary = fm.get("framing", {})
-		planning_probe = "all_20=%d bad_zone=%d overlap=%d aim=%d corners=%d dist=%.1f dz=%.1f" % [
+		planning_probe = "all_9=%d bad_zone=%d overlap=%d aim=%d corners=%d dist=%.1f dz=%.1f" % [
 			1 if bool(fm.get("ok", false)) else 0, int(fm.get("bad_zone", -1)),
 			int(fm.get("bad_overlap", -1)), int(fm.get("bad_aim", -1)),
 			1 if bool(fm.get("corners_on_ground", false)) else 0,

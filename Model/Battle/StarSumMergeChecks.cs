@@ -141,7 +141,7 @@ namespace WarIsland.Model
             {
                 Board = BoardSession.Create(cfg, units, shell, layout, seed, new List<string>());
                 Board.BeginPlanning();
-                BoardBuilding b = Board.BuildingAtColRow(0, 1);
+                BoardBuilding b = Board.BuildingAtColRow(1, 0);
                 BarracksTile = b == null ? 0 : b.Tile;
                 Board.Match.AddCp(30);
             }

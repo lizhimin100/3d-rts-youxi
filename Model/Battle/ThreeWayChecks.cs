@@ -142,7 +142,7 @@ namespace WarIsland.Model
                 var row = new StarTierProbeRow { BuildingStar = star };
                 BoardSession board = BoardSession.Create(cfg, units, shell, layout, 100 + star, new List<string>());
                 board.BeginPlanning();
-                int tile = board.BuildingAtColRow(0, 1) != null ? board.BuildingAtColRow(0, 1).Tile : 0;
+                int tile = board.BuildingAtColRow(1, 0) != null ? board.BuildingAtColRow(1, 0).Tile : 0;
                 bool starSet = board.SetBuildingStarForCheck(tile, star);
                 board.Match.AddToHand(board.Match.NewInstance("attack_infantry", 1, false, false));
                 var produced = new List<PlannedSquad>();
@@ -163,12 +163,12 @@ namespace WarIsland.Model
             }
 
             // ---- ② 策略对撞（真实 CheckTarget） ----
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 0, 1));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 1, 0));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 0, 1));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "attack_infantry", 3, 0));
             probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 1, 0));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 0, 1));
-            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 1, 2, "build_archery_range"));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "defense_watchtower", 3, 0));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 1, 0));
+            probe.StrategyRows.AddRange(ProbeStrategy(cfg, units, shell, layout, "ambush", 2, 1, "build_archery_range"));
 
             // ---- ③ 只有塔活着 → 光点池必须为 0 ----
             if (rules != null && arena != null && level != null)
@@ -239,7 +239,7 @@ namespace WarIsland.Model
             CardInstance normal = board.Match.NewInstance(normalCardId, 1, false, false);
             board.Match.AddToHand(normal);
             int normalBefore = PileTotal(board.Match);
-            bool normalPlayed = board.PlayAt(normal.Token, board.Arena.TileAt(0, 1)).Ok;
+            bool normalPlayed = board.PlayAt(normal.Token, board.Arena.TileAt(1, 0)).Ok;
             row.PileBeforeNormal = normalBefore;
             row.PileAfterNormal = PileTotal(board.Match);
 

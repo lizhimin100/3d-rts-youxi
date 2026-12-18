@@ -105,11 +105,11 @@ namespace WarIsland.Model
             // ---- ② 真实棋盘：通用征募 + 被动邻格 ----
             var board = BoardSession.Create(cfg, units, shellDict, layoutDict, 9101, new List<string>());
             board.BeginPlanning();
-            BoardBuilding barracks = board.BuildingAtColRow(0, 1);
-            BoardBuilding farm = board.BuildingAtColRow(0, 0);
-            BoardBuilding tower = board.BuildingAtColRow(1, 0);
+            BoardBuilding barracks = board.BuildingAtColRow(1, 0);
+            BoardBuilding farm = board.BuildingAtColRow(0, 1);
+            BoardBuilding tower = board.BuildingAtColRow(3, 0);
             report.Expect(barracks != null && farm != null && tower != null,
-                "统一策略：开局棋盘 = 兵营(0,1) + 农场(0,0) + 哨塔(0,2)",
+                "统一策略：开局棋盘 = 兵营A2(1,0) + 农场B1(0,1) + 哨塔A4(3,0)",
                 $"barracks={(barracks == null ? "null" : barracks.DefId)} farm={(farm == null ? "null" : farm.DefId)} tower={(tower == null ? "null" : tower.DefId)}");
             if (barracks == null || farm == null || tower == null) return report;
 
@@ -127,7 +127,7 @@ namespace WarIsland.Model
             int horizontalRow = board.Arena.RowOf(farm.Tile);
             int horizontalTile = horizontalCol < cfg.Cols ? board.Arena.TileAt(horizontalCol, horizontalRow) : 0;
             report.Expect(vertical.Contains(barracks.Tile) && (horizontalTile == 0 || !vertical.Contains(horizontalTile)),
-                "统一策略：粮食给养作用域 = 正上/正下（包含兵营格，不含右邻格）",
+                "统一策略：粮食给养作用域 = 跨行邻居（包含兵营格，不含同排右邻格）",
                 $"vertical={string.Join(",", vertical)} horizontal={horizontalTile}");
 
             // 反着验：弩兵训练牌能落兵营（旧「兵营只能出近战」的固定兵种池已废除）。
@@ -218,7 +218,7 @@ namespace WarIsland.Model
 
             var board2 = BoardSession.Create(cfg, units, shellDict, layoutDict, 9102, new List<string>());
             board2.BeginPlanning();
-            BoardBuilding barracks2 = board2.BuildingAtColRow(0, 1);
+            BoardBuilding barracks2 = board2.BuildingAtColRow(1, 0);
             board2.Match.AddCp(20);
             CardInstance inf4 = board2.Match.NewInstance("attack_infantry", 1, false, false);
             board2.Match.AddToHand(inf4);
@@ -244,7 +244,7 @@ namespace WarIsland.Model
             cfg.Buildings["barracks"].Strategies.Remove(forge.Id);
             var board3 = BoardSession.Create(cfg, units, shellDict, layoutDict, 9103, new List<string>());
             board3.BeginPlanning();
-            BoardBuilding barracks3 = board3.BuildingAtColRow(0, 1);
+            BoardBuilding barracks3 = board3.BuildingAtColRow(1, 0);
             board3.Match.AddCp(20);
             CardInstance inf5 = board3.Match.NewInstance("attack_infantry", 1, false, false);
             board3.Match.AddToHand(inf5);

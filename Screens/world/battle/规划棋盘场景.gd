@@ -38,8 +38,8 @@ var _shell: Dictionary = {}
 var _look: Dictionary = {}
 var _board_theme: Dictionary = {}
 var _tile_spec: Dictionary = {}
-## 规划期应有格子数（= planning.json 的 board.cols × rows；20）。取景断言读它，不在检查里写死。
-var _expected_tiles := 20
+## 规划期应有格子数（= Model 给的玩家 build 格；正式九格 = 9）。取景断言读它，不在检查里写死。
+var _expected_tiles := 9
 ## planning.json › board.framing（俯角 / 安全区 / 塔顶探针）。
 var _framing: Dictionary = {}
 
@@ -50,7 +50,7 @@ func build(ctx: Dictionary) -> void:
 	_look = ctx.get("look", {})
 	_board_theme = ctx.get("board_theme", {})
 	_tile_spec = ctx.get("tile_spec", {})
-	_expected_tiles = maxi(int(ctx.get("expected_tiles", 20)), 1)
+	_expected_tiles = maxi(int(ctx.get("expected_tiles", 9)), 1)
 	_framing = ctx.get("framing", {})
 	var env: RefCounted = (load(ENV_PATH) as Script).new()
 	env.call("build", self, _look)
@@ -141,7 +141,7 @@ func ground_at_screen(pos: Vector2) -> Vector3:
 func tile_at(x: float, z: float) -> int:
 	for t in _arena.get("tiles", []):
 		var d: Dictionary = t
-		if String(d.get("role", "build")) != "build":
+		if String(d.get("side", "player")) != "player" or String(d.get("role", "build")) != "build":
 			continue
 		var hw := float(d.get("w", 4.0)) * 0.5 + TILE_PICK_SLACK
 		var hd := float(d.get("d", 4.0)) * 0.5 + TILE_PICK_SLACK

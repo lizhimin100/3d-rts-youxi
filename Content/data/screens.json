@@ -406,7 +406,7 @@
 				],
 				[
 					"planning_probe",
-					"all_20=1"
+					"all_9=1"
 				],
 				[
 					"planning_probe",
@@ -476,7 +476,7 @@
 				],
 				[
 					"planning_probe",
-					"all_20=1"
+					"all_9=1"
 				],
 				[
 					"space_probe",
@@ -6334,7 +6334,362 @@
 			"defer_camera": true,
 			"wait_after": 0.25,
 			"$note": "精英战候选变体；树密度 1.7x 由 StageVariantConfig.tree_density 驱动，--check 已断言区间 [1.6,1.8]。"
+		},
+	"camp_grid9": {
+			"description": "CAMP_REFORGE_03 正式九格规划入口：上 5(A1..A5) + 下 4(B1..B4) 半格错位，A2 兵营 / B1 农场 / A4 哨塔，完整营地与 HUD",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"planning_probe",
+					"all_9=1"
+				],
+				[
+					"planning_probe",
+					"overlap=0"
+				],
+				[
+					"planning_probe",
+					"aim=0"
+				],
+				[
+					"space_probe",
+					"hs=barracks:"
+				]
+			],
+			"wait_after": 0.8
+		},
+	"camp_grid9_full": {
+			"description": "CAMP_REFORGE_03 正式九格铺满：真实拖 6 张不同建造牌填满 A1/A3/A5/B2/B3/B4，检查 9 格空间与遮挡",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_add_cp",
+					"args": [
+						30
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_farm"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_archery_range"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_blacksmith"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_lumber_mill"
+					],
+					"wait": 0.15
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_town_hall"
+					],
+					"wait": 0.15
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to_tile": 2,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [["built_count", "4"]]
+				},
+				{
+					"card": "BuildCard_build_farm",
+					"to_tile": 4,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [["built_count", "5"]]
+				},
+				{
+					"card": "BuildCard_build_archery_range",
+					"to_tile": 6,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [["built_count", "6"]]
+				},
+				{
+					"card": "BuildCard_build_blacksmith",
+					"to_tile": 8,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [["built_count", "7"]]
+				},
+				{
+					"card": "BuildCard_build_lumber_mill",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [["built_count", "8"]]
+				},
+				{
+					"card": "BuildCard_build_town_hall",
+					"to_tile": 10,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"9"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"built_count",
+					"9"
+				],
+				[
+					"planning_probe",
+					"all_9=1"
+				]
+			],
+			"wait_after": 0.6
+		},
+	"camp_grid9_production": {
+			"description": "CAMP_REFORGE_03 正式九格生产：B3 新建兵营 + A2/B3 两格真实拖进攻牌产兵，军团陈列分别归属来源建筑",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.2
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
+				},
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [["army_units", ">=7"]]
+				},
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.22,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"army_units",
+							">=10"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"built_count",
+					"4"
+				],
+				[
+					"army_units",
+					">=10"
+				],
+				[
+					"model_instances",
+					">=3"
+				]
+			],
+			"wait_after": 0.8
+		},
+	"camp_grid9_target": {
+			"description": "CAMP_REFORGE_03 正式九格目标：B 行 B3 空格真实拖建造牌悬停，翠绿合法高亮命中该格（拖拽中截图）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "BuildCard_build_barracks",
+					"to_tile": 9,
+					"steps": 10,
+					"hold": 0.3,
+					"capture": true,
+					"expect_state": [
+						[
+							"build_aim_probe",
+							"aim=1"
+						],
+						[
+							"build_aim_probe",
+							"hover=9"
+						],
+						[
+							"build_aim_probe",
+							"empty=6"
+						],
+						[
+							"build_aim_probe",
+							"stack=1"
+						],
+						[
+							"hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.35,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						],
+						[
+							"hand_count",
+							"5"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						],
+						[
+							"build_aim_probe",
+							"aim=0"
+						]
+					]
+				}
+			],
+			"wait_after": 0.4
+		},
+	"camp_grid9_cancel": {
+			"description": "CAMP_REFORGE_03 正式九格取消：A 行兵营格拖拽悬停后右键取消，卡牌/CP/棋盘/选中态完整恢复",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 8,
+					"hold": 0.26,
+					"expect_state": [
+						[
+							"aim_probe",
+							"tile=3 state=legal ring=1"
+						],
+						[
+							"hand_probe",
+							"aim_on=1"
+						],
+						[
+							"hand_probe",
+							"prod=1"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.7,
+					"expect_after": [
+						[
+							"army_units",
+							"<=0"
+						],
+						[
+							"hand_count",
+							"5"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						],
+						[
+							"hand_probe",
+							"cards=5"
+						],
+						[
+							"hand_probe",
+							"drag=0 sel=0"
+						],
+						[
+							"hand_probe",
+							"aim_on=0"
+						],
+						[
+							"hand_probe",
+							"prod=0"
+						],
+						[
+							"aim_probe",
+							"state=none"
+						],
+						[
+							"built_count",
+							"3"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"hand_probe",
+					"cp=3/3"
+				],
+				[
+					"hand_probe",
+					"cards=5"
+				]
+			],
+			"wait_after": 0.45
 		}
-
 	}
 }

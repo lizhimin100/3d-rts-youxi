@@ -167,30 +167,31 @@
 		]
 	},
 	"board": {
+		"topology": "grid9",
 		"cols": 5,
-		"rows": 4,
-		"note": "严格二维：col ∈ [0,cols) 由西向东、row ∈ [0,rows) 由北向南。2026-12-08 BATON_B：5 列 × 4 行 = 20 格，格子物理尺寸沿用底壳（7.0m × 7.0m，中心距 8.3m），不缩小。",
+		"rows": 2,
+		"note": "正式九格营地（CAMP_REFORGE_03）：A 排 5 格 A1..A5 + B 排 4 格 B1..B4 居中错开半格；稳定顺序 A1→…→B4；坐标/邻接以 Model Grid9Topology 为准，格子物理尺寸 7.0m×7.0m / 中心距 8.3m 不缩小。",
 		"start": [
 			{
-				"building": "farm",
-				"col": 0,
+				"building": "barracks",
+				"col": 1,
 				"row": 0,
 				"star": 1
 			},
 			{
-				"building": "barracks",
+				"building": "farm",
 				"col": 0,
 				"row": 1,
 				"star": 1
 			},
 			{
 				"building": "watchtower",
-				"col": 1,
+				"col": 3,
 				"row": 0,
 				"star": 1
 			}
 		],
-		"start_note": "开局预设（L 型）：1★ 农场 (0,0) + 1★ 兵营 (0,1) + 1★ 哨塔 (1,0)。农场与兵营同列上下相邻（粮食给养作用域），哨塔在农场右侧。",
+		"start_note": "开局预设（九格等价映射）：A2 兵营 + B1 农场 + A4 哨塔。农场 B1 与兵营 A2 跨行相邻（粮食给养生效）；A2/A4 与优先映射一致，农场改置 B1 以满足旧支援契约（农场跨行邻接兵营）。",
 		"framing": {
 			"note": "规划期取景旋钮（BATON_B 暴露给制作人）：安全区 NDC + 俯角 + 塔顶探针高度 + 浮点余量。缺字段一律回落 战役镜头.gd 的常量。",
 			"pitch_deg": 58.0,
