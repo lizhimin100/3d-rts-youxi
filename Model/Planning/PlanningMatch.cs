@@ -151,6 +151,28 @@ namespace WarIsland.Model
         /// 开战落地时与本体状态合并（<see cref="BattleSim.StampBodyStatuses"/>）。
         /// </summary>
         public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
+
+        // ---- CAMP_REFORGE_05A：生产结果的来源口径（预览 / 正式生产 / 快照读同一份）----
+        /// <summary>
+        /// 这条结果是怎么来的（<see cref="ProductionOrigins"/>）：
+        /// base / converted / replaced / replaced_left / command_add / external_farm / permanent / strategy_bonus。
+        /// **外部追加与主体必须分开**，否则玩家读不出"6 名步兵里哪 4 名是兵营、哪 2 名是农场"。
+        /// </summary>
+        public string Origin = ProductionOrigins.Base;
+        /// <summary>
+        /// 真正的**来源建筑定义**（外部追加时 = 农场；主体 = 发动生产的那座建筑）。
+        /// 与 <see cref="SourceBuilding"/> 的区别：SourceBuilding 是战斗光环口径的"产兵建筑"，
+        /// 这里保留"这份人数是谁给的"这一层快照。
+        /// </summary>
+        public string OriginBuilding = "";
+        /// <summary>真正的来源建筑**实例身份**（0 = 非建筑来源，如常驻词条）。</summary>
+        public int OriginBuildingId;
+        /// <summary>真正的来源建筑**生产时格子**（外部追加 = 农场所在格）。</summary>
+        public int OriginTile;
+
+        public bool IsExternal => Origin == ProductionOrigins.ExternalFarm ||
+                                  Origin == ProductionOrigins.Permanent ||
+                                  Origin == ProductionOrigins.StrategyBonus;
     }
 
     /// <summary>本轮生效的策略加成。</summary>
@@ -273,8 +295,8 @@ namespace WarIsland.Model
         /// </summary>
         public readonly List<DeckEvent> DeckEvents = new List<DeckEvent>();
         /// <summary>
-        /// 每张手牌的来源：`opening`（首轮固定起手）/ `draw`（从抽牌堆抽到）/
-        /// `reshuffle`（这一张是重洗弃牌堆之后才抽到的）。长度 = Hand.Count。
+        /// 每张手牌的来源：`draw`（从抽牌堆抽到）/ `reshuffle`（这一张是重洗弃牌堆之后才抽到的）。
+        /// 长度 = Hand.Count；CAMP_REFORGE_06A 起未打出的手牌跨轮保留，对应来源条目保持不变。
         /// </summary>
         public readonly List<string> HandSources = new List<string>();
         /// <summary>本轮抽牌过程中触发过几次「弃牌堆洗回抽牌堆」。</summary>
@@ -313,27 +335,21 @@ namespace WarIsland.Model
 
         private readonly Rng _rng;
         private int _serial;
-        /// <summary>
-        /// 首轮是否吃 `planning.json › hand.opening` 的**固定起手**（BATON_I-1）。
-        ///
-        /// 正式游玩必须给 `false`：固定起手会按 defId 从抽牌堆里挑牌，
-        /// 完全绕过洗牌顺序 —— 种子再真随机，首轮 5 张也永远一模一样。
-        /// 只有"要确定性首手"的自检 / 旧卡面演示才允许 `true`。
-        /// </summary>
-        private readonly bool _useOpeningHand;
+        /// <summary>CAMP_REFORGE_06A：同一 PlanningIndex 内 EndPlanning 幂等（避免重复触发诅咒末结算）。</summary>
+        private int _lastEndedPlanningIndex = -1;
 
         /// <summary>
-        /// `deck == null` → 用 planning.json 的初始 12 张；
+        /// `deck == null` → 用 planning.json › cards[].count 定义的正式初始牌组（CAMP_REFORGE_06A：5 张）；
         /// `deck != null` → 用宿主给的副本（长局持久牌组 / 已锻造 `+` 态），
         /// 空列表就是空牌组（不偷偷回退到初始牌组）。
+        /// 首轮起手与后续抽牌走同一条 DrawCards 路径（真随机，无固定起手脚本）。
         /// </summary>
         public PlanningMatch(PlanningConfig cfg, UnitCatalog units, int seed,
-            IReadOnlyList<DeckCardSpec> deck = null, bool useOpeningHand = true)
+            IReadOnlyList<DeckCardSpec> deck = null)
         {
             Cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             Units = units ?? throw new ArgumentNullException(nameof(units));
             _rng = new Rng(seed);
-            _useOpeningHand = useOpeningHand;
 
             if (deck == null)
             {
@@ -381,6 +397,7 @@ namespace WarIsland.Model
             PermanentPlayed.Clear();
             HandSources.Clear();
             DeckEvents.Clear();
+            _lastEndedPlanningIndex = -1;
             _serial = 0;
             if (deck == null) return;
             for (int i = 0; i < deck.Count; i++)
@@ -432,46 +449,28 @@ namespace WarIsland.Model
             Mods.Reset();
             Actions.Clear();
             DeckEvents.Clear();
-            HandSources.Clear();
             ReshuffleThisRound = 0;
             ExtraPop = 0;
             PendingChoice = null;
             int drawPenalty = Math.Max(PendingDrawPenalty, 0);
             PendingDrawPenalty = 0;
-            // 兜底：正常流程 Hand 一定在上一次 EndPlanning 清空了；万一有人连调两次
-            // BeginPlanning（自检/调试），未打出的牌必须进弃牌堆，绝不凭空蒸发。
-            if (Hand.Count > 0) DiscardHand();
 
-            if (PlanningIndex == 1 && _useOpeningHand && Cfg.OpeningHand.Count > 0)
-            {
-                foreach (var id in Cfg.OpeningHand)
-                {
-                    CardInstance inst = TakeFromDrawPile(id);
-                    if (inst != null)
-                    {
-                        Hand.Add(inst);
-                        HandSources.Add("opening");
-                        ApplyOnDraw(inst);
-                    }
-                    else Actions.Add("missing_opening:" + id);
-                }
-                // 指挥所若在首轮就存在（自检/自定义开局），额外抽牌同样生效。
-                if (ExtraDraw > 0) DrawCards(ExtraDraw);
-            }
-            else
-            {
-                DrawCards(Math.Max(0, Cfg.Draw + Math.Max(ExtraDraw, 0) - drawPenalty));
-                if (drawPenalty > 0) Actions.Add($"draw_penalty:{drawPenalty}");
-            }
+            // CAMP_REFORGE_06A：Hand / HandSources 跨规划回合保留（旧「兜底弃手」「固定起手脚本」已解除）。
+            // 首轮尝试抽 opening_draw 张，后续每轮尝试抽 round_draw 张；
+            // DrawCards 自己按手牌空位 / 实际可抽牌数执行，抽牌堆不足才洗回弃牌堆，无牌可抽正常结束。
+            int baseDraw = PlanningIndex == 1 ? Cfg.OpeningDraw : Cfg.RoundDraw;
+            DrawCards(Math.Max(0, baseDraw + Math.Max(ExtraDraw, 0) - drawPenalty));
+            if (drawPenalty > 0) Actions.Add($"draw_penalty:{drawPenalty}");
         }
 
         /// <summary>
-        /// 收牌：**只**把未打出的手牌移进弃牌堆。
+        /// 收规划（CAMP_REFORGE_06A）：
+        ///   ① 先结算"回合结束仍在手牌"的诅咒惩罚（每条诅咒只算一次，同一 PlanningIndex 幂等）；
+        ///   ② **不再统一弃掉普通手牌** —— 未打出的手牌全部保留（实例身份 / 永久升级 / 附魔 / 来源不变）；
+        ///   ③ 只清理本轮临时效果：免费标志（FreeThisTurn）、三合一标记（FromMerge）、混沌现摇费用（CostOverride）。
         ///
-        /// 2026-12-05 BATON_8 关键修正：这里**严禁**把弃牌堆并回抽牌堆、**严禁**洗牌。
-        /// 旧实现每轮结束都把弃牌洗回，导致"每轮手牌雷同"（《杀戮尖塔》式循环被破坏）。
-        /// 真正的重洗只发生在下一轮开场的 <see cref="DrawCards"/> 里（抽空才洗）。
-        /// 三合一产物如果本轮没打出去 → **剥离免费标签**，作为正常高费高星牌进弃牌堆。
+        /// 打出的牌已在出牌当刻按各自生命周期进弃牌堆 / 废除堆 / 常驻区（<see cref="BoardSession"/> 唯一入口）；
+        /// 抽牌堆不足时才在下一轮 <see cref="DrawCards"/> 里把弃牌堆洗回补抽（严禁在结束规划时并回）。
         /// </summary>
         public void EndPlanning()
         {
@@ -479,15 +478,35 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 收牌并结算"回合结束仍在手牌"的诅咒惩罚（BATON_F）：
+        /// 结束规划并结算诅咒末惩罚（BATON_F，CAMP_REFORGE_06A 保留）：
         ///   · lose_hp     —— 通过 sink 把伤害打到玩家本体（棋盘层不认识血量）；
         ///   · draw_penalty—— 记进 <see cref="PendingDrawPenalty"/>，下一轮抽牌时扣。
-        /// 惩罚只按**收牌前的手牌**算一次；随后照常弃光手牌。
+        /// 惩罚只按本次结束规划时的手牌算一次；随后保留手牌（只清临时费用/免费标志），不弃牌。
         /// </summary>
         public void EndPlanning(ICardEffectSink sink)
         {
+            if (_lastEndedPlanningIndex == PlanningIndex) return;
+            _lastEndedPlanningIndex = PlanningIndex;
             ApplyCurseHandEnd(sink);
-            DiscardHand();
+            ClearTemporaryHandState();
+        }
+
+        /// <summary>
+        /// 结束规划时清理本轮明确到期的临时状态；牌本身留在手牌里（CAMP_REFORGE_06A RULE B）。
+        /// 保留牌不会重新触发「抽到效果」（ApplyOnDraw 只在 DrawCards 新抽到时调用）。
+        /// </summary>
+        private void ClearTemporaryHandState()
+        {
+            for (int i = 0; i < Hand.Count; i++)
+            {
+                CardInstance inst = Hand[i];
+                if (inst == null) continue;
+                if (!inst.FreeThisTurn && !inst.FromMerge && inst.CostOverride < 0) continue;
+                inst.FreeThisTurn = false;
+                inst.FromMerge = false;
+                inst.CostOverride = -1;
+                Actions.Add($"temp_cleared:{inst.DefId}");
+            }
         }
 
         private void ApplyCurseHandEnd(ICardEffectSink sink)
@@ -515,48 +534,16 @@ namespace WarIsland.Model
             if (drawPenalty > 0) PendingDrawPenalty += drawPenalty;
         }
 
-        /// <summary>把当前手牌全部移入弃牌堆（未打出的三合一产物会剥离免费标签）。</summary>
-        private void DiscardHand()
-        {
-            if (Hand.Count == 0) return;
-            int n = 0;
-            for (int i = 0; i < Hand.Count; i++)
-            {
-                CardInstance inst = Hand[i];
-                if (inst.FreeThisTurn)
-                {
-                    CardInstance normal = inst.Clone();
-                    normal.FreeThisTurn = false;
-                    normal.Serial = ++_serial;
-                    Actions.Add($"merge_card_discarded:{normal.DefId}@{normal.Star}");
-                    Discard.Add(normal);
-                }
-                else
-                {
-                    Discard.Add(inst);
-                }
-                n += 1;
-            }
-            Hand.Clear();
-            HandSources.Clear();
-            DeckEvents.Add(new DeckEvent
-            {
-                Kind = "discard",
-                Count = n,
-                HandIndex = 0,
-                DrawPileAfter = DrawPile.Count,
-            });
-        }
-
         // =================================================================
         // 手牌 / 牌堆
         // =================================================================
         /// <summary>
-        /// 回合开始抽牌（唯一实现）：
-        ///   · 逐张从 `DrawPile` 顶部抽进 `Hand`；
+        /// 抽牌（唯一实现，CAMP_REFORGE_06A）：
+        ///   · 逐张从 `DrawPile` 顶部抽进 `Hand`，不超过手牌上限 `MaxHand`（满手即停，不吞牌）；
         ///   · **只有抽牌堆空了、且还要继续抽**时，才把 `Discard` 全部洗回 `DrawPile`，
         ///     记一次 `reshuffle` 事件（表现层据此播重洗演出），然后继续抽；
-        ///   · 两边都空 → 停止（手牌不足 5 张是合法的）。
+        ///   · 两边都空 → 正常结束（不复制、不强制补满）。
+        ///   · 只对新抽到的牌调用 ApplyOnDraw；跨轮保留的牌不会再次触发抽到效果。
         /// </summary>
         public int DrawCards(int n)
         {
@@ -606,7 +593,7 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 抽到手牌的**唯一钩子**（BATON_F）：混沌附魔在这里现摇本回合费用。
-        /// 起手（opening）与普通抽牌都走它，所以"每次抽到手牌"口径只有一份。
+        /// 所有新抽到的牌（首轮 / 后续 / 重洗补抽）都走它；跨轮保留牌不调用，临时费用由 EndPlanning 清理。
         /// </summary>
         private void ApplyOnDraw(CardInstance inst)
         {
@@ -617,20 +604,6 @@ namespace WarIsland.Model
             int hi = Math.Max(inst.EnchantMax, lo);
             inst.CostOverride = _rng.RangeInt(lo, hi);
             Actions.Add($"enchant_chaos:{inst.DefId}={inst.CostOverride}");
-        }
-
-        private CardInstance TakeFromDrawPile(string defId)
-        {
-            for (int i = 0; i < DrawPile.Count; i++)
-            {
-                if (string.Equals(DrawPile[i].DefId, defId, StringComparison.Ordinal))
-                {
-                    CardInstance inst = DrawPile[i];
-                    DrawPile.RemoveAt(i);
-                    return inst;
-                }
-            }
-            return null;
         }
 
         private void Shuffle(List<CardInstance> list)
@@ -871,6 +844,9 @@ namespace WarIsland.Model
                 if (ReferenceEquals(Hand[i], inst))
                 {
                     Hand.RemoveAt(i);
+                    // CAMP_REFORGE_06A：来源记录与手牌一一对应 —— 移走手牌时同步移除同位置来源，
+                    // 保留牌原有来源不会错位到别的牌上。
+                    if (i < HandSources.Count) HandSources.RemoveAt(i);
                     return;
                 }
             }
@@ -932,12 +908,14 @@ namespace WarIsland.Model
             if (inst == null) return;
             if (Hand.Count >= Cfg.MaxHand)
             {
-                // 手牌满了：三合一产物不能凭空消失，直接进弃牌堆（并记一条日志给复盘）。
+                // 手牌满了：三合一产物 / 外部发牌不能凭空消失，直接进弃牌堆（并记一条日志给复盘）。
                 Actions.Add($"merge_card_overflow:{inst.DefId}@{inst.Star}");
                 Discard.Add(inst);
                 return;
             }
             Hand.Add(inst);
+            // 来源记录与手牌一一对应（外部发牌 / 三合一返牌按 draw 口径记，不影响 HUD 的雷洗演出判定）。
+            HandSources.Add("draw");
         }
 
         public CardInstance NewInstance(string defId, int star, bool free, bool fromMerge, bool upgraded = false)

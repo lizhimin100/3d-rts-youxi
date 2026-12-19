@@ -82,20 +82,20 @@ building.farm,农场,Farm,建筑显示名（开发者编辑器写回）
 building.barracks,兵营,Barracks,建筑显示名（开发者编辑器写回）
 building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回）
 building.keep.tip,你的主堡。它归零就输掉这一局。,Your keep. Lose it and you lose the run.,建筑悬停
-building.barracks.tip,老兵在此列队。本格训练任意兵种，并额外训练 2 名步兵。,Veterans form up here. Train any unit; also train 2 footmen.,建筑悬停
-building.farm.tip,麦浪压在阵地后方。上下相邻格每次部署单位 +1。,Wheat fields behind the line. Vertical neighbours gain +1 body per deployment.,建筑悬停
-building.watchtower.tip,石塔守住要道。本格可打出防守牌，构筑防御塔。,The tower holds the road. Play Defend cards here to build towers.,建筑悬停
-building.archery_range.tip,弩手在垛口校准弓弦。本格训练时按星级额外训练弩手。,Crossbowmen tune their strings here. Training here also trains crossbowmen by star.,卡牌/建筑/单位文案（BATON_12 口径）
+building.barracks.tip,老兵在此列队。本格按星级征募 4/5/6 名步兵。,Veterans form up here. Recruits 4/5/6 footmen by star.,建筑悬停
+building.farm.tip,麦浪压在阵地后方。同排紧邻的合法产能建筑每次征募外部追加 2/3/4 名步兵（左优先）。,Wheat fields behind the line. Feeds the adjacent producer in the same row (left first) with 2/3/4 extra footmen.,建筑悬停
+building.watchtower.tip,石塔守住要道。本格可打出防守牌，构筑 1/2/3 座哨塔（按星级）。,The tower holds the road. Play Defend cards here to raise 1/2/3 towers by star.,建筑悬停
+building.archery_range.tip,弩手在垛口校准弓弦。本格按星级征募 2/3/4 名弩手。,Crossbowmen tune their strings here. Recruits 2/3/4 crossbowmen by star.,卡牌/建筑/单位文案（CAMP_REFORGE_05B 口径）
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
 card.build_barracks,兵营,Barracks,卡牌显示名（开发者编辑器写回）
 card.strategy_forced_march,急行军,Forced March,卡牌显示名（开发者编辑器写回）
 card.strategy_bulwark,坚壁,Bulwark,卡牌显示名（开发者编辑器写回）
 card.strategy_focus,致命瞄准,Deadly Aim,卡牌显示名（开发者编辑器写回）
 card.attack_infantry,训练,Training,卡牌名（策略卡）
-card.attack_infantry.desc,【征募】训练 {count} 名步兵。,Train {count} infantry on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
-card.attack_infantry.tip,农场夹住兵营格时，每次训练 +1 名。,Each farm above or below the barracks adds 1 body.,卡牌悬停
+card.attack_infantry.desc,【征募】由落点建筑按星级征募基础部队：兵营出步兵、靶场出弩手。,Recruit the tile building's base troops by its star: footmen from barracks, crossbowmen from ranges.,卡牌说明（CAMP_REFORGE_05A 通用征募命令：不写死兵种与人数）
+card.attack_infantry.tip,建筑星级决定人数；农场的给养是额外的固定步兵。,The building's star sets the count; farms add extra footmen.,卡牌悬停
 card.defense_watchtower,防守,Defend,卡牌名（策略卡）
-card.defense_watchtower.desc,【工事】构筑 {count} 座哨塔。,Build {count} towers on a tile with [Fieldworks].,卡牌说明（BATON_3 极简口径）
+card.defense_watchtower.desc,【工事】由落点哨塔建筑按星级决定塔数。,Fieldworks: the watchtower building's star sets how many towers rise.,卡牌说明（CAMP_REFORGE_05A 通用工事命令：不写死座数）
 card.defense_watchtower.tip,防御塔只挡路与承伤。,Towers block and soak damage.,卡牌悬停
 card.attack_spearman,长枪兵训练,Pikeman Training,卡牌名（策略卡，奖励池）
 card.attack_spearman.desc,在具有【征募】的格子训练出 {count} 名{unit},Train {count} {unit} on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
@@ -889,7 +889,7 @@ enemy.gnoll_warlord.action.bulwark,派出 {count} 名{unit_name}，并在敌线�
 enemy.gnoll_warlord.action.warcry,派出 {count} 名{unit_name}，敌方全军获得 {stacks} 层{status_name}。,Sends {count} {unit_name} and grants the enemy army {stacks} {status_name}.,敌人悬停详细行动
 enemy.gnoll_warlord.action.howl,下回合敌方全军获得 {stacks} 层{status_name}。,Next round the enemy army gains {stacks} {status_name}.,敌人悬停详细行动
 enemy.gnoll_warlord.action.curse,对玩家全军施加 {stacks} 回合{status_name}。,Applies {stacks} {status_name} to your army.,敌人悬停详细行动
-tile.layer.food.desc,上下相邻格每次部署单位 +1。,Vertical neighbours gain +1 body per deployment.,格子加成说明（BATON_6 补齐）
+tile.layer.food.desc,同排紧邻左优先支援可征募建筑：每次征募外部追加步兵（按农场 1★/2★/3★ = 2/3/4 名）。,Feeds the adjacent recruiter in the same row (left first): extra footmen per recruit (2/3/4 by farm star).,格子加成说明（CAMP_REFORGE_05B）
 status.berserk.desc,第 21 秒起双方攻速翻倍、护甲归零。,"From second 21, double attack speed and armor becomes 0.",状态详细说明（BATON_6 补齐）
 status.well_fed.desc,部署时每层 +1 名。,+1 body per stack when deployed.,状态详细说明（BATON_6 补齐）
 status.attack_up.desc,攻击 +1。,Attack +1.,状态详细说明（BATON_6 补齐）
@@ -951,6 +951,15 @@ tooltip.focus.status_title,当前状态,Status now,战斗单体聚焦：状态�
 tooltip.focus.tower,防御塔,Defense tower,战斗单体聚焦：实体类型
 tooltip.focus.unit,单兵,Single unit,战斗单体聚焦：实体类型
 tooltip.tile.live_title,实时加成,Live bonuses,棋盘连环说明：实时加成段
+tooltip.tile.support_title,支援关系,Support,棋盘连环说明 Level 1 支援段（CAMP_REFORGE_05B）
+tooltip.tile.support_out,支援 → {cell} {building}：{effect},Supports → {cell} {building}: {effect},棋盘连环说明：本建筑支援的实际目标
+tooltip.tile.support_in,受到 {cell} {building} 支援：{effect},Supported by {cell} {building}: {effect},棋盘连环说明：支援本建筑的实际来源
+tooltip.tile.support_none_out,当前没有同排紧邻的合法支援目标,No legal adjacent target in the same row,棋盘连环说明：支援建筑当前没有合法目标
+support.effect.external_add,给养 {unit} +{n},Supply {unit} +{n},支援效果排版：农场外部追加
+support.effect.status,装备 {status} +{n},Gear {status} +{n},支援效果排版：铁匠铺局部装备
+support.effect.capability,临时工事 {unit} ×{n},Temporary fieldworks {unit} ×{n},支援效果排版：伐木场临时工事
+battle.building.support_out,支援 → {cell} {building}：{effect},Supports → {cell} {building}: {effect},建筑拖动提示：移动后的支援关系
+battle.building.support_none,当前没有同排紧邻的合法支援目标,No legal adjacent target in the same row,建筑拖动提示：无合法支援目标
 tooltip.tile.building_subtitle,★{star} · {strategy},★{star} · {strategy},棋盘连环说明副标题（建筑星级 + 策略名）
 tooltip.focus.no_status,无状态,No status,战斗单体聚焦：没有任何状态
 tooltip.focus.unit_hint,悬停单兵 / 防御塔看它的情报卡,Hover a unit or tower for its info card,战斗期操作提示（暂无入口，保留给帮助）
@@ -995,7 +1004,7 @@ strategy.recruit.desc,本格可训练任意兵种。,Train any unit here.,策略
 strategy.fortify,工事,Fieldworks,策略名：哨塔主动（BATON_12 统一为「工事」）
 strategy.fortify.desc,本格可构筑防御塔。,Build towers here.,策略纯机制说明（BATON_9）
 strategy.grain_supply,粮食给养,Grain Supply,策略名：农场被动
-strategy.grain_supply.desc,上下相邻格每次部署单位 +2/+3/+4（按农场 1★/2★/3★）。,Vertical neighbours gain +2/+3/+4 bodies by farm star.,策略纯机制说明（BATON_B 三档）
+strategy.grain_supply.desc,同排紧邻左优先支援一个可征募建筑：每次正式征募外部追加 2/3/4 名步兵（按农场星级）。,Supports the adjacent recruiter in the same row (left first): +2/3/4 extra footmen per recruit by farm star.,策略纯机制说明（CAMP_REFORGE_05B）
 strategy.ground_legion,地面军团,Ground Legion,策略名：兵营专属
 strategy.ground_legion.desc,在此格训练时，额外训练 2/3/5 名步兵（按兵营星级）。,Training here also trains 2/3/5 footmen by barracks star.,策略纯机制说明（BATON_B 三档）
 strategy.archery_mastery,箭术专精,Archery Mastery,策略名：靶场专属
@@ -1014,10 +1023,18 @@ battle.building.failed,建筑操作未执行,Building action not performed,建�
 battle.building.done_move,建筑已移动,Building moved,建筑移动成功
 battle.building.done_swap,建筑已交换,Buildings swapped,建筑交换成功
 battle.building.done_merge,建筑已合并,Buildings merged,建筑合并成功
-battle.production.card,{star}★ {unit} ×{n},{star}★ {unit} ×{n},策略牌主体
-battle.production.building,建筑额外 {star}★ {unit} ×{n},Building bonus {star}★ {unit} ×{n},建筑额外生产
+battle.production.card,{star}★ {unit} ×{n},{star}★ {unit} ×{n},策略牌主体（旧口径，兼容保留）
+battle.production.building,建筑额外 {star}★ {unit} ×{n},Building bonus {star}★ {unit} ×{n},建筑额外生产（旧口径，兼容保留）
 battle.production.permanent,常驻额外 {star}★ {unit} ×{n},Power bonus {star}★ {unit} ×{n},常驻额外生产
 battle.production.echo,回响 · {line},Echo · {line},回响批次
+battle.production.base,主体 {star}★ {unit} ×{n},Base {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：建筑基础主体
+battle.production.converted,转换 {star}★ {unit} ×{n},Converted {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：完整转换后的主体
+battle.production.replaced,替换 {star}★ {unit} ×{n},Replaced {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：被替换成目标兵种的那部分
+battle.production.replaced_left,保留主体 {star}★ {unit} ×{n},Remaining {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：替换后保留的原主体
+battle.production.command_add,追加 {star}★ {unit} ×{n},Added {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：命令追加
+battle.production.external_farm,给养追加 {star}★ {unit} ×{n},Farm supply {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：农场固定步兵外部追加
+battle.production.strategy_bonus,建筑额外 {star}★ {unit} ×{n},Building bonus {star}★ {unit} ×{n},CAMP_REFORGE_05A 拖牌预览：建筑被动额外兵种
+battle.production.granted_fortify,临时工事 {star}★ {unit} ×{n},Granted fieldworks {star}★ {unit} ×{n},CAMP_REFORGE_05B 拖牌预览：伐木场授予临时工事
 card.badge.strategy,策略牌,Strategy Card,策略牌词条（卡面类型徽章悬停）
 card.badge.strategy.desc,只能在具有对应策略的格子上发动的卡牌。,A card that can only be played on a tile with the matching strategy.,策略牌词条说明（BATON_10）
 tooltip.building.passive,被动：{name},Passive: {name},建筑卡：被动策略行
@@ -1052,21 +1069,23 @@ unit.iron_knight.desc,血 {hp} / 攻 {atk} / 甲 {armor}。重甲精英，踏阵
 unit.black_iron_tower,黑铁之塔,Black Iron Tower,BATON_12 兵种名
 unit.black_iron_tower.desc,血 {hp} / 攻 {atk}。黑铁领主每回合自动立起的塔。,HP {hp} / ATK {atk}. Raised every round by the Black Iron lord.,单位图鉴
 building.archery_range,靶场,Archery Range,BATON_12 建筑名
-building.archery_range.desc,本格训练时额外产弩手（按星级 1/2/3）。,Extra crossbowmen when training here (1/2/3 by star).,建筑说明
+building.archery_range.desc,本格按星级征募 2/3/4 名弩手（同一张训练牌落点决定兵种）。,Recruits 2/3/4 crossbowmen by star (the tile decides the unit).,建筑说明
 building.blacksmith,铁匠铺,Blacksmith,BATON_12 建筑名
-building.blacksmith.desc,本行训练出的兵 +甲/+攻（按星级）。,Troops trained in this row gain armor/attack (by star).,建筑说明
+building.blacksmith.desc,同排紧邻左优先支援一个可训练士兵的建筑：本次征募全部士兵获局部装备（1★ 攻+1/甲+1，2★ 攻+2/甲+1，3★ 攻+2/甲+2）。,Supports the adjacent troop producer in the same row (left first): all soldiers recruited gain gear (1★ +1 ATK/+1 ARM / 2★ +2/+1 / 3★ +2/+2).,建筑说明
 building.lumber_mill,伐木场,Lumber Mill,BATON_12 建筑名
-building.lumber_mill.desc,本行立起的防御塔 +甲/+攻（按星级）。,Towers raised in this row gain armor/attack (by star).,建筑说明
+building.lumber_mill.desc,同排紧邻左优先支援一个合法产能建筑：授予临时工事（1★1 / 2★2 / 3★3 座简易哨塔）。,Supports the adjacent producer in the same row (left first): grants temporary fieldworks (1★1 / 2★2 / 3★3 towers).,建筑说明
 building.town_hall,城镇大厅,Town Hall,BATON_12 建筑名
 building.town_hall.desc,规划开始：+CP 上限与当前 CP / 额外抽牌（按星级）。,At planning start: more CP and draws (by star).,建筑说明
-building.blacksmith.tip,炉火不熄，刀甲更沉。本行训练出的兵 +甲/+攻。,The forge never cools. Troops trained in this row gain armor and attack.,建筑悬停
-building.lumber_mill.tip,木料堆到塔顶。本行立起的防御塔 +甲/+攻。,Timber stacked to the tower tops. Towers in this row gain armor and attack.,建筑悬停
+building.blacksmith.tip,炉火不熄，刀甲更沉。同排紧邻的合法产能建筑本次征募的士兵获得局部装备。,The forge never cools. Soldiers recruited by the adjacent producer in the same row gain gear.,建筑悬停
+building.lumber_mill.tip,木料堆到塔顶。同排紧邻的合法产能建筑获得临时工事资格。,Timber stacked to the tower tops. The adjacent producer in the same row gains temporary fieldworks.,建筑悬停
 building.town_hall.tip,钟声一响，命令与补给一起到。规划开始 +CP / 额外抽牌。,The bell rings: orders and supplies arrive. More CP and draws at planning start.,建筑悬停
-building.archery_range.tip2,靶场按星级额外产 1/2/3 名弩手。,The range adds 1/2/3 crossbowmen by star.,建筑悬停（BATON_12）
+building.archery_range.tip2,靶场按星级征募 2/3/4 名弩手。,The range recruits 2/3/4 crossbowmen by star.,建筑悬停（CAMP_REFORGE_05B）
 strategy.blacksmith_forge,精钢锻造,Master Forging,BATON_12 策略名
-strategy.blacksmith_forge.desc,本行训练单位 +甲/+攻（按星级）。,Troops trained in this row gain armor/attack (by star).,策略纯机制说明
+strategy.blacksmith_forge.desc,同排紧邻左优先支援可训练士兵建筑：征募全部士兵获装备（1★攻+1甲+1 / 2★攻+2甲+1 / 3★攻+2甲+2）。,Supports the adjacent troop producer (left first): all soldiers recruited gain gear (1★ +1 ATK/+1 ARM / 2★ +2/+1 / 3★ +2/+2).,策略纯机制说明（CAMP_REFORGE_05B）
 strategy.lumber_gather,征集木料,Timber Levy,BATON_12 策略名
-strategy.lumber_gather.desc,本行防御塔 +甲/+攻（按星级）。,Towers in this row gain armor/attack (by star).,策略纯机制说明
+strategy.lumber_gather.desc,~~本行防御塔 +甲/+攻（按星级）。~~（2026-12-19 退役：改由「木料工事」授予临时工事。）,~~Towers in this row gain armor/attack (by star).~~ (Retired 2026-12-19: replaced by Lumber Fieldworks.),策略纯机制说明（已退役，仅兼容读取）
+strategy.lumber_fortify,木料工事,Lumber Fieldworks,策略名：伐木场被动（CAMP_REFORGE_05B）
+strategy.lumber_fortify.desc,同排紧邻左优先支援一个合法产能建筑：授予临时工事（1/2/3 座简易哨塔，按伐木场星级；塔星级跟随发动建筑）。,Supports the adjacent producer (left first): grants temporary fieldworks (1/2/3 simple towers by lumber star; tower star follows the acting building).,策略纯机制说明（CAMP_REFORGE_05B）
 strategy.command_post,指挥所,Command Post,BATON_12 策略名
 strategy.command_post.desc,规划开始：+CP / 额外抽牌（按星级）。,At planning start: more CP and draws (by star).,策略纯机制说明
 card.rarity.common,普通,Common,卡牌稀有度
@@ -1145,9 +1164,9 @@ card.general_mobilization.plus.desc,【永久】每次训练单位时，额外�
 card.status_slime,黏液,Slime,BATON_12 状态牌
 card.status_slime.desc,抽 1 张牌。废除。,Draw 1 card. Abolish.,卡牌说明（状态牌）
 card.attack_infantry.plus,训练+,Training+,BATON_12 卡牌名（+）
-card.attack_infantry.plus.desc,在具有【征募】的格子训练 {count} 名步兵。,[Recruit] Train {count} infantry.,卡牌说明（+）
+card.attack_infantry.plus.desc,【征募】由落点建筑按星级征募基础部队（锻造版同口径）。,[Recruit] Recruit the tile building's base troops by its star (forged).,卡牌说明（+）
 card.defense_watchtower.plus,防守+,Defend+,BATON_12 卡牌名（+）
-card.defense_watchtower.plus.desc,在具有【工事】的格子构筑 {count} 座哨塔。,[Fieldworks] Build {count} watchtowers.,卡牌说明（+）
+card.defense_watchtower.plus.desc,【工事】由落点哨塔建筑按星级决定塔数（锻造版同口径）。,[Fieldworks] The watchtower building's star sets the tower count (forged).,卡牌说明（+）
 card.build_barracks.plus,兵营+,Barracks+,BATON_12 卡牌名（+）
 card.build_barracks.plus.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（+）
 card.build_farm.plus,农场+,Farm+,BATON_12 卡牌名（+）

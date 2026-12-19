@@ -6,7 +6,8 @@ extends Control
 ##       底部左：**圆形 CP 能量球**（单行 `3/3`）+ 人口徽记 + **纯卡堆抽牌图标**（无底板无边框）；
 ##       底部右：**锐角暗金铭牌**「结束规划」+ **纯卡堆弃牌图标**（两者互不相连）；
 ##       中间：卡牌动画层（扇形手牌 + 抽/弃/洗牌飞行 + 双轨拖拽出牌）。
-##       结束规划是**两段式**：先把手牌一张张收进弃牌堆（全部落定）→ 才压幕布换场。
+##       结束规划是**两段式**：先锁手牌（CAMP_REFORGE_06A：未打出的普通手牌跨轮保留，
+##       不再统一飞进弃牌堆）→ 短拍后压幕布换场。
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
 ## 纪律：
@@ -28,6 +29,8 @@ const AVATAR_SHATTER_SPLIT := preload("res://Screens/hud/AvatarShatterSplit.tscn
 const STAT_BANDS_PATH := "res://Screens/hud/" + "\u5c5e\u6027\u6863\u4f4d.gd"
 ## 观感调参的唯一读取口（按钮微动效 / 牌堆悬停 / 弹窗），脚本里不写死手感数值
 const Juice := preload("res://Screens/world/art/juice_config.gd")
+## CAMP_REFORGE_05B：支援关系排版（与格子连环说明 / 格子详情共用同一份，不重算规则）
+const TooltipData := preload("res://Screens/hud/TooltipData.gd")
 const PHASE_PLANNING := "planning"
 ## 牌堆三种（弹窗标题 / 图标 / 桥返回的键）
 const PILE_DRAW := "draw"
@@ -45,16 +48,14 @@ const REJECT_CODES := [
 	"invalid_strategy_tile", "card_unplayable",
 ]
 
-## 结束规划的**单向往返**状态机（2026-11-29 第 7 棒）：
-##   IDLE → DISCARDING_HAND（锁输入、整排手牌飞向弃牌堆）→ TRANSITION（幕布 → 战场）
-## 幂等：非 IDLE 时再点【结束规划】一律忽略；空手也要走一次短拍，绝不让 await 挂死。
+## 结束规划的**单向往返**状态机（2026-11-29 第 7 棒；CAMP_REFORGE_06A 改为保留手牌）：
+##   IDLE → CLOSING（锁输入、手牌留在手牌区；不飞弃牌堆）→ TRANSITION（幕布 → 战场）
+## 幂等：非 IDLE 时再点【结束规划】一律忽略；短拍后必回执，绝不让 await 挂死。
 const FLOW_IDLE := "idle"
-const FLOW_DISCARDING := "discarding"
+const FLOW_CLOSING := "closing"
 const FLOW_TRANSITION := "transition"
-## 收牌落定后的"拍"（秒）：让玩家看清楚"牌收完了"再压幕布
-const BEAT_AFTER_DISCARD := 0.10
-## 手牌本来就是空的时候只停这一小拍（不为空列表等飞行）
-const BEAT_EMPTY_HAND := 0.05
+## 锁手牌后到压幕布前的"拍"（秒）
+const BEAT_BEFORE_TRANSITION := 0.10
 
 var _root: Node = null
 
@@ -430,8 +431,24 @@ func _on_aim_changed(tile: int, legal: bool) -> void:
 	if legal and tile > 0 and is_instance_valid(card) and _ascend_hint != null and int(_last_target.get("tile", 0)) == tile and str(_last_target.get("token", "")) == str(card.get("card_id")):
 		var lines := PackedStringArray()
 		for row in _last_target.get("production", []):
-			var line := I18n.t("battle.production." + str(row.source), {
+			# CAMP_REFORGE_05A：按**来源口径**（主体 / 转换 / 替换 / 命令追加 / 农场外部追加）分行说明，
+			# 玩家一眼能读出"这 6 名里有 2 名是农场给的"。缺 origin 时回落到旧 source 字段。
+			var origin := str(row.get("origin", row.get("source", "card")))
+			var key := "battle.production." + origin
+			if not I18n.has(key):
+				key = "battle.production." + str(row.get("source", "card"))
+			var line := I18n.t(key, {
 				"star": row.star, "unit": I18n.t("unit." + str(row.unit)), "n": row.count})
+			# CAMP_REFORGE_05B：把本次征募锁定的局部装备（铁匠铺）直接写进预览行，悬停卡牌与正式产出同一口径。
+			var gear_parts := PackedStringArray()
+			for st in row.get("statuses", []):
+				var sid := str((st as Dictionary).get("status_id", ""))
+				var sk := "status." + sid + ".name"
+				gear_parts.append(I18n.t("support.effect.status", {
+					"status": I18n.t(sk) if I18n.has(sk) else sid,
+					"n": int((st as Dictionary).get("stacks", 0))}))
+			if not gear_parts.is_empty():
+				line += "（" + " / ".join(gear_parts) + "）"
 			if int(row["pass"]) > 0:
 				line = I18n.t("battle.production.echo", {"line": line})
 			lines.append(line)
@@ -513,6 +530,11 @@ func show_building_hint(info: Dictionary) -> void:
 				text += "\n" + I18n.t("battle.building.merge_loss")
 		_:
 			text = I18n.t("battle.building.invalid")
+	# CAMP_REFORGE_05B：支援建筑拖动时，直接显示"移动后会支援哪座建筑 / 当前无合法目标"。
+	var sup := TooltipData.building_support_text(info.get("support_out", []),
+		bool(info.get("support_capable", false)))
+	if not sup.is_empty():
+		text += "\n" + sup
 	_show_tile_hint(to, text, 104.0)
 
 
@@ -906,7 +928,7 @@ func begin_end_planning() -> bool:
 		return false
 	if _anim == null or not is_instance_valid(_anim):
 		return false
-	_flow = FLOW_DISCARDING
+	_flow = FLOW_CLOSING
 	_lock_cards(true)
 	_start_btn.disabled = true
 	_hand_sig = ""
@@ -916,16 +938,10 @@ func begin_end_planning() -> bool:
 	return true
 
 
-## 收牌时序：整排手牌依次飞向弃牌堆 → 等**全部落定** + 0.10s 拍 → 回执换场。
-## 空手不等待飞行，但仍走 0.05s 短拍（保证"点了有反应"）。任何情况下都不会挂死。
+## 结束规划时序（CAMP_REFORGE_06A）：未打出的普通手牌跨轮保留 —— 不再把手牌飞进弃牌堆；
+## 锁输入后只走一小拍（0.10s）让玩家看见按钮反应，然后回执换场。任何情况下都不会挂死。
 func _run_end_planning_sequence() -> void:
-	var n := int(_anim.call("count"))
-	if n > 0:
-		var wait := float(_anim.call("farewell_to_discard"))
-		await get_tree().create_timer(maxf(wait, 0.0)).timeout
-		await get_tree().create_timer(BEAT_AFTER_DISCARD).timeout
-	else:
-		await get_tree().create_timer(BEAT_EMPTY_HAND).timeout
+	await get_tree().create_timer(BEAT_BEFORE_TRANSITION).timeout
 	_flow = FLOW_TRANSITION
 	# 场景侧确认：幕布压下来 → 换战斗场景 → 3s 列阵倒计时
 	_call_root("confirm_end_planning")
@@ -1415,7 +1431,7 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 	for c in _anim.call("cards"):
 		var id := str(c.get("card_id"))
 		have[id] = int(have.get(id, 0)) + 1
-	# 2026-12-05 BATON_8：每张手牌的来源（opening / draw / reshuffle）由 Model 给。
+	# CAMP_REFORGE_06A：每张手牌的来源（draw / reshuffle）由 Model 给；跨轮保留牌沿用原来源。
 	# 只要某一张是 reshuffle，就说明"抽牌堆中途抽空了"—— 先播重洗演出，再飞剩下的牌。
 	var sources: Array = state.get("hand_sources", [])
 	var source_ok := sources.size() == hand.size()
@@ -1431,7 +1447,7 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 		var card := _card_scene.instantiate() as Control
 		if card == null:
 			continue
-		card.name = _card_node_name(cid, _card_type_of(cid, extra))
+		card.name = _card_node_name(cid, _card_type_of(cid, extra, state))
 		# 先入树再 setup：@onready 的节点引用在 _ready 里才解析，提前 setup 全是 null。
 		# force_readable_name：同名副本会叫 TrainCard_x2，而不是 `@Control@119`。
 		_anim.call("attach", card, _anim.count())
@@ -1497,6 +1513,8 @@ func _wire_card(card: Control) -> void:
 ## 前缀按**三类卡**（2026-12-03 BATON_03A）：StrategyCard_ / BuildCard_ / GeneralCard_ ——
 ## 产兵与立塔都是 strategy，**不再**按兵/塔拆前缀。
 func _card_node_name(token: String, card_type: String) -> String:
+	# 附魔牌 token 形如 `attack_infantry~ench_echo#3`：**附魔要留在节点名里**，
+	# 否则同一张牌的普通版与附魔版同名，拖牌会抓错那一张（CAMP_REFORGE_05A 回响截图踩过）。
 	var base := token.split("@")[0].split("+")[0].split("#")[0]
 	var star := 1
 	if token.contains("@"):
@@ -1513,10 +1531,16 @@ func _card_node_name(token: String, card_type: String) -> String:
 
 
 ## 卡牌大类（唯一来源 = extra.cards 里的 card_type；界面不按 id 前缀猜）。
-func _card_type_of(token: String, extra: Dictionary) -> String:
+func _card_type_of(token: String, extra: Dictionary, state: Dictionary = {}) -> String:
 	var base := token.split("@")[0].split("+")[0].split("#")[0]
 	var defs: Dictionary = extra.get("cards", {})
 	var d: Dictionary = defs.get(base, {})
+	if d.is_empty():
+		# CAMP_REFORGE_05A：运行期注入的牌（隔离截图/自检的测试输入）不在数据表里，
+		# 回落到手牌行自带的 card_type —— 节点名前缀必须跟真实类型一致，不许一律叫 GeneralCard。
+		for c in state.get("hand_cards", []):
+			if String((c as Dictionary).get("token", "")) == token:
+				return String((c as Dictionary).get("card_type", "general"))
 	return String(d.get("card_type", "general"))
 
 
@@ -1893,6 +1917,36 @@ func probe_text() -> String:
 		_flow,
 		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile,
 		_reshuffle_shows, ascend, aim_on, prod_on]
+
+
+## CAMP_REFORGE_05A：拖牌时"这批会产什么"的只读探针（截图/自检断言预览与正式结果一致）。
+## 口径：`origin:unit×count★star` 用 `|` 分隔；回响第二遍标 `#2`。没有预览 = "none"。
+func production_probe() -> String:
+	if not _production_visible:
+		return "none"
+	var parts := PackedStringArray()
+	for row in _last_target.get("production", []):
+		var origin := str(row.get("origin", row.get("source", "card")))
+		var line := "%s:%s×%d★%d" % [origin, str(row.get("unit", "")), int(row.get("count", 0)), int(row.get("star", 1))]
+		# CAMP_REFORGE_05B：有局部装备（铁匠铺）时追加 `{dexterity:1,strength:1}`（按状态 id 排序，截图可断言）。
+		var st_rows: Array = row.get("statuses", [])
+		if not st_rows.is_empty():
+			var ids: Array[String] = []
+			for st in st_rows:
+				ids.append(str((st as Dictionary).get("status_id", "")))
+			ids.sort()
+			var bits := PackedStringArray()
+			for sid in ids:
+				var stacks := 0
+				for st in st_rows:
+					if str((st as Dictionary).get("status_id", "")) == sid:
+						stacks += int((st as Dictionary).get("stacks", 0))
+				bits.append("%s:%d" % [sid, stacks])
+			line += "{" + ",".join(bits) + "}"
+		if int(row.get("pass", 0)) > 0:
+			line += "#%d" % (int(row.get("pass", 0)) + 1)
+		parts.append(line)
+	return "|".join(parts) if not parts.is_empty() else "none"
 
 
 ## BATON_D：玩家本体状态徽章个数（截图/自检探针；0 = 不显示）。

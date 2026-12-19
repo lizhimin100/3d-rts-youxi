@@ -433,6 +433,33 @@ func _run() -> void:
 		if not await _run_calls(recipe["calls_before"] as Array):
 			return
 
+	# --- CAMP_REFORGE_05B：**有序步骤**（先移动农场 → 再征募 → 再移动再征募 这类必须按时间顺序的真实交互）---
+	# 每项：{kind?: call/drag/bld_drag/click, ...该项自己的字段}；不写 kind 时按字段推断。
+	# 每步内部断言纪律与单独调用完全一致（expect_state / expect_after 不许省略）。
+	if recipe.has("steps"):
+		for sraw in (recipe["steps"] as Array):
+			var sj: Dictionary = sraw
+			var sk := String(sj.get("kind", ""))
+			if sk.is_empty():
+				if sj.has("from_tile"): sk = "bld_drag"
+				elif sj.has("card"): sk = "drag"
+				elif sj.has("click"): sk = "click"
+				else: sk = "call"
+			var sok := false
+			if sk == "call":
+				sok = await _run_calls([sj])
+			elif sk == "drag":
+				sok = await _drag_card(sj)
+			elif sk == "bld_drag":
+				sok = await _drag_building(sj)
+			elif sk == "click":
+				sok = await _run_clicks([sj])
+			else:
+				_fail("steps 未知 kind：" + sk)
+				return
+			if not sok:
+				return
+
 	# --- 可选：真实拖拽一张手牌（双轨出牌的验收核心）---
 	# {card, to|to_tile, steps, hold, capture, expect_state, action: release/cancel/return,
 	#  expect_after, wait}

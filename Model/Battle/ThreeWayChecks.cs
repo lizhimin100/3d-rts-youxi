@@ -88,6 +88,7 @@ namespace WarIsland.Model
         public int DeckSize;
         public int DeckAttackInfantry;
         public int DeckDefenseWatchtower;
+        public int DeckGeneralWarCry;
         public int DeckBuild;
         public int StarterBarracks;
         public int StarterFarm;
@@ -124,6 +125,7 @@ namespace WarIsland.Model
                 probe.DeckSize += c.Count;
                 if (c.Id == "attack_infantry") probe.DeckAttackInfantry += c.Count;
                 else if (c.Id == "defense_watchtower") probe.DeckDefenseWatchtower += c.Count;
+                else if (c.Id == "general_war_cry") probe.DeckGeneralWarCry += c.Count;
                 else if (c.Kind == CardKind.Build) probe.DeckBuild += c.Count;
                 if (c.Count == 0) probe.RewardSampleCards += 1;
             }

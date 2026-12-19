@@ -70,7 +70,17 @@ namespace WarIsland.Model
             var run = RunState.Create(cfg, planning, levels, scrolls, events, 13013);
             report.Expect(run.Hp == 80 && run.MaxHp == 80 && run.Gold == 99,
                 "RunState 初始 80/80 血、99 金", $"{run.Hp}/{run.MaxHp} gold={run.Gold}");
-            report.Expect(run.Deck.Count == 12, "初始牌组完整继承 12 张基础牌", $"deck={run.Deck.Count}");
+            int deckTraining = 0, deckDefense = 0, deckCry = 0, deckBuild = 0;
+            foreach (RunCard rc in run.Deck)
+            {
+                if (rc.CardId == "attack_infantry") deckTraining += 1;
+                else if (rc.CardId == "defense_watchtower") deckDefense += 1;
+                else if (rc.CardId == "general_war_cry") deckCry += 1;
+                else if (planning.Cards.TryGetValue(rc.CardId, out CardDef rcDef) && rcDef.Kind == CardKind.Build) deckBuild += 1;
+            }
+            report.Expect(run.Deck.Count == 5 && deckTraining == 3 && deckDefense == 1 && deckCry == 1 && deckBuild == 0,
+                "CAMP_REFORGE_06A 初始牌组 = 3 训练 + 1 防守 + 1 战吼（无普通建造牌）",
+                $"deck={run.Deck.Count} 训{deckTraining}/防{deckDefense}/吼{deckCry}/建{deckBuild}");
             bool allBase = true;
             foreach (RunCard c in run.Deck) if (c.Upgraded) allBase = false;
             report.Expect(allBase, "初始牌组全部是未升级普通牌");
@@ -287,15 +297,18 @@ namespace WarIsland.Model
                     "战斗牌组里能找到已锻造的 + 牌", forgeId);
                 report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 0,
                     "战斗开局没有临时牌（黏液）");
-                int buildTile = battleBoard.Arena.TileAt(4, 0);
+                // CAMP_REFORGE_06A：普通建造牌不在正式牌组；用牌组里真实存在的废除牌「战吼」验证
+                // 单场废除不污染持久牌组、新遭遇重新初始化。
                 battleBoard.Match.AddCp(30);
-                CardInstance buildInst = battleBoard.Match.NewInstance("build_barracks", 1, false, false);
-                battleBoard.Match.AddToHand(buildInst);
-                report.Expect(battleBoard.PlaceBuild(buildInst.Token, buildTile) > 0,
-                    "战斗中打出一张建造牌（生命周期 = 废除）");
-                report.Expect(CountZone(battleBoard.Match, "build_barracks", null) > 0 &&
+                CardInstance cryInst = battleBoard.Match.NewInstance("general_war_cry", 1, false, false);
+                battleBoard.Match.AddToHand(cryInst);
+                int exhaustBefore = battleBoard.Match.Exhaust.Count;
+                PlayResult cryPlay = battleBoard.PlayAt(cryInst.Token, 0);
+                report.Expect(cryPlay.Ok && battleBoard.Match.Exhaust.Count == exhaustBefore + 1,
+                    "战斗中打出一张废除牌（战吼：生命周期 = 废除）", $"ok={cryPlay.Ok} exhaust={battleBoard.Match.Exhaust.Count}");
+                report.Expect(CountZone(battleBoard.Match, "general_war_cry", null) > 0 &&
                               battleBoard.Match.Exhaust.Count > 0,
-                    "建造牌真的进了废牌堆");
+                    "废除牌真的进了废牌堆");
                 battleBoard.Match.AddCardToDiscard("status_slime", 1);
                 report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 1,
                     "敌方意图塞入黏液 → 只进战斗弃牌堆");
@@ -305,8 +318,10 @@ namespace WarIsland.Model
                 cleanBoard.BeginPlanning();
                 report.Expect(CountZone(cleanBoard.Match, "status_slime", null) == 0,
                     "下一场战斗：黏液自动清零、不污染持久牌组");
-                report.Expect(CountZone(cleanBoard.Match, "build_barracks", null) > 0,
-                    "下一场战斗：已废除的建造牌正常回归牌组");
+                report.Expect(CountZone(cleanBoard.Match, "general_war_cry", null) == 1 &&
+                              cleanBoard.Match.Exhaust.Count == 0,
+                    "下一场战斗：上一场废除的战吼正常回归手牌（新遭遇不继承废除状态）",
+                    $"cry={CountZone(cleanBoard.Match, "general_war_cry", null)} exhaust={cleanBoard.Match.Exhaust.Count}");
                 report.Expect(CountZone(cleanBoard.Match, forgeId, true) > 0,
                     "下一场战斗：锻造 + 状态仍在");
                 report.Expect(forgeRun.Deck.Count == forgeRun.BattleDeck().Count && forgeRun.Deck.Count >= 1,

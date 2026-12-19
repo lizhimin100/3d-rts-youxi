@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 242286
+			"size": 257677
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -263,7 +263,7 @@
 		},
 		{
 			"path": "Screens/hud/TooltipData.gd",
-			"size": 4708
+			"size": 9080
 		},
 		{
 			"path": "Screens/hud/TooltipData.gd.uid",
@@ -379,7 +379,7 @@
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd",
-			"size": 89986
+			"size": 93229
 		},
 		{
 			"path": "Screens/hud/战役HUD.gd.uid",
@@ -411,7 +411,7 @@
 		},
 		{
 			"path": "Screens/hud/格子详情.gd",
-			"size": 10784
+			"size": 11208
 		},
 		{
 			"path": "Screens/hud/格子详情.gd.uid",
@@ -1039,7 +1039,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 206703
+			"size": 211619
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1191,7 +1191,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton12Checks.cs",
-			"size": 69355
+			"size": 72528
 		},
 		{
 			"path": "Model/Battle/Baton12Checks.cs.uid",
@@ -1199,7 +1199,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton4Checks.cs",
-			"size": 30558
+			"size": 31159
 		},
 		{
 			"path": "Model/Battle/Baton4Checks.cs.uid",
@@ -1207,7 +1207,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton8Checks.cs",
-			"size": 18323
+			"size": 20439
 		},
 		{
 			"path": "Model/Battle/Baton8Checks.cs.uid",
@@ -1231,11 +1231,19 @@
 		},
 		{
 			"path": "Model/Battle/BlueprintChecks.cs",
-			"size": 57849
+			"size": 58576
+		},
+		{
+			"path": "Model/Battle/BlueprintChecks.cs.uid",
+			"size": 20
 		},
 		{
 			"path": "Model/Battle/CampActionChecks.cs",
-			"size": 49462
+			"size": 52931
+		},
+		{
+			"path": "Model/Battle/CampActionChecks.cs.uid",
+			"size": 20
 		},
 		{
 			"path": "Model/Battle/CampaignRun.cs",
@@ -1246,12 +1254,44 @@
 			"size": 20
 		},
 		{
+			"path": "Model/Battle/CampReforge05bChecks.cs",
+			"size": 75134
+		},
+		{
+			"path": "Model/Battle/CampReforge05bChecks.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Battle/CampReforge05Checks.cs",
+			"size": 60087
+		},
+		{
+			"path": "Model/Battle/CampReforge05Checks.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Battle/CampReforge06Checks.cs",
+			"size": 52585
+		},
+		{
+			"path": "Model/Battle/CampReforge06Checks.cs.uid",
+			"size": 18
+		},
+		{
 			"path": "Model/Battle/Grid9Checks.cs",
-			"size": 36131
+			"size": 36320
+		},
+		{
+			"path": "Model/Battle/Grid9Checks.cs.uid",
+			"size": 20
 		},
 		{
 			"path": "Model/Battle/Knight01Checks.cs",
 			"size": 45735
+		},
+		{
+			"path": "Model/Battle/Knight01Checks.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Battle/LevelDef.cs",
@@ -1263,7 +1303,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs",
-			"size": 26547
+			"size": 28890
 		},
 		{
 			"path": "Model/Battle/Phase2Checks.cs.uid",
@@ -1279,7 +1319,7 @@
 		},
 		{
 			"path": "Model/Battle/Phase4Checks.cs",
-			"size": 25836
+			"size": 26231
 		},
 		{
 			"path": "Model/Battle/Phase4Checks.cs.uid",
@@ -1287,7 +1327,11 @@
 		},
 		{
 			"path": "Model/Battle/Result01Checks.cs",
-			"size": 45347
+			"size": 45340
+		},
+		{
+			"path": "Model/Battle/Result01Checks.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Battle/RoundResolver.cs",
@@ -1315,7 +1359,7 @@
 		},
 		{
 			"path": "Model/Battle/ThreeWayChecks.cs",
-			"size": 20126
+			"size": 20252
 		},
 		{
 			"path": "Model/Battle/ThreeWayChecks.cs.uid",
@@ -1323,7 +1367,7 @@
 		},
 		{
 			"path": "Model/Battle/UnifiedStrategyChecks.cs",
-			"size": 17493
+			"size": 21605
 		},
 		{
 			"path": "Model/Battle/UnifiedStrategyChecks.cs.uid",
@@ -1339,7 +1383,7 @@
 		},
 		{
 			"path": "Model/Board/BoardSession.cs",
-			"size": 93620
+			"size": 113322
 		},
 		{
 			"path": "Model/Board/BoardSession.cs.uid",
@@ -1348,6 +1392,10 @@
 		{
 			"path": "Model/Board/Grid9Topology.cs",
 			"size": 13111
+		},
+		{
+			"path": "Model/Board/Grid9Topology.cs.uid",
+			"size": 20
 		},
 		{
 			"path": "Model/Board/MergePipeline.cs",
@@ -1567,7 +1615,7 @@
 		},
 		{
 			"path": "Model/Mechanics/TriggerBus.cs",
-			"size": 16218
+			"size": 31134
 		},
 		{
 			"path": "Model/Mechanics/TriggerBus.cs.uid",
@@ -1576,6 +1624,10 @@
 		{
 			"path": "Model/Planning/BlueprintState.cs",
 			"size": 13465
+		},
+		{
+			"path": "Model/Planning/BlueprintState.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Planning/CardEffectRuntime.cs",
@@ -1595,7 +1647,7 @@
 		},
 		{
 			"path": "Model/Planning/CardUpgrade.cs",
-			"size": 6316
+			"size": 6627
 		},
 		{
 			"path": "Model/Planning/CardUpgrade.cs.uid",
@@ -1611,7 +1663,7 @@
 		},
 		{
 			"path": "Model/Planning/DeckRandomnessChecks.cs",
-			"size": 12803
+			"size": 13667
 		},
 		{
 			"path": "Model/Planning/DeckRandomnessChecks.cs.uid",
@@ -1619,7 +1671,7 @@
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs",
-			"size": 99328
+			"size": 126808
 		},
 		{
 			"path": "Model/Planning/PlanningConfig.cs.uid",
@@ -1627,15 +1679,23 @@
 		},
 		{
 			"path": "Model/Planning/PlanningMatch.cs",
-			"size": 43102
+			"size": 44205
 		},
 		{
 			"path": "Model/Planning/PlanningMatch.cs.uid",
 			"size": 20
 		},
 		{
+			"path": "Model/Planning/ProductionOrder.cs",
+			"size": 6390
+		},
+		{
+			"path": "Model/Planning/ProductionOrder.cs.uid",
+			"size": 20
+		},
+		{
 			"path": "Model/Planning/ScriptedPlanner.cs",
-			"size": 11467
+			"size": 13299
 		},
 		{
 			"path": "Model/Planning/ScriptedPlanner.cs.uid",
@@ -1711,7 +1771,7 @@
 		},
 		{
 			"path": "Model/Run/RunLoopChecks.cs",
-			"size": 24382
+			"size": 25707
 		},
 		{
 			"path": "Model/Run/RunLoopChecks.cs.uid",
@@ -1743,7 +1803,7 @@
 		},
 		{
 			"path": "Model/Run/ScrollChecks.cs",
-			"size": 9749
+			"size": 10126
 		},
 		{
 			"path": "Model/Run/ScrollChecks.cs.uid",
@@ -1799,7 +1859,7 @@
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs",
-			"size": 67065
+			"size": 72349
 		},
 		{
 			"path": "Model/Squad/CampaignSession.cs.uid",
@@ -2031,7 +2091,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 571832
+			"size": 596071
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2039,7 +2099,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 42400
+			"size": 43388
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -2467,11 +2527,11 @@
 		},
 		{
 			"path": "Content/data/planning.json",
-			"size": 32473
+			"size": 37084
 		},
 		{
 			"path": "Content/data/player_layouts.json",
-			"size": 2840
+			"size": 2935
 		},
 		{
 			"path": "Content/data/relics.json",
@@ -2479,11 +2539,11 @@
 		},
 		{
 			"path": "Content/data/run_config.json",
-			"size": 2820
+			"size": 2917
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 161574
+			"size": 206032
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2523,19 +2583,19 @@
 		},
 		{
 			"path": "Content/i18n/ui.csv",
-			"size": 165155
+			"size": 169736
 		},
 		{
 			"path": "Content/i18n/ui.en.translation",
-			"size": 83540
+			"size": 85492
 		},
 		{
 			"path": "Content/i18n/ui.note.translation",
-			"size": 83993
+			"size": 86169
 		},
 		{
 			"path": "Content/i18n/ui.zh.translation",
-			"size": 95795
+			"size": 98127
 		},
 		{
 			"path": "Content/keys/assets.json",
@@ -2615,7 +2675,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioModel.cs",
-			"size": 90843
+			"size": 103390
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioModel.cs.uid",
@@ -2623,7 +2683,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs",
-			"size": 60199
+			"size": 62037
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioNumericView.cs.uid",
@@ -2631,7 +2691,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioPages.cs",
-			"size": 90570
+			"size": 95684
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioPages.cs.uid",
@@ -2671,7 +2731,7 @@
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioZh.cs",
-			"size": 8172
+			"size": 9146
 		},
 		{
 			"path": "addons/war_island_editor/studio/StudioZh.cs.uid",

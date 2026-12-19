@@ -314,7 +314,10 @@ var _bld_swallow_release := false
 ## 探针：`from=3 to=9 op=move valid=1` / `ready=3 spent=1 extra=0`
 var building_aim_probe := "from=0 to=0 op=none valid=0"
 var action_probe := "ready=0 spent=0 extra=0"
-
+## CAMP_REFORGE_05A 拖牌生产预览探针：`base:alliance_footman×4★1|external_farm:...`（none = 没有预览）。
+var production_probe := "none"
+## CAMP_REFORGE_05B 支援关系探针：`tile=3 out=2:grain_supply in=none`（悬停/选中/建筑拖动预览读它）。
+var support_probe := "tile=0 out=none in=none"
 # --- 格子详情：悬停（去抖 0.12s）+ 点击锁定（2026-11-28 第 6 棒）---
 ## 指针当前压着的格子（0 = 没压着）
 var _hover_tile_id := 0
@@ -333,6 +336,12 @@ var tile_hover_probe := ""
 
 # --- 手牌 / 动画运行时可断言读数 ---
 var hand_count := 0
+## CAMP_REFORGE_06A 手牌构成探针：`hand=5 ai=3 def=1 cry=1 build=0 src=5`（screens.json / 自检读它）
+var hand_comp_probe := ""
+## CAMP_REFORGE_06A 正式手牌规则探针：`open=5 round=3 max=10 keep=1 manual=0`
+var deck_rule_probe := ""
+## CAMP_REFORGE_06A 牌堆读数探针：`draw=0 disc=1 exh=1 reshuffle=0`
+var pile_probe := ""
 ## 规划期已立起来的塔座数（defense 卡产出；screens.json 的断言读它）
 var planned_towers := 0
 var draw_count := 0
@@ -1035,6 +1044,8 @@ func _show_inspector(tile: int, lock: bool) -> void:
 		_planning_scene.call("set_selected_tile", tile)
 		_planning_scene.call("set_aim_tile", 0, "none")
 	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	if bool(info.get("ok", false)):
+		support_probe = TooltipData.support_probe_text(info)
 	if _hud != null and is_instance_valid(_hud):
 		_hud.call("show_tile_detail", info, screen_pos_of_tile(tile))
 	tile_probe = "tile=%d col=%d row=%d empty=%d star=%d units=%d placeable=%d" % [
@@ -1079,6 +1090,8 @@ func tile_chain_payload(tile: int) -> Dictionary:
 	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
 	if info.is_empty() or not bool(info.get("ok", false)):
 		return {}
+	# CAMP_REFORGE_05B：悬停即刷新支援探针（哪个来源支援哪座建筑，界面可读、截图可断言）。
+	support_probe = TooltipData.support_probe_text(info)
 	if bool(info.get("empty", true)):
 		return _empty_tile_payload(tile, info)
 	return _building_tile_payload(tile, info)
@@ -1103,6 +1116,10 @@ func _building_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 		strat_lines.append(I18n.t("strategy." + strategy + ".desc"))
 	var strat_text := "\n".join(strat_lines) if not strat_lines.is_empty() else I18n.t("tooltip.tile.no_strategy")
 	blocks.append({"header_key": "tooltip.tile.strategy_title", "text": strat_text})
+	# CAMP_REFORGE_05B：正式支援关系（支援建筑 → 实际受益建筑；生产建筑 ← 给养/装备/临时工事来源）。
+	var sup_lines: Array[String] = TooltipData.support_lines(info, bool(info.get("support_capable", false)))
+	if not sup_lines.is_empty():
+		blocks.append({"header_key": "tooltip.tile.support_title", "text": "\n".join(sup_lines)})
 	var rows: Array = []
 	var layers: Dictionary = info.get("layers", {})
 	for grant in layers.keys():
@@ -1209,6 +1226,12 @@ func _output_unit_of(bid: String) -> String:
 	var trains: Array = bdef.get("trains", [])
 	if not trains.is_empty():
 		return String(trains[0])
+	# CAMP_REFORGE_05A/05B：建筑决定基础产量（兵营=步兵 / 靶场=弩手 / 哨塔=哨塔）；
+	# 优先读 base_production 的第一条，悬停卡面才与正式生产结果一致。
+	for bp in (bdef.get("base_production", []) as Array):
+		var uid_bp := String((bp as Dictionary).get("unit_id", ""))
+		if not uid_bp.is_empty():
+			return uid_bp
 	# 先看被动策略的额外兵种（地面军团 / 箭术专精），再退回主动策略的代表单位。
 	for sid in (bdef.get("strategies", []) as Array):
 		var sd := _strategy_def(String(sid))
@@ -1231,7 +1254,7 @@ func _output_unit_of(bid: String) -> String:
 func _empty_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 	var placeable := bool(info.get("placeable", false))
 	var rows: Array = []
-	var preview: Dictionary = _mdl.call("CampaignNeighborPreview", _handle, tile)
+	var preview: Dictionary = _mdl.call("CampaignNeighborPreview", _handle, tile, "")
 	for row in preview.get("tiles", []):
 		var d: Dictionary = row
 		var grant := String(d.get("grant", ""))
@@ -1471,6 +1494,36 @@ func debug_grant_card(card_id: String) -> bool:
 	if _handle == 0 or _mdl == null:
 		return false
 	var res: Dictionary = _mdl.call("CampaignDebugGrantCard", _handle, card_id)
+	if not bool(res.get("ok", false)):
+		return false
+	_state = _mdl.call("CampaignInfo", _handle)
+	_hand_sig_reset()
+	_refresh(true)
+	text_probes()
+	return true
+
+
+## CAMP_REFORGE_05A 截图/自检钩子：发一张带附魔的牌（回响 / 活力…），只改这张手牌实例的快照。
+## 正式玩法的附魔只来自营火锻造 / 事件 / 奖励；这里只为隔离截图与自检构造合法输入。
+func debug_grant_enchanted(card_id: String, enchant_effect: String, value: int = 1) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugGrantEnchantedCard", _handle, card_id, enchant_effect, value)
+	if not bool(res.get("ok", false)):
+		return false
+	_state = _mdl.call("CampaignInfo", _handle)
+	_hand_sig_reset()
+	_refresh(true)
+	text_probes()
+	return true
+
+
+## CAMP_REFORGE_05A 截图/自检钩子：按正式数据结构临时造一张生产命令牌（count=0，只在内存里）。
+## 只为拍"人数不足替换 / 指定追加"这类正式卡池还没有的演示；不写磁盘、不进牌堆。
+func debug_grant_production(mode: String, unit_id: String, count: int) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugGrantProductionCard", _handle, mode, unit_id, count)
 	if not bool(res.get("ok", false)):
 		return false
 	_state = _mdl.call("CampaignInfo", _handle)
@@ -3115,6 +3168,9 @@ func _refresh(force: bool) -> void:
 		unit_probe = String(_battle_scene.call("unit_kind_text", probe_unit_id))
 		active_camera = _battle_scene.get("camera").get("camera")
 	real_models = 1 if model_instances > 0 else 0
+	# CAMP_REFORGE_05A：拖牌预览的正文/来源（截图断言"预览 = 正式结果"读它）。
+	production_probe = String(_hud.call("production_probe")) \
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("production_probe") else "none"
 
 	if _blood != null and is_instance_valid(_blood):
 		# 血条的贴地口径与模型一致：两个场景都用自己地形节点的 height_at（切场景时自动换）。
@@ -3165,6 +3221,33 @@ func text_probes() -> void:
 	planned_towers = int(_state.get("planned_towers", 0))
 	draw_count = int(_state.get("draw_pile", 0))
 	discard_count = int(_state.get("discard_pile", 0))
+	# CAMP_REFORGE_06A：手牌构成 / 规则读数 / 牌堆读数全部来自 Model 快照（界面不推规则）。
+	var h_ai := 0
+	var h_def := 0
+	var h_cry := 0
+	var h_build := 0
+	for raw_hc in _state.get("hand_cards", []):
+		var hrow: Dictionary = raw_hc
+		var hid := String(hrow.get("card_id", ""))
+		if hid == "attack_infantry":
+			h_ai += 1
+		elif hid == "defense_watchtower":
+			h_def += 1
+		elif hid == "general_war_cry":
+			h_cry += 1
+		if String(hrow.get("card_type", "")) == "build":
+			h_build += 1
+	hand_comp_probe = "hand=%d ai=%d def=%d cry=%d build=%d src=%d" % [
+		int(_state.get("hand_count", 0)), h_ai, h_def, h_cry, h_build,
+		(_state.get("hand_sources", []) as Array).size()]
+	deck_rule_probe = "open=%d round=%d max=%d keep=%d manual=%d" % [
+		int(_state.get("opening_draw", -1)), int(_state.get("round_draw", -1)),
+		int(_state.get("hand_max", -1)),
+		1 if bool(_state.get("retain_unused_normal_cards", false)) else 0,
+		1 if bool(_state.get("manual_discard", false)) else 0]
+	pile_probe = "draw=%d disc=%d exh=%d reshuffle=%d" % [
+		draw_count, discard_count, int(_state.get("exhaust_pile", 0)),
+		int(_state.get("reshuffle_count", 0))]
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
 		hand_probe = String(_hud.call("probe_text"))
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("toast_probe"):
@@ -3744,6 +3827,7 @@ func _update_building_aim(pos: Vector2) -> void:
 		# 拖回原格 / 拖出棋盘 = 取消语义：清掉目标高亮，松手不会发命令。
 		_bld_preview = {}
 		_bld_target_id = 0
+		support_probe = "tile=0 out=none in=none"
 		if _planning_scene != null and is_instance_valid(_planning_scene):
 			_planning_scene.call("clear_building_aim")
 			building_aim_probe = String(_planning_scene.call("building_aim_text"))
@@ -3754,6 +3838,9 @@ func _update_building_aim(pos: Vector2) -> void:
 		_bld_drag_from, to, _bld_drag_id, 0)
 	_bld_preview = prev
 	_bld_target_id = int(prev.get("to_id", 0))
+	# CAMP_REFORGE_05B：拖动支援建筑时，探针实时反映"候选落点上的支援对象"；取消即清空。
+	support_probe = TooltipData.drag_support_probe_text(to, prev.get("support_out", [])) \
+		if bool(prev.get("ok", false)) else "tile=%d out=none in=none" % to
 	if _planning_scene != null and is_instance_valid(_planning_scene):
 		_planning_scene.call("set_building_aim", _bld_drag_from, to,
 			String(prev.get("op", "")), bool(prev.get("ok", false)),
@@ -3812,6 +3899,7 @@ func _reset_building_drag() -> void:
 	_bld_target_id = 0
 	_bld_drag_active = false
 	_bld_preview = {}
+	support_probe = "tile=0 out=none in=none"
 	if _planning_scene != null and is_instance_valid(_planning_scene):
 		_planning_scene.call("clear_building_aim")
 		building_aim_probe = String(_planning_scene.call("building_aim_text"))
@@ -4904,7 +4992,8 @@ func set_build_aim(token: String, hover_tile: int) -> void:
 	var stack: Array = packed.get("stack", [])
 	var preview: Dictionary = {}
 	if hover_tile > 0 and empty.has(hover_tile):
-		preview = _mdl.call("CampaignNeighborPreview", _handle, hover_tile)
+		# CAMP_REFORGE_05B：把建造牌要落的建筑定义一起交给 Model，悬停空格时按"假设新建筑"推演同排支援。
+		preview = _mdl.call("CampaignNeighborPreview", _handle, hover_tile, String(packed.get("building", "")))
 	_planning_scene.call("set_build_aim", empty, stack, hover_tile, preview)
 	build_aim_probe = build_aim_text()
 

@@ -677,7 +677,7 @@ namespace WarIsland.Model
         {
             var session = new CampaignSession(units, rules, planning, arena, seed, true,
                 playerBaseHp, -1.0, tuningDict, statuses, null, catalog,
-                new List<DeckCardSpec>(), -1.0, false);
+                new List<DeckCardSpec>(), -1.0);
             session.BeginPlanning();
             session.EndPlanning();
             session.BeginRound();

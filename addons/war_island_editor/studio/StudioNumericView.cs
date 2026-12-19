@@ -461,8 +461,8 @@ namespace WarIsland.EditorStudio
         // ===================================================================
         private static readonly string[] EffectOps =
         {
-            "bonus_spawn", "bonus_spawn_count", "grant_unit_buff", "range_add",
-            "cp_bonus", "draw_bonus",
+            "bonus_spawn", "bonus_spawn_count", "external_add", "grant_capability", "grant_unit_buff",
+            "range_add", "cp_bonus", "draw_bonus",
         };
 
         private Control BuildStrategyEffectsEditor(SheetRow row)
@@ -532,7 +532,28 @@ namespace WarIsland.EditorStudio
                 new StudioRelay { LongHandler = sel => OnEffectOpSelected(row, index, sel, opOpt) }, "FireLong");
             line.AddChild(opOpt);
 
-            if (op == "bonus_spawn")
+            if (op == "grant_capability")
+            {
+                // CAMP_REFORGE_05B：被授予的正式能力（已注册主动策略，例如 fortify）。
+                var capOpt = new OptionButton
+                {
+                    Name = "effect_capability_" + index,
+                    CustomMinimumSize = new Vector2(150, 30),
+                    FocusMode = FocusModeEnum.None,
+                };
+                List<string> caps = model.ActiveStrategyIds();
+                string curCap = StrOf(e, "capability");
+                for (int i = 0; i < caps.Count; i++)
+                {
+                    capOpt.AddItem(model.StrategyName(caps[i]), i);
+                    capOpt.SetItemMetadata(i, caps[i]);
+                    if (caps[i] == curCap) capOpt.Selected = i;
+                }
+                _fieldWires.Wire(capOpt, OptionButton.SignalName.ItemSelected,
+                    new StudioRelay { LongHandler = sel => OnEffectCapabilitySelected(row, index, sel, capOpt) }, "FireLong");
+                line.AddChild(capOpt);
+            }
+            if (op == "bonus_spawn" || op == "external_add" || op == "grant_capability")
             {
                 var unit = new OptionButton
                 {
@@ -710,6 +731,13 @@ namespace WarIsland.EditorStudio
             if (_bindingEditor) return;
             string value = (int)sel >= 0 && (int)sel < opt.ItemCount ? opt.GetItemMetadata((int)sel).AsString() : "";
             ApplyEffectEdit(row, index, "unit_id", value, false);
+        }
+
+        private void OnEffectCapabilitySelected(SheetRow row, int index, long sel, OptionButton opt)
+        {
+            if (_bindingEditor) return;
+            string value = (int)sel >= 0 && (int)sel < opt.ItemCount ? opt.GetItemMetadata((int)sel).AsString() : "";
+            ApplyEffectEdit(row, index, "capability", value, false);
         }
 
         private void OnEffectStatusSelected(SheetRow row, int index, long sel, OptionButton opt)
@@ -1063,13 +1091,15 @@ namespace WarIsland.EditorStudio
                 case CellType.Integer:
                 case CellType.Float:
                 {
-                    // 空值（"—"）没有数字可调：用只读字符串格，别把 Range 滑杆画出来
-                    if (text == "—" || text.Length == 0)
+                    // 空值（"—"）与只读展示词（「按建筑」）没有数字可调：用只读字符串格，别把 Range 滑杆画出来
+                    if (text == "—" || text.Length == 0
+                        || (col.IsDisplayOnlyText != null && col.IsDisplayOnlyText(text)))
                     {
                         item.SetCellMode(column, TreeItem.TreeCellMode.String);
                         item.SetEditable(column, false);
                         item.SetSelectable(column, true);
-                        item.SetTooltipText(column, col.Label + "：这一行没有这个数值");
+                        item.SetTooltipText(column, col.Label + "："
+                            + (string.IsNullOrEmpty(col.Hint) ? "这一行没有固定数值（由别处配置决定）" : col.Hint));
                         break;
                     }
                     bool isInt = col.Type == CellType.Integer;
@@ -1267,6 +1297,7 @@ namespace WarIsland.EditorStudio
                 return "不在下拉候选里：" + text;
             }
             if (string.IsNullOrEmpty(text) || text == "—") return null;
+            if (col.IsDisplayOnlyText != null && col.IsDisplayOnlyText(text)) return null;
             if (col.Type == CellType.NumArray)
             {
                 string[] parts = text.Split('/');

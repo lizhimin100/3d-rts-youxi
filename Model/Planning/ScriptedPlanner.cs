@@ -51,6 +51,25 @@ namespace WarIsland.Model
             }
         }
 
+        /// <summary>
+        /// 这张策略牌现在能打出去的**第一个**格子（按棋盘稳定序）。
+        /// 为什么要自己挑：<see cref="BoardSession.AvailableStrategyCells"/> 只在"恰好一格"时给 tile，
+        /// 而有 2 座产能建筑时那是 0 —— 旧 AI 靠卡面 spawn_entries 猜兵种，05A 起必须落到真实格子上取预览。
+        /// </summary>
+        private static int FirstAvailableCell(BoardSession board, CardDef card)
+        {
+            int best = 0;
+            int bestOrder = int.MaxValue;
+            foreach (BoardBuilding b in board.Buildings)
+            {
+                if (b == null || !board.HasActionAt(b.Tile)) continue;
+                if (!board.IsStrategyCell(b.Tile, card)) continue;
+                int order = board.Arena.OrderOf(b.Tile);
+                if (order < bestOrder) { bestOrder = order; best = b.Tile; }
+            }
+            return best;
+        }
+
         private static List<Candidate> BuildCandidates(BoardSession board, HashSet<string> blocked)
         {
             var list = new List<Candidate>();
@@ -130,8 +149,22 @@ namespace WarIsland.Model
                     case CardKind.Strategy:
                     {
                         if (m.Cp < cost) break;
-                        // 三类卡里 strategy 同时覆盖"产兵"与"立塔"：看卡面产出的兵种自己（TowerCard）。
-                        if (card.TowerCard)
+                        // CAMP_REFORGE_05A：卡面不再写死兵种 / 座数 —— 到**真实预览**里取一个可发动格，
+                        // 按预览结果判断这是"立塔牌"还是"产兵牌"（不在 AI 里重推生产公式）。
+                        // 注意：有 2 座以上产能建筑时"唯一格"是 0，所以这里自己挑**第一个**可发动格。
+                        int pick = FirstAvailableCell(board, card);
+                        if (pick <= 0) break;
+                        ProductionPreview preview = board.PreviewProduction(inst.Token, pick);
+                        if (!preview.Valid || preview.Rows.Count == 0) break;
+                        bool towerOnly = true;
+                        UnitDef lead = null;
+                        foreach (ProductionRow row in preview.Rows)
+                        {
+                            if (!row.Squad.IsTower) towerOnly = false;
+                            if (lead == null && row.Squad.Origin == ProductionOrigins.Base)
+                                lead = m.Units.Get(row.Squad.UnitId);
+                        }
+                        if (towerOnly)
                         {
                             // 立塔不产光点，只在"场上还没塔"时值钱（第 2 座之后打折）。
                             int towers = board.TowerSquads.Count;
@@ -145,16 +178,15 @@ namespace WarIsland.Model
                             });
                             break;
                         }
-                        // 产兵牌：只看第一条兵种的线（近战先手弱一点，远程射程 850 先手更强）。
-                        UnitDef unit = card.SpawnEntries.Count > 0 ? m.Units.Get(card.SpawnEntries[0].UnitId) : null;
-                        if (unit == null) break;
+                        // 产兵牌：只看主体第一条兵种的线（近战先手弱一点，远程射程 850 先手更强）。
+                        if (lead == null) break;
                         int owned = 0;
                         foreach (PlannedSquad s in m.Army)
                         {
-                            if (s.UnitId == unit.Id) owned += Math.Max(s.Units, 1);
+                            if (s.UnitId == lead.Id) owned += Math.Max(s.Units, 1);
                         }
                         // 产兵牌是唯一"立刻变成战斗力"的牌；场上兵已经够多时把它让给别的牌。
-                        double score = unit.Projectile ? 104.0 : 100.0;
+                        double score = lead.Projectile ? 104.0 : 100.0;
                         if (owned >= 24) score -= 25;
                         string cid = token;
                         list.Add(new Candidate

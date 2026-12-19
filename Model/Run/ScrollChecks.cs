@@ -64,7 +64,11 @@ namespace WarIsland.Model
 
             var run = RunState.Create(cfg, planning, levels, scrolls, events, 15015);
             var notes = new List<string>();
-            var board = BoardSession.Create(planning, units, shell, layout, 15015, notes);
+            // CAMP_REFORGE_06A：正式 5 张牌组首轮即全入手（抽牌堆 0）；灵感卷轴要验「真的抽 3 张」，
+            // 用 12 张扩充牌组夹具让抽牌堆有牌可抽。
+            var scrollDeck = new List<DeckCardSpec>();
+            for (int i = 0; i < 12; i++) scrollDeck.Add(new DeckCardSpec { CardId = "attack_infantry" });
+            var board = BoardSession.Create(planning, units, shell, layout, 15015, notes, scrollDeck);
             board.BeginPlanning();
             var player = new PlayerBodyState(statuses);
             EnemyRun enemyRun = enemyLevel != null && enemies != null

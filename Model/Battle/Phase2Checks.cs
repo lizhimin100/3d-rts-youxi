@@ -147,24 +147,32 @@ namespace WarIsland.Model
                           board.BuildingAt(arena.TileAt(3, 0)) != null,
                 "农场在 B1 (0,1)、哨塔在 A4 (3,0)（九格开局：三种地块策略齐备）");
 
-            // 粮食层数：纵向相邻的农场 → 兵营格 +1 人
+            // CAMP_REFORGE_05B：同排紧邻左优先单格。正式过渡开局 A2 兵营 + B1 农场跨行不相邻 → 无给养。
             CellBuff barracksBuff = board.BuffAt(barracksTile);
-            report.Expect(barracksBuff.UnitsAdd == 2,
-                "农场纵向相邻 → 兵营格「粮食给养」×2（1★ 档；每张训练牌 +2 人）",
+            report.Expect(barracksBuff.UnitsAdd == 0 && barracksBuff.ExternalAdds.Count == 0,
+                "过渡开局 B1 农场与 A2 兵营跨行不相邻（05B 同排紧邻）→ 兵营格无给养",
                 barracksBuff.Describe());
             BuildingDef barracksDef = planning.Buildings["barracks"];
             report.Expect(barracksDef.HasTileStrategy(TileStrategies.Recruit),
                 "兵营挂载主动策略 recruit（通用征募）");
 
-            // 纵向/横向的反向验错：农场只认纵向，哨塔只认横向
+            // 同排紧邻正向 + 跨行反向（用真实 TriggerBus 求值，不重推规则）。
             var farmList = new List<BoardBuilding>
             {
-                new BoardBuilding { Tile = arena.TileAt(2, 0), DefId = "farm", Star = 1 },
-                new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },
+                new BoardBuilding { Tile = arena.TileAt(2, 0), DefId = "farm", Star = 1 },   // A3
+                new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },       // A2
             };
             var farmBuffs = TriggerBus.Evaluate(planning, arena, farmList, TriggerBus.OnRecruit);
-            int horizontalFood = farmBuffs.TryGetValue(barracksTile, out CellBuff hb) ? hb.UnitsAdd : 0;
-            report.Expect(horizontalFood == 0, "反向验错①：农场横向相邻**不**触发粮食增产", $"units_add={horizontalFood}");
+            int sameRowFood = farmBuffs.TryGetValue(barracksTile, out CellBuff hb) ? hb.UnitsAdd : 0;
+            report.Expect(sameRowFood == 2, "同排紧邻（农场 A3 左邻兵营 A2）→ 给养外部追加 +2", $"units_add={sameRowFood}");
+            var crossList = new List<BoardBuilding>
+            {
+                new BoardBuilding { Tile = arena.TileAt(0, 1), DefId = "farm", Star = 1 },     // B1
+                new BoardBuilding { Tile = barracksTile, DefId = "barracks", Star = 1 },       // A2
+            };
+            var crossBuffs = TriggerBus.Evaluate(planning, arena, crossList, TriggerBus.OnRecruit);
+            int crossFood = crossBuffs.TryGetValue(barracksTile, out CellBuff cbuff) ? cbuff.UnitsAdd : 0;
+            report.Expect(crossFood == 0, "反向验错①：农场跨行相邻（B1→A2）不再触发粮食增产", $"units_add={crossFood}");
 
             // 2026-12-05 BATON_4：哨塔的「视野提升」光环已彻底删除 ——
             // 现在无论横邻还是纵邻，都不许给任何格子加射程（这条从"正向"翻成"反向验错"）。
@@ -283,16 +291,16 @@ namespace WarIsland.Model
             BoardSession carryBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 17, new List<string>());
             carryBoard.BeginPlanning();
             CardInstance f2 = carryBoard.Match.NewInstance("build_barracks", 2, true, true);
+            int f2Serial = f2.Serial;
             carryBoard.Match.AddToHand(f2);
+            bool freeBefore = carryBoard.Match.CostOf(f2) == 0;
             carryBoard.Match.EndPlanning();
-            CardInstance normal = null;
-            // 2026-12-05 BATON_8：EndPlanning **只**把未打出的手牌移进弃牌堆（不再并回抽牌堆），
-            // 所以转正后的免费牌应该在 Discard 里找 —— 这里读的仍是生产代码的真实产物。
-            foreach (CardInstance c in carryBoard.Match.Discard)
-            {
-                if (c.DefId == "build_barracks" && c.Star == 2 && !c.FreeThisTurn) { normal = c; break; }
-            }
-            report.Expect(normal != null, "未打出的免费牌在本轮结束时剥离免费标签（进弃牌堆）");
+            // CAMP_REFORGE_06A：未打出的免费牌跨轮保留（实例身份不变），只清理本轮临时免费标志。
+            CardInstance normal = carryBoard.Match.Hand.Find(c => ReferenceEquals(c, f2));
+            report.Expect(freeBefore && normal != null && normal.Serial == f2Serial &&
+                          !normal.FreeThisTurn && !normal.FromMerge,
+                "CAMP_REFORGE_06A：未打出的免费牌留在手牌，只剥离免费标志（实例身份保持）",
+                normal != null ? $"serial={normal.Serial}/{f2Serial} free={normal.FreeThisTurn} m={normal.FromMerge}" : "none");
             report.Expect(normal != null && carryBoard.Match.CostOf(normal) ==
                           planning.CostForStar(planning.Cards["build_barracks"].CostCp, 2),
                 "转正后按 star_cost_mult 变成正常高费牌",
@@ -320,16 +328,18 @@ namespace WarIsland.Model
             var produced = new List<PlannedSquad>();
             imprintBoard.PlayActivate("ambush", rangeTile, produced);
             // 2026-12-05 BATON_4：哨塔的「视野提升 +100 射程」已彻底删除。
-            // 2026-12-05 BATON_9：射场本格挂「箭术专精」被动策略 —— 每次训练额外 +1 弩手（奖励池），
-            // 星级继承建筑；横邻哨塔依旧不给任何射程。
-            bool noVision = rangePlaced && produced.Count >= 2 &&
+            // 2026-12-18 CAMP_REFORGE_05A：靶场不再叠「箭术专精」—— 弩兵牌走完整转换，结果就是 2 名弩手。
+            // CAMP_REFORGE_05B：B2 靶场同排左邻 B1 农场（可征募能力）→ 给养另追加 2 名步兵；转换主体仍只有 2 弩手。
+            PlannedSquad convertedRow = produced.Find(p => p.Origin == ProductionOrigins.Converted);
+            bool noVision = rangePlaced && convertedRow != null &&
                             produced.TrueForAll(p => Math.Abs(p.RangeAdd) < 1e-9) &&
-                            produced[0].Units == 2 &&
-                            produced.Exists(p => p.Units == 1 &&
-                                p.UnitId == "alliance_crossbowman" && p.Star == 1);
-            report.Expect(noVision, "出生烙印：哨塔横邻无射程加成；射场「箭术专精」额外 +1 弩手（★继承建筑）",
-                produced.Count > 0
-                    ? $"range_add={produced[0].RangeAdd:0} men={produced[0].Units} buff={rangeBuff.Describe()} board={boardDesc}"
+                            convertedRow.UnitId == "alliance_crossbowman" && convertedRow.Units == 2 &&
+                            convertedRow.Star == 1 &&
+                            produced.TrueForAll(p => p.UnitId == "alliance_crossbowman" ||
+                                (p.Origin == ProductionOrigins.ExternalFarm && p.UnitId == "alliance_footman" && p.Units == 2));
+            report.Expect(noVision, "出生烙印：哨塔横邻无射程加成；弩兵牌在靶场 = 转换 2 弩手（同排农场另追加 2 步兵）",
+                convertedRow != null
+                    ? $"range_add={convertedRow.RangeAdd:0} men={convertedRow.Units} buff={rangeBuff.Describe()} board={boardDesc}"
                     : $"no squad board={boardDesc}");
 
             // 下一轮再测农场增产（本轮 3 CP 已花在射场 + 弩兵上）。
@@ -337,12 +347,24 @@ namespace WarIsland.Model
             int imprintBarracksTile = 0;
             foreach (BoardBuilding bb in imprintBoard.Buildings)
                 if (bb.DefId == "barracks") imprintBarracksTile = bb.Tile;
+            // CAMP_REFORGE_05B：给养改同排紧邻单格 —— 在 A1 新建一座 1★ 农场（A1 右邻 A2 兵营合法）作为独立营地布局。
+            CardInstance farmCard = imprintBoard.Match.NewInstance("build_farm", 1, false, false);
+            imprintBoard.Match.AddToHand(farmCard);
+            int sameRowFarmPlaced = imprintBoard.PlaceBuild(farmCard.Token, imprintBoard.Arena.TileAt(0, 0));
             var footmen = new List<PlannedSquad>();
             imprintBoard.Match.AddToHand(imprintBoard.Match.NewInstance("attack_infantry", 1, false, false));
             imprintBoard.PlayActivate("attack_infantry", imprintBarracksTile, footmen);
-            bool farmBonus = footmen.Count > 0 && footmen[0].Units == 5 && footmen[0].UnitsAdd == 2;
-            report.Expect(farmBonus, "出生烙印：农场「粮食给养」让卡面从 3 名变 5 名（1★ 档 +2；地面军团另算）",
-                footmen.Count > 0 ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd}" : "no squad");
+            // 2026-12-18 CAMP_REFORGE_05A：兵营基础主体 = 4 名步兵（旧：卡面 3 + 地面军团 2 = 5）；
+            // 农场给养改为**独立外部追加**一条 2 名步兵（旧：并在同一条上 +2 人）。
+            int farmRow = footmen.FindIndex(p => p.Origin == ProductionOrigins.ExternalFarm);
+            bool farmBonus = sameRowFarmPlaced > 0 && footmen.Count >= 2 &&
+                             footmen[0].Units == 4 && footmen[0].UnitsAdd == 2
+                             && farmRow >= 0 && footmen[farmRow].Units == 2 &&
+                             footmen[farmRow].UnitId == "alliance_footman";
+            report.Expect(farmBonus, "出生烙印：兵营主体 4 名步兵 + 同排 A1 农场「粮食给养」外部追加 2 名（1★ 档，独立成条）",
+                footmen.Count > 0
+                    ? $"units={footmen[0].Units} layers={footmen[0].UnitsAdd} ext={(farmRow >= 0 ? footmen[farmRow].Units : -1)}"
+                    : "no squad");
 
             // ---- 12. 结算不封顶（RESULT_01：不再套用 48 点固定上限） ----
             var applied = RoundResolver.Resolve(999.0, 0.0, 0, false);

@@ -95,6 +95,18 @@ GDScript 只经 `Game/adapters/bridge.gd`（内部转发 `Screens/bridge/ModelBr
 - 新增字段的同步路径是**四处**：JSON 数据 → Catalog 解析 → StudioModel 表单/写回 → `Content/i18n/ui.csv` 文案 key。
   漏一处 = 该字段永远改不了，`--check` 的文案闭环与往返用例会红。
 
+`[CONTRACT]` **数值列的只读展示词**（CAMP_REFORGE_05B）：`production.mode=base` 通用命令的「每格产出」显示
+`按建筑`（人数由落点建筑 `base_production` 决定），是**只读展示文字不是数字字段**：走 `TableColumn.IsDisplayOnlyText`，
+表格按只读字符串渲染、不参与数字解析/区间校验/全表保存校验；编辑其他文案/CP/人口/策略不得因此失败。
+策略页与效果编辑器必须覆盖 05B 新增：作用域 `same_row_adjacent`、`target_capability` 能力下拉、
+`grant_capability` 效果（`capability` + `unit_id` + 三档 `star_values`），未知字段与嵌套数组原样保护。
+
+`[CONTRACT]` **CAMP_REFORGE_06A 手牌 / 初始牌组 schema**：`planning.json › hand` 的字段是
+`opening_draw` / `round_draw` / `max` / `retain_unused_normal_cards` / `manual_discard`
+（旧 `draw` / `opening` 固定起手字段已移除）；初始牌组份数只看 `cards[].count`，其和必须等于 `deck.size`；
+普通建造牌 `count=0`（定义 / 建造功能 / 测试调用保留）。`PlanningConfig.Validate` 会拒收非法值；
+需要旧建造牌的专项夹具由 `debug_grant_card` / `NewInstance` 显式授予测试牌，不污染正式起手。
+
 `[CONTRACT]` **写入口唯一**：`addons/war_island_editor/studio/StudioModel.cs`。
 写回走保序 JSON DOM（`addons/war_island_editor/studio/JsonDom.cs`）：只改被点的那一个字段，未暴露字段（`triggers/effects/axis_mask/tags/lifecycle…`）原样保留；
 数字沿用原样式；JSON 固定 **2 空格缩进 + LF + UTF-8 无 BOM**；`Content/i18n/ui.csv` 只重写被编辑的行。
@@ -128,6 +140,9 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 - `--check` 退出码 0，且输出 `CHECK PASS N / FAIL 0`。**不接受"0 条断言算通过"**。
 - `--shot` 退出码 0，且输出 `SHOT PASS`。
 - `--simulate` 退出码 0，且输出 `SIM {...}`。band 红照实写红（见 00 的 P0-9）。
+
+`[CONTRACT]` **05B 交互夹具**：`Content/data/screens.json` 支持有序 `steps`（`call` / `drag` / `bld_drag` / `click` 按时间顺序执行）；
+先生产再移动再生产这类真实交互必须用 `steps`，每步仍保留自己的 `expect_state` / `expect_after`，不许只有截图没有状态断言。
 
 `[CONTRACT]` **`.artifacts/` 隔离**：截图 → `.artifacts/shots/`，日志 → `.artifacts/logs/`，模拟报告 → `.artifacts/sim/`。
 仓库根目录不许落散图/散日志；`_qa/` 与本单无关，不许碰。

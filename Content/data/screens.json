@@ -1427,7 +1427,7 @@
 			"$note": "前两次取消均不产兵/不退牌；第三次独立拖动松手正式出牌只产 7 兵（<=7 防重复生产）、手牌降为 4。"
 		},
 		"card_discard": {
-			"description": "结束规划·第 1 段（DISCARDING_HAND）：点下去立刻锁输入，整排手牌依次甩进右下弃牌堆，每一张落地都迸一小簇暖金火花",
+			"description": "结束规划·第 1 段（CLOSING）：CAMP_REFORGE_06A 未打出的普通手牌跨轮保留 —— 点下去立刻锁输入，手牌留在手牌区（不再整排飞进弃牌堆），0.10s 拍后压幕布换场",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"clicks": [
@@ -1436,15 +1436,19 @@
 					"settle": 0.02,
 					"expect_state": [
 						"hand_probe",
-						"flow=discarding"
+						"flow=closing"
 					],
 					"wait": 0.19
 				}
 			],
 			"expect_scene_state": [
 				[
-					"hand_probe",
-					"flow=discarding"
+					"hand_comp_probe",
+					"hand=5 ai=3 def=1 cry=1 build=0"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=0 exh=0"
 				],
 				[
 					"phase_name",
@@ -1452,7 +1456,7 @@
 				]
 			],
 			"wait_after": 0.0,
-			"$note": "0.10s 处截停 = 整排手牌在\"手牌区 → 右下弃牌堆\"之间拉成一串（每张 0.045s 错峰、0.22s 弧线）。断言读 flow=discarding：证明此刻还在收牌、幕布没压下来（换场必须等全部落定）。"
+			"$note": "点击后 0.02s 的 expect_state 读 flow=closing（锁手牌、短拍等待，不飞弃牌堆）；0.19s 后已进入幕布转场，最终断言改为手牌仍 5 张（3 训练+1 防守+1 战吼）且三堆为 0 —— 旧「统一弃手」动画已随 06A 解除。"
 		},
 		"card_merge_grant": {
 			"description": "三合一返牌：免费高星建造牌从棋盘投影点带金光飞进手牌槽",
@@ -2625,7 +2629,7 @@
 			]
 		},
 		"card_transition": {
-			"description": "结束规划·第 2 段（TRANSITION_TO_BATTLE）：所有牌落定 + 0.10s 拍之后幕布才压下来，换到独立战斗场景并进入 3s 列阵倒计时",
+			"description": "结束规划·第 2 段（TRANSITION_TO_BATTLE）：CAMP_REFORGE_06A 短拍后幕布压下来，换到独立战斗场景并进入 3s 列阵倒计时；未打出的 5 张手牌留在手牌区跨轮保留",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
 			"clicks": [
@@ -2634,7 +2638,7 @@
 					"settle": 0.02,
 					"expect_state": [
 						"hand_probe",
-						"flow=discarding"
+						"flow=closing"
 					],
 					"wait": 0.95
 				}
@@ -2646,11 +2650,15 @@
 				],
 				[
 					"hand_count",
-					"0"
+					"5"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=0 exh=0"
 				]
 			],
 			"wait_after": 0.0,
-			"$note": "0.95s = 收牌 0.56s + 幕布压入 0.16s + 淡出中段：此时已经在独立战斗场景里跑 3s 列阵倒计时。若换场提前（幕布压下来时还有牌在飞）这条会截到规划棋盘。"
+			"$note": "0.95s = 短拍 0.10s + 幕布压入 0.16s + 淡出中段：此时已经在独立战斗场景里跑 3s 列阵倒计时。CAMP_REFORGE_06A：无出牌时结束规划保留全部 5 张手牌，不再飞弃牌堆。"
 		},
 		"battle_banner_drop": {
 			"description": "阶段横幅·入场：从屏幕中心上方 110px 砸落淡入（0.24s BACK/OUT，scale 1.08→1.0）",
@@ -3078,48 +3086,82 @@
 			"$note": "规划期与战斗期共用同一套样式资源（Content/ui/styles），视觉浑然一体。"
 		},
 		"battle_farm_aura": {
-			"description": "规划期：农场只作用上下格 —— 在 (1,1) 建农场后，悬停正下方 (1,2) 才点亮邻格加成（+2 人），左右不亮",
+			"description": "规划期（CAMP_REFORGE_05B）：在 B2 建农场后，拿兵营建造牌悬停同排右邻 B3 —— 按「假设新兵营」推演，农场点亮邻格给养 +2（数量按农场 1★ 档）",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7.0,
-			"drag": [
+			"steps": [
 				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_farm"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
 					"card": "BuildCard_build_farm",
 					"to_tile": 8,
 					"steps": 8,
 					"hold": 0.28,
 					"action": "release",
-					"wait": 0.4,
+					"wait": 0.5,
 					"expect_after": [
-						"built_count",
-						">=4"
+						[
+							"built_count",
+							"4"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 9,
+					"steps": 8,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"build_aim_probe",
+							"aim=1"
+						],
+						[
+							"build_aim_probe",
+							"neighbor=1"
+						],
+						[
+							"build_aim_probe",
+							"add=2+0"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
 					]
 				}
-			],
-			"click_card": "BuildCard_build_barracks",
-			"click_card_wait": 0.3,
-			"click_card_then_tile": 9,
-			"click_card_move_wait": 0.45,
-			"expect_scene_state": [
-				[
-					"build_aim_probe",
-					"aim=1"
-				],
-				[
-					"build_aim_probe",
-					"neighbor=1"
-				],
-				[
-					"build_aim_probe",
-					"add=1+0"
-				]
 			],
 			"shot_camera": {
 				"focus_tile": 8,
 				"dist": 14.0,
 				"pitch": 52.0
 			},
+			"expect_scene_state": [
+				[
+					"built_count",
+					"4"
+				]
+			],
 			"wait_after": 0.5,
-			"$note": "neighbor 只统计真的给了这一格加成的邻格（BoardSession.NeighborContributions）；农场 axis=vertical，所以只有上下点亮。"
+			"$note": "05B：CampaignNeighborPreview 把「假设新建的兵营（可征募）」放进只读推演，农场 B2 同排右邻 B3 是合法目标 → neighbor=1、给养 +2；过渡开局 B1 农场不再跨行点亮。拿兵营牌悬停 B3 后右键取消，不落子。"
 		},
 		"battle_tower_preview": {
 			"description": "规划期：在哨塔格打出「防守牌」→ 格子右下空地立刻立起一座迷你防御塔（左上仍是哨塔建筑本体）",
@@ -3296,7 +3338,7 @@
 			"$note": "两张卡的悬停热区由管理器按 get_global_rect 命中；Level 3 出现是运行时读到的，不是只截了个图。"
 		},
 		"tooltip_board": {
-			"description": "BATON_10 棋盘连环说明：悬停兵营格 → Level 1「征募 / 地面军团」极简说明 + 农场粮食给养，Level 2 建筑卡（策略签）+ 步兵卡",
+			"description": "BATON_10/05B 棋盘连环说明：悬停开局 B1 农场格 → Level 1 建筑说明 + 策略说明 + 支援段（过渡开局无同排紧邻目标），Level 2 建筑卡 + 策略卡",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8.0,
 			"hovers": [
@@ -3321,7 +3363,7 @@
 				]
 			],
 			"wait_after": 0.25,
-			"$note": "tile 8 = 开局兵营（col0,row1）；农场在正上方，所以 L1 会读到粮食给养 +1。"
+			"$note": "tile 7 = 开局 B1 农场；05B 起同排紧邻单格，右邻 B2 是空格 → L1 支援段读「当前无同排紧邻合法支援目标」，不再有跨行粮食层。"
 		},
 		"tooltip_board_defense": {
 			"description": "BATON_10/12 棋盘连环说明：悬停哨塔格 → Level 1「工事」极简说明 + 防御塔卡；手牌里的「防守」同时可见",
@@ -7275,6 +7317,2225 @@
 			],
 			"wait_after": 0.3,
 			"$note": "只读情报：悬停不产生任何指令；卡面数值读 planning.json 的 star_tiers 字面表（1★ 28/5/2/4）。"
+		},
+		"reforge05_barracks_recruit": {
+			"description": "CAMP_REFORGE_05A/05B 兵营基础征募（过渡开局）：真实拖「训练」到 A2 兵营 → 预览只有主体 4 名步兵（B1 农场跨行不给养），松手后军团陈列 4 人、兵营行动 1→0；同排给养见 reforge05b_* 配方",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						"army_units",
+						"0"
+					],
+					"wait": 0.35
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							">=4"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					">=4"
+				],
+				[
+					"action_probe",
+					"spent=1"
+				],
+				[
+					"hand_probe",
+					"cp=2/3"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "卡面不写死人数：训练牌只有 production.mode=base，4/5/6 来自兵营 base_production。CAMP_REFORGE_05B：过渡开局 A2 兵营与 B1 农场不同排，farm 同排紧邻给养不触发 → 只有 1 条 base（无 external_farm）。"
+		},
+		"reforge05_range_recruit": {
+			"description": "CAMP_REFORGE_05A 靶场征募：新建靶场 B3，同一张「训练」拖到靶场 → 预览与产出都是 2 名弩手（兵营 4 步兵 / 靶场 2 弩手）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_archery_range"
+					],
+					"expect_state": [
+						"built_count",
+						"3"
+					],
+					"wait": 0.3
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.2
+				}
+			],
+			"drag": [
+				{
+					"card": "BuildCard_build_archery_range",
+					"to_tile": 9,
+					"steps": 9,
+					"hold": 0.28,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
+				},
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 9,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_crossbowman×2★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							">=2"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 9,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"built_count",
+					"4"
+				],
+				[
+					"army_units",
+					">=2"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "同一张牌在兵营与靶场得到不同结果：建筑决定基础生产内容，命令只写生产方式。"
+		},
+		"reforge05_fortify": {
+			"description": "CAMP_REFORGE_05A 哨塔工事：真实拖「防守」到 A4 哨塔 → 预览 1 座哨塔（1★ 档），松手后哨塔建筑行动耗尽、CP 1→2 余",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"expect_state": [
+						"army_units",
+						"0"
+					],
+					"wait": 0.35
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 5,
+					"steps": 10,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:watchtower_bolt×1★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"action_probe",
+							"spent=1"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 5,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"action_probe",
+					"spent=1"
+				],
+				[
+					"hand_probe",
+					"cp=2/3"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "防守牌不再写死 2 座：塔数由哨塔 base_production（1/2/3）决定；塔不进农场给养。"
+		},
+		"reforge05_convert": {
+			"description": "CAMP_REFORGE_05A/05B 完整转换预览与实际（过渡开局）：真实拖「突击」到 A2 兵营 → 预览 converted 3 名长枪兵（无给养外部追加），松手后军团 3 长枪兵",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"assault"
+					],
+					"expect_state": [
+						"army_units",
+						"0"
+					],
+					"wait": 0.35
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_assault",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"converted:alliance_pikeman×3★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							">=3"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					">=3"
+				],
+				[
+					"action_probe",
+					"spent=1"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "旧特殊牌的人数与效果一字不改（突击 3 名长枪兵），迁移成「完整转换」后主体里不再保留原步兵；05B 过渡开局 B1 农场跨行不给养（同排布局的给养见 reforge05b_*）。"
+		},
+		"reforge05_replace_short": {
+			"description": "CAMP_REFORGE_05A/05B 人数不足的替换（过渡开局）：隔离构造替换命令（6 名长枪兵）打到 1★ 兵营（主体 4）→ 预览只换得到 4 名（无给养），松手后同口径产出 4 长枪",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_production",
+					"args": [
+						"replace",
+						"alliance_pikeman",
+						6
+					],
+					"expect_state": [
+						"army_units",
+						"0"
+					],
+					"wait": 0.4
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_debug_production",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"replaced:alliance_pikeman×4★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							">=4"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					">=4"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "正式卡池里还没有替换类指挥牌：这张牌由 debug_grant_production 按正式数据结构临时构造（count=0，只进本场内存，不写盘、不进牌堆）。不足额时如实只换 4 名，绝不补出额外单位；05B 过渡开局 B1 农场跨行不给养。"
+		},
+		"reforge05_echo_farm": {
+			"description": "CAMP_REFORGE_05A/05B 回响（过渡开局）：带「回响」的训练牌拖到 A2 → 预览两遍 Pass（主体 4+4，无跨行给养），松手后 8 名、只扣一次 CP 与一次行动；缺口径的给养回响见 05B 专项自检 Q16",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_enchanted",
+					"args": [
+						"attack_infantry",
+						"echo",
+						1
+					],
+					"expect_state": [
+						"army_units",
+						"0"
+					],
+					"wait": 0.4
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry~ench_echo",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1#2"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							">=8"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					">=8"
+				],
+				[
+					"action_probe",
+					"spent=1"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "回响 = 主效果整段再执行一次（第二遍真的再产 4 步兵），不是把人数乘 2；两次征募共用同一次 CP / 手牌 / 建筑行动。附魔由 debug_grant_enchanted 注入到这张手牌实例（正式来源仍是营火/事件/奖励）。05B 过渡开局无同排农场 → 无给养行。"
+		},
+		"reforge05_cancel_illegal": {
+			"description": "CAMP_REFORGE_05A 取消与非法目标：拖「训练」悬停 A4 哨塔（不是征募落点）→ 直接取消，CP / 手牌 / 行动 / 军团零变化",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.3
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 5,
+					"steps": 10,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"none"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"army_units",
+							"0"
+						],
+						[
+							"action_probe",
+							"ready=3"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						],
+						[
+							"production_probe",
+							"none"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 5,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					"0"
+				],
+				[
+					"action_probe",
+					"ready=3"
+				],
+				[
+					"hand_probe",
+					"cp=3/3"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "非法目标不产生预览（production_probe=none），取消后不残留幽灵预览、不扣 CP、不扣行动。"
+		},
+		"reforge05_snapshot_merge": {
+			"description": "CAMP_REFORGE_05A/05B 生产快照（过渡开局）：A2 兵营征募 4 人后，把「兵营」建造牌叠打到 A2（1★+1★→2★ 合并）→ 建筑升星只作用于之后的征募，旧军团人数与星级不变",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"calls_before": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.3
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"wait": 0.25
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"army_units",
+							">=4"
+						]
+					]
+				},
+				{
+					"card": "BuildCard_build_barracks",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.32,
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						],
+						[
+							"army_units",
+							">=4"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"army_units",
+					">=4"
+				],
+				[
+					"action_probe",
+					"spent=1"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "星级相加后建筑变成 2★（下一次征募 5 名），但已经产出的 4 名步兵保持生产时的星级与来源快照，绝不追溯改写；05B 过渡开局 B1 农场跨行不给养。"
+		},
+		"reforge05b_left_priority": {
+			"description": "CAMP_REFORGE_05B CASE_01 两侧合法时左优先：真实输入搭出同排营地 A1 兵营 + A2 农场 + A3 兵营；悬停 A2 农场只支援左邻 A1；A3 预览只有 4 步兵；A1 征募 4+2=6 并耗尽行动后，农场仍锁定 A1、A3 仍 4 步兵",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_add_cp",
+					"args": [
+						1
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cp=4/3"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"5"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 3,
+					"to_tile": 8,
+					"steps": 9,
+					"hold": 0.25,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"5"
+						]
+					]
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 7,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.25,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"5"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						2
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=2 out=none in=3:grain_supply"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						3
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=3 out=2:grain_supply in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						4
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=4 out=none in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"5"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"4"
+						],
+						[
+							"action_probe",
+							"spent=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"army_units",
+							"4"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"10"
+						],
+						[
+							"action_probe",
+							"spent=4"
+						],
+						[
+							"hand_probe",
+							"cp=0/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						3
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=3 out=2:grain_supply in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						4
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=4 out=none in=none"
+						]
+					],
+					"wait": 0.25
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					"10"
+				],
+				[
+					"action_probe",
+					"spent=4"
+				],
+				[
+					"hand_probe",
+					"cp=0/3"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "全部用正式输入：建造牌真实拖放（A1/A3 兵营）＋建筑拖动（A2 兵营→B2、B1 农场→A2）＋训练牌真实拖放（初始手牌只有 1 张训练，两张用 debug_grant_card 补到手里）；spent=4 = 两次建筑移动 + 两次训练。debug_add_cp(1) 只为隔离夹具凑足第 4 点 CP。"
+		},
+		"reforge05b_farm_move_two_recruits": {
+			"description": "CAMP_REFORGE_05B CASE_02 先生产再调度：A1 兵营先征募 4+2=6 → 真实拖动农场 A2→A4（消耗农场行动但被动仍有效）→ A3 兵营征募 4+2=6；共 12 人、共扣 2 CP；A1 旧快照保持给养来源 A2",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "bld_drag",
+					"from_tile": 3,
+					"to_tile": 8,
+					"steps": 9,
+					"hold": 0.28,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_farm"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_farm",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"5"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"5"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"6"
+						],
+						[
+							"hand_probe",
+							"cp=0/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_add_cp",
+					"args": [
+						2
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 5,
+					"to_tile": 6,
+					"steps": 9,
+					"hold": 0.28,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"6"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"6"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 3,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						],
+						[
+							"built_count",
+							"6"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						4
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=4 out=none in=5:grain_supply"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						5
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=5 out=4:grain_supply in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"army_units",
+							"6"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"12"
+						],
+						[
+							"hand_probe",
+							"cp=0/3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 40.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					"12"
+				],
+				[
+					"hand_probe",
+					"cp=0/3"
+				],
+				[
+					"built_count",
+					"6"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "先建 A2 农场（有 1 次行动，可在征募后真实拖到 A4）→ A1 征募 6 人 → 农场 A2→A4（左邻 A3 兵营合法）→ A3 征募 6 人；共 12 人、只扣两次训练各 1 CP。开局手牌只有 1 张训练，两次训练前各发 1 张（debug_grant_card），手牌始终 ≤6。"
+		},
+		"reforge05b_blacksmith_gear_farm": {
+			"description": "CAMP_REFORGE_05B CASE_03 铁匠铺装备覆盖农场增援：A1 农场 + A2 2★兵营 + A3 1★铁匠铺；悬停双方读出给养/装备来源；拖训练到 A2 预览 5 主体 + 2 给养共 7 人，全部带 `{dexterity:1,strength:1}` 局部装备，松手后 7 人 / 扣 1 CP",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_farm"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_farm",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_blacksmith"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_blacksmith",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"5"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						2
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"5"
+						]
+					],
+					"wait": 0.3
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						2
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=2 out=3:grain_supply in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						4
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=4 out=3:blacksmith_forge in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						3
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=3 out=none in=2:grain_supply,4:blacksmith_forge"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×5★2{dexterity:1,strength:1}"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★2{dexterity:1,strength:1}"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"7"
+						],
+						[
+							"hand_probe",
+							"cp=0/3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					"7"
+				],
+				[
+					"hand_probe",
+					"cp=0/3"
+				],
+				[
+					"built_count",
+					"5"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "2★兵营由 debug_set_building_star 设星（正式玩法走三合一/建造牌升星）；铁匠铺 1★ = 攻+1/甲+1（strength/dexterity），预览、产出与支援来源三处读数一致。"
+		},
+		"reforge05b_lumber_fortify": {
+			"description": "CAMP_REFORGE_05B CASE_05 临时工事：A1 3★伐木场 + A2 2★兵营；拖防守到 A2 → 预览 3 座 2★简易哨塔（来源 granted_fortify），松手后迷你塔层 towers=3 / tiles=1、只扣兵营 1 次行动/1CP；随后拖训练/防守到 A2 被拒（无预览）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_lumber_mill"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_lumber_mill",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.3
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						2
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.3
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						2
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=2 out=3:lumber_fortify in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						3
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=3 out=none in=2:lumber_fortify"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"granted_fortify:watchtower_bolt×3★2"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
+							"mini_tower_probe",
+							"tiles=1"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"none"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"none"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"mini_tower_probe",
+					"towers=3"
+				],
+				[
+					"planned_towers",
+					"1"
+				],
+				[
+					"hand_probe",
+					"cp=1/3"
+				],
+				[
+					"built_count",
+					"4"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "伐木场只给资格与档位（3★→3 座），塔星级跟发动工事的 2★兵营；行动与 CP 只扣兵营一次。2★/3★ 由 debug_set_building_star 设星。"
+		},
+		"reforge05b_lumber_move_away": {
+			"description": "CAMP_REFORGE_05B CASE_05 续：先 1CP 防守产 3 座 2★哨塔 → 真实拖动伐木场 A1→A5（脱离兵营）→ 目标兵营即时失去工事入口（再次拖防守无预览），已生产 3 座塔快照保持",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_lumber_mill"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_lumber_mill",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.3
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						2
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.3
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"granted_fortify:watchtower_bolt×3★2"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 2,
+					"to_tile": 6,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
+							"built_count",
+							"4"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						3
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=3 out=none in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						6
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=6 out=5:lumber_fortify in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"4"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.32,
+					"expect_state": [
+						[
+							"production_probe",
+							"none"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 22.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"mini_tower_probe",
+					"towers=3"
+				],
+				[
+					"planned_towers",
+					"1"
+				],
+				[
+					"hand_probe",
+					"cp=1/3"
+				],
+				[
+					"built_count",
+					"4"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "伐木场移到 A5（左邻 A4 哨塔合法产能建筑 → 改为支援 A4），A2 兵营失去全部工事资格；已产 3 座 2★塔快照不变。"
+		},
+		"reforge05b_drag_cancel_snapshot": {
+			"description": "CAMP_REFORGE_05B CASE_08 拖动取消与快照不变：新建 A1 农场（有 1 次行动）支援 A2 → 征募 4+2=6（1CP/1 行动）→ 拖农场到 A5（支援关系随位置变：无合法目标）右键取消 → 再拖到 A3（左邻 A2：out=3:grain_supply）拖回原格取消 → 军团 6 / CP 1/3 / 行动 spent=1 / 建筑 4 座全部原样，原支援关系恢复",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_farm"
+					],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_farm",
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						2
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=2 out=3:grain_supply in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 2,
+					"to_tile": 6,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=6 out=none in=none"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						],
+						[
+							"built_count",
+							"4"
+						],
+						[
+							"support_probe",
+							"tile=6 out=none in=none"
+						]
+					]
+				},
+				{
+					"kind": "bld_drag",
+					"from_tile": 2,
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=4 out=3:grain_supply in=none"
+						]
+					],
+					"action": "return",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						],
+						[
+							"built_count",
+							"4"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						2
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=2 out=3:grain_supply in=none"
+						]
+					],
+					"wait": 0.25
+				},
+				{
+					"kind": "call",
+					"call": "debug_hover_tile_chain",
+					"args": [
+						3
+					],
+					"expect_state": [
+						[
+							"support_probe",
+							"tile=3 out=none in=2:grain_supply"
+						]
+					],
+					"wait": 0.25
+				}
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 40.0,
+				"pitch": 46.0
+			},
+			"expect_scene_state": [
+				[
+					"army_units",
+					"6"
+				],
+				[
+					"action_probe",
+					"spent=1"
+				],
+				[
+					"hand_probe",
+					"cp=1/3"
+				],
+				[
+					"built_count",
+					"4"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "A1 农场是新建牌落的（有 1 次行动，才能反复拖动预览/取消）；拖动候选落点改变时 support_probe 实时反映新位置的支援对象；右键取消 / 拖回原格松手后 zero 副作用：行动、CP、手牌、军团快照与建筑计数逐项不变，原支援关系恢复。"
+		},
+		"reforge06a_opening": {
+			"description": "CAMP_REFORGE_06A 正式初始牌组：新遭遇首轮抽 5 张 = 3 训练 + 1 防守 + 1 战吼（均 1 CP，无普通建造牌）；牌堆规则 open=5 / round=3 / max=10 / keep=1 / manual=0；05B 过渡三建筑保持",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"cards=5"
+				],
+				[
+					"hand_probe",
+					"cp=3/3"
+				],
+				[
+					"hand_comp_probe",
+					"hand=5 ai=3 def=1 cry=1 build=0 src=5"
+				],
+				[
+					"deck_rule_probe",
+					"open=5 round=3 max=10 keep=1 manual=0"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=0 exh=0 reshuffle=0"
+				],
+				[
+					"built_count",
+					"3"
+				]
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 40.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.3,
+			"$note": "只读真实快照：首轮 5 张全部来自洗好的抽牌堆（hand_sources 5 条 draw）；无固定起手脚本、无普通建造牌；05B 过渡营地 A2 兵营 + B1 农场 + A4 哨塔 仍在。"
+		},
+		"reforge06a_play_end": {
+			"description": "CAMP_REFORGE_06A 真实交互：拖训练到 A2 兵营（4 步兵，扣 1 CP）→ 拖战吼过判定线（+1 士气，本场废除）→ 真实点击【结束规划】→ 进战斗时手牌保留 3 张（2 训练+1 防守），弃牌堆 1（打出的训练），废牌堆 1（战吼不回流）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						],
+						[
+							"hand_comp_probe",
+							"hand=4 ai=2 def=1 cry=1 build=0 src=4"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=0"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "GeneralCard_general_war_cry",
+					"to": [
+						0.5,
+						0.3
+					],
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"hand_probe",
+							"cards=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						],
+						[
+							"hand_comp_probe",
+							"hand=3 ai=2 def=1 cry=0 build=0 src=3"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=1 reshuffle=0"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.02,
+					"expect_state": [
+						[
+							"hand_probe",
+							"flow=closing"
+						],
+						[
+							"phase_name",
+							"battle"
+						]
+					],
+					"wait": 2.4
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
+				[
+					"hand_probe",
+					"cards=3"
+				],
+				[
+					"hand_comp_probe",
+					"hand=3 ai=2 def=1 cry=0 build=0 src=3"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=1 exh=1 reshuffle=0"
+				],
+				[
+					"army_units",
+					"4"
+				]
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 40.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.3,
+			"$note": "全部真实输入：拖牌出训练/战吼 + 真点【结束规划】。结束规划后进入战斗场景时 Model 快照：hand=3、disc=1、exh=1（训练进弃牌堆、战吼进废牌堆不回流、其余 3 张保留）。下一轮抽牌（只补 1 张训练）由 --check N03/N05 与桥接入口用例验证。"
+		},
+		"reforge06a_hand_cap": {
+			"description": "CAMP_REFORGE_06A 满手边界证据：真实快照手牌 5 张起，经显式授予测试牌补到上限 10 张（不吞牌、手牌读数 10、牌堆读数不丢）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7.0,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=7"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=8"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=9"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=10"
+						],
+						[
+							"hand_comp_probe",
+							"hand=10 ai=8 def=1 cry=1 build=0 src=10"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=0 exh=0"
+						]
+					],
+					"wait": 0.45
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"cards=10"
+				],
+				[
+					"hand_comp_probe",
+					"hand=10 ai=8 def=1 cry=1 build=0 src=10"
+				],
+				[
+					"deck_rule_probe",
+					"open=5 round=3 max=10 keep=1 manual=0"
+				]
+			],
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 40.0,
+				"pitch": 46.0
+			},
+			"wait_after": 0.3,
+			"$note": "满手边界：手牌上限 10（数据 hand.max）；抽牌循环按空位停手、抽牌堆不动（不吞牌）由 --check N06 用真实 DrawCards/BeginPlanning 验证；此夹具证明 HUD 在 10 张时完整呈现 10 个手牌节点、10 条来源且牌堆计数无异常。"
 		}
 	}
 }

@@ -8,16 +8,12 @@
 		"note": "每轮规划固定 3 CP，不跨轮结余。城镇大厅「指挥所」在规划开始时按星级抬高上限并回 CP（1★ +1 / 2★ +1 且抽 1 / 3★ +2 且抽 1）。"
 	},
 	"hand": {
-		"draw": 5,
+		"opening_draw": 5,
+		"round_draw": 3,
 		"max": 10,
-		"note": "每轮开始抽 5 张；首轮用手写起手（3 训练 + 1 防守 + 1 兵营）。规划结束弃光手牌。",
-		"opening": [
-			"attack_infantry",
-			"attack_infantry",
-			"attack_infantry",
-			"defense_watchtower",
-			"build_barracks"
-		]
+		"retain_unused_normal_cards": true,
+		"manual_discard": false,
+		"note": "CAMP_REFORGE_06A（2026-12-19）：首轮抽 5 张，后续每轮尝试抽 3 张；手牌上限 10；未打出的普通手牌跨规划回合保留（实例身份 / 永久升级 / 来源不变），结束规划只清理本轮临时费用与免费标志；不提供手动弃牌。抽牌堆不足时才洗回弃牌堆补抽，无牌可抽正常结束。"
 	},
 	"blueprints": {
 		"note": "CAMP_REFORGE_02 蓝图正式配置（制作人批准）：固定 5 槽装配、每轮 1 次使用、首轮费用 -1（最低 0）。基础费用只映射已存在且可建造的建筑；民兵营 / 骑士营 / 礼拜堂尚无正式建筑定义，未伪造。直接升星费用与所属蓝图新建基础费用相同（唯一真源 = 本表 costs，不另设第二份升星费用）。",
@@ -199,7 +195,7 @@
 				"star": 1
 			}
 		],
-		"start_note": "开局预设（九格等价映射）：A2 兵营 + B1 农场 + A4 哨塔。农场 B1 与兵营 A2 跨行相邻（粮食给养生效）；A2/A4 与优先映射一致，农场改置 B1 以满足旧支援契约（农场跨行邻接兵营）。",
+		"start_note": "开局预设（九格等价映射，位置保持不动）：A2 兵营 + B1 农场 + A4 哨塔。CAMP_REFORGE_05B 起粮食给养改为**同排紧邻左优先单格**：B1 农场同排右邻是 B2（空格），因此过渡开局下 B1 不再支援跨行的 A2；专项验收用合法的独立营地布局（如 A1 农场 + A2 兵营）。",
 		"framing": {
 			"note": "规划期取景旋钮（BATON_B 暴露给制作人）：安全区 NDC + 俯角 + 塔顶探针高度 + 浮点余量。缺字段一律回落 战役镜头.gd 的常量。",
 			"pitch_deg": 58.0,
@@ -233,7 +229,7 @@
 		"note": "邻接查询 GetNeighbors(col,row,AxisMask) 的唯一数据源；same_row 作用域由 TriggerBus 直接展开整行（不读这里）。"
 	},
 	"tile_strategies": {
-		"note": "统一策略表（BATON_B）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects[].star_values = 显式 1★/2★/3★ 三档值（0 = 该档不生效），代码里不再做线性乘法；旧 effects_by_star 仍兼容但新数据不用。原子操作：bonus_spawn / bonus_spawn_count / grant_unit_buff / range_add / cp_bonus / draw_bonus。",
+		"note": "统一策略表（BATON_B / CAMP_REFORGE_05B）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects[].star_values = 显式 1★/2★/3★ 三档值（0 = 该档不生效），代码里不再做线性乘法；旧 effects_by_star 仍兼容但新数据不用。原子操作：bonus_spawn / bonus_spawn_count / external_add / grant_capability / grant_unit_buff / range_add / cp_bonus / draw_bonus。作用域：self / vertical_neighbors / horizontal_neighbors / cross_neighbors / same_row / same_row_adjacent（05B：同排左右紧邻单格、左优先、按 target_capability 筛目标；不越格不跨行不环绕）。",
 		"entries": [
 			{
 				"id": "recruit",
@@ -259,12 +255,13 @@
 				"id": "grain_supply",
 				"label": "粮食给养",
 				"trigger_mode": "passive",
-				"target_scope": "vertical_neighbors",
+				"target_scope": "same_row_adjacent",
+				"target_capability": "recruit",
 				"trigger_event": "on_recruit",
 				"effects": [
-					{ "op": "bonus_spawn_count", "star_values": [2, 3, 4], "layer": "food" }
+					{ "op": "external_add", "unit_id": "alliance_footman", "star_values": [2, 3, 4], "layer": "food" }
 				],
-				"note": "农场挂载：正上方/正下方相邻格每次部署单位额外 +2/+3/+4 名（1★/2★/3★ 显式三档；不是线性乘法）。"
+				"note": "农场挂载（CAMP_REFORGE_05B）：同排左右紧邻格左优先选唯一合法「可征募」产能建筑，每次正式征募**外部追加** 2/3/4 名步兵（按农场 1★/2★/3★，固定兵种、一次征募一次；增援星级跟随发动征募的产能建筑）。不越格、不跨行、不环绕；不因目标已行动 / 没手牌 / 没 CP / 已生产而改选。"
 			},
 			{
 				"id": "ground_legion",
@@ -276,7 +273,8 @@
 				"effects": [
 					{ "op": "bonus_spawn", "unit_id": "alliance_footman", "star_values": [2, 3, 5] }
 				],
-				"note": "兵营专属策略：本格每次训练额外生成 2/3/5 名步兵（1★/2★/3★ 显式三档）。"
+				"retired": "2026-12-18",
+				"note": "~~兵营专属：本格每次训练额外生成 2/3/5 名步兵~~（CAMP_REFORGE_05A 起退出正式生产路径：兵营基础产量直接写 base_production 4/5/6，不再叠这一层。定义保留只为兼容旧读取，任何建筑都不再挂载它。）"
 			},
 			{
 				"id": "archery_mastery",
@@ -288,20 +286,22 @@
 				"effects": [
 					{ "op": "bonus_spawn", "unit_id": "alliance_crossbowman", "star_values": [1, 2, 3] }
 				],
-				"note": "靶场专属策略：本格每次训练额外生成 1/2/3 名弩手（按靶场星级）。"
+				"retired": "2026-12-18",
+				"note": "~~靶场专属：本格每次训练额外生成 1/2/3 名弩手~~（CAMP_REFORGE_05A 起退出正式生产路径：靶场基础产量直接写 base_production 2/3/4，不再叠这一层。定义保留只为兼容旧读取，任何建筑都不再挂载它。）"
 			},
 			{
 				"id": "blacksmith_forge",
 				"label": "精钢锻造",
 				"trigger_mode": "passive",
-				"target_scope": "same_row",
+				"target_scope": "same_row_adjacent",
+				"target_capability": "troops",
 				"target_units": "troops",
 				"trigger_event": "on_recruit",
 				"effects": [
-					{ "op": "grant_unit_buff", "status_id": "dexterity", "star_values": [1, 2, 2] },
-					{ "op": "grant_unit_buff", "status_id": "strength", "star_values": [0, 1, 2] }
+					{ "op": "grant_unit_buff", "status_id": "dexterity", "star_values": [1, 1, 2] },
+					{ "op": "grant_unit_buff", "status_id": "strength", "star_values": [1, 2, 2] }
 				],
-				"note": "铁匠铺（BATON_12）：本行全部 6 格，训练出的**兵**获得 1★+1甲 / 2★+2甲+1攻 / 3★+2甲+2攻（护甲走 dexterity，攻击走 strength）。"
+				"note": "铁匠铺（CAMP_REFORGE_05B 制作人批准档位）：同排左右紧邻格左优先选唯一合法「可训练进攻士兵」的产能建筑；本次征募的全部合格士兵（主体/转换/替换/追加/农场给养/回响）获得局部装备：1★ 攻+1 甲+1 / 2★ 攻+2 甲+1 / 3★ 攻+2 甲+2（护甲走 dexterity，攻击走 strength）。防御塔不受影响；不同铁匠铺来源独立加算；生产时锁定。"
 			},
 			{
 				"id": "lumber_gather",
@@ -314,7 +314,20 @@
 					{ "op": "grant_unit_buff", "status_id": "dexterity", "star_values": [1, 2, 3] },
 					{ "op": "grant_unit_buff", "status_id": "strength", "star_values": [0, 1, 1] }
 				],
-				"note": "伐木场（BATON_12）：本行全部 6 格，立起的**防御塔**获得 1★+1甲 / 2★+2甲+1攻 / 3★+3甲+1攻。"
+				"retired": "2026-12-19",
+				"note": "~~伐木场（BATON_12）：本行全部 6 格，立起的防御塔获得 1★+1甲 / 2★+2甲+1攻 / 3★+3甲+1攻~~（CAMP_REFORGE_05B 起退出正式路径：改由 lumber_fortify 提供临时工事资格；定义保留只为兼容旧读取，任何建筑都不再挂载它。）"
+			},
+			{
+				"id": "lumber_fortify",
+				"label": "木料工事",
+				"trigger_mode": "passive",
+				"target_scope": "same_row_adjacent",
+				"target_capability": "producer",
+				"trigger_event": "on_recruit",
+				"effects": [
+					{ "op": "grant_capability", "capability": "fortify", "unit_id": "watchtower_bolt", "star_values": [1, 2, 3] }
+				],
+				"note": "伐木场（CAMP_REFORGE_05B）：同排左右紧邻格左优先选唯一合法产能建筑，授予临时工事资格（1★ 1 座 / 2★ 2 座 / 3★ 3 座简易哨塔；数量按伐木场星级，塔星级跟随实际发动工事的产能建筑）。多个伐木场同时支援同一目标时基础工事座数取最高有效档位，不累加、不增加行动；不写进建筑基础定义。"
 			},
 			{
 				"id": "command_post",
@@ -365,8 +378,11 @@
 			"model_path": "res://Content/art/模型/兵营.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"strategies": ["recruit", "ground_legion"],
-			"strategies_note": "通用征募 + 地面军团：任何训练牌都能落在这里；每次训练额外产 2/3/5 名步兵（按本格星级）。"
+			"base_production": [
+				{ "command": "recruit", "unit_id": "alliance_footman", "counts": [4, 5, 6] }
+			],
+			"strategies": ["recruit"],
+			"strategies_note": "通用征募：任何训练牌都能落在这里；基础产量由本建筑的 base_production 决定（1★4 / 2★5 / 3★6 名步兵），卡面不再写死人数。旧「地面军团」已退出正式生产路径（定义保留兼容）。"
 		},
 		{
 			"id": "farm",
@@ -382,7 +398,7 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"strategies": ["grain_supply"],
-			"strategies_note": "粮食给养（被动，正上/正下格）：相邻格每次部署单位 +1/+2/+3 名（按农场星级）。"
+			"strategies_note": "粮食给养（被动，同排左右紧邻左优先单格）：支援最近的合法可征募产能建筑，每次正式征募外部追加 2/3/4 名步兵（按农场星级；增援星级跟随发动征募的建筑；不参与转换 / 替换，也不给工事）。"
 		},
 		{
 			"id": "watchtower",
@@ -398,8 +414,11 @@
 			"model_scale": 0.2,
 			"use_placeholder_mesh": false,
 			"note": "哨塔：本格提供 fortify（工事）落点。塔不再给任何人加射程。",
+			"base_production": [
+				{ "command": "fortify", "unit_id": "watchtower_bolt", "counts": [1, 2, 3] }
+			],
 			"strategies": ["fortify"],
-			"strategies_note": "工事（主动）：立塔策略牌的唯一合法落点。"
+			"strategies_note": "工事（主动）：立塔策略牌的唯一合法落点；塔数由本建筑的 base_production 决定（1★1 / 2★2 / 3★3 座），卡面不再写死座数。"
 		},
 		{
 			"id": "archery_range",
@@ -414,8 +433,11 @@
 			"model_path": "res://Content/art/模型/兵营.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"strategies": ["recruit", "archery_mastery"],
-			"strategies_note": "通用征募 + 箭术专精：所有训练牌都能落在这里；每次训练额外产 1/2/3 名弩手（按本格星级）。"
+			"base_production": [
+				{ "command": "recruit", "unit_id": "alliance_crossbowman", "counts": [2, 3, 4] }
+			],
+			"strategies": ["recruit"],
+			"strategies_note": "通用征募：同一张训练牌落在这里产弩手（1★2 / 2★3 / 3★4 名）。旧「箭术专精」已退出正式生产路径（定义保留兼容）。"
 		},
 		{
 			"id": "blacksmith",
@@ -431,7 +453,7 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"strategies": ["blacksmith_forge"],
-			"strategies_note": "精钢锻造（被动，整行）：本行训练出的兵按星级 +甲/+攻。"
+			"strategies_note": "精钢锻造（被动，同排左右紧邻左优先单格）：支援最近的合法可训练士兵的产能建筑，本次征募全部合格士兵按铁匠铺星级获得 攻+1/甲+1（1★）、攻+2/甲+1（2★）、攻+2/甲+2（3★）局部装备；防御塔不受影响。"
 		},
 		{
 			"id": "lumber_mill",
@@ -446,8 +468,8 @@
 			"model_path": "res://Content/art/模型/伐木场.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
-			"strategies": ["lumber_gather"],
-			"strategies_note": "征集木料（被动，整行）：本行立起的防御塔按星级 +甲/+攻。"
+			"strategies": ["lumber_fortify"],
+			"strategies_note": "木料工事（被动，同排左右紧邻左优先单格）：支援最近的合法产能建筑，授予临时工事资格（1★1 / 2★2 / 3★3 座简易哨塔；塔星级跟随实际发动工事的建筑）；多个伐木场取最高有效档位，不累加、不增加行动。"
 		},
 		{
 			"id": "town_hall",
@@ -476,19 +498,15 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "recruit",
-			"spawn_entries": [
-				{ "unit_id": "alliance_footman", "count": 3 }
-			],
+			"production": { "mode": "base" },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
-			"count": 5,
+			"count": 3,
 			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"note": "CAMP_REFORGE_05A：通用征募命令 —— 卡面不写死兵种与人数，产出由落点建筑的 base_production 按星级决定（兵营 4/5/6 名步兵、靶场 2/3/4 名弩手）。CAMP_REFORGE_06A：正式初始牌组份数 3。",
 			"upgrade": {
 				"name_key": "card.attack_infantry.plus",
-				"desc_key": "card.attack_infantry.plus.desc",
-				"spawn_entries": [
-					{ "unit_id": "alliance_footman", "count": 5 }
-				]
+				"desc_key": "card.attack_infantry.plus.desc"
 			}
 		},
 		{
@@ -500,19 +518,15 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "fortify",
-			"spawn_entries": [
-				{ "unit_id": "watchtower_bolt", "count": 2 }
-			],
+			"production": { "mode": "base" },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
-			"count": 4,
+			"count": 1,
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
+			"note": "CAMP_REFORGE_05A：通用工事命令 —— 卡面不写死座数，塔数由落点哨塔建筑的 base_production 按星级决定（1/2/3 座）。CAMP_REFORGE_06A：正式初始牌组份数 1。",
 			"upgrade": {
 				"name_key": "card.defense_watchtower.plus",
-				"desc_key": "card.defense_watchtower.plus.desc",
-				"spawn_entries": [
-					{ "unit_id": "watchtower_bolt", "count": 3 }
-				]
+				"desc_key": "card.defense_watchtower.plus.desc"
 			}
 		},
 		{
@@ -526,7 +540,8 @@
 			"lifecycle": "exhaust",
 			"building": "barracks",
 			"cost_cp": 1,
-			"count": 1,
+			"count": 0,
+			"note": "CAMP_REFORGE_06A：普通建造牌不进入正式初始牌组（count=0）；建造功能 / 测试调用 / 06B 迁移所需数据保留。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -546,7 +561,8 @@
 			"lifecycle": "exhaust",
 			"building": "farm",
 			"cost_cp": 1,
-			"count": 1,
+			"count": 0,
+			"note": "CAMP_REFORGE_06A：普通建造牌不进入正式初始牌组（count=0）；建造功能 / 测试调用 / 06B 迁移所需数据保留。",
 			"icon_path": "res://Content/art/图标/建筑/farm.png",
 			"building_star": 1,
 			"upgrade": {
@@ -566,7 +582,8 @@
 			"lifecycle": "exhaust",
 			"building": "watchtower",
 			"cost_cp": 1,
-			"count": 1,
+			"count": 0,
+			"note": "CAMP_REFORGE_06A：普通建造牌不进入正式初始牌组（count=0）；建造功能 / 测试调用 / 06B 迁移所需数据保留。",
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
 			"building_star": 1,
 			"upgrade": {
@@ -813,8 +830,9 @@
 			"lifecycle": "exhaust",
 			"target_mode": "none_global",
 			"cost_cp": 1,
-			"count": 0,
+			"count": 1,
 			"icon_path": "res://Content/ui/icons/intent_buff.svg",
+			"note": "CAMP_REFORGE_06A：正式初始牌组份数 1。打出获得 1 点士气（力量 1 层），本场废除（exhaust），沿用正式效果链。",
 			"ops": [
 				{ "op": "self_status", "status_id": "strength", "stacks": 1 }
 			],
@@ -1080,8 +1098,8 @@
 		}
 	],
 	"deck": {
-		"size": 12,
-		"note": "初始 12 张（固定）：5 张训练 + 4 张防守 + 3 张建造（兵营/农场/哨塔）。其余 18+ 张为奖励池（count=0），由第 13 棒爬塔奖励接入。"
+		"size": 5,
+		"note": "CAMP_REFORGE_06A（2026-12-19）：正式初始牌组 5 张 = 训练 attack_infantry ×3 + 防守 defense_watchtower ×1 + 战吼 general_war_cry ×1（均 1 CP，全部未升级）。普通建造牌不进入初始牌组（count=0，功能与数据保留）。其余 count=0 的牌为奖励池。"
 	},
 	"placement": {
 		"note": "建筑落位的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%。",

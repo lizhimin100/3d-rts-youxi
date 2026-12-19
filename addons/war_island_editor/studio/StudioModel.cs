@@ -52,6 +52,13 @@ namespace WarIsland.EditorStudio
         /// <summary>这一列写进哪个文档（空 = 表自己的 DocId；文案列写 "csv"）。</summary>
         public string WriteDoc = "";
 
+        /// <summary>
+        /// 数值列里的**只读展示词**（CAMP_REFORGE_05B）：例如 `production.mode=base` 的
+        /// 「每格产出」显示「按建筑」——人数由落点建筑决定，卡面没有固定数字。
+        /// 命中它的单元格按只读文字渲染，不参与数字解析 / 区间校验 / 全表保存校验。
+        /// </summary>
+        public Func<string, bool> IsDisplayOnlyText;
+
         /// <summary>读单元格的显示文本（只读列也用它）。</summary>
         public Func<SheetRow, string> Read;
 
@@ -623,6 +630,7 @@ namespace WarIsland.EditorStudio
             if (node == null) return "内部错误：没有目标节点";
             string v = (text ?? "").Trim();
             if (v.Length == 0) v = TileStrategyNone;
+            string previous = FirstStrategyOf(node);
             JNode arr = node.Get("strategies");
             if (arr == null || !arr.IsArray)
             {
@@ -638,6 +646,7 @@ namespace WarIsland.EditorStudio
                     if (IsActiveStrategy(it.AsString())) arr.Items.RemoveAt(i);
                 }
                 if (arr.Items.Count == 0) node.Remove("strategies");
+                MigrateBaseProduction(node, previous, TileStrategyNone);
                 return null;
             }
             List<string> allowed = TileStrategyOptions();
@@ -653,11 +662,57 @@ namespace WarIsland.EditorStudio
                 if (it != null && it.Kind == JKind.String && IsActiveStrategy(it.AsString()))
                 {
                     arr.Items[i] = JNode.NewString(v);
+                    MigrateBaseProduction(node, previous, v);
                     return null;
                 }
             }
             arr.Items.Insert(0, JNode.NewString(v));
+            MigrateBaseProduction(node, previous, v);
             return null;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05A：换主动策略时把 `base_production[].command` 一起改名 ——
+        /// 否则建筑会同时"挂新命令却没有产量"和"产量挂在已卸载的旧命令上"，保存必然被内核校验拒绝。
+        /// 新策略不允许原来的兵种时，回落到该策略的 `display_unit`（数据自带代表兵种，不新造数值）。
+        /// </summary>
+        private void MigrateBaseProduction(JNode building, string fromCommand, string toCommand)
+        {
+            if (building == null || string.IsNullOrEmpty(fromCommand)) return;
+            JNode rows = building.Get("base_production");
+            if (rows == null || !rows.IsArray) return;
+            for (int i = rows.Items.Count - 1; i >= 0; i--)
+            {
+                JNode row = rows.Items[i];
+                if (row == null || !row.IsObject) continue;
+                if (!string.Equals(Str(row, "command"), fromCommand, StringComparison.Ordinal)) continue;
+                if (string.Equals(toCommand, TileStrategyNone, StringComparison.Ordinal))
+                {
+                    rows.Items.RemoveAt(i);
+                    continue;
+                }
+                row.Set("command", JNode.NewString(toCommand));
+                JNode entry = StrategyEntry(toCommand);
+                if (entry == null) continue;
+                if (!StrategyAllowsUnit(entry, Str(row, "unit_id")))
+                {
+                    string fallback = Str(entry, "display_unit");
+                    if (fallback.Length > 0) row.Set("unit_id", JNode.NewString(fallback));
+                }
+            }
+            if (rows.Items.Count == 0) building.Remove("base_production");
+        }
+
+        /// <summary>某条策略是否允许产出这个兵种（`unit_ids` 为空 = 不限制）。</summary>
+        private static bool StrategyAllowsUnit(JNode strategyEntry, string unitId)
+        {
+            List<string> ids = StrList(strategyEntry, "unit_ids");
+            if (ids.Count == 0) return true;
+            foreach (string id in ids)
+            {
+                if (string.Equals(id, unitId, StringComparison.Ordinal)) return true;
+            }
+            return false;
         }
 
         /// <summary>这条策略是不是主动策略（active 需策略牌发动；passive 自动生效）。</summary>
@@ -667,24 +722,149 @@ namespace WarIsland.EditorStudio
             return e != null && Str(e, "trigger_mode") == "active";
         }
 
+        /// <summary>
+        /// 「每格产出」列对 `production.mode=base` 通用命令的**只读展示词**（CAMP_REFORGE_05B）：
+        /// 人数由落点建筑的基础产量按星级决定，卡面不写死 → 显示「按建筑」，不是数字字段。
+        /// </summary>
+        public const string SpawnByBuildingText = "按建筑";
+
+        private static bool IsSpawnByBuildingCell(string text) =>
+            string.Equals((text ?? "").Trim(), SpawnByBuildingText, StringComparison.Ordinal);
+
         private static string SpawnCountText(JNode card)
         {
             JNode entries = card == null ? null : card.Get("spawn_entries");
-            if (entries == null || !entries.IsArray || entries.Items.Count == 0) return "—";
-            JNode first = entries.Items[0];
-            if (first == null || !first.IsObject) return "—";
-            return first.Get("count") == null ? "—" : Num(first, "count");
+            if (entries != null && entries.IsArray && entries.Items.Count > 0)
+            {
+                JNode first = entries.Items[0];
+                if (first != null && first.IsObject)
+                    return first.Get("count") == null ? "—" : Num(first, "count");
+            }
+            // CAMP_REFORGE_05A/05B：mode=base 的通用命令卡面没有固定人数（由落点建筑决定）→
+            // 显示只读文字「按建筑」，人数去建筑页的「基础产量」列改。其余命令读第一条 entries。
+            JNode prod = card == null ? null : card.Get("production");
+            if (prod == null || !prod.IsObject) return "—";
+            if (Str(prod, "mode") == "base") return SpawnByBuildingText;
+            JNode pe = prod.Get("entries");
+            if (pe == null || !pe.IsArray || pe.Items.Count == 0) return "—";
+            JNode p0 = pe.Items[0];
+            return p0 == null || !p0.IsObject || p0.Get("count") == null ? "—" : Num(p0, "count");
         }
 
         private static string WriteSpawnCount(JNode card, string text)
         {
             JNode entries = card == null ? null : card.Get("spawn_entries");
-            if (entries == null || !entries.IsArray || entries.Items.Count == 0)
-                return "这张卡没有 spawn_entries（建造/通用卡不产兵）";
-            JNode first = entries.Items[0];
-            if (first == null || !first.IsObject) return "spawn_entries[0] 不是对象";
-            if (first.Get("count") == null) return "spawn_entries[0] 没有 count 字段";
-            return WriteNum(first, "count", text);
+            if (entries != null && entries.IsArray && entries.Items.Count > 0)
+            {
+                JNode first = entries.Items[0];
+                if (first == null || !first.IsObject) return "spawn_entries[0] 不是对象";
+                if (first.Get("count") == null) return "spawn_entries[0] 没有 count 字段";
+                return WriteNum(first, "count", text);
+            }
+            JNode prod = card == null ? null : card.Get("production");
+            if (prod == null || !prod.IsObject) return "这张卡没有 spawn_entries（建造/通用卡不产兵）";
+            if (Str(prod, "mode") == "base")
+            {
+                // 单元格往返（读 → 写回同一串）必须放行，否则整张表永远"保存失败"。
+                // 「按建筑」是只读展示词，不是可写数字；写回同一串视为无改动。
+                string raw = (text ?? "").Trim();
+                if (raw == "—" || IsSpawnByBuildingCell(raw)) return null;
+                return "这张牌是通用命令：人数由落点建筑的 base_production 按星级决定，卡面不许写死";
+            }
+            JNode pe = prod.Get("entries");
+            if (pe == null || !pe.IsArray || pe.Items.Count == 0) return "production.entries 是空的";
+            JNode p0 = pe.Items[0];
+            if (p0 == null || !p0.IsObject) return "production.entries[0] 不是对象";
+            return WriteNum(p0, "count", text);
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05A：建筑的**基础产量**（`base_production[]`）在表格里的读写。
+        /// 读：`recruit:步兵 4/5/6`；写允许只写三档 `4/5/6`，也允许带 `recruit:alliance_footman 4/5/6`。
+        /// 只改被写的那几个字段，未知字段（note 等）原样保留。
+        /// </summary>
+        private string BaseProductionText(JNode building)
+        {
+            JNode rows = building == null ? null : building.Get("base_production");
+            if (rows == null || !rows.IsArray || rows.Items.Count == 0) return "—";
+            var parts = new List<string>();
+            foreach (JNode row in rows.Items)
+            {
+                if (row == null || !row.IsObject) continue;
+                JNode counts = row.Get("counts");
+                var vals = new List<string>();
+                if (counts != null && counts.IsArray)
+                {
+                    foreach (JNode c in counts.Items) vals.Add(c == null ? "0" : c.AsString());
+                }
+                parts.Add(Str(row, "command") + ":" + UnitName(Str(row, "unit_id")) + " " + string.Join("/", vals));
+            }
+            return parts.Count == 0 ? "—" : string.Join("；", parts);
+        }
+
+        private string WriteBaseProduction(JNode building, string text)
+        {
+            if (building == null) return "内部错误：没有目标节点";
+            string raw = (text ?? "").Trim();
+            // 单元格往返（读 → 原样写回）必须放行：没有基础产量的建筑读出来就是「—」。
+            if (raw == "—") return null;
+            if (raw.Length == 0) return "基础产量不能清空（建筑接得了牌就必须产得出东西）";
+            JNode rows = building.Get("base_production");
+            if (rows == null || !rows.IsArray || rows.Items.Count == 0)
+                return "这条建筑还没有 base_production 行（先在 JSON 里加一条，再用本列改三档）";
+            JNode row = rows.Items[0];
+            if (row == null || !row.IsObject) return "base_production[0] 不是对象";
+            string body = raw;
+            int space = raw.LastIndexOf(' ');
+            if (space > 0 && raw.Contains("/"))
+            {
+                string head = raw.Substring(0, space).Trim();
+                body = raw.Substring(space + 1).Trim();
+                int colon = head.IndexOf(':');
+                if (colon > 0)
+                {
+                    string cmd = head.Substring(0, colon).Trim();
+                    string unit = head.Substring(colon + 1).Trim();
+                    if (!TileStrategyOptions().Contains(cmd)) return "没注册过的地块策略：" + cmd;
+                    row.Set("command", JNode.NewString(cmd));
+                    // 兵种列显示的是中文名：非 id 一律当"没改"（往返安全），真改请写 ASCII id。
+                    if (unit.Length > 0 && UnitIdsAll().Contains(unit)) row.Set("unit_id", JNode.NewString(unit));
+                }
+            }
+            string[] seg = body.Split('/');
+            if (seg.Length != 3) return "必须写三档：4/5/6（1★/2★/3★）";
+            JNode counts = JNode.NewArray();
+            foreach (string s in seg)
+            {
+                if (!TryParseNumber(s.Trim(), out double v) || Math.Abs(v - Math.Round(v)) > 1e-9 || v < 1 || v > 12)
+                    return "每一档必须是 1~12 的整数（当前 " + s + "）";
+                counts.Items.Add(JNode.NewNumber(((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture)));
+            }
+            row.Set("counts", counts);
+            return null;
+        }
+
+        private static string ProductionJsonText(JNode card)
+        {
+            JNode prod = card == null ? null : card.Get("production");
+            if (prod == null || prod.Kind == JKind.Null) return "";
+            return JsonDom.Write(prod);
+        }
+
+        private static string WriteProductionJson(JNode card, string text)
+        {
+            if (card == null) return "内部错误：没有目标节点";
+            string raw = (text ?? "").Trim();
+            if (raw.Length == 0)
+            {
+                card.Remove("production");
+                return null;
+            }
+            JNode parsed = JsonDom.Parse(raw, out string error);
+            if (parsed == null) return "production JSON 解析失败：" + error;
+            if (!parsed.IsObject) return "production 必须是 JSON 对象";
+            card.Set("production", parsed);
+            return null;
         }
 
         // ===================================================================
@@ -1023,6 +1203,13 @@ namespace WarIsland.EditorStudio
             if (col.Type == CellType.Readonly) return "只读列不可编辑";
             // 数值列先做区间守卫（UI 的 SpinBox/Range 已经夹过一次，这里是**唯一**的硬闸：
             // GDScript 自检、脚本批量改值都走 SetCell，绕不过去）。
+            string displayProbe = (text ?? "").Trim();
+            if (col.IsDisplayOnlyText != null && col.IsDisplayOnlyText(displayProbe))
+            {
+                // 只读展示词（如「按建筑」）：不按数字解析；写回同一词等于无改动。
+                string same = col.Read(sheet.Rows[rowIndex]) ?? "";
+                if (string.Equals(same.Trim(), displayProbe, StringComparison.Ordinal)) return null;
+            }
             if (col.Type == CellType.Integer || col.Type == CellType.Float)
             {
                 string probe = (text ?? "").Trim();
@@ -1689,6 +1876,7 @@ namespace WarIsland.EditorStudio
                             continue;
                         }
                         string text = col.Read(row) ?? "";
+                        if (col.IsDisplayOnlyText != null && col.IsDisplayOnlyText(text)) continue;
                         if (col.Type == CellType.NumArray)
                         {
                             if (text == "—") continue;
@@ -1731,6 +1919,21 @@ namespace WarIsland.EditorStudio
                     foreach (string s in StrategyScopeIds)
                         if (s == scope) { scopeOk = true; break; }
                     if (!scopeOk) errors.Add("策略 " + sid + " 的策略对象非法：" + scope);
+                    // CAMP_REFORGE_05B：同排紧邻必须有合法目标能力；其他作用域不许残留该字段。
+                    string capability = Str(entry, "target_capability");
+                    if (scope == "same_row_adjacent")
+                    {
+                        bool capOk = false;
+                        foreach (string c in StrategyCapabilityIds)
+                        {
+                            if (c.Length > 0 && c == capability) { capOk = true; break; }
+                        }
+                        if (!capOk) errors.Add("策略 " + sid + " 用同排紧邻时必须选一个合法目标能力：" + capability);
+                    }
+                    else if (capability.Length > 0)
+                    {
+                        errors.Add("策略 " + sid + " 只有同排紧邻才写目标能力（当前 " + scope + "）");
+                    }
                     JNode effects = entry.Get("effects");
                     if (effects != null && effects.IsArray)
                     {
@@ -1847,7 +2050,8 @@ namespace WarIsland.EditorStudio
                         continue;
                     }
                     if (v != 0) any = true;
-                    if ((op == "bonus_spawn" || op == "grant_unit_buff") && v < 0)
+                    if ((op == "bonus_spawn" || op == "external_add" || op == "grant_capability"
+                         || op == "grant_unit_buff") && v < 0)
                         errors.Add(tag + " 的 " + (i + 1) + "★ 值不能为负");
                 }
                 if (!any) errors.Add(tag + " 的三档值不能全为 0");
@@ -1858,6 +2062,21 @@ namespace WarIsland.EditorStudio
                     if (!UnitIdsAll().Contains(Str(e, "unit_id"))) errors.Add(tag + " 的兵种未登记：" + Str(e, "unit_id"));
                     if (!hasStar && (!TryParseInt(Num(e, "count"), out int c) || c < 1 || c > 99))
                         errors.Add(tag + " 的数量必须是 1~99");
+                    break;
+                case "external_add":
+                    // CAMP_REFORGE_05A：农场给养 = 固定兵种 + 固定人数（一次正式征募响应一次）。
+                    if (!UnitIdsAll().Contains(Str(e, "unit_id"))) errors.Add(tag + " 的兵种未登记：" + Str(e, "unit_id"));
+                    if (!hasStar && (!TryParseInt(Num(e, "count"), out int ea) || ea < 1 || ea > 99))
+                        errors.Add(tag + " 的外部追加数量必须是 1~99");
+                    break;
+                case "grant_capability":
+                    // CAMP_REFORGE_05B：临时能力授予 = 已注册主动策略 + 兵种 + 三档产量档位。
+                    if (!ActiveStrategyIds().Contains(Str(e, "capability")))
+                        errors.Add(tag + " 的能力不是已注册主动策略：" + Str(e, "capability"));
+                    if (!UnitIdsAll().Contains(Str(e, "unit_id")))
+                        errors.Add(tag + " 的兵种未登记：" + Str(e, "unit_id"));
+                    if (!hasStar && (!TryParseInt(Num(e, "count"), out int gc) || gc < 1 || gc > 99))
+                        errors.Add(tag + " 的三档产量必须是 1~99");
                     break;
                 case "bonus_spawn_count":
                 case "cp_bonus":

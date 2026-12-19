@@ -114,7 +114,9 @@ namespace WarIsland.Model
         // 正式九格：A1..A5 = 2..6，B1..B4 = 7..10。
         private static readonly int A1 = Grid9Topology.TileOf("A1");
         private static readonly int A2 = Grid9Topology.TileOf("A2");
+        private static readonly int A3 = Grid9Topology.TileOf("A3");
         private static readonly int A4 = Grid9Topology.TileOf("A4");
+        private static readonly int A5 = Grid9Topology.TileOf("A5");
         private static readonly int B1 = Grid9Topology.TileOf("B1");
         private static readonly int B2 = Grid9Topology.TileOf("B2");
         private static readonly int B3 = Grid9Topology.TileOf("B3");
@@ -228,20 +230,22 @@ namespace WarIsland.Model
         // =================================================================
         private static void CheckA06(CheckReport report, Ctx ctx)
         {
-            CampaignSession s = NewSession(ctx, 2026121806);
-            int farmActions = Building(s, B1).ActionsLeft;
+            // CAMP_REFORGE_05B：给养按同排紧邻左优先单格 —— 用独立合法营地（A1 农场 + A2 兵营 + A5 哨塔）。
+            CampaignSession s = NewSession(ctx, 2026121806, PlanningWithSameRowCamp(ctx.PlanningDict));
+            int farmActions = Building(s, A1).ActionsLeft;
             CardInstance card = Give(s, "attack_infantry");
             int rowsBefore = s.Match.Army.Count;
             PlayResult play = s.PlayCardAt(card.Token, A2);
             var added = s.Match.Army.Skip(rowsBefore).ToList();
             bool ok = play.Ok && added.Count > 1
                 && added.All(x => x.SourceTile == A2)
-                && Building(s, B1).ActionsLeft == farmActions
+                && Building(s, A1).ActionsLeft == farmActions
                 && Building(s, A2).ActionsLeft == 0
-                && added.Any(x => x.UnitsAdd == 2);
+                && added.Any(x => x.UnitsAdd == 2)
+                && added.Any(x => x.Origin == ProductionOrigins.ExternalFarm && x.Units == 2);
             report.Expect(ok,
-                "[A06] 被动支援不会扣除行动（农场跨行粮食 +2 照常生效，农场行动仍是 1；额外兵种不额外扣行动）",
-                $"rows={added.Count} food={string.Join(",", added.Select(x => x.UnitsAdd))} farm_a={Building(s, B1)?.ActionsLeft}");
+                "[A06] 被动支援不会扣除行动（同排 A1 农场给养 +2 照常生效，农场行动仍是 1；额外兵种不额外扣行动）",
+                $"rows={added.Count} food={string.Join(",", added.Select(x => x.UnitsAdd))} farm_a={Building(s, A1)?.ActionsLeft}");
         }
 
         // =================================================================
@@ -249,17 +253,18 @@ namespace WarIsland.Model
         // =================================================================
         private static void CheckA07(CheckReport report, Ctx ctx)
         {
-            CampaignSession s = NewSession(ctx, 2026121807);
-            BuildingOpResult mv = s.ExecuteBuildingOp(B1, B2);   // 农场移动消耗自己的行动，B2 仍与 A2 相邻
+            CampaignSession s = NewSession(ctx, 2026121807, PlanningWithSameRowCamp(ctx.PlanningDict));
+            BuildingOpResult mv = s.ExecuteBuildingOp(A1, A3);   // 农场移动消耗自己的行动；A3 左邻 A2 仍合法
             CardInstance card = Give(s, "attack_infantry");
             int rowsBefore = s.Match.Army.Count;
             PlayResult play = s.PlayCardAt(card.Token, A2);
             var added = s.Match.Army.Skip(rowsBefore).ToList();
-            bool ok = mv.Ok && Building(s, B2)?.ActionsLeft == 0 && play.Ok
-                && added.Any(x => x.UnitsAdd == 2);
+            bool ok = mv.Ok && Building(s, A3)?.ActionsLeft == 0 && play.Ok
+                && added.Any(x => x.UnitsAdd == 2)
+                && added.Any(x => x.Origin == ProductionOrigins.ExternalFarm && x.OriginTile == A3);
             report.Expect(ok,
-                "[A07] 行动耗尽仍可提供被动支援（农场移动后 0 行动，粮食给养照样 +2）",
-                $"move={mv.Ok} farm_a={Building(s, B2)?.ActionsLeft} food={string.Join(",", added.Select(x => x.UnitsAdd))}");
+                "[A07] 行动耗尽仍可提供被动支援（同排农场 A1→A3 后 0 行动，给养照样 +2）",
+                $"move={mv.Ok} farm_a={Building(s, A3)?.ActionsLeft} food={string.Join(",", added.Select(x => x.UnitsAdd))}");
         }
 
         // =================================================================
@@ -753,27 +758,28 @@ namespace WarIsland.Model
         // =================================================================
         private static void CheckCase4(CheckReport report, Ctx ctx)
         {
-            CampaignSession s = NewSession(ctx, 2026121844);
+            // 独立营地：A1 农场 + A2 兵营 + A3 兵营 + A5 哨塔（A4 留空给农场移动）。
+            CampaignSession s = NewSession(ctx, 2026121844, PlanningWithSameRowCamp(ctx.PlanningDict, true));
             s.Match.AddCp(20, true);
-            BuildAt(s, "build_barracks", Grid9Topology.TileOf("A3"));
             CardInstance c1 = Give(s, "attack_infantry");
             int rowsBefore = s.Match.Army.Count;
             s.PlayCardAt(c1.Token, A2);
             var produced = s.Match.Army.Skip(rowsBefore).ToList();
             int foodUnits = produced.Sum(x => Math.Max(x.Units, 1));
-            var foodRows = produced.Where(x => x.UnitsAdd == 2).ToList();
+            var foodRows = produced.Where(x => x.Origin == ProductionOrigins.ExternalFarm && x.UnitsAdd == 2).ToList();
             int foodRowUnits = foodRows.Sum(x => Math.Max(x.Units, 1));
             bool keptBefore = foodRows.Count > 0;
-            BuildingOpResult mv = s.ExecuteBuildingOp(B1, B2);   // B2 同时邻接 A2 / A3
+            BuildingOpResult mv = s.ExecuteBuildingOp(A1, A4);   // 农场 A1→A4：左邻 A3 兵营合法
             CardInstance c2 = Give(s, "attack_infantry");
             var previewA3 = s.Board.PreviewProduction(c2.Token, Grid9Topology.TileOf("A3"));
             int a3Units = previewA3.Rows.Sum(r => r.Squad.Units);
             bool kept = keptBefore && foodRows.All(x => x.UnitsAdd == 2)
                 && foodRows.Sum(x => Math.Max(x.Units, 1)) == foodRowUnits;
-            bool refreshed = mv.Ok && previewA3.Valid && a3Units > 0
-                && previewA3.Rows.Any(r => r.Squad.UnitsAdd == 2);
+            bool refreshed = mv.Ok && previewA3.Valid && a3Units == 6
+                && previewA3.Rows.Any(r => r.Squad.Origin == ProductionOrigins.ExternalFarm &&
+                                           r.Squad.Units == 2 && r.Squad.UnitsAdd == 2);
             report.Expect(kept && refreshed,
-                "[C04] CASE_4 支援建筑移动后关系刷新、既有产出保留（农场 B1→B2：A3 新吃 +2，A2 旧兵仍是 +2）",
+                "[C04] CASE_4 支援建筑移动后关系刷新、既有产出保留（农场 A1→A4：A3 新吃 +2，A2 旧兵仍是 4+2）",
                 $"produced={foodUnits} kept={kept} A3={a3Units}");
         }
 
@@ -813,7 +819,7 @@ namespace WarIsland.Model
             BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
                 ctx.EncounterDict, ctx.Units, ctx.TuningDict);
             var session = new CampaignSession(ctx.Units, ctx.Rules, cfg, arena, seed, false,
-                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0, true);
+                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0);
             session.BeginPlanning();
             return session;
         }
@@ -874,6 +880,24 @@ namespace WarIsland.Model
                 { "kind", BuildingKinds.Producer },
                 { "tag", "test" },
                 { "strategies", new List<object> { "recruit", "fortify" } },
+                // CAMP_REFORGE_05A：产能建筑必须给基础产量（否则通用命令落上去产不出东西，
+                // 正是新校验要拦的错误数据）。这里两条主动命令各给一条最小合法产量。
+                { "base_production", new List<object>
+                    {
+                        new Dictionary<string, object>
+                        {
+                            { "command", "recruit" },
+                            { "unit_id", "alliance_footman" },
+                            { "counts", new List<object> { 1, 1, 1 } },
+                        },
+                        new Dictionary<string, object>
+                        {
+                            { "command", "fortify" },
+                            { "unit_id", "watchtower_bolt" },
+                            { "counts", new List<object> { 1, 1, 1 } },
+                        },
+                    }
+                },
             });
             d["buildings"] = buildings;
 
@@ -892,6 +916,48 @@ namespace WarIsland.Model
             });
             d["cards"] = cards;
             return d;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B 隔离测试营地：克隆 planning，只替换 board.start 为合法同排布局
+        /// （A1 农场 + A2 兵营 + A5 哨塔；extraBarracksA3 = 追加 A3 兵营、A4 留空）。
+        /// 正式 planning.json 的开局位置一字不改（CASE_09）。
+        /// </summary>
+        private static IDictionary<string, object> PlanningWithSameRowCamp(
+            IDictionary<string, object> src, bool extraBarracksA3 = false)
+        {
+            var d = new Dictionary<string, object>(StringComparer.Ordinal);
+            if (src != null)
+            {
+                foreach (var kv in src) d[kv.Key] = kv.Value;
+            }
+            var board = new Dictionary<string, object>(StringComparer.Ordinal);
+            IDictionary<string, object> srcBoard = JVal.Dict(src, "board");
+            if (srcBoard != null)
+            {
+                foreach (var kv in srcBoard) board[kv.Key] = kv.Value;
+            }
+            var start = new List<object>
+            {
+                StartRow("farm", 0, 0),
+                StartRow("barracks", 1, 0),
+                StartRow("watchtower", 4, 0),
+            };
+            if (extraBarracksA3) start.Add(StartRow("barracks", 2, 0));
+            board["start"] = start;
+            d["board"] = board;
+            return d;
+        }
+
+        private static Dictionary<string, object> StartRow(string building, int col, int row)
+        {
+            return new Dictionary<string, object>
+            {
+                { "building", building },
+                { "col", col },
+                { "row", row },
+                { "star", 1 },
+            };
         }
 
         private static IDictionary<string, object> FindLevelDict(IDictionary<string, object> levelsDict, string id)

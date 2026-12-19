@@ -364,10 +364,11 @@ namespace WarIsland.Model
                 && b.BuildingAt(Grid9Topology.TileOf("B1"))?.DefId == "farm"
                 && b.BuildingAt(Grid9Topology.TileOf("A4"))?.DefId == "watchtower"
                 && b.Buildings.All(x => Grid9Topology.IsLegalTile(x.Tile));
+            // CAMP_REFORGE_05B：过渡开局位置保持不动；粮食给养改为同排紧邻单格 → B1 农场不再跨行给养 A2。
             CellBuff food = b.BuffAt(Grid9Topology.TileOf("A2"));
-            bool foodOk = food.UnitsAdd == 2;
+            bool foodOk = food.UnitsAdd == 0 && food.ExternalAdds.Count == 0;
             report.Expect(positions && foodOk,
-                "[G09] 旧开局 3 座建筑合法（A2 兵营 / B1 农场 / A4 哨塔），农场跨行给养兵营 +2",
+                "[G09] 旧开局 3 座建筑位置合法（A2 兵营 / B1 农场 / A4 哨塔）；B1 农场跨行不再给养 A2（food=0）",
                 $"positions={positions} food={food.UnitsAdd} slots={string.Join("/", b.Buildings.Select(x => Grid9Topology.IdOf(x.Tile) + ":" + x.DefId))}");
         }
 
@@ -589,7 +590,7 @@ namespace WarIsland.Model
             BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
                 ctx.EncounterDict, ctx.Units, ctx.TuningDict);
             var session = new CampaignSession(ctx.Units, ctx.Rules, ctx.Planning, arena, seed, false,
-                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0, true);
+                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0);
             session.BeginPlanning();
             return session;
         }

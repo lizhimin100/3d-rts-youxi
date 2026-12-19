@@ -46,65 +46,86 @@ namespace WarIsland.Model
 
             m.BeginPlanning();
             var round1 = Serials(m.Hand);
-            report.Expect(m.Hand.Count == planning.OpeningHand.Count,
-                "牌堆循环：第 1 轮固定起手张数正确", $"hand={m.Hand.Count}");
-            report.Expect(AllEqual(m.HandSources, "opening"),
-                "牌堆循环：第 1 轮手牌来源全部是 opening（固定起手）",
+            report.Expect(m.Hand.Count == planning.OpeningDraw,
+                "牌堆循环：第 1 轮抽满 opening_draw 张", $"hand={m.Hand.Count} opening={planning.OpeningDraw}");
+            report.Expect(AllEqual(m.HandSources, "draw"),
+                "牌堆循环：第 1 轮手牌来源全部是 draw（从洗好的抽牌堆真随机抽，无固定起手脚本）",
                 string.Join(",", m.HandSources));
 
             int drawBeforeEnd = m.DrawPile.Count;
             var drawBeforeSerials = Serials(m.DrawPile);
             m.EndPlanning();
-
-            report.Expect(m.Hand.Count == 0 && m.Discard.Count == round1.Count,
-                "DeckCycleNoPrematureShuffleCheck：结束规划只把未打出的手牌移进弃牌堆",
-                $"hand={m.Hand.Count} discard={m.Discard.Count} expect_discard={round1.Count}");
-            report.Expect(m.DrawPile.Count == drawBeforeEnd,
-                "DeckCycleNoPrematureShuffleCheck：结束规划**不动抽牌堆**（弃牌绝不回流）",
+            report.Expect(m.Hand.Count == round1.Count && SameOrder(Serials(m.Hand), round1),
+                "CAMP_REFORGE_06A：结束规划保留未打出的手牌（实例身份与顺序不变）",
+                $"hand={m.Hand.Count} want={round1.Count}");
+            report.Expect(m.Discard.Count == 0,
+                "CAMP_REFORGE_06A：结束规划不再统一弃牌（弃牌堆保持 0）", $"discard={m.Discard.Count}");
+            report.Expect(m.DrawPile.Count == drawBeforeEnd && SameSet(Serials(m.DrawPile), drawBeforeSerials),
+                "DeckCycleNoPrematureShuffleCheck：结束规划不动抽牌堆（手牌绝不并回）",
                 $"draw {drawBeforeEnd}->{m.DrawPile.Count}");
-            report.Expect(SameSet(Serials(m.DrawPile), drawBeforeSerials),
-                "DeckCycleNoPrematureShuffleCheck：抽牌堆的身份完全没变（既没洗也没并入）",
-                $"n={m.DrawPile.Count}");
             report.Expect(!m.DrawPile.Exists(c => round1.Contains(c.Serial)),
-                "DeckCycleNoPrematureShuffleCheck：刚弃掉的 5 张一张都没回到抽牌堆");
+                "DeckCycleNoPrematureShuffleCheck：手牌一张都没回到抽牌堆");
 
-            // 第 2 轮：抽牌堆还有 7 张 → 不许重洗，且绝不与第 1 轮重复
+            // 第 2 轮：5 张全在手里（牌堆 0、弃牌 0）→ 尝试抽 round_draw 但无可抽牌，正常结束不补满不复制
             m.BeginPlanning();
-            var round2 = Serials(m.Hand);
-            report.Expect(m.ReshuffleThisRound == 0,
-                "牌堆循环：第 2 轮抽牌堆未抽空 → 0 次重洗", $"reshuffle={m.ReshuffleThisRound}");
-            report.Expect(!Intersects(round1, round2),
-                "DeckCycleNoPrematureShuffleCheck：第 2 轮手牌与第 1 轮 0 重复（抽的是剩余牌）",
-                $"r1={round1.Count} r2={round2.Count}");
-            report.Expect(AllEqual(m.HandSources, "draw"),
-                "牌堆循环：第 2 轮手牌来源全部是 draw（没有提前洗牌）",
-                string.Join(",", m.HandSources));
-            report.Expect(m.DrawPile.Count == drawBeforeEnd - round2.Count,
-                "牌堆循环：第 2 轮抽牌后抽牌堆按张数递减",
-                $"draw={m.DrawPile.Count}");
+            report.Expect(m.Hand.Count == round1.Count && m.ReshuffleThisRound == 0,
+                "CAMP_REFORGE_06A：无牌可抽时正常结束（不复制、不强制补满、手牌保持 5 张）",
+                $"hand={m.Hand.Count} reshuffle={m.ReshuffleThisRound}");
+            report.Expect(SameOrder(Serials(m.Hand), round1) && m.DrawPile.Count == 0 && m.Discard.Count == 0,
+                "CAMP_REFORGE_06A：保留牌不会凭空生成新牌（实例与顺序不变）",
+                $"src={string.Join(",", m.HandSources)}");
 
+            // 模拟第 2 轮打出 1 张普通牌：移出 → 进弃牌堆；结束规划保留其余 4 张
+            CardInstance played = m.Hand[0];
+            int playedSerial = played.Serial;
+            m.RemoveFromHand(played);
+            m.ToDiscard(played);
             m.EndPlanning();
+            report.Expect(m.Hand.Count == round1.Count - 1 && m.Discard.Count == 1,
+                "CAMP_REFORGE_06A：打出的普通牌进弃牌堆，未打出的 4 张保留",
+                $"hand={m.Hand.Count} discard={m.Discard.Count}");
             report.Expect(Conserved(m, deck), "牌堆循环：第 2 轮结束五堆合计守恒",
                 $"sum={Total(m)} deck={deck}");
 
-            // 第 3 轮：抽牌堆剩 2 张 → 抽 2 后触发一次重洗（弃牌堆 10 张），再抽 3
-            int left = m.DrawPile.Count;
-            int discard = m.Discard.Count;
+            // 第 3 轮：牌堆为 0、弃牌堆 1 张 → 抽牌堆不足才洗回补抽 1 张（来源 reshuffle）
             m.BeginPlanning();
             report.Expect(m.ReshuffleThisRound == 1,
-                "DeckCycleNoPrematureShuffleCheck：抽牌堆抽空且仍需抽牌 → 触发 1 次重洗",
-                $"draw_before={left} discard_before={discard} reshuffle={m.ReshuffleThisRound}");
-            var expectSources = new List<string>();
-            for (int i = 0; i < left; i++) expectSources.Add("draw");
-            for (int i = left; i < planning.Draw; i++) expectSources.Add("reshuffle");
-            report.Expect(AllEqual(m.HandSources, expectSources.ToArray()),
-                "牌堆循环：重洗后剩余张数的来源标记为 reshuffle（表现层据此插重洗演出）",
+                "CAMP_REFORGE_06A：抽牌堆不足时才把弃牌堆洗回补抽",
+                $"draw_before=0 discard_before=1 reshuffle={m.ReshuffleThisRound}");
+            report.Expect(m.Hand.Count == round1.Count && m.DrawPile.Count == 0 && m.Discard.Count == 0,
+                "CAMP_REFORGE_06A：只补抽了实际可抽的 1 张（不生成复制品），手牌回到 5 张",
+                $"hand={m.Hand.Count} draw={m.DrawPile.Count} discard={m.Discard.Count}");
+            report.Expect(m.Hand.Exists(c => c.Serial == playedSerial) &&
+                          m.HandSources[m.HandSources.Count - 1] == "reshuffle",
+                "牌堆循环：重洗补抽的来源标记为 reshuffle（表现层据此插重洗演出）",
                 string.Join(",", m.HandSources));
             report.Expect(Conserved(m, deck), "牌堆循环：第 3 轮抽完五堆合计守恒",
                 $"sum={Total(m)} deck={deck}");
             report.Expect(m.DeckEvents.Exists(e => string.Equals(e.Kind, "reshuffle", StringComparison.Ordinal)),
                 "牌堆循环：重洗产生 reshuffle 牌堆事件（给动画层）",
                 $"events={m.DeckEvents.Count}");
+
+            // 扩充牌组夹具：抽牌堆还有余量时先抽抽牌堆，再在抽空时洗回弃牌堆；手牌保留同时成立
+            var bigDeck = new List<DeckCardSpec>();
+            for (int i = 0; i < 4; i++) bigDeck.Add(new DeckCardSpec { CardId = "attack_infantry" });
+            bigDeck.Add(new DeckCardSpec { CardId = "defense_watchtower" });
+            bigDeck.Add(new DeckCardSpec { CardId = "general_war_cry" });
+            var bm = new PlanningMatch(planning, units, 20261206, bigDeck);
+            bm.BeginPlanning();
+            CardInstance given = bm.Hand[0];
+            bm.RemoveFromHand(given);
+            bm.ToDiscard(given);
+            bm.EndPlanning();
+            int leftDraw = bm.DrawPile.Count;
+            int leftDiscard = bm.Discard.Count;
+            bm.BeginPlanning();
+            report.Expect(leftDraw == 1 && leftDiscard == 1 && bm.Hand.Count == 6 &&
+                          bm.HandSources[bm.HandSources.Count - 2] == "draw" &&
+                          bm.HandSources[bm.HandSources.Count - 1] == "reshuffle",
+                "CAMP_REFORGE_06A：扩充牌组下先抽完抽牌堆再洗回弃牌堆，且保留牌同时在手",
+                $"left={leftDraw}/{leftDiscard} hand={bm.Hand.Count} src={string.Join(",", bm.HandSources)}");
+            report.Expect(Conserved(bm, bigDeck.Count), "牌堆循环：扩充牌组五堆合计守恒",
+                $"sum={Total(bm)} deck={bigDeck.Count}");
         }
 
         // =====================================================================
@@ -115,18 +136,18 @@ namespace WarIsland.Model
             var m = new PlanningMatch(planning, units, 77113);
             int deck = planning.MakeDeck().Count;
             m.BeginPlanning();
-            CardInstance build = m.Hand.Find(c =>
+            CardInstance exhaustCard = m.Hand.Find(c =>
             {
                 CardDef def;
                 return planning.Cards.TryGetValue(c.DefId, out def)
                        && string.Equals(def.Lifecycle, CardLifecycles.Exhaust, StringComparison.Ordinal);
             });
-            report.Expect(build != null, "废除牌：首轮起手里有一张 lifecycle=exhaust 的建造牌");
-            if (build == null) return;
-            string id = build.DefId;
-            int serial = build.Serial;
-            m.RemoveFromHand(build);
-            m.ToExhaust(build);
+            report.Expect(exhaustCard != null, "废除牌：首轮起手里有一张 lifecycle=exhaust 的战吼");
+            if (exhaustCard == null) return;
+            string id = exhaustCard.DefId;
+            int serial = exhaustCard.Serial;
+            m.RemoveFromHand(exhaustCard);
+            m.ToExhaust(exhaustCard);
             m.EndPlanning();
             for (int round = 0; round < 3; round++)
             {
@@ -156,23 +177,21 @@ namespace WarIsland.Model
                 var m = new PlanningMatch(planning, units, seed);
                 m.BeginPlanning();
                 var r1 = Serials(m.Hand);
-                m.EndPlanning();
-                // 旧实现：EndPlanning 里把 Discard 并回 DrawPile + Shuffle。
-                m.DrawPile.AddRange(m.Discard);
-                m.Discard.Clear();
+                // 旧实现：EndPlanning 把手牌统一丢进弃牌堆，再在下一轮把弃牌堆并回抽牌堆重洗。
+                var buggyDraw = new List<CardInstance>(m.Hand);
                 var rng = new Rng(seed * 7919 + 13);
-                for (int i = m.DrawPile.Count - 1; i > 0; i--)
+                for (int i = buggyDraw.Count - 1; i > 0; i--)
                 {
                     int j = rng.RangeInt(0, i);
-                    (m.DrawPile[i], m.DrawPile[j]) = (m.DrawPile[j], m.DrawPile[i]);
+                    (buggyDraw[i], buggyDraw[j]) = (buggyDraw[j], buggyDraw[i]);
                 }
                 var r2 = new List<int>();
-                for (int i = 0; i < planning.Draw && i < m.DrawPile.Count; i++) r2.Add(m.DrawPile[i].Serial);
+                for (int i = 0; i < planning.OpeningDraw && i < buggyDraw.Count; i++) r2.Add(buggyDraw[i].Serial);
                 lastOverlap = CountIntersect(r1, r2);
                 if (lastOverlap > 0) repro += 1;
             }
             report.Expect(repro > 0,
-                "反向验错：旧实现（弃牌提前并回抽牌堆）复现「下一轮手牌重复」",
+                "反向验错：旧实现（结束规划统一弃手再洗回）复现「下一轮手牌重复」",
                 $"40 个种子里复现 {repro} 次，最近一次重复 {lastOverlap} 张");
         }
 
@@ -310,6 +329,13 @@ namespace WarIsland.Model
             if (list == null) return false;
             for (int i = 0; i < list.Count; i++)
                 if (!string.Equals(list[i], value, StringComparison.Ordinal)) return false;
+            return true;
+        }
+
+        private static bool SameOrder(List<int> a, List<int> b)
+        {
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++) if (a[i] != b[i]) return false;
             return true;
         }
 

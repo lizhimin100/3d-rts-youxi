@@ -114,3 +114,96 @@ static func _fmt(v: float) -> String:
 	if absf(v - round(v)) < 0.001:
 		return "%d" % int(round(v))
 	return "%.1f" % v
+
+
+## ===========================================================================
+## CAMP_REFORGE_05B：正式支援关系排版（只读 Model 给的结构化结果，不重算规则）
+## ===========================================================================
+## 一条支援效果数组 → 一句中文（"给养 步兵 +2 / 装备 力量 +1"）。数值来自 Model 按来源星级解析后的快照。
+static func support_effect_text(effects: Array) -> String:
+	var parts: Array[String] = []
+	for raw in effects:
+		var e: Dictionary = raw
+		var op := str(e.get("op", ""))
+		var uid := str(e.get("unit_id", ""))
+		var uname := I18n.t("unit." + uid) if not uid.is_empty() and I18n.has("unit." + uid) else uid
+		if op == "external_add":
+			parts.append(I18n.t("support.effect.external_add", {"unit": uname, "n": int(e.get("count", 0))}))
+		elif op == "grant_unit_buff":
+			var sid := str(e.get("status_id", ""))
+			var sk := "status." + sid + ".name"
+			var sname := I18n.t(sk) if not sid.is_empty() and I18n.has(sk) else sid
+			parts.append(I18n.t("support.effect.status", {"status": sname, "n": int(e.get("stacks", 0))}))
+		elif op == "grant_capability":
+			parts.append(I18n.t("support.effect.capability", {"unit": uname, "n": int(e.get("count", 0))}))
+		elif op == "bonus_spawn":
+			parts.append(I18n.t("support.effect.external_add", {"unit": uname, "n": int(e.get("count", 0))}))
+	return " / ".join(parts)
+
+
+## 格子情报 → 支援段文本行（我支援谁 / 谁支援我；支援建筑无合法目标时给明确提示）。
+static func support_lines(info: Dictionary, has_source: bool = false) -> Array[String]:
+	var lines: Array[String] = []
+	var has_out := false
+	for raw in info.get("support_links", []):
+		var link: Dictionary = raw
+		var direction := str(link.get("direction", ""))
+		var cell := str(link.get("other_cell_id", ""))
+		var od := str(link.get("other_def", ""))
+		var okey := "building." + od
+		var oname := I18n.t(okey) if not od.is_empty() and I18n.has(okey) else od
+		var eff := support_effect_text(link.get("effects", []))
+		if direction == "out":
+			has_out = true
+			lines.append(I18n.t("tooltip.tile.support_out", {"cell": cell, "building": oname, "effect": eff}))
+		elif direction == "in":
+			lines.append(I18n.t("tooltip.tile.support_in", {"cell": cell, "building": oname, "effect": eff}))
+	if has_source and not has_out:
+		lines.append(I18n.t("tooltip.tile.support_none_out"))
+	return lines
+
+
+## 建筑拖动预览 → 支援提示文本（移动/交换/合并后新位置的支援对象；无合法目标也给提示）。
+static func building_support_text(links: Array, capable: bool) -> String:
+	var parts: Array[String] = []
+	for raw in links:
+		var link: Dictionary = raw
+		var cell := str(link.get("to_cell_id", ""))
+		var od := str(link.get("to_def", ""))
+		var okey := "building." + od
+		var oname := I18n.t(okey) if not od.is_empty() and I18n.has(okey) else od
+		var eff := support_effect_text(link.get("effects", []))
+		parts.append(I18n.t("battle.building.support_out", {"cell": cell, "building": oname, "effect": eff}))
+	if parts.is_empty() and capable:
+		parts.append(I18n.t("battle.building.support_none"))
+	return "\n".join(parts)
+
+
+## 格子支援探针：`tile=3 out=4:grain_supply in=none`（排序稳定，截图/自检断言用）。
+static func support_probe_text(info: Dictionary) -> String:
+	var outs: Array[String] = []
+	var ins: Array[String] = []
+	for raw in info.get("support_links", []):
+		var link: Dictionary = raw
+		var label := "%d:%s" % [int(link.get("other_tile", 0)), str(link.get("strategy_id", ""))]
+		if str(link.get("direction", "")) == "out":
+			outs.append(label)
+		elif str(link.get("direction", "")) == "in":
+			ins.append(label)
+	outs.sort()
+	ins.sort()
+	return "tile=%d out=%s in=%s" % [
+		int(info.get("tile", 0)),
+		",".join(outs) if not outs.is_empty() else "none",
+		",".join(ins) if not ins.is_empty() else "none",
+	]
+
+
+## 建筑拖动预览的支援探针：`tile=5 out=4:grain_supply in=none`（to_tile = 候选落点）。
+static func drag_support_probe_text(to_tile: int, links: Array) -> String:
+	var outs: Array[String] = []
+	for raw in links:
+		var link: Dictionary = raw
+		outs.append("%d:%s" % [int(link.get("to_tile", 0)), str(link.get("strategy_id", ""))])
+	outs.sort()
+	return "tile=%d out=%s in=none" % [to_tile, ",".join(outs) if not outs.is_empty() else "none"]

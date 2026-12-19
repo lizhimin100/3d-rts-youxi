@@ -142,5 +142,10 @@ namespace WarIsland.Model
         public string Rarity = "";
         public readonly List<SpawnEntry> SpawnEntries = new List<SpawnEntry>();
         public readonly List<CardEffectOp> Ops = new List<CardEffectOp>();
+        /// <summary>
+        /// CAMP_REFORGE_05A：锻造 `+` 的生产命令覆盖（`upgrade.production`）。
+        /// null / 不 Present = 沿用基础卡的 `production`；写了就整份替换（口径与 spawn_entries 一致）。
+        /// </summary>
+        public CardProductionDef Production;
     }
 }

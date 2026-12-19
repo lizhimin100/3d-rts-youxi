@@ -270,6 +270,11 @@ func _run() -> void:
 	_check_camp_action()
 	await _check_camp_action_interaction()
 	_check_knight01()
+	_check_camp_reforge05()
+	await _check_camp_reforge05_studio()
+	_check_camp_reforge05b()
+	await _check_camp_reforge05b_studio()
+	await _check_camp_reforge06()
 	await _check_result01()
 	_finish()
 
@@ -565,25 +570,44 @@ func _check_planning_data() -> void:
 				spawn_bad.append(cid + " 的 target_mode 必须是 strategy_tile")
 			if life != "normal" and life != "exhaust":
 				spawn_bad.append(cid + " 必须 normal 或 exhaust（BATON_12：征召可以废除）")
+			# CAMP_REFORGE_05A：产出可以是卡面 spawn_entries，也可以是"命令方式 + 落点建筑基础产量"。
+			# mode=base 的通用命令**卡面没有兵种** —— 兵/塔由建筑 base_production 决定（这里按真实数据判）。
 			var ents: Array = row.get("spawn_entries", [])
+			var prod: Dictionary = row.get("production", {})
+			var units_for_card: Array = []
 			if ents.is_empty():
-				spawn_bad.append(cid + " 缺 spawn_entries")
+				if prod.is_empty():
+					spawn_bad.append(cid + " 缺 spawn_entries / production")
+				elif String(prod.get("mode", "")) == "base":
+					var strat := String(row.get("required_tile_strategy", ""))
+					for b in doc.get("buildings", []):
+						var bd: Dictionary = b
+						for bp in bd.get("base_production", []):
+							var bpd: Dictionary = bp
+							if String(bpd.get("command", "")) == strat:
+								units_for_card.append(String(bpd.get("unit_id", "")))
+				else:
+					for e in prod.get("entries", []):
+						units_for_card.append(String((e as Dictionary).get("unit_id", "")))
+			else:
+				for e in ents:
+					units_for_card.append(String((e as Dictionary).get("unit_id", "")))
 			var has_tower := false
 			var has_troop := false
-			for e in ents:
-				var ed: Dictionary = e
-				var uid := String(ed.get("unit_id", ""))
-				if uid.is_empty() or int(ed.get("count", 0)) < 1:
-					spawn_bad.append(cid + " 的 spawn_entries 条目非法")
+			for uid in units_for_card:
+				if String(uid).is_empty():
+					spawn_bad.append(cid + " 的产出条目非法（缺 unit_id）")
 					continue
-				var ud: Dictionary = units_by_id.get(uid, {})
+				var ud: Dictionary = units_by_id.get(String(uid), {})
 				if ud.is_empty():
-					spawn_bad.append(cid + " → 未定义单位 " + uid)
+					spawn_bad.append(cid + " → 未定义单位 " + String(uid))
 				elif bool(ud.get("is_tower", false)):
 					has_tower = true
 				else:
 					has_troop = true
-			if has_tower == has_troop:
+			if units_for_card.is_empty():
+				spawn_bad.append(cid + " 产不出任何单位（没有可用的主体来源）")
+			elif has_tower == has_troop:
 				spawn_bad.append(cid + " 必须只产兵或只产塔（不能混产）")
 		elif ctype == "build" and life != "exhaust":
 			bad.append(cid + " 建造牌必须 exhaust")
@@ -608,18 +632,27 @@ func _check_planning_data() -> void:
 			int(by_type.get("general", 0))],
 		int(by_type.get("strategy", 0)) >= 5 and int(by_type.get("build", 0)) >= 3
 		and int(by_type.get("general", 0)) >= 1 and bad.is_empty(), ", ".join(bad))
-	_ok("初始牌堆正好 12 张（5 张产兵 strategy + 4 张立塔 strategy + 3 建造）",
-		deck == 12 and int(deck_by_type.get("strategy", 0)) == 9
-		and int(deck_by_type.get("build", 0)) == 3 and int(deck_by_type.get("general", 0)) == 0,
-		"deck=%d strategy=%d build=%d general=%d" % [deck, int(deck_by_type.get("strategy", 0)),
-			int(deck_by_type.get("build", 0)), int(deck_by_type.get("general", 0))])
+	var deck_ai := int((_find_row(doc, "cards", "attack_infantry")).get("count", 0))
+	var deck_def := int((_find_row(doc, "cards", "defense_watchtower")).get("count", 0))
+	var deck_cry := int((_find_row(doc, "cards", "general_war_cry")).get("count", 0))
+	var deck_build_defs := int((_find_row(doc, "cards", "build_barracks")).get("count", 0)) \
+		+ int((_find_row(doc, "cards", "build_farm")).get("count", 0)) \
+		+ int((_find_row(doc, "cards", "build_watchtower")).get("count", 0))
+	_ok("CAMP_REFORGE_06A 初始牌堆 5 张 = 3 训练 + 1 防守 + 1 战吼（普通建造牌 0 张）",
+		deck == 5 and deck_ai == 3 and deck_def == 1 and deck_cry == 1 and deck_build_defs == 0
+		and int(deck_by_type.get("strategy", 0)) == 4 and int(deck_by_type.get("build", 0)) == 0
+		and int(deck_by_type.get("general", 0)) == 1,
+		"deck=%d ai=%d def=%d cry=%d build=%d" % [deck, deck_ai, deck_def, deck_cry, deck_build_defs])
+	_ok("牌堆声明 deck.size 与实际 cards[].count 之和一致（%d）" % int((doc.get("deck", {}) as Dictionary).get("size", -1)),
+		int((doc.get("deck", {}) as Dictionary).get("size", -1)) == deck,
+		"size=%d deck=%d" % [int((doc.get("deck", {}) as Dictionary).get("size", -1)), deck])
 	_ok("奖励池样例卡不进初始牌堆（%s）" % ", ".join(reward_only),
 		reward_only.size() >= 18 and reward_only.has("assault") and reward_only.has("ambush")
 		and reward_only.has("resolve") and reward_only.has("hold_fast")
 		and reward_only.has("general_mobilization") and reward_only.has("status_slime"))
 	_ok("power 词条样例卡在奖励池里（%s）" % ", ".join(power_cards),
 		power_cards.size() >= 1 and power_cards.has("general_war_drum"))
-	_ok("strategy 卡都有 required_tile_strategy + spawn_entries[]，且不混产兵/塔", spawn_bad.is_empty(),
+	_ok("strategy 卡都有 required_tile_strategy + 产出（spawn_entries / production），且不混产兵/塔", spawn_bad.is_empty(),
 		", ".join(spawn_bad))
 
 	var cp: Dictionary = doc.get("cp", {})
@@ -627,8 +660,14 @@ func _check_planning_data() -> void:
 		int(cp.get("cap", 0)) >= int(cp.get("start", 0)))
 
 	var hand: Dictionary = doc.get("hand", {})
-	_ok("每轮抽 %d 张、手牌上限 %d" % [int(hand.get("draw", 0)), int(hand.get("max", 0))],
-		int(hand.get("draw", 0)) == 5 and int(hand.get("max", 0)) >= 5)
+	_ok("CAMP_REFORGE_06A 手牌：首轮抽 %d / 后续尝试抽 %d / 上限 %d / 保留普通手牌=%s / 手动弃牌=%s" % [
+			int(hand.get("opening_draw", 0)), int(hand.get("round_draw", 0)),
+			int(hand.get("max", 0)), str(hand.get("retain_unused_normal_cards", false)),
+			str(hand.get("manual_discard", true))],
+		int(hand.get("opening_draw", 0)) == 5 and int(hand.get("round_draw", 0)) == 3
+		and int(hand.get("max", 0)) == 10 and bool(hand.get("retain_unused_normal_cards", false))
+		and not bool(hand.get("manual_discard", true)) and not hand.has("opening")
+		and not hand.has("draw"))
 
 	var merge: Dictionary = doc.get("merge", {})
 	_ok("2 合 1：2 张合 1（原地升星）、封顶 3 星、star_cost_mult 仍为 3 项",
@@ -691,14 +730,14 @@ func _check_planning_data() -> void:
 			farm_cell = [int(r4.get("col", -1)), int(r4.get("row", -1))]
 		elif bid4 == "watchtower":
 			tower_cell = [int(r4.get("col", -1)), int(r4.get("row", -1))]
-	var adjacent := false
+	var same_row_adjacent := false
 	if barracks_cell.size() == 2 and farm_cell.size() == 2:
-		# 九格跨行邻接：B 行 col c 与 A 行 col c / c+1 相邻（B1 ↔ A1,A2）
-		adjacent = (farm_cell[1] == 1 and barracks_cell[1] == 0 and (barracks_cell[0] == farm_cell[0] or barracks_cell[0] == farm_cell[0] + 1)) or (farm_cell[1] == 0 and barracks_cell[1] == 1 and (farm_cell[0] == barracks_cell[0] or farm_cell[0] == barracks_cell[0] + 1))
-	_ok("农场与兵营跨行相邻（首回合就能看到「粮食充足 ×2」）", adjacent,
+		same_row_adjacent = farm_cell[1] == barracks_cell[1] and absi(int(farm_cell[0]) - int(barracks_cell[0])) == 1
+	# CAMP_REFORGE_05B：过渡开局位置保持不动（A2 兵营 / B1 农场 / A4 哨塔）；给养改同排紧邻单格，
+	# 农场 B1 与兵营 A2 不同排 → 首回合不再有跨行给养（专项验收用独立合法营地布局）。
+	_ok("农场与兵营不同排 → 过渡开局不触发同排紧邻给养（不保留隐藏跨行给养）", not same_row_adjacent,
 		"兵营%s 农场%s 哨塔%s" % [str(barracks_cell), str(farm_cell), str(tower_cell)])
-	# CAMP_REFORGE_03：九格开局映射 = A2 兵营 / B1 农场（跨行邻接兵营）/ A4 哨塔。
-	_ok("开局三建筑坐标 = barracks A2(1,0) / farm B1(0,1) / watchtower A4(3,0)",
+	_ok("开局三建筑坐标保持不动 = barracks A2(1,0) / farm B1(0,1) / watchtower A4(3,0)",
 		farm_cell == [0, 1] and barracks_cell == [1, 0] and tower_cell == [3, 0],
 		"farm%s barracks%s watchtower%s" % [str(farm_cell), str(barracks_cell), str(tower_cell)])
 
@@ -803,6 +842,14 @@ func _check_planning_data() -> void:
 	var strat_by_id := {}
 	for e in strat_entries:
 		strat_by_id[String((e as Dictionary).get("id", ""))] = e
+	# CAMP_REFORGE_05B：同排紧邻单格 = 左优先、按目标能力筛唯一合法建筑；三条正式支援策略必须写对。
+	var want_adjacent := {"grain_supply": "recruit", "blacksmith_forge": "troops", "lumber_fortify": "producer"}
+	for sid_adj in want_adjacent.keys():
+		var sadj: Dictionary = strat_by_id.get(sid_adj, {})
+		if String(sadj.get("target_scope", "")) != "same_row_adjacent":
+			effect_bad.append("%s 的作用域必须是 same_row_adjacent" % sid_adj)
+		if String(sadj.get("target_capability", "")) != String(want_adjacent[sid_adj]):
+			effect_bad.append("%s 的 target_capability 必须是 %s" % [sid_adj, want_adjacent[sid_adj]])
 	for b2 in doc.get("buildings", []):
 		var bd: Dictionary = b2
 		var kind2 := String(bd.get("kind", ""))
@@ -815,9 +862,6 @@ func _check_planning_data() -> void:
 				var sdef2: Dictionary = strat_by_id.get(String(sid2), {})
 				if String(sdef2.get("trigger_mode", "")) == "passive":
 					has_passive = true
-					# 农场是纵向邻格；城镇大厅的指挥所是"给自己"（全局经济钩子），两者都合法。
-					if String(sid2) == "grain_supply" and String(sdef2.get("target_scope", "")) != "vertical_neighbors":
-						effect_bad.append("grain_supply 的作用域必须是 vertical_neighbors（夹住兵营）")
 			if not has_passive:
 				effect_bad.append(bid2 + " 缺被动策略")
 		if kind2 == "defense" and (bd.get("strategies", []) as Array).is_empty():
@@ -909,12 +953,14 @@ func _check_three_way_split() -> void:
 		band_missing.is_empty() and model_types.size() == 3 and int(v.get("cards", 0)) >= 8,
 		", ".join(band_missing))
 
-	# ---- ② 起手 12 张 + 开局三建筑 ----
-	_ok("起手牌堆 12 张 = 5 产兵 strategy + 4 立塔 strategy + 3 建造（Model 读数 %d/%d/%d/%d）" % [
+	# ---- ② 起手 5 张（3 训练 + 1 防守 + 1 战吼）+ 开局三建筑 ----
+	_ok("CAMP_REFORGE_06A 起手牌堆 5 张 = 3 训练 + 1 防守 + 1 战吼 + 0 建造（Model 读数 %d/%d/%d/%d/%d）" % [
 			int(p.get("deck_size", 0)), int(p.get("deck_attack_infantry", 0)),
-			int(p.get("deck_defense_watchtower", 0)), int(p.get("deck_build", 0))],
-		int(p.get("deck_size", 0)) == 12 and int(p.get("deck_attack_infantry", 0)) == 5
-		and int(p.get("deck_defense_watchtower", 0)) == 4 and int(p.get("deck_build", 0)) == 3)
+			int(p.get("deck_defense_watchtower", 0)), int(p.get("deck_general_war_cry", 0)),
+			int(p.get("deck_build", 0))],
+		int(p.get("deck_size", 0)) == 5 and int(p.get("deck_attack_infantry", 0)) == 3
+		and int(p.get("deck_defense_watchtower", 0)) == 1
+		and int(p.get("deck_general_war_cry", 0)) == 1 and int(p.get("deck_build", 0)) == 0)
 	_ok("开局三建筑 = 1 兵营 + 1 农场 + 1 哨塔（无基地；奖励池样例卡 %d 张）" % int(p.get("reward_sample_cards", 0)),
 		int(p.get("starter_barracks", 0)) == 1 and int(p.get("starter_farm", 0)) == 1
 		and int(p.get("starter_watchtower", 0)) == 1 and int(p.get("starter_keep", 0)) == 0)
@@ -1409,9 +1455,9 @@ func _check_round_loop() -> void:
 	if card != "":
 		produced = int(mdl.call("CampaignTrain", h, card).get("produced", 0))
 	st = mdl.call("CampaignInfo", h)
-	# 开局 1 座兵营 + 1 座农场纵向相邻 → 卡面 3 + 粮食给养 1 + 地面军团 2 = 6 名
-	# （BATON_12 定稿：训练 3 名步兵；兵营 1★ 地面军团 +2，数值在 planning.json）。
-	_ok("一张进攻牌产出 %d 名（卡面 3 + 粮食 2 + 地面军团 2）" % produced, produced == 7,
+	# CAMP_REFORGE_05B：正式过渡开局 A2 兵营 + B1 农场（不同排）→ 同排紧邻给养不触发；
+	# 兵营基础产量 4 名步兵（1★），无跨行给养（旧口径的 6 = 4 + 2 已随 vertical_neighbors 一起作废）。
+	_ok("一张进攻牌产出 %d 名（兵营主体 4；过渡开局 B1 农场跨行不再给养）" % produced, produced == 4,
 		"army_units=%d" % int(st.get("army_units", 0)))
 	_ok("规划期给出强制顺次填充位 (col,row)",
 		int(st.get("next_fill_col", -1)) >= 0 and int(st.get("next_fill_row", -1)) >= 0,
@@ -3411,13 +3457,17 @@ func _check_runtime_interactions() -> void:
 	var h := int(inst.get("_handle"))
 	var info: Dictionary = _mdl().call("CampaignTileInfo", h, 3)
 	var layers: Dictionary = info.get("layers", {})
-	_ok("格子详情读 Model 实时求值：地块策略 + 粮食层数 2 + 产兵 +2",
+	# CAMP_REFORGE_05B：正式过渡开局 B1 农场不再跨行给养 A2 → 粮食层数 0；格子情报带九格身份与支援关系字段。
+	_ok("格子详情读 Model 实时求值：地块策略 + 过渡开局无跨行给养（food=0）+ 支援关系字段齐全",
 		String(info.get("building", "")) == "barracks"
 		and String(info.get("tile_strategy", "")) == "recruit"
-		and int(layers.get("food", 0)) == 2
-		and int(info.get("units_add", 0)) == 2,
-		"building=%s strategy=%s layers=%s +%d" % [String(info.get("building", "")),
-			String(info.get("tile_strategy", "")), str(layers), int(info.get("units_add", 0))])
+		and String(info.get("cell_id", "")) == "A2"
+		and int(layers.get("food", 0)) == 0
+		and int(info.get("units_add", 0)) == 0
+		and info.has("support_links"),
+		"building=%s strategy=%s cell=%s layers=%s +%d" % [String(info.get("building", "")),
+			String(info.get("tile_strategy", "")), String(info.get("cell_id", "")), str(layers),
+			int(info.get("units_add", 0))])
 	var detail_src := _read("res://Screens/hud/格子详情.gd")
 	_ok("格子详情没有任何写操作入口（只读浮窗）",
 		not detail_src.contains("play_card_at") and not detail_src.contains("train_card")
@@ -3498,9 +3548,9 @@ func _check_runtime_interactions() -> void:
 		and bool(inst.get("_closing")),
 		"closing=%s playing=%s" % [str(inst.get("_closing")),
 			str((transition_node as Node).call("is_playing")) if transition_node != null else "?"])
-	_ok("收牌期间手牌全锁（HUD 的 flow=discarding + 卡堆只许飞走）",
+	_ok("结束规划期间手牌全锁（HUD 的 flow=closing；CAMP_REFORGE_06A 不再飞牌进弃牌堆）",
 		hud_node != null and is_instance_valid(hud_node)
-		and String((hud_node as Node).call("probe_text")).contains("flow=discarding"), "")
+		and String((hud_node as Node).call("probe_text")).contains("flow=closing"), "")
 
 	# ⑤ 开战 → 注入天赋/红剑蓝盾 → 默认空态与注入态都可读
 	await create_timer(1.4).timeout
@@ -3651,8 +3701,8 @@ func _check_cp_economy() -> void:
 		var want := 1
 		if cost != want:
 			bad.append("%s=%d(want %d)" % [cid, cost, want])
-	_ok("初始 12 张牌全部 1 CP（实测 %d 张）" % deck,
-		bad.is_empty() and deck == 12, ", ".join(bad))
+	_ok("CAMP_REFORGE_06A 初始 5 张牌全部 1 CP（实测 %d 张）" % deck,
+		bad.is_empty() and deck == 5, ", ".join(bad))
 
 	var mdl := _mdl()
 	if mdl == null:
@@ -4322,10 +4372,10 @@ func _check_studio_text_closure() -> void:
 	_ok("工作台：策略触发方式下拉 = 主动发动 / 自动生效",
 		trigger_opts.size() == 2 and trigger_opts.has("active") and trigger_opts.has("passive"), str(trigger_opts))
 	var scope_opts: Array = doc.call("Options", "strategies", "scope")
-	_ok("工作台：策略对象下拉 = 本格 / 上下 / 左右 / 十字 / 整行",
-		scope_opts.size() == 5 and scope_opts.has("self") and scope_opts.has("vertical_neighbors")
+	_ok("工作台：策略对象下拉 = 本格 / 上下 / 左右 / 十字 / 整行 / 同排紧邻",
+		scope_opts.size() == 6 and scope_opts.has("self") and scope_opts.has("vertical_neighbors")
 		and scope_opts.has("horizontal_neighbors") and scope_opts.has("cross_neighbors")
-		and scope_opts.has("same_row"), str(scope_opts))
+		and scope_opts.has("same_row") and scope_opts.has("same_row_adjacent"), str(scope_opts))
 
 
 ## 表头/标签里是否有 ≥2 个连续英文字母（与 C# VisibleTextAudit 同一口径）。
@@ -4944,6 +4994,11 @@ func _studio_test_f(doc: RefCounted) -> void:
 		opts.has("none") and opts.has("recruit") and opts.has("fortify")
 		and opts.has("grain_supply") and opts.has("ground_legion") and opts.has("archery_mastery"), str(opts))
 
+	# CAMP_REFORGE_05A：正式数据里兵营只挂主动策略（地面军团已退出正式生产路径），
+	# 这一条要验的是"改主动策略不动被动策略"——先经正式挂载入口补一条被动策略，再验它被原样保留。
+	var mount: Dictionary = doc.call("SetBuildingStrategy", "barracks", "ground_legion", true)
+	_ok("Test F：经正式挂载入口给兵营补一条被动策略（还原 05A 前的挂载形状）",
+		bool(mount.get("ok", false)), String(mount.get("error", "")))
 	var res: Dictionary = doc.call("SetCell", "buildings", "barracks", "strategy", "fortify")
 	_ok("Test F：兵营主动策略改成 fortify", bool(res.get("ok", false)), String(res.get("error", "")))
 	res = doc.call("SetCell", "buildings", "barracks", "desc", "本格可征募任意训练牌。")
@@ -5896,7 +5951,8 @@ func _check_baton4() -> void:
 		if s.contains("星级相加"):
 			merge_lines += 1
 			if bad: merge_fail += 1
-		if s.contains("农场仅上下") or s.contains("哨塔无相邻被动策略") or s.contains("邻格预览") \
+		if s.contains("同排紧邻") or s.contains("跨行") or s.contains("过渡开局") \
+				or s.contains("哨塔无相邻被动策略") or s.contains("邻格预览") \
 				or s.contains("哨塔只挂 fortify"):
 			aura_lines += 1
 			if bad: aura_fail += 1
@@ -5914,7 +5970,7 @@ func _check_baton4() -> void:
 		tower_lines >= 6 and tower_fail == 0, _err_text(res.get("errors", [])))
 	_ok("星级相加原地升星断言 %d 项（1★+1张→2★、2★+1张→3★、满星拒绝、不返免费牌）" % merge_lines,
 		merge_lines >= 6 and merge_fail == 0, _err_text(res.get("errors", [])))
-	_ok("农场仅上下被动策略 & 哨塔无被动策略断言 %d 项" % aura_lines,
+	_ok("农场同排紧邻左优先给养 & 哨塔无被动策略断言 %d 项" % aura_lines,
 		aura_lines >= 6 and aura_fail == 0, _err_text(res.get("errors", [])))
 	_ok("放大后多塔 0 穿模几何断言 %d 项（含迷你塔摆位）" % geo_lines,
 		geo_lines >= 7 and geo_fail == 0, _err_text(res.get("errors", [])))
@@ -6332,7 +6388,7 @@ func _check_i18n_concise() -> void:
 	var official := {
 		"card.badge.strategy.desc": "只能在具有对应策略的格子上发动的卡牌。",
 		"card.badge.exhaust.desc": "打出后移入废牌堆，本场战斗不再参与抽牌循环。",
-		"strategy.grain_supply.desc": "上下相邻格每次部署单位 +2/+3/+4（按农场 1★/2★/3★）。",
+		"strategy.grain_supply.desc": "同排紧邻左优先支援一个可征募建筑：每次正式征募外部追加 2/3/4 名步兵（按农场星级）。",
 		"strategy.ground_legion.desc": "在此格训练时，额外训练 2/3/5 名步兵（按兵营星级）。",
 		"status.weak.desc": "攻速 -50%（持续 X 回合）。",
 		"status.anger.desc": "攻击 +30%，增益向上取整（持续 X 回合）。",
@@ -6377,8 +6433,10 @@ func _check_i18n_concise() -> void:
 
 	var card_bad: Array[String] = []
 	for pair in [
-		["card.attack_infantry.desc", ["【征募】", "{count}", "名步兵"]],
-		["card.defense_watchtower.desc", ["【工事】", "{count}", "哨塔"]],
+		# CAMP_REFORGE_05A：训练 / 防守两张牌变成通用命令 —— 正文不再写死人数与兵种，
+		# 只写"由落点建筑按星级决定"（旧口径是「{count} 名步兵 / {count} 座哨塔」）。
+		["card.attack_infantry.desc", ["【征募】", "建筑", "星级"]],
+		["card.defense_watchtower.desc", ["【工事】", "星级", "塔数"]],
 		["card.assault.desc", ["【征募】", "{count}", "长枪兵"]],
 		["card.ambush.desc", ["【征募】", "{count}", "弩手"]],
 		["card.charge.desc", ["【征募】", "{count}", "名骑士"]],
@@ -7201,7 +7259,7 @@ func _check_reward_modal() -> void:
 				choices = (pending as Dictionary).get("choices", [])
 				deck_before = int(fin.get("deck_count", 0))
 	_ok("真实 Model 给出 3 张候选卡（%d 张 / 牌组 %d）" % [choices.size(), maxi(deck_before, 0)],
-		choices.size() == 3 and deck_before >= 12, str(choices))
+		choices.size() == 3 and deck_before >= 5, str(choices))
 
 	var chosen: Array = []
 	modal.connect("card_chosen_requested", func(i: int) -> void: chosen.append(i))
@@ -8678,12 +8736,14 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		await create_timer(0.45).timeout
 		var fprobe := str(inst.get("tooltip_probe"))
 		var fcards: Array = mgr.call("card_rects")
-		_ok("[%s] 悬停农场格 → 建筑卡「无血攻甲」+ 粮食充足光环签" % tag,
+		# CAMP_REFORGE_05B：农场是支援建筑；过渡开局 B1 右侧 B2 是空格 → 无合法目标提示，不再有跨行粮食签。
+		var fl1 := String(mgr.call("l1_text"))
+		_ok("[%s] 悬停农场格 → 建筑卡「无血攻甲」+ 支援段「当前无同排紧邻合法支援目标」" % tag,
 			fprobe.contains("src=tile") and fcards.size() >= 1
 			and String(fcards[0]["probe"]).contains("mode=building")
 			and String(fcards[0]["probe"]).contains("stats=0")
-			and String(fcards[0]["probe"]).contains(_tr("tile.layer.food")),
-			fprobe + " " + (String(fcards[0]["probe"]) if fcards.size() > 0 else ""))
+			and fl1.contains(_tr("tooltip.tile.support_none_out")),
+			fprobe + " " + (String(fcards[0]["probe"]) if fcards.size() > 0 else "") + " L1=" + fl1.left(160))
 	# --- 规划棋盘：Level 1 策略+农场光环 / Level 2 建筑卡+步兵卡 ---
 	_tt_push(vp, Vector2(6, 6))
 	await create_timer(0.30).timeout
@@ -8695,9 +8755,11 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		probe.contains("src=tile") and probe.contains("l1=1") and probe.contains("l2=1")
 		and probe.contains("cards=2") and int(mgr.call("clipped_panels")) == 0, probe)
 	var l1_board := String(mgr.call("l1_text"))
-	_ok("[%s] L1 读到 strategy.recruit.desc 与 tile.layer.food（+2）" % tag,
+	# CAMP_REFORGE_05B：过渡开局 A2 兵营没有同排紧邻支援 → 读 strategy.recruit + 无相邻加成（不再有跨行粮食层）。
+	_ok("[%s] L1 读到 strategy.recruit.desc 与「无相邻加成」（过渡开局无跨行给养）" % tag,
 		l1_board.contains(_tr("strategy.recruit"))
-		and l1_board.contains(_tr("tile.layer.food")), l1_board.left(220))
+		and l1_board.contains(_tr("tooltip.tile.no_aura"))
+		and not l1_board.contains(_tr("tile.layer.food")), l1_board.left(220))
 	var bcards: Array = mgr.call("card_rects")
 	_ok("[%s] Level 2 恰为两张卡" % tag, bcards.size() == 2, str(bcards.size()))
 	if bcards.size() >= 2:
@@ -10482,6 +10544,8 @@ func _check_baton_f_text() -> void:
 		"atkspd": true, "cap": true, "cd": true, "comp": true, "desc": true, "dmg": true,
 		"max": true, "now": true, "pool": true, "range": true, "role": true, "speed": true,
 		"state": true, "tile": true, "type": true, "used": true, "line": true,
+		# CAMP_REFORGE_05B：支援关系文案（目标格 / 建筑名 / 效果串）
+		"cell": true, "building": true, "effect": true,
 	}
 	var f := FileAccess.open("res://Content/i18n/ui.csv", FileAccess.READ)
 	if f == null:
@@ -10637,11 +10701,13 @@ func _check_baton_h2() -> void:
 
 	# ---- ③ 卡名颜色唯一规范：#FFFFFF / #5CE65C + 尾缀 +；升级变动数值翠绿 ----
 	var RunCardsRef := load("res://Screens/run/RunCards.gd")
-	var card_vars := {"card": {"attack_infantry": {"count": 4}}}
+	# CAMP_REFORGE_05A：训练/防守两张通用命令牌的锻造版不再改人数（人数由建筑给），
+	# 这里改用**仍然有升级人数差**的「突击」（3→5）验"变动数值翠绿"这条表现规则。
+	var card_vars := {"card": {"assault": {"count": 4}}}
 	var base_meta: Dictionary = RunCardsRef.meta(
-		RunCardsRef.row(planning, "attack_infantry", false), planning, units_doc, card_vars)
+		RunCardsRef.row(planning, "assault", false), planning, units_doc, card_vars)
 	var up_meta: Dictionary = RunCardsRef.meta(
-		RunCardsRef.row(planning, "attack_infantry", true), planning, units_doc, card_vars)
+		RunCardsRef.row(planning, "assault", true), planning, units_doc, card_vars)
 	var card: Control = (load(CARD_SCENE) as PackedScene).instantiate() as Control
 	root.add_child(card)
 	await process_frame
@@ -11027,8 +11093,11 @@ func _check_grid9_interaction() -> void:
 		drag_a_ok and army_a > army0 and cp_a == cp0 - 1,
 		str(inst.get("hand_probe")))
 
-	# G13-B：B 行真实拖牌（手牌 build_barracks → B3 空格）
+	# G13-B：B 行真实拖牌（CAMP_REFORGE_06A 普通建造牌不在起手 → 显式授予测试牌后再拖 → B3 空格）
 	var built0 := int(inst.get("built_count"))
+	inst.call("debug_grant_card", "build_barracks")
+	await process_frame
+	await create_timer(0.55).timeout
 	var drag_b_ok := await _drag_card_to_tile(inst, "BuildCard_build_barracks", 9)
 	var barracks_at_b3 := false
 	for raw in (mdl.call("CampaignBoard", h) as Array):
@@ -11544,7 +11613,8 @@ func _check_result01() -> void:
 		for _i in 6:
 			await process_frame
 		await create_timer(1.0).timeout
-		var enter_ok := bool(inst.call("debug_enter_allocation", false, 20))
+		# CAMP_REFORGE_05B：过渡开局 B1 农场不再跨行给养 → 3 张起手牌总权重下降；补兵夹具提到 24 仍验 >48 池（阈值不降）。
+		var enter_ok := bool(inst.call("debug_enter_allocation", false, 24))
 		await create_timer(0.6).timeout
 		var roster := String(inst.call("debug_roster_probe"))
 		var r_units := int(_probe_num(roster, "units="))
@@ -11599,4 +11669,350 @@ func _check_result01() -> void:
 				ap2, int(al2.get("allocated", -1)), int(al2.get("remaining", -1)), op2])
 		inst.queue_free()
 		await process_frame
+
+
+# ===========================================================================
+# CAMP_REFORGE_05A：建筑驱动生产验收（P01~P24）
+#   规则全在 C# CampReforge05Checks（BoardSession / PlanningConfig / TriggerBus / ArmyPlan），
+#   这里只喂数据、核对标签齐全与 0 FAIL，不重写任何生产公式。
+# ===========================================================================
+func _check_camp_reforge05() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_05A 建筑驱动生产自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("CampReforge05SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(1, 25):
+		tags.append("P%02d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag + "]"):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and String(line).contains("[P"):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_05A 建筑驱动生产自检（P01~P24 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 24 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+
+
+## P22：中文工作台的新字段读写（base_production / production）。
+## 为什么在 GDScript 侧验：StudioModel 是 #if TOOLS 程序集，Model 不能引用它。
+func _check_camp_reforge05_studio() -> void:
+	var doc := _studio_doc()
+	if doc == null:
+		return
+	_backup_file("planning")
+	var bad: Array[String] = []
+
+	# ① 建筑页：基础产量列能读到三档，并原样往返（读 → 写回同一串不脏）。
+	var cell: Dictionary = doc.call("Cell", "buildings", "barracks", "base_production")
+	var text := str(cell.get("text", ""))
+	if not (text.contains("recruit") and text.contains("4/5/6")):
+		bad.append("兵营基础产量读成「%s」" % text)
+	var roundtrip: Dictionary = doc.call("SetCell", "buildings", "barracks", "base_production", text)
+	if not bool(roundtrip.get("ok", false)):
+		bad.append("基础产量往返被拒：" + str(roundtrip.get("error", "")))
+
+	# ② 改成 5/6/7 → 保存 → 重读到磁盘真值；命令、兵种与未知字段必须原样保留。
+	var edited: Dictionary = doc.call("SetCell", "buildings", "barracks", "base_production", "5/6/7")
+	if not bool(edited.get("ok", false)):
+		bad.append("改基础产量被拒：" + str(edited.get("error", "")))
+	var saved: Dictionary = doc.call("Save")
+	if not bool(saved.get("ok", false)):
+		bad.append("保存失败：" + _err_text(saved.get("errors", [])))
+	var on_disk := JsonFile.read_dict(_studio_path("planning"), {})
+	var barracks := _find_row_in(on_disk.get("buildings", []), "barracks")
+	var rows: Array = barracks.get("base_production", [])
+	var counts: Array = []
+	if not rows.is_empty():
+		counts = (rows[0] as Dictionary).get("counts", [])
+	var kept_command := not rows.is_empty() and String((rows[0] as Dictionary).get("command", "")) == "recruit"
+	var kept_unit := not rows.is_empty() and String((rows[0] as Dictionary).get("unit_id", "")) == "alliance_footman"
+	var kept_unknown := String(barracks.get("strategies_note", "")).length() > 0
+	if counts.size() != 3 or int(counts[0]) != 5 or int(counts[1]) != 6 or int(counts[2]) != 7:
+		bad.append("落盘 counts=%s" % str(counts))
+	if not kept_command or not kept_unit:
+		bad.append("命令/兵种被改坏")
+	if not kept_unknown:
+		bad.append("未知字段 strategies_note 丢了")
+
+	# ③ 卡牌页：production 列读得到 mode=base，并能整份 JSON 往返（嵌套字段保留）。
+	doc.call("Load")
+	var prod_cell: Dictionary = doc.call("Cell", "cards", "attack_infantry", "production")
+	var prod_text := str(prod_cell.get("text", ""))
+	if not prod_text.contains("\"base\""):
+		bad.append("训练牌 production 读成「%s」" % prod_text)
+	var prod_roundtrip: Dictionary = doc.call("SetCell", "cards", "attack_infantry", "production", prod_text)
+	if not bool(prod_roundtrip.get("ok", false)):
+		bad.append("production 往返被拒：" + str(prod_roundtrip.get("error", "")))
+
+	# ④ 反向验错：mode=base 的通用命令牌不许在"每格产出"列写死人数。
+	var reject: Dictionary = doc.call("SetCell", "cards", "attack_infantry", "spawn", "9")
+	if bool(reject.get("ok", false)):
+		bad.append("mode=base 的牌竟能在每格产出列写死人数")
+
+	_restore_one(doc, "planning")
+	_ok("CAMP_REFORGE_05A 工作台：基础产量 / 生产命令列可读可写、保护未知字段与嵌套配置、通用命令不许写死人数",
+		bad.is_empty(), " | ".join(bad))
+
+
+# ===========================================================================
+# CAMP_REFORGE_06A：正式初始牌组与牌堆循环（N01~N11）
+#   规则全在 C# CampReforge06Checks；这里只喂数据、核对标签齐全与 0 FAIL，并走真实桥接双入口。
+# ===========================================================================
+func _check_camp_reforge06() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_06A 初始牌组与牌堆循环自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("CampReforge06SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(1, 12):
+		tags.append("N%02d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and String(line).contains("[N"):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_06A 初始牌组与牌堆循环自检（N01~N11 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 11 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+	_check_camp_reforge06_entry(mdl)
+
+
+## 桥接真实入口一致性：独立对战 CampaignNew vs 远征 RunNew→RunEnterNode(deck)→CampaignApplyRunLoadout；
+## 以及同牌组重建新遭遇时废牌/弃牌/临时状态不跨遭遇。
+func _check_camp_reforge06_entry(mdl: RefCounted) -> void:
+	var units_doc := JsonFile.read_dict(UNITS_JSON, {})
+	var combat_doc := JsonFile.read_dict(COMBAT_JSON, {})
+	var planning_doc := JsonFile.read_dict(PLANNING_JSON, {})
+	var levels_doc := JsonFile.read_dict(LEVELS_JSON, {})
+	var run_res: Dictionary = mdl.call("RunNew", units_doc, combat_doc, planning_doc, levels_doc,
+		JsonFile.read_dict(RUN_CONFIG_JSON, {}), JsonFile.read_dict(SCROLLS_JSON, {}),
+		JsonFile.read_dict(EVENTS_JSON, {}), 2026121906)
+	var run_h := int(run_res.get("handle", 0))
+	var from_run: Array = []
+	if run_h > 0:
+		var avail: Array = _arr(run_res.get("available", []))
+		if not avail.is_empty():
+			var enter: Dictionary = mdl.call("RunEnterNode", run_h, int(avail[0]))
+			from_run = _arr(enter.get("deck", []))
+	var solo_h := _campaign_new_for_06a(mdl, units_doc, combat_doc, planning_doc, 2026121906)
+	var solo_info: Dictionary = {}
+	if solo_h > 0:
+		mdl.call("CampaignBeginPlanning", solo_h)
+		solo_info = mdl.call("CampaignInfo", solo_h)
+	var exp_h := _campaign_new_for_06a(mdl, units_doc, combat_doc, planning_doc, 2026121907)
+	var exp_info: Dictionary = {}
+	if exp_h > 0:
+		mdl.call("CampaignApplyRunLoadout", exp_h, from_run, 80, 80)
+		mdl.call("CampaignBeginPlanning", exp_h)
+		exp_info = mdl.call("CampaignInfo", exp_h)
+	var want := "attack_infantry,attack_infantry,attack_infantry,defense_watchtower,general_war_cry|draw=0|disc=0|exh=0|cp=3"
+	var solo_sig := _hand_sig_06a(solo_info)
+	var exp_sig := _hand_sig_06a(exp_info)
+	_ok("CAMP_REFORGE_06A 桥接入口一致：独立对战 CampaignNew 与远征 RunNew+ApplyRunLoadout 首轮完全同构（%d 张牌组 / 手牌 5）" % from_run.size(),
+		from_run.size() == 5 and solo_sig == exp_sig and solo_sig == want,
+		"run_deck=%d solo=[%s] exp=[%s]" % [from_run.size(), solo_sig, exp_sig])
+	var dirty_ok := false
+	if exp_h > 0:
+		var p1: Dictionary = mdl.call("CampaignPlayAt", exp_h, "attack_infantry", 3)
+		var p2: Dictionary = mdl.call("CampaignStrategy", exp_h, "general_war_cry")
+		var after_play: Dictionary = mdl.call("CampaignInfo", exp_h)
+		mdl.call("CampaignEndPlanning", exp_h)
+		var after_end: Dictionary = mdl.call("CampaignInfo", exp_h)
+		var after_next: Dictionary = mdl.call("CampaignBeginPlanning", exp_h)
+		dirty_ok = bool((p1.get("play", {}) as Dictionary).get("ok", false)) \
+			and bool((p2 as Dictionary).get("played", false)) \
+			and int(after_play.get("hand_count", -1)) == 3 \
+			and int(after_end.get("hand_count", -1)) == 3 \
+			and int(after_end.get("discard_pile", -1)) == 1 \
+			and int(after_end.get("exhaust_pile", -1)) == 1 \
+			and int(after_next.get("hand_count", -1)) == 4 \
+			and int(after_next.get("exhaust_pile", -1)) == 1 \
+			and int(after_next.get("discard_pile", -1)) == 0
+	var next_h := _campaign_new_for_06a(mdl, units_doc, combat_doc, planning_doc, 2026121908)
+	var next_info: Dictionary = {}
+	if next_h > 0:
+		mdl.call("CampaignApplyRunLoadout", next_h, from_run, 80, 80)
+		next_info = mdl.call("CampaignBeginPlanning", next_h)
+	_ok("CAMP_REFORGE_06A 桥接真实新遭遇：上一场废牌/弃牌不跨遭遇，同牌组重建后恢复 5 张起手（3 训练+1 防守+1 战吼）",
+		dirty_ok and _hand_sig_06a(next_info) == want,
+		"dirty=%s next=[%s]" % [str(dirty_ok), _hand_sig_06a(next_info)])
+	if solo_h > 0: mdl.call("CampaignFree", solo_h)
+	if exp_h > 0: mdl.call("CampaignFree", exp_h)
+	if next_h > 0: mdl.call("CampaignFree", next_h)
+	if run_h > 0: mdl.call("RunFree", run_h)
+
+
+func _campaign_new_for_06a(mdl: RefCounted, units_doc: Dictionary, combat_doc: Dictionary,
+		planning_doc: Dictionary, seed: int) -> int:
+	var res: Dictionary = mdl.call("CampaignNew", units_doc, combat_doc, planning_doc, _json_level(),
+		_json_shell(), _json_layout(), _json_encounter(), JsonFile.read_dict(BATTLE_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), seed, true,
+		JsonFile.read_dict(TALENTS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}))
+	return int(res.get("handle", 0)) if bool(res.get("ok", false)) else 0
+
+
+func _hand_sig_06a(info: Dictionary) -> String:
+	var ids: Array[String] = []
+	for c in _arr(info.get("hand_cards", [])):
+		ids.append(String((c as Dictionary).get("card_id", "")))
+	ids.sort()
+	return "%s|draw=%d|disc=%d|exh=%d|cp=%d" % [",".join(ids),
+		int(info.get("draw_pile", -1)), int(info.get("discard_pile", -1)),
+		int(info.get("exhaust_pile", -1)), int(info.get("cp", -1))]
+
+
+# ===========================================================================
+# CAMP_REFORGE_05B：有序空间支援验收（Q01~Q20：同排紧邻左优先 / 农场 / 铁匠铺 / 临时工事 / 快照 / 校验）
+#   规则全在 C# CampReforge05bChecks；这里只喂数据、核对标签齐全与 0 FAIL，不重写任何规则。
+# ===========================================================================
+func _check_camp_reforge05b() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_05B 有序空间支援自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("CampReforge05bSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(1, 21):
+		tags.append("Q%02d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and String(line).contains("[Q"):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_05B 有序空间支援自检（Q01~Q20 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 20 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+
+
+## 05B 工作台：新作用域 same_row_adjacent / target_capability / grant_capability 三档 / 「按建筑」全表保存；
+## 保护未知字段与嵌套数组；编辑其他字段不得因 mode=base 无固定人数而失败。
+func _check_camp_reforge05b_studio() -> void:
+	var doc := _studio_doc()
+	if doc == null:
+		return
+	_backup_file("planning")
+	var bad: Array[String] = []
+
+	# ① 策略页：作用域下拉包含 same_row_adjacent；目标能力列可读可写；三份正式支援策略字段一致。
+	var scopes: Array = doc.call("Options", "strategies", "scope")
+	var caps: Array = doc.call("Options", "strategies", "target_capability")
+	if not scopes.has("same_row_adjacent"):
+		bad.append("作用域下拉缺 same_row_adjacent")
+	for cap in ["producer", "recruit", "troops", "fortify"]:
+		if not caps.has(cap):
+			bad.append("目标能力下拉缺 " + String(cap))
+	var grain_scope := str(doc.call("Cell", "strategies", "grain_supply", "scope").get("text", ""))
+	var grain_cap := str(doc.call("Cell", "strategies", "grain_supply", "target_capability").get("text", ""))
+	var forge_cap := str(doc.call("Cell", "strategies", "blacksmith_forge", "target_capability").get("text", ""))
+	var lumber_cap := str(doc.call("Cell", "strategies", "lumber_fortify", "target_capability").get("text", ""))
+	if grain_scope != "same_row_adjacent" or grain_cap != "recruit":
+		bad.append("粮食给养读成 %s/%s" % [grain_scope, grain_cap])
+	if forge_cap != "troops":
+		bad.append("精钢锻造目标能力读成 " + forge_cap)
+	if lumber_cap != "producer":
+		bad.append("木料工事目标能力读成 " + lumber_cap)
+
+	# ② grant_capability 效果摘要可读；三档数值可写并落盘（capability / unit_id / 未知字段保留）。
+	var fx_text := str(doc.call("Cell", "strategies", "lumber_fortify", "effects").get("text", ""))
+	if not (fx_text.contains("授予临时能力") and fx_text.contains("1/2/3")):
+		bad.append("木料工事效果摘要读成「%s」" % fx_text)
+	var star_set: Dictionary = doc.call("SetStrategyStarValue", "lumber_fortify", 0, 0, "2")
+	if not bool(star_set.get("ok", false)):
+		bad.append("改木料工事 1★ 档被拒：" + str(star_set.get("error", "")))
+
+	# ③ 「按建筑」是只读展示词：不是数字字段；全表保存校验不得因此失败；编辑其他字段仍可保存。
+	var spawn_cell := str(doc.call("Cell", "cards", "attack_infantry", "spawn").get("text", ""))
+	if spawn_cell != "按建筑":
+		bad.append("训练牌每格产出读成「%s」（应为 按建筑）" % spawn_cell)
+	var spawn_rt: Dictionary = doc.call("SetCell", "cards", "attack_infantry", "spawn", "按建筑")
+	if not bool(spawn_rt.get("ok", false)):
+		bad.append("「按建筑」往返被拒：" + str(spawn_rt.get("error", "")))
+	var spawn_reject: Dictionary = doc.call("SetCell", "cards", "attack_infantry", "spawn", "9")
+	if bool(spawn_reject.get("ok", false)):
+		bad.append("「按建筑」牌竟能写死数字")
+	var cost_set: Dictionary = doc.call("SetCell", "cards", "attack_infantry", "cost", "2")
+	if not bool(cost_set.get("ok", false)):
+		bad.append("编辑训练牌 CP 被拒：" + str(cost_set.get("error", "")))
+	var val: Dictionary = doc.call("Validate")
+	if not bool(val.get("ok", false)):
+		bad.append("全表保存校验失败：" + _err_text(val.get("errors", [])))
+	var saved: Dictionary = doc.call("Save")
+	if not bool(saved.get("ok", false)):
+		bad.append("保存失败：" + _err_text(saved.get("errors", [])))
+	else:
+		var disk := JsonFile.read_dict(_studio_path("planning"), {})
+		var strat_table: Dictionary = disk.get("tile_strategies", {})
+		var entry_rows: Array = strat_table.get("entries", [])
+		var lumber := _find_row_in(entry_rows, "lumber_fortify")
+		var fxs: Array = lumber.get("effects", [])
+		var fx: Dictionary = fxs[0] if not fxs.is_empty() else {}
+		var sv: Array = fx.get("star_values", [])
+		if sv.size() != 3 or int(sv[0]) != 2 or int(sv[1]) != 2 or int(sv[2]) != 3:
+			bad.append("木料工事三档落盘=%s" % str(sv))
+		if str(fx.get("capability", "")) != "fortify" or str(fx.get("unit_id", "")) != "watchtower_bolt":
+			bad.append("能力/兵种被改坏：%s/%s" % [str(fx.get("capability", "")), str(fx.get("unit_id", ""))])
+		if str(lumber.get("note", "")).is_empty():
+			bad.append("木料工事 note 未知字段丢了")
+		var grain := _find_row_in(entry_rows, "grain_supply")
+		var g_eff: Array = grain.get("effects", [])
+		var g0: Dictionary = g_eff[0] if not g_eff.is_empty() else {}
+		if str(g0.get("layer", "")) != "food":
+			bad.append("粮食给养 layer 嵌套字段丢了")
+		var barracks := _find_row_in(disk.get("buildings", []), "barracks")
+		var bp: Array = barracks.get("base_production", [])
+		var counts: Array = (bp[0] as Dictionary).get("counts", []) if not bp.is_empty() else []
+		if counts.size() != 3 or int(counts[0]) != 4 or int(counts[1]) != 5 or int(counts[2]) != 6:
+			bad.append("兵营基础产量数组被改坏：%s" % str(counts))
+		var attack_card := _find_row_in(disk.get("cards", []), "attack_infantry")
+		if not attack_card.has("production") or int(attack_card.get("cost_cp", 0)) != 2:
+			bad.append("训练牌 production/cost_cp 落盘异常")
+
+	_restore_one(doc, "planning")
+	_ok("CAMP_REFORGE_05B 工作台：same_row_adjacent / target_capability / grant_capability 三档可读写；「按建筑」不按数字解析、全表保存与未知字段保护通过",
+		bad.is_empty(), " | ".join(bad))
 

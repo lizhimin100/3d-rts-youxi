@@ -83,6 +83,14 @@ namespace WarIsland.Model
         public int ToActionsAfter;
         /// <summary>2★+2★ → 3★：星级相加超过上限，明确提示损失 1★ 投入。</summary>
         public bool LosesStar;
+        /// <summary>
+        /// CAMP_REFORGE_05B：操作后在候选位置上**受影响建筑的支援关系**（纯只读推演）。
+        /// 拖动支援建筑时界面据此显示"移动后会支援哪座建筑 / 现在无合法目标"；
+        /// 取消或变更候选格时重新求值，不改棋盘、不累计。
+        /// </summary>
+        public readonly List<SupportLink> SupportOut = new List<SupportLink>();
+        /// <summary>被操作建筑是否带「同排紧邻」支援策略（无 SupportOut 时界面提示"当前无合法目标"）。</summary>
+        public bool SupportCapable;
 
         public string Line() =>
             $"{(Valid ? "OK" : "NO")} {Op}@{FromTile}->{ToTile} reason={Reason} " +
@@ -259,12 +267,12 @@ namespace WarIsland.Model
         }
 
         private BoardSession(PlanningConfig cfg, UnitCatalog units, BoardArena arena, int seed,
-            IReadOnlyList<DeckCardSpec> deck = null, bool useOpeningHand = true)
+            IReadOnlyList<DeckCardSpec> deck = null)
         {
             Cfg = cfg ?? throw new ArgumentNullException(nameof(cfg));
             Units = units ?? throw new ArgumentNullException(nameof(units));
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
-            Match = new PlanningMatch(cfg, units, seed, deck, useOpeningHand);
+            Match = new PlanningMatch(cfg, units, seed, deck);
             Blueprints = ExpeditionBlueprints.NewExpedition(Cfg.Blueprints);
         }
 
@@ -279,11 +287,10 @@ namespace WarIsland.Model
             IDictionary<string, object> layout,
             int seed,
             List<string> notes,
-            IReadOnlyList<DeckCardSpec> deck = null,
-            bool useOpeningHand = true)
+            IReadOnlyList<DeckCardSpec> deck = null)
         {
             var arena = BoardArena.FromShell(shell, layout, notes);
-            var session = new BoardSession(cfg, units, arena, seed, deck, useOpeningHand);
+            var session = new BoardSession(cfg, units, arena, seed, deck);
             session.LoadStartBuildings(notes);
             return session;
         }
@@ -474,7 +481,8 @@ namespace WarIsland.Model
                 CellBuff delta = TriggerBus.Contribution(Cfg, Arena, buildings, n, tile, trigger);
                 bool touched = delta.UnitsAdd != 0 || Math.Abs(delta.RangeAdd) > 1e-9 ||
                                delta.Layers.Count > 0 || delta.UnitStatuses.Count > 0 ||
-                               delta.TroopStatuses.Count > 0 || delta.TowerStatuses.Count > 0;
+                               delta.TroopStatuses.Count > 0 || delta.TowerStatuses.Count > 0 ||
+                               delta.CapabilityGrants.Count > 0;
                 if (!touched) continue;
                 var row = new NeighborContribution
                 {
@@ -488,6 +496,63 @@ namespace WarIsland.Model
             }
             list.Sort((a, b) => Arena.OrderOf(a.FromTile).CompareTo(Arena.OrderOf(b.FromTile)));
             return list;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B：建造牌悬停空格时的**假设建筑**邻格支援预览（纯只读推演）。
+        /// 把「如果这里新建 buildingDefId（1★）」放进克隆建筑表，按正式 TriggerBus.Links 求来源支援；
+        /// 例如农场 B2 旁预览落兵营 B3 → 农场会真的支援这座新兵营（给养 +2）。
+        /// </summary>
+        public List<NeighborContribution> NeighborContributionsForBuilding(int tile, string buildingDefId,
+            int star = 1, string trigger = TriggerBus.OnRecruit)
+        {
+            var list = new List<NeighborContribution>();
+            if (tile <= 0 || string.IsNullOrEmpty(buildingDefId)) return list;
+            if (BuildingAt(tile) != null) return list;
+            if (!Cfg.Buildings.ContainsKey(buildingDefId)) return list;
+            var buildings = new List<BoardBuilding>(_byTile.Values);
+            buildings.Add(new BoardBuilding
+            {
+                Id = -1,
+                Tile = tile,
+                DefId = buildingDefId,
+                Star = Math.Clamp(star, 1, Cfg.MaxStar),
+                ActionsMax = 1,
+                ActionsLeft = 1,
+            });
+            List<SupportLink> links = TriggerBus.Links(Cfg, Arena, buildings, trigger);
+            var bySource = new Dictionary<int, NeighborContribution>();
+            for (int i = 0; i < links.Count; i++)
+            {
+                SupportLink link = links[i];
+                if (link.ToTile != tile || link.FromTile == tile) continue;
+                if (!bySource.TryGetValue(link.FromTile, out NeighborContribution row))
+                {
+                    row = new NeighborContribution { FromTile = link.FromTile, DefId = link.FromDef };
+                    bySource[link.FromTile] = row;
+                }
+                for (int e = 0; e < link.Effects.Count; e++)
+                {
+                    StrategyEffect eff = link.Effects[e];
+                    if (eff.Op == StrategyOps.ExternalAdd || eff.Op == StrategyOps.BonusSpawn)
+                        row.UnitsAdd += eff.Count;
+                    else if (eff.Op == StrategyOps.RangeAdd)
+                        row.RangeAdd += eff.RangeAdd;
+                    if (string.IsNullOrEmpty(row.Grant) && !string.IsNullOrEmpty(eff.Layer))
+                        row.Grant = eff.Layer;
+                }
+            }
+            foreach (NeighborContribution row in bySource.Values) list.Add(row);
+            list.Sort((a, b) => Arena.OrderOf(a.FromTile).CompareTo(Arena.OrderOf(b.FromTile)));
+            return list;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B：当前棋盘的全部正式支援关系（纯只读；产线 / 情报 / 拖拽预览 / 自检共用）。
+        /// </summary>
+        public List<SupportLink> AllSupportLinks(string trigger = TriggerBus.OnRecruit)
+        {
+            return TriggerBus.Links(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), trigger);
         }
 
         /// <summary>
@@ -1104,6 +1169,7 @@ namespace WarIsland.Model
                 p.FromActionsAfter = from.ActionsLeft - 1;
                 p.Valid = true;
                 p.Reason = BuildingOpReasons.Ok;
+                FillSupportPreview(p);
                 return p;
             }
 
@@ -1125,6 +1191,7 @@ namespace WarIsland.Model
                 p.FromActionsAfter = 0;   // 移动方被合并退出棋盘
                 p.Valid = true;
                 p.Reason = BuildingOpReasons.Ok;
+                FillSupportPreview(p);
                 return p;
             }
 
@@ -1140,7 +1207,72 @@ namespace WarIsland.Model
             p.ToActionsAfter = to.ActionsLeft - 1;
             p.Valid = true;
             p.Reason = BuildingOpReasons.Ok;
+            FillSupportPreview(p);
             return p;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B：拖拽预览的**假设棋盘支援关系**（纯只读：克隆建筑列表，不碰真棋盘/行动/CP）。
+        /// 只收"操作后位于目标格（交换时含两格）的建筑所发出的支援"；合并会改目标星级，按新星级求效果。
+        /// </summary>
+        private void FillSupportPreview(BuildingOpPreview p)
+        {
+            if (p == null || !p.Valid) return;
+            BoardBuilding from = BuildingAt(p.FromTile);
+            if (from == null) return;
+            p.SupportCapable = DefHasAdjacentSupport(from.DefId);
+            var clones = new List<BoardBuilding>();
+            foreach (BoardBuilding b in _byTile.Values)
+            {
+                if (b != null) clones.Add(b.Clone());
+            }
+            BoardBuilding cFrom = null;
+            BoardBuilding cTo = null;
+            for (int i = 0; i < clones.Count; i++)
+            {
+                if (clones[i].Id == p.FromId) cFrom = clones[i];
+                if (p.ToId > 0 && clones[i].Id == p.ToId) cTo = clones[i];
+            }
+            if (cFrom == null) return;
+            switch (p.Op)
+            {
+                case BuildingOpKinds.Move:
+                    cFrom.Tile = p.ToTile;
+                    break;
+                case BuildingOpKinds.Swap:
+                    if (cTo == null) return;
+                    cFrom.Tile = p.ToTile;
+                    cTo.Tile = p.FromTile;
+                    break;
+                case BuildingOpKinds.Merge:
+                    if (cTo == null) return;
+                    cTo.Star = p.ToStarAfter;
+                    clones.Remove(cFrom);
+                    break;
+                default:
+                    return;
+            }
+            List<SupportLink> links = TriggerBus.Links(Cfg, Arena, clones, TriggerBus.OnRecruit);
+            for (int i = 0; i < links.Count; i++)
+            {
+                SupportLink link = links[i];
+                if (link.FromTile == p.ToTile ||
+                    (p.Op == BuildingOpKinds.Swap && link.FromTile == p.FromTile))
+                    p.SupportOut.Add(link);
+            }
+        }
+
+        /// <summary>该建筑定义是否带「同排紧邻单格」支援策略（界面提示用；不读授予）。</summary>
+        public bool DefHasAdjacentSupport(string defId)
+        {
+            if (string.IsNullOrEmpty(defId) || !Cfg.Buildings.TryGetValue(defId, out BuildingDef def)) return false;
+            for (int i = 0; i < def.Strategies.Count; i++)
+            {
+                if (Cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef s) &&
+                    s.IsPassive && s.TargetScope == StrategyScopes.SameRowAdjacent)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>
@@ -1419,8 +1551,12 @@ namespace WarIsland.Model
         /// <summary>
         /// 这一格能不能接这张策略卡（**统一策略总线的唯一判定口**）：
         ///   ① 格子上有建筑；② 建筑挂了 `card.required_tile_strategy` 这条**主动**策略；
-        ///   ③ 该策略接受这张卡的类型，且允许产出卡面 spawn_entries 里的兵种（unit_ids 空 = 全允许）。
+        ///   ③ 该策略接受这张卡的类型，且允许产出卡面写明的兵种（unit_ids 空 = 全允许）。
         /// 兵营接不了立塔牌、哨塔接不了训练牌，就是这个函数返回 false。
+        ///
+        /// CAMP_REFORGE_05A：`production.mode=base` 的通用命令**卡面没有兵种**，
+        /// 这时只按 ①②③ 的"策略接受这类卡"放行 —— 产出兵种由落点建筑的 `base_production` 决定，
+        /// 它与策略 `unit_ids` 的一致性由 <see cref="PlanningConfig.Validate"/> 兜住。
         /// </summary>
         public bool IsStrategyCell(int tile, CardDef card)
         {
@@ -1428,13 +1564,20 @@ namespace WarIsland.Model
             BoardBuilding b = BuildingAt(tile);
             if (b == null) return false;
             if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return false;
-            if (!def.HasTileStrategy(card.RequiredTileStrategy)) return false;
-            if (!Cfg.TileStrategyTable.TryGetValue(card.RequiredTileStrategy, out TileStrategyDef sdef)) return false;
+            string command = card.RequiredTileStrategy;
+            if (!Cfg.TileStrategyTable.TryGetValue(command, out TileStrategyDef sdef)) return false;
             if (!sdef.IsActive) return false;
+            // CAMP_REFORGE_05B：资格 = 建筑自身挂载的主动策略 **或** 本格收到的正式临时能力授予
+            // （例如伐木场 → 目标产能建筑的临时工事）。两者走同一份判定：目标检查 / 唯一目标 /
+            // 预览 / 出牌 / 推演 / 情报全部认它，绝不出现"UI 亮着但 Model 拒绝"。
+            if (!def.HasTileStrategy(command) && !BuffAt(tile).HasGrantedCapability(command)) return false;
             if (!sdef.CardTypes.Contains(card.CardType)) return false;
-            for (int i = 0; i < card.SpawnEntries.Count; i++)
+            var unitIds = new List<string>();
+            card.CollectUnitIds(unitIds, false);
+            for (int i = 0; i < unitIds.Count; i++)
             {
-                if (!sdef.AllowsUnit(card.SpawnEntries[i].UnitId)) return false;
+                if (string.IsNullOrEmpty(unitIds[i])) continue;
+                if (!sdef.AllowsUnit(unitIds[i])) return false;
             }
             return true;
         }
@@ -1753,134 +1896,345 @@ namespace WarIsland.Model
             return total;
         }
 
-        // 只读计算，每批按原顺序交付；预览只收集新记录，不传日志或提交回调。
+        // =================================================================
+        // 正式生产（CAMP_REFORGE_05A）：预览与出牌共用的唯一实现
+        // =================================================================
+        /// <summary>
+        /// **正式生产的唯一实现**（预览与正式出牌共用；CAMP_REFORGE_05A 建筑驱动生产）。
+        ///
+        /// 顺序（= 01_GAMEPLAY_SPEC §3 / 05A 任务书 §06）：
+        ///   ① 读基础主体     —— 落点建筑 `base_production[command]` 按星级给兵种与人数（卡面不写死）；
+        ///   ② 主体转换/替换   —— **命令**决定本次生产方式（base / convert / replace / add）；
+        ///   ③ 首次主体效果   —— 活力 +N 只在本张牌第一遍兑现（回响第二遍不再领取）；
+        ///   ④ 外部追加       —— 农场给养（固定步兵）/ 常驻词条 / 建筑被动额外兵种，一次征募各响应一次；
+        ///   ⑤ 局部装备       —— 本格 buff 的状态与射程逐条挂上（塔不吃粮食层）；
+        ///   ⑥ 结果锁定       —— 每条带上来源建筑实例、定义、生产时格子与星级（快照不可追溯改写）。
+        ///
+        /// **只读**：不改 CP / 手牌 / 行动 / 随机；预览传 `log = null` 就是"问一遍会产什么"。
+        /// </summary>
         private void ResolveProduction(CardInstance inst, CardDef card, List<int> targets,
             Action<ProductionRow> emit, List<string> log)
         {
             string token = inst.Token;
             var buffs = CellBuffs();
-            // 训练牌才会触发"本格每次训练"的被动策略（地面军团 / 箭术专精）；
-            // 立塔牌只吃粮食给养之类的人数加成（塔本身不吃 +1 人）。
-            bool trainCard = !card.TowerCard;
-            IReadOnlyList<SpawnEntry> entries = card.SpawnEntriesOf(inst.Upgraded);
-            // BATON_F：活力 = 这张牌产出的兵/塔数量额外 +N（只加在第一条产出上，"额外 +N"字面成立）；
-            // 回响 = 主效果整段再跑一遍（不是乘倍率，是第二次真实产出）。
+            string command = card.RequiredTileStrategy;
+            string mode = card.ProductionModeOf(inst.Upgraded);
+            IReadOnlyList<ProductionEntry> cmdEntries = card.ProductionEntriesOf(inst.Upgraded);
+
+            // BATON_F：活力 = 本张牌产出的兵/塔数量额外 +N（**首次主体效果，只兑现一次**）；
+            // 回响 = 主效果整段再执行一遍（不是乘倍率，是第二次真实征募，各来源独立响应）。
             int vigorBonus = string.Equals(inst.EnchantEffect, EnchantmentEffects.Vigor, StringComparison.Ordinal)
                 ? Math.Max(inst.EnchantValue, 1) : 0;
             int passes = string.Equals(inst.EnchantEffect, EnchantmentEffects.Echo, StringComparison.Ordinal)
                 ? 1 + Math.Max(inst.EnchantValue, 1) : 1;
+
             for (int pass = 0; pass < passes; pass++)
             {
-            if (pass > 0) log?.Add($"enchant_echo:{card.Id}:#{pass + 1}");
-            foreach (int cell in targets)
-            {
-                BoardBuilding b = BuildingAt(cell);
-                if (b == null) continue;
-                CellBuff buff = buffs.TryGetValue(cell, out CellBuff cb) ? cb : new CellBuff();
-                int star = Math.Clamp(b.Star, 1, Cfg.MaxStar);   // 三权分立：星级只由建筑决定
-                for (int i = 0; i < entries.Count; i++)
+                if (pass > 0) log?.Add($"enchant_echo:{card.Id}:#{pass + 1}");
+                foreach (int cell in targets)
                 {
-                    SpawnEntry entry = entries[i];
-                    UnitDef unit = Units.Get(entry.UnitId);
-                    if (unit == null || !unit.Enabled)
+                    BoardBuilding b = BuildingAt(cell);
+                    if (b == null) continue;
+                    CellBuff buff = buffs.TryGetValue(cell, out CellBuff cb) ? cb : new CellBuff();
+                    int star = Math.Clamp(b.Star, 1, Cfg.MaxStar);   // 三权分立：星级只由建筑决定
+
+                    // ①②③ 基础主体 → 命令方式 → 首次主体效果（只读推演）
+                    var rows = new List<PlannedSquad>();
+                    string reason = BuildProductionRows(card, b, star, command, mode, cmdEntries,
+                        pass == 0 ? vigorBonus : 0, buff, rows);
+                    if (rows.Count == 0)
                     {
-                        log?.Add($"activate:{token}=unit_missing({entry.UnitId})");
+                        log?.Add($"activate:{token}=no_production({reason})");
                         continue;
                     }
-                    bool isTower = unit.IsTower || unit.Static;
-                    // 塔：只按卡面座数；兵：卡面人数 + 粮食给养层数。
-                    int men = Match.CountOf(entry.Count);
-                    if (i == 0 && vigorBonus > 0) men += vigorBonus;
-                    if (!isTower) men = Math.Max(men + buff.UnitsAdd, 1);
-                    double rangeAdd = unit.Projectile ? buff.RangeAdd : 0.0;
-
-                    var squad = new PlannedSquad
+                    bool towerOutput = true;
+                    for (int i = 0; i < rows.Count; i++)
                     {
-                        UnitId = unit.Id,
-                        Star = star,
-                        SourceBuilding = b.DefId,
-                        SourceBuildingId = b.Id,
-                        SourcePlot = cell,
-                        SourceTile = cell,
-                        Units = men,
-                        RangeAdd = rangeAdd,
-                        UnitsAdd = isTower ? 0 : buff.UnitsAdd,
-                        IsTower = isTower,
-                    };
-                    // BATON_12：铁匠铺只给兵、伐木场只给塔 —— 按产出物分流，不靠建筑 id 特判。
-                    foreach (StrategyUnitBuff st in buff.StatusesFor(isTower))
-                        AddOrStackStatus(squad.Statuses, st.StatusId, st.Stacks);
-                    emit(new ProductionRow(squad, "card", pass, i == 0 ? vigorBonus : 0));
-                    if (isTower)
-                        log?.Add($"tower:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
-                    else
-                        log?.Add($"spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})" +
-                                 (buff.UnitsAdd > 0 ? $"({buff.Describe()})" : "") +
-                                 (rangeAdd > 0.0 ? $"+{rangeAdd:0}射程" : ""));
+                        UnitDef u = Units.Get(rows[i].UnitId);
+                        rows[i].IsTower = u != null && (u.IsTower || u.Static);
+                        if (!rows[i].IsTower) towerOutput = false;
+                    }
+
+                    // ④ 外部追加：一次正式征募里**每个来源只响应一次**，与主体有几条结果无关；
+                    //    征募给养不进工事（towerOutput = 本次命令产的是塔）。
+                    if (!towerOutput) AppendExternalAdds(rows, buff, b, cell, star, log, token);
+
+                    // ⑤ 局部装备 + ⑥ 结果锁定：逐条挂状态 / 射程，并按来源交付
+                    int firstVigor = 0;
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        PlannedSquad sq = rows[i];
+                        UnitDef unit = Units.Get(sq.UnitId);
+                        if (!sq.IsTower)
+                        {
+                            // 粮食层数只是展示口径（状态栏 well_fed）；产量已经在外部追加里单独成条。
+                            sq.UnitsAdd = buff.UnitsAdd;
+                            if (unit != null && unit.Projectile) sq.RangeAdd = buff.RangeAdd;
+                        }
+                        foreach (StrategyUnitBuff st in buff.StatusesFor(sq.IsTower))
+                            AddOrStackStatus(sq.Statuses, st.StatusId, st.Stacks);
+                        int vigor = 0;
+                        if (i == 0 && vigorBonus > 0 && pass == 0 && ProductionOrigins.IsBody(sq.Origin))
+                            vigor = vigorBonus;
+                        if (vigor > 0) firstVigor = vigor;
+                        emit(new ProductionRow(sq, sq.Origin, pass, vigor));
+                        log?.Add($"{(sq.IsTower ? "tower" : "spawn")}:{sq.Origin}:{sq.UnitId}@{cell}×{sq.Units}★{sq.Star}" +
+                                 $"({b.DefId}#{b.Id})" +
+                                 (sq.OriginBuildingId > 0 && sq.OriginBuildingId != b.Id
+                                     ? $"[from {sq.OriginBuilding}#{sq.OriginBuildingId}@{sq.OriginTile}]" : "") +
+                                 (sq.RangeAdd > 0.0 ? $"+{sq.RangeAdd:0}射程" : ""));
+                    }
+                    _ = firstVigor;
                 }
 
-                // 建筑专属触发策略（被动，on_train）：额外生成固定兵种，星级 = 本格建筑星级。
-                if (trainCard)
+                // ④' 常驻「每次征募额外产 X 名」（全面动员）：整场全局、一次征募一次，
+                //     不随主体结果条数翻倍；不给工事命令。
+                if (Match.PowerMods.OnTrainBonus.Count > 0 && !IsTowerCommand(card, targets, command, buffs))
                 {
-                    for (int k = 0; k < buff.BonusSpawns.Count; k++)
+                    int star = 1;
+                    int sourceTile = targets.Count > 0 ? targets[0] : 0;
+                    for (int i = 0; i < targets.Count; i++)
                     {
-                        StrategyBonusSpawn extra = buff.BonusSpawns[k];
+                        BoardBuilding tb = BuildingAt(targets[i]);
+                        if (tb != null) { star = Math.Clamp(tb.Star, 1, Cfg.MaxStar); break; }
+                    }
+                    for (int k = 0; k < Match.PowerMods.OnTrainBonus.Count; k++)
+                    {
+                        StrategyBonusSpawn extra = Match.PowerMods.OnTrainBonus[k];
                         UnitDef unit = Units.Get(extra.UnitId);
                         if (unit == null || !unit.Enabled) continue;
-                        if (unit.IsTower || unit.Static) continue;   // 被动额外兵种只产兵
-                        int men = Math.Max(extra.Count, 1);
                         var squad = new PlannedSquad
                         {
                             UnitId = unit.Id,
                             Star = star,
-                            SourceBuilding = b.DefId,
-                            SourceBuildingId = b.Id,
-                            SourcePlot = cell,
-                            SourceTile = cell,
-                            Units = men,
-                            RangeAdd = unit.Projectile ? buff.RangeAdd : 0.0,
-                            UnitsAdd = 0,
+                            SourceBuilding = "permanent",
+                            SourceBuildingId = 0,
+                            SourcePlot = 0,
+                            SourceTile = sourceTile,
+                            Units = Math.Max(extra.Count, 1),
                             IsTower = false,
+                            Origin = ProductionOrigins.Permanent,
+                            OriginBuilding = "permanent",
+                            OriginBuildingId = 0,
+                            OriginTile = sourceTile,
                         };
-                        foreach (StrategyUnitBuff st in buff.StatusesFor(false))
-                            AddOrStackStatus(squad.Statuses, st.StatusId, st.Stacks);
-                        emit(new ProductionRow(squad, "building", pass, 0));
-                        log?.Add($"bonus_spawn:{unit.Id}@{cell}×{men}★{star}({b.DefId})");
+                        emit(new ProductionRow(squad, ProductionOrigins.Permanent, pass, 0));
+                        log?.Add($"power_spawn:{unit.Id}×{squad.Units}★{star}(permanent)");
                     }
                 }
+            }   // end pass（回响 = 第二遍真实征募）
+        }
+
+        /// <summary>
+        /// ①②③ 基础主体 + 命令方式 + 首次主体效果（纯只读）。
+        /// 返回 "" = 有产出；否则返回"为什么这一格产不出东西"的细分原因（预览与日志都读它）。
+        /// </summary>
+        private string BuildProductionRows(CardDef card, BoardBuilding b, int star, string command,
+            string mode, IReadOnlyList<ProductionEntry> cmdEntries, int vigorAdd, CellBuff buff, List<PlannedSquad> rows)
+        {
+            if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return "building_unknown";
+            BuildingBaseProduction baseProd = def.BaseProductionFor(command);
+            string baseUnitId = "";
+            int baseCount = 0;
+            string baseOrigin = ProductionOrigins.Base;
+            string originBuilding = b.DefId;
+            int originBuildingId = b.Id;
+            int originTile = b.Tile;
+            if (baseProd != null)
+            {
+                baseUnitId = baseProd.UnitId;
+                baseCount = Match.CountOf(baseProd.CountOf(star));
+            }
+            // CAMP_REFORGE_05B：临时能力授予也是正式基础产量来源（例如伐木场 → 临时工事）。
+            // 同命令的"自身基础产量"与"授予档位"取**最高有效档位**（不累加、不增加行动）；
+            // 同档优先保留自身基础产量，授予来源才记到 Origin* 上（与 SourceBuilding* 分开）。
+            StrategyCapabilityGrant grant = buff != null ? buff.BestGrant(command) : null;
+            if (grant != null)
+            {
+                int grantCount = Match.CountOf(grant.Count);
+                if (baseProd == null || grantCount > baseCount)
+                {
+                    baseUnitId = grant.UnitId;
+                    baseCount = grantCount;
+                    baseOrigin = ProductionOrigins.GrantedFortify;
+                    originBuilding = grant.SourceBuilding;
+                    originBuildingId = grant.SourceBuildingId;
+                    originTile = grant.SourceTile;
+                }
+            }
+            if (string.IsNullOrEmpty(baseUnitId)) return $"no_base_production({command})";
+            UnitDef baseUnit = Units.Get(baseUnitId);
+            if (baseUnit == null || !baseUnit.Enabled) return $"base_unit_missing({baseUnitId})";
+            if (baseCount < 1) return "base_count_zero";
+
+            switch (mode)
+            {
+                case ProductionModes.Base:
+                    rows.Add(NewProductionSquad(b, star, baseUnit.Id, baseCount, baseOrigin,
+                        originBuilding, originBuildingId, originTile));
+                    break;
+
+                case ProductionModes.Convert:
+                    // 完整转换：结果里**没有原主体**，人数用命令配置的数（不受原主体人数限制）。
+                    for (int i = 0; i < cmdEntries.Count; i++)
+                    {
+                        ProductionEntry e = cmdEntries[i];
+                        UnitDef unit = Units.Get(e.UnitId);
+                        if (unit == null || !unit.Enabled) continue;
+                        rows.Add(NewProductionSquad(b, e.Star > 0 ? e.Star : star, unit.Id,
+                            Match.CountOf(e.Count), ProductionOrigins.Converted));
+                    }
+                    break;
+
+                case ProductionModes.Replace:
+                {
+                    // 指定部分替换（等人数）：主体里最多换 N 名，换不动的那部分原样保留。
+                    // 不足额时**如实只换得到的人数**，绝不因为"差几个"就自动补出额外单位。
+                    int left = baseCount;
+                    for (int i = 0; i < cmdEntries.Count && left > 0; i++)
+                    {
+                        ProductionEntry e = cmdEntries[i];
+                        UnitDef unit = Units.Get(e.UnitId);
+                        if (unit == null || !unit.Enabled) continue;
+                        int take = Math.Min(Math.Max(Match.CountOf(e.Count), 1), left);
+                        if (take <= 0) continue;
+                        left -= take;
+                        rows.Add(NewProductionSquad(b, e.Star > 0 ? e.Star : star, unit.Id, take,
+                            ProductionOrigins.Replaced));
+                    }
+                    if (left > 0)
+                        rows.Add(NewProductionSquad(b, star, baseUnit.Id, left, ProductionOrigins.ReplacedLeft,
+                            originBuilding, originBuildingId, originTile));
+                    break;
+                }
+
+                case ProductionModes.Add:
+                    // 追加：原主体保留，另外加命令写明的单位（默认继承实际发动建筑星级）。
+                    rows.Add(NewProductionSquad(b, star, baseUnit.Id, baseCount, baseOrigin,
+                        originBuilding, originBuildingId, originTile));
+                    for (int i = 0; i < cmdEntries.Count; i++)
+                    {
+                        ProductionEntry e = cmdEntries[i];
+                        UnitDef unit = Units.Get(e.UnitId);
+                        if (unit == null || !unit.Enabled) continue;
+                        rows.Add(NewProductionSquad(b, e.Star > 0 ? e.Star : star, unit.Id,
+                            Match.CountOf(e.Count), ProductionOrigins.CommandAdd));
+                    }
+                    break;
+
+                default:
+                    return $"bad_production_mode({mode})";
             }
 
-            // 常驻「每次训练额外产 X 名民兵」（全面动员）：整场全局，只在训练牌上生效。
-            if (trainCard && Match.PowerMods.OnTrainBonus.Count > 0)
+            if (rows.Count == 0) return "empty_command_entries";
+
+            // ③ 首次主体效果：活力 +N 只加在**第一条主体**上（外部追加不吃；回响第二遍不再领）。
+            if (vigorAdd > 0 && ProductionOrigins.IsBody(rows[0].Origin))
+                rows[0].Units = Math.Max(rows[0].Units + vigorAdd, 1);
+            return "";
+        }
+
+        /// <summary>
+        /// 新建一条生产结果（来源建筑实例 / 定义 / 生产时格子 / 星级全部当场快照）。
+        /// `originBuilding* / originTile` 缺省 = 发动建筑本身；临时工事/农场给养等外部来源传真实来源。
+        /// </summary>
+        private PlannedSquad NewProductionSquad(BoardBuilding b, int star, string unitId, int units, string origin,
+            string originBuilding = null, int originBuildingId = -1, int originTile = -1)
+        {
+            return new PlannedSquad
             {
-                int star = 1;
-                for (int i = 0; i < targets.Count; i++)
+                UnitId = unitId,
+                Star = Math.Clamp(star, 1, Cfg.MaxStar),
+                SourceBuilding = b.DefId,
+                SourceBuildingId = b.Id,
+                SourcePlot = b.Tile,
+                SourceTile = b.Tile,
+                Units = Math.Max(units, 1),
+                Origin = origin,
+                OriginBuilding = originBuilding ?? b.DefId,
+                OriginBuildingId = originBuildingId >= 0 ? originBuildingId : b.Id,
+                OriginTile = originTile >= 0 ? originTile : b.Tile,
+            };
+        }
+
+        /// <summary>
+        /// ④ 外部追加（CAMP_REFORGE_05A）：
+        ///   · 农场给养（`external_add`）—— 固定步兵，来源 = **实际给账的那座农场**（实例 + 定义 + 格子）；
+        ///   · 建筑被动额外兵种（`bonus_spawn`）—— 旧地面军团 / 箭术专精的实现保留，来源 = 本格建筑。
+        /// 每个来源在**一次正式征募**里只追加一次（与主体有几条结果无关）。
+        /// </summary>
+        private void AppendExternalAdds(List<PlannedSquad> rows, CellBuff buff, BoardBuilding b,
+            int cell, int star, List<string> log, string token)
+        {
+            for (int i = 0; i < buff.ExternalAdds.Count; i++)
+            {
+                StrategyExternalAdd add = buff.ExternalAdds[i];
+                UnitDef unit = Units.Get(add.UnitId);
+                if (unit == null || !unit.Enabled)
                 {
-                    BoardBuilding tb = BuildingAt(targets[i]);
-                    if (tb != null) { star = Math.Clamp(tb.Star, 1, Cfg.MaxStar); break; }
+                    log?.Add($"activate:{token}=external_unit_missing({add.UnitId})");
+                    continue;
                 }
-                for (int k = 0; k < Match.PowerMods.OnTrainBonus.Count; k++)
+                if (unit.IsTower || unit.Static) continue;   // 外部追加只追加兵，不追加塔
+                var sq = new PlannedSquad
                 {
-                    StrategyBonusSpawn extra = Match.PowerMods.OnTrainBonus[k];
-                    UnitDef unit = Units.Get(extra.UnitId);
-                    if (unit == null || !unit.Enabled) continue;
-                    int men = Math.Max(extra.Count, 1);
-                    var squad = new PlannedSquad
-                    {
-                        UnitId = unit.Id,
-                        Star = star,
-                        SourceBuilding = "permanent",
-                        SourceBuildingId = 0,
-                        SourcePlot = 0,
-                        SourceTile = targets.Count > 0 ? targets[0] : 0,
-                        Units = men,
-                        IsTower = false,
-                    };
-                    emit(new ProductionRow(squad, "permanent", pass, 0));
-                    log?.Add($"power_spawn:{unit.Id}×{men}★{star}(permanent)");
+                    UnitId = unit.Id,
+                    Star = Math.Clamp(star, 1, Cfg.MaxStar),
+                    // SourceBuilding 仍写"发动征募的那座建筑"（战斗光环按来源建筑取），
+                    // Origin* 才记录"这份人数是谁给的"—— 两套口径都不丢。
+                    SourceBuilding = b.DefId,
+                    SourceBuildingId = b.Id,
+                    SourcePlot = cell,
+                    SourceTile = cell,
+                    Units = Math.Max(add.Count, 1),
+                    Origin = ProductionOrigins.ExternalFarm,
+                    OriginBuilding = add.SourceBuilding,
+                    OriginBuildingId = add.SourceBuildingId,
+                    OriginTile = add.SourceTile,
+                };
+                rows.Add(sq);
+                log?.Add($"external:{unit.Id}@{cell}×{sq.Units}★{star}" +
+                         $"({add.SourceBuilding}#{add.SourceBuildingId}@{add.SourceTile})");
+            }
+
+            for (int k = 0; k < buff.BonusSpawns.Count; k++)
+            {
+                StrategyBonusSpawn extra = buff.BonusSpawns[k];
+                UnitDef unit = Units.Get(extra.UnitId);
+                if (unit == null || !unit.Enabled) continue;
+                if (unit.IsTower || unit.Static) continue;   // 被动额外兵种只产兵
+                var sq = NewProductionSquad(b, star, unit.Id, Math.Max(extra.Count, 1),
+                    ProductionOrigins.StrategyBonus);
+                rows.Add(sq);
+                log?.Add($"bonus_spawn:{unit.Id}@{cell}×{sq.Units}★{star}({b.DefId}#{b.Id})");
+            }
+        }
+
+        /// <summary>本次命令是不是"产塔的工事"（常驻额外兵与农场给养都不进工事）。</summary>
+        private bool IsTowerCommand(CardDef card, List<int> targets, string command, Dictionary<int, CellBuff> buffs)
+        {
+            _ = card;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                BoardBuilding b = BuildingAt(targets[i]);
+                if (b == null) continue;
+                if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
+                BuildingBaseProduction baseProd = def.BaseProductionFor(command);
+                if (baseProd != null)
+                {
+                    UnitDef unit = Units.Get(baseProd.UnitId);
+                    if (unit != null && (unit.IsTower || unit.Static)) return true;
+                }
+                // 临时工事授予也属于"产塔的工事"（不给常驻额外兵 / 农场给养）。
+                CellBuff buff = buffs != null && buffs.TryGetValue(b.Tile, out CellBuff cb) ? cb : null;
+                StrategyCapabilityGrant grant = buff != null ? buff.BestGrant(command) : null;
+                if (grant != null)
+                {
+                    UnitDef gu = Units.Get(grant.UnitId);
+                    if (gu != null && (gu.IsTower || gu.Static)) return true;
                 }
             }
-            }   // end pass（回响 = 第二遍真实产出）
+            return false;
         }
 
         /// <summary>
@@ -1905,7 +2259,8 @@ namespace WarIsland.Model
 
         public void EndPlanning()
         {
-            // BATON_F：把 sink 交给牌桌，让「回合结束仍在手牌」的诅咒能扣到本体血 / 记抽牌惩罚。
+            // BATON_F + CAMP_REFORGE_06A：把 sink 交给牌桌结算「回合结束仍在手牌」的诅咒；
+            // 未打出的手牌保留（只清临时费用/免费标志），不再统一弃牌。
             _planningActive = false;
             Match.EndPlanning(Sink);
             _log.Add("planning:end");

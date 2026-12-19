@@ -318,7 +318,7 @@ namespace WarIsland.Model
         }
 
         // =====================================================================
-        // MODULE 4：农场只作用上下 / 哨塔没有任何相邻被动策略
+        // MODULE 4：农场同排紧邻左优先单格（05B）/ 哨塔没有任何相邻被动策略
         // =====================================================================
         private static void RunAuraChecks(
             CheckReport report, PlanningConfig planning, UnitCatalog units,
@@ -329,17 +329,32 @@ namespace WarIsland.Model
             board.BeginPlanning();
 
             int farmTile = board.Arena.TileAt(0, 1);    // B1 农场
-            int upTile = board.Arena.TileAt(1, 0);      // A2 兵营（农场跨行邻格，吃粮食给养）
-            int rightTile = board.Arena.TileAt(1, 1);   // B2 农场同排右邻
+            int a2 = board.Arena.TileAt(1, 0);          // A2 兵营
             int towerTile = board.Arena.TileAt(3, 0);   // A4 哨塔
             int besideTower = board.Arena.TileAt(4, 0); // A5 哨塔右邻
 
-            CellBuff below = board.BuffAt(upTile);
-            CellBuff right = board.BuffAt(rightTile);
-            report.Expect(farmTile > 0 && upTile > 0 && below.UnitsAdd >= 2,
-                "农场仅跨行：B1 农场相邻 A2 兵营吃到「粮食给养」+2 人（1★ 档）", below.Describe());
-            report.Expect(rightTile > 0 && right.UnitsAdd == 0,
-                "农场仅上下：右邻格**不再**吃到任何加成（左右已取消）", right.Describe());
+            // CAMP_REFORGE_05B：正式过渡开局 B1 农场（B 排）与 A2 兵营跨行 → 不给养。
+            CellBuff cross = board.BuffAt(a2);
+            report.Expect(farmTile > 0 && a2 > 0 && cross.UnitsAdd == 0 && cross.ExternalAdds.Count == 0,
+                "过渡开局 B1 农场跨行不再给 A2 兵营粮食给养（05B 同排紧邻）", cross.Describe());
+
+            // 同排紧邻正向/跨行反向：用真实 TriggerBus 求值。
+            var sameRowList = new List<BoardBuilding>
+            {
+                new BoardBuilding { Tile = board.Arena.TileAt(1, 0), DefId = "farm", Star = 1 },     // A2 农场
+                new BoardBuilding { Tile = board.Arena.TileAt(2, 0), DefId = "barracks", Star = 1 },  // A3 兵营（右邻）
+            };
+            var sameBuffs = TriggerBus.Evaluate(planning, board.Arena, sameRowList, TriggerBus.OnRecruit);
+            int sameFood = sameBuffs.TryGetValue(board.Arena.TileAt(2, 0), out CellBuff sb) ? sb.UnitsAdd : 0;
+            report.Expect(sameFood == 2, "同排紧邻（A2 农场右邻 A3 兵营）→ 给养 +2", $"units_add={sameFood}");
+            var crossList = new List<BoardBuilding>
+            {
+                new BoardBuilding { Tile = board.Arena.TileAt(1, 0), DefId = "farm", Star = 1 },     // A2 农场
+                new BoardBuilding { Tile = board.Arena.TileAt(0, 1), DefId = "barracks", Star = 1 },  // B1 兵营（跨行）
+            };
+            var crossBuffs = TriggerBus.Evaluate(planning, board.Arena, crossList, TriggerBus.OnRecruit);
+            int crossFood = crossBuffs.TryGetValue(board.Arena.TileAt(0, 1), out CellBuff cb) ? cb.UnitsAdd : 0;
+            report.Expect(crossFood == 0, "跨行相邻（A2 农场 → B1 兵营）不触发粮食给养", $"units_add={crossFood}");
 
             // 哨塔：彻底没有相邻被动策略（旧「视野提升 +100 射程」已删）
             CellBuff nearTower = board.BuffAt(besideTower);
@@ -353,34 +368,26 @@ namespace WarIsland.Model
                     $"strategies={string.Join("/", towerDef.Strategies)}");
             }
 
-            // 邻格预览：悬停 (1,0) 时左侧农场不再点亮；悬停 (0,1) 时农场在下/上点亮
-            List<NeighborContribution> besideFarm = board.NeighborContributions(rightTile);
-            bool farmLeaksRight = false;
-            for (int i = 0; i < besideFarm.Count; i++)
-                if (besideFarm[i].FromTile == farmTile) farmLeaksRight = true;
-            report.Expect(!farmLeaksRight,
-                "邻格预览：悬停农场右邻格时，左侧农场不点亮（预览与规则一致）",
-                $"n={besideFarm.Count}");
-
-            List<NeighborContribution> onFarmCell = board.NeighborContributions(upTile);
+            // 邻格预览：悬停 A2（过渡开局）不点亮 B1 农场（没记账就不亮）。
+            List<NeighborContribution> onA2 = board.NeighborContributions(a2);
             bool farmListed = false;
-            for (int i = 0; i < onFarmCell.Count; i++)
-                if (onFarmCell[i].FromTile == farmTile && onFarmCell[i].UnitsAdd >= 2) farmListed = true;
-            report.Expect(farmListed,
-                "邻格预览：悬停农场正下方格时，农场点亮并给出 +2 人", $"n={onFarmCell.Count}");
+            for (int i = 0; i < onA2.Count; i++)
+                if (onA2[i].FromTile == farmTile) farmListed = true;
+            report.Expect(!farmListed,
+                "邻格预览：过渡开局悬停 A2 时跨行的 B1 农场不点亮（预览与规则一致）",
+                $"n={onA2.Count}");
 
-            // 反向验错：把「粮食给养」的 target_scope 改成 cross_neighbors → 右邻必须立刻吃到 +1
+            // 反向验错：把「粮食给养」的 target_scope 改回 vertical_neighbors → 跨行给养立刻复活
             if (planning.TileStrategyTable.TryGetValue(TileStrategies.GrainSupply, out TileStrategyDef grainDef))
             {
                 string originScope = grainDef.TargetScope;
-                grainDef.TargetScope = StrategyScopes.CrossNeighbors;
-                CellBuff leaked = board.BuffAt(rightTile);
-                List<NeighborContribution> leakedList = board.NeighborContributions(rightTile);
-                bool caught = leaked.UnitsAdd >= 1;
+                grainDef.TargetScope = StrategyScopes.VerticalNeighbors;
+                CellBuff leaked = board.BuffAt(a2);
+                bool caught = leaked.UnitsAdd >= 2;
                 grainDef.TargetScope = originScope;
                 report.Expect(caught,
-                    "农场仅上下（反向验错）：作用域改成 cross_neighbors 后右邻立刻吃到 +1（断言不是空跑）",
-                    $"units_add={leaked.UnitsAdd} n={leakedList.Count}");
+                    "反向验错：作用域改回 vertical_neighbors 后 B1→A2 跨行给养立刻复活（断言不是空跑）",
+                    $"units_add={leaked.UnitsAdd}");
             }
         }
 

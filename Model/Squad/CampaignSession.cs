@@ -96,9 +96,19 @@ namespace WarIsland.Model
         public int DrawPile;
         public int DiscardPile;
         public int HandCount;
+        /// <summary>第 2 轮起每轮尝试抽几张（planning.json › hand.round_draw，CAMP_REFORGE_06A）。</summary>
+        public int RoundDraw;
+        /// <summary>手牌上限（planning.json › hand.max）。</summary>
+        public int HandMax;
+        /// <summary>首轮抽几张（planning.json › hand.opening_draw）。</summary>
+        public int OpeningDraw;
+        /// <summary>未打出的普通手牌跨规划回合保留（planning.json › hand.retain_unused_normal_cards，06A 恒为 true）。</summary>
+        public bool RetainUnusedNormalCards = true;
+        /// <summary>是否提供手动弃牌（planning.json › hand.manual_discard，06A 恒为 false）。</summary>
+        public bool ManualDiscard;
         /// <summary>本轮抽牌途中触发过几次「弃牌堆洗回抽牌堆」（表现层据此播重洗演出）。</summary>
         public int ReshuffleThisRound;
-        /// <summary>每张手牌的来源（opening / draw / reshuffle），与 <see cref="Hand"/> 一一对应。</summary>
+        /// <summary>每张手牌的来源（draw / reshuffle；原样沿用上一次抽到时的来源），与 <see cref="Hand"/> 一一对应。</summary>
         public readonly List<string> HandSources = new List<string>();
         public int RoundsPlayed;
         /// <summary>
@@ -214,6 +224,12 @@ namespace WarIsland.Model
         public string BuildingKind = "";
         /// <summary>本格授予的地块策略（barracks_recruit / watchtower_defense / archery_recruit）。</summary>
         public string TileStrategy = "";
+        /// <summary>九格身份（A1..B4；非法格为空）。</summary>
+        public string CellId = "";
+        /// <summary>CAMP_REFORGE_05B：本格的正式支援关系（我支援谁 / 谁支援我，含解析后的实际效果）。</summary>
+        public readonly List<TileSupportLinkInfo> SupportLinks = new List<TileSupportLinkInfo>();
+        /// <summary>本格建筑是否带「同排紧邻单格」支援策略（无支援对象时界面可提示"当前无合法目标"）。</summary>
+        public bool SupportCapable;
         public int Star;
         public int Stack;
         public int UnitsAdd;
@@ -232,6 +248,34 @@ namespace WarIsland.Model
         public string DisplayName = "";
         public int Count;
         public int Star;
+    }
+
+    /// <summary>
+    /// 一条支援关系的只读情报（CAMP_REFORGE_05B）：`direction` = out（本格支援对面）/ in（对面支援本格）。
+    /// 效果是按来源星级解析后的真实数值，界面只做 I18n 排版，不重算。
+    /// </summary>
+    public sealed class TileSupportLinkInfo
+    {
+        public string Direction = "out";
+        public int OtherTile;
+        public string OtherCellId = "";
+        public string OtherDef = "";
+        public int OtherStar = 1;
+        public string StrategyId = "";
+        public string Capability = "";
+        public readonly List<TileSupportEffectInfo> Effects = new List<TileSupportEffectInfo>();
+    }
+
+    /// <summary>支援关系里的一条解析后效果（字段与 StrategyEffect 同口径）。</summary>
+    public sealed class TileSupportEffectInfo
+    {
+        public string Op = "";
+        public string UnitId = "";
+        public int Count;
+        public string StatusId = "";
+        public int Stacks;
+        public string Capability = "";
+        public string Layer = "";
     }
 
     /// <summary>
@@ -317,8 +361,7 @@ namespace WarIsland.Model
             TalentCatalog talents = null,
             EnemyCatalog enemyCatalog = null,
             IReadOnlyList<DeckCardSpec> deck = null,
-            double playerBaseHpMax = -1.0,
-            bool useOpeningHand = true)
+            double playerBaseHpMax = -1.0)
         {
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             InstantTrain = instantTrain;
@@ -328,8 +371,7 @@ namespace WarIsland.Model
             Player = new PlayerBodyState(Statuses);
 
             var notes = new List<string>();
-            Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes, deck,
-                useOpeningHand);
+            Board = BoardSession.Create(planning, units, arena.ShellDict, arena.LayoutDict, seed, notes, deck);
             Board.Sink = this;
             _log.AddRange(notes);
 
@@ -1078,6 +1120,7 @@ namespace WarIsland.Model
             TacticalTile t = Board.Arena.Tile(tile);
             if (t == null) return info;
             info.Active = Board.Arena.IsActive(tile);
+            info.CellId = Grid9Topology.IdOf(tile);
             info.Col = Board.Arena.ColumnOf(tile);
             info.Row = Board.Arena.RowOf(tile);
             info.NextFill = Board.NextFillTile() == tile;
@@ -1093,6 +1136,7 @@ namespace WarIsland.Model
                 info.ActionsMax = b.ActionsMax;
                 info.Star = b.Star;
                 info.Stack = b.Stack;
+                info.SupportCapable = Board.DefHasAdjacentSupport(b.DefId);
                 if (Board.Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def))
                 {
                     info.BuildingName = def.DisplayName;
@@ -1136,7 +1180,51 @@ namespace WarIsland.Model
                 int c = y.Count.CompareTo(x.Count);
                 return c != 0 ? c : string.CompareOrdinal(x.UnitId, y.UnitId);
             });
+
+            // CAMP_REFORGE_05B：正式支援关系（产线同源 TriggerBus.Links；我支援谁 / 谁支援我）。
+            if (b != null)
+            {
+                List<SupportLink> links = Board.AllSupportLinks();
+                for (int i = 0; i < links.Count; i++)
+                {
+                    SupportLink link = links[i];
+                    if (link.FromTile == tile)
+                        AddSupportLinkInfo(info, link, "out", link.ToTile, link.ToDef, link.ToStar);
+                    if (link.ToTile == tile)
+                        AddSupportLinkInfo(info, link, "in", link.FromTile, link.FromDef, link.FromStar);
+                }
+            }
             return info;
+        }
+
+        private static void AddSupportLinkInfo(TileInfo info, SupportLink link, string direction,
+            int otherTile, string otherDef, int otherStar)
+        {
+            var row = new TileSupportLinkInfo
+            {
+                Direction = direction,
+                OtherTile = otherTile,
+                OtherCellId = Grid9Topology.IdOf(otherTile),
+                OtherDef = otherDef ?? "",
+                OtherStar = otherStar,
+                StrategyId = link.StrategyId ?? "",
+                Capability = link.TargetCapability ?? "",
+            };
+            for (int i = 0; i < link.Effects.Count; i++)
+            {
+                StrategyEffect e = link.Effects[i];
+                row.Effects.Add(new TileSupportEffectInfo
+                {
+                    Op = e.Op ?? "",
+                    UnitId = e.UnitId ?? "",
+                    Count = e.Count,
+                    StatusId = e.StatusId ?? "",
+                    Stacks = e.Stacks,
+                    Capability = e.Capability ?? "",
+                    Layer = e.Layer ?? "",
+                });
+            }
+            info.SupportLinks.Add(row);
         }
 
         public CampaignInfo State()
@@ -1164,6 +1252,11 @@ namespace WarIsland.Model
                 DrawPile = Match.DrawPile.Count,
                 DiscardPile = Match.Discard.Count,
                 HandCount = Match.Hand.Count,
+                RoundDraw = Board.Cfg.RoundDraw,
+                HandMax = Board.Cfg.MaxHand,
+                OpeningDraw = Board.Cfg.OpeningDraw,
+                RetainUnusedNormalCards = Board.Cfg.RetainUnusedNormalCards,
+                ManualDiscard = Board.Cfg.ManualDiscard,
                 ReshuffleThisRound = Match.ReshuffleThisRound,
                 RoundsPlayed = _roundResults.Count,
                 LastRoundDraw = _lastRoundDraw,
@@ -1185,6 +1278,7 @@ namespace WarIsland.Model
                 int cells = 0;
                 int towers = 0;
                 int units = 0;
+                string previewUnit = "";
                 if (card.SpawnsEntities)
                 {
                     // 行动耗尽只是"本轮不可用"，不是死牌：手牌灰态按**可用格**算。
@@ -1195,10 +1289,14 @@ namespace WarIsland.Model
                         {
                             units += row.Squad.Units;
                             if (row.Squad.IsTower) towers += row.Squad.Units;
+                            if (previewUnit.Length == 0 &&
+                                row.Squad.Origin == ProductionOrigins.Base)
+                                previewUnit = row.Squad.UnitId;
                         }
                     }
                 }
-                if (card.TowerCard) units = towers;
+                // CAMP_REFORGE_05A：卡面不再写死兵种 —— 塔/兵按**真实预览**判（预览切出来的就是真会产出的）。
+                if (towers > 0) units = towers;
 
                 var entry = new HandCardEntry
                 {
@@ -1213,8 +1311,10 @@ namespace WarIsland.Model
                     Abolish = card.AbolishOf(inst.Upgraded),
                     CardType = card.CardType,
                     Lifecycle = card.Lifecycle,
-                    UnitId = card.Unit,
-                    UnitName = Board.Units.Get(card.Unit) != null ? Board.Units.Get(card.Unit).DisplayName : card.Unit,
+                    UnitId = previewUnit.Length > 0 ? previewUnit : card.Unit,
+                    UnitName = Board.Units.Get(previewUnit.Length > 0 ? previewUnit : card.Unit) != null
+                        ? Board.Units.Get(previewUnit.Length > 0 ? previewUnit : card.Unit).DisplayName
+                        : (previewUnit.Length > 0 ? previewUnit : card.Unit),
                     RequiredTileStrategy = card.RequiredTileStrategy,
                     Towers = towers,
                     BuildingId = card.Building,
@@ -1252,7 +1352,8 @@ namespace WarIsland.Model
                     : RejectCodes.Of(entry.Reason, card.Kind == CardKind.Build, card.Kind == CardKind.Strategy);
                 state.HandCards.Add(entry);
             }
-            // 手牌来源（opening / draw / reshuffle）：表现层据此决定抽牌飞入的节奏与重洗演出。
+            // 手牌来源（draw / reshuffle）：Model 与 Hand 一一对应；跨轮保留的牌沿用原来源。
+            // 表现层据此只给新抽到的牌播飞入 / 重洗演出，保留牌不会重复触发。
             if (Match.HandSources.Count == Match.Hand.Count) state.HandSources.AddRange(Match.HandSources);
             else for (int i = 0; i < Match.Hand.Count; i++) state.HandSources.Add("draw");
 

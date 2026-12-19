@@ -89,7 +89,7 @@ namespace WarIsland.Model
 
             // ---- 4. attack 牌的目标判定（含反向验错：策略不匹配必须拒）----
             CardInstance hand = board.Match.InstanceOf("attack_infantry");
-            report.Expect(hand != null, "起手有进攻牌（attack_infantry，首轮固定起手）");
+            report.Expect(hand != null, "起手有进攻牌（attack_infantry，CAMP_REFORGE_06A 首轮抽 5 张含 3 张训练）");
             if (hand == null) return report;
 
             TargetCheck onBarracks = board.CheckTarget(hand.Token, barracksTile);
@@ -157,11 +157,11 @@ namespace WarIsland.Model
                 "被拒的那一次出牌没有副作用（CP / 手牌 / 弃牌堆 / 军队全不变）",
                 $"cp={board.Match.Cp}/{cpBefore} hand={board.Match.Hand.Count}/{handBefore}");
 
-            // ---- 5. 合法进攻：只对这一格生效，产出 = 卡面 3 + 粮食给养 1 + 地面军团 2 ----
+            // ---- 5. 合法进攻：只对这一格生效，产出 = 兵营基础主体 4（过渡开局 B1 农场跨行不算同排给养，05B）----
             PlayResult ok = board.PlayAt(hand.Token, barracksTile);
             int produced = ok.Produced;
-            report.Expect(ok.Ok && produced == 7 && ok.Towers == 0,
-                "进攻牌落到兵营格 → 产出 7 名（卡面 3 + 粮食给养 2 + 地面军团 2）", ok.Line());
+            report.Expect(ok.Ok && produced == 4 && ok.Towers == 0,
+                "进攻牌落到兵营格 → 产出 4 名（兵营基础主体 4；过渡开局 B1 农场跨行无给养）", ok.Line());
 
             // ---- 6. CP 不足：任何出牌都必须被拒且不消耗卡牌 ----
             BoardSession brokeBoard = CreateBrokeBoard(planning, units, shellDict, layoutDict);
@@ -253,7 +253,9 @@ namespace WarIsland.Model
             // 3 CP 经济：上一步叠打已经花掉 2 CP，这一轮只剩 1 —— 换一块新棋盘验"指哪建哪"（保持真规则，不改钱）。
             BoardSession placeBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 37, new List<string>());
             placeBoard.BeginPlanning();
-            CardInstance placeCard = placeBoard.Match.InstanceOf("build_barracks");
+            // CAMP_REFORGE_06A：普通建造牌不在正式起手 —— 专项夹具显式授予测试牌。
+            CardInstance placeCard = placeBoard.Match.NewInstance("build_barracks", 1, false, false);
+            placeBoard.Match.AddToHand(placeCard);
             int placeFar = 0;
             if (placeCard != null)
             {
@@ -352,8 +354,11 @@ namespace WarIsland.Model
                 CpStart = 0,
                 CpPerPlanning = 0,
                 CpCap = planning.CpCap,
-                Draw = planning.Draw,
+                OpeningDraw = planning.OpeningDraw,
+                RoundDraw = planning.RoundDraw,
                 MaxHand = planning.MaxHand,
+                RetainUnusedNormalCards = planning.RetainUnusedNormalCards,
+                ManualDiscard = planning.ManualDiscard,
                 MergeRequired = planning.MergeRequired,
                 MaxStar = planning.MaxStar,
                 StarCostMult = planning.StarCostMult,
@@ -375,7 +380,6 @@ namespace WarIsland.Model
             foreach (var kv in planning.StarRoles) broke.StarRoles[kv.Key] = kv.Value;
             foreach (var kv in planning.StarTiers) broke.StarTiers[kv.Key] = kv.Value;
             broke.StartBuildings.AddRange(planning.StartBuildings);
-            broke.OpeningHand.AddRange(planning.OpeningHand);
 
             BoardSession board = BoardSession.Create(broke, units, shellDict, layoutDict, 97, new List<string>());
             board.BeginPlanning();

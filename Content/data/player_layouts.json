@@ -54,7 +54,7 @@
 				}
 			],
 			"inactive_render": "ruin",
-			"note": "正式九格开局：A2 兵营 + B1 农场（与兵营跨行相邻 → 粮食给养）+ A4 哨塔；其余 6 格可建造。"
+			"note": "正式九格开局（CAMP_REFORGE_05B 位置保持不动）：A2 兵营 + B1 农场 + A4 哨塔；粮食给养改同排紧邻左优先单格，B1 农场与 A2 兵营不同排不再跨行给养；其余 6 格可建造。"
 		},
 		{
 			"id": "layout_disadvantage_three",

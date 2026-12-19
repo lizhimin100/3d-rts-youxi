@@ -8,7 +8,7 @@
 	},
 	"deck": {
 		"source": "planning.json › cards[].count",
-		"note": "初始牌组完整继承 planning.json 的 12 张基础牌（5 训练 + 4 防守 + 3 建造），全部未升级；本文件不再抄第二份卡表。"
+		"note": "CAMP_REFORGE_06A：初始牌组完整继承 planning.json 的 cards[].count（5 张 = 3 训练 + 1 防守 + 1 战吼，均 1 CP），全部未升级；普通建造牌不在初始牌组（功能/数据保留）。本文件不再抄第二份卡表。"
 	},
 	"rewards": {
 		"gold": {

@@ -140,19 +140,25 @@ namespace WarIsland.Model
         public const string HorizontalNeighbors = "horizontal_neighbors";
         public const string CrossNeighbors = "cross_neighbors";
         /// <summary>
-        /// 整行（BATON_12）：建筑所在 row 的全部 6 格（含本格）。
-        /// 给铁匠铺「本行训练单位」、伐木场「本行防御塔」这类横向策略用；
+        /// 整行（BATON_12）：建筑所在 row 的全部格子（含本格）。
         /// 不是"相邻"，是"同一行全宽"，所以不能退化成 horizontal_neighbors。
+        /// CAMP_REFORGE_05B 起没有任何正式策略挂载它（保留语义与解析，供其它正式策略独立使用）。
         /// </summary>
         public const string SameRow = "same_row";
+        /// <summary>
+        /// 同排紧邻单格（CAMP_REFORGE_05B）：只找**同排左右紧邻格**，左优先，选第一个
+        /// 「存在建筑且满足 `target_capability`」的合法目标；都不合法 = 本来源当前不支援任何建筑。
+        /// 不越格、不跨行、不环绕；不因目标已行动 / 没手牌 / 没 CP / 已生产而改选。
+        /// </summary>
+        public const string SameRowAdjacent = "same_row_adjacent";
 
         public static bool IsValid(string v)
         {
             return v == Self || v == VerticalNeighbors || v == HorizontalNeighbors ||
-                   v == CrossNeighbors || v == SameRow;
+                   v == CrossNeighbors || v == SameRow || v == SameRowAdjacent;
         }
 
-        /// <summary>作用域 → 棋盘轴向（self / same_row 返回空，same_row 由 ScopeCells 整行展开）。</summary>
+        /// <summary>作用域 → 棋盘轴向（self / same_row / same_row_adjacent 返回空，由 ScopeCells/ResolveTargets 处理）。</summary>
         public static string AxisOf(string scope)
         {
             switch (scope)
@@ -162,6 +168,34 @@ namespace WarIsland.Model
                 case CrossNeighbors: return AxisNames.All;
                 default: return "";
             }
+        }
+    }
+
+    /// <summary>
+    /// 建筑的**正式能力词表**（CAMP_REFORGE_05B，`same_row_adjacent` 的合法目标筛选）。
+    ///
+    /// 能力由「主动策略 + 基础产量 + 兵种定义」派生（<see cref="PlanningConfig"/> 装载时算一次），
+    /// **不是硬编码建筑 id**；资格判定只看本建筑自身能力，绝不读临时授予的能力 ——
+    /// 因此「伐木场授予临时工事」不会形成互相授予的无限递归。
+    /// </summary>
+    public static class BuildingCapabilities
+    {
+        /// <summary>合法产能建筑：至少有 1 条主动策略能按基础产量产出已启用单位。</summary>
+        public const string Producer = "producer";
+        /// <summary>可征募：挂载主动策略 recruit 且有基础产量（农场给养的目标）。</summary>
+        public const string Recruit = "recruit";
+        /// <summary>可训练进攻士兵：主动策略的基础产量里含非塔已启用兵种（铁匠铺装备的目标）。</summary>
+        public const string Troops = "troops";
+        /// <summary>可工事：主动策略的基础产量能产出防御塔（哨塔自身；临时工事走同名字符串的授予）。</summary>
+        public const string Fortify = "fortify";
+
+        public static readonly string[] TargetFilters = { Producer, Recruit, Troops, Fortify };
+
+        public static bool IsValidTargetFilter(string c)
+        {
+            for (int i = 0; i < TargetFilters.Length; i++)
+                if (string.Equals(TargetFilters[i], c, StringComparison.Ordinal)) return true;
+            return false;
         }
     }
 
@@ -182,6 +216,18 @@ namespace WarIsland.Model
         public const string BonusSpawn = "bonus_spawn";
         /// <summary>本格每次部署的每个兵种条目 +count 人（bonus_spawn_count）。</summary>
         public const string BonusSpawnCount = "bonus_spawn_count";
+        /// <summary>
+        /// 外部追加（CAMP_REFORGE_05A）：**固定兵种 + 固定人数**，一次正式征募响应一次。
+        /// 与 `bonus_spawn_count` 的区别：它不往任何已有结果上加人数，也不会把骑士/弩手/塔变多 ——
+        /// 农场给养就是这条（1★/2★/3★ = 2/3/4 名步兵）。
+        /// </summary>
+        public const string ExternalAdd = "external_add";
+        /// <summary>
+        /// 授予临时能力（CAMP_REFORGE_05B）：给目标格记一条「可执行某条主动命令」的临时资格，
+        /// 三档值 = 该命令按来源星级给出的基础产量档位（例如伐木场授予临时工事 1/2/3 座简易哨塔）。
+        /// 只是资格与档位，不额外给行动、不写进建筑基础定义。
+        /// </summary>
+        public const string GrantCapability = "grant_capability";
         /// <summary>给本格产出的单位挂状态（grant_unit_buff：status_id + stacks）。</summary>
         public const string GrantUnitBuff = "grant_unit_buff";
         /// <summary>本格产出的远程单位额外射程（range_add）。</summary>
@@ -194,7 +240,8 @@ namespace WarIsland.Model
         public static bool IsValid(string op)
         {
             return op == BonusSpawn || op == BonusSpawnCount || op == GrantUnitBuff ||
-                   op == RangeAdd || op == CpBonus || op == DrawBonus;
+                   op == RangeAdd || op == CpBonus || op == DrawBonus || op == ExternalAdd ||
+                   op == GrantCapability;
         }
     }
 
@@ -210,6 +257,8 @@ namespace WarIsland.Model
         public string StatusId = "";
         public int Stacks = 1;
         public double RangeAdd;
+        /// <summary>CAMP_REFORGE_05B：`grant_capability` 授予的能力名（= 被授予的主动策略 id，例如 fortify）。</summary>
+        public string Capability = "";
         /// <summary>可选：把这次加成同时记进旧 HUD 的「格子层」读数（如粮食给养 → layer=food）。</summary>
         public string Layer = "";
         /// <summary>
@@ -259,6 +308,7 @@ namespace WarIsland.Model
                 StatusId = StatusId,
                 Stacks = Stacks,
                 RangeAdd = RangeAdd,
+                Capability = Capability,
                 Layer = Layer,
                 StarValues = StarValues,
             };
@@ -307,6 +357,19 @@ namespace WarIsland.Model
                     if (!HasStarValues && Count == 0) { error = "bonus_spawn_count 的 count 不能为 0"; return false; }
                     if (HasStarValues && StarValues[0] == 0.0 && StarValues[1] == 0.0 && StarValues[2] == 0.0)
                     { error = "bonus_spawn_count 的 star_values 不能三档全为 0"; return false; }
+                    break;
+                case StrategyOps.ExternalAdd:
+                    if (string.IsNullOrEmpty(UnitId)) { error = "external_add 缺 unit_id"; return false; }
+                    if (!HasStarValues && Count < 1) { error = "external_add 的 count 必须 ≥ 1"; return false; }
+                    if (HasStarValues && StarValues[0] < 1.0 && StarValues[1] < 1.0 && StarValues[2] < 1.0)
+                    { error = "external_add 的 star_values 不能三档全为 0"; return false; }
+                    break;
+                case StrategyOps.GrantCapability:
+                    if (string.IsNullOrEmpty(Capability)) { error = "grant_capability 缺 capability"; return false; }
+                    if (string.IsNullOrEmpty(UnitId)) { error = "grant_capability 缺 unit_id"; return false; }
+                    if (!HasStarValues && Count < 1) { error = "grant_capability 的 count 必须 ≥ 1"; return false; }
+                    if (HasStarValues && StarValues[0] < 1.0 && StarValues[1] < 1.0 && StarValues[2] < 1.0)
+                    { error = "grant_capability 的 star_values 不能三档全为 0"; return false; }
                     break;
                 case StrategyOps.GrantUnitBuff:
                     if (string.IsNullOrEmpty(StatusId)) { error = "grant_unit_buff 缺 status_id"; return false; }
@@ -405,6 +468,37 @@ namespace WarIsland.Model
 
         public BuildingEconomy Economy;
 
+        /// <summary>
+        /// CAMP_REFORGE_05A：本建筑的**基础产量**（`base_production[]`，每座建筑按主动命令各一条）。
+        /// 口径：建筑决定基础生产内容，卡牌只决定"这次怎么产"。解析与校验见
+        /// <see cref="PlanningConfig.Validate"/>；读数只经 <see cref="BaseProductionFor"/>。
+        /// </summary>
+        public readonly List<BuildingBaseProduction> BaseProduction = new List<BuildingBaseProduction>();
+
+        /// <summary>某条主动命令（tile strategy id）在本建筑上的基础产量；没有 = null（不可按该命令生产）。</summary>
+        public BuildingBaseProduction BaseProductionFor(string command)
+        {
+            if (string.IsNullOrEmpty(command)) return null;
+            for (int i = 0; i < BaseProduction.Count; i++)
+            {
+                BuildingBaseProduction row = BaseProduction[i];
+                if (row != null && string.Equals(row.Command, command, StringComparison.Ordinal)) return row;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B：建筑的**固有正式能力**（<see cref="BuildingCapabilities"/>），
+        /// 装载时由「主动策略 + base_production + 兵种定义」派生，只读。
+        /// 临时授予的能力不进这里（不落基础定义、不参与资格递归）。
+        /// </summary>
+        public readonly HashSet<string> Capabilities = new HashSet<string>(StringComparer.Ordinal);
+
+        public bool HasCapability(string capability)
+        {
+            return !string.IsNullOrEmpty(capability) && Capabilities.Contains(capability);
+        }
+
         /// <summary>本建筑是否挂载了某条主动策略（策略牌落点判定的唯一入口）。</summary>
         public bool HasTileStrategy(string strategy)
         {
@@ -452,6 +546,64 @@ namespace WarIsland.Model
         /// 一张牌可以混编（例如 2 步兵 + 1 弩兵），人数不做任何压缩。
         /// </summary>
         public readonly List<SpawnEntry> SpawnEntries = new List<SpawnEntry>();
+
+        /// <summary>
+        /// CAMP_REFORGE_05A：生产命令（`production`）。
+        ///   · 缺省（null）= 旧卡：`spawn_entries` 当"完整转换"读，人数一个不改；
+        ///   · 有值 = 按 <see cref="CardProductionDef.Mode"/> 决定本次生产方式（base / convert / replace / add）。
+        /// 卡面**不许**再写死"训练固定 N 名步兵 / 立固定 N 座塔"，人数由落点建筑给。
+        /// </summary>
+        public CardProductionDef Production;
+
+        /// <summary>这张牌有没有显式生产命令（没有 = 旧 spawn_entries 完整转换口径）。</summary>
+        public bool HasProduction => Production != null && Production.Present;
+
+        /// <summary>本次出牌的生产方式（唯一读取口；旧卡回落完整转换）。</summary>
+        public string ProductionModeOf(bool upgraded)
+        {
+            CardProductionDef p = ProductionOf(upgraded);
+            if (p != null && p.Present) return p.Mode;
+            return ProductionModes.Convert;
+        }
+
+        /// <summary>本次出牌的命令级产出条目（旧卡回落 `spawn_entries`）。</summary>
+        public IReadOnlyList<ProductionEntry> ProductionEntriesOf(bool upgraded)
+        {
+            CardProductionDef p = ProductionOf(upgraded);
+            if (p != null && p.Present) return p.Entries;
+            return LegacyEntriesOf(upgraded);
+        }
+
+        private CardProductionDef ProductionOf(bool upgraded)
+        {
+            if (upgraded && HasUpgrade && Upgrade.Production != null && Upgrade.Production.Present)
+                return Upgrade.Production;
+            return Production;
+        }
+
+        /// <summary>旧口径：`spawn_entries` 逐条当作"完整转换"的目标（人数与旧数据完全一致）。</summary>
+        private IReadOnlyList<ProductionEntry> LegacyEntriesOf(bool upgraded)
+        {
+            IReadOnlyList<SpawnEntry> src = SpawnEntriesOf(upgraded);
+            if (src.Count == 0) return Array.Empty<ProductionEntry>();
+            var list = new List<ProductionEntry>(src.Count);
+            for (int i = 0; i < src.Count; i++)
+                list.Add(new ProductionEntry { UnitId = src[i].UnitId, Count = src[i].Count, Star = 0 });
+            return list;
+        }
+
+        /// <summary>卡面与命令里出现过的全部兵种（落点判定 / 塔兵分流校验读它）。</summary>
+        public void CollectUnitIds(List<string> into, bool upgraded)
+        {
+            if (into == null) return;
+            IReadOnlyList<SpawnEntry> spawn = SpawnEntriesOf(upgraded);
+            for (int i = 0; i < spawn.Count; i++) into.Add(spawn[i].UnitId);
+            CardProductionDef p = ProductionOf(upgraded);
+            if (p != null && p.Present)
+            {
+                for (int i = 0; i < p.Entries.Count; i++) into.Add(p.Entries[i].UnitId);
+            }
+        }
 
         /// <summary>
         /// 这张 strategy 卡产出的是不是**防御塔**（由 units.json 的 `is_tower` 决定，载入时算好）。
@@ -610,8 +762,13 @@ namespace WarIsland.Model
         public string Label = "";
         /// <summary>active / passive（<see cref="StrategyTriggerModes"/>）。</summary>
         public string TriggerMode = StrategyTriggerModes.Active;
-        /// <summary>self / vertical_neighbors / horizontal_neighbors / cross_neighbors。</summary>
+        /// <summary>self / vertical_neighbors / horizontal_neighbors / cross_neighbors / same_row / same_row_adjacent。</summary>
         public string TargetScope = StrategyScopes.Self;
+        /// <summary>
+        /// CAMP_REFORGE_05B：`same_row_adjacent` 的合法目标能力筛选（<see cref="BuildingCapabilities"/>）。
+        /// 必填于 same_row_adjacent，其余作用域留空。
+        /// </summary>
+        public string TargetCapability = "";
         /// <summary>被动策略的触发时机：on_train（本格每次训练）/ on_build / planning_end。</summary>
         public string TriggerEvent = TriggerBus.OnRecruit;
         /// <summary>接受哪些 card_type（主动策略用；被动策略为空）。</summary>
@@ -720,9 +877,18 @@ namespace WarIsland.Model
         public int CpPerPlanning = 3;
         public int CpCap = 3;
 
-        public int Draw = 5;
+        // ---- CAMP_REFORGE_06A（2026-12-19）：手牌与牌堆循环正式口径（数值唯一真源 = planning.json › hand / deck）----
+        /// <summary>首轮规划开始时尝试抽几张（hand.opening_draw）。</summary>
+        public int OpeningDraw = 5;
+        /// <summary>第 2 轮起每轮规划开始时尝试抽几张（hand.round_draw）。</summary>
+        public int RoundDraw = 3;
         public int MaxHand = 10;
-        public List<string> OpeningHand = new List<string>();
+        /// <summary>未打出的普通手牌跨规划回合保留（hand.retain_unused_normal_cards；06A 正式口径恒为 true）。</summary>
+        public bool RetainUnusedNormalCards = true;
+        /// <summary>手动弃牌（hand.manual_discard；06A 不提供，恒为 false）。</summary>
+        public bool ManualDiscard;
+        /// <summary>planning.json › deck.size 的声明值（-1 = 未写）；Validate 会核对它等于 cards[].count 之和。</summary>
+        public int DeckSizeDeclared = -1;
 
         public int MergeRequired = 3;
         public int MaxStar = 3;
@@ -859,7 +1025,7 @@ namespace WarIsland.Model
             return arr[i] > 0.0 ? arr[i] : 1.0;
         }
 
-        /// <summary>牌堆初始内容：每个 card.count = 牌堆里的副本数（count=0 的样例卡不进堆）。</summary>
+        /// <summary>牌堆初始内容：每个 card.count = 牌堆里的副本数（count=0 的样例卡不进堆；CAMP_REFORGE_06A 正式初始 5 张）。</summary>
         public List<string> MakeDeck()
         {
             var deck = new List<string>();
@@ -900,12 +1066,17 @@ namespace WarIsland.Model
             var hand = JVal.Dict(d, "hand");
             if (hand != null)
             {
-                cfg.Draw = JVal.Int(hand, "draw", cfg.Draw);
+                cfg.OpeningDraw = JVal.Int(hand, "opening_draw", cfg.OpeningDraw);
+                cfg.RoundDraw = JVal.Int(hand, "round_draw", cfg.RoundDraw);
                 cfg.MaxHand = JVal.Int(hand, "max", cfg.MaxHand);
-                var opening = JVal.StringArray(hand, "opening");
-                if (opening != null) cfg.OpeningHand.AddRange(opening);
+                cfg.RetainUnusedNormalCards = JVal.Bool(hand, "retain_unused_normal_cards", cfg.RetainUnusedNormalCards);
+                cfg.ManualDiscard = JVal.Bool(hand, "manual_discard", cfg.ManualDiscard);
             }
             else notes.Add("缺少 hand");
+
+            var deckSpec = JVal.Dict(d, "deck");
+            if (deckSpec != null && deckSpec.ContainsKey("size"))
+                cfg.DeckSizeDeclared = JVal.Int(deckSpec, "size", -1);
 
             var merge = JVal.Dict(d, "merge");
             if (merge != null)
@@ -982,6 +1153,7 @@ namespace WarIsland.Model
                             Label = JVal.Str(ed, "label", ""),
                             TriggerMode = JVal.Str(ed, "trigger_mode", StrategyTriggerModes.Active),
                             TargetScope = JVal.Str(ed, "target_scope", StrategyScopes.Self),
+                            TargetCapability = JVal.Str(ed, "target_capability", ""),
                             TriggerEvent = JVal.Str(ed, "trigger_event", TriggerBus.OnRecruit),
                             DisplayUnit = JVal.Str(ed, "display_unit", ""),
                             TargetUnits = JVal.Str(ed, "target_units", StrategyUnitFilters.All),
@@ -1108,6 +1280,10 @@ namespace WarIsland.Model
                     if (bd.ContainsKey("effects") || bd.ContainsKey("grants") || bd.ContainsKey("trains"))
                         notes.Add($"建筑 {b.Id} 仍写着 effects/grants/trains（旧光环字段已废除，请迁到 tile_strategies.effects）");
 
+                    // CAMP_REFORGE_05A：建筑的基础产量（建筑决定基础生产内容）。
+                    var baseProd = JVal.List(bd, "base_production");
+                    if (baseProd != null) ParseBaseProduction(baseProd, b.BaseProduction, notes, b.Id);
+
                     var eco = JVal.Dict(bd, "economy");
                     if (eco != null)
                     {
@@ -1150,6 +1326,7 @@ namespace WarIsland.Model
                     if (sdef.IsActive) bd.ActiveStrategies.Add(sid);
                 }
                 bd.TileStrategy = bd.ActiveStrategies.Count > 0 ? bd.ActiveStrategies[0] : "";
+                ComputeBuildingCapabilities(bd, units);
             }
 
             var strategies = JVal.Dict(d, "strategies");
@@ -1215,6 +1392,7 @@ namespace WarIsland.Model
                     }
                     var entries = JVal.List(cd, "spawn_entries");
                     if (entries != null) ParseSpawnEntries(entries, c.SpawnEntries);
+                    c.Production = ParseProduction(JVal.Dict(cd, "production"));
                     var ops = JVal.List(cd, "ops");
                     if (ops != null) ParseCardOps(ops, c.Ops);
                     c.Upgrade = ParseUpgrade(cd);
@@ -1231,17 +1409,32 @@ namespace WarIsland.Model
                         c.Kind = kind;
                     }
                     // 兵/塔不再由 card_type 区分：只看它产出的兵种自己（units.json 的 is_tower）。
-                    int towers = 0, troops = 0;
-                    foreach (SpawnEntry entry in c.SpawnEntries)
+                    // CAMP_REFORGE_05A：命令级 entries 同样参与判定（`production.mode=base` 时卡面没有兵种，
+                    // 塔/兵由落点建筑的基础产量决定，正式生产时按解析出的兵种判）。
+                    var unitIds = new List<string>();
+                    c.CollectUnitIds(unitIds, false);
+                    // CAMP_REFORGE_05A：mode=base 的通用命令卡面**没有兵种** —— 按"哪些建筑为这条命令
+                    // 提供基础产量"派生代表兵种，否则塔/兵分流（阵位分层、牌堆构成）会被误判成"产兵牌"。
+                    if (unitIds.Count == 0 && c.Production != null && c.Production.Present &&
+                        c.Production.Mode == ProductionModes.Base && !string.IsNullOrEmpty(c.RequiredTileStrategy))
                     {
-                        UnitDef spawnUnit = units != null ? units.Get(entry.UnitId) : null;
+                        foreach (BuildingDef bd in cfg.Buildings.Values)
+                        {
+                            BuildingBaseProduction bp = bd.BaseProductionFor(c.RequiredTileStrategy);
+                            if (bp != null && !string.IsNullOrEmpty(bp.UnitId)) unitIds.Add(bp.UnitId);
+                        }
+                    }
+                    int towers = 0, troops = 0;
+                    foreach (string uid in unitIds)
+                    {
+                        UnitDef spawnUnit = units != null ? units.Get(uid) : null;
                         if (spawnUnit == null) continue;
                         if (spawnUnit.IsTower) towers += 1;
                         else troops += 1;
                     }
                     c.TowerCard = towers > 0;
                     if (towers > 0 && troops > 0)
-                        notes.Add($"卡 {c.Id} 的 spawn_entries 同时产塔和产兵：阵位分层无法判定，必须拆成两张卡");
+                        notes.Add($"卡 {c.Id} 的 spawn_entries/production 同时产塔和产兵：阵位分层无法判定，必须拆成两张卡");
                     if (!CardLifecycles.IsValid(c.Lifecycle))
                         notes.Add($"卡 {c.Id}：lifecycle={c.Lifecycle} 非法（normal/exhaust/power/temp_free_this_turn）");
                     if (cfg.Cards.ContainsKey(c.Id))
@@ -1266,6 +1459,31 @@ namespace WarIsland.Model
             return cfg;
         }
 
+        /// <summary>
+        /// CAMP_REFORGE_05B：由「主动策略 + base_production + 兵种定义」派生建筑的固有正式能力。
+        /// 纯数据推导，不认建筑 id；只读自身配置，不看任何临时授予。
+        /// </summary>
+        private static void ComputeBuildingCapabilities(BuildingDef bd, UnitCatalog units)
+        {
+            if (bd == null) return;
+            bd.Capabilities.Clear();
+            for (int i = 0; i < bd.ActiveStrategies.Count; i++)
+            {
+                string cmd = bd.ActiveStrategies[i];
+                BuildingBaseProduction bp = bd.BaseProductionFor(cmd);
+                if (bp == null) continue;
+                UnitDef u = units != null ? units.Get(bp.UnitId) : null;
+                if (u == null || !u.Enabled) continue;
+                bd.Capabilities.Add(BuildingCapabilities.Producer);
+                if (string.Equals(cmd, TileStrategies.Recruit, StringComparison.Ordinal))
+                    bd.Capabilities.Add(BuildingCapabilities.Recruit);
+                if (u.IsTower || u.Static)
+                    bd.Capabilities.Add(BuildingCapabilities.Fortify);
+                else
+                    bd.Capabilities.Add(BuildingCapabilities.Troops);
+            }
+        }
+
         /// <summary>解析 effects[]（基础效果与 effects_by_star 的分桶共用同一段）。</summary>
         private static void ParseStrategyEffects(IReadOnlyList<object> rows, List<StrategyEffect> into)
         {
@@ -1281,6 +1499,7 @@ namespace WarIsland.Model
                     StatusId = JVal.Str(edd, "status_id", ""),
                     Stacks = Math.Max(JVal.Int(edd, "stacks", 1), 1),
                     RangeAdd = JVal.Double(edd, "range_add", 0.0),
+                    Capability = JVal.Str(edd, "capability", ""),
                     Layer = JVal.Str(edd, "layer", ""),
                 };
                 // BATON_B：显式三档 [1★, 2★, 3★]（长度不对留给 Validate 报错，这里原样收下）。
@@ -1344,7 +1563,172 @@ namespace WarIsland.Model
             if (entries != null) ParseSpawnEntries(entries, def.SpawnEntries);
             var ops = JVal.List(up, "ops");
             if (ops != null) ParseCardOps(ops, def.Ops);
+            def.Production = ParseProduction(JVal.Dict(up, "production"));
             return def;
+        }
+
+        /// <summary>
+        /// `buildings[].base_production[]` 的唯一解析口（建筑决定基础生产内容）。
+        /// 一条 = { command, unit_id, counts[3] }；`counts` 缺省时尝试 `count` 标量铺满三档。
+        /// </summary>
+        private static void ParseBaseProduction(IReadOnlyList<object> rows, List<BuildingBaseProduction> into,
+            List<string> notes, string buildingId)
+        {
+            foreach (object ro in rows)
+            {
+                var rd = JVal.AsDict(ro);
+                if (rd == null) continue;
+                var row = new BuildingBaseProduction
+                {
+                    Command = JVal.Str(rd, "command", ""),
+                    UnitId = JVal.Str(rd, "unit_id", ""),
+                };
+                var counts = JVal.IntArray(rd, "counts", 3);
+                if (counts != null)
+                {
+                    row.Counts = counts;
+                }
+                else
+                {
+                    int one = JVal.Int(rd, "count", 0);
+                    row.Counts = new[] { one, one, one };
+                    if (one > 0)
+                        notes.Add($"建筑 {buildingId} 的 base_production 用标量 count={one}（已铺满三档，请写成 counts[3]）");
+                }
+                into.Add(row);
+            }
+        }
+
+        /// <summary>`cards[].production` / `upgrade.production` 的唯一解析口（命令决定生产方式）。</summary>
+        private static CardProductionDef ParseProduction(IDictionary<string, object> pd)
+        {
+            if (pd == null) return null;
+            var def = new CardProductionDef
+            {
+                Present = true,
+                Mode = JVal.Str(pd, "mode", ProductionModes.Base),
+            };
+            var entries = JVal.List(pd, "entries");
+            if (entries != null)
+            {
+                foreach (object eo in entries)
+                {
+                    var ed = JVal.AsDict(eo);
+                    if (ed == null) continue;
+                    def.Entries.Add(new ProductionEntry
+                    {
+                        UnitId = JVal.Str(ed, "unit_id", ""),
+                        Count = JVal.Int(ed, "count", 1),
+                        Star = JVal.Int(ed, "star", 0),
+                    });
+                }
+            }
+            return def;
+        }
+
+
+        /// <summary>这张牌有没有任何可被执行的生产载荷（`spawn_entries` 或 `production`，含锻造 + 的覆盖）。</summary>
+        private static bool HasAnyProduction(CardDef c)
+        {
+            if (c == null) return false;
+            if (c.SpawnEntries.Count > 0) return true;
+            if (c.Production != null && c.Production.Present) return true;
+            return c.HasUpgrade && c.Upgrade.Production != null && c.Upgrade.Production.Present;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05A：卡牌生产命令的逐项校验（**数据非法必须在 --check 红，不许运行时静默跳过**）。
+        ///   · mode 必须是 base / convert / replace / add；
+        ///   · base 不许写 entries（人数由建筑给）；convert / replace / add 必须写 entries；
+        ///   · 每条 entry 的兵种必须存在、启用、人数 1..12、星级 0..3（0 = 继承建筑星级）；
+        ///   · 兵种必须在 `required_tile_strategy` 允许的 unit_ids 里；
+        ///   · 一张牌不许混产塔和兵；
+        ///   · 命令必须至少有一座建筑真的给了 `base_production`，否则这张牌"看着能打却产不出东西"。
+        /// </summary>
+        private List<string> ValidateCardProduction(CardDef c, UnitCatalog units)
+        {
+            var errors = new List<string>();
+            var defs = new List<CardProductionDef>();
+            if (c.Production != null && c.Production.Present) defs.Add(c.Production);
+            if (c.HasUpgrade && c.Upgrade.Production != null && c.Upgrade.Production.Present)
+                defs.Add(c.Upgrade.Production);
+
+            foreach (CardProductionDef p in defs)
+            {
+                string tag = ReferenceEquals(p, c.Production) ? "production" : "upgrade.production";
+                if (!ProductionModes.IsValid(p.Mode))
+                {
+                    errors.Add($"卡 {c.Id} 的 {tag}.mode='{p.Mode}' 非法（{string.Join("/", ProductionModes.All)}）");
+                    continue;
+                }
+                if (!ProductionModes.NeedsEntries(p.Mode) && p.Entries.Count > 0)
+                    errors.Add($"卡 {c.Id} 的 {tag}.mode=base 不该写 entries（人数由建筑 base_production 决定）");
+                if (ProductionModes.NeedsEntries(p.Mode) && p.Entries.Count == 0)
+                    errors.Add($"卡 {c.Id} 的 {tag}.mode={p.Mode} 必须写 entries");
+                bool anyTower = false, anyTroop = false;
+                for (int i = 0; i < p.Entries.Count; i++)
+                {
+                    ProductionEntry e = p.Entries[i];
+                    if (string.IsNullOrEmpty(e.UnitId))
+                    {
+                        errors.Add($"卡 {c.Id} 的 {tag}.entries[{i}] 缺 unit_id");
+                        continue;
+                    }
+                    UnitDef u = units != null ? units.Get(e.UnitId) : null;
+                    if (u == null) { errors.Add($"卡 {c.Id} 的 {tag}.entries[{i}] → 未定义单位 {e.UnitId}"); continue; }
+                    if (!u.Enabled) errors.Add($"卡 {c.Id} 的 {tag}.entries[{i}] → 单位 {e.UnitId} 已禁用");
+                    if (e.Count < 1 || e.Count > 12)
+                        errors.Add($"卡 {c.Id} 的 {tag}.entries[{i}].count={e.Count} 越界（1..12）");
+                    if (e.Star < 0 || e.Star > MaxStar)
+                        errors.Add($"卡 {c.Id} 的 {tag}.entries[{i}].star={e.Star} 越界（0 = 继承建筑星级，或 1..{MaxStar}）");
+                    if (u.IsTower) anyTower = true; else anyTroop = true;
+                    if (!string.IsNullOrEmpty(c.RequiredTileStrategy) &&
+                        TileStrategyTable.ContainsKey(c.RequiredTileStrategy) &&
+                        !StrategyAllows(c.RequiredTileStrategy, e.UnitId))
+                        errors.Add($"卡 {c.Id} 的 {tag} 里 {e.UnitId} 不在策略 {c.RequiredTileStrategy} 允许的 unit_ids 里");
+                }
+                if (anyTower && anyTroop)
+                    errors.Add($"卡 {c.Id} 的 {tag} 同时产塔和产兵；阵位分层无法判定，必须拆成两张卡");
+            }
+
+            // 通用命令（mode=base）必须有建筑真的给基础产量，否则是"看着能打、落地无产出"的死牌。
+            if (c.Kind == CardKind.Strategy && !string.IsNullOrEmpty(c.RequiredTileStrategy))
+            {
+                bool servedByBase = false;
+                foreach (BuildingDef bd in Buildings.Values)
+                {
+                    if (bd.BaseProductionFor(c.RequiredTileStrategy) != null) { servedByBase = true; break; }
+                }
+                bool baseMode = (c.Production != null && c.Production.Present && c.Production.Mode == ProductionModes.Base);
+                if (baseMode && !servedByBase)
+                    errors.Add($"卡 {c.Id} 是 mode=base 的通用命令，但没有任何建筑为 {c.RequiredTileStrategy} 提供 base_production");
+            }
+            return errors;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B：`grant_capability` 的跨表校验（被授予能力必须是已注册的主动策略；
+        /// 兵种必须存在、启用，且被该主动策略的 unit_ids 允许）。同一策略里重复写同一能力报错。
+        /// </summary>
+        private void ValidateCapabilityGrant(string strategyId, StrategyEffect e, UnitCatalog units,
+            System.Collections.Generic.HashSet<string> seen, List<string> errors)
+        {
+            if (e == null || e.Op != StrategyOps.GrantCapability) return;
+            string tag = $"被动策略 {strategyId} 的 grant_capability";
+            if (!TileStrategyTable.TryGetValue(e.Capability, out TileStrategyDef grant))
+            {
+                errors.Add($"{tag} 指向未注册的策略能力：{e.Capability}");
+                return;
+            }
+            if (!grant.IsActive)
+                errors.Add($"{tag} 只能授予主动策略（{e.Capability} 是 {grant.TriggerMode}）");
+            if (!seen.Add(e.Capability))
+                errors.Add($"{tag} 重复授予同一能力：{e.Capability}");
+            UnitDef u = units != null ? units.Get(e.UnitId) : null;
+            if (u == null) errors.Add($"{tag} 的兵种未定义：{e.UnitId}");
+            else if (!u.Enabled) errors.Add($"{tag} 的兵种已禁用：{e.UnitId}");
+            else if (!grant.AllowsUnit(e.UnitId))
+                errors.Add($"{tag} 的 {e.UnitId} 不在策略 {e.Capability} 允许的 unit_ids 里");
         }
 
         private bool HasMechanic(string id)
@@ -1423,8 +1807,12 @@ namespace WarIsland.Model
             // 不跨轮结余：每轮都是"从 per_planning 满血开局"，首轮没有额外起手费。
             if (CpStart != CpPerPlanning)
                 errors.Add($"cp.start={CpStart} 必须等于 cp.per_planning={CpPerPlanning}（3 CP 经济不跨轮结余）");
-            if (Draw < 1 || MaxHand < Draw)
-                errors.Add($"hand 配置非法（draw={Draw} max={MaxHand}）");
+            if (OpeningDraw < 1 || RoundDraw < 1 || MaxHand < Math.Max(OpeningDraw, RoundDraw))
+                errors.Add($"hand 配置非法（opening_draw={OpeningDraw} round_draw={RoundDraw} max={MaxHand}）");
+            if (!RetainUnusedNormalCards)
+                errors.Add("hand.retain_unused_normal_cards 必须为 true（CAMP_REFORGE_06A：未打出的普通手牌跨规划回合保留）");
+            if (ManualDiscard)
+                errors.Add("hand.manual_discard 必须为 false（CAMP_REFORGE_06A 不提供手动弃牌）");
             Blueprints.Validate(this, errors);
 
             if (MergeRequired != 2)
@@ -1503,6 +1891,47 @@ namespace WarIsland.Model
                 if ((b.Kind == BuildingKinds.Producer || b.Kind == BuildingKinds.Defense) &&
                     b.ActiveStrategies.Count == 0)
                     errors.Add($"{b.Kind} 建筑 {b.Id} 没有主动策略（永远接不了策略牌）");
+                // CAMP_REFORGE_05A：每条主动命令都必须有基础产量（建筑决定基础生产内容）。
+                // 缺一条 = 这张通用命令牌落到它身上会"看着合法却产不出东西"，必须在 --check 红。
+                for (int i = 0; i < b.ActiveStrategies.Count; i++)
+                {
+                    string cmd = b.ActiveStrategies[i];
+                    if (b.BaseProductionFor(cmd) == null)
+                        errors.Add($"建筑 {b.Id} 的主动策略 {cmd} 没有 base_production（接得了牌却产不出兵/塔）");
+                }
+                for (int i = 0; i < b.BaseProduction.Count; i++)
+                {
+                    BuildingBaseProduction bp = b.BaseProduction[i];
+                    if (string.IsNullOrEmpty(bp.Command))
+                        errors.Add($"建筑 {b.Id} 的 base_production[{i}] 缺 command");
+                    else if (!b.HasTileStrategy(bp.Command))
+                        errors.Add($"建筑 {b.Id} 的 base_production[{i}].command={bp.Command} 不是本建筑的主动策略");
+                    if (string.IsNullOrEmpty(bp.UnitId))
+                    {
+                        errors.Add($"建筑 {b.Id} 的 base_production[{i}] 缺 unit_id");
+                    }
+                    else
+                    {
+                        UnitDef bu = units != null ? units.Get(bp.UnitId) : null;
+                        if (bu == null) errors.Add($"建筑 {b.Id} 的 base_production[{i}] → 未定义单位 {bp.UnitId}");
+                        else if (!bu.Enabled) errors.Add($"建筑 {b.Id} 的 base_production[{i}] → 单位 {bp.UnitId} 已禁用");
+                        else if (!string.IsNullOrEmpty(bp.Command) && TileStrategyTable.ContainsKey(bp.Command) &&
+                                 !StrategyAllows(bp.Command, bp.UnitId))
+                            errors.Add($"建筑 {b.Id} 的基础产量 {bp.UnitId} 不在策略 {bp.Command} 允许的 unit_ids 里");
+                    }
+                    if (bp.Counts == null || bp.Counts.Length != 3)
+                    {
+                        errors.Add($"建筑 {b.Id} 的 base_production[{i}].counts 必须是 3 档（1★/2★/3★）");
+                    }
+                    else
+                    {
+                        for (int s = 0; s < bp.Counts.Length; s++)
+                        {
+                            if (bp.Counts[s] < 1 || bp.Counts[s] > 12)
+                                errors.Add($"建筑 {b.Id} 的 base_production[{i}].counts[{s + 1}★]={bp.Counts[s]} 越界（1..12）");
+                        }
+                    }
+                }
                 if (b.Kind != BuildingKinds.Producer && b.Kind != BuildingKinds.Defense &&
                     b.ActiveStrategies.Count > 0)
                     errors.Add($"非产能/防御建筑 {b.Id} 不该挂主动策略（{string.Join("/", b.ActiveStrategies)}）");
@@ -1522,7 +1951,7 @@ namespace WarIsland.Model
                 if (!StrategyTriggerModes.IsValid(s.TriggerMode))
                     errors.Add($"策略 {kv.Key} 的 trigger_mode='{s.TriggerMode}' 非法（active/passive）");
                 if (!StrategyScopes.IsValid(s.TargetScope))
-                    errors.Add($"策略 {kv.Key} 的 target_scope='{s.TargetScope}' 非法（self/vertical_neighbors/horizontal_neighbors/cross_neighbors）");
+                    errors.Add($"策略 {kv.Key} 的 target_scope='{s.TargetScope}' 非法（self/vertical_neighbors/horizontal_neighbors/cross_neighbors/same_row/same_row_adjacent）");
                 if (s.IsActive)
                 {
                     if (s.CardTypes.Count == 0)
@@ -1579,13 +2008,31 @@ namespace WarIsland.Model
                     }
                     if (s.CardTypes.Count > 0)
                         errors.Add($"被动策略 {kv.Key} 不该写 card_types（它不接受卡牌）");
+                    // CAMP_REFORGE_05B：同排紧邻单格必须有合法的目标能力筛选；其余作用域不许写。
+                    if (s.TargetScope == StrategyScopes.SameRowAdjacent)
+                    {
+                        if (!BuildingCapabilities.IsValidTargetFilter(s.TargetCapability))
+                            errors.Add($"策略 {kv.Key} 的 target_scope=same_row_adjacent 必须写合法 target_capability" +
+                                       $"（{string.Join("/", BuildingCapabilities.TargetFilters)}），现在是 '{s.TargetCapability}'");
+                    }
+                    else if (!string.IsNullOrEmpty(s.TargetCapability))
+                    {
+                        errors.Add($"策略 {kv.Key} 只有 same_row_adjacent 才写 target_capability（当前作用域 {s.TargetScope}）");
+                    }
+                    // grant_capability：被授予的能力必须是一条真实存在的**主动策略**，且允许产出它带的兵种。
+                    var seenGrant = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+                    for (int i = 0; i < s.Effects.Count; i++)
+                        ValidateCapabilityGrant(kv.Key, s.Effects[i], units, seenGrant, errors);
+                    for (int star = 0; star < s.EffectsByStar.Count; star++)
+                        for (int i = 0; i < s.EffectsByStar[star].Count; i++)
+                            ValidateCapabilityGrant(kv.Key, s.EffectsByStar[star][i], units, seenGrant, errors);
                 }
                 if (!StrategyUnitFilters.IsValid(s.TargetUnits))
                     errors.Add($"策略 {kv.Key} 的 target_units='{s.TargetUnits}' 非法（all/troops/towers）");
                 if (s.TargetUnits != StrategyUnitFilters.All && s.IsActive)
                     errors.Add($"主动策略 {kv.Key} 不该写 target_units（它只负责准入）");
-                if (s.TargetScope == StrategyScopes.SameRow && s.IsActive)
-                    errors.Add($"主动策略 {kv.Key} 不能用 same_row（整行只给被动策略）");
+                if ((s.TargetScope == StrategyScopes.SameRow || s.TargetScope == StrategyScopes.SameRowAdjacent) && s.IsActive)
+                    errors.Add($"主动策略 {kv.Key} 不能用 {s.TargetScope}（同排被动只给被动策略）");
             }
 
             var seenCards = new HashSet<string>(StringComparer.Ordinal);
@@ -1717,9 +2164,9 @@ namespace WarIsland.Model
                         if (granted == 0)
                             errors.Add($"{c.CardType} 牌 {c.Id} 的 required_tile_strategy={c.RequiredTileStrategy} 没有任何建筑授予");
                     }
-                    if (c.SpawnEntries.Count == 0)
+                    if (c.SpawnEntries.Count == 0 && !HasAnyProduction(c))
                     {
-                        errors.Add($"{c.CardType} 牌 {c.Id} 缺 spawn_entries（至少一条 {{unit_id, count}}）");
+                        errors.Add($"{c.CardType} 牌 {c.Id} 缺 spawn_entries / production（产不出任何东西）");
                     }
                     for (int i = 0; i < c.SpawnEntries.Count; i++)
                     {
@@ -1745,8 +2192,10 @@ namespace WarIsland.Model
                     if (c.Lifecycle != CardLifecycles.Normal && c.Lifecycle != CardLifecycles.Exhaust &&
                         c.Lifecycle != CardLifecycles.TempFreeThisTurn)
                         errors.Add($"{c.CardType} 牌 {c.Id} 必须 normal / exhaust / temp_free_this_turn（BATON_12：征召可废除）");
-                    if (c.Units < 1 || c.Units > 12)
+                    if (c.SpawnEntries.Count > 0 && (c.Units < 1 || c.Units > 12))
                         errors.Add($"{c.CardType} 牌 {c.Id} 的 spawn_entries 总人数={c.Units} 越界（1..12）");
+                    // CAMP_REFORGE_05A：生产命令（命令决定本次生产方式）逐项校验。
+                    errors.AddRange(ValidateCardProduction(c, units));
                 }
                 else
                 {
@@ -1815,35 +2264,21 @@ namespace WarIsland.Model
                     errors.Add($"战术 {kv.Key} 的 train_count_mult={kv.Value.TrainCountMult} 越界（1.0..3.0）");
             }
 
-            if (buildCards == 0) errors.Add("没有建造牌");
+            // CAMP_REFORGE_06A：正式初始牌组 = 只读 cards[].count（MakeDeck）。
+            //   · 普通建造牌（kind=build）不进入初始牌组，但定义 / 建造功能 / 测试调用必须保留（count=0）；
+            //   · 仍须有可产兵 / 可立塔的策略牌与至少一张建造牌定义；具体份数以数据为准，不在此写死档位。
+            int buildDefs = 0;
+            foreach (var kv in Cards) if (kv.Value.Kind == CardKind.Build) buildDefs += 1;
+            if (buildCards > 0)
+                errors.Add($"普通建造牌不得进入正式初始牌组（cards[].count 必须为 0，现在合计 {buildCards} 张）");
+            if (buildDefs == 0) errors.Add("缺少建造牌定义（建造功能与后续迁移数据必须保留）");
             if (troopDecks == 0) errors.Add("没有产兵策略牌（strategy）");
             if (towerDecks == 0) errors.Add("没有立塔策略牌（strategy）");
-            if (deckSize < Draw)
-                errors.Add($"牌堆只有 {deckSize} 张，少于每轮抽牌数 {Draw}");
-            if (deckSize != 12 || troopDecks != 5 || towerDecks != 4 || buildCards != 3)
-                errors.Add($"初始牌堆必须是 12 张（5 产兵 + 4 立塔 + 3 建造），" +
-                           $"现在是 {deckSize}（兵{troopDecks}/塔{towerDecks}/建{buildCards}）");
+            if (deckSize < OpeningDraw)
+                errors.Add($"牌堆只有 {deckSize} 张，少于首轮抽牌数 {OpeningDraw}");
+            if (DeckSizeDeclared >= 0 && DeckSizeDeclared != deckSize)
+                errors.Add($"deck.size={DeckSizeDeclared} 与实际初始牌堆份数之和 {deckSize} 不一致");
             _ = generalCards;
-
-            // 起手牌：必须真实存在，且副本数够
-            var openingCounts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (var id in OpeningHand)
-            {
-                if (!Cards.ContainsKey(id))
-                {
-                    errors.Add($"起手牌 {id} 未定义");
-                    continue;
-                }
-                openingCounts.TryGetValue(id, out int n);
-                openingCounts[id] = n + 1;
-            }
-            foreach (var kv in openingCounts)
-            {
-                if (kv.Value > Cards[kv.Key].Count)
-                    errors.Add($"起手牌 {kv.Key} 要 {kv.Value} 张，但卡组只有 {Cards[kv.Key].Count} 张");
-            }
-            if (OpeningHand.Count > MaxHand)
-                errors.Add($"起手牌 {OpeningHand.Count} 张超过手牌上限 {MaxHand}");
 
             // 机制总线：数据驱动定义必须自洽
             errors.AddRange(MechanicBus.Validate(Mechanics));

@@ -38,6 +38,8 @@ extends PanelContainer
 
 const _GOLD := Color(0.851, 0.71, 0.361, 1.0)
 const _DIM := Color(0.62, 0.6, 0.54, 1.0)
+## CAMP_REFORGE_05B：支援关系排版（与连环说明共用同一份，只读 Model 结构化结果）
+const TooltipData := preload("res://Screens/hud/TooltipData.gd")
 
 @onready var _body: VBoxContainer = $Inner/Body
 @onready var _title: Label = %TileTitle
@@ -171,6 +173,9 @@ func show_info(info: Dictionary, screen_pos: Vector2, vars: Dictionary = {}) -> 
 	var stack := int(info.get("stack", 0))
 	if stack > 0:
 		lines.append(I18n.t("tile.stat.stack", {"n": stack}))
+	# CAMP_REFORGE_05B：本格的正式支援关系（我支援谁 / 谁支援我，含给养·装备·临时工事实数）。
+	for sup_line in TooltipData.support_lines(info, bool(info.get("support_capable", false))):
+		lines.append(String(sup_line))
 	if show_coordinates:
 		lines.append(I18n.t("tile.title", {
 			"tile": int(info.get("tile", 0)),

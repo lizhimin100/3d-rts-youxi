@@ -81,13 +81,25 @@ namespace WarIsland.EditorStudio
             { "vertical_neighbors", "上下相邻格" },
             { "horizontal_neighbors", "左右相邻格" },
             { "cross_neighbors", "十字相邻格" },
-            { "same_row", "整行（全部 6 格）" },
+            { "same_row", "整行（同排全部格）" },
+            { "same_row_adjacent", "同排紧邻单格（左优先）" },
+        };
+
+        /// <summary>同排紧邻作用域的合法目标能力（CAMP_REFORGE_05B）。</summary>
+        private static readonly Dictionary<string, string> StrategyCapability = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "producer", "合法产能建筑" },
+            { "recruit", "可征募建筑" },
+            { "troops", "可训练进攻士兵的建筑" },
+            { "fortify", "可工事建筑" },
         };
 
         private static readonly Dictionary<string, string> StrategyOp = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "bonus_spawn", "额外出兵" },
             { "bonus_spawn_count", "追加产出数" },
+            { "external_add", "外部追加固定兵（一次征募一次）" },
+            { "grant_capability", "授予临时能力（三档产量）" },
             { "grant_unit_buff", "赋予状态" },
             { "range_add", "追加射程" },
             { "cp_bonus", "CP 上限/当前 +N" },
@@ -135,10 +147,13 @@ namespace WarIsland.EditorStudio
         /// <summary>策略触发：active 主动发动 / passive 自动生效。</summary>
         public static string TriggerModeOf(string value) => Lookup(TriggerMode, value);
 
-        /// <summary>策略对象：本格 / 上下 / 左右 / 十字。</summary>
+        /// <summary>策略对象：本格 / 上下 / 左右 / 十字 / 整行 / 同排紧邻。</summary>
         public static string StrategyScopeOf(string value) => Lookup(StrategyScope, value);
 
-        /// <summary>策略原子效果：额外出兵 / 追加产出数 / 赋予状态 / 追加射程。</summary>
+        /// <summary>目标能力：合法产能 / 可征募 / 可训练士兵 / 可工事（空 = 无）。</summary>
+        public static string StrategyCapabilityOf(string value) => Lookup(StrategyCapability, value);
+
+        /// <summary>策略原子效果：额外出兵 / 追加产出数 / 外部追加 / 授予临时能力 / 赋予状态 / 追加射程。</summary>
         public static string StrategyOpOf(string value) => Lookup(StrategyOp, value);
 
         /// <summary>阵营：alliance 联盟 / bandit 豺狼人 / murloc 鱼人。</summary>

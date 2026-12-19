@@ -716,16 +716,21 @@ namespace WarIsland.Model
             CampaignSession s = NewSession(ctx, ctx.Planning, 2026121721, true, null);
             int empty = FirstEmptyTile(s.Board);
             string before = PilesKey(s);
+            int hand0 = s.Match.Hand.Count;
+            int draw0 = s.Match.DrawPile.Count;
+            int events0 = s.Match.DeckEvents.Count;
+            int actions0 = s.Match.Actions.Count;
             BlueprintPreview p = s.PreviewBlueprint("barracks", empty);
             BlueprintResult r = s.ExecuteBlueprintAt("barracks", empty);
             BlueprintResult exhausted = s.ExecuteBlueprintAt("barracks", empty);
             string after = PilesKey(s);
             bool ok = p.Valid && r.Ok && !exhausted.Ok && before == after
-                && s.Match.Hand.Count == 5 && s.Match.DrawPile.Count == 7
-                && s.Match.Discard.Count == 0 && s.Match.Exhaust.Count == 0
-                && s.Match.DeckEvents.Count == 0 && s.Match.Actions.Count == 0;
+                && hand0 == ctx.Planning.OpeningDraw && s.Match.Hand.Count == hand0
+                && s.Match.DrawPile.Count == draw0 && s.Match.Discard.Count == 0
+                && s.Match.Exhaust.Count == 0
+                && s.Match.DeckEvents.Count == events0 && s.Match.Actions.Count == actions0;
             report.Expect(ok, "[BP18] 蓝图操作不改变普通牌堆及手牌数量（不进抽牌/弃牌/废除堆）",
-                $"before={before} after={after} hand={s.Match.Hand.Count} draw={s.Match.DrawPile.Count}");
+                $"before={before} after={after} hand={hand0}->{s.Match.Hand.Count} draw={draw0}->{s.Match.DrawPile.Count}");
         }
 
         // =================================================================
@@ -778,12 +783,15 @@ namespace WarIsland.Model
             BlueprintResult bp = s.ExecuteBlueprintAt("barracks", empties[0]);
             bool bpUsed = bp.Ok && s.Board.BlueprintUsesRemaining("barracks") == 0;
             int cp0 = s.Match.Cp;
+            // CAMP_REFORGE_06A：普通建造牌不在正式起手 —— 专项夹具显式授予测试牌，不污染正式牌组。
             int hand0 = s.Match.Hand.Count;
+            s.Match.AddToHand(s.Match.NewInstance("build_barracks", 1, false, false));
+            int handWithBuild = s.Match.Hand.Count;
             PlayResult oldCard = s.PlayCardAt("build_barracks", empties[1]);
             BoardBuilding placed = s.Board.BuildingAt(empties[1]);
             bool oldBuild = oldCard.Ok && oldCard.Tile == empties[1] && placed != null
                 && placed.DefId == "barracks" && placed.Star == 1 && placed.Source == "build"
-                && s.Match.Cp == cp0 - 1 && s.Match.Hand.Count == hand0 - 1
+                && s.Match.Cp == cp0 - 1 && s.Match.Hand.Count == handWithBuild - 1
                 && s.Board.BlueprintUsesRemaining("barracks") == 0
                 && s.Board.BlueprintUsesRemaining("farm") == 1
                 && s.Board.BlueprintUsesRemaining("watchtower") == 1;
@@ -791,7 +799,7 @@ namespace WarIsland.Model
             PlayResult attack = s.PlayCardAt("attack_infantry", empties[1]);
             bool oldProduction = preview.Valid && preview.Complete && preview.Rows.Count > 0
                 && attack.Ok && attack.Produced > 0 && s.Match.Cp == cp0 - 2
-                && s.Match.Hand.Count == hand0 - 2;
+                && s.Match.Hand.Count == handWithBuild - 2;
             bool campOk = s.Board.Arena.ColumnCount == 5 && s.Board.Arena.RowCount == 2
                 && s.Board.Arena.TileCount == Grid9Topology.CellCount
                 && ctx.Planning.Cols == 5 && ctx.Planning.Rows == 2
@@ -801,7 +809,7 @@ namespace WarIsland.Model
                 && s.Board.BuildingAt(startTower)?.DefId == "watchtower";
             report.Expect(bpUsed && oldBuild && oldProduction && campOk,
                 "[BP20] 旧 build 卡与九格正式营地正常回归（旧卡不被蓝图次数限制、不消耗蓝图机会、旧生产可用）",
-                $"bp={bpUsed} oldCard={oldBuild} cp={cp0}->{s.Match.Cp} hand={hand0}->{s.Match.Hand.Count} " +
+                $"bp={bpUsed} oldCard={oldBuild} cp={cp0}->{s.Match.Cp} hand={hand0}->{handWithBuild}->{s.Match.Hand.Count} " +
                 $"preview={preview.Valid}/{preview.Rows.Count} attack={attack.Produced} buildings={s.Board.Buildings.Count}");
         }
 
@@ -932,10 +940,11 @@ namespace WarIsland.Model
         private static CampaignSession NewSession(Ctx ctx, PlanningConfig planning, int seed,
             bool openingHand, ExpeditionBlueprints blueprints, bool begin = true)
         {
+            _ = openingHand;   // CAMP_REFORGE_06A：固定起手脚本已解除，首轮统一从洗好的抽牌堆真随机抽 opening_draw 张
             BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
                 ctx.EncounterDict, ctx.Units, ctx.TuningDict);
             var session = new CampaignSession(ctx.Units, ctx.Rules, planning, arena, seed, false,
-                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, ctx.Catalog, null, -1.0, openingHand);
+                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, ctx.Catalog, null, -1.0);
             if (blueprints != null) session.ApplyRunBlueprints(blueprints);
             if (begin) session.BeginPlanning();
             return session;

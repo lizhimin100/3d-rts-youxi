@@ -160,12 +160,26 @@ namespace WarIsland.EditorStudio
 			{
 				Id = "spawn",
 				Label = "每格产出",
-				Hint = "每打出一张产几人 / 几座塔（读 spawn_entries 第一项）；建造卡与通用卡没有这个字段",
+				Hint = "每打出一张产几人 / 几座塔（spawn_entries 第一项，或 production.entries 第一项）；mode=base 的通用命令显示「按建筑」——人数在建筑页的基础产量里",
 				Type = CellType.Integer,
 				Min = 0,
 				Width = 96f,
+				// CAMP_REFORGE_05B：通用命令（mode=base）的「每格产出」只是只读展示词「按建筑」，
+				// 不是数字字段 —— 表格按只读字符串渲染、全表保存校验跳过它，绝不误报"不是数字"。
+				IsDisplayOnlyText = t => IsSpawnByBuildingCell(t),
 				Read = r => SpawnCountText(r.Node),
 				Write = (r, v) => WriteSpawnCount(r.Node, v),
+			});
+			sheet.Columns.Add(new TableColumn
+			{
+				Id = "production",
+				Label = "生产命令",
+				Hint = "CAMP_REFORGE_05A 的 cards[].production（JSON）：{ mode: base|convert|replace|add, entries:[{unit_id,count,star?}] }；留空 = 旧卡按 spawn_entries 完整转换",
+				Type = CellType.Text,
+				Multiline = true,
+				Width = 240f,
+				Read = r => ProductionJsonText(r.Node),
+				Write = (r, text) => WriteProductionJson(r.Node, text),
 			});
 			sheet.Columns.Add(IntCol("count", "牌库份数", 92f, 0, double.MaxValue,
 				r => Num(r.Node, "count"),
@@ -430,6 +444,16 @@ namespace WarIsland.EditorStudio
 				"只读：主动 + 被动全部挂载；在下方「行编辑器」里勾选增删"));
 			sheet.Columns.Add(InfoCol("passive", "被动效果", 240f, r => PassiveEffectsText(r.Node),
 				"只读：被动策略在触发时实际产生什么"));
+			sheet.Columns.Add(new TableColumn
+			{
+				Id = "base_production",
+				Label = "基础产量",
+				Hint = "CAMP_REFORGE_05A：本建筑按这条主动命令给的基础兵种与三档人数。写 `4/5/6`（1★/2★/3★），或 `recruit:alliance_footman 4/5/6` 连命令与兵种一起改",
+				Type = CellType.Text,
+				Width = 220f,
+				Read = r => BaseProductionText(r.Node),
+				Write = (r, text) => WriteBaseProduction(r.Node, text),
+			});
 			sheet.Columns.Add(TextCol("desc", "建筑介绍", 320f, r => "building." + r.Id + ".tip", true,
 				"两句话：世界观风味 + 它提供哪条策略。不写数值表"));
 			sheet.Columns.Add(InfoCol("kind", "建筑类型", 92f, r => StudioZh.BuildingKindOf(Str(r.Node, "kind"))));
@@ -517,6 +541,12 @@ namespace WarIsland.EditorStudio
 				r => Str(r.Node, "target_scope"),
 				(r, v) => WriteEnum(r.Node, "target_scope", v, StrategyScopeIds),
 				StudioZh.StrategyScopeOf));
+			// CAMP_REFORGE_05B：同排紧邻单格作用域的合法目标能力筛选（其余作用域留空）。
+			sheet.Columns.Add(EnumCol("target_capability", "目标能力", 160f,
+				StrategyCapabilityOptions,
+				r => Str(r.Node, "target_capability"),
+				(r, v) => WriteStrategyCapability(r.Node, v),
+				StudioZh.StrategyCapabilityOf));
 			sheet.Columns.Add(InfoCol("cards", "接受的卡类型", 118f, r => StudioZh.JoinOf(StrList(r.Node, "card_types"), StudioZh.CardTypeOf)));
 			sheet.Columns.Add(InfoCol("effects", "策略效果", 260f, r => EffectsText(r.Node)));
 			sheet.Columns.Add(TextCol("desc", "极简机制说明", 330f, r => "strategy." + r.Id + ".desc", true,
@@ -553,13 +583,50 @@ namespace WarIsland.EditorStudio
 			return entries != null && entries.IsArray ? entries : null;
 		}
 
-		/// <summary>策略对象的契约值（顺序 = 下拉顺序，写入永远写原始值）。BATON_12 增加 same_row。</summary>
+		/// <summary>策略对象的契约值（顺序 = 下拉顺序，写入永远写原始值）。BATON_12 增加 same_row；CAMP_REFORGE_05B 增加 same_row_adjacent。</summary>
 		public static readonly string[] StrategyScopeIds =
 		{
-			"self", "vertical_neighbors", "horizontal_neighbors", "cross_neighbors", "same_row",
+			"self", "vertical_neighbors", "horizontal_neighbors", "cross_neighbors", "same_row", "same_row_adjacent",
 		};
 
 		private static List<string> StrategyScopeOptions() => new List<string>(StrategyScopeIds);
+
+		/// <summary>CAMP_REFORGE_05B：同排紧邻目标能力候选（空 = 非该作用域不写）。</summary>
+		public static readonly string[] StrategyCapabilityIds =
+		{
+			"", "producer", "recruit", "troops", "fortify",
+		};
+
+		private static List<string> StrategyCapabilityOptions() => new List<string>(StrategyCapabilityIds);
+
+		/// <summary>目标能力写入：空值 = 移除字段（其余作用域不允许残留）。</summary>
+		public static string WriteStrategyCapability(JNode node, string text)
+		{
+			if (node == null) return "内部错误：没有目标节点";
+			string v = (text ?? "").Trim();
+			if (v == TileStrategyNone) v = "";
+			if (v.Length == 0) { node.Remove("target_capability"); return null; }
+			string err = WriteEnum(node, "target_capability", v, StrategyCapabilityIds);
+			return err;
+		}
+
+		/// <summary>已注册的主动策略 id（供 grant_capability 的能力下拉选择）。</summary>
+		public List<string> ActiveStrategyIds()
+		{
+			var list = new List<string>();
+			JNode entries = StrategyEntries();
+			if (entries != null)
+			{
+				foreach (JNode e in entries.Items)
+				{
+					if (e == null || !e.IsObject) continue;
+					if (Str(e, "trigger_mode") != "active") continue;
+					string id = Str(e, "id");
+					if (id.Length > 0) list.Add(id);
+				}
+			}
+			return list;
+		}
 
 		/// <summary>策略的中文名：优先 ui.csv，没有才用 JSON 的 label。</summary>
 		public string StrategyName(string id)
@@ -636,6 +703,11 @@ namespace WarIsland.EditorStudio
 			{
 				case "bonus_spawn":
 					return "额外训练 " + UnitName(Str(e, "unit_id")) + " ×" + val;
+				case "external_add":
+					return "外部追加 " + UnitName(Str(e, "unit_id")) + " ×" + val + "（一次征募一次）";
+				case "grant_capability":
+					return "授予临时能力「" + StrategyName(Str(e, "capability")) + "」→ "
+						+ UnitName(Str(e, "unit_id")) + " ×" + val;
 				case "bonus_spawn_count":
 				{
 					string layer = Str(e, "layer");
@@ -700,6 +772,18 @@ namespace WarIsland.EditorStudio
 			{
 				string err = WriteEnum(entry, "target_scope", v, StrategyScopeIds);
 				if (err != null) return err;
+				// CAMP_REFORGE_05B：切到同排紧邻时补默认目标能力；切走时移除该字段（避免残留）。
+				if (v == "same_row_adjacent")
+				{
+					if (Str(entry, "target_capability").Length == 0)
+						entry.Set("target_capability", JNode.NewString("producer"));
+				}
+				else entry.Remove("target_capability");
+			}
+			else if (field == "target_capability")
+			{
+				string err = WriteStrategyCapability(entry, v);
+				if (err != null) return err;
 			}
 			else return "未知的策略字段：" + field;
 			MarkPlanningDirty();
@@ -716,10 +800,16 @@ namespace WarIsland.EditorStudio
 			JNode arr = entry.EnsureArray("effects");
 			var obj = JNode.NewObject();
 			obj.Set("op", JNode.NewString(op));
-			if (op == "bonus_spawn")
+			if (op == "bonus_spawn" || op == "external_add")
 			{
 				List<string> units = SoldierUnitIds();
 				obj.Set("unit_id", JNode.NewString(units.Count > 0 ? units[0] : "alliance_footman"));
+				obj.Set("count", JNode.NewNumber("1"));
+			}
+			else if (op == "grant_capability")
+			{
+				obj.Set("capability", JNode.NewString("fortify"));
+				obj.Set("unit_id", JNode.NewString("watchtower_bolt"));
 				obj.Set("count", JNode.NewNumber("1"));
 			}
 			else if (op == "bonus_spawn_count")
@@ -776,6 +866,11 @@ namespace WarIsland.EditorStudio
 			{
 				if (!UnitIdsAll().Contains(val)) return "不是可用单位：" + val;
 				item.Set("unit_id", JNode.NewString(val));
+			}
+			else if (field == "capability")
+			{
+				if (!ActiveStrategyIds().Contains(val)) return "不是已注册的主动策略能力：" + val;
+				item.Set("capability", JNode.NewString(val));
 			}
 			else if (field == "status_id")
 			{
@@ -847,16 +942,22 @@ namespace WarIsland.EditorStudio
 
 		private static bool IsKnownOp(string op)
 		{
-			return op == "bonus_spawn" || op == "bonus_spawn_count"
-				|| op == "grant_unit_buff" || op == "range_add"
+			return op == "bonus_spawn" || op == "bonus_spawn_count" || op == "external_add"
+				|| op == "grant_capability" || op == "grant_unit_buff" || op == "range_add"
 				|| op == "cp_bonus" || op == "draw_bonus";
 		}
 
 		private static void EnsureEffectDefaults(JNode item, string op)
 		{
-			if (op == "bonus_spawn")
+			if (op == "bonus_spawn" || op == "external_add")
 			{
 				if (item.Get("unit_id") == null) item.Set("unit_id", JNode.NewString("alliance_footman"));
+				if (item.Get("count") == null) item.Set("count", JNode.NewNumber("1"));
+			}
+			else if (op == "grant_capability")
+			{
+				if (item.Get("capability") == null) item.Set("capability", JNode.NewString("fortify"));
+				if (item.Get("unit_id") == null) item.Set("unit_id", JNode.NewString("watchtower_bolt"));
 				if (item.Get("count") == null) item.Set("count", JNode.NewNumber("1"));
 			}
 			else if (op == "bonus_spawn_count")
@@ -1861,35 +1962,46 @@ namespace WarIsland.EditorStudio
 					{
 						JNode entry = StrategyEntry(sid);
 						if (entry == null || Str(entry, "trigger_mode") != "passive") continue;
+						// CAMP_REFORGE_05A：格子加成 = 被动策略里"给这一格记账"的原子效果：
+						// bonus_spawn_count（逐条加人）与 external_add（固定兵种外部追加）都算。
+						// 层名优先读数据里的 `layer`（不再按策略 id 写死映射）。
+						string layer = "";
 						JNode effects = entry.Get("effects");
-						bool spawnCount = false;
 						if (effects != null && effects.IsArray)
 						{
 							foreach (JNode e in effects.Items)
 							{
-								if (e != null && e.IsObject && Str(e, "op") == "bonus_spawn_count") spawnCount = true;
+								if (e == null || !e.IsObject) continue;
+								string op = Str(e, "op");
+								if (op != "bonus_spawn_count" && op != "external_add") continue;
+								string l = Str(e, "layer");
+								layer = l.Length > 0 ? l : sid;
+								break;
 							}
 						}
 						// BATON_12：按星级的效果表（grain_supply 等）也要进「格子加成」清单。
-						JNode byStar = entry.Get("effects_by_star");
-						if (!spawnCount && byStar != null && byStar.IsArray)
+						if (layer.Length == 0)
 						{
-							foreach (JNode bucket in byStar.Items)
+							JNode byStar = entry.Get("effects_by_star");
+							if (byStar != null && byStar.IsArray)
 							{
-								if (bucket == null || !bucket.IsArray) continue;
-								foreach (JNode e in bucket.Items)
+								foreach (JNode bucket in byStar.Items)
 								{
-									if (e != null && e.IsObject && Str(e, "op") == "bonus_spawn_count")
+									if (bucket == null || !bucket.IsArray) continue;
+									foreach (JNode e in bucket.Items)
 									{
-										spawnCount = true;
+										if (e == null || !e.IsObject) continue;
+										string op = Str(e, "op");
+										if (op != "bonus_spawn_count" && op != "external_add") continue;
+										string l = Str(e, "layer");
+										layer = l.Length > 0 ? l : sid;
 										break;
 									}
+									if (layer.Length > 0) break;
 								}
-								if (spawnCount) break;
 							}
 						}
-						if (!spawnCount) continue;
-						string layer = sid == "grain_supply" ? "food" : sid;
+						if (layer.Length == 0) continue;
 						string where = "建筑「" + EntityText("building." + bid) + "」的被动策略：" + StrategyName(sid);
 						string prev;
 						seen[layer] = seen.TryGetValue(layer, out prev) && prev.Length > 0 ? prev + " / " + where : where;

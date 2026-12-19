@@ -52,11 +52,21 @@ namespace WarIsland.Model
                 fortify == null ? "missing" : fortify.TargetScope);
 
             TileStrategyDef grain = cfg.TileStrategyTable.TryGetValue("grain_supply", out TileStrategyDef g) ? g : null;
-            int grainAdd = grain == null ? 0 : SumUnitsAdd(grain, 1);
-            report.Expect(grain != null && grain.IsPassive && grain.TargetScope == StrategyScopes.VerticalNeighbors
-                          && grainAdd == 2,
-                "统一策略：粮食给养 = 被动/正上正下/1★ 每次训练 +2 人",
-                grain == null ? "missing" : $"scope={grain.TargetScope} add={grainAdd}");
+            int grainAdd = grain == null ? 0 : FirstExternal(grain, 1);
+            report.Expect(grain != null && grain.IsPassive && grain.TargetScope == StrategyScopes.SameRowAdjacent
+                          && grain.TargetCapability == BuildingCapabilities.Recruit && grainAdd == 2,
+                "统一策略：粮食给养 = 被动/同排紧邻左优先/目标可征募/1★ 外部追加 2 名步兵",
+                grain == null ? "missing" : $"scope={grain.TargetScope}/{grain.TargetCapability} ext={grainAdd}");
+            TileStrategyDef forgeDef = cfg.TileStrategyTable.TryGetValue("blacksmith_forge", out TileStrategyDef fg) ? fg : null;
+            TileStrategyDef lumber = cfg.TileStrategyTable.TryGetValue("lumber_fortify", out TileStrategyDef lm) ? lm : null;
+            report.Expect(forgeDef != null && forgeDef.TargetScope == StrategyScopes.SameRowAdjacent &&
+                          forgeDef.TargetCapability == BuildingCapabilities.Troops &&
+                          lumber != null && lumber.TargetScope == StrategyScopes.SameRowAdjacent &&
+                          lumber.TargetCapability == BuildingCapabilities.Producer &&
+                          FirstGrant(lumber, 1) == 1 && FirstGrant(lumber, 3) == 3,
+                "统一策略：铁匠铺=同排紧邻(可训练士兵) / 伐木场=同排紧邻(合法产能) 授予临时工事 1/2/3",
+                $"forge={(forgeDef == null ? "missing" : forgeDef.TargetScope + "/" + forgeDef.TargetCapability)} " +
+                $"lumber={(lumber == null ? "missing" : lumber.TargetScope + "/" + lumber.TargetCapability)}");
 
             TileStrategyDef legion = cfg.TileStrategyTable.TryGetValue("ground_legion", out TileStrategyDef l) ? l : null;
             var legionSpawn = legion == null ? null : FirstBonus(legion, 1);
@@ -116,19 +126,33 @@ namespace WarIsland.Model
             BuildingDef barracksDef = cfg.Buildings[barracks.DefId];
             BuildingDef farmDef = cfg.Buildings[farm.DefId];
             BuildingDef towerDef = cfg.Buildings[tower.DefId];
-            report.Expect(barracksDef.HasStrategy("recruit") && barracksDef.HasStrategy("ground_legion")
+            // CAMP_REFORGE_05A：兵营不再挂「地面军团」—— 基础产量写进 base_production（4/5/6），
+            // 旧策略定义仍留在策略表里只为兼容读取，任何建筑都不再挂载它。
+            report.Expect(barracksDef.HasStrategy("recruit") && !barracksDef.HasStrategy("ground_legion")
                           && farmDef.HasStrategy("grain_supply")
-                          && towerDef.HasStrategy("fortify"),
-                "统一策略：兵营=征募+地面军团 / 农场=粮食给养 / 哨塔=工事");
+                          && towerDef.HasStrategy("fortify")
+                          && barracksDef.BaseProductionFor(TileStrategies.Recruit) != null
+                          && barracksDef.BaseProductionFor(TileStrategies.Recruit).CountOf(1) == 4,
+                "统一策略：兵营=征募 + 基础产量 4/5/6 / 农场=粮食给养 / 哨塔=工事",
+                $"base={barracksDef.BaseProductionFor(TileStrategies.Recruit)?.Describe()}");
 
-            // 邻格作用域：农场只给上下格记账，左右不亮。
-            var vertical = TriggerBus.ScopeCells(cfg, board.Arena, farm.Tile, StrategyScopes.VerticalNeighbors);
-            int horizontalCol = board.Arena.ColumnOf(farm.Tile) + 1;
-            int horizontalRow = board.Arena.RowOf(farm.Tile);
-            int horizontalTile = horizontalCol < cfg.Cols ? board.Arena.TileAt(horizontalCol, horizontalRow) : 0;
-            report.Expect(vertical.Contains(barracks.Tile) && (horizontalTile == 0 || !vertical.Contains(horizontalTile)),
-                "统一策略：粮食给养作用域 = 跨行邻居（包含兵营格，不含同排右邻格）",
-                $"vertical={string.Join(",", vertical)} horizontal={horizontalTile}");
+            // CAMP_REFORGE_05B：同排紧邻左优先单格 —— 过渡开局 B1 农场右邻 B2 是空格 → 不支援任何建筑；
+            // 在 A1 新建一座同排农场后，它右邻 A2 兵营 = 唯一合法目标（给养 +2）。
+            List<SupportLink> defaultLinks = TriggerBus.Links(cfg, board.Arena,
+                new List<BoardBuilding>(board.Buildings), TriggerBus.OnRecruit);
+            bool defaultNoSupply = defaultLinks.TrueForAll(l => l.FromTile != farm.Tile);
+            board.Match.AddCp(20);
+            CardInstance farmCard = board.Match.NewInstance("build_farm", 1, false, false);
+            board.Match.AddToHand(farmCard);
+            int sameRowFarmTile = board.PlaceBuild(farmCard.Token, board.Arena.TileAt(0, 0));   // A1
+            var withFarm = new List<BoardBuilding>(board.Buildings);
+            var sameLinks = TriggerBus.Links(cfg, board.Arena, withFarm, TriggerBus.OnRecruit);
+            SupportLink grainLink = sameLinks.Find(l => l.FromTile == sameRowFarmTile);
+            report.Expect(defaultNoSupply && sameRowFarmTile == board.Arena.TileAt(0, 0) &&
+                          grainLink != null && grainLink.ToTile == barracks.Tile &&
+                          grainLink.StrategyId == "grain_supply",
+                "统一策略：粮食给养同排紧邻左优先（过渡开局 B1 无目标；A1 农场右邻 A2 兵营）",
+                $"sameRowFarm={sameRowFarmTile} target={(grainLink == null ? 0 : grainLink.ToTile)}");
 
             // 反着验：弩兵训练牌能落兵营（旧「兵营只能出近战」的固定兵种池已废除）。
             CardInstance cb = board.Match.NewInstance("ambush", 1, false, false);
@@ -139,30 +163,29 @@ namespace WarIsland.Model
                 "统一策略：弩兵训练牌可落兵营（招到通用征募），但仍不能落哨塔",
                 $"barracks={cbBarracks.Ok}/{cbBarracks.Reason} tower={cbTower.Ok}/{cbTower.Reason}");
 
-            // 真实训练：卡面 3 步兵 + 粮食 2（1★ 档）+ 地面军团 2 = 7 人，全部 ★1，来源=兵营。
+            // 真实征募：兵营基础主体 4 步兵 + 同排 A1 农场给养外部追加 2（1★ 档）= 6 人，全部 ★1，来源=兵营。
             board.Match.AddCp(20);
             CardInstance inf = board.Match.NewInstance("attack_infantry", 1, false, false);
             board.Match.AddToHand(inf);
             var produced = new List<PlannedSquad>();
             int men = board.PlayActivate(inf.Token, barracks.Tile, produced);
-            int bonusMen = 0, crossbowMen = 0, starBad = 0;
+            int bodyMen = 0, farmMen = 0, starBad = 0;
             foreach (PlannedSquad sq in produced)
             {
                 if (sq.Star != 1) starBad += 1;
-                if (sq.UnitId == "alliance_crossbowman") crossbowMen += sq.Units;
-                if (sq.SourceBuilding == "barracks" && sq.Units == 2) bonusMen += sq.Units;
+                if (ProductionOrigins.IsBody(sq.Origin)) bodyMen += sq.Units;
+                if (sq.Origin == ProductionOrigins.ExternalFarm && sq.UnitId == "alliance_footman")
+                    farmMen += sq.Units;
             }
-            // 卡面主体 = 总人数 − 被动策略额外产出（3 卡面 + 2 粮食 = 5）。
-            int baseMen = men - bonusMen - crossbowMen;
-            report.Expect(men == 7 && baseMen == 5 && bonusMen == 2 && crossbowMen == 0 && starBad == 0,
-                "统一策略：兵营打 1 张步兵牌 = 3 卡面 + 2 粮食 + 2 地面军团 = 7 人，全部 ★1",
-                $"men={men} base={baseMen} bonus={bonusMen} crossbow={crossbowMen} starBad={starBad}");
+            report.Expect(men == 6 && bodyMen == 4 && farmMen == 2 && starBad == 0,
+                "统一策略：兵营打 1 张训练牌 = 主体 4 步兵 + 同排农场给养 2 步兵 = 6 人，全部 ★1",
+                $"men={men} body={bodyMen} farm={farmMen} starBad={starBad}");
 
-            // ---- ③ 统一星级继承：把兵营提到 ★3，主体与额外兵种都必须 ★3 ----
+            // ---- ③ 统一星级继承：把兵营提到 ★3，主体与外部追加都必须 ★3 ----
             board.Match.AddCp(20);
             board.SetBuildingStarForCheck(barracks.Tile, 3);
             // CAMP_REFORGE_04：本检查验证"星级继承"，不是行动经济 —— 给兵营补 1 次额外行动，
-            // 让同一座建筑在同一轮再训练一次（正式规则的 GrantBuildingActions，不是绕过）。
+            // 让同一座建筑在同一轮再征募一次（正式规则的 GrantBuildingActions，不是绕过）。
             board.GrantBuildingActions(barracks.Tile, 1);
             CardInstance inf3 = board.Match.NewInstance("attack_infantry", 1, false, false);
             board.Match.AddToHand(inf3);
@@ -171,11 +194,11 @@ namespace WarIsland.Model
             int star3Bad = 0;
             foreach (PlannedSquad sq in produced3)
                 if (sq.Star != 3) star3Bad += 1;
-            report.Expect(men3 == 10 && produced3.Count == 2 && star3Bad == 0,
-                "统一策略：★3 兵营产出的主体与地面军团额外兵种，星级一律继承 ★3",
+            report.Expect(men3 == 8 && produced3.Count == 2 && star3Bad == 0,
+                "统一策略：★3 兵营 = 主体 6 + 同排 A1 农场给养 2（农场仍 1★）= 8 人；星级继承 —— 主体与外部追加一律 ★3",
                 $"men={men3} squads={produced3.Count} starBad={star3Bad}");
 
-            // ---- ④ 箭术专精：靶场训练弩兵额外 +1，且同样继承建筑星级 ----
+            // ---- ④ 靶场：同一张训练牌落在这里产弩手（基础产量 2/3/4），不再叠箭术专精 ----
             board.Match.AddCp(20);
             int archTile = board.Arena.TileAt(2, 0);
             CardInstance archCard = board.Match.NewInstance("build_archery_range", 1, false, false);
@@ -184,27 +207,26 @@ namespace WarIsland.Model
             BoardBuilding range = board.BuildingAt(archTile);
             BuildingDef rangeDef = range == null ? null : cfg.Buildings[range.DefId];
             report.Expect(built == archTile && range != null && range.DefId == "archery_range"
-                          && rangeDef != null && rangeDef.HasStrategy("recruit") && rangeDef.HasStrategy("archery_mastery"),
-                "统一策略：靶场落子成功，并同时挂载征募 + 箭术专精",
+                          && rangeDef != null && rangeDef.HasStrategy("recruit")
+                          && !rangeDef.HasStrategy("archery_mastery")
+                          && rangeDef.BaseProductionFor(TileStrategies.Recruit).CountOf(1) == 2,
+                "统一策略：靶场落子成功，只挂征募 + 基础产量 2/3/4 名弩手",
                 $"built={built}/{archTile} def={(range == null ? "null" : range.DefId)}");
 
             board.Match.AddCp(20);
-            CardInstance cb2 = board.Match.NewInstance("ambush", 1, false, false);
-            board.Match.AddToHand(cb2);
-            var producedCb = new List<PlannedSquad>();
-            int menCb = board.PlayActivate(cb2.Token, archTile, producedCb);
-            int cbBase = 0, cbBonus = 0;
-            foreach (PlannedSquad sq in producedCb)
-            {
-                if (sq.UnitId != "alliance_crossbowman") continue;
-                if (sq.Units == 1) cbBase += 1;
-                if (sq.Units == 1 && sq.SourceBuilding == "archery_range") cbBonus += 1;
-            }
-            report.Expect(menCb == 3 && producedCb.Count == 2,
-                "统一策略：靶场打 1 张弩兵牌 = 2 卡面 + 1 箭术专精 = 3 人",
-                $"men={menCb} squads={producedCb.Count}");
+            board.GrantBuildingActions(archTile, 1);   // 只验产出，不验行动经济
+            CardInstance inf5 = board.Match.NewInstance("attack_infantry", 1, false, false);
+            board.Match.AddToHand(inf5);
+            var producedR = new List<PlannedSquad>();
+            int menR = board.PlayActivate(inf5.Token, archTile, producedR);
+            int crossbow = 0;
+            foreach (PlannedSquad sq in producedR)
+                if (sq.UnitId == "alliance_crossbowman") crossbow += sq.Units;
+            report.Expect(menR == 2 && producedR.Count == 1 && crossbow == 2,
+                "统一策略：靶场打 1 张训练牌 = 2 名弩手（建筑决定基础生产内容）",
+                $"men={menR} squads={producedR.Count} crossbow={crossbow}");
 
-            // ---- ⑤ 泛化能力：只加数据（不改引擎）就能获得「训练附加护甲 + 数量」 ----
+            // ---- ⑤ 泛化能力：只加数据（不改引擎）就能获得「附加护甲 + 外部追加」 ----
             // 这里临时往运行期配置里注入一条**测试夹具**，证明 StrategyOps 是开放的；
             // 正式游戏配置永远只来自 Content/data/*.json。
             var forge = new TileStrategyDef
@@ -215,7 +237,13 @@ namespace WarIsland.Model
                 TriggerEvent = TriggerBus.OnRecruit,
             };
             forge.Effects.Add(new StrategyEffect { Op = StrategyOps.GrantUnitBuff, StatusId = "dexterity", Stacks = 2 });
-            forge.Effects.Add(new StrategyEffect { Op = StrategyOps.BonusSpawnCount, Count = 1 });
+            // CAMP_REFORGE_05A：外部追加只认 external_add（固定兵种 + 固定人数），不再往主体上加人数。
+            forge.Effects.Add(new StrategyEffect
+            {
+                Op = StrategyOps.ExternalAdd,
+                UnitId = "alliance_footman",
+                Count = 1,
+            });
             cfg.TileStrategyTable[forge.Id] = forge;
             cfg.Buildings["barracks"].Strategies.Add(forge.Id);
 
@@ -223,14 +251,21 @@ namespace WarIsland.Model
             board2.BeginPlanning();
             BoardBuilding barracks2 = board2.BuildingAtColRow(1, 0);
             board2.Match.AddCp(20);
+            // CAMP_REFORGE_05B：给养按同排紧邻 —— 在 A1 建一座农场，才能让 A2 兵营吃到 2 名给养。
+            CardInstance farm2 = board2.Match.NewInstance("build_farm", 1, false, false);
+            board2.Match.AddToHand(farm2);
+            board2.PlaceBuild(farm2.Token, board2.Arena.TileAt(0, 0));
             CardInstance inf4 = board2.Match.NewInstance("attack_infantry", 1, false, false);
             board2.Match.AddToHand(inf4);
             var produced4 = new List<PlannedSquad>();
             int men4 = board2.PlayActivate(inf4.Token, barracks2.Tile, produced4);
             PlannedSquad baseSquad = null;
+            int external = 0;
             foreach (PlannedSquad sq in produced4)
             {
-                if (sq.UnitId == "alliance_footman" && sq.Units >= 5) baseSquad = sq;
+                if (sq.UnitId != "alliance_footman") continue;
+                if (ProductionOrigins.IsBody(sq.Origin) && sq.Units == 4) baseSquad = sq;
+                if (sq.IsExternal) external += sq.Units;
             }
             int dex = 0;
             if (baseSquad != null)
@@ -238,10 +273,10 @@ namespace WarIsland.Model
                 foreach (ActiveStatus st in baseSquad.Statuses)
                     if (st.StatusId == "dexterity") dex += st.Stacks;
             }
-            // 3 卡面 + 粮食 2 + bonus_spawn_count 1 = 6；再 + 地面军团 2 = 8。
-            report.Expect(men4 == 8 && baseSquad != null && dex == 2,
-                "统一策略：新增 grant_unit_buff / bonus_spawn_count 只改数据就生效（8 人 / 敏捷 2）",
-                $"men={men4} base={(baseSquad == null ? 0 : baseSquad.Units)} dex={dex}");
+            // 主体 4 + 同排农场给养 2 + forge_test 外部追加 1 = 7。
+            report.Expect(men4 == 7 && baseSquad != null && dex == 2 && external == 3,
+                "统一策略：新增 grant_unit_buff / external_add 只改数据就生效（7 人 = 主体 4 + 农场 2 + 夹具 1 / 敏捷 2）",
+                $"men={men4} base={(baseSquad == null ? 0 : baseSquad.Units)} ext={external} dex={dex}");
 
             // 反向验错：把策略从建筑上摘掉，加成必须立刻消失（证明不是硬编码在兵营里）。
             cfg.Buildings["barracks"].Strategies.Remove(forge.Id);
@@ -249,23 +284,36 @@ namespace WarIsland.Model
             board3.BeginPlanning();
             BoardBuilding barracks3 = board3.BuildingAtColRow(1, 0);
             board3.Match.AddCp(20);
-            CardInstance inf5 = board3.Match.NewInstance("attack_infantry", 1, false, false);
-            board3.Match.AddToHand(inf5);
+            CardInstance farm3 = board3.Match.NewInstance("build_farm", 1, false, false);
+            board3.Match.AddToHand(farm3);
+            board3.PlaceBuild(farm3.Token, board3.Arena.TileAt(0, 0));
+            CardInstance inf6 = board3.Match.NewInstance("attack_infantry", 1, false, false);
+            board3.Match.AddToHand(inf6);
             var produced5 = new List<PlannedSquad>();
-            int men5 = board3.PlayActivate(inf5.Token, barracks3.Tile, produced5);
-            report.Expect(men5 == 7, "反向验错：摘掉 forge_test 后加成立刻消失（回到 7 人）", $"men={men5}");
+            int men5 = board3.PlayActivate(inf6.Token, barracks3.Tile, produced5);
+            report.Expect(men5 == 6, "反向验错：摘掉 forge_test 后加成立刻消失（回到 6 人 = 主体 4 + 同排给养 2）", $"men={men5}");
 
             return report;
         }
 
-        private static int SumUnitsAdd(TileStrategyDef def, int star)
+        /// <summary>CAMP_REFORGE_05A：这条策略在该星级外部追加几名（external_add 的固定人数）。</summary>
+        private static int FirstExternal(TileStrategyDef def, int star)
         {
-            int n = 0;
             if (def == null) return 0;
             IReadOnlyList<StrategyEffect> effects = def.EffectsOf(star);
             foreach (StrategyEffect e in effects)
-                if (e.Op == StrategyOps.BonusSpawnCount) n += e.Count;
-            return n;
+                if (e.Op == StrategyOps.ExternalAdd) return e.Count;
+            return 0;
+        }
+
+        /// <summary>CAMP_REFORGE_05B：这条策略在该星级授予的临时能力档位（grant_capability 的三档产量）。</summary>
+        private static int FirstGrant(TileStrategyDef def, int star)
+        {
+            if (def == null) return -1;
+            IReadOnlyList<StrategyEffect> effects = def.EffectsOf(star);
+            foreach (StrategyEffect e in effects)
+                if (e.Op == StrategyOps.GrantCapability) return e.Count;
+            return -1;
         }
 
         private static StrategyBonusSpawn FirstBonus(TileStrategyDef def, int star)

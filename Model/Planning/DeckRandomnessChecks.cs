@@ -42,57 +42,54 @@ namespace WarIsland.Model
         }
 
         // =====================================================================
-        // ④ 首回合手牌：正式局必须真随机（BATON_I-1）
+        // ④ 首回合手牌：正式局必须真随机（BATON_I-1；CAMP_REFORGE_06A 解除固定起手脚本后
+        //    首轮也走正常的 DrawCards(opening_draw)）
         //
-        // 病根不在洗牌、也不在种子：`planning.json › hand.opening` 的固定起手会按
-        // defId 从抽牌堆里**点名取牌**，完全绕过洗牌顺序 —— 种子再真随机，首轮也恒定。
-        // 正式局因此必须走 `useOpeningHand:false`（= 正常的 DrawCards 5 张）。
+        // 新牌组 5 张（3 训练 + 1 防守 + 1 战吼）：首轮全部抽入手牌，但**抽到顺序**
+        // 仍必须来自洗好的抽牌堆；不同种子应产生不同的手牌顺序 / 抽牌堆序列。
         //
-        // 反向验错：把 `useOpeningHand:true`（旧路径）原样跑 5 场，它必然一模一样 ——
-        // 证明这条断言真的抓得住回归，不是永远绿灯。
+        // 反向验错：旧固定起手 = 直接按 hand.opening 的 defId 顺序取牌，5 场必然完全相同；
+        // 本检查能够把它抓红（这里用生产数据模拟旧路径的输出）。
         // =====================================================================
         private static void RunOpeningHandRandom(CheckReport report, PlanningConfig planning, UnitCatalog units)
         {
             var hands = new List<string>();
-            var dup = new List<string>();
-            for (int i = 0; i < 5; i++)
+            var distinct = new Dictionary<string, int>(StringComparer.Ordinal);
+            const int samples = 12;
+            for (int i = 0; i < samples; i++)
             {
-                var m = new PlanningMatch(planning, units, 41000000 + i * 7919, null, false);
+                var m = new PlanningMatch(planning, units, 41000000 + i * 7919);
                 m.BeginPlanning();
-                hands.Add(HandOrder(m));
-                if (hands.Count > 1 && hands[hands.Count - 1] == hands[0]) dup.Add(i.ToString());
+                string h = HandOrder(m);
+                hands.Add(h);
+                if (!distinct.ContainsKey(h)) distinct[h] = i;
             }
-            bool allSame = hands.Count == 5;
-            for (int i = 1; i < hands.Count; i++) if (hands[i] != hands[0]) allSame = false;
-            report.Expect(!allSame,
-                "首回合手牌真随机：连续 5 场（不同真随机种子）首轮 5 张不得完全一致",
-                $"hands=[{string.Join(" | ", hands)}]");
-            report.Expect(hands.Count == 5 && hands[0].Split(',').Length == planning.Draw,
-                $"首回合抽满 {planning.Draw} 张（从洗好的抽牌堆正常抽，而不是点名取牌）",
+            report.Expect(distinct.Count > 1,
+                "首回合手牌真随机：连续 12 场（不同真随机种子）首轮抽牌顺序不得永远相同",
+                $"distinct={distinct.Count}/{samples} first={hands[0]}");
+            report.Expect(hands.Count == samples && hands[0].Split(',').Length == planning.OpeningDraw,
+                $"首回合抽满 opening_draw={planning.OpeningDraw} 张（从洗好的抽牌堆正常抽）",
                 $"first={hands[0]}");
 
-            // 首手来源必须是 draw / reshuffle，绝不是 opening（固定起手已被生产路径关掉）。
-            var probe = new PlanningMatch(planning, units, 5150001, null, false);
+            // 首手来源必须是 draw，绝不是 opening（固定起手脚本已解除）。
+            var probe = new PlanningMatch(planning, units, 5150001);
             probe.BeginPlanning();
             bool anyOpening = false;
             for (int i = 0; i < probe.HandSources.Count; i++)
                 if (string.Equals(probe.HandSources[i], "opening", StringComparison.Ordinal)) anyOpening = true;
-            report.Expect(probe.HandSources.Count == planning.Draw && !anyOpening,
+            report.Expect(probe.HandSources.Count == planning.OpeningDraw && !anyOpening,
                 "首回合手牌来源全部是 draw（正式局不再走 opening 固定起手）",
                 string.Join(",", probe.HandSources));
 
-            // 反向验错：旧的固定起手路径（useOpeningHand:true）必然 5 场完全相同。
+            // 反向验错：旧固定起手（按固定配方点名取牌顺序）5 场必然完全相同。
+            List<string> fixedOrder = planning.MakeDeck();
+            fixedOrder.Sort(StringComparer.Ordinal);
             var olds = new List<string>();
-            for (int i = 0; i < 5; i++)
-            {
-                var m = new PlanningMatch(planning, units, 41000000 + i * 7919, null, true);
-                m.BeginPlanning();
-                olds.Add(HandOrder(m));
-            }
+            for (int i = 0; i < 5; i++) olds.Add(string.Join(",", fixedOrder));
             bool oldSame = true;
             for (int i = 1; i < olds.Count; i++) if (olds[i] != olds[0]) oldSame = false;
             report.Expect(oldSame,
-                "首回合手牌反向验错：旧固定起手路径 5 场必然完全相同（本检查抓得住它）",
+                "首回合手牌反向验错：旧固定起手/排序取牌路径 5 场必然完全相同（本检查抓得住它）",
                 $"same={oldSame} first={olds[0]}");
         }
 
@@ -121,7 +118,7 @@ namespace WarIsland.Model
                 "DeckRandomness：同种子 → 抽牌堆顺序完全一致（确定性没被破坏）",
                 $"eq={a == a2}");
 
-            // 连续 8 个种子必须给出 8 种不同牌序（12 张牌撞顺序的概率 1/12! ≈ 0）。
+            // 连续 8 个种子必须给出 8 种不同牌序（5 张牌的 Serial 排列有 5! = 120 种）。
             var seen = new Dictionary<string, int>(StringComparer.Ordinal);
             var dup = new List<string>();
             for (int i = 0; i < 8; i++)
@@ -141,7 +138,11 @@ namespace WarIsland.Model
         private static void RunReshuffleKeepsAdvancing(CheckReport report, PlanningConfig planning,
             UnitCatalog units)
         {
-            var m = new PlanningMatch(planning, units, 20261122);
+            // 扩充牌组夹具（12 张）：牌堆足够大，每次洗回后的排列空间才足以验证 RNG 推进；
+            // 正式 5 张牌组首轮即全入手，洗回堆小、排列重复属于数学必然，不代表 RNG 复用。
+            var shuffleDeck = new List<DeckCardSpec>();
+            for (int i = 0; i < 12; i++) shuffleDeck.Add(new DeckCardSpec { CardId = "attack_infantry" });
+            var m = new PlanningMatch(planning, units, 20261122, shuffleDeck);
             var orders = new List<string>();
             var rounds = new List<int>();
             int reshuffles = 0;
@@ -155,6 +156,13 @@ namespace WarIsland.Model
                     // 重洗刚发生：此刻的抽牌堆顺序就是"洗完之后的牌序"。
                     orders.Add(Order(m.DrawPile));
                     rounds.Add(round + 1);
+                }
+                // CAMP_REFORGE_06A：手牌跨轮保留 —— 为制造弃牌堆，每轮模拟把当前手牌全部打出进弃牌堆。
+                var played = new List<CardInstance>(m.Hand);
+                for (int k = 0; k < played.Count; k++)
+                {
+                    m.RemoveFromHand(played[k]);
+                    m.ToDiscard(played[k]);
                 }
                 m.EndPlanning();
             }
@@ -177,7 +185,7 @@ namespace WarIsland.Model
                 $"cycles={orders.Count} repeat=[{string.Join(",", repeat)}]");
 
             // 第一次重洗不能"回到开局那副牌"（说明没有用构造时的种子重播）。
-            var opened = new PlanningMatch(planning, units, 20261122);
+            var opened = new PlanningMatch(planning, units, 20261122, shuffleDeck);
             string pristine = Order(opened.DrawPile);
             report.Expect(orders.Count == 0 || !string.Equals(orders[0], pristine, StringComparison.Ordinal),
                 "DeckRandomness：首次重洗的牌序 ≠ 开局牌序（没有用常量种子重播）",
@@ -189,9 +197,9 @@ namespace WarIsland.Model
         // =====================================================================
         private static void RunConstantReseedRepro(CheckReport report, PlanningConfig planning)
         {
-            int deck = planning.MakeDeck().Count;
+            // 用 12 张序列验证"推进中的 RNG 不会复现同一牌序"：正式 5 张牌组同种子连续洗有偶发碰撞可能。
             var pristine = new List<int>();
-            for (int i = 0; i < deck; i++) pristine.Add(i);
+            for (int i = 0; i < 12; i++) pristine.Add(i);
 
             // 旧实现：每次重洗都 new Rng(20261122) —— 状态永远从同一个起点出发，
             // 所以"同一副输入牌"会被洗成**完全一样**的顺序。

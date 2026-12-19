@@ -188,6 +188,7 @@ namespace WarIsland.Bridge
                 { "deck_size", probe.DeckSize },
                 { "deck_attack_infantry", probe.DeckAttackInfantry },
                 { "deck_defense_watchtower", probe.DeckDefenseWatchtower },
+                { "deck_general_war_cry", probe.DeckGeneralWarCry },
                 { "deck_build", probe.DeckBuild },
                 { "starter_barracks", probe.StarterBarracks },
                 { "starter_farm", probe.StarterFarm },
@@ -329,10 +330,10 @@ namespace WarIsland.Bridge
                 };
             }
 
-            // BATON_I-1：正式游玩**不吃固定起手** —— 首轮 5 张必须从洗好的抽牌堆里真随机抽，
-            // 否则种子再真随机，首轮手牌也永远一模一样（planning.json 的 hand.opening 只留给自检）。
+            // CAMP_REFORGE_06A：首轮起手与后续抽牌走同一条 DrawCards 真随机路径（无固定起手脚本）；
+            // 未打出的普通手牌跨规划回合保留，结束规划不再统一弃手。
             var session = new CampaignSession(units, rules, planning, arena, seed, instantTrain,
-                -1.0, -1.0, ToPlainDict(tuningDict), statuses, talents, enemyCatalog, null, -1.0, false);
+                -1.0, -1.0, ToPlainDict(tuningDict), statuses, talents, enemyCatalog, null, -1.0);
             int handle = _nextHandle++;
             _sessions[handle] = session;
             return new Godot.Collections.Dictionary
@@ -448,11 +449,28 @@ namespace WarIsland.Bridge
                 if (check.Ok)
                 {
                     foreach (ProductionRow row in preview.Rows)
+                    {
+                        var statuses = new Godot.Collections.Array();
+                        foreach (ActiveStatus st in row.Squad.Statuses)
+                            statuses.Add(new Godot.Collections.Dictionary
+                            {
+                                { "status_id", st.StatusId },
+                                { "stacks", st.Stacks },
+                            });
                         rows.Add(new Godot.Collections.Dictionary
                         {
                             { "unit", row.Squad.UnitId }, { "count", row.Squad.Units },
                             { "star", row.Squad.Star }, { "source", row.Source }, { "pass", row.Pass },
+                            // CAMP_REFORGE_05A：主体 / 替换 / 命令追加 / 外部追加必须能分开读。
+                            { "origin", row.Squad.Origin },
+                            { "origin_building", row.Squad.OriginBuilding },
+                            { "origin_building_id", row.Squad.OriginBuildingId },
+                            { "origin_tile", row.Squad.OriginTile },
+                            { "vigor", row.Vigor },
+                            // CAMP_REFORGE_05B：本次征募锁定的局部装备（铁匠铺）随预览一起给界面/探针。
+                            { "statuses", statuses },
                         });
+                    }
                 }
             }
             return new Godot.Collections.Dictionary
@@ -519,6 +537,36 @@ namespace WarIsland.Bridge
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
             BuildingOpPreview p = session.PreviewBuildingOp(fromTile, toTile, fromId, toId);
+            var support = new Godot.Collections.Array();
+            foreach (SupportLink link in p.SupportOut)
+            {
+                var effects = new Godot.Collections.Array();
+                foreach (StrategyEffect e in link.Effects)
+                {
+                    effects.Add(new Godot.Collections.Dictionary
+                    {
+                        { "op", e.Op },
+                        { "unit_id", e.UnitId },
+                        { "count", e.Count },
+                        { "status_id", e.StatusId },
+                        { "stacks", e.Stacks },
+                        { "capability", e.Capability },
+                    });
+                }
+                support.Add(new Godot.Collections.Dictionary
+                {
+                    { "from_tile", link.FromTile },
+                    { "from_def", link.FromDef },
+                    { "from_star", link.FromStar },
+                    { "to_tile", link.ToTile },
+                    { "to_cell_id", Grid9Topology.IdOf(link.ToTile) },
+                    { "to_def", link.ToDef },
+                    { "to_star", link.ToStar },
+                    { "strategy_id", link.StrategyId },
+                    { "capability", link.TargetCapability },
+                    { "effects", effects },
+                });
+            }
             return new Godot.Collections.Dictionary
             {
                 { "ok", p.Valid },
@@ -538,6 +586,8 @@ namespace WarIsland.Bridge
                 { "from_actions_after", p.FromActionsAfter },
                 { "to_actions_after", p.ToActionsAfter },
                 { "loses_star", p.LosesStar },
+                { "support_capable", p.SupportCapable },
+                { "support_out", support },
                 { "line", p.Line() },
             };
         }
@@ -628,9 +678,14 @@ namespace WarIsland.Bridge
             foreach (int t in targets.Empty) empty.Add(t);
             var stack = new Godot.Collections.Array();
             foreach (int t in targets.Stack) stack.Add(t);
+            string building = "";
+            string cardId = inst != null ? inst.DefId : (token ?? "");
+            if (session.Board.Cfg.Cards.TryGetValue(cardId, out CardDef cdef)) building = cdef.Building ?? "";
             d["ok"] = true;
             d["empty"] = empty;
             d["stack"] = stack;
+            // CAMP_REFORGE_05B：建造牌要落的建筑定义 → 悬停空格时按"假设新建筑"推演同排支援预览。
+            d["building"] = building;
             return d;
         }
 
@@ -642,7 +697,7 @@ namespace WarIsland.Bridge
         /// 悬停左右格时农场也会亮，玩家会误读成"这里有加成"。现在改走
         /// <see cref="BoardSession.NeighborContributions"/>：谁真的记了账才点亮谁。
         /// </summary>
-        public Godot.Collections.Dictionary CampaignNeighborPreview(int handle, int tile)
+        public Godot.Collections.Dictionary CampaignNeighborPreview(int handle, int tile, string buildingDef = "")
         {
             var d = new Godot.Collections.Dictionary
             {
@@ -657,10 +712,18 @@ namespace WarIsland.Bridge
             if (board.BuildingAt(tile) != null) return d;      // 只有空格需要"建在这里能吃到什么"
 
             var tiles = new Godot.Collections.Array();
-            List<NeighborContribution> list = board.NeighborContributions(tile);
+            // CAMP_REFORGE_05B：建造牌悬停空格 → 把"假设新建的建筑"放进只读推演（同排紧邻靠目标能力筛，
+            // 不能只按现有建筑求值，否则农场旁预览兵营永远不亮）。空串 = 不假设建筑（纯空格情报）。
+            List<NeighborContribution> list = string.IsNullOrEmpty(buildingDef)
+                ? board.NeighborContributions(tile)
+                : board.NeighborContributionsForBuilding(tile, buildingDef);
+            int totalUnits = 0;
+            double totalRange = 0.0;
             for (int i = 0; i < list.Count; i++)
             {
                 NeighborContribution c = list[i];
+                totalUnits += c.UnitsAdd;
+                totalRange += c.RangeAdd;
                 tiles.Add(new Godot.Collections.Dictionary
                 {
                     { "tile", c.FromTile },
@@ -672,11 +735,19 @@ namespace WarIsland.Bridge
                     { "range_add", c.RangeAdd },
                 });
             }
-            CellBuff buff = board.BuffAt(tile);
             d["ok"] = true;
             d["tiles"] = tiles;
-            d["units_add"] = buff.UnitsAdd;
-            d["range_add"] = buff.RangeAdd;
+            if (string.IsNullOrEmpty(buildingDef))
+            {
+                CellBuff buff = board.BuffAt(tile);
+                d["units_add"] = buff.UnitsAdd;
+                d["range_add"] = buff.RangeAdd;
+            }
+            else
+            {
+                d["units_add"] = totalUnits;
+                d["range_add"] = totalRange;
+            }
             return d;
         }
 
@@ -736,10 +807,41 @@ namespace WarIsland.Bridge
                     { "star", g.Star },
                 });
             }
+            // CAMP_REFORGE_05B：正式支援关系（我支援谁 / 谁支援我，含解析后的真实效果）。
+            var support = new Godot.Collections.Array();
+            foreach (TileSupportLinkInfo link in info.SupportLinks)
+            {
+                var effects = new Godot.Collections.Array();
+                foreach (TileSupportEffectInfo e in link.Effects)
+                {
+                    effects.Add(new Godot.Collections.Dictionary
+                    {
+                        { "op", e.Op },
+                        { "unit_id", e.UnitId },
+                        { "count", e.Count },
+                        { "status_id", e.StatusId },
+                        { "stacks", e.Stacks },
+                        { "capability", e.Capability },
+                        { "layer", e.Layer },
+                    });
+                }
+                support.Add(new Godot.Collections.Dictionary
+                {
+                    { "direction", link.Direction },
+                    { "other_tile", link.OtherTile },
+                    { "other_cell_id", link.OtherCellId },
+                    { "other_def", link.OtherDef },
+                    { "other_star", link.OtherStar },
+                    { "strategy_id", link.StrategyId },
+                    { "capability", link.Capability },
+                    { "effects", effects },
+                });
+            }
             return new Godot.Collections.Dictionary
             {
                 { "ok", true },
                 { "tile", info.Tile },
+                { "cell_id", info.CellId },
                 { "col", info.Col },
                 { "row", info.Row },
                 { "active", info.Active },
@@ -761,6 +863,8 @@ namespace WarIsland.Bridge
                 { "tags", tags },
                 { "garrison", garrison },
                 { "garrison_total", info.GarrisonUnits },
+                { "support_links", support },
+                { "support_capable", info.SupportCapable },
             };
         }
 
@@ -938,7 +1042,7 @@ namespace WarIsland.Bridge
             if (session == null) return Err("会话已失效");
             if (!session.Board.Cfg.Cards.TryGetValue(cardId ?? "", out CardDef card))
                 return Err("没有这张牌：" + cardId);
-            var inst = new CardInstance { DefId = card.Id, Star = 1 };
+            var inst = session.Match.NewInstance(card.Id, 1, false, false);
             session.Match.AddToHand(inst);
             return new Godot.Collections.Dictionary
             {
@@ -952,6 +1056,76 @@ namespace WarIsland.Bridge
         /// **截图/自检专用**：往手牌里发一张**已锻造 +** 的牌（坚毅+ 的指定废除浮层要用）。
         /// 正式玩法永远不会调它 —— 升级态由第 13 棒营火锻造写入。
         /// </summary>
+        /// <summary>
+        /// **截图/自检专用**：发一张带附魔的牌（回响 echo / 活力 vigor / 充能 refund…）。
+        /// 只改这张**手牌实例**的附魔快照，不写数据；正式玩法的附魔只来自营火锻造 / 事件 / 奖励。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugGrantEnchantedCard(int handle, string cardId,
+            string enchantEffect, int value)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!session.Board.Cfg.Cards.TryGetValue(cardId ?? "", out CardDef def))
+                return Err("没有这张牌：" + cardId);
+            if (!EnchantmentEffects.IsValid(enchantEffect))
+                return Err("没有这种附魔：" + enchantEffect);
+            var inst = session.Match.NewInstance(def.Id, 1, false, false);
+            inst.EnchantId = "ench_" + enchantEffect;
+            inst.EnchantEffect = enchantEffect;
+            inst.EnchantValue = Math.Max(value, 1);
+            session.Match.AddToHand(inst);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "token", inst.Token },
+                { "hand", session.Match.Hand.Count },
+            };
+        }
+
+        /// <summary>
+        /// **截图/自检专用（隔离场景）**：按正式数据结构临时造一张"生产命令牌"塞进手牌。
+        /// 用途：拍"人数不足替换 / 指定追加"这类正式卡池还没有的演示；`count=0`，
+        /// 只进这一场的内存 `Cards` 表 —— 永不出现在牌堆、不写磁盘、不进奖励池。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugGrantProductionCard(int handle, string mode,
+            string unitId, int count)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!ProductionModes.IsValid(mode)) return Err("没有这种生产方式：" + mode);
+            if (!ProductionModes.NeedsEntries(mode) && count > 0)
+                return Err("mode=base 不许指定人数（人数由建筑给）");
+            UnitDef unit = session.Board.Units.Get(unitId ?? "");
+            if (ProductionModes.NeedsEntries(mode) && (unit == null || !unit.Enabled))
+                return Err("没有这个兵种：" + unitId);
+            var def = new CardDef
+            {
+                Id = "debug_production",
+                DisplayName = "自检生产",
+                Rarity = CardRarities.Common,
+                Kind = CardKind.Strategy,
+                CardType = CardKinds.Strategy,
+                Lifecycle = CardLifecycles.Normal,
+                RequiredTileStrategy = TileStrategies.Recruit,
+                TargetMode = CardTargetModes.StrategyTile,
+                CostCp = 1,
+                Count = 0,
+                Production = new CardProductionDef { Present = true, Mode = mode },
+            };
+            if (ProductionModes.NeedsEntries(mode))
+                def.Production.Entries.Add(new ProductionEntry { UnitId = unit.Id, Count = Math.Max(count, 1) });
+            session.Board.Cfg.Cards[def.Id] = def;
+            var inst = session.Match.NewInstance(def.Id, 1, false, false);
+            session.Match.AddToHand(inst);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "token", inst.Token },
+                { "card_id", def.Id },
+                { "hand", session.Match.Hand.Count },
+            };
+        }
+
         /// <summary>**截图/自检专用**：给规划期加 CP（只给静帧验收凑牌，正式玩法没有这个入口）。</summary>
         public Godot.Collections.Dictionary CampaignDebugAddCp(int handle, int amount)
         {
@@ -1025,7 +1199,7 @@ namespace WarIsland.Bridge
             if (session == null) return Err("会话已失效");
             if (!session.Board.Cfg.Cards.TryGetValue(cardId ?? "", out CardDef card))
                 return Err("没有这张牌：" + cardId);
-            var inst = new CardInstance { DefId = card.Id, Star = 1, Upgraded = true };
+            var inst = session.Match.NewInstance(card.Id, 1, false, false, true);
             session.Match.AddToHand(inst);
             var dict = InfoDict(session);
             dict["ok"] = true;
@@ -1389,9 +1563,14 @@ namespace WarIsland.Bridge
                 { "exhaust_pile", session.Match.Exhaust.Count },
                 { "power_zone", session.Match.PowerZone.Count },
                 { "hand_count", st.HandCount },
+                { "opening_draw", st.OpeningDraw },
+                { "round_draw", st.RoundDraw },
+                { "hand_max", st.HandMax },
+                { "retain_unused_normal_cards", st.RetainUnusedNormalCards },
+                { "manual_discard", st.ManualDiscard },
                 { "hand", ToGodotArray(st.Hand) },
                 { "hand_cards", HandCardsArray(st.HandCards) },
-                // 2026-12-05 BATON_8：真实抽/弃/洗循环的流水（hand_sources 与 hand 一一对应）
+                // CAMP_REFORGE_06A：手牌来源与 hand 一一对应（draw / reshuffle）；保留牌沿用原来源
                 { "hand_sources", ToGodotArray(st.HandSources) },
                 { "reshuffle_count", st.ReshuffleThisRound },
                 { "enemy_comp", ToGodotArray(st.EnemyComp) },
@@ -2845,6 +3024,114 @@ namespace WarIsland.Bridge
                 ToPlainDict(levelsDict),
                 asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
                 asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05A 建筑驱动生产验收（P01~P24）：三档基础产量 / 转换·替换·追加 / 外部追加 /
+        /// 回响 / 预览事务 / 生产快照 / 旧牌兼容 / 数据校验 / 战场实体数。
+        /// 规则全在 Model（BoardSession + PlanningConfig + TriggerBus），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary CampReforge05SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = CampReforge05Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_05B 有序空间支援验收（Q01~Q20 / CASE_01~CASE_10 + 反向验证）：
+        /// 同排紧邻左优先单格 / 农场给养 / 铁匠铺局部装备 / 伐木场临时工事 / 快照锁定 / 数据校验。
+        /// 规则全在 Model（BoardSession + TriggerBus + CampaignSession），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary CampReforge05bSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = CampReforge05bChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_06A 正式初始牌组与牌堆循环验收（N01~N11）：
+        /// 初始 5 张 / 跨轮保留 / 临时费用清理 / 抽牌与洗回 / 满手边界 / 诅咒与废除 / 入口一致 / 05B 回归 / 数据反验。
+        /// 规则全在 Model（PlanningMatch + BoardSession + CampaignSession + PlanningConfig），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary CampReforge06SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = CampReforge06Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
                 ToPlainDict(statusDict), ToPlainDict(tuningDict), levelId);
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);
