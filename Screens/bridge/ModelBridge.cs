@@ -91,7 +91,8 @@ namespace WarIsland.Bridge
             var notes = new List<string>();
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
-            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；三权分立探针是规则探针，显式使用过渡三建筑测试初态。
+            var planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(ToPlainDict(planningDict)), units, notes);
             var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
             LevelDef level = levels.Get(levelId);
             if (level == null) return Err("找不到关卡：" + levelId);
@@ -395,6 +396,143 @@ namespace WarIsland.Bridge
                 { "ok", ok },
                 { "slots", ok ? session.Board.Blueprints.Slots.Count : 0 },
             };
+        }
+
+        // =================================================================
+        // CAMP_REFORGE_06B：常驻建筑蓝图（规划期 HUD / 真实输入 / 探针）
+        // 规则全部在 Model（BoardSession / CampaignSession）；桥只装箱，不重算费用/次数/合法性。
+        // =================================================================
+        /// <summary>
+        /// 常驻蓝图栏只读快照：`{ ok, count, slots[], owned[], planning, phase, planning_index,
+        /// first_round, cp, cp_cap, cp_cap_bonus, max_star }`。每个槽 = 槽位/装配/当前真实费用（含首轮优惠）/
+        /// 本轮剩余次数/可用性/原因。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignBlueprintState(int handle)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            List<BlueprintSlotInfo> slots = session.BlueprintSlots();
+            var arr = new Godot.Collections.Array();
+            foreach (BlueprintSlotInfo s in slots)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "slot", s.Slot },
+                    { "blueprint_id", s.BlueprintId },
+                    { "empty", s.Empty },
+                    { "owned", s.Owned },
+                    { "equipped", s.Equipped },
+                    { "base_cost_cp", s.BaseCostCp },
+                    { "discount", s.Discount },
+                    { "cost_cp", s.CostCp },
+                    { "uses_max", s.UsesMax },
+                    { "uses_remaining", s.UsesRemaining },
+                    { "first_round", s.FirstRound },
+                    { "planning", s.Planning },
+                    { "can_use", s.CanUse },
+                    { "reason", s.Reason },
+                });
+            }
+            var owned = new Godot.Collections.Array();
+            if (session.Board.Blueprints != null)
+                foreach (string id in session.Board.Blueprints.Owned) owned.Add(id);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "count", slots.Count },
+                { "slots", arr },
+                { "owned", owned },
+                { "planning", session.Board.PlanningActive && !session.Executing },
+                { "phase", session.PhaseName },
+                { "planning_index", session.Match.PlanningIndex },
+                { "first_round", session.Match.PlanningIndex == 1 },
+                { "cp", session.Match.Cp },
+                { "cp_cap", session.Board.Cfg.CpCap },
+                { "cp_cap_bonus", session.Match.CpCapBonus },
+                { "max_star", session.Board.Cfg.MaxStar },
+            };
+        }
+
+        /// <summary>蓝图拖拽的合法目标（空格新建 / 同名未满星直接升星）：`{ ok, blueprint_id, building, empty[], upgrade[] }`。</summary>
+        public Godot.Collections.Dictionary CampaignBlueprintTargets(int handle, string blueprintId)
+        {
+            var empty = new Godot.Collections.Array();
+            var upgrade = new Godot.Collections.Array();
+            var session = Session(handle);
+            if (session == null)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "ok", false }, { "error", "会话已失效" }, { "blueprint_id", blueprintId ?? "" },
+                    { "building", "" }, { "empty", empty }, { "upgrade", upgrade },
+                };
+            }
+            BlueprintTargets t = session.BlueprintTargetsFor(blueprintId);
+            foreach (int tile in t.Empty) empty.Add(tile);
+            foreach (int tile in t.Upgrade) upgrade.Add(tile);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "blueprint_id", blueprintId ?? "" },
+                { "building", blueprintId ?? "" },
+                { "empty", empty },
+                { "upgrade", upgrade },
+            };
+        }
+
+        /// <summary>蓝图预览（只读；不改 CP / 次数 / 棋盘 / 手牌）：字段与 Model.BlueprintPreview 一一对应。</summary>
+        public Godot.Collections.Dictionary CampaignBlueprintPreview(int handle, string blueprintId, int tile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BlueprintPreview p = session.PreviewBlueprint(blueprintId, tile);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", p.Valid },
+                { "valid", p.Valid },
+                { "reason", p.Reason },
+                { "blueprint_id", p.BlueprintId },
+                { "slot", p.Slot },
+                { "tile", p.Tile },
+                { "action", p.Action },
+                { "current_star", p.CurrentStar },
+                { "result_star", p.ResultStar },
+                { "base_cost_cp", p.BaseCostCp },
+                { "discount", p.Discount },
+                { "cost_cp", p.CostCp },
+                { "cp_now", p.CpNow },
+                { "cp_after", p.CpAfter },
+                { "uses_remaining", p.UsesRemaining },
+                { "uses_remaining_after", p.UsesRemainingAfter },
+                { "first_round", p.FirstRound },
+            };
+        }
+
+        /// <summary>
+        /// 蓝图正式执行唯一入口（松手时调）：内部重新核实当前权威状态（不信任拖动开始时的旧预览）。
+        /// 失败零扣费 / 零扣次 / 零棋盘变化；成功返回整份 InfoDict 并附 `blueprint = {...}`。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignBlueprintExecute(int handle, string blueprintId, int tile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BlueprintResult r = session.ExecuteBlueprintAt(blueprintId, tile);
+            var d = InfoDict(session);
+            d["blueprint"] = new Godot.Collections.Dictionary
+            {
+                { "ok", r.Ok },
+                { "reason", r.Reason },
+                { "blueprint_id", r.BlueprintId },
+                { "tile", r.Tile },
+                { "action", r.Action },
+                { "current_star", r.CurrentStar },
+                { "result_star", r.ResultStar },
+                { "base_cost_cp", r.BaseCostCp },
+                { "cost_cp", r.CostCp },
+                { "uses_remaining", r.UsesRemaining },
+                { "cp_after", r.CpAfter },
+            };
+            return d;
         }
 
         private CampaignSession Session(int handle)
@@ -4254,7 +4392,8 @@ namespace WarIsland.Bridge
             var notes = new List<string>();
             var rules = CombatRules.FromDict(ToPlainDict(combatDict));
             var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
-            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；附魔探针以显式过渡营地测试初态跑真实出牌。
+            var planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(ToPlainDict(planningDict)), units, notes);
             var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
             var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
             var scrolls = ScrollCatalog.FromDict(ToPlainDict(scrollsDict), notes);

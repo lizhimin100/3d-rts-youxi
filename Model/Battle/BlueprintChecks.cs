@@ -37,7 +37,9 @@ namespace WarIsland.Model
             var notes = new List<string>();
             CombatRules rules = CombatRules.FromDict(combatDict);
             UnitCatalog units = UnitCatalog.FromDict(unitsDict, rules, notes);
-            PlanningConfig planning = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘（由 06B 专项 B601~B632 断言）；
+            // 本 02 底层专项的 BP01~BP20 依赖开局三建筑做升星/旧建造牌回归，显式构造测试初态。
+            PlanningConfig planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
             StatusCatalog statuses = StatusCatalog.FromDict(statusDict, notes);
             EnemyCatalog catalog = EnemyCatalog.FromDict(enemiesDict, notes);
             LevelSet levels = LevelSet.FromDict(levelsDict, units, notes);

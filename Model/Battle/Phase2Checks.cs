@@ -62,7 +62,11 @@ namespace WarIsland.Model
 
             var rules = CombatRules.FromDict(combatDict);
             var units = UnitCatalog.FromDict(unitsDict, rules, notes);
-            var planning = PlanningConfig.FromDict(planningDict, units, notes);
+            var officialNotes = new List<string>();
+            PlanningConfig officialPlanning = PlanningConfig.FromDict(planningDict, units, officialNotes);
+            // CAMP_REFORGE_06B：正式数据是九格空盘开局；本专项依赖过渡三建筑的断言
+            // 迁移为**显式测试初态**（克隆配置 + 写入 A2 兵营 / B1 农场 / A4 哨塔），不改正式数据。
+            var planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
             var levels = LevelSet.FromDict(levelsDict, units, notes);
             var tuning = BattleTuning.FromDict(tuningDict);
 
@@ -104,6 +108,11 @@ namespace WarIsland.Model
                 "棋盘是正式九格（A 排 5 列 + B 排 4 列，2 行）",
                 $"{planning.Topology} {planning.Cols}×{planning.Rows}");
 
+            // CAMP_REFORGE_06B：正式开局 = 九格空盘（board.start=[]）；过渡三建筑只在显式测试初态里出现。
+            int officialStarts = officialPlanning.StartBuildings.Count;
+            report.Expect(officialStarts == 0 && officialPlanning.Validate(units).Count == 0,
+                "正式开局预设 = 九格空盘（board.start=[]，无 3D 基地、无预放建筑）",
+                $"start={officialStarts} errors={officialPlanning.Validate(units).Count}");
             int keepCnt = 0, farmCnt = 0, producerCnt = 0, defenseCnt = 0;
             foreach (StartBuilding sb in planning.StartBuildings)
             {
@@ -116,7 +125,7 @@ namespace WarIsland.Model
                 }
             }
             report.Expect(keepCnt == 0 && farmCnt == 1 && producerCnt == 1 && defenseCnt == 1,
-                "开局预设 = 1 农场 + 1 兵营 + 1 哨塔（无 3D 基地）",
+                "显式测试初态（迁移自旧过渡开局）= 1 农场 + 1 兵营 + 1 哨塔（无 3D 基地）",
                 $"{keepCnt}/{farmCnt}/{producerCnt}/{defenseCnt}");
 
             // ---- 4. 关卡 ----

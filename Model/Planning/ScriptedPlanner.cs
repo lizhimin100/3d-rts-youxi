@@ -215,7 +215,103 @@ namespace WarIsland.Model
                     }
                 }
             }
+
+            // CAMP_REFORGE_06B：正式九格空盘开局 —— 蓝图是正式建筑入口（初始牌组没有普通建造牌也要先建营地）。
+            // 只走正式蓝图命令（BlueprintSlots / BlueprintTargetsFor / PreviewBlueprint / ExecuteBlueprint），
+            // 首轮 0 费来自正式 first_round_discount，不是测试注入的免费建筑。
+            if (cfg.Blueprints != null && cfg.Blueprints.Loaded)
+            {
+                foreach (BlueprintSlotInfo slot in board.BlueprintSlots())
+                {
+                    if (slot == null || slot.Empty || !slot.Owned || !slot.Planning) continue;
+                    if (slot.UsesRemaining <= 0) continue;
+                    if (slot.CostCp > m.Cp) continue;
+                    string bpId = slot.BlueprintId;
+                    if (blocked.Contains("bp:" + bpId)) continue;
+                    double score;
+                    if (slot.CostCp <= 0)
+                    {
+                        // 免费机会（首轮优惠 / 0 费）：一定用掉，优先级高于出牌。
+                        if (bpId == "barracks") score = producers < 2 ? 300 : 60;
+                        else if (bpId == "farm") score = farms < 3 ? 210 : 40;
+                        else if (bpId == "watchtower") score = defenses < 2 ? 230 : 40;
+                        else score = 50;
+                    }
+                    else
+                    {
+                        // 要花 CP：只在"没它对应的牌就打不出去"时优先，其余让位给部队牌（保留既有测试目的）。
+                        if (bpId == "barracks") score = producers == 0 ? 400 : 18;
+                        else if (bpId == "watchtower") score = defenses == 0 ? 350 : 14;
+                        else if (bpId == "farm") score = producers == 0 ? 30 : 12;
+                        else score = 10;
+                    }
+                    if (menSoFar == 0 && m.Cp - slot.CostCp <= 0 && score < 300) score *= 0.6;
+
+                    BlueprintTargets targets = board.BlueprintTargetsFor(bpId);
+                    if (!targets.Any) continue;
+                    int tile;
+                    bool upgrade = false;
+                    if (targets.Empty.Count > 0)
+                    {
+                        tile = ChooseBlueprintBuildTile(board, targets.Empty, bpId);
+                    }
+                    else if (targets.Upgrade.Count > 0)
+                    {
+                        tile = targets.Upgrade[0];
+                        upgrade = true;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+                    if (tile <= 0) continue;
+                    BlueprintPreview pv = board.PreviewBlueprint(bpId, tile);
+                    if (!pv.Valid) continue;
+                    string bid = bpId;
+                    int chosen = tile;
+                    list.Add(new Candidate
+                    {
+                        Score = score + (upgrade ? 20 : 0),
+                        Key = "bp:" + bpId,
+                        Run = () => board.ExecuteBlueprint(bid, chosen).Ok,
+                    });
+                }
+            }
             return list;
+        }
+
+        /// <summary>蓝图新建落点（纯决策口径）：优先贴已有建筑；农场优先贴同排兵营以吃到左优先给养。</summary>
+        private static int ChooseBlueprintBuildTile(BoardSession board, List<int> empties, string buildingId)
+        {
+            if (empties == null || empties.Count == 0) return 0;
+            int best = empties[0];
+            int bestScore = -1;
+            foreach (int t in empties)
+            {
+                int score = 0;
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    int n = board.Arena.Neighbor(t, dir);
+                    BoardBuilding nb = n > 0 ? board.BuildingAt(n) : null;
+                    if (nb == null) continue;
+                    score += nb.DefId == "farm" || nb.DefId == "watchtower" ? 3 : 1;
+                }
+                if (string.Equals(buildingId, "farm", StringComparison.Ordinal))
+                {
+                    int left = Grid9Topology.Left(t);
+                    int right = Grid9Topology.Right(t);
+                    BoardBuilding lb = left > 0 ? board.BuildingAt(left) : null;
+                    BoardBuilding rb = right > 0 ? board.BuildingAt(right) : null;
+                    if (rb != null && rb.DefId == "barracks") score += 6;
+                    if (lb != null && lb.DefId == "barracks") score += 4;
+                }
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = t;
+                }
+            }
+            return best;
         }
 
         /// <summary>

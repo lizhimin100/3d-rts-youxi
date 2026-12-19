@@ -44,6 +44,7 @@
 [ext_resource type="PackedScene" path="res://Screens/hud/NestedTooltipManager.tscn" id="46_tooltip"]
 [ext_resource type="PackedScene" path="res://Screens/hud/HandCardPicker.tscn" id="47_picker"]
 [ext_resource type="PackedScene" path="res://Screens/hud/PermanentBadge.tscn" id="48_badge"]
+[ext_resource type="PackedScene" path="res://Screens/hud/蓝图栏.tscn" id="51_bpbar"]
 [ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_hit_flash.svg" id="47_avatar_flash"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hp_trail.tres" id="49_hp_trail"]
 [ext_resource type="Texture2D" path="res://Content/ui/textures/avatar_shatter_mask.png" id="50_shatter"]
@@ -769,6 +770,10 @@ mouse_filter = 2
 script = ExtResource("10_hand")
 
 [node name="CardAnimationLayer" parent="." instance=ExtResource("11_anim")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="BlueprintBar" parent="." instance=ExtResource("51_bpbar")]
 unique_name_in_owner = true
 layout_mode = 1
 

@@ -685,61 +685,32 @@ func _check_planning_data() -> void:
 	for b3 in doc.get("buildings", []):
 		build_defs[String((b3 as Dictionary).get("id", ""))] = b3
 
+	# CAMP_REFORGE_06B：正式九格空盘开局 —— board.start 为空数组（不再预放过渡三建筑）。
 	var start: Array = board.get("start", [])
-	var keep := 0
-	var farms := 0
-	var producers := 0
-	var defenses := 0
-	var cell_bad: Array[String] = []
-	for sb in start:
-		var row3: Dictionary = sb
-		var bid := String(row3.get("building", ""))
-		var def: Dictionary = build_defs.get(bid, {})
-		var kind := String(def.get("kind", ""))
-		if kind == "keep":
-			keep += 1
-			continue
-		if String(def.get("tag", "")) == "farm":
-			farms += 1
-		if kind == "producer":
-			producers += 1
-		if kind == "defense":
-			defenses += 1
-		var col := int(row3.get("col", -1))
-		var rw := int(row3.get("row", -1))
-		var legal := false
-		if rw == 0:
-			legal = col >= 0 and col < 5
-		elif rw == 1:
-			legal = col >= 0 and col < 4
-		if not legal:
-			cell_bad.append("%s(%d,%d)" % [bid, col, rw])
-	_ok("开局预设 = 九格内 1 农场 + 1 兵营 + 1 哨塔（**无 3D 基地**，坐标都在 (col,row) 内）",
-		keep == 0 and farms == 1 and producers == 1 and defenses == 1 and cell_bad.is_empty(),
-		"基%d 农%d 产%d 防%d %s" % [keep, farms, producers, defenses, ", ".join(cell_bad)])
-
-	var barracks_cell: Array = []
-	var farm_cell: Array = []
-	var tower_cell: Array = []
-	for sb2 in start:
-		var r4: Dictionary = sb2
-		var bid4 := String(r4.get("building", ""))
-		if bid4 == "barracks":
-			barracks_cell = [int(r4.get("col", -1)), int(r4.get("row", -1))]
-		elif bid4 == "farm":
-			farm_cell = [int(r4.get("col", -1)), int(r4.get("row", -1))]
-		elif bid4 == "watchtower":
-			tower_cell = [int(r4.get("col", -1)), int(r4.get("row", -1))]
-	var same_row_adjacent := false
-	if barracks_cell.size() == 2 and farm_cell.size() == 2:
-		same_row_adjacent = farm_cell[1] == barracks_cell[1] and absi(int(farm_cell[0]) - int(barracks_cell[0])) == 1
-	# CAMP_REFORGE_05B：过渡开局位置保持不动（A2 兵营 / B1 农场 / A4 哨塔）；给养改同排紧邻单格，
-	# 农场 B1 与兵营 A2 不同排 → 首回合不再有跨行给养（专项验收用独立合法营地布局）。
-	_ok("农场与兵营不同排 → 过渡开局不触发同排紧邻给养（不保留隐藏跨行给养）", not same_row_adjacent,
-		"兵营%s 农场%s 哨塔%s" % [str(barracks_cell), str(farm_cell), str(tower_cell)])
-	_ok("开局三建筑坐标保持不动 = barracks A2(1,0) / farm B1(0,1) / watchtower A4(3,0)",
-		farm_cell == [0, 1] and barracks_cell == [1, 0] and tower_cell == [3, 0],
-		"farm%s barracks%s watchtower%s" % [str(farm_cell), str(barracks_cell), str(tower_cell)])
+	_ok("CAMP_REFORGE_06B 正式九格空盘开局（board.start=[] 为空数组，无预放三建筑 / 无 3D 基地）",
+		start.is_empty(), "start=%s" % str(start))
+	_ok("CAMP_REFORGE_06B 空盘说明同步（note/start_note 写明 06B 空盘开局，不再写过渡三建筑预放）",
+		String(board.get("start_note", "")).contains("CAMP_REFORGE_06B")
+		and String(board.get("start_note", "")).contains("为空") or String(board.get("start_note", "")).contains("空盘"),
+		String(board.get("start_note", "")).left(120))
+	var bps: Dictionary = doc.get("blueprints", {})
+	var loadout: Array = bps.get("initial_loadout", [])
+	var owned: Array = bps.get("initial_owned", [])
+	_ok("CAMP_REFORGE_06B 正式蓝图装配：5 槽 = 兵营/农场/哨塔/空/空（空槽保留为 \"\"），初始拥有 3 张",
+		int(bps.get("slots", 0)) == 5 and loadout.size() == 5
+		and String(loadout[0]) == "barracks" and String(loadout[1]) == "farm"
+		and String(loadout[2]) == "watchtower" and String(loadout[3]) == "" and String(loadout[4]) == ""
+		and owned.size() == 3 and owned.has("barracks") and owned.has("farm") and owned.has("watchtower"),
+		"slots=%d loadout=%s owned=%s" % [int(bps.get("slots", 0)), str(loadout), str(owned)])
+	var bp_costs: Dictionary = bps.get("costs", {})
+	_ok("CAMP_REFORGE_06B 蓝图配置：每轮 1 次 / 首轮优惠 -1 / 7 项费用只映射已存在可建造建筑（含 0 费不误改）",
+		int(bps.get("uses_per_round", 0)) == 1 and int(bps.get("first_round_discount", 0)) == 1
+		and bp_costs.size() == 7 and int(bp_costs.get("barracks", -1)) == 1
+		and int(bp_costs.get("farm", -1)) == 1 and int(bp_costs.get("watchtower", -1)) == 1
+		and int(bp_costs.get("archery_range", -1)) == 1 and int(bp_costs.get("blacksmith", -1)) == 2
+		and int(bp_costs.get("lumber_mill", -1)) == 1 and int(bp_costs.get("town_hall", -1)) == 3,
+		"use=%d disc=%d costs=%s" % [int(bps.get("uses_per_round", 0)),
+			int(bps.get("first_round_discount", 0)), str(bp_costs)])
 
 	# ---- 地块策略表（BATON_9 统一策略总线：active = 卡牌准入；passive = 自动记账）----
 	var strat_doc: Dictionary = doc.get("tile_strategies", {})
@@ -961,7 +932,8 @@ func _check_three_way_split() -> void:
 		int(p.get("deck_size", 0)) == 5 and int(p.get("deck_attack_infantry", 0)) == 3
 		and int(p.get("deck_defense_watchtower", 0)) == 1
 		and int(p.get("deck_general_war_cry", 0)) == 1 and int(p.get("deck_build", 0)) == 0)
-	_ok("开局三建筑 = 1 兵营 + 1 农场 + 1 哨塔（无基地；奖励池样例卡 %d 张）" % int(p.get("reward_sample_cards", 0)),
+	# CAMP_REFORGE_06B：三权分立探针用**显式过渡营地测试初态**跑规则；正式空盘开局由 planning_data / 06B 专项断言。
+	_ok("三权分立探针（显式测试初态）= 1 兵营 + 1 农场 + 1 哨塔（无基地；奖励池样例卡 %d 张）" % int(p.get("reward_sample_cards", 0)),
 		int(p.get("starter_barracks", 0)) == 1 and int(p.get("starter_farm", 0)) == 1
 		and int(p.get("starter_watchtower", 0)) == 1 and int(p.get("starter_keep", 0)) == 0)
 
@@ -1443,7 +1415,7 @@ func _check_round_loop() -> void:
 	var mdl := _mdl()
 	if mdl == null:
 		return
-	var h := _new_session(mdl)
+	var h := _new_session(mdl, true)
 	if h <= 0:
 		_ok("建战役会话", false, "CampaignNew 失败")
 		return
@@ -1552,7 +1524,7 @@ func _check_enemies_and_allocation() -> void:
 			if String(line).begins_with("FAIL"):
 				print("  · " + String(line))
 
-	var h := _new_session(mdl)
+	var h := _new_session(mdl, true)
 	if h <= 0:
 		_ok("多敌人会话建得起来", false, "CampaignNew 失败")
 		return
@@ -3330,8 +3302,9 @@ func _check_base_removed() -> void:
 	var ids := {}
 	for row in board:
 		ids[String((row as Dictionary).get("id", ""))] = true
-	_ok("会话棋盘 3 座建筑且没有 keep（%s）" % str(ids.keys()),
-		board.size() == 3 and not ids.has("keep"), "n=%d" % board.size())
+	# CAMP_REFORGE_06B：正式会话开局 = 九格空盘（0 座建筑、无 keep）。
+	_ok("正式开局会话棋盘为空盘（0 座建筑、无 keep）",
+		board.size() == 0 and not ids.has("keep"), "n=%d" % board.size())
 
 
 # ===========================================================================
@@ -3347,6 +3320,11 @@ func _check_runtime_interactions() -> void:
 	for _i in 6:
 		await process_frame
 	await create_timer(1.1).timeout
+	# CAMP_REFORGE_06B：正式开局为空盘；旧交互检查用正式蓝图命令显式搭出过渡营地测试初态。
+	_ok("运行时：正式蓝图命令搭出测试初态营地（A2 兵营 + B1 农场 + A4 哨塔）",
+		bool(inst.call("debug_apply_transition_camp")), "debug_apply_transition_camp failed")
+	await create_timer(0.35).timeout
+	await process_frame
 	var card := _find_ui(inst, "StrategyCard_attack_infantry")
 	_ok("运行时：起手有可单击的产兵策略牌", card != null, "找不到 StrategyCard_attack_infantry")
 	if card == null:
@@ -4440,8 +4418,8 @@ func _check_baton_b() -> void:
 	if mdl == null:
 		_ok("BATON_B 探针可用", false, "ModelBridge 不可用")
 		return
-	# ① 运行时棋盘 九格 + A2/B1/A4 开局（走真实会话，不读源码）
-	var h := _new_session(mdl)
+	# ① 运行时棋盘 九格 + 显式测试初态 A2/B1/A4（走真实会话与正式蓝图命令，不读源码）
+	var h := _new_session(mdl, true)
 	if h > 0:
 		var arena: Dictionary = mdl.call("BattleArenaInfo", h)
 		var xs := {}
@@ -4467,7 +4445,7 @@ func _check_baton_b() -> void:
 		for raw2 in (mdl.call("CampaignBoard", h) as Array):
 			var b: Dictionary = raw2
 			cells["%d,%d" % [int(b.get("col", -1)), int(b.get("row", -1))]] = String(b.get("id", ""))
-		_ok("运行时开局 = barracks A2(1,0) / farm B1(0,1) / watchtower A4(3,0)",
+		_ok("运行时测试初态 = barracks A2(1,0) / farm B1(0,1) / watchtower A4(3,0)（正式蓝图命令搭出）",
 			String(cells.get("0,1", "")) == "farm" and String(cells.get("1,0", "")) == "barracks"
 			and String(cells.get("3,0", "")) == "watchtower", str(cells))
 		mdl.call("CampaignFree", h)
@@ -5639,7 +5617,10 @@ func _find_row(doc: Dictionary, key: String, id: String) -> Dictionary:
 	return {}
 
 
-func _new_session(mdl: RefCounted) -> int:
+## 建一局无头战役会话。`with_camp=true` 时用**正式蓝图命令**（首轮 0 费）显式搭出
+## 历史过渡营地（A2 兵营 + B1 农场 + A4 哨塔）—— 仅供依赖过渡三建筑的旧检查迁移；
+## 默认 `with_camp=false` 保持 06B 正式九格空盘开局，不污染正式开局断言。
+func _new_session(mdl: RefCounted, with_camp: bool = false) -> int:
 	var res: Dictionary = mdl.call("CampaignNew",
 		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
 		JsonFile.read_dict(PLANNING_JSON, {}), _json_level(), _json_shell(),
@@ -5651,6 +5632,9 @@ func _new_session(mdl: RefCounted) -> int:
 		return 0
 	var h := int(res.get("handle", 0))
 	mdl.call("CampaignBeginPlanning", h)
+	if with_camp and h > 0:
+		for step in [["barracks", 3], ["farm", 7], ["watchtower", 5]]:
+			mdl.call("CampaignBlueprintExecute", h, String(step[0]), int(step[1]))
 	return h
 
 
@@ -8632,6 +8616,9 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 	for _i in 8:
 		await process_frame
 	await create_timer(1.2).timeout
+	# CAMP_REFORGE_06B：正式开局为空盘；连环说明检查依赖营地建筑，用正式蓝图命令显式搭测试初态。
+	inst.call("debug_apply_transition_camp")
+	await create_timer(0.35).timeout
 	var hud := inst.find_child("BattleHUD", true, false) as Control
 	var stage := inst.find_child("EnemyBar", true, false) as Control
 	if hud == null or stage == null:
@@ -9220,6 +9207,9 @@ func _check_baton14() -> void:
 		for _i in 6:
 			await process_frame
 		await create_timer(1.0).timeout
+		# CAMP_REFORGE_06B：正式开局为空盘；赠予起手训练需先有营地，显式测试初态。
+		battle.call("debug_apply_transition_camp")
+		await create_timer(0.35).timeout
 		# BATON_I-1：名册改为**真实幸存者**（不再算正在倒地的尸体）后点数变少，
 		# 这里补 8 名步兵（真实 BattleSpawn，不改任何数值）确保足够喂死最低血的那名敌人。
 		var enter_ok := bool(battle.call("debug_enter_allocation", true, 8))
@@ -9404,6 +9394,9 @@ func _check_baton2() -> void:
 		for _i in 6:
 			await process_frame
 		await create_timer(1.0).timeout
+		# CAMP_REFORGE_06B：正式开局为空盘；旧结算检查用正式蓝图命令显式搭测试初态。
+		b.call("debug_apply_transition_camp")
+		await create_timer(0.35).timeout
 		var enter := bool(b.call("debug_enter_allocation", true))
 		# VICTORY_HOLD 的"站稳"时长（默认 0.32s）之后才开放选敌 → 状态机应已推进到 target_select。
 		await create_timer(0.6).timeout
@@ -9543,6 +9536,9 @@ func _check_baton11_settlement_flow() -> void:
 	for _i in 6:
 		await process_frame
 	await create_timer(1.2).timeout
+	# CAMP_REFORGE_06B：正式开局为空盘；旧结算流检查用正式蓝图命令显式搭测试初态。
+	inst.call("debug_apply_transition_camp")
+	await create_timer(0.35).timeout
 
 	# ① 胜方：幸存单位原地化身金色光团（先 morph，再进分伤）
 	var morph_started := bool(inst.call("debug_enter_orb_morph"))
@@ -9564,6 +9560,8 @@ func _check_baton11_settlement_flow() -> void:
 	for _i in 4:
 		await process_frame
 	await create_timer(0.4).timeout
+	inst.call("debug_apply_transition_camp")
+	await create_timer(0.35).timeout
 	var enter_ok := bool(inst.call("debug_enter_battle_units"))
 	var hover_ok := bool(inst.call("debug_hover_unit"))
 	var fp := str(inst.get("focus_card_probe"))
@@ -10546,6 +10544,8 @@ func _check_baton_f_text() -> void:
 		"state": true, "tile": true, "type": true, "used": true, "line": true,
 		# CAMP_REFORGE_05B：支援关系文案（目标格 / 建筑名 / 效果串）
 		"cell": true, "building": true, "effect": true,
+		# CAMP_REFORGE_06B：蓝图栏文案（原价 / 首轮优惠折扣）
+		"base": true, "discount": true,
 	}
 	var f := FileAccess.open("res://Content/i18n/ui.csv", FileAccess.READ)
 	if f == null:
@@ -11072,6 +11072,9 @@ func _check_grid9_interaction() -> void:
 	for _i in 6:
 		await process_frame
 	await create_timer(1.1).timeout
+	# CAMP_REFORGE_06B：正式开局为空盘；九格真实拖牌检查用正式蓝图命令显式搭测试初态。
+	var camp_ok := bool(inst.call("debug_apply_transition_camp"))
+	await create_timer(0.35).timeout
 	var h := int(inst.get("_handle"))
 	var mdl := _mdl()
 	if h <= 0 or mdl == null:
@@ -11079,8 +11082,8 @@ func _check_grid9_interaction() -> void:
 		inst.queue_free()
 		return
 	var board_rows: Array = mdl.call("CampaignBoard", h)
-	_ok("九格交互：开局 3 座建筑（A2 兵营 / B1 农场 / A4 哨塔）",
-		board_rows.size() == 3, "n=%d" % board_rows.size())
+	_ok("九格交互：显式测试初态 3 座建筑（A2 兵营 / B1 农场 / A4 哨塔）",
+		camp_ok and board_rows.size() == 3, "n=%d camp=%s" % [board_rows.size(), str(camp_ok)])
 
 	# G13-A：A 行真实拖牌（attack_infantry → A2 兵营）
 	var cp0 := int((inst.get("_state") as Dictionary).get("cp", -1))
@@ -11377,10 +11380,13 @@ func _check_camp_action_interaction() -> void:
 	for _i in 6:
 		await process_frame
 	await create_timer(1.1).timeout
+	# CAMP_REFORGE_06B：正式开局为空盘；旧建筑拖动交互检查用正式蓝图命令显式搭测试初态。
+	var camp_ok := bool(inst.call("debug_apply_transition_camp"))
+	await create_timer(0.35).timeout
 	var h := int(inst.get("_handle"))
 	var mdl := _mdl()
-	if h <= 0 or mdl == null:
-		_ok("建筑拖动交互：正式会话可用", false, "handle=%d" % h)
+	if h <= 0 or mdl == null or not camp_ok:
+		_ok("建筑拖动交互：正式会话与测试营地可用", false, "handle=%d camp=%s" % [h, str(camp_ok)])
 		inst.queue_free()
 		return
 
@@ -11613,6 +11619,9 @@ func _check_result01() -> void:
 		for _i in 6:
 			await process_frame
 		await create_timer(1.0).timeout
+		# CAMP_REFORGE_06B：正式开局为空盘；旧分配池检查用正式蓝图命令显式搭测试初态。
+		inst.call("debug_apply_transition_camp")
+		await create_timer(0.35).timeout
 		# CAMP_REFORGE_05B：过渡开局 B1 农场不再跨行给养 → 3 张起手牌总权重下降；补兵夹具提到 24 仍验 >48 池（阈值不降）。
 		var enter_ok := bool(inst.call("debug_enter_allocation", false, 24))
 		await create_timer(0.6).timeout
@@ -11844,13 +11853,16 @@ func _check_camp_reforge06_entry(mdl: RefCounted) -> void:
 		"run_deck=%d solo=[%s] exp=[%s]" % [from_run.size(), solo_sig, exp_sig])
 	var dirty_ok := false
 	if exp_h > 0:
+		# CAMP_REFORGE_06B：正式开局为空盘 → 先用正式蓝图命令（首轮 0 费）在 A2 建兵营再打训练牌。
+		var bp0: Dictionary = mdl.call("CampaignBlueprintExecute", exp_h, "barracks", 3)
 		var p1: Dictionary = mdl.call("CampaignPlayAt", exp_h, "attack_infantry", 3)
 		var p2: Dictionary = mdl.call("CampaignStrategy", exp_h, "general_war_cry")
 		var after_play: Dictionary = mdl.call("CampaignInfo", exp_h)
 		mdl.call("CampaignEndPlanning", exp_h)
 		var after_end: Dictionary = mdl.call("CampaignInfo", exp_h)
 		var after_next: Dictionary = mdl.call("CampaignBeginPlanning", exp_h)
-		dirty_ok = bool((p1.get("play", {}) as Dictionary).get("ok", false)) \
+		dirty_ok = bool((bp0.get("blueprint", {}) as Dictionary).get("ok", false)) \
+			and bool((p1.get("play", {}) as Dictionary).get("ok", false)) \
 			and bool((p2 as Dictionary).get("played", false)) \
 			and int(after_play.get("hand_count", -1)) == 3 \
 			and int(after_end.get("hand_count", -1)) == 3 \

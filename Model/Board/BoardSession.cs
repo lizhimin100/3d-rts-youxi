@@ -208,6 +208,8 @@ namespace WarIsland.Model
         private bool _planningActive;
 
         public int PlanningIndex => Match.PlanningIndex;
+        /// <summary>当前是否处于规划阶段（BeginPlanning 置真 / EndPlanning 置假；蓝图与建筑操作的门禁）。</summary>
+        public bool PlanningActive => _planningActive;
         public int LastEconomyCp { get; private set; }
         public IReadOnlyList<string> Log => _log;
 
@@ -686,6 +688,117 @@ namespace WarIsland.Model
             return _blueprintUsesLeft.TryGetValue(blueprintId, out int n) ? n : 0;
         }
 
+        /// <summary>首轮优惠折扣（唯一口径；预览、执行与常驻蓝图栏共用）。</summary>
+        private int BlueprintDiscountFor(bool firstRound)
+        {
+            return firstRound ? Math.Max(Cfg.Blueprints.FirstRoundDiscount, 0) : 0;
+        }
+
+        /// <summary>实付 CP = max(0, 基础费用 - 折扣)（唯一口径）。</summary>
+        private static int BlueprintPayable(int baseCost, int discount)
+        {
+            return Math.Max(0, baseCost - discount);
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_06B：常驻蓝图栏单槽的只读快照（槽位 / 装配 / 当前真实费用 / 本轮剩余次数 / 可用性）。
+        /// 与 <see cref="EvaluateBlueprint"/> 共用同一份费用与次数口径，界面不许自己重算。
+        /// </summary>
+        public BlueprintSlotInfo BlueprintSlot(int slot)
+        {
+            IReadOnlyList<string> slots = Blueprints != null ? Blueprints.Slots : null;
+            string id = slots != null && slot >= 0 && slot < slots.Count ? (slots[slot] ?? "") : "";
+            var info = new BlueprintSlotInfo { Slot = slot, BlueprintId = id };
+            if (string.IsNullOrEmpty(id))
+            {
+                info.Empty = true;
+                info.Reason = BlueprintReasons.EmptySlot;
+                return info;
+            }
+            if (Cfg.Blueprints == null || !Cfg.Blueprints.IsKnownBlueprint(id))
+            {
+                info.Reason = BlueprintReasons.UnknownBlueprint;
+                return info;
+            }
+            info.Owned = Blueprints != null && Blueprints.IsOwned(id);
+            info.Equipped = true;
+            info.UsesMax = Math.Max(Cfg.Blueprints.UsesPerRound, 0);
+            info.Planning = _planningActive && Match.PlanningIndex > 0;
+            info.FirstRound = Match.PlanningIndex == 1;
+            info.UsesRemaining = BlueprintUsesRemaining(id);
+            if (!Cfg.Blueprints.TryBaseCost(id, out int baseCost))
+            {
+                info.Reason = BlueprintReasons.CostMissing;
+                return info;
+            }
+            info.BaseCostCp = baseCost;
+            info.Discount = BlueprintDiscountFor(info.FirstRound);
+            info.CostCp = BlueprintPayable(baseCost, info.Discount);
+            if (!info.Owned)
+            {
+                info.Reason = BlueprintReasons.NotOwned;
+                return info;
+            }
+            if (!info.Planning)
+            {
+                info.Reason = BlueprintReasons.NotPlanning;
+                return info;
+            }
+            if (info.UsesRemaining <= 0)
+            {
+                info.Reason = BlueprintReasons.UsesExhausted;
+                return info;
+            }
+            if (Match.Cp < info.CostCp)
+            {
+                info.Reason = BlueprintReasons.NoCp;
+                return info;
+            }
+            info.CanUse = true;
+            info.Reason = BlueprintReasons.Ok;
+            return info;
+        }
+
+        /// <summary>常驻蓝图栏全部槽位（固定 SlotCount 槽；空槽也返回，顺序 = 装配顺序）。</summary>
+        public List<BlueprintSlotInfo> BlueprintSlots()
+        {
+            var list = new List<BlueprintSlotInfo>();
+            int count = Cfg.Blueprints != null ? Math.Max(Cfg.Blueprints.SlotCount, 0) : 0;
+            for (int i = 0; i < count; i++) list.Add(BlueprintSlot(i));
+            return list;
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_06B：蓝图拖拽的合法目标（只读；与 EvaluateBlueprint 同一口径）：
+        /// 空格 = 可新建；同名且未满星 = 可直接升星。次数耗尽 / 非规划 / 未拥有 / 未装配一律返回空集合。
+        /// </summary>
+        public BlueprintTargets BlueprintTargetsFor(string blueprintId)
+        {
+            var targets = new BlueprintTargets();
+            string id = blueprintId ?? "";
+            if (string.IsNullOrEmpty(id) || Cfg.Blueprints == null || Blueprints == null) return targets;
+            if (!Cfg.Blueprints.IsKnownBlueprint(id) || !Blueprints.IsOwned(id)) return targets;
+            if (Blueprints.SlotOf(id) < 0) return targets;
+            if (!_planningActive || Match.PlanningIndex <= 0) return targets;
+            if (BlueprintUsesRemaining(id) <= 0) return targets;
+
+            List<int> empties = Arena.EmptyTiles(_byTile.Keys);
+            empties.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            targets.Empty.AddRange(empties);
+
+            var upgrades = new List<int>();
+            foreach (BoardBuilding b in _byTile.Values)
+            {
+                if (b == null) continue;
+                if (!string.Equals(b.DefId, id, StringComparison.Ordinal)) continue;
+                if (b.Star >= Cfg.MaxStar) continue;
+                upgrades.Add(b.Tile);
+            }
+            upgrades.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            targets.Upgrade.AddRange(upgrades);
+            return targets;
+        }
+
         /// <summary>蓝图正式预览：只读判定，不改 CP / 次数 / 棋盘 / 事件。</summary>
         public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
         {
@@ -836,8 +949,8 @@ namespace WarIsland.Model
                 }
             }
             p.BaseCostCp = baseCost;
-            p.Discount = p.FirstRound ? Math.Max(Cfg.Blueprints.FirstRoundDiscount, 0) : 0;
-            p.CostCp = Math.Max(0, baseCost - p.Discount);
+            p.Discount = BlueprintDiscountFor(p.FirstRound);
+            p.CostCp = BlueprintPayable(baseCost, p.Discount);
             p.CpNow = Match.Cp;
             p.CpAfter = Match.Cp - p.CostCp;
             if (Match.Cp < p.CostCp)

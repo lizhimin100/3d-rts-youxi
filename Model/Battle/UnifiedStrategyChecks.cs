@@ -34,7 +34,8 @@ namespace WarIsland.Model
             var notes = new List<string>();
             var rules = CombatRules.FromDict(combatDict);
             var units = UnitCatalog.FromDict(unitsDict, rules, notes);
-            var cfg = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；本专项依赖过渡三建筑做统一策略断言，显式构造测试初态。
+            var cfg = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
 
             report.Expect(notes.Count == 0, "统一策略：planning.json 解析 0 错误/警告",
                 notes.Count > 0 ? notes[0] : "");

@@ -54,7 +54,7 @@
 				}
 			],
 			"inactive_render": "ruin",
-			"note": "正式九格开局（CAMP_REFORGE_05B 位置保持不动）：A2 兵营 + B1 农场 + A4 哨塔；粮食给养改同排紧邻左优先单格，B1 农场与 A2 兵营不同排不再跨行给养；其余 6 格可建造。"
+			"note": "CAMP_REFORGE_06B 正式九格空盘开局：布局卡只负责 9 个激活格；开局建筑真源 planning.json › board.start=[]（不再预放过渡三建筑），新遭遇由常驻蓝图栏在规划期建造。历史过渡布局（A2 兵营 + B1 农场 + A4 哨塔）仅作专项检查的显式测试初态参考。"
 		},
 		{
 			"id": "layout_disadvantage_three",

@@ -16,7 +16,7 @@
 		"note": "CAMP_REFORGE_06A（2026-12-19）：首轮抽 5 张，后续每轮尝试抽 3 张；手牌上限 10；未打出的普通手牌跨规划回合保留（实例身份 / 永久升级 / 来源不变），结束规划只清理本轮临时费用与免费标志；不提供手动弃牌。抽牌堆不足时才洗回弃牌堆补抽，无牌可抽正常结束。"
 	},
 	"blueprints": {
-		"note": "CAMP_REFORGE_02 蓝图正式配置（制作人批准）：固定 5 槽装配、每轮 1 次使用、首轮费用 -1（最低 0）。基础费用只映射已存在且可建造的建筑；民兵营 / 骑士营 / 礼拜堂尚无正式建筑定义，未伪造。直接升星费用与所属蓝图新建基础费用相同（唯一真源 = 本表 costs，不另设第二份升星费用）。",
+		"note": "CAMP_REFORGE_02 蓝图正式配置（制作人批准）：固定 5 槽装配、每轮 1 次使用、首轮费用 -1（最低 0）。基础费用只映射已存在且可建造的建筑；民兵营 / 骑士营 / 礼拜堂尚无正式建筑定义，未伪造。直接升星费用与所属蓝图新建基础费用相同（唯一真源 = 本表 costs，不另设第二份升星费用）。CAMP_REFORGE_06B：蓝图常驻规划界面，不占手牌、不参与抽牌/弃牌/洗牌；每张已装配蓝图独立记本轮次数（未用不跨轮累积），执行阶段锁定；同类型已有未满星建筑可直接升星（费用同新建、同享首轮优惠、消耗本轮蓝图机会）。",
 		"slots": 5,
 		"uses_per_round": 1,
 		"first_round_discount": 1,
@@ -174,28 +174,9 @@
 		"topology": "grid9",
 		"cols": 5,
 		"rows": 2,
-		"note": "正式九格营地（CAMP_REFORGE_03）：A 排 5 格 A1..A5 + B 排 4 格 B1..B4 居中错开半格；稳定顺序 A1→…→B4；坐标/邻接以 Model Grid9Topology 为准，格子物理尺寸 7.0m×7.0m / 中心距 8.3m 不缩小。",
-		"start": [
-			{
-				"building": "barracks",
-				"col": 1,
-				"row": 0,
-				"star": 1
-			},
-			{
-				"building": "farm",
-				"col": 0,
-				"row": 1,
-				"star": 1
-			},
-			{
-				"building": "watchtower",
-				"col": 3,
-				"row": 0,
-				"star": 1
-			}
-		],
-		"start_note": "开局预设（九格等价映射，位置保持不动）：A2 兵营 + B1 农场 + A4 哨塔。CAMP_REFORGE_05B 起粮食给养改为**同排紧邻左优先单格**：B1 农场同排右邻是 B2（空格），因此过渡开局下 B1 不再支援跨行的 A2；专项验收用合法的独立营地布局（如 A1 农场 + A2 兵营）。",
+		"note": "正式九格营地（CAMP_REFORGE_03）：A 排 5 格 A1..A5 + B 排 4 格 B1..B4 居中错开半格；稳定顺序 A1→…→B4；坐标/邻接以 Model Grid9Topology 为准，格子物理尺寸 7.0m×7.0m / 中心距 8.3m 不缩小。CAMP_REFORGE_06B 起新遭遇正式开局为空盘（start=[]），不再预放过渡三建筑。",
+		"start": [],
+		"start_note": "CAMP_REFORGE_06B 正式九格空盘开局：新遭遇（独立对战与远征新遭遇一致）九格为空，建筑由规划期常驻蓝图栏按 5 槽装配（初始 兵营/农场/哨塔/空/空）新建与直接升星。同一遭遇跨轮保留已建建筑；新遭遇清空棋盘并保留远征拥有与装配。旧过渡布局 A2 兵营 + B1 农场 + A4 哨塔 已从正式数据移除（仅用于专项检查的显式测试初态或历史夹具迁移）。",
 		"framing": {
 			"note": "规划期取景旋钮（BATON_B 暴露给制作人）：安全区 NDC + 俯角 + 塔顶探针高度 + 浮点余量。缺字段一律回落 战役镜头.gd 的常量。",
 			"pitch_deg": 58.0,
@@ -541,7 +522,7 @@
 			"building": "barracks",
 			"cost_cp": 1,
 			"count": 0,
-			"note": "CAMP_REFORGE_06A：普通建造牌不进入正式初始牌组（count=0）；建造功能 / 测试调用 / 06B 迁移所需数据保留。",
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），count=0；仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -562,7 +543,7 @@
 			"building": "farm",
 			"cost_cp": 1,
 			"count": 0,
-			"note": "CAMP_REFORGE_06A：普通建造牌不进入正式初始牌组（count=0）；建造功能 / 测试调用 / 06B 迁移所需数据保留。",
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），count=0；仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/farm.png",
 			"building_star": 1,
 			"upgrade": {
@@ -583,7 +564,7 @@
 			"building": "watchtower",
 			"cost_cp": 1,
 			"count": 0,
-			"note": "CAMP_REFORGE_06A：普通建造牌不进入正式初始牌组（count=0）；建造功能 / 测试调用 / 06B 迁移所需数据保留。",
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），count=0；仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
 			"building_star": 1,
 			"upgrade": {
@@ -752,6 +733,7 @@
 			"building": "archery_range",
 			"cost_cp": 2,
 			"count": 0,
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -772,6 +754,7 @@
 			"building": "blacksmith",
 			"cost_cp": 1,
 			"count": 0,
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -792,6 +775,7 @@
 			"building": "lumber_mill",
 			"cost_cp": 1,
 			"count": 0,
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/farm.png",
 			"building_star": 1,
 			"upgrade": {
@@ -812,6 +796,7 @@
 			"building": "town_hall",
 			"cost_cp": 2,
 			"count": 0,
+			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -1099,7 +1084,7 @@
 	],
 	"deck": {
 		"size": 5,
-		"note": "CAMP_REFORGE_06A（2026-12-19）：正式初始牌组 5 张 = 训练 attack_infantry ×3 + 防守 defense_watchtower ×1 + 战吼 general_war_cry ×1（均 1 CP，全部未升级）。普通建造牌不进入初始牌组（count=0，功能与数据保留）。其余 count=0 的牌为奖励池。"
+		"note": "CAMP_REFORGE_06A（2026-12-19）：正式初始牌组 5 张 = 训练 attack_infantry ×3 + 防守 defense_watchtower ×1 + 战吼 general_war_cry ×1（均 1 CP，全部未升级）。CAMP_REFORGE_06B：普通建造牌（card_type=build）正式退出所有获取渠道（初始牌组 / 战斗与精英奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现），数据定义保留供历史兼容与显式测试授予；其余非状态/非诅咒且 count=0 的牌为正式奖励与商店候选池（统一由 Model CardPool 判定）。"
 	},
 	"placement": {
 		"note": "建筑落位的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%。",

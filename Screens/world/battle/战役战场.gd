@@ -314,6 +314,24 @@ var _bld_swallow_release := false
 ## 探针：`from=3 to=9 op=move valid=1` / `ready=3 spent=1 extra=0`
 var building_aim_probe := "from=0 to=0 op=none valid=0"
 var action_probe := "ready=0 spent=0 extra=0"
+
+# --- CAMP_REFORGE_06B：常驻建筑蓝图（规划期拖放新建 / 同类型直接升星；执行阶段锁定）---
+## 最近一次 Model 蓝图快照（CampaignBlueprintState）；HUD 蓝图栏 / 探针 / 正式执行口径都读它。
+var _bp_state: Dictionary = {}
+## 最近一次只读棋盘行（CampaignBoard 快照，探针用：格子 / 建筑 / 星级 / 行动）。
+var _board_rows: Array = []
+## 正在拖动的蓝图 id（"" = 没有拖动）。
+var _bp_drag_id := ""
+var _bp_drag_tile := 0
+## 最近一次权威预览（CampaignBlueprintPreview）与拖拽期间的目标集合。
+var _bp_preview: Dictionary = {}
+var _bp_target_empty: Array = []
+var _bp_target_upgrade: Array = []
+## 探针：蓝图栏 / 拖动 / 预览 / 棋盘格（截图与自检直接断言，数据全部来自 Model 权威快照）。
+var blueprint_probe := ""
+var blueprint_drag_probe := "drag=0 id=- tile=0 action=none reason=ok"
+var blueprint_preview_probe := "tile=0 valid=0 action=none reason=ok"
+var board_cells_probe := ""
 ## CAMP_REFORGE_05A 拖牌生产预览探针：`base:alliance_footman×4★1|external_farm:...`（none = 没有预览）。
 var production_probe := "none"
 ## CAMP_REFORGE_05B 支援关系探针：`tile=3 out=2:grain_supply in=none`（悬停/选中/建筑拖动预览读它）。
@@ -481,6 +499,16 @@ func _load_data() -> bool:
 
 
 func _new_session() -> bool:
+	# CAMP_REFORGE_06B：新遭遇重建营地 —— 先清掉旧拖动态与蓝图探针，避免残留到新会话。
+	_bp_drag_id = ""
+	_bp_drag_tile = 0
+	_bp_preview = {}
+	_bp_target_empty = []
+	_bp_target_upgrade = []
+	_bp_state = {}
+	_board_rows = []
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_blueprint_drag"):
+		_hud.call("cancel_blueprint_drag")
 	var res: Dictionary = _mdl.call("CampaignNew",
 		_units_doc, _combat, _planning, _level, _shell, _layout, _encounter, _tuning,
 		_status_doc, _seed, true, _talent_doc, _enemies_doc)
@@ -643,6 +671,15 @@ func _build_hud() -> void:
 	canvas.add_child(_hud)
 	if _hud.has_method("tooltip_manager"):
 		_tooltip = _hud.call("tooltip_manager") as Control
+	# CAMP_REFORGE_06B：常驻蓝图栏的拖放信号接到战场（预览 / 正式执行只走 Model 权威判定）。
+	if _hud.has_method("blueprint_bar"):
+		var bp_bar: Control = _hud.call("blueprint_bar") as Control
+		if bp_bar != null:
+			bp_bar.connect("drag_started", _on_bp_drag_started)
+			bp_bar.connect("drag_moved", _on_bp_drag_moved)
+			bp_bar.connect("drag_dropped", _on_bp_drag_dropped)
+			bp_bar.connect("drag_cancelled", _on_bp_drag_cancelled)
+			bp_bar.connect("slot_rejected", _on_bp_slot_rejected)
 	var cd_packed := load(COUNTDOWN_SCENE) as PackedScene
 	if cd_packed != null:
 		_countdown = cd_packed.instantiate() as Control
@@ -945,6 +982,9 @@ func _process(delta: float) -> void:
 	# 兜底：换场 / 进入执行 / 会话失效时，建筑拖动绝不留在半途。
 	if _bld_drag_from > 0 and (phase_name != "planning" or _active_scene != "planning"):
 		_reset_building_drag()
+	# CAMP_REFORGE_06B 兜底：换场 / 进入执行 / 会话失效时，蓝图拖动绝不留在半途。
+	if _bp_drag_id != "" and (phase_name != "planning" or _active_scene != "planning" or _handle == 0):
+		_cancel_bp_drag(true)
 	if phase_name == "battle" and not _switching:
 		# §2.3：真实 delta 必须先截断再喂内核 —— 与 Model 的 MaxStepDelta 同一口径。
 		# 卡顿帧（delta 0.4s）只推进 0.05s 模型时间，不会再"跳帧式前进"。
@@ -1459,6 +1499,9 @@ func _card_busy() -> bool:
 	# 建筑拖动期间同样不许格子浮窗抢戏（拖动结束立刻恢复）。
 	if _bld_drag_from > 0:
 		return true
+	# CAMP_REFORGE_06B：蓝图拖动期间同样不许格子浮窗抢戏。
+	if _bp_drag_id != "":
+		return true
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("is_card_busy"):
 		if bool(_hud.call("is_card_busy")):
 			return true
@@ -1629,6 +1672,7 @@ func begin_execution() -> bool:
 	if _handle == 0 or phase_name != "planning" or _switching or _closing:
 		return false
 	_reset_building_drag()
+	_cancel_bp_drag(true)
 	cancel_arm()
 	cancel_selected_card()
 	set_aim_tile(0, "none")
@@ -3188,6 +3232,10 @@ func _refresh(force: bool) -> void:
 	if phase_name == "allocation":
 		# BATON_F_FIX：框选/点选按**实时屏幕投影**判定（相机静止但单位还在动）。
 		_sync_settle_mark_positions()
+	# CAMP_REFORGE_06B：蓝图栏与棋盘探针读 Model 权威快照（与 HUD 刷新同节拍，界面不自己推规则）。
+	if _handle > 0 and _mdl != null and (force or _hud_tick >= 0.1):
+		_bp_state = _mdl.call("CampaignBlueprintState", _handle)
+		_board_rows = _mdl.call("CampaignBoard", _handle)
 	if _hud != null and is_instance_valid(_hud):
 		if force or _hud_tick >= 0.1:
 			_hud.call("refresh", _state, _view, phase_name, phase_left, _selected.size(), _extra_hud())
@@ -3248,6 +3296,9 @@ func text_probes() -> void:
 	pile_probe = "draw=%d disc=%d exh=%d reshuffle=%d" % [
 		draw_count, discard_count, int(_state.get("exhaust_pile", 0)),
 		int(_state.get("reshuffle_count", 0))]
+	# CAMP_REFORGE_06B：蓝图栏 / 拖动 / 预览 / 棋盘格探针（全部读 Model 权威快照）。
+	blueprint_probe = _bp_probe_text()
+	board_cells_probe = _board_cells_text()
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
 		hand_probe = String(_hud.call("probe_text"))
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("toast_probe"):
@@ -3486,6 +3537,7 @@ func _extra_hud() -> Dictionary:
 		"talent_meta": _talent_meta,
 		"text_vars": _text_vars,
 		"scene": _active_scene,
+		"blueprint_state": _bp_state,
 	}
 
 
@@ -3720,7 +3772,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				select_all_squads()
 			KEY_ESCAPE:
-				if _bld_drag_from > 0:
+				if _bp_drag_id != "":
+					_cancel_bp_drag(true)
+				elif _bld_drag_from > 0:
 					_cancel_building_drag()
 				elif _has_selected_card():
 					cancel_selected_card()
@@ -3800,7 +3854,7 @@ func _begin_building_press(pos: Vector2) -> void:
 	_bld_swallow_release = false
 	if _active_scene != "planning" or phase_name != "planning" or _switching or _closing:
 		return
-	if _has_selected_card() or armed_card != "":
+	if _has_selected_card() or armed_card != "" or _bp_drag_id != "":
 		return
 	var tile := _tile_at_screen(pos)
 	if tile <= 0 or _handle == 0:
@@ -3905,6 +3959,239 @@ func _reset_building_drag() -> void:
 		building_aim_probe = String(_planning_scene.call("building_aim_text"))
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_building_hint"):
 		_hud.call("hide_building_hint")
+
+
+# ===========================================================================
+# CAMP_REFORGE_06B：常驻建筑蓝图 —— 拖放新建 / 同类直接升星（规则与判定全在 Model）
+# ===========================================================================
+## 拖动开始（蓝图栏越过阈值后发来）：只清掉互斥输入并让 Model 给出合法目标高亮，不改任何权威状态。
+func _on_bp_drag_started(blueprint_id: String) -> void:
+	if _handle == 0 or _mdl == null or phase_name != "planning" or _active_scene != "planning":
+		_cancel_bp_drag(true)
+		return
+	# 互斥：普通手牌选定 / 建筑拖动 一律让位，绝不同时响应同一次操作。
+	if _has_selected_card():
+		cancel_selected_card()
+	if _bld_drag_from > 0:
+		_reset_building_drag()
+	_clear_tile_detail()
+	_reset_hover()
+	_bp_drag_id = blueprint_id
+	_bp_drag_tile = 0
+	_bp_preview = {}
+	var targets: Dictionary = _mdl.call("CampaignBlueprintTargets", _handle, blueprint_id)
+	_bp_target_empty = targets.get("empty", [])
+	_bp_target_upgrade = targets.get("upgrade", [])
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
+		build_aim_probe = build_aim_text()
+	status_text = ""
+	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
+	blueprint_drag_probe = "drag=1 id=%s tile=0 action=none reason=ok" % blueprint_id
+
+
+## 拖动中：每帧只问 Model 权威预览（只读），同步棋盘高亮 / 提示条 / 探针。
+func _on_bp_drag_moved(blueprint_id: String, pos: Vector2) -> void:
+	if _bp_drag_id != blueprint_id or _bp_drag_id == "" or _handle == 0 or _mdl == null:
+		return
+	var tile := _tile_at_screen(pos)
+	_bp_drag_tile = tile
+	if tile <= 0:
+		_bp_preview = {}
+		_set_bp_aim_highlight(0)
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_blueprint_hint"):
+			_hud.call("hide_blueprint_hint")
+		blueprint_preview_probe = "tile=0 valid=0 action=none reason=illegal_tile"
+		blueprint_drag_probe = "drag=1 id=%s tile=0 action=none reason=illegal_tile" % blueprint_id
+		return
+	var prev: Dictionary = _mdl.call("CampaignBlueprintPreview", _handle, blueprint_id, tile)
+	_bp_preview = prev
+	# 悬停空格的邻格支援预览复用 05B 同一份 Model 推演（假设新建；升星不假设新建）。
+	var neighbor: Dictionary = {}
+	var action := String(prev.get("action", ""))
+	if bool(prev.get("valid", false)) and action == "build":
+		neighbor = _mdl.call("CampaignNeighborPreview", _handle, tile, blueprint_id)
+	_set_bp_aim_highlight(tile, neighbor)
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("show_blueprint_hint"):
+		_hud.call("show_blueprint_hint", prev)
+	blueprint_preview_probe = "tile=%d valid=%d action=%s star=%d cost=%d cp=%d reason=%s" % [
+		tile, 1 if bool(prev.get("valid", false)) else 0,
+		action if not action.is_empty() else "none",
+		int(prev.get("result_star", 0)), int(prev.get("cost_cp", 0)),
+		int(prev.get("cp_after", int(prev.get("cp_now", 0)))),
+		String(prev.get("reason", "ok"))]
+	blueprint_drag_probe = "drag=1 id=%s tile=%d action=%s reason=%s" % [
+		blueprint_id, tile, action if not action.is_empty() else "none",
+		String(prev.get("reason", "ok"))]
+
+
+func _set_bp_aim_highlight(hover: int, neighbor: Dictionary = {}) -> void:
+	if _planning_scene == null or not is_instance_valid(_planning_scene):
+		return
+	if hover <= 0:
+		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
+	else:
+		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, hover, neighbor)
+	build_aim_probe = build_aim_text()
+
+
+## 松手：重新问 Model 权威执行（不信任拖动期间缓存的预览）；非法目标零副作用。
+func _on_bp_drag_dropped(blueprint_id: String, pos: Vector2) -> void:
+	if _bp_drag_id != blueprint_id or _bp_drag_id == "":
+		return
+	var tile := _tile_at_screen(pos)
+	_bp_drag_id = ""
+	_bp_drag_tile = tile
+	_bp_preview = {}
+	_clear_bp_visuals()
+	if _handle == 0 or _mdl == null or phase_name != "planning":
+		_refresh(true)
+		return
+	if tile <= 0:
+		# 拖出棋盘 / 拖回蓝图栏 / 界面外：取消，不扣任何资源。
+		status_text = ""
+		blueprint_drag_probe = "drag=0 id=- tile=0 action=none reason=illegal_tile"
+		_refresh(true)
+		return
+	var res: Dictionary = _mdl.call("CampaignBlueprintExecute", _handle, blueprint_id, tile)
+	var bp: Dictionary = res.get("blueprint", {})
+	var ok := bool(bp.get("ok", false))
+	if ok:
+		_state = res
+		_arena = _mdl.call("BattleArenaInfo", _handle)
+		if _planning_scene != null and is_instance_valid(_planning_scene):
+			_planning_scene.call("update_arena", _arena)
+		_drain_board_events()
+		_view = _mdl.call("BattleSnapshot", _handle)
+		var bname := _building_display_name(blueprint_id)
+		var cost := int(bp.get("cost_cp", 0))
+		if String(bp.get("action", "")) == "upgrade":
+			status_text = I18n.t("battle.blueprint.done_upgrade", {
+				"name": bname, "star": int(bp.get("result_star", 0)), "cost": cost})
+		else:
+			status_text = I18n.t("battle.blueprint.done_build", {"name": bname, "cost": cost})
+	else:
+		status_text = I18n.t("battle.blueprint.reason." + String(bp.get("reason", "illegal_tile")))
+	blueprint_drag_probe = "drag=0 id=- tile=%d action=%s reason=%s" % [
+		tile, String(bp.get("action", "none")) if not String(bp.get("action", "")).is_empty() else "none",
+		String(bp.get("reason", "ok"))]
+	_refresh(true)
+
+
+func _on_bp_drag_cancelled(blueprint_id: String) -> void:
+	if _bp_drag_id != blueprint_id and blueprint_id != "":
+		return
+	_bp_drag_id = ""
+	_bp_drag_tile = 0
+	_bp_preview = {}
+	_clear_bp_visuals()
+	blueprint_drag_probe = "drag=0 id=- tile=0 action=none reason=ok"
+	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
+	_refresh(true)
+
+
+func _on_bp_slot_rejected(blueprint_id: String, reason: String) -> void:
+	status_text = I18n.t("battle.blueprint.reason." + reason)
+	blueprint_drag_probe = "drag=0 id=%s tile=0 action=none reason=%s" % [blueprint_id, reason]
+	_refresh(true)
+
+
+## 外部强制取消（ESC / 阶段切换 / 换场 / 新遭遇）：同时收起蓝图栏与战场的拖动态。
+func _cancel_bp_drag(notify: bool = true) -> void:
+	if _bp_drag_id == "" and _bp_preview.is_empty():
+		# 仍让蓝图栏复位（比如只有按下态未越过阈值）
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_blueprint_drag"):
+			_hud.call("cancel_blueprint_drag")
+		return
+	_bp_drag_id = ""
+	_bp_drag_tile = 0
+	_bp_preview = {}
+	_clear_bp_visuals()
+	blueprint_drag_probe = "drag=0 id=- tile=0 action=none reason=ok"
+	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_blueprint_drag"):
+		_hud.call("cancel_blueprint_drag")
+	_refresh(true)
+
+
+func _clear_bp_visuals() -> void:
+	_bp_target_empty = []
+	_bp_target_upgrade = []
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("clear_build_aim")
+		build_aim_probe = build_aim_text()
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_blueprint_hint"):
+		_hud.call("hide_blueprint_hint")
+
+
+func _building_display_name(blueprint_id: String) -> String:
+	var key := "building." + blueprint_id
+	if I18n.has(key):
+		return I18n.t(key)
+	var def: Dictionary = _building_defs.get(blueprint_id, {}) if _building_defs.get(blueprint_id, {}) is Dictionary else {}
+	return String(def.get("display_name", blueprint_id))
+
+
+func _bp_probe_text() -> String:
+	var slots: Array = _bp_state.get("slots", [])
+	var eq := 0
+	var used := 0
+	var can := 0
+	var parts := PackedStringArray()
+	for i in slots.size():
+		var row: Dictionary = slots[i]
+		if bool(row.get("empty", true)):
+			parts.append("%d:-" % i)
+			continue
+		eq += 1
+		var left := int(row.get("uses_remaining", 0))
+		if left <= 0:
+			used += 1
+		if bool(row.get("can_use", false)):
+			can += 1
+		parts.append("%d:%s:c%d:u%d/%d:%s" % [i, String(row.get("blueprint_id", "")),
+			int(row.get("cost_cp", 0)), left, int(row.get("uses_max", 0)),
+			String(row.get("reason", ""))])
+	return "slots=%d eq=%d used=%d can=%d cp=%d first=%d plan=%d drag=%d id=%s tile=%d | %s" % [
+		slots.size(), eq, used, can, int(_bp_state.get("cp", 0)),
+		1 if bool(_bp_state.get("first_round", false)) else 0,
+		1 if bool(_bp_state.get("planning", false)) else 0,
+		1 if _bp_drag_id != "" else 0, _bp_drag_id if _bp_drag_id != "" else "-",
+		_bp_drag_tile, ";".join(parts)]
+
+
+func _board_cells_text() -> String:
+	var list: Array = _board_rows.duplicate()
+	list.sort_custom(func(a, b): return int((a as Dictionary).get("tile", 0)) < int((b as Dictionary).get("tile", 0)))
+	var parts := PackedStringArray()
+	for raw in list:
+		var b: Dictionary = raw
+		parts.append("(%d,%d)%s★%d:a%d" % [int(b.get("col", -1)), int(b.get("row", -1)),
+			String(b.get("id", "")), int(b.get("star", 0)), int(b.get("actions_left", 0))])
+	return "n=%d %s" % [list.size(), " ".join(parts)]
+
+
+## 截图/自检专用（CAMP_REFORGE_06B 旧夹具迁移）：用**正式蓝图命令**在首轮 0 费搭出历史过渡营地
+## （A2 兵营 + B1 农场 + A4 哨塔，即 05B 过渡布局）。只服务旧夹具/旧检查的显式测试初态；
+## 06B 正式交互夹具必须走真实拖放（bp_drag），不得用本函数冒充拖放成功。
+func debug_apply_transition_camp() -> bool:
+	if _handle == 0 or _mdl == null or phase_name != "planning" or _active_scene != "planning":
+		return false
+	var steps := [["barracks", 3], ["farm", 7], ["watchtower", 5]]
+	for step in steps:
+		var res: Dictionary = _mdl.call("CampaignBlueprintExecute", _handle, String(step[0]), int(step[1]))
+		var bp: Dictionary = res.get("blueprint", {})
+		if not bool(bp.get("ok", false)):
+			return false
+		_state = res
+	_arena = _mdl.call("BattleArenaInfo", _handle)
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("update_arena", _arena)
+	_drain_board_events()
+	_view = _mdl.call("BattleSnapshot", _handle)
+	_refresh(true)
+	text_probes()
+	return true
 
 
 func _has_selected_card() -> bool:
@@ -4831,7 +5118,7 @@ func _hud_rects() -> Array:
 	var out: Array = []
 	if _hud == null or not is_instance_valid(_hud):
 		return out
-	for n in ["TopBar", "BottomLeftPanel", "CpCrest", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail"]:
+	for n in ["TopBar", "BottomLeftPanel", "CpCrest", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail", "BlueprintBar"]:
 		var c := _hud.find_child(String(n), true, false) as Control
 		if c != null and c.is_visible_in_tree():
 			out.append(c.get_global_rect())

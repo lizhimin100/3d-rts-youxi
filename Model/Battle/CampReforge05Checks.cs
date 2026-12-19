@@ -213,7 +213,8 @@ namespace WarIsland.Model
             bool noDouble = play.Ok && bonusRows == 0 && baseRows == 1;
 
             // 反着验：把地面军团挂回兵营 → 立刻多出一条 strategy_bonus（机制仍在，只是官方数据不挂）。
-            IDictionary<string, object> patched = CloneDict(ctx.PlanningDict);
+            // CAMP_REFORGE_06B：正式开局为空盘；本反向验错用显式过渡营地测试初态（改写副本，不动正式数据）。
+            IDictionary<string, object> patched = TestLayouts.CloneDict(TestLayouts.WithTransitionCamp(ctx.PlanningDict));
             AddBuildingStrategy(patched, "barracks", "ground_legion");
             BoardSession b2 = NewBoard(ctx, 2026121832, patched);
             CardInstance c2 = Give(b2, "attack_infantry");
@@ -771,8 +772,9 @@ namespace WarIsland.Model
         private static CampaignSession NewCampaign(Ctx ctx, int seed,
             IDictionary<string, object> planningOverride = null, bool instantTrain = false)
         {
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；依赖过渡营地的会话自检用显式测试初态。
             PlanningConfig cfg = planningOverride == null
-                ? ctx.Planning
+                ? PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(ctx.PlanningDict), ctx.Units, new List<string>())
                 : PlanningConfig.FromDict(planningOverride, ctx.Units, new List<string>());
             BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
                 ctx.EncounterDict, ctx.Units, ctx.TuningDict);

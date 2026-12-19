@@ -582,6 +582,33 @@ namespace WarIsland.Model
             return ok;
         }
 
+        /// <summary>
+        /// CAMP_REFORGE_06B：常驻蓝图栏 5 槽的只读快照（槽位 / 装配 / 当前真实费用 / 本轮剩余次数 / 可用性）。
+        /// 执行阶段锁定：槽位只读展示，全部不可发动（reason=not_planning），绝不改棋盘 / CP / 次数。
+        /// </summary>
+        public List<BlueprintSlotInfo> BlueprintSlots()
+        {
+            List<BlueprintSlotInfo> list = Board.BlueprintSlots();
+            if (_executing)
+            {
+                foreach (BlueprintSlotInfo s in list)
+                {
+                    if (s == null || s.Empty || !s.Owned) continue;
+                    s.CanUse = false;
+                    s.Planning = false;
+                    s.Reason = BlueprintReasons.NotPlanning;
+                }
+            }
+            return list;
+        }
+
+        /// <summary>CAMP_REFORGE_06B：蓝图拖拽的合法目标集合（空格新建 / 同名未满星直接升星；只读）。</summary>
+        public BlueprintTargets BlueprintTargetsFor(string blueprintId)
+        {
+            if (_executing) return new BlueprintTargets();
+            return Board.BlueprintTargetsFor(blueprintId);
+        }
+
         /// <summary>蓝图正式预览（只读；不扣 CP / 次数，不生成建筑）。</summary>
         public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
         {

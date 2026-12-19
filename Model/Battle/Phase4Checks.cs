@@ -29,7 +29,8 @@ namespace WarIsland.Model
             var notes = new List<string>();
             var rules = CombatRules.FromDict(combatDict);
             var units = UnitCatalog.FromDict(unitsDict, rules, notes);
-            var planning = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；本出牌契约自检需要开局兵营/农场/哨塔，显式构造测试初态。
+            var planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
             _ = levelId;
 
             // ---- 1. 数据：所有卡的 target_mode 都是合法枚举 ----
@@ -302,7 +303,7 @@ namespace WarIsland.Model
                 "拒绝码映射：CP 不足 / 落点非法 / 已满星 / 策略格不对 / 打不出去 五类严格区分");
 
             // ---- 9. any_building_tile 的活证据（夹具卡：只在这里塞，不进正式牌堆）----
-            var probeCfg = PlanningConfig.FromDict(planningDict, units, new List<string>());
+            var probeCfg = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, new List<string>());
             probeCfg.Cards["probe_stack_any"] = new CardDef
             {
                 Id = "probe_stack_any",

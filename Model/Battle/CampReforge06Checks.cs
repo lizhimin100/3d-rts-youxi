@@ -164,16 +164,19 @@ namespace WarIsland.Model
             report.Expect(buildDefs == 3 && buildZero,
                 "[N01] 普通建造牌定义保留（3 张）但不进入正式初始牌组（count=0）", $"defs={buildDefs} zero={buildZero}");
 
-            // 05B 过渡开局三座建筑保持不动：A2 兵营 + B1 农场 + A4 哨塔。
+            // CAMP_REFORGE_06B：正式开局 = 九格空盘（board.start=[]）；过渡三建筑迁移为显式测试初态。
+            BoardSession formalBoard = BoardSession.Create(cfg, ctx.Units, ctx.ShellDict, ctx.LayoutDict,
+                2026121900, new List<string>());
+            bool formalEmpty = cfg.StartBuildings.Count == 0 && formalBoard.Buildings.Count == 0;
             BoardSession b = NewBoard(ctx, 2026121901);
             bool layout = b.BuildingAt(A2) != null && b.BuildingAt(A2).DefId == "barracks" &&
                           b.BuildingAt(Grid9Topology.TileOf("B1")) != null &&
                           b.BuildingAt(Grid9Topology.TileOf("B1")).DefId == "farm" &&
                           b.BuildingAt(A4) != null && b.BuildingAt(A4).DefId == "watchtower" &&
                           b.Buildings.Count == 3;
-            report.Expect(layout,
-                "[N01] 05B 过渡营地三座初始建筑保持不动（A2 兵营 / B1 农场 / A4 哨塔）",
-                $"n={b.Buildings.Count}");
+            report.Expect(formalEmpty && layout,
+                "[N01] 正式九格空盘开局（board.start=[] → 0 建筑）+ 显式测试初态（A2 兵营 / B1 农场 / A4 哨塔）",
+                $"formalEmpty={formalEmpty} testLayout={b.Buildings.Count}");
         }
 
         // =================================================================
@@ -702,9 +705,10 @@ namespace WarIsland.Model
         private static BoardSession NewBoard(Ctx ctx, int seed, IDictionary<string, object> planningOverride = null,
             IReadOnlyList<DeckCardSpec> deck = null)
         {
-            PlanningConfig cfg = ctx.Cfg;
-            if (planningOverride != null)
-                cfg = PlanningConfig.FromDict(planningOverride, ctx.Units, new List<string>());
+            // CAMP_REFORGE_06B：正式开局为空盘；依赖过渡三建筑的 06A 规则断言用显式测试初态（字典副本）。
+            PlanningConfig cfg = planningOverride != null
+                ? PlanningConfig.FromDict(planningOverride, ctx.Units, new List<string>())
+                : PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(ctx.PlanningDict), ctx.Units, new List<string>());
             BoardSession b = BoardSession.Create(cfg, ctx.Units, ctx.ShellDict, ctx.LayoutDict, seed,
                 new List<string>(), deck);
             b.BeginPlanning();
@@ -715,7 +719,9 @@ namespace WarIsland.Model
         {
             BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
                 ctx.EncounterDict, ctx.Units, ctx.TuningDict);
-            return new CampaignSession(ctx.Units, ctx.Rules, ctx.Cfg, arena, seed, false,
+            PlanningConfig testCfg = PlanningConfig.FromDict(
+                TestLayouts.WithTransitionCamp(ctx.PlanningDict), ctx.Units, new List<string>());
+            return new CampaignSession(ctx.Units, ctx.Rules, testCfg, arena, seed, false,
                 -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0);
         }
 

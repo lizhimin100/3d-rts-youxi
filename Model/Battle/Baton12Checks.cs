@@ -29,7 +29,8 @@ namespace WarIsland.Model
             var rules = CombatRules.FromDict(combatDict);
             var units = UnitCatalog.FromDict(unitsDict, rules, notes);
             var statuses = StatusCatalog.FromDict(statusesDict, notes);
-            var cfg = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；本专项依赖过渡三建筑做机制断言，显式构造测试初态。
+            var cfg = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
             var enemies = EnemyCatalog.FromDict(enemiesDict, notes);
             report.Expect(notes.Count == 0, "BATON_12：数据解析 0 错误/警告", notes.Count > 0 ? notes[0] : "");
 

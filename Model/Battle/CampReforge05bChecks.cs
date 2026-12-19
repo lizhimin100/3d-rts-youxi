@@ -183,20 +183,21 @@ namespace WarIsland.Model
         // =================================================================
         private static void Q02_RevCrossRow(CheckReport report, Ctx ctx)
         {
-            IDictionary<string, object> patched = CloneDict(ctx.PlanningDict);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；过渡营地 B1 农场 / A2 兵营 用显式测试初态副本。
+            IDictionary<string, object> patched = TestLayouts.CloneDict(TestLayouts.WithTransitionCamp(ctx.PlanningDict));
             SetStrategyField(patched, "grain_supply", "target_scope", StrategyScopes.VerticalNeighbors);
             RemoveStrategyField(patched, "grain_supply", "target_capability");
             BoardSession oldRule = NewBoard(ctx, 2026121902, patched);
             CellBuff buff = oldRule.BuffAt(A2, TriggerBus.OnRecruit);
             bool crossBack = buff.ExternalAdds.Count == 1 && buff.ExternalAdds[0].Count == 2;
 
-            // 正向：正式数据（same_row_adjacent）下同一开局 B1 农场不给 A2 任何给养。
-            BoardSession official = NewBoard(ctx, 2026121902, ctx.PlanningDict);
+            // 正向：same_row_adjacent 下同一测试营地 B1 农场不给 A2 任何给养；跨行给养必须为 0。
+            BoardSession official = NewBoard(ctx, 2026121902, TestLayouts.WithTransitionCamp(ctx.PlanningDict));
             CellBuff officialBuff = official.BuffAt(A2, TriggerBus.OnRecruit);
             bool officialClean = officialBuff.ExternalAdds.Count == 0 &&
                                  LinksFrom(official, B1).Count == 0;
             report.Expect(crossBack && officialClean,
-                "[Q02/反向] 人为恢复 vertical_neighbors → B1 农场跨行给养 A2 立刻复活；正式数据下跨行给养为 0",
+                "[Q02/反向] 人为恢复 vertical_neighbors → B1 农场跨行给养 A2 立刻复活；同排紧邻配置下跨行给养为 0",
                 $"crossBack={crossBack} officialClean={officialClean}");
         }
 
@@ -649,7 +650,10 @@ namespace WarIsland.Model
         // =================================================================
         private static void Q13_CaseTransitionOpening(CheckReport report, Ctx ctx)
         {
-            BoardSession b = NewBoard(ctx, 2026121923, ctx.PlanningDict);
+            // CAMP_REFORGE_06B：正式开局 = 九格空盘（board.start=[]）；原过渡三建筑布局迁移为显式测试初态。
+            BoardSession formal = NewBoard(ctx, 2026121922, ctx.PlanningDict);
+            bool formalEmpty = formal.Buildings.Count == 0;
+            BoardSession b = NewBoard(ctx, 2026121923, TestLayouts.WithTransitionCamp(ctx.PlanningDict));
             BoardBuilding barracks = b.BuildingAt(A2);
             BoardBuilding farm = b.BuildingAt(B1);
             BoardBuilding tower = b.BuildingAt(A4);
@@ -667,9 +671,9 @@ namespace WarIsland.Model
                             pv.Rows[0].Squad.Units == 4 &&
                             play.Ok && play.Produced == 4 &&
                             b.Match.Army.Count == 1 && b.Match.Army[0].Units == 4;
-            report.Expect(layout && noSupply && onlyFour,
-                "[Q13/CASE_09] 过渡开局位置不动：A2 兵营 / B1 农场 / A4 哨塔；B1 农场失去跨行给养，A2 训练只出 4 名步兵（无隐藏给养）",
-                $"layout={layout} farmLinks={LinksFrom(b, B1).Count} produced={play.Produced}");
+            report.Expect(formalEmpty && layout && noSupply && onlyFour,
+                "[Q13/CASE_09] 正式开局九格空盘 + 显式测试初态（A2 兵营 / B1 农场 / A4 哨塔）；B1 农场失去跨行给养，A2 训练只出 4 名步兵（无隐藏给养）",
+                $"formalEmpty={formalEmpty} layout={layout} farmLinks={LinksFrom(b, B1).Count} produced={play.Produced}");
         }
 
         // =================================================================

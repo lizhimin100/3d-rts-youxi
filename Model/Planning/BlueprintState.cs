@@ -326,4 +326,34 @@ namespace WarIsland.Model
         public int UsesRemaining;
         public int CpAfter;
     }
+
+    /// <summary>
+    /// 常驻蓝图栏单槽的只读快照（CAMP_REFORGE_06B）：槽位 / 装配 / 当前真实费用（含首轮优惠）/
+    /// 本轮剩余次数 / 可用性与原因。界面与探针只读这一份，不在 GDScript 里重推费用或次数。
+    /// </summary>
+    public sealed class BlueprintSlotInfo
+    {
+        public int Slot;
+        public string BlueprintId = "";
+        public bool Empty;
+        public bool Owned;
+        public bool Equipped;
+        public int BaseCostCp;
+        public int Discount;
+        public int CostCp;
+        public int UsesMax;
+        public int UsesRemaining;
+        public bool FirstRound;
+        public bool Planning;
+        public bool CanUse;
+        public string Reason = BlueprintReasons.EmptySlot;
+    }
+
+    /// <summary>蓝图拖拽的合法目标集合（与 EvaluateBlueprint 同一口径：空格新建 / 同名未满星直接升星）。</summary>
+    public sealed class BlueprintTargets
+    {
+        public readonly List<int> Empty = new List<int>();
+        public readonly List<int> Upgrade = new List<int>();
+        public bool Any => Empty.Count > 0 || Upgrade.Count > 0;
+    }
 }

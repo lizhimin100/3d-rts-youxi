@@ -8,7 +8,7 @@
 	},
 	"deck": {
 		"source": "planning.json › cards[].count",
-		"note": "CAMP_REFORGE_06A：初始牌组完整继承 planning.json 的 cards[].count（5 张 = 3 训练 + 1 防守 + 1 战吼，均 1 CP），全部未升级；普通建造牌不在初始牌组（功能/数据保留）。本文件不再抄第二份卡表。"
+		"note": "CAMP_REFORGE_06A：初始牌组完整继承 planning.json 的 cards[].count（5 张 = 3 训练 + 1 防守 + 1 战吼，均 1 CP），全部未升级。CAMP_REFORGE_06B：普通建造牌（card_type=build）退出所有正式获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现），数据定义保留供历史兼容与显式测试授予；本文件不再抄第二份卡表。"
 	},
 	"rewards": {
 		"gold": {
@@ -28,7 +28,7 @@
 			"pool": ["scroll_strength", "scroll_iron_wall", "scroll_haste", "scroll_draw", "scroll_vulnerable"],
 			"note": "普通战基础 40%，每漏一场 +10%；精英战 80%；3 槽背包。卷轴效果 / 商店标价见 scrolls.json。"
 		},
-		"note": "普通战侧重普通/罕见，精英战显著提高罕见/稀有；具体卡池 = planning.json 里 count=0 且非状态牌的奖励池。"
+		"note": "普通战侧重普通/罕见，精英战显著提高罕见/稀有；具体卡池 = planning.json 里 count=0、非状态/非诅咒且不是普通建造牌（card_type≠build）的正式奖励池（统一由 Model CardPool 判定）。"
 	},
 	"shop": {
 		"card_slots": 6,

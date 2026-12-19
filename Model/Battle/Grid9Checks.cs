@@ -35,7 +35,10 @@ namespace WarIsland.Model
             var notes = new List<string>();
             CombatRules rules = CombatRules.FromDict(combatDict);
             UnitCatalog units = UnitCatalog.FromDict(unitsDict, rules, notes);
-            PlanningConfig planning = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；本专项的布局/占格断言（G02/G07/G09/G10/G16）
+            // 迁移为**显式过渡营地测试初态**；G09 同时断言正式数据本身是空盘且校验 0 错误。
+            PlanningConfig officialPlanning = PlanningConfig.FromDict(planningDict, units, new List<string>());
+            PlanningConfig planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
             StatusCatalog statuses = StatusCatalog.FromDict(statusDict, notes);
             LevelSet levels = LevelSet.FromDict(levelsDict, units, notes);
             BattleTuning tuning = BattleTuning.FromDict(tuningDict);
@@ -45,6 +48,7 @@ namespace WarIsland.Model
                 Units = units,
                 Rules = rules,
                 Planning = planning,
+                OfficialPlanning = officialPlanning,
                 Levels = levels,
                 LevelDict = FindLevelDict(levelsDict, levelId),
                 ShellDict = shellDict,
@@ -85,6 +89,7 @@ namespace WarIsland.Model
             public UnitCatalog Units;
             public CombatRules Rules;
             public PlanningConfig Planning;
+            public PlanningConfig OfficialPlanning;
             public LevelSet Levels;
             public IDictionary<string, object> LevelDict;
             public IDictionary<string, object> ShellDict;
@@ -367,9 +372,16 @@ namespace WarIsland.Model
             // CAMP_REFORGE_05B：过渡开局位置保持不动；粮食给养改为同排紧邻单格 → B1 农场不再跨行给养 A2。
             CellBuff food = b.BuffAt(Grid9Topology.TileOf("A2"));
             bool foodOk = food.UnitsAdd == 0 && food.ExternalAdds.Count == 0;
-            report.Expect(positions && foodOk,
-                "[G09] 旧开局 3 座建筑位置合法（A2 兵营 / B1 农场 / A4 哨塔）；B1 农场跨行不再给养 A2（food=0）",
-                $"positions={positions} food={food.UnitsAdd} slots={string.Join("/", b.Buildings.Select(x => Grid9Topology.IdOf(x.Tile) + ":" + x.DefId))}");
+            // CAMP_REFORGE_06B：正式数据 = 九格空盘开局（board.start=[]）；G09 只验证显式测试初态。
+            BoardSession officialBoard = BoardSession.Create(ctx.OfficialPlanning, ctx.Units,
+                ctx.ShellDict, ctx.LayoutDict, 2026121709, new List<string>());
+            officialBoard.BeginPlanning();
+            bool formalEmpty = ctx.OfficialPlanning.StartBuildings.Count == 0
+                && officialBoard.Buildings.Count == 0
+                && ctx.OfficialPlanning.Validate(ctx.Units).Count == 0;
+            report.Expect(positions && foodOk && formalEmpty,
+                "[G09] 显式测试初态 3 座建筑位置合法（A2 兵营 / B1 农场 / A4 哨塔）；正式数据为空盘（0 建筑，校验 0 错误）",
+                $"positions={positions} food={food.UnitsAdd} formalEmpty={formalEmpty} slots={string.Join("/", b.Buildings.Select(x => Grid9Topology.IdOf(x.Tile) + ":" + x.DefId))}");
         }
 
         // =================================================================

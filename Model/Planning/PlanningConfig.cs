@@ -1840,8 +1840,9 @@ namespace WarIsland.Model
             if (Cols != 5 || Rows != 2)
                 errors.Add($"board 正式规格是九格（A 排 5 列 + B 排 4 列，共 2 行），现在是 cols={Cols} rows={Rows}");
 
-            // 开局预设：九格内 1 农场 + 1 兵营 + 1 哨塔；农场与兵营跨行相邻（粮食给养可生效）。
-            int startBases = 0, startFarms = 0, startProducers = 0, startDefense = 0;
+            // 开局预设（CAMP_REFORGE_06B）：正式九格空盘开局 = board.start=[]（允许空数组 / 不写）。
+            // 若显式写了开局条目（仅测试夹具 / 历史兼容），仍逐条校验：不能回退 keep、不能越界 / 重复 / 未定义。
+            int startBases = 0, startEntries = 0;
             var usedCells = new HashSet<string>(StringComparer.Ordinal);
             foreach (var sb in StartBuildings)
             {
@@ -1850,22 +1851,20 @@ namespace WarIsland.Model
                     errors.Add($"开局建筑 {sb.Building} 未定义");
                     continue;
                 }
-                if (b.Kind == BuildingKinds.Keep) { startBases += 1; }
-                else if (b.Tag == "farm") startFarms += 1;
-                if (b.Kind == BuildingKinds.Producer) startProducers += 1;
-                if (b.Kind == BuildingKinds.Defense) startDefense += 1;
-
+                if (b.Kind == BuildingKinds.Keep) { startBases += 1; continue; }
+                if (!sb.IsKeep && !b.Buildable)
+                    errors.Add($"开局建筑 {sb.Building} 不可建造（buildable=false）");
                 if (sb.IsKeep) continue;
                 if (Grid9Topology.TileAt(sb.Col, sb.Row) == 0)
                     errors.Add($"开局建筑 {sb.Building} 的 (col,row)=({sb.Col},{sb.Row}) 不在九格正式拓扑内");
                 else if (!usedCells.Add($"{sb.Col},{sb.Row}"))
                     errors.Add($"开局建筑 ({sb.Col},{sb.Row}) 重复");
+                startEntries += 1;
             }
             if (startBases != 0)
                 errors.Add($"开局不该再有 3D 基地（kind=keep）开局建筑，现在是 {startBases}");
-            if (startFarms != 1 || startProducers != 1 || startDefense != 1)
-                errors.Add($"开局预设必须是 1 农场 + 1 产兵建筑 + 1 防御建筑（九格内），" +
-                           $"现在是 农{startFarms}/产{startProducers}/防{startDefense}");
+            if (startEntries > Grid9Topology.CellCount)
+                errors.Add($"开局建筑数量 {startEntries} 超过九格上限 {Grid9Topology.CellCount}");
 
             foreach (var kv in Buildings)
             {

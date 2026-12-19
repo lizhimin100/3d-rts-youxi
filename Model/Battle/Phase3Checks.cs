@@ -117,7 +117,8 @@ namespace WarIsland.Model
             var notes = new List<string>();
             var rules = CombatRules.FromDict(combatDict);
             var units = UnitCatalog.FromDict(unitsDict, rules, notes);
-            var planning = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已改为九格空盘；本契约自检需要一座开局兵营，显式构造测试初态。
+            var planning = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, notes);
             var levels = LevelSet.FromDict(levelsDict, units, notes);
             var tuning = BattleTuning.FromDict(tuningDict);
 
