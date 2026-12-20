@@ -2048,6 +2048,9 @@ namespace WarIsland.Bridge
             {
                 events.Add(new Godot.Collections.Dictionary
                 {
+                    { "source_id", e.SourceId },
+                    { "source_unit_id", e.SourceUnitId },
+                    { "source_is_tower", e.SourceIsTower },
                     { "target_id", e.TargetId },
                     { "amount", e.Amount },
                     { "feedback", e.Feedback },
@@ -3415,6 +3418,44 @@ namespace WarIsland.Bridge
                 asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
                 ToPlainDict(statusDict), ToPlainDict(tuningDict),
                 ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_07 固守分类 / 双方前置布阵 / 真实防御 / 战斗回归专项自检。
+        /// 所有规则都调用生产代码（UnitCategories / FormationPlan / BattleSession / BattleSim / RoundResolver），本方法只收数据与转结果。
+        /// </summary>
+        public Godot.Collections.Dictionary CampReforge07SelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary enemiesDict,
+            Godot.Collections.Dictionary runConfigDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = CampReforge07Checks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict), ToPlainDict(enemiesDict),
+                ToPlainDict(runConfigDict), levelId);
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);
             return new Godot.Collections.Dictionary

@@ -4069,9 +4069,15 @@ func _check_screens() -> void:
 			"reforge06b_empty_opening", "reforge06b_build_barracks", "reforge06b_three_builds",
 			"reforge06b_recruit", "reforge06b_next_round", "reforge06b_upgrade",
 			"reforge06b_wrong_target", "reforge06b_cancel", "reforge06b_no_cp",
-			"reforge06b_used", "reforge06b_execution_lock", "reforge06b_pool"]:
+			"reforge06b_used", "reforge06b_execution_lock", "reforge06b_pool",
+			# CAMP_REFORGE_07：固守分类 / 双方前置 / 真实防御 / 战斗回归
+			"reforge07_player_front", "reforge07_enemy_front", "reforge07_mixed_formation",
+			"reforge07_tower_rows", "reforge07_first_contact", "reforge07_tower_fire",
+			"reforge07_tower_destroyed", "reforge07_only_towers", "reforge07_result",
+			"reforge07_default_opening", "reforge07_real_flow"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
 	_check_reforge06b_recipe_contracts(recipes)
+	_check_reforge07_recipe_contracts(recipes)
 
 
 ## CAMP_REFORGE_06B：12 条夹具的逐 ID 操作契约（真实拖放/点击 + 专属断言 + 禁止旧调试建营地冒充）。
@@ -12069,6 +12075,87 @@ func _check_camp_reforge06b() -> void:
 	_check_camp_reforge06b_pool(mdl)
 	await _check_camp_reforge06b_studio()
 	await _check_camp_reforge06b_runtime()
+	await _check_camp_reforge07()
+
+
+# ===========================================================================
+# CAMP_REFORGE_07：固守单位分类 / 双方前置布阵 / 真实防御 / 战斗回归
+#   G701~G726 规则全在 C# CampReforge07Checks（桥接只喂数据/转结果）；
+#   这里再核对夹具契约与真实运行时场景：九格空盘、默认镜头、真实交互链路。
+# ===========================================================================
+func _check_camp_reforge07() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_07 固守/前置布阵/真实防御自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("CampReforge07SelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}),
+		JsonFile.read_dict(RUN_CONFIG_JSON, {}), String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(701, 727):
+		tags.append("G%d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and String(line).contains("[G7"):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_07 正式专项自检（G701~G726 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 26 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+
+
+## CAMP_REFORGE_07：15 条验收夹具的逐 ID 契约（真实输入 / 动态断言 / 禁止旧后排假设）。
+func _check_reforge07_recipe_contracts(recipes: Dictionary) -> void:
+	var ids := [
+		"reforge07_player_front", "reforge07_enemy_front", "reforge07_mixed_formation",
+		"reforge07_tower_rows", "reforge07_first_contact", "reforge07_tower_fire",
+		"reforge07_tower_destroyed", "reforge07_only_towers", "reforge07_result",
+		"reforge07_default_opening", "reforge07_real_flow"]
+	var issues: Array[String] = []
+	var forbidden_debug_final := ["debug_finish_battle"]
+	for id in ids:
+		if not recipes.has(id):
+			issues.append(id + "（缺配方）")
+			continue
+		var rec: Dictionary = recipes[id]
+		var blob := JSON.stringify(rec)
+		if not rec.has("expect_scene_state"):
+			issues.append(id + " 缺 expect_scene_state")
+		for bad in forbidden_debug_final:
+			if blob.contains(bad):
+				issues.append(id + " 禁止用 " + bad + " 代替真实推进")
+		match id:
+			"reforge07_default_opening":
+				if not (blob.contains("built_count") and blob.contains("board_cells_probe") and blob.contains("hud_blueprint_probe")):
+					issues.append(id + " 缺空盘/蓝图 HUD 断言")
+				if rec.has("shot_camera"):
+					issues.append(id + " 必须使用默认自适应镜头，不得写 shot_camera")
+			"reforge07_real_flow":
+				if not (blob.contains("bp_drag") and blob.contains("StrategyCard_attack_infantry") 						and blob.contains("StrategyCard_defense_watchtower") and blob.contains("StartButton")):
+					issues.append(id + " 缺真实拖蓝图/打训练/打防守/点结束规划")
+			"reforge07_tower_rows", "reforge07_only_towers", "reforge07_result":
+				if blob.contains("debug_apply_transition_camp"):
+					issues.append(id + " 不得用旧调试建营地冒充")
+			"reforge07_default_opening":
+				pass
+			_:
+				if not (blob.contains("reforge07_probe") or blob.contains("reforge07_tower_probe") or blob.contains("reforge07_contact_probe")):
+					issues.append(id + " 缺 Model 权威战斗探针断言")
+	_ok("CAMP_REFORGE_07 夹具契约（11 条：真实输入、默认空盘镜头、动态 Model 探针、禁止旧后排/调试冒充）",
+		issues.is_empty(), " | ".join(issues.slice(0, 8)))
 
 
 ## POOL.04：正式牌池盘点 —— 全部由真实数据运行时读取 + i18n 闭环；结果落盘到 .artifacts/pool/06b_pool_census.json。

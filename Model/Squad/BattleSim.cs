@@ -415,13 +415,16 @@ namespace WarIsland.Model
         /// <summary>被丢弃的事件数（队列溢出；只用于诊断，正常战斗应为 0）。</summary>
         public int HitsDropped => _hitsDropped;
 
-        private void PushHit(BattleUnit target, double amount, DamageFeedback feedback, bool lethal)
+        private void PushHit(BattleUnit source, BattleUnit target, double amount, DamageFeedback feedback, bool lethal)
         {
             if (!CollectHits || target == null) return;
             if (_hits.Count >= HitQueueCap) { _hitsDropped += 1; return; }
             Vec2 w = _arena.LaneToWorld(target.X, target.Z);
             _hits.Add(new HitEvent
             {
+                SourceId = source != null ? source.Id : -1,
+                SourceUnitId = source != null && source.Def != null ? source.Def.Id : "",
+                SourceIsTower = source != null && source.Def != null && source.Def.IsTower,
                 TargetId = target.Id,
                 Amount = Round2(Math.Max(amount, 0.0)),
                 Feedback = FeedbackName(feedback),
@@ -2375,7 +2378,7 @@ namespace WarIsland.Model
                 if (!hitOk)
                 {
                     CountFeedback(DamageFeedback.Normal, 0.0);
-                    PushHit(ts, 0.0, DamageFeedback.Normal, false);
+                    PushHit(s, ts, 0.0, DamageFeedback.Normal, false);
                     s.Cd = Math.Max(cooldown, 0.05);
                     continue;
                 }
@@ -2419,7 +2422,7 @@ namespace WarIsland.Model
                 else
                 {
                     CountFeedback(DamageFeedback.Miss, 0.0);
-                    PushHit(ts, 0.0, DamageFeedback.Miss, false);
+                    PushHit(s, ts, 0.0, DamageFeedback.Miss, false);
                 }
                 s.Cd = Math.Max(cooldown, 0.05);
             }
@@ -2471,7 +2474,7 @@ namespace WarIsland.Model
                 if (damage <= 0.0)
                 {
                     // 被格挡干净：仍然跳一次 0 字，让玩家看见"挡住了"。
-                    PushHit(target, 0.0, feedback, false);
+                    PushHit(source, target, 0.0, feedback, false);
                     return;
                 }
             }
@@ -2502,7 +2505,7 @@ namespace WarIsland.Model
                 });
                 KillUnit(target);
             }
-            PushHit(target, damage, feedback, lethal);
+            PushHit(source, target, damage, feedback, lethal);
         }
 
         // =================================================================

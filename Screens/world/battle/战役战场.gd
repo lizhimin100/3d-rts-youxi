@@ -398,11 +398,27 @@ var unit_probe := ""
 var reforge07_probe := "phase=none"
 var reforge07_contact_probe := "contact=none"
 var reforge07_tower_probe := "towers=none"
+# 同一份权威探针的数值别名（仅供截图/自检 expect_state 用 ">=N" 精确断言，不另算公式）
+var reforge07_first_contact_sec := -1.0
+var reforge07_first_tower_hit_sec := -1.0
+var reforge07_first_tower_fire_sec := -1.0
+var reforge07_first_tower_death_sec := -1.0
+var reforge07_tower_damage_taken := 0.0
+var reforge07_tower_damage_dealt := 0.0
+var reforge07_player_towers := 0
+var reforge07_enemy_towers := 0
+var reforge07_alive_player_towers := 0
+var reforge07_alive_enemy_towers := 0
+var reforge07_player_units := 0
+var reforge07_enemy_units := 0
+var reforge07_dead_enemy_towers := 0
+var reforge07_battle_time := 0.0
 var _reforge07_first_contact_t := -1.0
 var _reforge07_first_hit_target := ""
 var _reforge07_first_tower_hit_t := -1.0
 var _reforge07_first_tower_fire_t := -1.0
 var _reforge07_first_tower_death_t := -1.0
+var _reforge07_first_hit_source := ""
 var _reforge07_tower_damage_taken := 0.0
 var _reforge07_tower_damage_dealt := 0.0
 var _reforge07_tower_dead_ids: Array = []
@@ -4349,9 +4365,24 @@ func _reset_reforge07_probe() -> void:
 	_reforge07_first_tower_hit_t = -1.0
 	_reforge07_first_tower_fire_t = -1.0
 	_reforge07_first_tower_death_t = -1.0
+	_reforge07_first_hit_source = ""
 	_reforge07_tower_damage_taken = 0.0
 	_reforge07_tower_damage_dealt = 0.0
 	_reforge07_tower_dead_ids = []
+	reforge07_first_contact_sec = -1.0
+	reforge07_first_tower_hit_sec = -1.0
+	reforge07_first_tower_fire_sec = -1.0
+	reforge07_first_tower_death_sec = -1.0
+	reforge07_tower_damage_taken = 0.0
+	reforge07_tower_damage_dealt = 0.0
+	reforge07_player_towers = 0
+	reforge07_enemy_towers = 0
+	reforge07_alive_player_towers = 0
+	reforge07_alive_enemy_towers = 0
+	reforge07_player_units = 0
+	reforge07_enemy_units = 0
+	reforge07_dead_enemy_towers = 0
+	reforge07_battle_time = 0.0
 	_reforge07_prev_tower_hp = {}
 	_reforge07_prev_tower_damage = {}
 	reforge07_probe = "phase=none"
@@ -4378,6 +4409,9 @@ func _reforge07_record_hits(events: Array) -> void:
 			_reforge07_first_contact_t = float(e.get("t", step_t))
 		if _reforge07_first_hit_target == "":
 			_reforge07_first_hit_target = String(tgt.get("unit_id", "id_%d" % target_id)) if bool(tgt.get("is_tower", false)) else "unit_%d" % target_id
+			_reforge07_first_hit_source = String(e.get("source_unit_id", ""))
+			if _reforge07_first_hit_source == "":
+				_reforge07_first_hit_source = "unknown"
 		if bool(tgt.get("is_tower", false)):
 			if int(tgt.get("side", 0)) == 1 and _reforge07_first_tower_hit_t < 0.0:
 				_reforge07_first_tower_hit_t = float(e.get("t", step_t))
@@ -4444,16 +4478,30 @@ func _reforge07_update_probes() -> void:
 		int(c["p_towers"]), int(c["e_towers"]), int(c["p_alive_towers"]), int(c["e_alive_towers"]),
 		_reforge07_first_tower_fire_t, _reforge07_first_tower_hit_t,
 		_reforge07_tower_damage_taken, _reforge07_tower_damage_dealt, _reforge07_tower_dead_ids.size(), _reforge07_first_tower_death_t]
+	reforge07_first_contact_sec = _reforge07_first_contact_t
+	reforge07_first_tower_hit_sec = _reforge07_first_tower_hit_t
+	reforge07_first_tower_fire_sec = _reforge07_first_tower_fire_t
+	reforge07_first_tower_death_sec = _reforge07_first_tower_death_t
+	reforge07_tower_damage_taken = _reforge07_tower_damage_taken
+	reforge07_tower_damage_dealt = _reforge07_tower_damage_dealt
+	reforge07_player_towers = int(c["p_towers"])
+	reforge07_enemy_towers = int(c["e_towers"])
+	reforge07_alive_player_towers = int(c["p_alive_towers"])
+	reforge07_alive_enemy_towers = int(c["e_alive_towers"])
+	reforge07_player_units = int(c["p_units"])
+	reforge07_enemy_units = int(c["e_units"])
+	reforge07_dead_enemy_towers = _reforge07_tower_dead_ids.size() if _reforge07_first_tower_death_t >= 0.0 else 0
+	reforge07_battle_time = float(_view.get("time", 0.0))
 	reforge07_probe = "phase=%s t=%.2f p_units=%d e_units=%d p_towers=%d e_towers=%d p_alive_units=%d p_alive_towers=%d e_alive_towers=%d p_hp=%.0f e_hp=%.0f" % [
 		battle_phase, float(_view.get("time", 0.0)), int(c["p_units"]), int(c["e_units"]),
 		int(c["p_towers"]), int(c["e_towers"]), int(c["p_alive_units"]),
 		int(c["p_alive_towers"]), int(c["e_alive_towers"]), p0, p1]
 	# 第一帧/接敌前均显示 none，避免伪造时间点
 	if _reforge07_first_contact_t < 0.0 and _reforge07_first_tower_hit_t < 0.0:
-		reforge07_contact_probe = "contact=none first_hit=%s" % (_reforge07_first_hit_target if _reforge07_first_hit_target != "" else "none")
+		reforge07_contact_probe = "contact=none first_hit=%s first_source=%s" % [_reforge07_first_hit_target if _reforge07_first_hit_target != "" else "none", _reforge07_first_hit_source if _reforge07_first_hit_source != "" else "none"]
 	else:
-		reforge07_contact_probe = "contact=%.2f first_hit=%s tower_hit_t=%.2f" % [
-			_reforge07_first_contact_t, _reforge07_first_hit_target, _reforge07_first_tower_hit_t]
+		reforge07_contact_probe = "contact=%.2f first_hit=%s first_source=%s tower_hit_t=%.2f" % [
+			_reforge07_first_contact_t, _reforge07_first_hit_target, _reforge07_first_hit_source, _reforge07_first_tower_hit_t]
 
 ## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
 ## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
@@ -4915,8 +4963,29 @@ func debug_allocate_partial() -> bool:
 
 
 ## 截图钩子：在战场上立 N 座敌方防御塔（走生产路径，只是绕开意图抽取）。
+## CAMP_REFORGE_07：仅用于截图/自检的**真实战斗步进**（每步 0.05s 走正式 BattleStep，不绕过任何规则）。
+## 返回 true = 至少推进了一个 tick；不直接改写 Model，不伪造伤害或阵型。
+func debug_reforge07_advance(seconds: float = 1.0) -> bool:
+	if _handle == 0 or phase_name != "battle":
+		return false
+	var guard := 0
+	var max_steps := int(ceil(maxf(seconds, 0.0) / 0.05))
+	while guard < max_steps and not bool(_view.get("finished", false)):
+		var step: Dictionary = _mdl.call("BattleStep", _handle, 0.05)
+		_reforge07_record_hits(step.get("events", []))
+		_view = _mdl.call("BattleSnapshot", _handle)
+		battle_phase = String(_view.get("phase", ""))
+		_reforge07_record_view()
+		guard += 1
+	if _view.has("time"):
+		reforge07_battle_time = float(_view.get("time", reforge07_battle_time))
+	_reforge07_update_probes()
+	_refresh(true)
+	return guard > 0
+
+
 func debug_spawn_enemy_towers(n: int = 2) -> bool:
-	if _handle == 0:
+	if _handle == 0 or phase_name != "battle" or battle_phase != "combat_active":
 		return false
 	var res: Dictionary = _mdl.call("CampaignSpawnEnemyTowers", _handle, n)
 	if not bool(res.get("ok", false)):
@@ -4924,7 +4993,7 @@ func debug_spawn_enemy_towers(n: int = 2) -> bool:
 		return false
 	_view = _mdl.call("BattleSnapshot", _handle)
 	_refresh(true)
-	return true
+	return tower_units_enemy >= n
 
 
 ## 截图钩子：把战斗镜头对准某一方的塔群（side 0 = 我方 / 1 = 敌方）。

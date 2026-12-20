@@ -344,6 +344,12 @@ namespace WarIsland.Model
     /// </summary>
     public sealed class HitEvent
     {
+        /// <summary>出手方单兵 id（CAMP_REFORGE_07：伤害来源可追溯；未知 = -1）。</summary>
+        public int SourceId = -1;
+        /// <summary>出手方单位定义 id（空 = 未知）。</summary>
+        public string SourceUnitId = "";
+        /// <summary>出手方是否为防御塔 / 固守实体。</summary>
+        public bool SourceIsTower;
         /// <summary>被打的单兵 id。</summary>
         public int TargetId;
         /// <summary>实际伤害（未命中 = 0）。</summary>
