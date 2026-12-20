@@ -781,6 +781,9 @@ namespace WarIsland.Model
             if (Blueprints.SlotOf(id) < 0) return targets;
             if (!_planningActive || Match.PlanningIndex <= 0) return targets;
             if (BlueprintUsesRemaining(id) <= 0) return targets;
+            if (!Cfg.Blueprints.TryBaseCost(id, out int baseCost)) return targets;
+            int discount = BlueprintDiscountFor(Match.PlanningIndex == 1);
+            if (Match.Cp < BlueprintPayable(baseCost, discount)) return targets;
 
             List<int> empties = Arena.EmptyTiles(_byTile.Keys);
             empties.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
@@ -870,6 +873,9 @@ namespace WarIsland.Model
         {
             string id = blueprintId ?? "";
             var p = new BlueprintPreview { BlueprintId = id, Tile = tile };
+            // 失败预览也必须携带当时的权威 CP 快照，绝不回落成 0 / 负数。
+            p.CpNow = Match.Cp;
+            p.CpAfter = Match.Cp;
             if (string.IsNullOrEmpty(id))
             {
                 p.Reason = BlueprintReasons.EmptySlot;
@@ -892,17 +898,17 @@ namespace WarIsland.Model
                 p.Reason = BlueprintReasons.NotEquipped;
                 return p;
             }
-            if (!_planningActive || Match.PlanningIndex <= 0)
-            {
-                p.Reason = BlueprintReasons.NotPlanning;
-                return p;
-            }
             p.FirstRound = Match.PlanningIndex == 1;
             int uses = BlueprintUsesRemaining(id);
             p.UsesRemaining = uses;
             p.UsesRemainingAfter = uses;
             p.CpNow = Match.Cp;
             p.CpAfter = Match.Cp;
+            if (!_planningActive || Match.PlanningIndex <= 0)
+            {
+                p.Reason = BlueprintReasons.NotPlanning;
+                return p;
+            }
             if (uses <= 0)
             {
                 p.Reason = BlueprintReasons.UsesExhausted;
@@ -952,7 +958,7 @@ namespace WarIsland.Model
             p.Discount = BlueprintDiscountFor(p.FirstRound);
             p.CostCp = BlueprintPayable(baseCost, p.Discount);
             p.CpNow = Match.Cp;
-            p.CpAfter = Match.Cp - p.CostCp;
+            p.CpAfter = Match.Cp >= p.CostCp ? Match.Cp - p.CostCp : Match.Cp;
             if (Match.Cp < p.CostCp)
             {
                 p.Reason = BlueprintReasons.NoCp;

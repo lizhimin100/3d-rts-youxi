@@ -1067,6 +1067,13 @@ func blueprint_probe() -> String:
 	return "%s | %s" % [String(_blueprint_bar.call("probe")), String(_blueprint_bar.call("slots_probe"))]
 
 
+## 蓝图栏真实渲染探针（图标/名称/费用/次数/已用印章/禁用态/幽灵）；规则数值仍以 Model 探针为准。
+func blueprint_render_probe() -> String:
+	if _blueprint_bar == null or not is_instance_valid(_blueprint_bar):
+		return ""
+	return String(_blueprint_bar.call("render_probe"))
+
+
 ## 取消蓝图栏上正在进行的拖动（阶段切换 / ESC / 外部强制取消）。
 func cancel_blueprint_drag() -> void:
 	if _blueprint_bar != null and is_instance_valid(_blueprint_bar):
@@ -1087,7 +1094,7 @@ func show_blueprint_hint(info: Dictionary) -> void:
 		_show_tile_hint(tile, I18n.t("battle.blueprint.reason." + String(info.get("reason", "illegal_tile"))), 104.0)
 		return
 	var cost := int(info.get("cost_cp", 0))
-	if bool(info.get("is_upgrade", false)):
+	if String(info.get("action", "")) == "upgrade":
 		_show_tile_hint(tile, I18n.t("battle.blueprint.hint_upgrade", {
 			"name": bname, "star": int(info.get("result_star", 0)), "cost": cost}), 104.0)
 	else:
@@ -1096,6 +1103,13 @@ func show_blueprint_hint(info: Dictionary) -> void:
 
 func hide_blueprint_hint() -> void:
 	_hide_ascend_hint()
+
+
+## CAMP_REFORGE_06B 探针：当前蓝图拖动提示条的真实显示文案（隐藏 / 被生产提示占用时返回 none）。
+func blueprint_hint_probe() -> String:
+	if _ascend_hint == null or not _ascend_hint.visible or _production_visible:
+		return "none"
+	return _ascend_hint.text
 
 
 func _blueprint_display_name(blueprint_id: String) -> String:

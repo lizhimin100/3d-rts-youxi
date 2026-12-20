@@ -690,13 +690,15 @@ namespace WarIsland.Model
             }
             string before = "cp=" + b.Match.Cp + "|board=" + BuildingSig(b) + "|uses=" + UsesSig(b);
             BlueprintSlotInfo slot3 = b.BlueprintSlot(3);
+            BlueprintTargets noCpTargets = b.BlueprintTargetsFor("blacksmith");
             BlueprintPreview pv = b.PreviewBlueprint("blacksmith", A1);
             BlueprintResult r = b.ExecuteBlueprint("blacksmith", A1);
             List<BoardEvent> events = b.DrainEvents();
             string after = "cp=" + b.Match.Cp + "|board=" + BuildingSig(b) + "|uses=" + UsesSig(b);
             bool ok = slot3.BlueprintId == "blacksmith" && slot3.CostCp == 1 && slot3.BaseCostCp == 2 &&
                       slot3.Discount == 1 && !slot3.CanUse && slot3.Reason == BlueprintReasons.NoCp &&
-                      !pv.Valid && pv.Reason == BlueprintReasons.NoCp && pv.CostCp == 1 && pv.CpNow == 0 &&
+                      !pv.Valid && pv.Reason == BlueprintReasons.NoCp && pv.CostCp == 1 && pv.CpNow == 0 && pv.CpAfter == 0 &&
+                      noCpTargets.Empty.Count == 0 && noCpTargets.Upgrade.Count == 0 &&
                       !r.Ok && r.Reason == BlueprintReasons.NoCp && r.CpAfter == 0 &&
                       before == after && events.Count == 0 && b.BuildingAt(A1) == null &&
                       b.BlueprintUsesRemaining("blacksmith") == 1;
@@ -850,6 +852,8 @@ namespace WarIsland.Model
             BlueprintResult rEnd = s.ExecuteBlueprintAt("barracks", A2);
             string endSigAfter = FullSig(sc);
             bool endLocked = !pEnd.Valid && pEnd.Reason == BlueprintReasons.NotPlanning &&
+                             pEnd.CpNow == 3 && pEnd.CpAfter == 3 && pEnd.UsesRemaining == 1 &&
+                             rEnd.CpAfter == 3 && rEnd.UsesRemaining == 1 &&
                              !rEnd.Ok && rEnd.Reason == BlueprintReasons.NotPlanning &&
                              endSig == endSigAfter;
 
@@ -866,6 +870,8 @@ namespace WarIsland.Model
                               lockedSlots[0].UsesRemaining == 1;
             string execSigAfter = FullSig(sc);
             bool execLocked = executing && !pExec.Valid && pExec.Reason == BlueprintReasons.NotPlanning &&
+                              pExec.CpNow == 3 && pExec.CpAfter == 3 && pExec.UsesRemaining == 1 &&
+                              rExec.CpAfter == 3 && rExec.UsesRemaining == 1 &&
                               !rExec.Ok && rExec.Reason == BlueprintReasons.NotPlanning &&
                               targetsEmpty && slotLocked && execSig == execSigAfter &&
                               s.Board.Buildings.Count == 0 && s.Match.Cp == 3;
@@ -952,7 +958,8 @@ namespace WarIsland.Model
             s.ExecuteBlueprintAt("farm", A1);
             s.ExecuteBlueprintAt("watchtower", A4);
             s.EndPlanning(); s.BeginPlanning();
-            // 第 2 轮：三张蓝图都还各剩 1 次；先做移动（农场 A1→B3）与交换（兵营 A2 ↔ 哨塔 A4）——两者都有 1 行动。
+            // 第 2 轮：先用兵营蓝图（次数 1→0），再做移动/交换，专门防止“重算账本把已用恢复成 1”。
+            BlueprintResult spent = s.ExecuteBlueprintAt("barracks", A3);
             string usesBefore = UsesSig(s.Board);
             int cpBefore = s.Match.Cp;
             BuildingOpResult mv = s.ExecuteBuildingOp(A1, B3);
@@ -975,10 +982,14 @@ namespace WarIsland.Model
                                   m.Board.BlueprintUsesRemaining("barracks") == 0 &&
                                   m.Board.BlueprintUsesRemaining("farm") == 1 &&
                                   m.Board.BlueprintUsesRemaining("watchtower") == 1;
+            bool spentKept = spent.Ok && spent.CostCp == 1 && cpBefore == 2 &&
+                             s.Board.BlueprintUsesRemaining("barracks") == 0 &&
+                             s.Board.BlueprintUsesRemaining("farm") == 1 &&
+                             s.Board.BlueprintUsesRemaining("watchtower") == 1;
             report.Expect(mv.Ok && mv.Op == BuildingOpKinds.Move && sw.Ok && sw.Op == BuildingOpKinds.Swap &&
-                          usesAfterMove && usesAfterSwap && mg.Ok && usesAfterMerge,
-                "[B623] 建筑移动 / 交换 / 同名合并后蓝色账本不重置：本轮已用次数保持、未用次数不被改成 0 或刷新，CP 不变",
-                $"mv={mv.Ok}:{mv.Op} sw={sw.Ok}:{sw.Op} moveKeep={usesAfterMove} swapKeep={usesAfterSwap} merge={mg.Ok}:{mg.Op} mergeKeep={usesAfterMerge} uses=[{mUsesBefore}]");
+                          usesAfterMove && usesAfterSwap && mg.Ok && usesAfterMerge && spentKept,
+                "[B623] 建筑移动 / 交换 / 同名合并后蓝图账本不重置：已用 0 次不被恢复、未用不被改成 0，CP 不变",
+                $"spent={spent.Ok}:{spent.CostCp}:cp{cpBefore} uses=[{usesBefore}] mv={mv.Ok}:{mv.Op} sw={sw.Ok}:{sw.Op} merge={mg.Ok}:{mg.Op} mergeKeep={usesAfterMerge}");
         }
 
         // =================================================================
@@ -998,14 +1009,16 @@ namespace WarIsland.Model
             int armyBefore = s.Match.Army.Count;
             BlueprintResult up = s.ExecuteBlueprintAt("barracks", A2);
             BoardBuilding nb = s.Board.BuildingAt(A2);
+            PlannedSquad current = s.Match.Army.Count > 0 ? s.Match.Army[0] : null;
             bool ok = consumed && up.Ok && up.Action == "upgrade" && up.ResultStar == 2 &&
                       nb != null && nb.Id == bid && nb.Star == 2 &&
                       nb.ActionsLeft == 0 && nb.ActionsMax == 1 &&
                       s.Board.HasActionAt(A2) == false &&
                       s.Match.Army.Count == armyBefore && snapshot != null &&
-                      snapshot.Star == 1 && snapshot.Units == 4 &&
-                      snapshot.SourceBuilding == "barracks" && snapshot.SourceTile == A2 &&
-                      snapshot.Origin == ProductionOrigins.Base &&
+                      ReferenceEquals(current, snapshot) &&
+                      current.Star == 1 && current.Units == 4 &&
+                      current.SourceBuilding == "barracks" && current.SourceTile == A2 &&
+                      current.SourceBuildingId == bid && current.Origin == ProductionOrigins.Base &&
                       s.Match.Cp == 1 && s.Board.BlueprintUsesRemaining("barracks") == 0;
             // 升星后本轮已行动：再打第二张训练牌到 A2 仍被拒（行动不因升星刷新）。
             CardInstance second = FindDef(s.Match.Hand, "attack_infantry");
@@ -1119,9 +1132,16 @@ namespace WarIsland.Model
             var buildIds = new HashSet<string>(
                 ctx.Cfg.Cards.Values.Where(c => c != null && c.Kind == CardKind.Build).Select(c => c.Id),
                 StringComparer.Ordinal);
+            var invalidKind = new CardDef
+            {
+                Id = "test_invalid_kind", CardType = "invalid_kind", Kind = (CardKind)(-1), Count = 0,
+            };
+            bool invalidRejected = !CardPool.IsFormalRewardEligible(invalidKind) &&
+                                   CardPool.CategoryOf(invalidKind) == CardPool.CategoryInvalid;
             bool poolClean = pool.Count > 0 && pool.All(c => !buildIds.Contains(c.Id)) &&
                              pool.All(CardPool.IsFormalRewardEligible) &&
-                             pool.All(c => !c.StatusCard && !c.Curse && !c.Unplayable && c.Count == 0);
+                             pool.All(c => !c.StatusCard && !c.Curse && !c.Unplayable && c.Count == 0) &&
+                             invalidRejected;
             bool censusOk = census.JsonCardsTotal == 28 && census.InitialDeckInstances == 5 &&
                             census.InitialDeckDistinct == 3 && census.RewardCandidateCount == 15 &&
                             census.ShopCandidateCount == 15 && census.BuildCardCount == 7 &&

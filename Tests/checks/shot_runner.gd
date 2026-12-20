@@ -72,6 +72,12 @@ func _run() -> void:
 	await get_tree().create_timer(float(recipe.get("delay", 8.0))).timeout
 	await get_tree().process_frame
 
+	# --- CAMP_REFORGE_06B：最早的环境搭建（早于任何点击 / 拖拽 / 悬停 / 地图操作）---
+	# 旧夹具迁移专用：用正式蓝图命令（首轮 0 费）搭出历史过渡营地；每一项同样必须带 expect_state。
+	if recipe.has("setup_calls"):
+		if not await _run_calls(recipe["setup_calls"] as Array):
+			return
+
 	# --- 可选：拍"干净 3D 实景"（主题陈列室背景用）---
 	# hide_ui：收掉所有 CanvasLayer（HUD/气泡/光标），只留 3D；hide_nodes：按名字再收几个 3D 层。
 	if bool(recipe.get("hide_ui", false)):
@@ -442,6 +448,7 @@ func _run() -> void:
 			var sk := String(sj.get("kind", ""))
 			if sk.is_empty():
 				if sj.has("from_tile"): sk = "bld_drag"
+				elif sj.has("slot") or sj.has("blueprint"): sk = "bp_drag"
 				elif sj.has("card"): sk = "drag"
 				elif sj.has("click"): sk = "click"
 				else: sk = "call"
@@ -452,6 +459,8 @@ func _run() -> void:
 				sok = await _drag_card(sj)
 			elif sk == "bld_drag":
 				sok = await _drag_building(sj)
+			elif sk == "bp_drag":
+				sok = await _drag_blueprint(sj)
 			elif sk == "click":
 				sok = await _run_clicks([sj])
 			else:
@@ -468,6 +477,14 @@ func _run() -> void:
 		var list: Array = drags if drags is Array else [drags]
 		for job in list:
 			if not await _drag_card(job as Dictionary):
+				return
+
+	# --- CAMP_REFORGE_06B：真实拖动一张常驻建筑蓝图（从蓝图栏槽位 → 棋盘格 / 界面外 / 右键取消）---
+	if recipe.has("bp_drag"):
+		var bpdrags: Variant = recipe["bp_drag"]
+		var bplist: Array = bpdrags if bpdrags is Array else [bpdrags]
+		for job in bplist:
+			if not await _drag_blueprint(job as Dictionary):
 				return
 
 	# --- CAMP_REFORGE_04：建筑拖动**之前**的调用（例如先把两座同名建筑都设成 2★）---
@@ -889,6 +906,137 @@ func _drag_building(job: Dictionary) -> bool:
 		if not _assert_state(job["expect_after"] as Array):
 			return false
 	return true
+
+
+## CAMP_REFORGE_06B：用真实鼠标事件拖一张**常驻蓝图**（从蓝图栏槽位按下 → 分步移动到目标 → 松手 / 右键取消 / 拖回 / 拖到界面外）。
+## 注意：必须走真实 HUD 槽位 Control + push_input（不许拿 debug_apply_transition_camp 冒充拖放）。
+## 字段：{slot | blueprint, to_tile? | to?, steps, hold, capture, action: release/cancel/return/outside,
+##        expect_state, expect_after, wait}
+func _drag_blueprint(job: Dictionary) -> bool:
+	var slot_idx := int(job.get("slot", -1))
+	var bp_id := String(job.get("blueprint", ""))
+	if slot_idx < 0 and not bp_id.is_empty():
+		slot_idx = _bp_slot_index_of(bp_id)
+	if slot_idx < 0 or slot_idx > 4:
+		_fail("bp_drag：找不到蓝图槽位（slot=%d blueprint=%s）" % [slot_idx, bp_id])
+		return false
+	var node := _find(_scene, "BlueprintSlot%d" % slot_idx)
+	if node == null or not (node is Control):
+		_fail("bp_drag：蓝图栏槽位节点 BlueprintSlot%d 不存在" % slot_idx)
+		return false
+	var ctrl := node as Control
+	if not ctrl.is_visible_in_tree():
+		_fail("bp_drag：蓝图槽位不可见 BlueprintSlot%d" % slot_idx)
+		return false
+	var start := ctrl.get_global_rect().get_center()
+	var action := String(job.get("action", "release"))
+	var target := start
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	if action == "outside":
+		target = Vector2(vs.x * 0.5, vs.y * 0.07)   # 顶栏空白处 → 不在棋盘格上
+	elif action == "return":
+		target = start                              # 拖出去再拖回槽位松手
+	elif job.has("to_tile"):
+		if not _scene.has_method("screen_pos_of_tile"):
+			_fail("场景没有 screen_pos_of_tile")
+			return false
+		target = _scene.call("screen_pos_of_tile", int(job["to_tile"]))
+		if target.x < 0.0:
+			_fail("bp_drag：to_tile=%s 找不到屏幕位置（关卡没就绪 / 相机没建好）" % str(job["to_tile"]))
+			return false
+	else:
+		var fr: Array = job.get("to", [0.5, 0.45])
+		target = Vector2(vs.x * float(fr[0]), vs.y * float(fr[1]))
+	if not Rect2(Vector2.ZERO, vs).has_point(target):
+		_fail("bp_drag：目标坐标 %s 超出 %s 视口（to_tile=%s）" % [
+			str(target), str(vs), str(job.get("to_tile", "off"))])
+		return false
+	print("[shot] bp_drag slot%d(%s) %s → %s action=%s" % [
+		slot_idx, _bp_slot_id(slot_idx), str(start), str(target), action])
+	_push_motion(start)
+	await get_tree().process_frame
+	_push_button(start, MOUSE_BUTTON_LEFT, true)
+	await get_tree().process_frame
+	var steps := maxi(int(job.get("steps", 8)), 2)
+	if action == "return":
+		var away := Vector2(start.x + 84.0, start.y - 64.0)
+		for i in range(1, steps + 1):
+			_push_motion(start.lerp(away, float(i) / float(steps)))
+			await get_tree().process_frame
+		for i in range(1, steps + 1):
+			_push_motion(away.lerp(start, float(i) / float(steps)))
+			await get_tree().process_frame
+	else:
+		for i in range(1, steps + 1):
+			_push_motion(start.lerp(target, float(i) / float(steps)))
+			await get_tree().process_frame
+	await get_tree().create_timer(float(job.get("hold", 0.28))).timeout
+	if bool(job.get("capture", false)):
+		await RenderingServer.frame_post_draw
+		var saved := Screenshot.capture(_out, get_viewport())
+		if saved.is_empty():
+			_fail("蓝图拖动中截图失败：" + _out)
+			return false
+		_captured = true
+		print("[shot] 蓝图拖动中截图 %s" % saved)
+	if job.has("expect_state"):
+		if not _assert_state(job["expect_state"] as Array):
+			return false
+	if action == "cancel":
+		_push_button(target, MOUSE_BUTTON_RIGHT, true)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_RIGHT, false)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+		print("[shot] 蓝图拖动右键取消")
+	elif action == "cancel_esc":
+		var kd := InputEventKey.new()
+		kd.keycode = KEY_ESCAPE
+		kd.physical_keycode = KEY_ESCAPE
+		kd.pressed = true
+		get_viewport().push_input(kd, true)
+		await get_tree().process_frame
+		var ku: InputEventKey = kd.duplicate()
+		ku.pressed = false
+		get_viewport().push_input(ku, true)
+		await get_tree().process_frame
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+		print("[shot] 蓝图拖动 ESC 取消")
+	else:
+		_push_button(target, MOUSE_BUTTON_LEFT, false)
+	await get_tree().create_timer(float(job.get("wait", 0.7))).timeout
+	if job.has("expect_after"):
+		if not _assert_state(job["expect_after"] as Array):
+			return false
+	return true
+
+
+func _bp_slot_index_of(bp_id: String) -> int:
+	if bp_id.is_empty() or _scene == null:
+		return -1
+	var probe := str(_scene.get("blueprint_probe"))
+	var idx := probe.find("|")
+	if idx < 0:
+		return -1
+	for part in probe.substr(idx + 1).split(";", false):
+		var cols := String(part).split(":")
+		if cols.size() >= 2 and String(cols[1]) == bp_id:
+			return int(cols[0])
+	return -1
+
+
+func _bp_slot_id(slot_idx: int) -> String:
+	if _scene == null:
+		return ""
+	var probe := str(_scene.get("blueprint_probe"))
+	var idx := probe.find("|")
+	if idx < 0:
+		return ""
+	for part in probe.substr(idx + 1).split(";", false):
+		var cols := String(part).split(":")
+		if cols.size() >= 2 and int(cols[0]) == slot_idx:
+			return String(cols[1])
+	return ""
 
 
 ## 一串"调场景方法 + 断言"：`calls` 与 `calls_after_clicks` 共用同一份实现。

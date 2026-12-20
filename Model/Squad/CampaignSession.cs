@@ -612,30 +612,14 @@ namespace WarIsland.Model
         /// <summary>蓝图正式预览（只读；不扣 CP / 次数，不生成建筑）。</summary>
         public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
         {
-            if (_executing)
-            {
-                return new BlueprintPreview
-                {
-                    BlueprintId = blueprintId ?? "",
-                    Tile = tile,
-                    Reason = BlueprintReasons.NotPlanning,
-                };
-            }
+            // BoardSession 已掌握 _planningActive；执行阶段同样委托它，保留 CP / 次数 / 费用快照。
             return Board.PreviewBlueprint(blueprintId, tile);
         }
 
         /// <summary>蓝图正式执行（规划期唯一入口；重新核实状态，成功后同步战场建筑账本）。</summary>
         public BlueprintResult ExecuteBlueprintAt(string blueprintId, int tile)
         {
-            if (_executing)
-            {
-                return new BlueprintResult
-                {
-                    BlueprintId = blueprintId ?? "",
-                    Tile = tile,
-                    Reason = BlueprintReasons.NotPlanning,
-                };
-            }
+            // 是否处于规划阶段只由 BoardSession 判定；失败路径也返回完整零副作用快照。
             BlueprintResult result = Board.ExecuteBlueprint(blueprintId, tile);
             if (result.Ok)
             {

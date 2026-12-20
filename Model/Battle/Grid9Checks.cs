@@ -571,11 +571,19 @@ namespace WarIsland.Model
         // =================================================================
         private static void CheckG17(CheckReport report, Ctx ctx)
         {
-            CampaignSession s = NewSession(ctx, 2026121718);
+            // CAMP_REFORGE_06B：直接吃正式空盘，确认自动规划器不依赖旧预放建筑 / 旧建造牌。
+            BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
+                ctx.EncounterDict, ctx.Units, ctx.TuningDict);
+            var s = new CampaignSession(ctx.Units, ctx.Rules, ctx.OfficialPlanning, arena, 2026121718, false,
+                -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0);
+            s.BeginPlanning();
             BoardSession b = s.Board;
-            // 真实规划决策在 9 格上跑通，落点全部落在正式九格内。
             int before = b.Buildings.Count;
             ScriptedPlanner.Plan(b);
+            bool builtFromEmpty = before == 0 && b.Buildings.Count > before;
+            bool blueprintUsed = b.BlueprintUsesRemaining("barracks") == 0 ||
+                                 b.BlueprintUsesRemaining("farm") == 0 ||
+                                 b.BlueprintUsesRemaining("watchtower") == 0;
             bool allLegal = b.Buildings.All(x => Grid9Topology.IsLegalTile(x.Tile));
             bool noOld = b.Arena.Tiles.All(t => t.Index >= 2 && t.Index <= 10);
             bool layoutActive = true;
@@ -589,9 +597,9 @@ namespace WarIsland.Model
                     if (!Grid9Topology.IsLegalTile(t)) layoutActive = false;
                 }
             }
-            report.Expect(allLegal && noOld && layoutActive && b.Buildings.Count >= before,
-                "[G17] 正式模拟/规划不再依赖旧 20 格（真实 ScriptedPlanner 动作全部落在 9 格内）",
-                $"n={before}->{b.Buildings.Count} allLegal={allLegal} noOld={noOld} layoutActive={layoutActive}");
+            report.Expect(builtFromEmpty && blueprintUsed && allLegal && noOld && layoutActive,
+                "[G17] 正式空盘可被真实 ScriptedPlanner 经蓝图命令建起营地（不依赖旧预放建筑 / 旧建造牌，落点全在九格内）",
+                $"n={before}->{b.Buildings.Count} built={builtFromEmpty} bpUsed={blueprintUsed} allLegal={allLegal} noOld={noOld} layoutActive={layoutActive}");
         }
 
         // =================================================================

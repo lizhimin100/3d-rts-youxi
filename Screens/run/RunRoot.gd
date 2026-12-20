@@ -95,6 +95,8 @@ var deck_probe := ""
 var map_overlay_probe := ""
 var upgrade_probe := ""
 var event_tip_probe := ""
+## CAMP_REFORGE_06B：正式奖励候选全集 / 当前商店货架读数（普通建造牌退出正式获取渠道的实景证据；数据来自 Model）。
+var pool_probe := ""
 
 
 func _ready() -> void:
@@ -439,6 +441,15 @@ func _probe_update() -> void:
 	var modal_open := 0
 	if _card_modal != null and is_instance_valid(_card_modal) and bool(_card_modal.call("is_open")):
 		modal_open = 1
+	# CAMP_REFORGE_06B：Model 权威候选池 / 商店读数（不按 id 前缀猜，全部走 Model CardPool 分类）。
+	if _mdl != null and _handle > 0:
+		var lp: Dictionary = _mdl.call("RunPoolProbe", _handle)
+		var cids: Array = lp.get("candidate_ids", []) if lp.get("candidate_ids", []) is Array else []
+		var sids: Array = lp.get("shop_ids", []) if lp.get("shop_ids", []) is Array else []
+		pool_probe = "candidates=%d shop=%d build_in_candidates=%d build_in_shop=%d candidate_ids=%s shop_ids=%s" % [
+			int(lp.get("candidates", 0)), int(lp.get("shop", 0)),
+			int(lp.get("build_in_candidates", -1)), int(lp.get("build_in_shop", -1)),
+			",".join(PackedStringArray(cids)), ",".join(PackedStringArray(sids))]
 	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d map_open=%d upgrade=%d event_tip=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 9)),

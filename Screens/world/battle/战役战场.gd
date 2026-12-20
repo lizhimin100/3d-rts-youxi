@@ -331,6 +331,8 @@ var _bp_target_upgrade: Array = []
 var blueprint_probe := ""
 var blueprint_drag_probe := "drag=0 id=- tile=0 action=none reason=ok"
 var blueprint_preview_probe := "tile=0 valid=0 action=none reason=ok"
+var blueprint_hint_probe := "none"
+var hud_blueprint_probe := ""
 var board_cells_probe := ""
 ## CAMP_REFORGE_05A 拖牌生产预览探针：`base:alliance_footman×4★1|external_farm:...`（none = 没有预览）。
 var production_probe := "none"
@@ -3301,6 +3303,10 @@ func text_probes() -> void:
 	board_cells_probe = _board_cells_text()
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
 		hand_probe = String(_hud.call("probe_text"))
+	blueprint_hint_probe = String(_hud.call("blueprint_hint_probe")) \
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("blueprint_hint_probe") else "none"
+	hud_blueprint_probe = String(_hud.call("blueprint_render_probe")) \
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("blueprint_render_probe") else ""
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("toast_probe"):
 		toast_probe = String(_hud.call("toast_probe"))
 	scene_probe = "active=%s switching=%d" % [_active_scene, 1 if _switching else 0]
@@ -4043,6 +4049,7 @@ func _on_bp_drag_dropped(blueprint_id: String, pos: Vector2) -> void:
 	_bp_drag_id = ""
 	_bp_drag_tile = tile
 	_bp_preview = {}
+	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
 	_clear_bp_visuals()
 	if _handle == 0 or _mdl == null or phase_name != "planning":
 		_refresh(true)
@@ -5170,6 +5177,19 @@ func debug_add_cp(amount: int) -> bool:
 	if _handle == 0:
 		return false
 	var res: Dictionary = _mdl.call("CampaignDebugAddCp", _handle, amount)
+	if not bool(res.get("ok", true)):
+		return false
+	_state = res
+	_refresh(true)
+	text_probes()
+	return true
+
+
+## 截图/调试（CAMP_REFORGE_06B）：花掉规划期 CP —— 隔离构造合法的"CP 不足"拒绝情形（只调正式 SpendCp）。
+func debug_spend_cp(amount: int) -> bool:
+	if _handle == 0:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugSpendCp", _handle, amount)
 	if not bool(res.get("ok", true)):
 		return false
 	_state = res

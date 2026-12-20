@@ -43,6 +43,7 @@ var _slot_uses: Array[Label] = []
 var _slot_used: Array[Label] = []
 var _slot_empty: Array[Label] = []
 var _slot_hover: Array[bool] = []
+var _slot_view_state: Array[String] = []
 
 var _ghost: Control = null
 var _ghost_icon: TextureRect = null
@@ -71,6 +72,7 @@ func _ready() -> void:
 		var node := get_node_or_null("Slots/BlueprintSlot%d" % i) as PanelContainer
 		_slot_nodes.append(node)
 		_slot_hover.append(false)
+		_slot_view_state.append("")
 		if node == null:
 			_slot_icons.append(null)
 			_slot_names.append(null)
@@ -85,14 +87,14 @@ func _ready() -> void:
 		node.gui_input.connect(_on_slot_gui_input.bind(i))
 		node.mouse_entered.connect(_on_slot_hover.bind(i, true))
 		node.mouse_exited.connect(_on_slot_hover.bind(i, false))
-		var base := "Slots/BlueprintSlot%d/" % i
-		_slot_icons.append(node.get_node_or_null(base + "SlotMargin/SlotCol/Icon") as TextureRect)
-		_slot_names.append(node.get_node_or_null(base + "SlotMargin/SlotCol/Name") as Label)
-		_slot_orbs.append(node.get_node_or_null(base + "SlotMargin/SlotCol/Row/CostOrb") as PanelContainer)
-		_slot_costs.append(node.get_node_or_null(base + "SlotMargin/SlotCol/Row/CostOrb/CostLabel") as Label)
-		_slot_uses.append(node.get_node_or_null(base + "SlotMargin/SlotCol/Row/UsesLabel") as Label)
-		_slot_used.append(node.get_node_or_null(base + "UsedStamp") as Label)
-		_slot_empty.append(node.get_node_or_null(base + "EmptyMark") as Label)
+		var base := "SlotMargin/SlotCol/"
+		_slot_icons.append(node.get_node_or_null(base + "Icon") as TextureRect)
+		_slot_names.append(node.get_node_or_null(base + "Name") as Label)
+		_slot_orbs.append(node.get_node_or_null(base + "Row/CostOrb") as PanelContainer)
+		_slot_costs.append(node.get_node_or_null(base + "Row/CostOrb/CostLabel") as Label)
+		_slot_uses.append(node.get_node_or_null(base + "Row/UsesLabel") as Label)
+		_slot_used.append(node.get_node_or_null("UsedStamp") as Label)
+		_slot_empty.append(node.get_node_or_null("EmptyMark") as Label)
 	_note_styles()
 
 
@@ -144,14 +146,20 @@ func _render_slot(index: int) -> void:
 	var reason := String(info.get("reason", "empty_slot"))
 	var dragging_this := not empty and id == _dragging_id
 	var panel_style := _style(STYLE_SLOT_NORMAL)
+	var view_state := "ready"
 	if empty:
 		panel_style = _style(STYLE_SLOT_EMPTY)
+		view_state = "empty"
 	elif dragging_this:
 		panel_style = _style(STYLE_SLOT_HOVER)
+		view_state = "dragging"
 	elif not can_use:
 		panel_style = _style(STYLE_SLOT_DISABLED)
+		view_state = "disabled"
 	elif _slot_hover[index]:
 		panel_style = _style(STYLE_SLOT_HOVER)
+		view_state = "hover"
+	_slot_view_state[index] = view_state
 	if panel_style != null:
 		node.add_theme_stylebox_override("panel", panel_style)
 
@@ -413,6 +421,33 @@ func drag_probe() -> String:
 	if _dragging_id != "":
 		return "drag=1 id=%s slot=%d" % [_dragging_id, _drag_slot]
 	return "drag=0 id=- slot=-"
+
+
+## 真实渲染探针（图标/名称/费用/次数/已用印章/禁用态/幽灵是否真的显示），只读控件状态，不重算规则。
+func render_probe() -> String:
+	var parts := PackedStringArray()
+	for i in SLOT_COUNT:
+		var info := _slot_info(i)
+		var id := String(info.get("blueprint_id", ""))
+		var empty := info.is_empty() or bool(info.get("empty", true)) or id.is_empty()
+		if _slot_nodes[i] == null:
+			parts.append("%d:null" % i)
+			continue
+		if empty:
+			var mark := _slot_empty[i].text if _slot_empty[i] != null else ""
+			var vis := 1 if _slot_empty[i] != null and _slot_empty[i].visible else 0
+			parts.append("%d:empty:mark=%s:visible=%d" % [i, mark, vis])
+		else:
+			var name_text := _slot_names[i].text if _slot_names[i] != null else ""
+			var icon := 1 if _slot_icons[i] != null and _slot_icons[i].texture != null else 0
+			var cost := _slot_costs[i].text if _slot_costs[i] != null else ""
+			var uses := _slot_uses[i].text if _slot_uses[i] != null else ""
+			var used := 1 if _slot_used[i] != null and _slot_used[i].visible else 0
+			var state := _slot_view_state[i] if i < _slot_view_state.size() else ""
+			parts.append("%d:%s:icon=%d:cost=%s:uses=%s:used=%d:state=%s" % [
+				i, name_text, icon, cost, uses, used, state])
+	var ghost := 1 if _ghost != null and _ghost.visible else 0
+	return "locked=%d ghost=%d | %s" % [1 if _locked else 0, ghost, ";".join(parts)]
 
 
 func slot_node(index: int) -> Control:

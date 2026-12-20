@@ -48,7 +48,7 @@ theme_override_constants/separation = 2
 alignment = 1
 
 [node name="Icon" type="TextureRect" parent="Slots/BlueprintSlot0/SlotMargin/SlotCol"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -73,7 +73,7 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="CostOrb" type="PanelContainer" parent="Slots/BlueprintSlot0/SlotMargin/SlotCol/Row"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 mouse_filter = 2
 
@@ -144,7 +144,7 @@ theme_override_constants/separation = 2
 alignment = 1
 
 [node name="Icon" type="TextureRect" parent="Slots/BlueprintSlot1/SlotMargin/SlotCol"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -169,7 +169,7 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="CostOrb" type="PanelContainer" parent="Slots/BlueprintSlot1/SlotMargin/SlotCol/Row"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 mouse_filter = 2
 
@@ -240,7 +240,7 @@ theme_override_constants/separation = 2
 alignment = 1
 
 [node name="Icon" type="TextureRect" parent="Slots/BlueprintSlot2/SlotMargin/SlotCol"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -265,7 +265,7 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="CostOrb" type="PanelContainer" parent="Slots/BlueprintSlot2/SlotMargin/SlotCol/Row"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 mouse_filter = 2
 
@@ -336,7 +336,7 @@ theme_override_constants/separation = 2
 alignment = 1
 
 [node name="Icon" type="TextureRect" parent="Slots/BlueprintSlot3/SlotMargin/SlotCol"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -361,7 +361,7 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="CostOrb" type="PanelContainer" parent="Slots/BlueprintSlot3/SlotMargin/SlotCol/Row"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 mouse_filter = 2
 
@@ -432,7 +432,7 @@ theme_override_constants/separation = 2
 alignment = 1
 
 [node name="Icon" type="TextureRect" parent="Slots/BlueprintSlot4/SlotMargin/SlotCol"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
@@ -457,7 +457,7 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="CostOrb" type="PanelContainer" parent="Slots/BlueprintSlot4/SlotMargin/SlotCol/Row"]
-custom_minimum_size = Vector2(28, 28)
+custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 mouse_filter = 2
 
@@ -522,7 +522,7 @@ alignment = 1
 theme_override_constants/separation = 2
 
 [node name="GhostIcon" type="TextureRect" parent="Ghost/GhostCol"]
-custom_minimum_size = Vector2(0, 44)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2

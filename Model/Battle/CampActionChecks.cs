@@ -813,9 +813,9 @@ namespace WarIsland.Model
         private static CampaignSession NewSession(Ctx ctx, int seed,
             IDictionary<string, object> planningOverride = null)
         {
-            PlanningConfig cfg = planningOverride == null
-                ? ctx.Planning
-                : PlanningConfig.FromDict(planningOverride, ctx.Units, new List<string>());
+            // CAMP_REFORGE_06B：正式开局已为空盘；未显式给布局的旧专项改用过渡营地测试副本。
+            IDictionary<string, object> effective = planningOverride ?? TestLayouts.WithTransitionCamp(ctx.PlanningDict);
+            PlanningConfig cfg = PlanningConfig.FromDict(effective, ctx.Units, new List<string>());
             BattleArena arena = BattleArena.FromDict(ctx.LevelDict, ctx.ShellDict, ctx.LayoutDict,
                 ctx.EncounterDict, ctx.Units, ctx.TuningDict);
             var session = new CampaignSession(ctx.Units, ctx.Rules, cfg, arena, seed, false,

@@ -3994,6 +3994,7 @@ func _check_screens() -> void:
 	var bad: Array[String] = []
 	var clicks := 0
 	var drags_n := 0
+	var bp_drags := 0
 	for name in recipes.keys():
 		var rec: Dictionary = recipes[name]
 		var scene := String(rec.get("scene", ""))
@@ -4029,8 +4030,32 @@ func _check_screens() -> void:
 				bad.append("%s/%s 拖了没断言" % [name, card])
 			if not (jd.has("to") or jd.has("to_tile")):
 				bad.append("%s/%s 没写拖到哪" % [name, card])
-	_ok("截图配方 %d 条、真实点击 %d 次、真实拖拽 %d 次，每次都有断言" % [recipes.size(), clicks, drags_n],
-		bad.is_empty() and recipes.size() >= 10 and drags_n >= 8, ", ".join(bad.slice(0, 6)))
+		# CAMP_REFORGE_06B：蓝图拖拽（steps 内或顶层 bp_drag）与旧夹具迁移 setup_calls 也必须带断言
+		var bp_jobs: Array = []
+		if rec.has("bp_drag"):
+			var raw_bp: Variant = rec["bp_drag"]
+			if raw_bp is Array:
+				bp_jobs.append_array(raw_bp as Array)
+			elif raw_bp != null:
+				bp_jobs.append(raw_bp)
+		for raw_step in rec.get("steps", []):
+			var sd: Dictionary = raw_step
+			if String(sd.get("kind", "")) == "bp_drag":
+				bp_jobs.append(sd)
+		for raw_job in bp_jobs:
+			bp_drags += 1
+			var jb: Dictionary = raw_job
+			if not (jb.has("slot") or jb.has("blueprint")):
+				bad.append("%s 的 bp_drag 缺 slot / blueprint" % name)
+			if not (jb.has("expect_state") or jb.has("expect_after")):
+				bad.append("%s 的 bp_drag 拖了没断言" % name)
+		if rec.has("setup_calls"):
+			for raw_setup in rec["setup_calls"]:
+				var su: Dictionary = raw_setup
+				if not su.has("expect_state"):
+					bad.append("%s 的 setup_calls 调了没断言" % name)
+	_ok("截图配方 %d 条、真实点击 %d 次、真实拖拽 %d 次（蓝图拖放 %d 次），每次都有断言" % [recipes.size(), clicks, drags_n, bp_drags],
+		bad.is_empty() and recipes.size() >= 10 and drags_n >= 8 and bp_drags >= 12, ", ".join(bad.slice(0, 6)))
 	for need in ["battle_plan", "battle_build", "battle_train", "battle_fight",
 			"battle_info", "battle_info_live", "battle_models", "battle_airdrop", "battle_combat",
 			"battle_countdown", "battle_ground_neutral", "battle_tile_detail",
@@ -4038,8 +4063,104 @@ func _check_screens() -> void:
 			"card_fan", "card_draw", "card_drag_global", "card_drag_target",
 			"card_drag_cancel", "card_discard",
 			# BATON_11：结算封板四张验收图 + 人口卡
-			"battle_orb_morph", "battle_loss_raid", "battle_avatar_return", "battle_unit_pop_card"]:
+			"battle_orb_morph", "battle_loss_raid", "battle_avatar_return", "battle_unit_pop_card",
+			# CAMP_REFORGE_06B：12 条真实交互 / 清单夹具
+			"reforge06b_empty_opening", "reforge06b_build_barracks", "reforge06b_three_builds",
+			"reforge06b_recruit", "reforge06b_next_round", "reforge06b_upgrade",
+			"reforge06b_wrong_target", "reforge06b_cancel", "reforge06b_no_cp",
+			"reforge06b_used", "reforge06b_execution_lock", "reforge06b_pool"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
+	_check_reforge06b_recipe_contracts(recipes)
+
+
+## CAMP_REFORGE_06B：12 条夹具的逐 ID 操作契约（真实拖放/点击 + 专属断言 + 禁止旧调试建营地冒充）。
+func _check_reforge06b_recipe_contracts(recipes: Dictionary) -> void:
+	var ids := [
+		"reforge06b_empty_opening", "reforge06b_build_barracks", "reforge06b_three_builds",
+		"reforge06b_recruit", "reforge06b_next_round", "reforge06b_upgrade",
+		"reforge06b_wrong_target", "reforge06b_cancel", "reforge06b_no_cp",
+		"reforge06b_used", "reforge06b_execution_lock", "reforge06b_pool"]
+	var issues: Array[String] = []
+	for id in ids:
+		if not recipes.has(id):
+			continue
+		var rec: Dictionary = recipes[id]
+		var ops: Array = []
+		for raw_step in rec.get("steps", []):
+			ops.append(raw_step)
+		for raw_click in rec.get("clicks_after", []):
+			var cj: Dictionary = (raw_click as Dictionary).duplicate()
+			cj["kind"] = "click"
+			ops.append(cj)
+		for raw_call in rec.get("calls", []):
+			var fj: Dictionary = (raw_call as Dictionary).duplicate()
+			fj["kind"] = "call"
+			ops.append(fj)
+		var bp_actions: Array[String] = []
+		var clicks: Array[String] = []
+		var cards := 0
+		var blob := str(rec)
+		for raw_job in ops:
+			var job: Dictionary = raw_job
+			var kind := String(job.get("kind", ""))
+			if kind.is_empty():
+				if job.has("from_tile"): kind = "bld_drag"
+				elif job.has("slot") or job.has("blueprint"): kind = "bp_drag"
+				elif job.has("card"): kind = "drag"
+				elif job.has("click"): kind = "click"
+				else: kind = "call"
+			if String(job.get("call", "")) == "debug_apply_transition_camp":
+				issues.append(id + " 禁止用旧调试建营地冒充 06B 交互")
+			match kind:
+				"bp_drag":
+					var action := String(job.get("action", "release"))
+					bp_actions.append(action)
+					if not ["release", "cancel", "cancel_esc", "outside", "return"].has(action):
+						issues.append(id + " bp_drag action 非法：" + action)
+					if action == "release" and not job.has("expect_after"):
+						issues.append(id + " bp_drag release 缺 expect_after")
+					if action != "release" and not (job.has("expect_state") or job.has("expect_after")):
+						issues.append(id + " bp_drag 取消/越界缺断言")
+				"drag":
+					cards += 1
+					if not (job.has("expect_state") or job.has("expect_after")):
+						issues.append(id + " 手牌拖动缺断言")
+				"click":
+					clicks.append(String(job.get("click", "")))
+					if not (job.has("expect") or job.has("expect_state")):
+						issues.append(id + " 点击缺 expect/expect_state")
+				"call":
+					if not job.has("expect_state"):
+						issues.append(id + " 调场景方法缺 expect_state")
+		match id:
+			"reforge06b_empty_opening":
+				if not blob.contains("hud_blueprint_probe"): issues.append(id + " 缺 HUD 真实渲染探针")
+			"reforge06b_build_barracks":
+				if not (bp_actions.has("release") and blob.contains("hud_blueprint_probe")): issues.append(id + " 缺真实拖放/渲染断言")
+			"reforge06b_three_builds":
+				if bp_actions.count("release") < 3 or not blob.contains("hud_blueprint_probe"): issues.append(id + " 需 3 次真实蓝图拖放 + HUD 断言")
+			"reforge06b_recruit":
+				if bp_actions.count("release") < 3 or cards < 1 or not blob.contains("production_probe"): issues.append(id + " 需 3 次蓝图 + 1 次手牌真实拖放")
+			"reforge06b_next_round":
+				if bp_actions.count("release") < 4 or not clicks.has("StartButton"): issues.append(id + " 需真实开战点击 + 次轮蓝图拖放")
+			"reforge06b_upgrade":
+				if not (bp_actions.has("release") and blob.contains("action=upgrade") and blob.contains("blueprint_hint_probe") and blob.contains("hud_blueprint_probe")):
+					issues.append(id + " 缺真实升星拖放 / 文案 / HUD 断言")
+			"reforge06b_wrong_target":
+				if not (bp_actions.count("release") >= 2 and blob.contains("reason=wrong_building") and blob.contains("hud_blueprint_probe")): issues.append(id + " 缺错目标零副作用断言")
+			"reforge06b_cancel":
+				for a in ["cancel", "cancel_esc", "outside", "return", "release"]:
+					if not bp_actions.has(a): issues.append(id + " 缺取消路径 " + a)
+			"reforge06b_no_cp":
+				if not (bp_actions.has("release") and blob.contains("reason=no_cp") and blob.contains("state=disabled")): issues.append(id + " 缺 CP 不足拒绝/HUD 禁用断言")
+			"reforge06b_used":
+				if bp_actions.count("release") < 2 or not blob.contains("reason=uses_exhausted"): issues.append(id + " 缺已用拒绝断言")
+			"reforge06b_execution_lock":
+				if not (clicks.has("StartButton") and bp_actions.has("release") and blob.contains("reason=not_planning") and blob.contains("locked=1")): issues.append(id + " 缺执行锁定真实点击/拒绝断言")
+			"reforge06b_pool":
+				if not (clicks.has("ShopCard_4") and blob.contains("candidate_ids=ambush,assault,charge,conscript,general_fury") and blob.contains("sold=1")): issues.append(id + " 缺商店真实点击或候选全集断言")
+	_ok("CAMP_REFORGE_06B 夹具契约（12 条：真实拖放/点击、专属断言、HUD 渲染、无旧调试冒充）",
+		issues.is_empty(), " | ".join(issues.slice(0, 8)))
 
 
 # ===========================================================================
@@ -12030,11 +12151,14 @@ func _check_camp_reforge06b_studio() -> void:
 
 	# ① 读取：0 数量 / 0 费用 / 退役建造分类 / 7 张建造牌 count=0 读得准（不回落默认值）
 	var count_cell := String(doc.call("Cell", "cards", "build_barracks", "count").get("text", ""))
+	var retired_cost_before := String(doc.call("Cell", "cards", "build_barracks", "cost").get("text", ""))
 	var conscript_cost := String(doc.call("Cell", "cards", "conscript", "cost").get("text", ""))
 	var archery_cost := String(doc.call("Cell", "cards", "build_archery_range", "cost").get("text", ""))
 	var type_cell := String(doc.call("Cell", "cards", "build_barracks", "card_type").get("text", ""))
 	if count_cell != "0":
 		bad.append("build_barracks count 读成 " + count_cell)
+	if retired_cost_before != "1":
+		bad.append("build_barracks cost_cp 初始读成 " + retired_cost_before)
 	if conscript_cost != "0":
 		bad.append("conscript 合法 0 费读成 " + conscript_cost)
 	if archery_cost != "2":
@@ -12052,6 +12176,10 @@ func _check_camp_reforge06b_studio() -> void:
 	var set_retired: Dictionary = doc.call("SetCell", "cards", "build_barracks", "count", "0")
 	if not bool(set_retired.get("ok", false)):
 		bad.append("写 build_barracks count=0 被拒：" + str(set_retired.get("error", "")))
+	# 真实 1→0 写入再保存/重载，证明零值不会被表单默认值回填。
+	var set_retired_cost: Dictionary = doc.call("SetCell", "cards", "build_barracks", "cost", "0")
+	if not bool(set_retired_cost.get("ok", false)):
+		bad.append("写 build_barracks cost_cp=0 被拒：" + str(set_retired_cost.get("error", "")))
 	var val: Dictionary = doc.call("Validate")
 	if not bool(val.get("ok", false)):
 		bad.append("全表保存校验失败：" + _err_text(val.get("errors", [])))
@@ -12059,6 +12187,17 @@ func _check_camp_reforge06b_studio() -> void:
 	if not bool(saved.get("ok", false)):
 		bad.append("保存失败：" + _err_text(saved.get("errors", [])))
 	else:
+		var reload_res: Dictionary = doc.call("Load")
+		var reload_ok := bool(reload_res.get("ok", false))
+		if not reload_ok:
+			bad.append("保存后 StudioDocument.Load 回读失败：" + str(reload_res.get("error", "")))
+		else:
+			var reloaded_zero := String(doc.call("Cell", "cards", "build_barracks", "cost").get("text", ""))
+			var reloaded_count := String(doc.call("Cell", "cards", "build_barracks", "count").get("text", ""))
+			if reloaded_zero != "0":
+				bad.append("工作台回读 build_barracks cost_cp 不是 0：" + reloaded_zero)
+			if reloaded_count != "0":
+				bad.append("工作台回读 build_barracks count 不是 0：" + reloaded_count)
 		var disk := JsonFile.read_dict(_studio_path("planning"), {})
 		var board: Dictionary = disk.get("board", {})
 		var start_val = board.get("start", null)
@@ -12077,6 +12216,9 @@ func _check_camp_reforge06b_studio() -> void:
 		if costs.size() != 7 or int(costs.get("barracks", -1)) != 1 or int(costs.get("town_hall", -1)) != 3:
 			bad.append("blueprints.costs 丢项/改值：%s" % str(costs))
 		var cards_disk: Array = disk.get("cards", [])
+		var retired_row := _find_row_in(cards_disk, "build_barracks")
+		if int(retired_row.get("cost_cp", -1)) != 0:
+			bad.append("build_barracks 合法 0 费落盘被改成 " + str(retired_row.get("cost_cp")))
 		for bid in ["build_barracks", "build_farm", "build_watchtower", "build_archery_range",
 				"build_blacksmith", "build_lumber_mill", "build_town_hall"]:
 			var row := _find_row_in(cards_disk, bid)
@@ -12107,7 +12249,7 @@ func _check_camp_reforge06b_studio() -> void:
 		if not disk.has("tile_strategies") or not disk.has("hand") or not disk.has("blueprints"):
 			bad.append("顶层段丢失")
 	_restore_one(doc, "planning")
-	_ok("CAMP_REFORGE_06B 工作台兼容（B632）：空数组 board.start 保存回读仍为 []；蓝图 5 槽含 2 空槽不压缩；0 费/0 数量不改默认；退役建造牌 count=0 与未知字段/嵌套数组完整往返",
+	_ok("CAMP_REFORGE_06B 工作台兼容（B632）：空数组 board.start 保存回读仍为 []；蓝图 5 槽含 2 空槽不压缩；真实 1→0 费用/0 数量保存后 StudioDocument 重载仍保持；退役建造牌与未知字段/嵌套数组完整往返",
 		bad.is_empty(), " | ".join(bad))
 
 

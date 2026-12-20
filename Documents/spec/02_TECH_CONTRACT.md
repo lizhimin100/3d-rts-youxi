@@ -51,7 +51,9 @@ addons/     war_island_editor( 数据工作台，studio/*.cs ) · map_shell_edit
 | 观感旋钮 | `Content/data/juice_config.json` | 只放观感，不放规则；缺字段回落代码默认值 |
 | UI 外观 | `Content/ui/styles/*.tres` | 一个语义一个共享 `StyleBoxFlat`（按钮/卡框/血条/面板…），场景引用，不内联复制 |
 | UI 布局 | `Screens/**/*.tscn` | **必须是 Godot 可编辑场景**；禁止在脚本里从零手搓整屏控件树 |
-| 截图配方 | `Content/data/screens.json` | 每条 `click` 必须配 `expect`（点了要变） |
+| 截图配方 | `Content/data/screens.json` | 每条 `click` 必须配 `expect`（点了要变）；`bp_drag` / `setup_calls` 必配状态断言 |
+| 卡池候选资格 | `Model/Run/CardPool.cs` | 正式奖励/商店/事件随机/转化/发现/额外稀有牌唯一资格；禁止多模块 ID 黑名单或按 id 前缀判断 |
+| 蓝图费用与次数 | `Content/data/planning.json › blueprints` | 5 槽 / 每轮 1 次不累积 / 首轮 -1 最低 0；实付口径只在 `BoardSession.BlueprintSlot / PreviewBlueprint / EvaluateBlueprint` |
 | 引擎清单 | `Engine/pin.json` + `Engine/VERSION` | 改 `Engine/` 后重跑 `Tools/gen/gen_engine_pin.py` |
 | 源文件清单 | `Content/manifest.json` | 只由 `Tools/gen/gen_manifest.py` 生成，**LF 结尾**，禁止手改 |
 
@@ -107,6 +109,12 @@ GDScript 只经 `Game/adapters/bridge.gd`（内部转发 `Screens/bridge/ModelBr
 普通建造牌 `count=0`（定义 / 建造功能 / 测试调用保留）。`PlanningConfig.Validate` 会拒收非法值；
 需要旧建造牌的专项夹具由 `debug_grant_card` / `NewInstance` 显式授予测试牌，不污染正式起手。
 
+`[CONTRACT]` **CAMP_REFORGE_06B 空盘开局 / 常驻蓝图 / 正式牌池 schema**：
+- `planning.json › board.start = []`（正式九格空盘；允许空数组或缺省，**不得回落旧三建筑**；`board.note / start_note` 同步写明 06B；依赖过渡三建筑的旧专项与旧夹具只能用**显式测试初态**：测试字典副本 `TestLayouts.WithTransitionCamp` 或正式蓝图命令 `debug_apply_transition_camp`，绝不改正式数据、绝不作生产默认值）。
+- `blueprints`：`slots = 5`、`uses_per_round = 1`、`first_round_discount = 1`、`initial_loadout` 固定 5 槽（兵营 / 农场 / 哨塔 / `""` / `""`，空槽保留不压缩）、`initial_owned` = 3、`costs` = 7 项且只映射已存在可建造建筑。工作台保存必须原样保留空数组、空槽空串、合法 0 费/0 数量、未知字段与嵌套数组/对象；不压缩为 3 槽、不把空串改成错误建筑 ID、不因保存重新引入预放建筑或恢复普通建造牌的正式流入。
+- 普通建造牌（`card_type = build`，7 张）保持 `count = 0` 与定义 / `note` 保留，仅历史兼容与显式测试授予（`NewInstance` + `AddToHand`）。
+- **卡池单一真源 = `Model/Run/CardPool.cs`**：`IsRetiredBuildCard`（`CardKind.Build`）/ `IsFormalRewardEligible`（非建造牌、非状态、非诅咒、可打出、`count = 0`）/ `RewardCandidates` / `CategoryOf` / `Census`。奖励三选一、精英、商店、事件随机卡、转化、发现、额外战斗稀有牌全部只走 `RunState.RewardPool() → CardPool.RewardCandidates`；显式 `add_card` 指向建造牌在 `ValidateEventOps` 返回 `card_retired_build`，`ApplyEventOps` 同步兜底跳过；状态牌 / 诅咒牌仍走各自显式来源。
+
 `[CONTRACT]` **写入口唯一**：`addons/war_island_editor/studio/StudioModel.cs`。
 写回走保序 JSON DOM（`addons/war_island_editor/studio/JsonDom.cs`）：只改被点的那一个字段，未暴露字段（`triggers/effects/axis_mask/tags/lifecycle…`）原样保留；
 数字沿用原样式；JSON 固定 **2 空格缩进 + LF + UTF-8 无 BOM**；`Content/i18n/ui.csv` 只重写被编辑的行。
@@ -144,6 +152,9 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 `[CONTRACT]` **05B 交互夹具**：`Content/data/screens.json` 支持有序 `steps`（`call` / `drag` / `bld_drag` / `click` 按时间顺序执行）；
 先生产再移动再生产这类真实交互必须用 `steps`，每步仍保留自己的 `expect_state` / `expect_after`，不许只有截图没有状态断言。
 
+`[CONTRACT]` **06B 交互夹具与探针**：`screens.json` 新增 `setup_calls`（**最早**的环境搭建，早于任何点击/拖拽/悬停；旧战役夹具迁移专用：用正式蓝图命令 `debug_apply_transition_camp` 在首轮 0 费搭出历史过渡营地 A2 兵营 + B1 农场 + A4 哨塔，每项必带 `expect_state`）与蓝图真实拖放 `bp_drag`（`steps` 内 `kind="bp_drag"` 或顶层 `bp_drag`：按下真实 `BlueprintSlotN` 节点 → 分步移动 → 松手 / 右键取消 / ESC 取消 / 拖出棋盘 / 拖回蓝图栏；`expect_state` / `expect_after` 必填，`capture` 可拖到一半截图）。
+06B 的 12 条 `reforge06b_*` 夹具（`empty_opening / build_barracks / three_builds / recruit / next_round / upgrade / wrong_target / cancel / no_cp / used / execution_lock / pool`）必须各自带专属断言：`empty_opening` 验收空盘初态；其余交互按真实 `bp_drag`（槽位 Control + 鼠标事件）与真实 `click` 执行，最终镜头用 `defer_camera` 推迟到交互之后，拖放目标必须在视口内，**不得用 `debug_apply_transition_camp` 冒充**；`pool` 的 `debug_show_shop` 只负责到达商店，随后必须真实点击 `ShopCard_4` 并验 `sold=1`。`debug_spend_cp(amount)` 只调正式 `SpendCp`，用于隔离构造 CP 不足。断言同时读 Model 与真实 HUD：`blueprint_probe`（槽位 / 装配 / 实付费用 / 本轮次数 / 可用性与原因）、`blueprint_drag_probe`、`blueprint_preview_probe`、`blueprint_hint_probe`、`hud_blueprint_probe`（图标/名称/费用/次数/已用印章/禁用态/幽灵真实渲染）、`board_cells_probe`、`built_count`、`army_units`、`hand_probe`、`pile_probe`、`run_probe`、`pool_probe`；`_check_screens` 另有逐 ID 契约检查，禁止退化成无名断言或旧调试捷径。`--check` 的 `CampReforge06bSelfCheck` 覆盖 B601~B631，`_check_camp_reforge06b_pool` 产出 `.artifacts/pool/06b_pool_census.json`（POOL.04 运行时盘点），B632 由真实 `StudioDocument` 做 1→0 写入、保存、重载回读与未知字段/嵌套结构保留验证。
+
 `[CONTRACT]` **`.artifacts/` 隔离**：截图 → `.artifacts/shots/`，日志 → `.artifacts/logs/`，模拟报告 → `.artifacts/sim/`。
 仓库根目录不许落散图/散日志；`_qa/` 与本单无关，不许碰。
 
@@ -160,6 +171,8 @@ dotnet build 战争原岛.csproj                   # 只编译内核 + 宿主
 
 ## §7 会毁文件的坑（每条都真实踩过）
 
+- **空数组 / 空串是合法数据不是缺省**：`board.start=[]`、`blueprints.initial_loadout` 的空槽 `""`、`cards[].count=0`、0 费必须原样读写；JSON 数据、Catalog 默认值与工作台保存不能把空值回填成旧默认值或压缩数组（CAMP_REFORGE_06B）。
+- **实例场景里取子节点用相对自身路径**：`蓝图栏.gd` 曾把 `Slots/BlueprintSlot0/...` 当成 `BlueprintSlot0` 的相对路径，导致图标与名称全空而探针照常通过；实例内节点一律写 `SlotMargin/SlotCol/Icon` 这类相对路径，截图验收要**开图看**。
 - **新增/改名 `class_name` 后先 `--import`**，否则别的脚本报 "Could not find type"。
   能不用类名当类型就不用：只通过 `.call()` 调的对象写 `Node`，脚本用 `preload` 常量拿。
 - **编辑器插件新增成员先写 `var`**；漏一个未声明变量会让整个插件 Parse Error，报错行往往只是受害者 —— 往上找第一条。

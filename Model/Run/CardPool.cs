@@ -20,6 +20,7 @@ namespace WarIsland.Model
         public const string CategoryStatus = "status";
         public const string CategoryCurse = "curse";
         public const string CategorySpecial = "other_special";
+        public const string CategoryInvalid = "invalid";
 
         /// <summary>普通建造牌（正式分类 card_type=build）：已退出正式获取渠道，仅保留定义与显式测试授予。</summary>
         public static bool IsRetiredBuildCard(CardDef card)
@@ -34,7 +35,9 @@ namespace WarIsland.Model
         public static bool IsFormalRewardEligible(CardDef card)
         {
             if (card == null) return false;
+            if (!CardKinds.TryParse(card.CardType, out CardKind parsed) || parsed != card.Kind) return false;
             if (IsRetiredBuildCard(card)) return false;
+            if (card.Kind != CardKind.Strategy && card.Kind != CardKind.General) return false;
             if (card.StatusCard || card.Curse || card.Unplayable) return false;
             if (card.Count != 0) return false;
             return true;
@@ -57,6 +60,7 @@ namespace WarIsland.Model
         public static string CategoryOf(CardDef card)
         {
             if (card == null) return CategorySpecial;
+            if (!CardKinds.TryParse(card.CardType, out CardKind parsed) || parsed != card.Kind) return CategoryInvalid;
             if (IsRetiredBuildCard(card)) return CategoryBuildRetired;
             if (card.Curse) return CategoryCurse;
             if (card.StatusCard) return CategoryStatus;

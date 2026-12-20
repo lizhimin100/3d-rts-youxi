@@ -31,6 +31,9 @@ namespace WarIsland.Model
             var rules = CombatRules.FromDict(combatDict);
             var units = UnitCatalog.FromDict(unitsDict, rules, notes);
             var cfg = PlanningConfig.FromDict(planningDict, units, notes);
+            // CAMP_REFORGE_06B：正式开局已为空盘；本专项真实落子依赖过渡兵营，仅用显式测试副本。
+            var layoutNotes = new List<string>();
+            var layoutCfg = PlanningConfig.FromDict(TestLayouts.WithTransitionCamp(planningDict), units, layoutNotes);
 
             report.Expect(notes.Count == 0, "星级相加：planning.json 解析 0 错误/警告",
                 notes.Count > 0 ? notes[0] : "");
@@ -56,7 +59,7 @@ namespace WarIsland.Model
                 $"2+2={MergePipeline.StarSum(cfg, 2, 2)} 3+3={MergePipeline.StarSum(cfg, 3, 3)}");
 
             // ① 1★ + 1★ = 2★（真实落子）
-            var p1 = new Probe(cfg, units, shellDict, layoutDict, 9201);
+            var p1 = new Probe(layoutCfg, units, shellDict, layoutDict, 9201);
             TargetCheck c1 = p1.Check("build_barracks", 1);
             PlayResult r1 = p1.Play("build_barracks", p1.BarracksTile, 1);
             report.Expect(c1.Ok && c1.UpgradeToStar == 2 && !c1.WillMaxStar
@@ -65,7 +68,7 @@ namespace WarIsland.Model
                 $"check={c1.Ok}/{c1.TileStar}+{c1.CardStar}→{c1.UpgradeToStar} play={r1.Code} star={(p1.Barracks == null ? 0 : p1.Barracks.Star)}");
 
             // ② 2★ + 1★ = 3★
-            var p2 = new Probe(cfg, units, shellDict, layoutDict, 9202);
+            var p2 = new Probe(layoutCfg, units, shellDict, layoutDict, 9202);
             p2.SetStar(2);
             TargetCheck c2 = p2.Check("build_barracks", 2);
             PlayResult r2 = p2.Play("build_barracks", p2.BarracksTile, 2);
@@ -75,7 +78,7 @@ namespace WarIsland.Model
                 $"check={c2.Ok}/{c2.TileStar}+{c2.CardStar}→{c2.UpgradeToStar} max={c2.WillMaxStar} star={(p2.Barracks == null ? 0 : p2.Barracks.Star)}");
 
             // ③ 1★ + 2★ = 3★（升级建造卡直接跳满星）
-            var p3 = new Probe(cfg, units, shellDict, layoutDict, 9203);
+            var p3 = new Probe(layoutCfg, units, shellDict, layoutDict, 9203);
             TargetCheck c3 = p3.Check("build_barracks", 1, 2);
             PlayResult r3 = p3.Play("build_barracks", p3.BarracksTile, 2);
             report.Expect(c3.Ok && c3.CardStar == 2 && c3.UpgradeToStar == 3 && c3.WillMaxStar
@@ -84,7 +87,7 @@ namespace WarIsland.Model
                 $"check={c3.Ok}/{c3.TileStar}+{c3.CardStar}→{c3.UpgradeToStar} star={(p3.Barracks == null ? 0 : p3.Barracks.Star)}");
 
             // ④ 已满 3★：拒绝 + 牌留手 + CP 不扣
-            var p4 = new Probe(cfg, units, shellDict, layoutDict, 9204);
+            var p4 = new Probe(layoutCfg, units, shellDict, layoutDict, 9204);
             p4.SetStar(3);
             CardInstance inst4 = p4.Give("build_barracks", 3);
             int handBefore = p4.Board.Match.Hand.Count;
@@ -99,7 +102,7 @@ namespace WarIsland.Model
                 $"check={c4.Ok}/{c4.Code} play={r4.Code} hand={p4.Board.Match.Hand.Count}/{handBefore} cp={p4.Board.Match.Cp}/{cpBefore}");
 
             // ⑤ 2★ + 2★ = 3★（封顶，不产生 4★）
-            var p5 = new Probe(cfg, units, shellDict, layoutDict, 9205);
+            var p5 = new Probe(layoutCfg, units, shellDict, layoutDict, 9205);
             p5.SetStar(2);
             TargetCheck c5 = p5.Check("build_barracks", 2, 2);
             PlayResult r5 = p5.Play("build_barracks", p5.BarracksTile, 2);
@@ -109,7 +112,7 @@ namespace WarIsland.Model
                 $"check={c5.Ok}/{c5.TileStar}+{c5.CardStar}→{c5.UpgradeToStar} star={(p5.Barracks == null ? 0 : p5.Barracks.Star)}");
 
             // ⑥ 2★ 升级卡落空格 = 直接 2★（未来营火/锻造升级的起点）
-            var p6 = new Probe(cfg, units, shellDict, layoutDict, 9206);
+            var p6 = new Probe(layoutCfg, units, shellDict, layoutDict, 9206);
             int emptyTile = p6.Board.Arena.TileAt(1, 1);
             CardInstance card6 = p6.Board.Match.NewInstance("build_barracks", 2, false, false);
             p6.Board.Match.AddToHand(card6);
@@ -120,7 +123,7 @@ namespace WarIsland.Model
                 $"built={built6}/{emptyTile} star={(b6 == null ? 0 : b6.Star)}");
 
             // ⑦ 反向验错：旧「必须同星」规则会拒绝 1★+2★；新规则必须放行。
-            var p7 = new Probe(cfg, units, shellDict, layoutDict, 9207);
+            var p7 = new Probe(layoutCfg, units, shellDict, layoutDict, 9207);
             bool oldSameStarWouldReject = p7.Barracks.Star != 2;   // 旧规则：tile.star 必须 == card.star
             TargetCheck c7 = p7.Check("build_barracks", 1, 2);
             report.Expect(oldSameStarWouldReject && c7.Ok && c7.UpgradeToStar == 3,
