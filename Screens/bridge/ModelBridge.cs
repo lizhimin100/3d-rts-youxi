@@ -535,6 +535,91 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        /// <summary>
+        /// CAMP_REFORGE_06B 正式牌池审计清单（POOL.04）：全部由真实数据运行时读取，统一走 Model <see cref="CardPool"/>。
+        /// </summary>
+        public Godot.Collections.Dictionary CardPoolCensus(Godot.Collections.Dictionary planningDict)
+        {
+            var notes = new List<string>();
+            PlanningConfig planning = PlanningConfig.FromDict(ToPlainDict(planningDict), null, notes);
+            CardPoolCensus c = CardPool.Census(planning, notes);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", c.Problems.Count == 0 },
+                { "json_cards_total", c.JsonCardsTotal },
+                { "initial_deck_instances", c.InitialDeckInstances },
+                { "initial_deck_distinct", c.InitialDeckDistinct },
+                { "initial_deck_ids", ToGodotArray(c.InitialDeckIds) },
+                { "reward_candidates", c.RewardCandidateCount },
+                { "shop_candidates", c.ShopCandidateCount },
+                { "reward_ids", ToGodotArray(c.RewardIds) },
+                { "shop_ids", ToGodotArray(c.ShopIds) },
+                { "build_cards_defined", c.BuildCardCount },
+                { "build_ids", ToGodotArray(c.BuildCardIds) },
+                { "build_cards_formally_obtainable", c.BuildCardsFormallyObtainable },
+                { "status_cards", c.StatusCardCount },
+                { "status_ids", ToGodotArray(c.StatusIds) },
+                { "curse_cards", c.CurseCardCount },
+                { "curse_ids", ToGodotArray(c.CurseIds) },
+                { "other_special_cards", c.OtherSpecialCount },
+                { "other_special_ids", ToGodotArray(c.OtherSpecialIds) },
+                { "problems", ToGodotArray(c.Problems) },
+            };
+        }
+
+        /// <summary>长局正式奖励候选全集（只读探针：RunState.RewardPool 的 id 清单）。</summary>
+        public Godot.Collections.Dictionary RunRewardCandidates(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            var ids = new Godot.Collections.Array();
+            foreach (CardDef card in run.RewardPool()) ids.Add(card.Id);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "count", ids.Count },
+                { "ids", ids },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_06B 探针：长局正式奖励候选全集 + 当前商店货架 + 普通建造牌混入数。
+        /// 混入数由 Model <see cref="CardPool.IsRetiredBuildCard"/> 权威分类统计（探针不按 ID 前缀猜）。
+        /// </summary>
+        public Godot.Collections.Dictionary RunPoolProbe(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            List<CardDef> pool = run.RewardPool();
+            var candIds = new Godot.Collections.Array();
+            int buildInPool = 0;
+            foreach (CardDef c in pool)
+            {
+                candIds.Add(c.Id);
+                if (CardPool.IsRetiredBuildCard(c)) buildInPool += 1;
+            }
+            var shopIds = new Godot.Collections.Array();
+            int buildInShop = 0;
+            if (run.Shop != null)
+            {
+                foreach (RunShopCard sc in run.Shop.Cards)
+                {
+                    shopIds.Add(sc.CardId);
+                    if (CardPool.IsRetiredBuildCard(run.CardDefFor(sc.CardId))) buildInShop += 1;
+                }
+            }
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "candidates", candIds.Count },
+                { "candidate_ids", candIds },
+                { "shop", shopIds.Count },
+                { "shop_ids", shopIds },
+                { "build_in_candidates", buildInPool },
+                { "build_in_shop", buildInShop },
+            };
+        }
+
         private CampaignSession Session(int handle)
         {
             _sessions.TryGetValue(handle, out CampaignSession session);
@@ -1270,6 +1355,19 @@ namespace WarIsland.Bridge
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
             session.Match.AddCp(Math.Max(amount, 0), true);
+            return InfoDict(session);
+        }
+
+        /// <summary>
+        /// **截图/自检专用**：花掉规划期 CP（CAMP_REFORGE_06B：隔离构造"CP 不足"的真实拒绝情形；
+        /// 只调用 Model 正式 SpendCp，正式玩法没有这个入口）。
+        /// </summary>
+        public Godot.Collections.Dictionary CampaignDebugSpendCp(int handle, int amount)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            int spend = Math.Clamp(amount, 0, session.Match.Cp);
+            if (spend > 0) session.Match.SpendCp(spend);
             return InfoDict(session);
         }
 
@@ -3271,6 +3369,47 @@ namespace WarIsland.Bridge
                 asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
                 asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
                 ToPlainDict(statusDict), ToPlainDict(tuningDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// CAMP_REFORGE_06B 正式空盘开局 + 常驻建筑蓝图 + 普通建造牌退出正式获取渠道（B601~B631）：
+        /// 九格空盘 / 5 槽蓝图 / 首轮 0 费 / 每轮 1 次不累积 / 同类直接升星 / 非法与过期预览拒绝 /
+        /// 训练征募链路 / 同排给养 / 账本不被建筑操作重置 / 生产快照 / 新遭遇 / 牌堆隔离 / 正式卡池与各渠道。
+        /// 规则全在 Model（BoardSession + CampaignSession + RunState + CardPool），GDScript 只读结果。
+        /// </summary>
+        public Godot.Collections.Dictionary CampReforge06bSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = CampReforge06bChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict),
+                ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict), levelId);
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);
             return new Godot.Collections.Dictionary

@@ -275,6 +275,7 @@ func _run() -> void:
 	_check_camp_reforge05b()
 	await _check_camp_reforge05b_studio()
 	await _check_camp_reforge06()
+	await _check_camp_reforge06b()
 	await _check_result01()
 	_finish()
 
@@ -11902,6 +11903,254 @@ func _hand_sig_06a(info: Dictionary) -> String:
 	return "%s|draw=%d|disc=%d|exh=%d|cp=%d" % [",".join(ids),
 		int(info.get("draw_pile", -1)), int(info.get("discard_pile", -1)),
 		int(info.get("exhaust_pile", -1)), int(info.get("cp", -1))]
+
+
+# ===========================================================================
+# CAMP_REFORGE_06B：正式空盘开局 + 常驻建筑蓝图 + 普通建造牌退出正式获取渠道
+#   B601~B631 规则全在 C# CampReforge06bChecks（这里只喂数据、核对标签、0 FAIL）；
+#   POOL.04 盘点走 ModelBridge.CardPoolCensus；B632 工作台往返走真实 StudioModel；
+#   运行时断言读真实战役场景的 Model 权威探针（blueprint_probe / board_cells_probe / built_count）。
+# ===========================================================================
+func _check_camp_reforge06b() -> void:
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("CAMP_REFORGE_06B 空盘开局与常驻蓝图自检：桥接可用", false, "bridge=null")
+		return
+	var res: Dictionary = mdl.call("CampReforge06bSelfCheck",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(SHELLS_JSON, {}), JsonFile.read_dict(LAYOUTS_JSON, {}),
+		JsonFile.read_dict(ENCOUNTERS_JSON, {}), JsonFile.read_dict(STATUS_JSON, {}),
+		JsonFile.read_dict(BATTLE_JSON, {}), JsonFile.read_dict(RUN_CONFIG_JSON, {}),
+		JsonFile.read_dict(SCROLLS_JSON, {}), JsonFile.read_dict(EVENTS_JSON, {}),
+		String(_json_level().get("id", "")))
+	var lines := _arr(res.get("lines", []))
+	var text := ""
+	for line in lines:
+		text += String(line) + "\n"
+	var tags: Array[String] = []
+	for i in range(601, 632):
+		tags.append("B%d" % i)
+	var missing: Array[String] = []
+	for tag in tags:
+		if not text.contains("[" + tag):
+			missing.append(tag)
+	var fail := _count_prefix(lines, "FAIL")
+	for line in lines:
+		if String(line).begins_with("FAIL"):
+			print("  · " + String(line))
+		elif String(line).begins_with("OK") and String(line).contains("[B6"):
+			print("  · " + String(line))
+	_ok("CAMP_REFORGE_06B 空盘开局 / 常驻蓝图 / 正式牌池自检（B601~B631 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 31 and fail == 0 and missing.is_empty(),
+		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
+	_check_camp_reforge06b_pool(mdl)
+	await _check_camp_reforge06b_studio()
+	await _check_camp_reforge06b_runtime()
+
+
+## POOL.04：正式牌池盘点 —— 全部由真实数据运行时读取 + i18n 闭环；结果落盘到 .artifacts/pool/06b_pool_census.json。
+func _check_camp_reforge06b_pool(mdl: RefCounted) -> void:
+	var planning_doc := JsonFile.read_dict(PLANNING_JSON, {})
+	var census: Dictionary = mdl.call("CardPoolCensus", planning_doc)
+	var i18n := root.get_node_or_null("I18n")
+	var missing_text: Array[String] = []
+	var seen := {}
+	var dup: Array[String] = []
+	var type_bad: Array[String] = []
+	var cards: Array = _arr(planning_doc.get("cards", []))
+	for raw in cards:
+		var c: Dictionary = raw
+		var cid := String(c.get("id", ""))
+		if seen.has(cid):
+			dup.append(cid)
+		seen[cid] = true
+		for key_name in ["name_key", "desc_key"]:
+			var k := String(c.get(key_name, ""))
+			if k.is_empty() or (i18n != null and not bool(i18n.call("has", k))):
+				missing_text.append("%s:%s" % [cid, key_name])
+		if not ["build", "strategy", "general"].has(String(c.get("card_type", ""))):
+			type_bad.append(cid)
+	var problems: Array = _arr(census.get("problems", []))
+	var ok := bool(census.get("ok", false)) and problems.is_empty() \
+		and int(census.get("json_cards_total", -1)) == 28 \
+		and int(census.get("initial_deck_instances", -1)) == 5 \
+		and int(census.get("initial_deck_distinct", -1)) == 3 \
+		and int(census.get("reward_candidates", -1)) == 15 \
+		and int(census.get("shop_candidates", -1)) == 15 \
+		and int(census.get("build_cards_defined", -1)) == 7 \
+		and int(census.get("build_cards_formally_obtainable", -1)) == 0 \
+		and int(census.get("status_cards", -1)) == 1 \
+		and int(census.get("curse_cards", -1)) == 2 \
+		and int(census.get("other_special_cards", -1)) == 0 \
+		and missing_text.is_empty() and dup.is_empty() and type_bad.is_empty()
+	# 交付物：运行时读取的正式牌池分类清单（.artifacts 不提交）
+	var out_dir := ProjectSettings.globalize_path("res://.artifacts/pool")
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	var report := {
+		"generated_by": "Tests/checks/check_all.gd :: _check_camp_reforge06b_pool（运行时读取 Content/data/planning.json + ModelBridge.CardPoolCensus）",
+		"json_cards_total": int(census.get("json_cards_total", 0)),
+		"initial_deck_instances": int(census.get("initial_deck_instances", 0)),
+		"initial_deck_distinct": int(census.get("initial_deck_distinct", 0)),
+		"initial_deck_ids": census.get("initial_deck_ids", []),
+		"reward_candidates": int(census.get("reward_candidates", 0)),
+		"reward_ids": census.get("reward_ids", []),
+		"shop_candidates": int(census.get("shop_candidates", 0)),
+		"shop_ids": census.get("shop_ids", []),
+		"shop_note": "商店与奖励共用同一份正式候选池（RunState.BuildShop 直接读 RewardPool），两个数不得相加当作卡牌总数",
+		"build_cards_defined": int(census.get("build_cards_defined", 0)),
+		"build_ids": census.get("build_ids", []),
+		"build_cards_formally_obtainable": int(census.get("build_cards_formally_obtainable", 0)),
+		"status_cards": int(census.get("status_cards", 0)),
+		"status_ids": census.get("status_ids", []),
+		"curse_cards": int(census.get("curse_cards", 0)),
+		"curse_ids": census.get("curse_ids", []),
+		"other_special_cards": int(census.get("other_special_cards", 0)),
+		"other_special_ids": census.get("other_special_ids", []),
+		"problems": problems,
+		"missing_text": missing_text,
+		"duplicate_ids": dup,
+		"abnormal_classification": type_bad,
+	}
+	var f := FileAccess.open(out_dir.path_join("06b_pool_census.json"), FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(report, "  "))
+		f.close()
+	_ok("CAMP_REFORGE_06B 正式牌池盘点（POOL.04）：28 张定义 = 初始 3 种/5 张 + 奖励与商店共用候选 15 + 退役建造牌 7（正式可流入 0）+ 状态 1 + 诅咒 2；无无效引用/缺文案/重复/异常分类",
+		ok, "problems=%s missing_text=%s dup=%s type_bad=%s" % [str(problems), str(missing_text), str(dup), str(type_bad)])
+
+
+## B632：工作台兼容 —— 空数组 / 蓝图 5 槽含 2 空槽 / 0 费与 0 数量 / 退役分类 / 未知字段与嵌套数组的保存往返。
+func _check_camp_reforge06b_studio() -> void:
+	var doc := _studio_doc()
+	if doc == null:
+		return
+	_backup_file("planning")
+	var bad: Array[String] = []
+
+	# ① 读取：0 数量 / 0 费用 / 退役建造分类 / 7 张建造牌 count=0 读得准（不回落默认值）
+	var count_cell := String(doc.call("Cell", "cards", "build_barracks", "count").get("text", ""))
+	var conscript_cost := String(doc.call("Cell", "cards", "conscript", "cost").get("text", ""))
+	var archery_cost := String(doc.call("Cell", "cards", "build_archery_range", "cost").get("text", ""))
+	var type_cell := String(doc.call("Cell", "cards", "build_barracks", "card_type").get("text", ""))
+	if count_cell != "0":
+		bad.append("build_barracks count 读成 " + count_cell)
+	if conscript_cost != "0":
+		bad.append("conscript 合法 0 费读成 " + conscript_cost)
+	if archery_cost != "2":
+		bad.append("build_archery_range 费用读成 " + archery_cost)
+	if not (type_cell.contains("build") or type_cell.contains("建造")):
+		bad.append("build_barracks 分类读成 " + type_cell)
+
+	# ② 写入合法 0 值仍保持 0；保存后正式结构不被改坏（空数组 / 5 槽含空串 / 未知字段 / 嵌套数组）
+	var set_count: Dictionary = doc.call("SetCell", "cards", "assault", "count", "0")
+	if not bool(set_count.get("ok", false)):
+		bad.append("写 count=0 被拒：" + str(set_count.get("error", "")))
+	var set_cost: Dictionary = doc.call("SetCell", "cards", "conscript", "cost", "0")
+	if not bool(set_cost.get("ok", false)):
+		bad.append("写 cost=0 被拒：" + str(set_cost.get("error", "")))
+	var set_retired: Dictionary = doc.call("SetCell", "cards", "build_barracks", "count", "0")
+	if not bool(set_retired.get("ok", false)):
+		bad.append("写 build_barracks count=0 被拒：" + str(set_retired.get("error", "")))
+	var val: Dictionary = doc.call("Validate")
+	if not bool(val.get("ok", false)):
+		bad.append("全表保存校验失败：" + _err_text(val.get("errors", [])))
+	var saved: Dictionary = doc.call("Save")
+	if not bool(saved.get("ok", false)):
+		bad.append("保存失败：" + _err_text(saved.get("errors", [])))
+	else:
+		var disk := JsonFile.read_dict(_studio_path("planning"), {})
+		var board: Dictionary = disk.get("board", {})
+		var start_val = board.get("start", null)
+		if not (start_val is Array) or not (start_val as Array).is_empty():
+			bad.append("board.start 落盘不是空数组：%s" % str(start_val))
+		var bps: Dictionary = disk.get("blueprints", {})
+		var loadout: Array = bps.get("initial_loadout", [])
+		var owned: Array = bps.get("initial_owned", [])
+		if loadout.size() != 5 or String(loadout[0]) != "barracks" or String(loadout[1]) != "farm" \
+				or String(loadout[2]) != "watchtower" or String(loadout[3]) != "" or String(loadout[4]) != "":
+			bad.append("blueprints.initial_loadout 被压缩/改坏：%s" % str(loadout))
+		if owned.size() != 3 or int(bps.get("slots", 0)) != 5 \
+				or int(bps.get("uses_per_round", 0)) != 1 or int(bps.get("first_round_discount", 0)) != 1:
+			bad.append("blueprints 字段丢失/改值：%s" % str(bps.keys()))
+		var costs: Dictionary = bps.get("costs", {})
+		if costs.size() != 7 or int(costs.get("barracks", -1)) != 1 or int(costs.get("town_hall", -1)) != 3:
+			bad.append("blueprints.costs 丢项/改值：%s" % str(costs))
+		var cards_disk: Array = disk.get("cards", [])
+		for bid in ["build_barracks", "build_farm", "build_watchtower", "build_archery_range",
+				"build_blacksmith", "build_lumber_mill", "build_town_hall"]:
+			var row := _find_row_in(cards_disk, bid)
+			if row.is_empty() or int(row.get("count", -1)) != 0:
+				bad.append("%s count 落盘异常" % bid)
+			if String(row.get("note", "")).is_empty():
+				bad.append("%s note 未知字段丢了" % bid)
+		var assault := _find_row_in(cards_disk, "assault")
+		if int(assault.get("count", -1)) != 0:
+			bad.append("assault 合法 0 数量被改成 %s" % str(assault.get("count")))
+		var conscript := _find_row_in(cards_disk, "conscript")
+		if int(conscript.get("cost_cp", -1)) != 0:
+			bad.append("conscript 合法 0 费被改成 %s" % str(conscript.get("cost_cp")))
+		var hand: Dictionary = disk.get("hand", {})
+		if int(hand.get("opening_draw", -1)) != 5 or int(hand.get("round_draw", -1)) != 3 \
+				or int(hand.get("max", -1)) != 10:
+			bad.append("hand 配置被改坏：%s" % str(hand))
+		var strat_entries: Array = _arr((disk.get("tile_strategies", {}) as Dictionary).get("entries", []))
+		var grain := _find_row_in(strat_entries, "grain_supply")
+		var geff: Array = grain.get("effects", [])
+		if geff.is_empty() or String((geff[0] as Dictionary).get("layer", "")) != "food":
+			bad.append("grain_supply 嵌套 effects 丢失")
+		var barracks := _find_row_in(disk.get("buildings", []), "barracks")
+		var bp: Array = barracks.get("base_production", [])
+		var counts: Array = (bp[0] as Dictionary).get("counts", []) if not bp.is_empty() else []
+		if counts.size() != 3 or int(counts[0]) != 4 or int(counts[1]) != 5 or int(counts[2]) != 6:
+			bad.append("兵营 base_production.counts 嵌套数组被改坏：%s" % str(counts))
+		if not disk.has("tile_strategies") or not disk.has("hand") or not disk.has("blueprints"):
+			bad.append("顶层段丢失")
+	_restore_one(doc, "planning")
+	_ok("CAMP_REFORGE_06B 工作台兼容（B632）：空数组 board.start 保存回读仍为 []；蓝图 5 槽含 2 空槽不压缩；0 费/0 数量不改默认；退役建造牌 count=0 与未知字段/嵌套数组完整往返",
+		bad.is_empty(), " | ".join(bad))
+
+
+## 运行时：真实战役场景开局九格空盘 + 常驻蓝图栏 5 槽（Model 权威探针）。
+func _check_camp_reforge06b_runtime() -> void:
+	var packed: PackedScene = load(BATTLE_SCENE)
+	if packed == null:
+		_ok("CAMP_REFORGE_06B 运行时：战役场景可加载", false)
+		return
+	var inst: Node = packed.instantiate()
+	root.add_child(inst)
+	for _i in 6:
+		await process_frame
+	await create_timer(1.2).timeout
+	var bp0 := str(inst.get("blueprint_probe"))
+	var cells0 := str(inst.get("board_cells_probe"))
+	var built0 := int(inst.get("built_count"))
+	var slots_ok := inst.find_child("BlueprintBar", true, false) != null
+	for i in 5:
+		if inst.find_child("BlueprintSlot%d" % i, true, false) == null:
+			slots_ok = false
+	_ok("CAMP_REFORGE_06B 运行时：真实规划场景开局九格空盘（0 建筑）+ 常驻蓝图栏 5 槽（3 装配可发动 / 2 空槽 / CP 3 / 首轮 0 费）",
+		built0 == 0 and cells0.begins_with("n=0") \
+		and bp0.contains("slots=5 eq=3 used=0 can=3 cp=3 first=1 plan=1") \
+		and bp0.contains("0:barracks:c0:u1/1:ok") and bp0.contains("1:farm:c0:u1/1:ok") \
+		and bp0.contains("2:watchtower:c0:u1/1:ok") and bp0.contains("3:-") and bp0.contains("4:-") \
+		and slots_ok,
+		"built=%d cells=[%s] bp=[%s] bar=%s" % [built0, cells0, bp0, str(slots_ok)])
+	# 真实蓝图命令（首轮 0 费）搭营地：3 建筑落地、CP 仍 3、三张槽显示已用（蓝图栏刷新读 Model 快照）。
+	var camp_ok := bool(inst.call("debug_apply_transition_camp"))
+	await create_timer(0.35).timeout
+	var bp1 := str(inst.get("blueprint_probe"))
+	var cells1 := str(inst.get("board_cells_probe"))
+	_ok("CAMP_REFORGE_06B 运行时：蓝图栏驱动建造后 3 建筑落地（B1 农场 / A2 兵营 / A4 哨塔），CP 仍 3，三张槽显示已用",
+		camp_ok and int(inst.get("built_count")) == 3 and bp1.contains("eq=3 used=3 can=0 cp=3") \
+		and bp1.contains("0:barracks:c0:u0/1:uses_exhausted") \
+		and bp1.contains("1:farm:c0:u0/1:uses_exhausted") \
+		and bp1.contains("2:watchtower:c0:u0/1:uses_exhausted") \
+		and cells1.contains("(1,0)barracks★1:a1") and cells1.contains("(0,1)farm★1:a1") \
+		and cells1.contains("(3,0)watchtower★1:a1"),
+		"camp=%s built=%d cells=[%s] bp=[%s]" % [str(camp_ok), int(inst.get("built_count")), cells1, bp1])
+	inst.queue_free()
+	await process_frame
 
 
 # ===========================================================================

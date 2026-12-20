@@ -1174,9 +1174,14 @@ namespace WarIsland.Model
                         gold = Math.Max(gold - Math.Max(op.Value, 0), 0);
                         break;
                     case EventOps.AddCard:
-                        if (CardDefFor(op.CardId) == null) return "card_unknown";
+                    {
+                        CardDef addDef = CardDefFor(op.CardId);
+                        if (addDef == null) return "card_unknown";
+                        // CAMP_REFORGE_06B：普通建造牌退出正式获取渠道，事件/遗物显式加牌也不得回流。
+                        if (CardPool.IsRetiredBuildCard(addDef)) return "card_retired_build";
                         deckCount += 1;
                         break;
+                    }
                     case EventOps.StartBattle:
                         break;
                 }
@@ -1306,6 +1311,7 @@ namespace WarIsland.Model
                     {
                         CardDef card = CardDefFor(op.CardId);
                         if (card == null) break;
+                        if (CardPool.IsRetiredBuildCard(card)) break;   // CAMP_REFORGE_06B：普通建造牌不得经任何渠道回流牌组
                         Deck.Add(new RunCard { CardId = card.Id, Upgraded = false });
                         outcome.CardId = card.Id;
                         break;
@@ -1685,17 +1691,14 @@ namespace WarIsland.Model
             return def;
         }
 
-        /// <summary>奖励池 = planning.json 里 count=0 且不是状态牌的卡（黏液永不被奖励）。</summary>
+        /// <summary>
+        /// 奖励池（CAMP_REFORGE_06B）：统一走 <see cref="CardPool.RewardCandidates"/> —— 排除普通建造牌
+        /// （card_type=build，已退出正式获取渠道）、状态牌、诅咒牌、不可打出牌与已在初始牌组（count≠0）的牌。
+        /// 战斗/精英三选一、商店货架、事件随机卡、转化、发现、额外战斗稀有牌全部共用这一份。
+        /// </summary>
         public List<CardDef> RewardPool()
         {
-            var pool = new List<CardDef>();
-            foreach (CardDef card in Planning.Cards.Values)
-            {
-                if (card == null || card.StatusCard || card.Curse || card.Unplayable || card.Count != 0) continue;
-                pool.Add(card);
-            }
-            pool.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
-            return pool;
+            return CardPool.RewardCandidates(Planning.Cards.Values);
         }
 
         private List<string> GenerateRewardChoices(string nodeType)

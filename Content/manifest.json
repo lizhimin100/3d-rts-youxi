@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 264657
+			"size": 271807
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -471,7 +471,7 @@
 		},
 		{
 			"path": "Screens/hud/蓝图栏.gd",
-			"size": 15015
+			"size": 14899
 		},
 		{
 			"path": "Screens/hud/蓝图栏.gd.uid",
@@ -699,7 +699,7 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.gd",
-			"size": 53616
+			"size": 54509
 		},
 		{
 			"path": "Screens/run/RunRoot.gd.uid",
@@ -1051,7 +1051,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 224565
+			"size": 224965
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1279,6 +1279,14 @@
 		},
 		{
 			"path": "Model/Battle/CampReforge05Checks.cs.uid",
+			"size": 20
+		},
+		{
+			"path": "Model/Battle/CampReforge06bChecks.cs",
+			"size": 95952
+		},
+		{
+			"path": "Model/Battle/CampReforge06bChecks.cs.uid",
 			"size": 20
 		},
 		{
@@ -1734,6 +1742,14 @@
 			"size": 20
 		},
 		{
+			"path": "Model/Run/CardPool.cs",
+			"size": 9058
+		},
+		{
+			"path": "Model/Run/CardPool.cs.uid",
+			"size": 20
+		},
+		{
 			"path": "Model/Run/EnchantmentCatalog.cs",
 			"size": 11404
 		},
@@ -1807,7 +1823,7 @@
 		},
 		{
 			"path": "Model/Run/RunState.cs",
-			"size": 79384
+			"size": 79874
 		},
 		{
 			"path": "Model/Run/RunState.cs.uid",
@@ -2111,7 +2127,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 598919
+			"size": 614525
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2119,7 +2135,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 43388
+			"size": 49149
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -2563,7 +2579,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 206032
+			"size": 265591
 		},
 		{
 			"path": "Content/data/scrolls.json",
