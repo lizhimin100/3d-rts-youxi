@@ -410,8 +410,8 @@ namespace WarIsland.EditorStudio
         /// <summary>卡牌类型的唯一枚举（BATON_03A 冻结；工作台只许在这三个里选）。</summary>
         public static readonly string[] CardTypes = { "strategy", "build", "general" };
 
-        /// <summary>阵型层级的唯一枚举（近战 → 远程 → 塔 → 攻城）。</summary>
-        public static readonly string[] FormationTiers = { "melee", "ranged", "tower", "siege" };
+        /// <summary>阵型字段的原始契约值（下拉顺序：固守[tower 旧标识] → 近战 → 远程 → 攻城）。</summary>
+        public static readonly string[] FormationTiers = { "tower", "melee", "ranged", "siege" };
 
         /// <summary>地块策略下拉里的"无"（只提供空间光环的建筑，例如农场）。</summary>
         public const string TileStrategyNone = "none";

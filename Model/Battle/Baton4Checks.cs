@@ -140,9 +140,12 @@ namespace WarIsland.Model
             report.Expect(weak.Valid && weak.DamagePool == 0,
                 "TowerOnlyHoldCheck：存活防御塔产出 0 光点、不反伤敌人本体", weak.Describe());
 
-            // ---- 硬扛到超时：同一套场景只跑到 8 秒（塔还没赢），模拟"60 秒到点"分支 ----
+            // ---- 硬扛到超时：同一套场景只跑到 8 秒，模拟"60 秒到点"分支 ----
+            // CAMP_REFORGE_07：固守塔前置后，2 名泥鳅奴隶会在 7.8 秒内被前置双塔清光（正常的防御收益）。
+            // 为了仍能验证"时间到点时双方都有存活实体"的分支，改用 2 名 6 血豺狼人斥候作为
+            // 8 秒时仍存活的进攻方；这里只换测试夹具，不改任何正式单位数值或塔规则。
             HoldOutcome timeout = Hold(units, rules, planning, arena, level, tuning, statuses,
-                "murloc_slave", 2, 1, 9101, 8.0);
+                "bandit_scout", 2, 1, 9101, 8.0);
             report.Expect(timeout.Valid && timeout.Outcome == "time" && timeout.PlayerTowersEnd >= 1,
                 "TowerOnlyHoldCheck：打到超时时塔还站着（判负只认「连塔被清光」）", timeout.Describe());
             report.Expect(timeout.Valid && timeout.BaseDamageToPlayer <= 0.0 && timeout.DamagePool == 0,
@@ -410,11 +413,11 @@ namespace WarIsland.Model
                 $"pitch={tuning.TowerFilePitch:0} fp={fp:0} gap={gapUnits:0}（{(gapUnits * RtsUnits.R1):0.00} m）");
 
             var layout = FormationPlan.FormationLayout.Plan(
-                new[] { 0, 0, 7, 0 }, 24, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
+                new[] { 7, 0, 0, 0 }, 24, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
                 tuning.TowerFilePitch, tuning.TowerFilesMax,
                 tuning.MaxPerRowUnit, tuning.MaxPerRowTower);
-            report.Expect(layout.TierFiles[UnitTiers.IndexOf(UnitTier.Tower)] == 5 &&
-                          layout.TierRanks[UnitTiers.IndexOf(UnitTier.Tower)] == 2,
+            report.Expect(layout.TierFiles[UnitTiers.IndexOf(UnitTier.Guard)] == 5 &&
+                          layout.TierRanks[UnitTiers.IndexOf(UnitTier.Guard)] == 2,
                 "塔几何：7 座塔折成 2 排（5 + 2，单排上限来自数据）",
                 layout.Describe());
 
@@ -422,8 +425,8 @@ namespace WarIsland.Model
             double minEdge = double.MaxValue;
             for (int i = 1; i < 5; i++)
             {
-                double a = layout.LateralOf(UnitTier.Tower, i - 1);
-                double b = layout.LateralOf(UnitTier.Tower, i);
+                double a = layout.LateralOf(UnitTier.Guard, i - 1);
+                double b = layout.LateralOf(UnitTier.Guard, i);
                 minEdge = Math.Min(minEdge, Math.Abs(b - a) - fp * 2.0);
             }
             report.Expect(minEdge >= MinTowerGapUnits,

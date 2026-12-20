@@ -879,7 +879,7 @@ func _check_planning_data() -> void:
 ##   ④ 反向 A：策略不匹配必须拒（产兵→哨塔 / 立塔→兵营 / 弩兵→兵营），弩兵→射场必须过；
 ##   ⑤ 反向 B：只有塔活着的战局，结算产出的伤害光点必须 = 0；
 ##   ⑥ power 词条：打出后四个牌堆总数 −1、跨轮不回涨、常驻倍率跨轮保持；普通牌作反向对照；
-##   ⑦ 4 层阵型：melee → ranged → tower → siege 纵深严格递增，且同层内先激活的在最上（Z 更小）。
+##   ⑦ 4 层阵型（CAMP_REFORGE_07）：guard → melee → ranged → siege 纵深严格递增，同层先激活在最上。
 ## 全部读 ModelBridge.ThreeWayProbeRun（真实跑 PlayAt / CheckTarget / BattleSession.SpawnArmy），
 ## 检查侧不重推任何规则。
 func _check_three_way_split() -> void:
@@ -1024,7 +1024,7 @@ func _check_three_way_split() -> void:
 	_ok("power 词条：打出后 抽牌堆+手牌+弃牌堆+消耗堆 总数 −1、跨轮不回涨、常驻倍率跨轮保持（%s）" %
 		" / ".join(power_detail), power_ok)
 
-	# ---- ⑦ 4 层阵型 + 层内从上到下 ----
+	# ---- ⑦ 4 层阵型（固守→近战→远程→攻城）+ 层内从上到下 ----
 	var frows: Array = p.get("formation_rows", [])
 	var order_ok := bool(p.get("tier_order_ok", false))
 	var top_ok := bool(p.get("top_to_bottom_ok", false))
@@ -1041,12 +1041,12 @@ func _check_three_way_split() -> void:
 			foot_z = float(row3.get("z", 0.0))
 		elif String(row3.get("unit_id", "")) == "alliance_cavalry":
 			cav_z = float(row3.get("z", 0.0))
-	_ok("4 层阵型：melee 在 ranged 之前、ranged 在 tower 之前、tower 在 siege 之前（%s）" %
+	_ok("4 层阵型（CAMP_REFORGE_07）：固守在 melee 之前、melee 在 ranged 之前、ranged 在 siege 之前（%s）" %
 		String(p.get("formation_detail", "")),
-		order_ok and tier_x.has("melee") and tier_x.has("ranged") and tier_x.has("tower") and tier_x.has("siege")
+		order_ok and tier_x.has("guard") and tier_x.has("melee") and tier_x.has("ranged") and tier_x.has("siege")
+		and float(tier_x.get("guard", 0.0)) > float(tier_x.get("melee", 0.0))
 		and float(tier_x.get("melee", 0.0)) > float(tier_x.get("ranged", 0.0))
-		and float(tier_x.get("ranged", 0.0)) > float(tier_x.get("tower", 0.0))
-		and float(tier_x.get("tower", 0.0)) > float(tier_x.get("siege", 0.0)))
+		and float(tier_x.get("ranged", 0.0)) > float(tier_x.get("siege", 0.0)))
 	_ok("层内从上到下：同层第 1 张激活的牌占最上方（步兵 Z %.3f < 骑兵 Z %.3f，单位米）" % [foot_z, cav_z],
 		top_ok and foot_z < cav_z)
 
@@ -1935,23 +1935,24 @@ func _check_tower_formation() -> void:
 		not bool(pbad.get("ok", true)),
 		"gap=%.2f m" % float(pbad.get("min_edge_gap_m", 0.0)))
 
-	# BATON_B：14 近战 = 10 + 4（折到第二排，仍在远程之前）；7 塔 = 5 + 2（在远程之后）。
+	# CAMP_REFORGE_07：14 近战 = 10 + 4；7 固守塔 = 5 + 2；顺序为 guard → melee → ranged → siege。
 	var wrap: Dictionary = mdl.call("FormationWrapProbe", 14, 3, 7, 0, tuning)
 	var wrows: Array = wrap.get("rows", [])
 	var wranks: Array = wrap.get("ranks", [])
 	var wfront: Array = wrap.get("front", [])
 	var wback: Array = wrap.get("back", [])
-	var melee_rows: Array = wrows[0] if wrows.size() > 0 else []
-	var tower_rows: Array = wrows[2] if wrows.size() > 2 else []
-	_ok("14 近战折成 2 排（10 + 4），且整层排在远程之前",
+	var guard_rows: Array = wrows[0] if wrows.size() > 0 else []
+	var melee_rows: Array = wrows[1] if wrows.size() > 1 else []
+	_ok("7 座固守塔折成 2 排（5 + 2），整层位于最前",
+		int(wrap.get("tower_per_row", 0)) == 5 and str(guard_rows) == str([5, 2])
+			and wranks.size() == 4 and int(wranks[0]) == 2,
+		"order=%s guard_rows=%s ranks=%s front=%s" % [str(wrap.get("order", [])), str(guard_rows),
+			str(wranks), str(wfront)])
+	_ok("14 近战折成 2 排（10 + 4），且整层排在固守之后、远程之前",
 		int(wrap.get("unit_per_row", 0)) == 10 and str(melee_rows) == str([10, 4])
-			and wranks.size() == 4 and int(wranks[0]) == 2
-			and wfront.size() == 4 and float(wfront[0]) < float(wfront[1]),
+			and int(wranks[1]) == 2 and float(wfront[0]) < float(wfront[1])
+			and float(wfront[1]) < float(wfront[2]),
 		"rows=%s ranks=%s front=%s" % [str(wrows), str(wranks), str(wfront)])
-	_ok("7 塔折成 2 排（5 + 2），且整层排在远程之后",
-		int(wrap.get("tower_per_row", 0)) == 5 and str(tower_rows) == str([5, 2])
-			and int(wranks[2]) == 2 and float(wfront[2]) > float(wfront[1]),
-		"tower_rows=%s ranks=%s front=%s" % [str(tower_rows), str(wranks), str(wfront)])
 	_ok("折排后相邻层零重叠（最近层间净距 %.2f 米）" % float(wrap.get("min_tier_gap_m", 0.0)),
 		float(wrap.get("min_tier_gap_units", -1.0)) > 0.0,
 		"back=%s min_gap=%.1f" % [str(wback), float(wrap.get("min_tier_gap_units", 0.0))])

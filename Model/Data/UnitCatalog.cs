@@ -80,6 +80,13 @@ namespace WarIsland.Model
         public double[] PopWeight = { 1.0, 2.0, 4.0 };
 
         /// <summary>
+        /// 正式基础人口（CAMP_REFORGE_07）：取 1★ 人口档，是"进攻 / 固守"分类的唯一数值入口。
+        /// POPULATION_01 保证现役兵种各星级固定；未来若逐星不同，仍以基础（1★）档分类。
+        /// 这是从 `pop_weight` 派生的只读值，不新增第二份可手填的数据源。
+        /// </summary>
+        public double BasePopulation => PopWeightOf(1);
+
+        /// <summary>
         /// 静止单位（哨塔/箭塔/障碍）：不参与布阵、不移动、invMass=0。
         /// 2026-11-24 冻结：战场上的塔是**实体**，不是棋盘建筑；被拆不影响棋盘，也不贡献基地伤害。
         /// </summary>
@@ -203,9 +210,9 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// **阵型层级（2026-12-03 BATON_03A）**：`units.json` 的 `formation_tier` 驱动。
-        /// 唯一合法值：`melee` → `ranged` → `tower` → `siege`（由前到后 1..4）。
-        /// 卡面不再分 attack/defense —— 兵和塔的区别只在 `IsTower`，站位层由这里决定。
+        /// **声明阵型字段（CAMP_REFORGE_07 修订）**：`units.json` 的 `formation_tier` 驱动。
+        /// 数据标识仍是 `melee` / `ranged` / `tower` / `siege`；其中 `tower` 兼容映射到固守层。
+        /// 真正站位由 <see cref="FormationPlan.TierOf"/> 裁决：基础人口 0 = 固守，否则用这里的进攻层。
         /// </summary>
         public string FormationTierName = UnitTiers.Melee;
 
@@ -429,16 +436,16 @@ namespace WarIsland.Model
                 errors.AddRange(UnitBody.Validate(u));
 
                 // 2026-11-24：阵位分类只认 projectile（无投射物 = 近战前排；有 = 远程后排）。
-                // 2026-12-03 BATON_03A：升级成 4 层（melee → ranged → tower → siege），
-                // 但"前两层"仍必须与 projectile 自洽（近战不许有投射物、远程必须有）。
-                if (!UnitTiers.IsValid(u.FormationTierName))
-                    errors.Add($"{tag}：formation_tier={u.FormationTierName} 非法（{UnitTiers.List()}）");
+                // CAMP_REFORGE_07：数据标识保持 tower/melee/ranged/siege；Parse 把旧 tower 映射成 Guard。
+                // 正式站位另由 FormationPlan.TierOf 按基础人口裁决，IsTower 不参与分类。
+                if (!UnitTiers.IsValidDataIdentifier(u.FormationTierName))
+                    errors.Add($"{tag}：formation_tier={u.FormationTierName} 非法（{UnitTiers.DataList()}）");
                 else
                 {
                     u.Tier = UnitTiers.Parse(u.FormationTierName);
-                    if (u.Static && u.Tier != UnitTier.Tower)
+                    if (u.Static && u.Tier != UnitTier.Guard)
                         errors.Add($"{tag}：static=true 的单位必须 formation_tier=tower（现在是 {u.FormationTierName}）");
-                    if (!u.Static && u.Tier == UnitTier.Tower)
+                    if (!u.Static && u.Tier == UnitTier.Guard)
                         errors.Add($"{tag}：formation_tier=tower 的单位必须 static=true");
                     if (u.Tier == UnitTier.Melee && u.Projectile)
                         errors.Add($"{tag}：formation_tier=melee 不许有投射物（远程单位请写 ranged）");

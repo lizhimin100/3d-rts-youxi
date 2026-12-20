@@ -45,7 +45,7 @@ namespace WarIsland.EditorStudio
         {
             { "melee", "近战" },
             { "ranged", "远程" },
-            { "tower", "防御塔" },
+            { "tower", "固守（旧标识）" },
             { "siege", "攻城" },
         };
 

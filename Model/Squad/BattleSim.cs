@@ -845,8 +845,8 @@ namespace WarIsland.Model
 
         /// <summary>
         /// 前压/后撤：把某一方的单兵整体挪到指定世界点附近。
-        /// 2026-12-03 BATON_03A 起用 <see cref="FormationPlan.FormationLayout"/>：
-        /// 4 层纵深（近战→远程→塔→攻城）、层内按生成顺序从上到下。
+        /// CAMP_REFORGE_07 起用 <see cref="FormationPlan.FormationLayout"/>：
+        /// 唯一顺序为固守→近战→远程→攻城，层内按生成顺序从上到下。
         /// </summary>
         public int StageSide(int side, double worldX, double worldZ)
         {
@@ -857,19 +857,18 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 确定性方阵（lane 坐标）：**4 层纵深 + 层内从上到下**。
+        /// 确定性方阵（lane 坐标）：**固守 → 近战 → 远程 → 攻城 + 层内从上到下**。
         ///
-        /// 口径（2026-12-03 BATON_03A 冻结）：
-        ///   · 层级只认 `units.json` 的 `formation_tier`（melee → ranged → tower → siege）；
-        ///   · 每层至少占 1 个 rank，所以后一层永远在前一层之后（空层不会塌在一起）；
-        ///   · 同层内按**生成顺序**从上到下（第 0 个 Z 最小），超宽才在同一层内折行；
-        ///   · 每排横向居中，整体 Z 质心仍在 0；
+        /// CAMP_REFORGE_07 口径：
+        ///   · 大类与层级只认 <see cref="FormationPlan.TierOf"/>（基础人口 0 = 固守）；
+        ///   · 空固守层不占位，纯进攻不会因空固守整体后移；其余进攻空层沿用旧兼容占位；
+        ///   · 同层内按**生成顺序**从上到下，超宽才向自家后方折行；
         ///   · 间距由 file/rank pitch 定，严格按 R1 换成米，杜绝重叠。
         /// </summary>
         public int StageSideLane(int side, double frontX, int dirX, int files)
         {
             var units = new List<BattleUnit>();
-            var tierCounts = new int[4];
+            var tierCounts = new int[UnitTiers.Count];
             for (int i = 0; i < _units.Count; i++)
             {
                 BattleUnit s = _units[i];
@@ -884,7 +883,7 @@ namespace WarIsland.Model
                 tierCounts, f, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap,
                 _tuning.TowerFilePitch, _tuning.TowerFilesMax,
                 _tuning.MaxPerRowUnit, _tuning.MaxPerRowTower);
-            var cursor = new int[4];
+            var cursor = new int[UnitTiers.Count];
             int n = 0;
             for (int i = 0; i < units.Count; i++)
             {
@@ -2896,9 +2895,9 @@ namespace WarIsland.Model
                 dirX = entry.Side == 0 ? -1 : 1;
             }
 
-            // 2026-12-03 BATON_03A：敌我共用同一张 4 层表（纵深镜像由 dirX 决定）。
+            // CAMP_REFORGE_07：敌我共用同一张固守/进攻层级表（纵深镜像由 dirX 决定）。
             int files = Math.Max(_tuning.MaxFiles, 2);
-            var tierCounts = new int[4];
+            var tierCounts = new int[UnitTiers.Count];
             foreach (WaveSquad ws in entry.Wave.Squads)
             {
                 UnitDef def = _catalog.Get(ws.Unit);
@@ -2909,7 +2908,7 @@ namespace WarIsland.Model
                 tierCounts, files, _tuning.FilePitch, _tuning.RankPitch, _tuning.LineGap,
                 _tuning.TowerFilePitch, _tuning.TowerFilesMax,
                 _tuning.MaxPerRowUnit, _tuning.MaxPerRowTower);
-            var cursor = new int[4];
+            var cursor = new int[UnitTiers.Count];
 
             foreach (WaveSquad ws in entry.Wave.Squads)
             {

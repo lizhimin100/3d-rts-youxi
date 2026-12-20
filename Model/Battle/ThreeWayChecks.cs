@@ -73,7 +73,7 @@ namespace WarIsland.Model
     ///   ③ 塔不产光点 —— 只有塔活着的战局，结算产出的伤害光点必须为 0；
     ///   ④ 牌堆/开局 —— 12 张（5/4/3）与 1 兵营 + 1 农场 + 1 哨塔；
     ///   ⑤ power 词条 —— 打完牌四个牌堆总数 −1、跨轮不回涨、常驻倍率跨轮保持；普通牌作反向对照；
-    ///   ⑥ 4 层阵型 —— melee 在 ranged 之前、ranged 在 tower 之前、tower 在 siege 之前，且同层内先激活的在最上。
+    ///   ⑥ 4 层阵型 —— 固守在最前，随后 melee → ranged → siege，且同层内先激活的在最上。
     /// </summary>
     public sealed class ThreeWayProbe
     {
@@ -283,8 +283,8 @@ namespace WarIsland.Model
         /// 4 层阵型探针（BATON_03A）：真实调用 <see cref="BattleSession.SpawnArmy"/>。
         ///
         /// 激活顺序：1 步兵（近战）→ 2 骑兵（近战，同层第 2 个）→ 3 弩兵（远程）→ 4 攻城车（攻城），
-        /// 塔由 plan.Towers 提供（塔层）。玩家在 -X 侧向 +X 打，所以**越靠前 X 越大**：
-        ///   meleeX &gt; rangedX &gt; towerX &gt; siegeX；
+        /// 塔由 plan.Towers 提供（固守层）。玩家在 -X 侧向 +X 打，所以**越靠前 X 越大**：
+        ///   guardX &gt; meleeX &gt; rangedX &gt; siegeX；
         /// 同层内：先激活的 Z 更小（屏幕更上方）→ 步兵 Z &lt; 骑兵 Z。
         /// </summary>
         private static void ProbeFormation(
@@ -313,7 +313,7 @@ namespace WarIsland.Model
             {
                 UnitDef def = units.Get(u.UnitId);
                 if (def == null) continue;
-                string tier = UnitTiers.NameOf(def.Tier);
+                string tier = UnitTiers.NameOf(FormationPlan.TierOf(def));
                 probe.FormationRows.Add(new FormationProbeRow { UnitId = u.UnitId, Tier = tier, X = u.X, Z = u.Z });
                 xs.TryGetValue(tier, out double sum);
                 counts.TryGetValue(tier, out int n);
@@ -324,9 +324,9 @@ namespace WarIsland.Model
 
             double meleeX = AvgX(UnitTiers.Melee);
             double rangedX = AvgX(UnitTiers.Ranged);
-            double towerX = AvgX(UnitTiers.Tower);
+            double guardX = AvgX(UnitTiers.Guard);
             double siegeX = AvgX(UnitTiers.Siege);
-            probe.TierOrderOk = meleeX > rangedX && rangedX > towerX && towerX > siegeX;
+            probe.TierOrderOk = guardX > meleeX && meleeX > rangedX && rangedX > siegeX;
 
             double footZ = double.NaN, cavZ = double.NaN;
             foreach (FormationProbeRow r in probe.FormationRows)
@@ -336,7 +336,7 @@ namespace WarIsland.Model
             }
             probe.TopToBottomOk = footZ < cavZ;   // 先激活的在上方（Z 更小）
             probe.FormationDetail =
-                $"meleeX={meleeX:0} rangedX={rangedX:0} towerX={towerX:0} siegeX={siegeX:0} " +
+                $"guardX={guardX:0} meleeX={meleeX:0} rangedX={rangedX:0} siegeX={siegeX:0} " +
                 $"footZ={footZ:0} cavZ={cavZ:0} rows={probe.FormationRows.Count}";
             if (!probe.TierOrderOk) { probe.Ok = false; probe.Errors.Add("4 层纵深顺序错误：" + probe.FormationDetail); }
             if (!probe.TopToBottomOk) { probe.Ok = false; probe.Errors.Add("层内从上到下顺序错误：" + probe.FormationDetail); }

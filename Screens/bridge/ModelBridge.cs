@@ -2959,8 +2959,8 @@ namespace WarIsland.Bridge
         {
             var tuning = BattleTuning.FromDict(ToPlainDict(tuningDict));
             int n = Math.Clamp(towerCount, 1, 24);
-            var counts = new int[4];
-            counts[UnitTiers.IndexOf(UnitTier.Tower)] = n;
+            var counts = new int[UnitTiers.Count];
+            counts[UnitTiers.IndexOf(UnitTier.Guard)] = n;
             int files = Math.Max(tuning.MaxFiles, UnitTiers.FrontToBack.Length * 2);
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
                 counts, files, tuning.FilePitch, tuning.RankPitch, tuning.LineGap,
@@ -2969,7 +2969,7 @@ namespace WarIsland.Bridge
 
             var pts = new List<System.Numerics.Vector2>(n);
             for (int i = 0; i < n; i++)
-                pts.Add(layout.Slot(0.0, 0.0, -1, UnitTier.Tower, i));
+                pts.Add(layout.Slot(0.0, 0.0, -1, UnitTier.Guard, i));
 
             double min = double.MaxValue;
             for (int i = 0; i < n; i++)
@@ -2995,7 +2995,7 @@ namespace WarIsland.Bridge
                 { "per_row", layout.TowerFilesMax },
                 { "max_per_row_unit", layout.MaxPerRowUnit },
                 { "max_per_row_tower", layout.MaxPerRowTower },
-                { "ranks", layout.TierRanks[UnitTiers.IndexOf(UnitTier.Tower)] },
+                { "ranks", layout.TierRanks[UnitTiers.IndexOf(UnitTier.Guard)] },
                 { "tower_file_pitch", layout.TowerFilePitch },
                 { "footprint_units", fp },
                 { "min_center_units", n == 1 ? 0.0 : min },
@@ -3016,10 +3016,10 @@ namespace WarIsland.Bridge
             Godot.Collections.Dictionary tuningDict)
         {
             var tuning = BattleTuning.FromDict(ToPlainDict(tuningDict));
-            var counts = new int[4];
+            var counts = new int[UnitTiers.Count];
+            counts[UnitTiers.IndexOf(UnitTier.Guard)] = Math.Max(tower, 0);
             counts[UnitTiers.IndexOf(UnitTier.Melee)] = Math.Max(melee, 0);
             counts[UnitTiers.IndexOf(UnitTier.Ranged)] = Math.Max(ranged, 0);
-            counts[UnitTiers.IndexOf(UnitTier.Tower)] = Math.Max(tower, 0);
             counts[UnitTiers.IndexOf(UnitTier.Siege)] = Math.Max(siege, 0);
             int files = Math.Max(tuning.MaxFiles, UnitTiers.FrontToBack.Length * 2);
             FormationPlan.FormationLayout layout = FormationPlan.FormationLayout.Plan(
@@ -3032,11 +3032,14 @@ namespace WarIsland.Bridge
             var rows = new Godot.Collections.Array();
             var front = new Godot.Collections.Array();
             var back = new Godot.Collections.Array();
+            var order = new Godot.Collections.Array();
             double minGap = double.MaxValue;
             double prevBack = 0.0;
-            for (int t = 0; t < 4; t++)
+            bool hasPrev = false;
+            for (int t = 0; t < UnitTiers.Count; t++)
             {
-                UnitTier tier = (UnitTier)(t + 1);
+                UnitTier tier = UnitTiers.At(t);
+                order.Add(UnitTiers.NameOf(tier));
                 int n = counts[t];
                 int pr = Math.Max(layout.TierFiles[t], 1);
                 int rk = layout.TierRanks[t];
@@ -3052,20 +3055,22 @@ namespace WarIsland.Bridge
                 }
                 rows.Add(rowCounts);
                 double f = layout.DepthOf(tier);
-                double pitch = t == UnitTiers.IndexOf(UnitTier.Tower)
-                    ? Math.Max(layout.RankPitch, layout.TowerFilePitch)
-                    : layout.RankPitch;
-                double b = f + Math.Max(rk - 1, 0) * pitch;
+                double b = f + Math.Max(rk - 1, 0) * layout.PitchOf(tier);
                 front.Add(f);
                 back.Add(b);
-                if (t > 0) minGap = Math.Min(minGap, f - prevBack);
-                prevBack = b;
+                if (hasPrev && n > 0) minGap = Math.Min(minGap, f - prevBack);
+                if (n > 0)
+                {
+                    prevBack = b;
+                    hasPrev = true;
+                }
             }
             return new Godot.Collections.Dictionary
             {
                 { "ok", true },
                 { "unit_per_row", layout.MaxPerRowUnit },
                 { "tower_per_row", layout.TowerFilesMax },
+                { "order", order },
                 { "ranks", ranks },
                 { "per_row", perRow },
                 { "rows", rows },
