@@ -394,6 +394,21 @@ var star_flash_probe := ""
 var probe_unit_id := ""
 var unit_probe := ""
 
+# CAMP_REFORGE_07：真实运行时防御/阵型探针（只读 Model 快照，不在表现层算规则）
+var reforge07_probe := "phase=none"
+var reforge07_contact_probe := "contact=none"
+var reforge07_tower_probe := "towers=none"
+var _reforge07_first_contact_t := -1.0
+var _reforge07_first_hit_target := ""
+var _reforge07_first_tower_hit_t := -1.0
+var _reforge07_first_tower_fire_t := -1.0
+var _reforge07_first_tower_death_t := -1.0
+var _reforge07_tower_damage_taken := 0.0
+var _reforge07_tower_damage_dealt := 0.0
+var _reforge07_tower_dead_ids: Array = []
+var _reforge07_prev_tower_hp: Dictionary = {}
+var _reforge07_prev_tower_damage: Dictionary = {}
+
 
 func _ready() -> void:
 	set_process(true)
@@ -991,9 +1006,11 @@ func _process(delta: float) -> void:
 		# §2.3：真实 delta 必须先截断再喂内核 —— 与 Model 的 MaxStepDelta 同一口径。
 		# 卡顿帧（delta 0.4s）只推进 0.05s 模型时间，不会再"跳帧式前进"。
 		var step: Dictionary = _mdl.call("BattleStep", _handle, minf(delta, MAX_STEP_DELTA))
+		_reforge07_record_hits(step.get("events", []))
 		if _battle_scene != null and is_instance_valid(_battle_scene):
 			_battle_scene.call("push_hits", step.get("events", []))
 		_view = _mdl.call("BattleSnapshot", _handle)
+		_reforge07_record_view()
 		battle_phase = String(_view.get("phase", ""))
 		countdown_step = int(_view.get("countdown_step", 0))
 		# §2.3：倒计时**只认 Model 时间**（单一真源）。
@@ -1733,6 +1750,7 @@ func _swap_to_battle() -> void:
 	# 进战斗不继承规划期的选中（否则倒计时画面会挂着一块信息面板）
 	_selected.clear()
 	_selected_tile = 0
+	_reset_reforge07_probe()
 	_enter_battle_scene()
 	_switching = false
 	_play_intent_fx()
@@ -3325,6 +3343,7 @@ func text_probes() -> void:
 		var units_layer: Variant = _battle_scene.get("units")
 		if units_layer != null and is_instance_valid(units_layer):
 			ring_probe = String(units_layer.call("status_ring_probe"))
+	_reforge07_update_probes()
 
 
 ## 右侧敌人舞台的"安全底边"：右下角按钮群（结束规划/弃牌堆/倍速）真实顶边 - 8px。
@@ -3343,6 +3362,7 @@ func _enemy_safe_bottom() -> float:
 ## 敌人本体栏 / 分伤面板 / 光点层的一次性同步（三态共用同一份 InfoDict）。
 ## BATON_F_FIX2：分配读数（本波已分配 / 战场待命 / 波次）在这里**每拍现算**后注入同一份 dict，
 ## 顶栏读数条、敌人下方分配器与确认键永远读同一组数 —— 不再有"界面显示 0、Model 已经变了"。
+
 func _refresh_enemies() -> void:
 	var enemies: Array = _state.get("enemies", [])
 	var alloc: Dictionary = _state.get("allocation", {})
@@ -4320,6 +4340,121 @@ func screen_pos_of_enemy() -> Vector2:
 # ===========================================================================
 # 截图/自检钩子（只加速，不绕规则）
 # ===========================================================================
+## ===========================================================================
+## CAMP_REFORGE_07：只读运行期探针。数据源 = Model 的 BattleSnapshot / BattleStep events，不重推公式。
+## ===========================================================================
+func _reset_reforge07_probe() -> void:
+	_reforge07_first_contact_t = -1.0
+	_reforge07_first_hit_target = ""
+	_reforge07_first_tower_hit_t = -1.0
+	_reforge07_first_tower_fire_t = -1.0
+	_reforge07_first_tower_death_t = -1.0
+	_reforge07_tower_damage_taken = 0.0
+	_reforge07_tower_damage_dealt = 0.0
+	_reforge07_tower_dead_ids = []
+	_reforge07_prev_tower_hp = {}
+	_reforge07_prev_tower_damage = {}
+	reforge07_probe = "phase=none"
+	reforge07_contact_probe = "contact=none"
+	reforge07_tower_probe = "towers=none"
+
+func _reforge07_tower_by_id(uid: int) -> Dictionary:
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("id", 0)) == uid:
+			return u
+	return {}
+
+func _reforge07_record_hits(events: Array) -> void:
+	var step_t := float(_view.get("time", 0.0))
+	for raw in events:
+		var e: Dictionary = raw
+		var amount := float(e.get("amount", 0.0))
+		if amount <= 0.0:
+			continue
+		var target_id := int(e.get("target_id", 0))
+		var tgt := _reforge07_tower_by_id(target_id)
+		if _reforge07_first_contact_t < 0.0:
+			_reforge07_first_contact_t = float(e.get("t", step_t))
+		if _reforge07_first_hit_target == "":
+			_reforge07_first_hit_target = String(tgt.get("unit_id", "id_%d" % target_id)) if bool(tgt.get("is_tower", false)) else "unit_%d" % target_id
+		if bool(tgt.get("is_tower", false)):
+			if int(tgt.get("side", 0)) == 1 and _reforge07_first_tower_hit_t < 0.0:
+				_reforge07_first_tower_hit_t = float(e.get("t", step_t))
+			if int(tgt.get("side", 0)) == 0:
+				_reforge07_tower_damage_taken += amount
+			elif int(tgt.get("side", 0)) == 1:
+				_reforge07_tower_damage_taken += amount
+
+func _reforge07_record_view() -> void:
+	var now_t := float(_view.get("time", 0.0))
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if not bool(u.get("is_tower", false)):
+			continue
+		var uid := int(u.get("id", 0))
+		var hp := float(u.get("hp", 0.0))
+		var dealt := float(u.get("damage_dealt", 0.0))
+		if dealt > float(_reforge07_prev_tower_damage.get(uid, 0.0)) and _reforge07_first_tower_fire_t < 0.0:
+			_reforge07_first_tower_fire_t = now_t
+		if _reforge07_prev_tower_hp.has(uid) and hp < float(_reforge07_prev_tower_hp[uid]) and _reforge07_first_tower_hit_t < 0.0:
+			_reforge07_first_tower_hit_t = now_t
+		_reforge07_prev_tower_hp[uid] = hp
+		_reforge07_prev_tower_damage[uid] = dealt
+		if _reforge07_prev_tower_hp.has(uid) and hp <= 0.0001 and not _reforge07_tower_dead_ids.has(uid):
+			_reforge07_tower_dead_ids.append(uid)
+			if _reforge07_first_tower_death_t < 0.0:
+				_reforge07_first_tower_death_t = now_t
+	_reforge07_tower_damage_taken = 0.0
+	_reforge07_tower_damage_dealt = 0.0
+	for raw in _view.get("units", []):
+		var u2: Dictionary = raw
+		if not bool(u2.get("is_tower", false)):
+			continue
+		_reforge07_tower_damage_taken += maxf(float(u2.get("max_hp", 0.0)) - float(u2.get("hp", 0.0)), 0.0)
+		_reforge07_tower_damage_dealt += float(u2.get("damage_dealt", 0.0))
+
+func _reforge07_counts() -> Dictionary:
+	var out := {"p_units": 0, "e_units": 0, "p_towers": 0, "e_towers": 0, "p_alive_towers": 0, "e_alive_towers": 0, "p_alive_units": 0}
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		var tower := bool(u.get("is_tower", false))
+		var side := int(u.get("side", 0))
+		var alive := bool(u.get("alive", true))
+		if tower:
+			if side == 0:
+				out["p_towers"] += 1
+				if alive: out["p_alive_towers"] += 1
+			else:
+				out["e_towers"] += 1
+				if alive: out["e_alive_towers"] += 1
+		else:
+			if side == 0:
+				out["p_units"] += 1
+				if alive: out["p_alive_units"] += 1
+			else:
+				out["e_units"] += 1
+	return out
+
+func _reforge07_update_probes() -> void:
+	var c := _reforge07_counts()
+	var p0 := float(_view.get("player_hp", 0.0))
+	var p1 := float(_view.get("enemy_hp", 0.0))
+	reforge07_tower_probe = "p_towers=%d e_towers=%d p_alive_towers=%d e_alive_towers=%d tower_fire_t=%.2f tower_hit_t=%.2f tower_taken=%.0f tower_dealt=%.0f tower_dead=%d tower_death_t=%.2f" % [
+		int(c["p_towers"]), int(c["e_towers"]), int(c["p_alive_towers"]), int(c["e_alive_towers"]),
+		_reforge07_first_tower_fire_t, _reforge07_first_tower_hit_t,
+		_reforge07_tower_damage_taken, _reforge07_tower_damage_dealt, _reforge07_tower_dead_ids.size(), _reforge07_first_tower_death_t]
+	reforge07_probe = "phase=%s t=%.2f p_units=%d e_units=%d p_towers=%d e_towers=%d p_alive_units=%d p_alive_towers=%d e_alive_towers=%d p_hp=%.0f e_hp=%.0f" % [
+		battle_phase, float(_view.get("time", 0.0)), int(c["p_units"]), int(c["e_units"]),
+		int(c["p_towers"]), int(c["e_towers"]), int(c["p_alive_units"]),
+		int(c["p_alive_towers"]), int(c["e_alive_towers"]), p0, p1]
+	# 第一帧/接敌前均显示 none，避免伪造时间点
+	if _reforge07_first_contact_t < 0.0 and _reforge07_first_tower_hit_t < 0.0:
+		reforge07_contact_probe = "contact=none first_hit=%s" % (_reforge07_first_hit_target if _reforge07_first_hit_target != "" else "none")
+	else:
+		reforge07_contact_probe = "contact=%.2f first_hit=%s tower_hit_t=%.2f" % [
+			_reforge07_first_contact_t, _reforge07_first_hit_target, _reforge07_first_tower_hit_t]
+
 ## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
 ## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
 ## `animate=true` 时保留 BATON_11 的"化光团"过渡（截图用）；默认快进直接换态（历史配方不变）。
@@ -4951,12 +5086,14 @@ func debug_enter_battle_units() -> bool:
 	_swap_to_battle()
 	if _active_scene != "battle":
 		return false
+	_reset_reforge07_probe()
 	for _i in 400:
 		_mdl.call("BattleStep", _handle, 0.05)
 		_view = _mdl.call("BattleSnapshot", _handle)
 		battle_phase = String(_view.get("phase", ""))
 		if battle_phase == "combat_active":
 			break
+	_reforge07_update_probes()
 	phase_left = _round_seconds
 	_refresh(true)
 	var alive := 0
