@@ -3194,6 +3194,9 @@ func _check_env_reforge() -> void:
 							tree_ratio_max = maxf(tree_ratio_max, h / 2.26)
 							if fp.intersects(board):
 								rock_bad_board += 1
+							# 相机走廊：任何树都不许站到 z > 9.0 的南侧近景（会遮 9 格点击与视线）
+							if inst.position.z > 9.0:
+								tall_bad_corridor += 1
 						else:
 							rock_n += 1
 							rock_min_max = minf(rock_min_max, ab.position.y * sc)
