@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs",
-			"size": 274294
+			"size": 274381
 		},
 		{
 			"path": "Screens/bridge/ModelBridge.cs.uid",
@@ -699,7 +699,7 @@
 		},
 		{
 			"path": "Screens/run/RunRoot.gd",
-			"size": 54509
+			"size": 58101
 		},
 		{
 			"path": "Screens/run/RunRoot.gd.uid",
@@ -1051,7 +1051,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 234886
+			"size": 249196
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1211,7 +1211,7 @@
 		},
 		{
 			"path": "Model/Battle/Baton4Checks.cs",
-			"size": 31712
+			"size": 31832
 		},
 		{
 			"path": "Model/Battle/Baton4Checks.cs.uid",
@@ -1300,6 +1300,10 @@
 		{
 			"path": "Model/Battle/CampReforge07Checks.cs",
 			"size": 58682
+		},
+		{
+			"path": "Model/Battle/CampReforge07Checks.cs.uid",
+			"size": 19
 		},
 		{
 			"path": "Model/Battle/Grid9Checks.cs",
@@ -1867,7 +1871,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs",
-			"size": 157816
+			"size": 157951
 		},
 		{
 			"path": "Model/Squad/BattleSim.cs.uid",
@@ -1883,7 +1887,7 @@
 		},
 		{
 			"path": "Model/Squad/BattleState.cs",
-			"size": 18058
+			"size": 18561
 		},
 		{
 			"path": "Model/Squad/BattleState.cs.uid",
@@ -2131,7 +2135,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 625783
+			"size": 626374
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2583,7 +2587,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 298973
+			"size": 314401
 		},
 		{
 			"path": "Content/data/scrolls.json",

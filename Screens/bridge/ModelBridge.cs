@@ -2109,6 +2109,8 @@ namespace WarIsland.Bridge
                     { "state_age", u.StateAge },
                     { "moving", u.Moving },
                     { "age", u.Age },
+                    { "is_guard", u.IsGuard },
+                    { "tier", u.Tier },
                     { "is_tower", u.IsTower },
                     { "tower_owner", u.TowerOwner },
                     { "body_radius", u.BodyRadius },

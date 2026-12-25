@@ -3242,6 +3242,8 @@ namespace WarIsland.Model
                     StateAge = Round2(s.StateAge),
                     Moving = s.Moving,
                     Age = Round2(s.Age),
+                    IsGuard = UnitCategories.IsGuard(s.Def),
+                    Tier = UnitTiers.NameOf(FormationPlan.TierOf(s.Def)),
                     IsTower = s.Def.IsTower,
                     TowerOwner = s.TowerOwner,
                     BodyRadius = UnitBody.BodyMeters(s.Def),

@@ -98,6 +98,31 @@ var event_tip_probe := ""
 ## CAMP_REFORGE_06B：正式奖励候选全集 / 当前商店货架读数（普通建造牌退出正式获取渠道的实景证据；数据来自 Model）。
 var pool_probe := ""
 
+## CAMP_REFORGE_07：正式远征整局闭环只读代理（内嵌战斗场景的真实 Model 快照/状态，供截图配方在 RunRoot 根节点断言）。
+var b07_phase := ""
+var b07_battle_phase := ""
+var b07_built_count := 0
+var b07_blueprint_probe := ""
+var b07_hand_probe := ""
+var b07_production_probe := ""
+var b07_planned_towers := 0
+var b07_pile_probe := ""
+var b07_alloc_confirms := 0
+var b07_reforge_probe := ""
+var b07_alloc_probe := ""
+var b07_alloc_pool := 0
+var b07_alloc_self_consistent := 0
+var b07_confirm_probe := ""
+var b07_confirm_applied := 0
+var b07_confirm_hp_delta := 0
+var b07_confirm_hp_eq := 0
+var b07_battle_finished := 0
+var b07_battle_time := 0.0
+var b07_front_formation_ok := 0
+var b07_repeat_probe := ""
+var b07_repeat_same := 0
+var b07_repeat_ok := 0
+
 
 func _ready() -> void:
 	if not _load_data():
@@ -653,7 +678,68 @@ func _start_battle(level_id: String, node_type: String = "") -> void:
 	_probe_update()
 
 
+## 把内嵌战斗场景的 07 探针复制到 RunRoot 根节点（不重算规则，只读真实属性）。
+func _sync_battle_proxies() -> void:
+	if _battle == null or not is_instance_valid(_battle):
+		return
+	b07_phase = str(_battle.get("phase_name"))
+	b07_battle_phase = str(_battle.get("battle_phase"))
+	b07_built_count = int(_battle.get("built_count"))
+	b07_blueprint_probe = str(_battle.get("blueprint_probe"))
+	b07_hand_probe = str(_battle.get("hand_probe"))
+	b07_production_probe = str(_battle.get("production_probe"))
+	b07_planned_towers = int(_battle.get("planned_towers"))
+	b07_pile_probe = str(_battle.get("pile_probe"))
+	b07_alloc_confirms = int(_battle.get("alloc_confirms"))
+	b07_reforge_probe = str(_battle.get("reforge07_probe"))
+	b07_alloc_probe = str(_battle.get("reforge07_alloc_probe"))
+	b07_alloc_pool = int(_battle.get("reforge07_alloc_pool"))
+	b07_alloc_self_consistent = int(_battle.get("reforge07_alloc_self_consistent"))
+	b07_confirm_probe = str(_battle.get("reforge07_confirm_probe"))
+	b07_confirm_applied = int(_battle.get("reforge07_confirm_applied"))
+	b07_confirm_hp_delta = int(_battle.get("reforge07_confirm_hp_delta"))
+	b07_confirm_hp_eq = int(_battle.get("reforge07_confirm_hp_eq"))
+	b07_battle_finished = int(_battle.get("reforge07_battle_finished"))
+	b07_battle_time = float(_battle.get("reforge07_battle_time"))
+	b07_front_formation_ok = int(_battle.get("reforge07_formation_player_front_ok"))
+	b07_repeat_probe = str(_battle.get("reforge07_repeat_probe"))
+	b07_repeat_same = int(_battle.get("reforge07_repeat_same"))
+	b07_repeat_ok = int(_battle.get("reforge07_repeat_ok"))
+
+
+## 正式远征入口代理：真实输入事件拖蓝图 / 拖牌要用到内嵌战斗场景的格子屏幕坐标。
+func screen_pos_of_tile(tile: int) -> Vector2:
+	if _battle == null or not is_instance_valid(_battle) or not _battle.has_method("screen_pos_of_tile"):
+		return Vector2(-1.0, -1.0)
+	return _battle.call("screen_pos_of_tile", tile)
+
+
+func debug_reforge07_advance(seconds: float = 1.0) -> bool:
+	if _battle == null or not is_instance_valid(_battle) or not _battle.has_method("debug_reforge07_advance"):
+		return false
+	var ok := bool(_battle.call("debug_reforge07_advance", seconds))
+	_sync_battle_proxies()
+	return ok
+
+
+func debug_allocate_spread() -> bool:
+	if _battle == null or not is_instance_valid(_battle) or not _battle.has_method("debug_allocate_spread"):
+		return false
+	var ok := bool(_battle.call("debug_allocate_spread"))
+	_sync_battle_proxies()
+	return ok
+
+
+func debug_reforge07_repeat_confirm() -> bool:
+	if _battle == null or not is_instance_valid(_battle) or not _battle.has_method("debug_reforge07_repeat_confirm"):
+		return false
+	var ok := bool(_battle.call("debug_reforge07_repeat_confirm"))
+	_sync_battle_proxies()
+	return ok
+
+
 func _process(delta: float) -> void:
+	_sync_battle_proxies()
 	process_probe += 1
 	_probe_wait += delta
 	# 探针必须**永远**在刷新（地图 / 战利品 / 三选一弹窗阶段没有战斗场景）：

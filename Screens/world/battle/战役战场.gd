@@ -413,6 +413,45 @@ var reforge07_player_units := 0
 var reforge07_enemy_units := 0
 var reforge07_dead_enemy_towers := 0
 var reforge07_battle_time := 0.0
+# 加固断言用：真实坐标前置 / 拆塔 / 战果分配（全部来自 Model 快照与 Model 状态）
+var reforge07_front_probe := "front=none"
+var reforge07_player_front_ok := 0
+var reforge07_enemy_front_ok := 0
+var reforge07_player_front_gap := 0.0
+var reforge07_enemy_front_gap := 0.0
+var reforge07_formation_front_probe := "formation=none"
+var reforge07_formation_player_front_ok := 0
+var reforge07_formation_enemy_front_ok := 0
+var reforge07_formation_player_gap := 0.0
+var reforge07_formation_enemy_gap := 0.0
+var reforge07_enemy_front_seen_ok := 0
+var reforge07_enemy_front_seen_guard := 0
+var reforge07_enemy_front_seen_gap := 0.0
+var _reforge07_formation_captured := false
+var reforge07_dead_towers_total := 0
+var reforge07_dead_player_towers := 0
+var reforge07_post_death_retarget := 0
+var reforge07_post_death_advance := 0
+var reforge07_post_death_ok := 0
+var reforge07_tower_event_probe := "tower_events=none"
+var reforge07_alloc_probe := "alloc=none"
+var reforge07_alloc_pool := 0
+var reforge07_alloc_live_pop := 0
+var reforge07_alloc_self_consistent := 0
+var reforge07_confirm_probe := "confirm=none"
+var reforge07_confirm_applied := 0
+var reforge07_confirm_hp_before := 0
+var reforge07_confirm_hp_after := 0
+var reforge07_confirm_hp_delta := 0
+var reforge07_confirm_block_before := 0
+var reforge07_confirm_block_after := 0
+var reforge07_confirm_hp_eq := 0
+var reforge07_battle_outcome := ""
+var reforge07_battle_finished := 0
+var reforge07_repeat_probe := "repeat=none"
+var reforge07_repeat_ok := 0
+var reforge07_repeat_same := 0
+var reforge07_death_stamp_on := 0
 var _reforge07_first_contact_t := -1.0
 var _reforge07_first_hit_target := ""
 var _reforge07_first_tower_hit_t := -1.0
@@ -424,6 +463,16 @@ var _reforge07_tower_damage_dealt := 0.0
 var _reforge07_tower_dead_ids: Array = []
 var _reforge07_prev_tower_hp: Dictionary = {}
 var _reforge07_prev_tower_damage: Dictionary = {}
+var _reforge07_seen_towers: Dictionary = {}
+var _reforge07_dead_info: Dictionary = {}
+var _reforge07_tower_hit_by: Dictionary = {}
+var _reforge07_unit_side: Dictionary = {}
+var _reforge07_unit_last_x: Dictionary = {}
+var _reforge07_pending_sources: Dictionary = {}
+var _reforge07_post_retarget_ids: Dictionary = {}
+var _reforge07_post_advance_ids: Dictionary = {}
+var _reforge07_damage_taken_acc := 0.0
+var _reforge07_result_captured := false
 
 
 func _ready() -> void:
@@ -2655,7 +2704,9 @@ func _fill_hit_rows(applied: Array) -> void:
 			"requested": int(h.get("requested", 0)),
 			"left": int(h.get("requested", 0)),
 			"hp_lost": hp_lost,
-			"hp_left": hp_lost,
+			# CAMP_REFORGE_07 修复：hp_left 必须从"本波开始时的真实有效血量（血+格挡）"起算，
+			# 不能拿本波伤害 hp_lost 冒充剩余血量 —— 否则非致死分配也会被当成归零而误盖「战败」章。
+			"hp_left": wave_hp,
 			"block_absorbed": int(h.get("block_absorbed", 0)),
 			"killed": bool(h.get("killed", false)),
 			"wave_hp": wave_hp,
@@ -4382,14 +4433,69 @@ func _reset_reforge07_probe() -> void:
 	reforge07_player_units = 0
 	reforge07_enemy_units = 0
 	reforge07_dead_enemy_towers = 0
+	reforge07_dead_towers_total = 0
+	reforge07_dead_player_towers = 0
+	reforge07_post_death_retarget = 0
+	reforge07_post_death_advance = 0
+	reforge07_post_death_ok = 0
 	reforge07_battle_time = 0.0
+	reforge07_front_probe = "front=none"
+	reforge07_player_front_ok = 0
+	reforge07_enemy_front_ok = 0
+	reforge07_player_front_gap = 0.0
+	reforge07_enemy_front_gap = 0.0
+	reforge07_formation_front_probe = "formation=none"
+	reforge07_formation_player_front_ok = 0
+	reforge07_formation_enemy_front_ok = 0
+	reforge07_formation_player_gap = 0.0
+	reforge07_formation_enemy_gap = 0.0
+	reforge07_enemy_front_seen_ok = 0
+	reforge07_enemy_front_seen_guard = 0
+	reforge07_enemy_front_seen_gap = 0.0
+	_reforge07_formation_captured = false
+	reforge07_tower_event_probe = "tower_events=none"
+	reforge07_alloc_probe = "alloc=none"
+	reforge07_alloc_pool = 0
+	reforge07_alloc_live_pop = 0
+	reforge07_alloc_self_consistent = 0
+	reforge07_confirm_probe = "confirm=none"
+	reforge07_confirm_applied = 0
+	reforge07_confirm_hp_before = 0
+	reforge07_confirm_hp_after = 0
+	reforge07_confirm_hp_delta = 0
+	reforge07_confirm_block_before = 0
+	reforge07_confirm_block_after = 0
+	reforge07_confirm_hp_eq = 0
+	reforge07_battle_outcome = ""
+	reforge07_battle_finished = 0
+	reforge07_repeat_probe = "repeat=none"
+	reforge07_repeat_ok = 0
+	reforge07_repeat_same = 0
+	reforge07_death_stamp_on = 0
 	_reforge07_prev_tower_hp = {}
 	_reforge07_prev_tower_damage = {}
+	_reforge07_seen_towers = {}
+	_reforge07_dead_info = {}
+	_reforge07_tower_hit_by = {}
+	_reforge07_unit_side = {}
+	_reforge07_unit_last_x = {}
+	_reforge07_pending_sources = {}
+	_reforge07_post_retarget_ids = {}
+	_reforge07_post_advance_ids = {}
+	_reforge07_damage_taken_acc = 0.0
+	_reforge07_result_captured = false
 	reforge07_probe = "phase=none"
 	reforge07_contact_probe = "contact=none"
 	reforge07_tower_probe = "towers=none"
 
 func _reforge07_tower_by_id(uid: int) -> Dictionary:
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("id", 0)) == uid:
+			return u
+	return {}
+
+func _reforge07_unit_by_id(uid: int) -> Dictionary:
 	for raw in _view.get("units", []):
 		var u: Dictionary = raw
 		if int(u.get("id", 0)) == uid:
@@ -4404,6 +4510,7 @@ func _reforge07_record_hits(events: Array) -> void:
 		if amount <= 0.0:
 			continue
 		var target_id := int(e.get("target_id", 0))
+		var source_id := int(e.get("source_id", -1))
 		var tgt := _reforge07_tower_by_id(target_id)
 		if _reforge07_first_contact_t < 0.0:
 			_reforge07_first_contact_t = float(e.get("t", step_t))
@@ -4413,40 +4520,90 @@ func _reforge07_record_hits(events: Array) -> void:
 			if _reforge07_first_hit_source == "":
 				_reforge07_first_hit_source = "unknown"
 		if bool(tgt.get("is_tower", false)):
-			if int(tgt.get("side", 0)) == 1 and _reforge07_first_tower_hit_t < 0.0:
+			if _reforge07_first_tower_hit_t < 0.0:
 				_reforge07_first_tower_hit_t = float(e.get("t", step_t))
-			if int(tgt.get("side", 0)) == 0:
-				_reforge07_tower_damage_taken += amount
-			elif int(tgt.get("side", 0)) == 1:
-				_reforge07_tower_damage_taken += amount
+			# 累计真实承伤（单调累加，塔阵亡后从快照消失也不丢账）
+			_reforge07_damage_taken_acc += amount
+			if source_id >= 0:
+				_reforge07_tower_hit_by[source_id] = target_id
+				if not _reforge07_unit_side.has(source_id):
+					var src := _reforge07_unit_by_id(source_id)
+					if not src.is_empty():
+						_reforge07_unit_side[source_id] = int(src.get("side", -1))
+		# 塔亡后的真实转火：原攻击者在后续 tick 命中另一目标
+		if source_id >= 0 and _reforge07_pending_sources.has(source_id):
+			var pend: Dictionary = _reforge07_pending_sources[source_id]
+			if target_id != int(pend.get("dead_id", -1)):
+				_reforge07_post_retarget_ids[source_id] = true
 
 func _reforge07_record_view() -> void:
 	var now_t := float(_view.get("time", 0.0))
+	var tower_now := {}
+	var unit_now := {}
+	var damage_dealt := 0.0
 	for raw in _view.get("units", []):
 		var u: Dictionary = raw
+		var uid := int(u.get("id", 0))
+		var side := int(u.get("side", 0))
+		unit_now[uid] = true
+		_reforge07_unit_side[uid] = side
+		_reforge07_unit_last_x[uid] = float(u.get("x", 0.0))
 		if not bool(u.get("is_tower", false)):
 			continue
-		var uid := int(u.get("id", 0))
+		tower_now[uid] = side
 		var hp := float(u.get("hp", 0.0))
 		var dealt := float(u.get("damage_dealt", 0.0))
+		if not _reforge07_seen_towers.has(uid):
+			_reforge07_seen_towers[uid] = side
+		damage_dealt += dealt
 		if dealt > float(_reforge07_prev_tower_damage.get(uid, 0.0)) and _reforge07_first_tower_fire_t < 0.0:
 			_reforge07_first_tower_fire_t = now_t
 		if _reforge07_prev_tower_hp.has(uid) and hp < float(_reforge07_prev_tower_hp[uid]) and _reforge07_first_tower_hit_t < 0.0:
 			_reforge07_first_tower_hit_t = now_t
 		_reforge07_prev_tower_hp[uid] = hp
 		_reforge07_prev_tower_damage[uid] = dealt
-		if _reforge07_prev_tower_hp.has(uid) and hp <= 0.0001 and not _reforge07_tower_dead_ids.has(uid):
+		if hp <= 0.0001 and not _reforge07_tower_dead_ids.has(uid):
 			_reforge07_tower_dead_ids.append(uid)
-			if _reforge07_first_tower_death_t < 0.0:
-				_reforge07_first_tower_death_t = now_t
-	_reforge07_tower_damage_taken = 0.0
-	_reforge07_tower_damage_dealt = 0.0
-	for raw in _view.get("units", []):
-		var u2: Dictionary = raw
-		if not bool(u2.get("is_tower", false)):
+	# 真实阵亡 = 曾经在场、上一帧后从存活快照消失的塔（KillUnit 把 WasAlive 置 false，View 不再列出）
+	for raw_id in _reforge07_seen_towers.keys():
+		var tid := int(raw_id)
+		if tower_now.has(tid) or _reforge07_dead_info.has(tid):
 			continue
-		_reforge07_tower_damage_taken += maxf(float(u2.get("max_hp", 0.0)) - float(u2.get("hp", 0.0)), 0.0)
-		_reforge07_tower_damage_dealt += float(u2.get("damage_dealt", 0.0))
+		var dead_side := int(_reforge07_seen_towers[raw_id])
+		_reforge07_dead_info[tid] = {"t": now_t, "side": dead_side}
+		if _reforge07_first_tower_death_t < 0.0:
+			_reforge07_first_tower_death_t = now_t
+		if not _reforge07_tower_dead_ids.has(tid):
+			_reforge07_tower_dead_ids.append(tid)
+		# 登记原攻击这座塔的单位：死亡时刻的位置作为"继续推进"基线
+		for raw_sid in _reforge07_tower_hit_by.keys():
+			var sid := int(raw_sid)
+			if int(_reforge07_tower_hit_by[raw_sid]) != tid or _reforge07_pending_sources.has(sid):
+				continue
+			var att_side := int(_reforge07_unit_side.get(sid, -1))
+			if att_side < 0 or not unit_now.has(sid):
+				continue
+			_reforge07_pending_sources[sid] = {
+				"dead_id": tid,
+				"side": att_side,
+				"x": float(_reforge07_unit_last_x.get(sid, 0.0)),
+			}
+	# 塔亡后：原攻击者若向玩家侧推进 >0.5m 记一次"继续推进"；已阵亡/退场的移出待观察
+	for raw_sid2 in _reforge07_pending_sources.keys():
+		var sid2 := int(raw_sid2)
+		if not unit_now.has(sid2):
+			_reforge07_pending_sources.erase(raw_sid2)
+			continue
+		var pend2: Dictionary = _reforge07_pending_sources[raw_sid2]
+		var cur_x := float(_reforge07_unit_last_x.get(sid2, 0.0))
+		var base_x := float(pend2.get("x", 0.0))
+		if int(pend2.get("side", -1)) == 1:
+			if cur_x < base_x - 0.5:
+				_reforge07_post_advance_ids[sid2] = true
+		elif int(pend2.get("side", -1)) == 0:
+			if cur_x > base_x + 0.5:
+				_reforge07_post_advance_ids[sid2] = true
+	_reforge07_tower_damage_dealt = damage_dealt
 
 func _reforge07_counts() -> Dictionary:
 	var out := {"p_units": 0, "e_units": 0, "p_towers": 0, "e_towers": 0, "p_alive_towers": 0, "e_alive_towers": 0, "p_alive_units": 0}
@@ -4470,14 +4627,137 @@ func _reforge07_counts() -> Dictionary:
 				out["e_units"] += 1
 	return out
 
+func _reforge07_front_side(side: int) -> Dictionary:
+	var g_n := 0
+	var o_n := 0
+	var m_n := 0
+	var r_n := 0
+	var s_n := 0
+	var g_min := INF
+	var g_max := -INF
+	var o_min := INF
+	var o_max := -INF
+	for raw in _view.get("units", []):
+		var u: Dictionary = raw
+		if int(u.get("side", 0)) != side or not bool(u.get("alive", true)):
+			continue
+		var x := float(u.get("x", 0.0))
+		if bool(u.get("is_guard", false)):
+			g_n += 1
+			g_min = minf(g_min, x)
+			g_max = maxf(g_max, x)
+		else:
+			o_n += 1
+			o_min = minf(o_min, x)
+			o_max = maxf(o_max, x)
+			match String(u.get("tier", "")):
+				"melee": m_n += 1
+				"ranged": r_n += 1
+				"siege": s_n += 1
+	var gap := 0.0
+	var ok := false
+	if g_n > 0:
+		if side == 0:
+			gap = g_min - o_max if o_n > 0 else 999.0
+			ok = o_n == 0 or gap > 0.005
+		else:
+			gap = o_min - g_max if o_n > 0 else 999.0
+			ok = o_n == 0 or gap > 0.005
+		if o_n == 0:
+			gap = 0.0
+	return {"guard": g_n, "off": o_n, "melee": m_n, "ranged": r_n, "siege": s_n, "gap": gap, "ok": ok}
+
+func _reforge07_parse_applied(summary: String) -> int:
+	var colon := summary.find(":")
+	var at := summary.find("@")
+	if colon >= 0 and at > colon:
+		var raw := summary.substr(colon + 1, at - colon - 1)
+		if raw.is_valid_int():
+			return int(raw)
+	return 0
+
+func _reforge07_first_enemy_field(key: String) -> int:
+	var en: Array = _state.get("enemies", [])
+	if en.is_empty():
+		return 0
+	var e0: Dictionary = en[0]
+	return int(e0.get(key, 0))
+
+func _reforge07_update_result_probes() -> void:
+	# 战斗终局是粘性事实：确认后回到下一轮规划（新 PlanningBattle 未开打）也不得被清零
+	if bool(_view.get("finished", false)):
+		reforge07_battle_finished = 1
+		reforge07_battle_outcome = String(_view.get("outcome", reforge07_battle_outcome))
+	var alloc: Dictionary = _state.get("allocation", {})
+	var pending := bool(alloc.get("pending", false))
+	if pending and not _reforge07_result_captured:
+		_reforge07_result_captured = true
+		reforge07_alloc_pool = int(alloc.get("pool", 0))
+		reforge07_alloc_live_pop = int(_state.get("live_army_pop", 0))
+		reforge07_alloc_self_consistent = 1 if (reforge07_alloc_pool > 0 and reforge07_alloc_pool == reforge07_alloc_live_pop) else 0
+		reforge07_alloc_probe = "pending=1 pool=%d live=%d eq=%d rows=%d enemies=%d" % [
+			reforge07_alloc_pool, reforge07_alloc_live_pop, reforge07_alloc_self_consistent,
+			(alloc.get("rows", []) as Array).size(), (_state.get("enemies", []) as Array).size()]
+		reforge07_confirm_hp_before = _reforge07_first_enemy_field("hp")
+		reforge07_confirm_block_before = _reforge07_first_enemy_field("block")
+		reforge07_confirm_hp_after = reforge07_confirm_hp_before
+		reforge07_confirm_block_after = reforge07_confirm_block_before
+	elif _reforge07_result_captured and not pending:
+		reforge07_confirm_hp_after = _reforge07_first_enemy_field("hp")
+		reforge07_confirm_block_after = _reforge07_first_enemy_field("block")
+		reforge07_confirm_hp_delta = reforge07_confirm_hp_before - reforge07_confirm_hp_after
+		reforge07_confirm_applied = _reforge07_parse_applied(String(_state.get("allocation_summary", "")))
+		reforge07_confirm_hp_eq = 1 if (reforge07_confirm_applied > 0 and reforge07_confirm_hp_delta == reforge07_confirm_applied) else 0
+		reforge07_confirm_probe = "applied=%d hp_before=%d hp_after=%d delta=%d eq=%d block_before=%d block_after=%d summary=%s" % [
+			reforge07_confirm_applied, reforge07_confirm_hp_before, reforge07_confirm_hp_after,
+			reforge07_confirm_hp_delta, reforge07_confirm_hp_eq,
+			reforge07_confirm_block_before, reforge07_confirm_block_after,
+			String(_state.get("allocation_summary", "none"))]
+
 func _reforge07_update_probes() -> void:
 	var c := _reforge07_counts()
 	var p0 := float(_view.get("player_hp", 0.0))
 	var p1 := float(_view.get("enemy_hp", 0.0))
+	var pf := _reforge07_front_side(0)
+	var ef := _reforge07_front_side(1)
+	reforge07_front_probe = "p_ok=%d p_guard=%d p_off=%d p_melee=%d p_ranged=%d p_siege=%d p_gap=%.2f | e_ok=%d e_guard=%d e_off=%d e_melee=%d e_ranged=%d e_siege=%d e_gap=%.2f" % [
+		1 if bool(pf["ok"]) else 0, int(pf["guard"]), int(pf["off"]), int(pf["melee"]), int(pf["ranged"]), int(pf["siege"]), float(pf["gap"]),
+		1 if bool(ef["ok"]) else 0, int(ef["guard"]), int(ef["off"]), int(ef["melee"]), int(ef["ranged"]), int(ef["siege"]), float(ef["gap"])]
+	reforge07_player_front_ok = 1 if bool(pf["ok"]) else 0
+	reforge07_enemy_front_ok = 1 if bool(ef["ok"]) else 0
+	reforge07_player_front_gap = float(pf["gap"])
+	reforge07_enemy_front_gap = float(ef["gap"])
+	if not _reforge07_formation_captured and (_view.get("units", []) as Array).size() > 0:
+		_reforge07_formation_captured = true
+		reforge07_formation_front_probe = reforge07_front_probe
+		reforge07_formation_player_front_ok = reforge07_player_front_ok
+		reforge07_formation_enemy_front_ok = reforge07_enemy_front_ok
+		reforge07_formation_player_gap = reforge07_player_front_gap
+		reforge07_formation_enemy_gap = reforge07_enemy_front_gap
+	if int(ef["guard"]) > 0 and bool(ef["ok"]) and reforge07_enemy_front_seen_ok == 0:
+		reforge07_enemy_front_seen_ok = 1
+		reforge07_enemy_front_seen_guard = int(ef["guard"])
+		reforge07_enemy_front_seen_gap = float(ef["gap"])
+	reforge07_dead_towers_total = _reforge07_dead_info.size()
+	var dead_p := 0
+	var dead_e := 0
+	for raw_d in _reforge07_dead_info.values():
+		var d: Dictionary = raw_d
+		if int(d.get("side", -1)) == 0: dead_p += 1
+		else: dead_e += 1
+	reforge07_dead_player_towers = dead_p
+	reforge07_dead_enemy_towers = dead_e
+	_reforge07_tower_damage_taken = _reforge07_damage_taken_acc
+	reforge07_post_death_retarget = _reforge07_post_retarget_ids.size()
+	reforge07_post_death_advance = _reforge07_post_advance_ids.size()
+	reforge07_post_death_ok = 1 if (reforge07_post_death_retarget > 0 or reforge07_post_death_advance > 0) else 0
+	reforge07_tower_event_probe = "dead=%d dead_p=%d dead_e=%d taken=%.0f death_t=%.2f retarget=%d advance=%d ok=%d" % [
+		reforge07_dead_towers_total, dead_p, dead_e, _reforge07_damage_taken_acc, _reforge07_first_tower_death_t,
+		reforge07_post_death_retarget, reforge07_post_death_advance, reforge07_post_death_ok]
 	reforge07_tower_probe = "p_towers=%d e_towers=%d p_alive_towers=%d e_alive_towers=%d tower_fire_t=%.2f tower_hit_t=%.2f tower_taken=%.0f tower_dealt=%.0f tower_dead=%d tower_death_t=%.2f" % [
 		int(c["p_towers"]), int(c["e_towers"]), int(c["p_alive_towers"]), int(c["e_alive_towers"]),
 		_reforge07_first_tower_fire_t, _reforge07_first_tower_hit_t,
-		_reforge07_tower_damage_taken, _reforge07_tower_damage_dealt, _reforge07_tower_dead_ids.size(), _reforge07_first_tower_death_t]
+		_reforge07_tower_damage_taken, _reforge07_tower_damage_dealt, reforge07_dead_towers_total, _reforge07_first_tower_death_t]
 	reforge07_first_contact_sec = _reforge07_first_contact_t
 	reforge07_first_tower_hit_sec = _reforge07_first_tower_hit_t
 	reforge07_first_tower_fire_sec = _reforge07_first_tower_fire_t
@@ -4490,18 +4770,24 @@ func _reforge07_update_probes() -> void:
 	reforge07_alive_enemy_towers = int(c["e_alive_towers"])
 	reforge07_player_units = int(c["p_units"])
 	reforge07_enemy_units = int(c["e_units"])
-	reforge07_dead_enemy_towers = _reforge07_tower_dead_ids.size() if _reforge07_first_tower_death_t >= 0.0 else 0
-	reforge07_battle_time = float(_view.get("time", 0.0))
-	reforge07_probe = "phase=%s t=%.2f p_units=%d e_units=%d p_towers=%d e_towers=%d p_alive_units=%d p_alive_towers=%d e_alive_towers=%d p_hp=%.0f e_hp=%.0f" % [
+	reforge07_battle_time = maxf(reforge07_battle_time, float(_view.get("time", 0.0)))
+	reforge07_probe = "phase=%s t=%.2f p_units=%d e_units=%d p_towers=%d e_towers=%d p_alive_units=%d p_alive_towers=%d e_alive_towers=%d p_hp=%.0f e_hp=%.0f finished=%d outcome=%s" % [
 		battle_phase, float(_view.get("time", 0.0)), int(c["p_units"]), int(c["e_units"]),
 		int(c["p_towers"]), int(c["e_towers"]), int(c["p_alive_units"]),
-		int(c["p_alive_towers"]), int(c["e_alive_towers"]), p0, p1]
+		int(c["p_alive_towers"]), int(c["e_alive_towers"]), p0, p1,
+		reforge07_battle_finished, reforge07_battle_outcome]
 	# 第一帧/接敌前均显示 none，避免伪造时间点
 	if _reforge07_first_contact_t < 0.0 and _reforge07_first_tower_hit_t < 0.0:
 		reforge07_contact_probe = "contact=none first_hit=%s first_source=%s" % [_reforge07_first_hit_target if _reforge07_first_hit_target != "" else "none", _reforge07_first_hit_source if _reforge07_first_hit_source != "" else "none"]
 	else:
 		reforge07_contact_probe = "contact=%.2f first_hit=%s first_source=%s tower_hit_t=%.2f" % [
 			_reforge07_first_contact_t, _reforge07_first_hit_target, _reforge07_first_hit_source, _reforge07_first_tower_hit_t]
+	reforge07_death_stamp_on = 0
+	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.has_method("death_stage_probe"):
+		var ds := String(_enemy_bar.call("death_stage_probe", 0))
+		if ds.contains("stamp=1"):
+			reforge07_death_stamp_on = 1
+	_reforge07_update_result_probes()
 
 ## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
 ## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
@@ -4984,8 +5270,36 @@ func debug_reforge07_advance(seconds: float = 1.0) -> bool:
 	return guard > 0
 
 
+## CAMP_REFORGE_07 二次确认幂等探针：真实再调一次 Model 的整单确认入口，必须被 already_confirmed 拒绝，
+## 且敌人本体 / 草稿 / 战报三份快照逐字节不变（不产生额外扣血、死亡、发奖或推进）。
+func debug_reforge07_repeat_confirm() -> bool:
+	if _handle == 0:
+		return false
+	var enemies_before := JSON.stringify(_state.get("enemies", []))
+	var alloc_before := JSON.stringify(_state.get("allocation", {}))
+	var summary_before := String(_state.get("allocation_summary", ""))
+	var hp_before := _reforge07_first_enemy_field("hp")
+	var block_before := _reforge07_first_enemy_field("block")
+	var res: Dictionary = _mdl.call("CampaignConfirmAllocation", _handle)
+	_state = _mdl.call("CampaignInfo", _handle)
+	var enemies_after := JSON.stringify(_state.get("enemies", []))
+	var alloc_after := JSON.stringify(_state.get("allocation", {}))
+	var summary_after := String(_state.get("allocation_summary", ""))
+	var hp_after := _reforge07_first_enemy_field("hp")
+	var block_after := _reforge07_first_enemy_field("block")
+	var same := 1 if (enemies_before == enemies_after and alloc_before == alloc_after and summary_before == summary_after) else 0
+	reforge07_repeat_ok = 1 if bool(res.get("ok", false)) else 0
+	reforge07_repeat_same = same
+	reforge07_repeat_probe = "ok=%d reason=%s same=%d hp_before=%d hp_after=%d hp_delta=%d block_before=%d block_after=%d" % [
+		reforge07_repeat_ok, String(res.get("reason", "")), same, hp_before, hp_after, hp_before - hp_after, block_before, block_after]
+	_refresh(true)
+	return same == 1 and reforge07_repeat_ok == 0
+
+
 func debug_spawn_enemy_towers(n: int = 2) -> bool:
-	if _handle == 0 or phase_name != "battle" or battle_phase != "combat_active":
+	# CAMP_REFORGE_07：布阵倒计时（战场冻结）同样允许立塔（与正式意图在 BeginFormation 前立塔同口径），
+	# 这样敌方塔与敌方兵线在冻结首帧的真实前后关系可被严格探针读取。
+	if _handle == 0 or phase_name != "battle":
 		return false
 	var res: Dictionary = _mdl.call("CampaignSpawnEnemyTowers", _handle, n)
 	if not bool(res.get("ok", false)):

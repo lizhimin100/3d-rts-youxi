@@ -142,10 +142,11 @@ namespace WarIsland.Model
 
             // ---- 硬扛到超时：同一套场景只跑到 8 秒，模拟"60 秒到点"分支 ----
             // CAMP_REFORGE_07：固守塔前置后，2 名泥鳅奴隶会在 7.8 秒内被前置双塔清光（正常的防御收益）。
-            // 为了仍能验证"时间到点时双方都有存活实体"的分支，改用 2 名 6 血豺狼人斥候作为
-            // 8 秒时仍存活的进攻方；这里只换测试夹具，不改任何正式单位数值或塔规则。
+            // 为了仍能验证"时间到点时双方都有存活实体"的分支，改用 2 名 20 血豺狼人劫掠者（护甲 1）
+            // 作为 8 秒时仍存活的进攻方（双塔 8 秒内打不掉 40 血；双方都在场 → 走超时/据守分支）。
+            // 这里只换测试夹具，不改任何正式单位数值或塔规则。
             HoldOutcome timeout = Hold(units, rules, planning, arena, level, tuning, statuses,
-                "bandit_scout", 2, 1, 9101, 8.0);
+                "bandit_marauder", 2, 1, 9101, 8.0);
             report.Expect(timeout.Valid && timeout.Outcome == "time" && timeout.PlayerTowersEnd >= 1,
                 "TowerOnlyHoldCheck：打到超时时塔还站着（判负只认「连塔被清光」）", timeout.Describe());
             report.Expect(timeout.Valid && timeout.BaseDamageToPlayer <= 0.0 && timeout.DamagePool == 0,

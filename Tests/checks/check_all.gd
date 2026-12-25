@@ -4074,7 +4074,7 @@ func _check_screens() -> void:
 			"reforge07_player_front", "reforge07_enemy_front", "reforge07_mixed_formation",
 			"reforge07_tower_rows", "reforge07_first_contact", "reforge07_tower_fire",
 			"reforge07_tower_destroyed", "reforge07_only_towers", "reforge07_result",
-			"reforge07_default_opening", "reforge07_real_flow"]:
+			"reforge07_default_opening", "reforge07_real_flow", "reforge07_expedition_loop"]:
 		_ok("验收配方存在：" + need, recipes.has(need))
 	_check_reforge06b_recipe_contracts(recipes)
 	_check_reforge07_recipe_contracts(recipes)
@@ -12149,12 +12149,19 @@ func _check_reforge07_recipe_contracts(recipes: Dictionary) -> void:
 			"reforge07_tower_rows", "reforge07_only_towers", "reforge07_result":
 				if blob.contains("debug_apply_transition_camp"):
 					issues.append(id + " 不得用旧调试建营地冒充")
+			"reforge07_expedition_loop":
+				if not String(rec.get("scene", "")).contains("RunRoot.tscn"):
+					issues.append(id + " 必须从正式远征入口 RunRoot.tscn 进入")
+				if not (blob.contains("RunNode_0") and blob.contains("bp_drag") and blob.contains("StrategyCard_attack_infantry")
+						and blob.contains("StrategyCard_defense_watchtower") and blob.contains("StartButton") and blob.contains("AllocConfirm")
+						and blob.contains("b07_reforge_probe")):
+					issues.append(id + " 缺远征真实开局/建造/训练/防守/确认/Model 探针断言")
 			"reforge07_default_opening":
 				pass
 			_:
 				if not (blob.contains("reforge07_probe") or blob.contains("reforge07_tower_probe") or blob.contains("reforge07_contact_probe")):
 					issues.append(id + " 缺 Model 权威战斗探针断言")
-	_ok("CAMP_REFORGE_07 夹具契约（11 条：真实输入、默认空盘镜头、动态 Model 探针、禁止旧后排/调试冒充）",
+	_ok("CAMP_REFORGE_07 夹具契约（12 条：真实输入、默认空盘镜头、动态 Model 探针、禁止旧后排/调试冒充）",
 		issues.is_empty(), " | ".join(issues.slice(0, 8)))
 
 

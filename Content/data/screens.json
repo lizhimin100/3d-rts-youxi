@@ -13568,7 +13568,7 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
@@ -13719,10 +13719,6 @@
 						[
 							"production_probe",
 							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
 						]
 					],
 					"action": "release",
@@ -13748,15 +13744,24 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						7
+						4.0
 					],
+					"wait": 0.4,
 					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						],
+						[
+							"battle_phase",
+							"combat_active"
+						],
 						[
 							"reforge07_player_towers",
 							">=1"
@@ -13766,11 +13771,18 @@
 							">=4"
 						],
 						[
-							"reforge07_probe",
-							"p_towers="
+							"reforge07_formation_player_front_ok",
+							">=1"
+						],
+						[
+							"reforge07_formation_player_gap",
+							">=0.1"
+						],
+						[
+							"reforge07_formation_front_probe",
+							"p_ok=1 p_guard=1 p_off=6 p_melee=6 p_ranged=0 p_siege=0"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
 			"expect_scene_state": [
@@ -13789,9 +13801,25 @@
 				[
 					"reforge07_player_units",
 					">=4"
+				],
+				[
+					"reforge07_formation_player_front_ok",
+					">=1"
+				],
+				[
+					"reforge07_formation_player_gap",
+					">=0.1"
+				],
+				[
+					"reforge07_formation_front_probe",
+					"p_ok=1 p_guard=1 p_off=6 p_melee=6 p_ranged=0 p_siege=0"
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
 				]
 			],
-			"$note": "Model 权威探针 reforge07_probe/reforge07_player_towers；战斗步进由 debug_reforge07_advance 调 BattleStep。"
+			"$note": "真实蓝图+训练+防守流程；阵型第 0 帧由 Model 快照写入 is_guard/tier，探针严格断言玩家全部固守塔在全部进攻单位前方（gap>0），不按 is_tower/ID 猜。"
 		},
 		"reforge07_tower_fire": {
 			"description": "CAMP_REFORGE_07 塔真实开火：同一正式战斗推进到首轮接敌后，验证固守塔在射程内对敌人产生真实伤害（tower_dealt>0 / tower_fire_t>=0）",
@@ -13894,10 +13922,6 @@
 						[
 							"production_probe",
 							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
 						]
 					],
 					"action": "release",
@@ -13923,14 +13947,15 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						12
+						12.0
 					],
+					"wait": 0.4,
 					"expect_state": [
 						[
 							"battle_phase",
@@ -13943,9 +13968,20 @@
 						[
 							"reforge07_first_tower_fire_sec",
 							">=0"
+						],
+						[
+							"reforge07_tower_damage_dealt",
+							">=1"
+						],
+						[
+							"reforge07_tower_probe",
+							"p_towers=1"
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
 			"expect_scene_state": [
@@ -13960,6 +13996,18 @@
 				[
 					"reforge07_first_tower_fire_sec",
 					">=0"
+				],
+				[
+					"reforge07_tower_damage_dealt",
+					">=1"
+				],
+				[
+					"reforge07_tower_probe",
+					"p_towers=1"
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
 				]
 			],
 			"$note": "首次开火秒数由真实 BattleSnapshot 的 tower.damage_dealt 变化捕获。"
@@ -14065,10 +14113,6 @@
 						[
 							"production_probe",
 							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
 						]
 					],
 					"action": "release",
@@ -14094,14 +14138,15 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						12
+						12.0
 					],
+					"wait": 0.4,
 					"expect_state": [
 						[
 							"battle_phase",
@@ -14110,9 +14155,16 @@
 						[
 							"reforge07_first_contact_sec",
 							">=0"
+						],
+						[
+							"reforge07_contact_probe",
+							"contact="
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
 			"expect_scene_state": [
@@ -14123,6 +14175,14 @@
 				[
 					"reforge07_first_contact_sec",
 					">=0"
+				],
+				[
+					"reforge07_contact_probe",
+					"contact="
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
 				]
 			],
 			"$note": "reforge07_contact_probe = 真实伤害事件第一次出现的模型秒与 source_unit_id。"
@@ -14184,13 +14244,13 @@
 						5,
 						3
 					],
+					"wait": 0.3,
 					"expect_state": [
 						[
 							"built_count",
 							"3"
 						]
-					],
-					"wait": 0.3
+					]
 				},
 				{
 					"kind": "call",
@@ -14198,27 +14258,27 @@
 					"args": [
 						10
 					],
+					"wait": 0.25,
 					"expect_state": [
 						[
 							"hand_probe",
-							"cp=3/3"
+							"cp=13/3"
 						]
-					],
-					"wait": 0.25
+					]
 				},
 				{
 					"kind": "call",
 					"call": "debug_grant_card",
 					"args": [
-						"defense_watchtower"
+						"build_watchtower"
 					],
+					"wait": 0.3,
 					"expect_state": [
 						[
 							"hand_comp_probe",
-							"def=2"
+							"build=1"
 						]
-					],
-					"wait": 0.3
+					]
 				},
 				{
 					"kind": "call",
@@ -14226,13 +14286,28 @@
 					"args": [
 						"hold_fast"
 					],
+					"wait": 0.3,
 					"expect_state": [
 						[
-							"built_count",
-							"3"
+							"hand_comp_probe",
+							"build=1"
 						]
-					],
-					"wait": 0.3
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_watchtower",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"built_count",
+							"4"
+						]
+					]
 				},
 				{
 					"kind": "drag",
@@ -14240,27 +14315,47 @@
 					"to_tile": 5,
 					"steps": 9,
 					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:watchtower_bolt×3★3"
+						]
+					],
 					"action": "release",
 					"wait": 0.55,
 					"expect_after": [
 						[
+							"mini_tower_probe",
+							"towers=3"
+						],
+						[
 							"planned_towers",
-							">=3"
+							">=1"
 						]
 					]
 				},
 				{
 					"kind": "drag",
 					"card": "StrategyCard_hold_fast",
-					"to_tile": 5,
+					"to_tile": 4,
 					"steps": 9,
 					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"arrow_tower_bolt×4★1"
+						]
+					],
 					"action": "release",
 					"wait": 0.55,
 					"expect_after": [
 						[
+							"mini_tower_probe",
+							"towers=6 tiles=2 badges=1"
+						],
+						[
 							"planned_towers",
-							">=7"
+							">=2"
 						]
 					]
 				},
@@ -14274,14 +14369,15 @@
 							"battle"
 						]
 					],
-					"wait": 0.6
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						6
+						4.0
 					],
+					"wait": 0.4,
 					"expect_state": [
 						[
 							"battle_phase",
@@ -14290,12 +14386,23 @@
 						[
 							"reforge07_player_towers",
 							">=7"
+						],
+						[
+							"reforge07_alive_player_towers",
+							">=7"
+						],
+						[
+							"reforge07_tower_probe",
+							"p_towers=7"
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
-			"defer_camera": false,
+			"defer_camera": true,
 			"shot_camera": {
 				"focus": [
 					-20,
@@ -14306,6 +14413,10 @@
 			},
 			"expect_scene_state": [
 				[
+					"phase_name",
+					"battle"
+				],
+				[
 					"battle_phase",
 					"combat_active"
 				],
@@ -14315,10 +14426,18 @@
 				],
 				[
 					"reforge07_alive_player_towers",
-					">=1"
+					">=7"
+				],
+				[
+					"reforge07_tower_probe",
+					"p_towers=7"
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
 				]
 			],
-			"$note": "3★哨塔建筑通过真实蓝图+升级构造，随后两次真实手牌拖放到战斗；双塔群为独立实体，不合并。"
+			"$note": "3★哨塔工事走真实蓝图升星 + 第二座 1★ 哨塔走显式测试授予的旧建造牌真实拖放；两张真实手牌分别落在两座建筑（各自 1 次本轮行动）：规划期迷你塔探针 towers=3→6（共7座:第2格4座按上限3显示+×4角标)；开战后 Model 探针逐座 7 独立塔（5+2 折排）全部存活，相机 defer 到步骤后。"
 		},
 		"reforge07_mixed_formation": {
 			"description": "CAMP_REFORGE_07 混合阵型：真实兵营训练 6 步兵 + 哨塔防守 1 塔进入战斗，Model 探针报告同时存在进攻与固守实体",
@@ -14421,10 +14540,6 @@
 						[
 							"production_probe",
 							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
 						]
 					],
 					"action": "release",
@@ -14450,14 +14565,15 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						7
+						4.0
 					],
+					"wait": 0.4,
 					"expect_state": [
 						[
 							"phase_name",
@@ -14468,15 +14584,26 @@
 							"combat_active"
 						],
 						[
+							"reforge07_player_units",
+							">=4"
+						],
+						[
 							"reforge07_player_towers",
 							">=1"
 						],
 						[
-							"reforge07_player_units",
-							">=4"
+							"reforge07_formation_front_probe",
+							"p_ok=1 p_guard=1 p_off=6 p_melee=6 p_ranged=0 p_siege=0"
+						],
+						[
+							"reforge07_formation_player_front_ok",
+							">=1"
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
 			"expect_scene_state": [
@@ -14491,6 +14618,14 @@
 				[
 					"reforge07_player_towers",
 					">=1"
+				],
+				[
+					"reforge07_formation_front_probe",
+					"p_ok=1 p_guard=1 p_off=6 p_melee=6 p_ranged=0 p_siege=0"
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
 				]
 			],
 			"$note": "同一场战斗同时查 reforge07_player_units / reforge07_player_towers，不依赖 HUD 排序。"
@@ -14563,6 +14698,10 @@
 						[
 							"planned_towers",
 							">=1"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
 						]
 					]
 				},
@@ -14576,42 +14715,120 @@
 							"battle"
 						]
 					],
-					"wait": 0.6
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						2
+						8.0
 					],
+					"wait": 0.3,
 					"expect_state": [
 						[
 							"battle_phase",
 							"combat_active"
 						],
 						[
+							"reforge07_player_units",
+							"<=0"
+						],
+						[
 							"reforge07_player_towers",
 							">=1"
 						],
 						[
-							"reforge07_player_units",
-							">=0"
+							"reforge07_alive_player_towers",
+							">=1"
+						],
+						[
+							"reforge07_battle_time",
+							">=4.0"
+						],
+						[
+							"reforge07_probe",
+							"p_units=0 e_units="
+						],
+						[
+							"reforge07_tower_probe",
+							"p_towers=1 e_towers=0 p_alive_towers=1"
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
 						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						2.0
 					],
-					"wait": 0.4
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						],
+						[
+							"reforge07_alive_player_towers",
+							">=1"
+						],
+						[
+							"reforge07_battle_time",
+							">=5.8"
+						],
+						[
+							"reforge07_probe",
+							"p_units=0 e_units="
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
 				[
 					"battle_phase",
 					"combat_active"
 				],
 				[
+					"reforge07_player_units",
+					"<=0"
+				],
+				[
 					"reforge07_player_towers",
 					">=1"
+				],
+				[
+					"reforge07_alive_player_towers",
+					">=1"
+				],
+				[
+					"reforge07_battle_time",
+					">=5.8"
+				],
+				[
+					"reforge07_probe",
+					"p_units=0 e_units="
+				],
+				[
+					"reforge07_tower_probe",
+					"p_towers=1 e_towers=0 p_alive_towers=1"
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
 				]
 			],
-			"$note": "仅固守塔（人口 0）仍必须真实生成并参战，不因 LivePop=0 提前收场。"
+			"$note": "仅真实打防守牌（0 张训练牌），严格断言 p_units=0 / 塔存活=1 / 推到 combat_active 后连续两次步进仍未被提前判全灭。"
 		},
 		"reforge07_enemy_front": {
 			"description": "CAMP_REFORGE_07 敌方前置：正式 gnoll_warlord 遭遇中，战斗期探针显示敌方塔与敌军同时存在，且敌方塔前置（Model 探针）",
@@ -14714,10 +14931,6 @@
 						[
 							"production_probe",
 							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
 						]
 					],
 					"action": "release",
@@ -14743,25 +14956,75 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
+				},
+				{
+					"kind": "call",
+					"call": "debug_spawn_enemy_towers",
+					"args": [
+						2
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"battle_phase",
+							"formation_countdown"
+						],
+						[
+							"tower_units_enemy",
+							">=2"
+						],
+						[
+							"reforge07_enemy_towers",
+							">=2"
+						],
+						[
+							"reforge07_enemy_front_ok",
+							">=1"
+						],
+						[
+							"reforge07_enemy_front_gap",
+							">=1.0"
+						],
+						[
+							"reforge07_front_probe",
+							"e_ok=1 e_guard=2 e_off=8 e_melee=8 e_ranged=0"
+						],
+						[
+							"reforge07_front_probe",
+							"e_gap="
+						]
+					]
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						10
+						3.0
 					],
+					"wait": 0.4,
 					"expect_state": [
 						[
 							"battle_phase",
 							"combat_active"
 						],
 						[
-							"reforge07_enemy_units",
+							"reforge07_enemy_front_seen_ok",
 							">=1"
+						],
+						[
+							"reforge07_enemy_front_seen_guard",
+							">=2"
+						],
+						[
+							"reforge07_enemy_front_seen_gap",
+							">=1.0"
+						],
+						[
+							"reforge07_probe",
+							"phase=combat_active"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
 			"expect_scene_state": [
@@ -14776,12 +15039,28 @@
 				[
 					"reforge07_enemy_units",
 					">=1"
+				],
+				[
+					"tower_units_enemy",
+					">=2"
+				],
+				[
+					"reforge07_enemy_front_seen_ok",
+					">=1"
+				],
+				[
+					"reforge07_enemy_front_seen_guard",
+					">=2"
+				],
+				[
+					"reforge07_enemy_front_seen_gap",
+					">=1.0"
 				]
 			],
-			"$note": "正式默认关卡 level_asm_even_four__gnoll_press 的敌方本体会按意图生成兵/塔；截图同时记录敌方实体。"
+			"$note": "敌方固守塔走 Model 生产路径（BattleSession.SpawnEnemyTowers，与 defend 意图同一入口）在敌军列阵时立在前方；探针读取 is_guard 真值坐标严格断言敌方全部塔在全部进攻单位前方（更近玩家侧，gap≥1.0m）。"
 		},
 		"reforge07_tower_destroyed": {
-			"description": "CAMP_REFORGE_07 拆塔过程证据：推进正式战斗到终局/超时，Model 探针记录 enemy/player 塔承伤、开火、死亡计数；文字断言要求至少出现塔死亡或真实受击数据",
+			"description": "CAMP_REFORGE_07 拆塔过程证据：真实 3 座塔（2★ 工事 2 座 29 血 + 1★ 工事 1 座 20 血）对 8 名劫掠者，Model 探针记录塔真实承伤>0、首座 20 血塔归零移出存活集、原攻击者转火剩余塔或继续推进",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 7,
 			"steps": [
@@ -14831,43 +15110,60 @@
 					]
 				},
 				{
-					"kind": "drag",
-					"card": "StrategyCard_attack_infantry",
-					"to_tile": 3,
-					"steps": 9,
-					"hold": 0.3,
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						5,
+						2
+					],
+					"wait": 0.3,
 					"expect_state": [
 						[
-							"production_probe",
-							"base:alliance_footman×4★1"
-						],
-						[
-							"production_probe",
-							"external_farm:alliance_footman×2★1"
-						],
-						[
-							"hand_probe",
-							"cp=3/3"
-						],
-						[
-							"hand_probe",
-							"drag=1"
+							"built_count",
+							"3"
 						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_watchtower"
 					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"hand_comp_probe",
+							"build=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"defense_watchtower"
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"hand_comp_probe",
+							"def=2"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_watchtower",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
 					"action": "release",
 					"wait": 0.6,
 					"expect_after": [
 						[
-							"army_units",
-							"6"
-						],
-						[
-							"hand_probe",
-							"cp=2/3"
-						],
-						[
-							"pile_probe",
-							"disc=1"
+							"built_count",
+							"4"
 						]
 					]
 				},
@@ -14880,15 +15176,11 @@
 					"expect_state": [
 						[
 							"production_probe",
-							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
+							"base:watchtower_bolt×2★2"
 						]
 					],
 					"action": "release",
-					"wait": 0.65,
+					"wait": 0.55,
 					"expect_after": [
 						[
 							"planned_towers",
@@ -14897,6 +15189,31 @@
 						[
 							"hand_probe",
 							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 4,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:watchtower_bolt×1★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"planned_towers",
+							">=2"
+						],
+						[
+							"hand_probe",
+							"cp=0/3"
 						]
 					]
 				},
@@ -14910,34 +15227,82 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						60
+						21.5
 					],
+					"wait": 0.5,
 					"expect_state": [
 						[
+							"reforge07_tower_event_probe",
+							"dead="
+						],
+						[
 							"reforge07_battle_time",
-							">=1.0"
+							">=12.0"
 						],
 						[
 							"reforge07_tower_damage_taken",
+							">=1"
+						],
+						[
+							"reforge07_first_tower_death_sec",
 							">=0"
+						],
+						[
+							"reforge07_dead_player_towers",
+							">=1"
+						],
+						[
+							"reforge07_post_death_ok",
+							">=1"
+						],
+						[
+							"reforge07_alive_player_towers",
+							"<=2"
+						],
+						[
+							"reforge07_tower_probe",
+							"tower_dead=1"
 						]
-					],
-					"wait": 0.4
+					]
 				}
 			],
 			"expect_scene_state": [
 				[
 					"reforge07_battle_time",
-					">=1.0"
+					">=12.0"
+				],
+				[
+					"reforge07_tower_damage_taken",
+					">=1"
+				],
+				[
+					"reforge07_dead_player_towers",
+					">=1"
+				],
+				[
+					"reforge07_first_tower_death_sec",
+					">=0"
+				],
+				[
+					"reforge07_post_death_ok",
+					">=1"
+				],
+				[
+					"reforge07_alive_player_towers",
+					"<=2"
+				],
+				[
+					"reforge07_tower_probe",
+					"tower_dead="
 				]
 			],
-			"$note": "同一场战斗由 debug_reforge07_advance 真实逐步推进到收场；塔承伤/输出/死亡均为 Model 快照读数。"
+			"$note": "两座哨塔建筑各打出一张真实防守牌（各消耗各自本轮行动）：2★ 产 2 座 29 血塔、1★ 产 1 座 20 血塔。HitEvent 累计塔承伤；首座 20 血塔死亡时仍有 2 座塔存活，原攻击者后续命中另一塔即记转火（或位移>0.5m 记推进）。"
 		},
 		"reforge07_result": {
 			"description": "CAMP_REFORGE_07 结算：推进正式战斗到结算态/分伤态，检查战斗有终局且 Model 探针仍可读，无提前结算",
@@ -14990,6 +15355,51 @@
 					]
 				},
 				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						3
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						5,
+						3
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
 					"kind": "drag",
 					"card": "StrategyCard_attack_infantry",
 					"to_tile": 3,
@@ -14998,11 +15408,11 @@
 					"expect_state": [
 						[
 							"production_probe",
-							"base:alliance_footman×4★1"
+							"base:alliance_footman×6★3"
 						],
 						[
 							"production_probe",
-							"external_farm:alliance_footman×2★1"
+							"external_farm:alliance_footman×4★3"
 						],
 						[
 							"hand_probe",
@@ -15018,7 +15428,7 @@
 					"expect_after": [
 						[
 							"army_units",
-							"6"
+							"10"
 						],
 						[
 							"hand_probe",
@@ -15039,11 +15449,7 @@
 					"expect_state": [
 						[
 							"production_probe",
-							"base:watchtower_bolt×1★1"
-						],
-						[
-							"planned_towers",
-							">=1"
+							"base:watchtower_bolt×3★3"
 						]
 					],
 					"action": "release",
@@ -15069,30 +15475,442 @@
 							"battle"
 						]
 					],
-					"wait": 0.7
+					"wait": 0.75
 				},
 				{
 					"kind": "call",
 					"call": "debug_reforge07_advance",
 					"args": [
-						70
+						70.0
 					],
+					"wait": 2.0,
 					"expect_state": [
 						[
 							"reforge07_battle_time",
-							">=1.0"
+							">=5.0"
+						],
+						[
+							"reforge07_battle_finished",
+							">=1"
+						],
+						[
+							"reforge07_battle_outcome",
+							"win"
 						]
-					],
-					"wait": 0.5
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						],
+						[
+							"reforge07_alloc_probe",
+							"pending=1 pool="
+						],
+						[
+							"reforge07_alloc_pool",
+							">=1"
+						],
+						[
+							"reforge07_alloc_self_consistent",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "AllocConfirm",
+					"settle": 0.05,
+					"wait": 8.0,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						],
+						[
+							"reforge07_confirm_hp_before",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_repeat_confirm",
+					"args": [],
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"reforge07_repeat_probe",
+							"ok=0 reason=already_confirmed same=1"
+						],
+						[
+							"reforge07_repeat_probe",
+							"hp_delta=0 block_before=0 block_after=0"
+						],
+						[
+							"reforge07_repeat_same",
+							">=1"
+						],
+						[
+							"reforge07_repeat_ok",
+							"<=0"
+						]
+					]
 				}
 			],
 			"expect_scene_state": [
 				[
-					"reforge07_battle_time",
-					">=1.0"
+					"reforge07_battle_finished",
+					">=1"
+				],
+				[
+					"reforge07_alloc_probe",
+					"pending=1 pool=20 live=20 eq=1 rows=1 enemies=1"
+				],
+				[
+					"reforge07_alloc_self_consistent",
+					">=1"
+				],
+				[
+					"reforge07_confirm_probe",
+					"applied=20 hp_before=117 hp_after=97 delta=20 eq=1 block_before=0 block_after=0"
+				],
+				[
+					"reforge07_confirm_applied",
+					">=1"
+				],
+				[
+					"reforge07_confirm_hp_delta",
+					">=1"
+				],
+				[
+					"reforge07_confirm_hp_eq",
+					">=1"
+				],
+				[
+					"reforge07_repeat_probe",
+					"ok=0 reason=already_confirmed same=1"
+				],
+				[
+					"reforge07_repeat_probe",
+					"hp_delta=0 block_before=0 block_after=0"
+				],
+				[
+					"phase_name",
+					"planning"
+				],
+				[
+					"reforge07_battle_outcome",
+					"win"
+				],
+				[
+					"reforge07_death_stamp_on",
+					"<=0"
 				]
 			],
-			"$note": "结果画面只由真实战斗步进到结束；若进入 allocation/result 由场景真实状态机决定。"
+			"$note": "真实 10 步兵(3★兵营+3★农场)+3 塔推进到战斗终局；post-pool=live_pop 自洽、基础塔 0 贡献；真实点【确认轰击】后敌人本体 HP 按 applied 精确下降，再调一次整单确认被 already_confirmed 拒绝且状态逐字节不变。"
+		},
+		"reforge07_expedition_loop": {
+			"description": "CAMP_REFORGE_07 正式远征整局闭环：RunRoot 真实点击首场战斗节点 → 空9格营地(5手牌/3蓝图) → 真实蓝图建兵营/农场/哨塔 → 真实打训练(农场给养 4+2) → 真实打防守立塔 → 结束规划 → 3秒布阵冻结 → 真实自动战争终局(固守前置) → 幸存人口=分伤池(基础塔0) → 真实分配器分配 + 真点确认轰击 → 敌人本体 HP 117→97 → 二次确认 already_confirmed 幂等 → 下一轮规划",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.2,
+			"steps": [
+				{
+					"kind": "click",
+					"click": "RunNode_0",
+					"settle": 0.35,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"battle=1"
+						],
+						[
+							"run_probe",
+							"phase=planning"
+						],
+						[
+							"b07_phase",
+							"planning"
+						],
+						[
+							"b07_built_count",
+							"<=0"
+						],
+						[
+							"b07_blueprint_probe",
+							"slots=5 eq=3"
+						],
+						[
+							"b07_hand_probe",
+							"cards=5"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"b07_built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"b07_built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"b07_built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"b07_production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"b07_production_probe",
+							"external_farm:alliance_footman×2★1"
+						],
+						[
+							"b07_hand_probe",
+							"cp=3/3"
+						],
+						[
+							"b07_hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"b07_hand_probe",
+							"cp=2/3"
+						],
+						[
+							"b07_pile_probe",
+							"disc=1"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"b07_production_probe",
+							"base:watchtower_bolt×1★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.65,
+					"expect_after": [
+						[
+							"b07_planned_towers",
+							">=1"
+						],
+						[
+							"b07_hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.35,
+					"wait": 0.75,
+					"expect_state": [
+						[
+							"b07_phase",
+							"battle"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						70.0
+					],
+					"wait": 1.2,
+					"expect_state": [
+						[
+							"b07_battle_finished",
+							">=1"
+						],
+						[
+							"b07_battle_time",
+							">=5.0"
+						],
+						[
+							"b07_front_formation_ok",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"b07_phase",
+							"allocation"
+						],
+						[
+							"b07_alloc_probe",
+							"pending=1 pool=12 live=12 eq=1 rows=1 enemies=1"
+						],
+						[
+							"b07_alloc_pool",
+							">=1"
+						],
+						[
+							"b07_alloc_self_consistent",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "AllocConfirm",
+					"settle": 0.35,
+					"wait": 8.0,
+					"expect_state": [
+						[
+							"b07_alloc_confirms",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_repeat_confirm",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"b07_repeat_probe",
+							"ok=0 reason=already_confirmed same=1"
+						],
+						[
+							"b07_repeat_probe",
+							"hp_delta=0 block_before=0 block_after=0"
+						],
+						[
+							"b07_repeat_same",
+							">=1"
+						],
+						[
+							"b07_repeat_ok",
+							"<=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"battle=1"
+				],
+				[
+					"b07_phase",
+					"planning"
+				],
+				[
+					"b07_battle_finished",
+					">=1"
+				],
+				[
+					"b07_battle_time",
+					">=5.0"
+				],
+				[
+					"b07_front_formation_ok",
+					">=1"
+				],
+				[
+					"b07_alloc_probe",
+					"pending=1 pool=12 live=12 eq=1 rows=1 enemies=1"
+				],
+				[
+					"b07_alloc_self_consistent",
+					">=1"
+				],
+				[
+					"b07_confirm_probe",
+					"applied=12 hp_before=60 hp_after=48 delta=12 eq=1 block_before=0 block_after=0"
+				],
+				[
+					"b07_confirm_hp_delta",
+					">=1"
+				],
+				[
+					"b07_confirm_hp_eq",
+					">=1"
+				],
+				[
+					"b07_repeat_probe",
+					"ok=0 reason=already_confirmed same=1"
+				],
+				[
+					"b07_repeat_same",
+					">=1"
+				],
+				[
+					"b07_repeat_ok",
+					"<=0"
+				]
+			],
+			"wait_after": 0.5,
+			"$note": "全部真实输入：RunRoot 地图节点真点 RunNode_0 → 内嵌战役场景；蓝图/手牌拖放与 StartButton/AllocConfirm 均真实鼠标事件；RunRoot 只读代理转发内嵌场景的 Model 权威探针，不重算规则。"
 		}
 	}
 }

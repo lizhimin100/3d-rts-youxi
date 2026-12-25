@@ -164,6 +164,13 @@ namespace WarIsland.Model
         /// <summary>出生到现在的模型时间（秒）。表现层用它排序落地动画。</summary>
         public double Age;
         /// <summary>
+        /// 固守 / 进攻分类（CAMP_REFORGE_07 唯一口径：基础人口 = 0 → 固守，>0 → 进攻）。
+        /// 由 Model 的 <see cref="UnitCategories.IsGuard"/> 计算后写入快照，表现层与探针不得再按 is_tower / ID 猜。
+        /// </summary>
+        public bool IsGuard;
+        /// <summary>阵型层名（guard / melee / ranged / siege，来自 <see cref="FormationPlan.TierOf"/>）。</summary>
+        public string Tier = UnitTiers.Melee;
+        /// <summary>
         /// 这名单兵是不是**防御塔实体**（`units.json` 的 `is_tower`）。
         /// 表现层用它画"塔"的专属血条/命中特效、并在光点池里排除它；
         /// 规则层用它保证"塔不算人口、不进分伤、不参与格挡数字"。
