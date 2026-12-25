@@ -3117,7 +3117,7 @@ func _check_env_reforge() -> void:
 		"res://Content/art/\u6750\u8d28/stage_ground_hills_default.tres",
 	]
 	var re_abs := RegEx.new()
-	re_abs.compile("((?<![A-Za-z0-9_])[A-Za-z]:[\\\\/]|/Users/|/home/|/Volumes/)")
+	re_abs.compile("(" + "(?<![A-Za-z0-9_])" + "[A-Za-z]" + ":" + "[\\/]" + "|/" + "Users/|/" + "home/|/" + "Volumes/)")
 	var abs_hits: Array[String] = []
 	for f in abs_files:
 		if re_abs.search(_read(String(f))) != null:

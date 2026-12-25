@@ -2,7 +2,7 @@ extends Node
 ## 职责：run-game --shot 的执行器（离屏/窗口外开一个画面、截图、必要时真点一次按钮）
 ## 属于：Tests/checks
 ## 用法：godot --path . --resolution 1600x900 res://Tests/checks/shot_runner.tscn -- \
-##          --screen=hud --shot-out=D:/x.png --offscreen
+##          --screen=hud --shot-out=out.png --offscreen
 ## 纪律：
 ##   · 截图只证明画出来了，不证明点得动 —— 配了 click 就必须用真实输入事件点，并用 expect 验状态；
 ##   · 点不动 / 找不到 / 状态没变 → 打印 SHOT FAIL 并退出码 1。
