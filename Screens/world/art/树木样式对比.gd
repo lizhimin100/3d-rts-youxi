@@ -16,8 +16,8 @@ const ENV_SCRIPT := "res://Screens/world/battle/\u6218\u5f79\u73af\u5883.gd"
 const SHELLS_JSON := "res://Content/data/map_shells.json"
 const GROUND_MAT := "res://Content/art/\u6750\u8d28/stage_ground_hills_default.tres"
 const UNIT_PATH := "res://\u7f8e\u672f/\u5355\u4f4d/\u8054\u76df/\u6b65\u5175/\u65b9\u5757\u4eba_\u8054\u76df\u6b65\u5175.glb"
-const PINE_PATH := "res://\u7f8e\u672f/\u88c5\u9970\u54c1/\u4e18\u9675/hills_tree_pine_a.glb"
-const BROADLEAF_PATH := "res://\u7f8e\u672f/\u88c5\u9970\u54c1/\u4e18\u9675/hills_tree_broadleaf_b.glb"
+const PINE_PATH := "res://\u7f8e\u672f/\u73af\u5883\u91cd\u94f801/\u6811\u6728/Fir.glb"
+const BROADLEAF_PATH := "res://\u7f8e\u672f/\u73af\u5883\u91cd\u94f801/\u6811\u6728/Oak.glb"
 const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
 
 ## 展示序列：x 从 -10 到 +10，间隔 4m；y 一律 0（地面是平的）。

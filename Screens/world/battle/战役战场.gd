@@ -117,6 +117,8 @@ var player_hp := 0.0
 var enemy_hp := 0.0
 var space_probe := ""
 var terrain_probe := ""
+## ENV_ART_REFORGE_01：运行时性能遥测探针（FPS / Draw Calls / 图元 / VRAM / 草丛与摆件计数）
+var env_perf_probe := ""
 var board_probe := ""
 var anim_report := ""
 var visual_probe := ""
@@ -3475,7 +3477,7 @@ func _visual_ok() -> bool:
 		return terrain_probe.contains("flat=1") and model_instances > 0
 	if not terrain_probe.contains("stage=1") or not terrain_probe.contains("shader=1"):
 		return false
-	if not terrain_probe.contains("tex=5") or not terrain_probe.contains("kit=1"):
+	if not terrain_probe.contains("tex=6") or not terrain_probe.contains("kit=1"):
 		return false
 	if not board_probe.contains("ok=1"):
 		return false
@@ -4792,6 +4794,23 @@ func _reforge07_update_probes() -> void:
 ## 把本轮战斗**真跑**到收场（BattleStep 一步一步推进，不跳过结算公式），
 ## 若我方幸存不足 min_survivors 就用真实出兵接口补几名，保证一定进得了分伤态。
 ## `animate=true` 时保留 BATON_11 的"化光团"过渡（截图用）；默认快进直接换态（历史配方不变）。
+## ENV_ART_REFORGE_01 性能遥测（截图/验收读运行时真值，不写死数字）：
+##   · FPS / Draw Calls / 图元：Performance 引擎监视器（帧级）；
+##   · VRAM / 纹理 / 缓冲：渲染器显存占用（MB）；
+##   · 地形探针：草丛 MultiMesh 实例数 / 批次数 / 岩石 / 树。
+func debug_env_perf() -> String:
+	var fps := Performance.get_monitor(Performance.TIME_FPS)
+	var draw := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var prim := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var vram := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+	var tex_m := Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
+	var buf_m := Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0
+	env_perf_probe = "scene=%s fps=%.1f draw_calls=%d primitives=%d vram_mb=%.1f tex_mb=%.1f buf_mb=%.1f %s" % [
+		phase_name, fps, draw, prim, vram, tex_m, buf_m, terrain_probe]
+	print("[env-perf] %s" % env_perf_probe)
+	return env_perf_probe
+
+
 func debug_finish_battle(min_survivors: int = 3, animate: bool = false,
 		cam_dist: float = 0.0, cam_pitch: float = 0.0) -> bool:
 	if _handle == 0 or phase_name != "battle":

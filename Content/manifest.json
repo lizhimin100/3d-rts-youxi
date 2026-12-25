@@ -899,7 +899,7 @@
 		},
 		{
 			"path": "Screens/world/art/树木样式对比.gd",
-			"size": 5732
+			"size": 5715
 		},
 		{
 			"path": "Screens/world/art/树木样式对比.gd.uid",
@@ -1067,7 +1067,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 249196
+			"size": 250419
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -2603,7 +2603,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 331300
+			"size": 332386
 		},
 		{
 			"path": "Content/data/scrolls.json",

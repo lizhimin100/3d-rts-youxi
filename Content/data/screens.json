@@ -15962,6 +15962,26 @@
 							"3"
 						]
 					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_env_perf",
+					"args": [],
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"env_perf_probe",
+							"scene="
+						],
+						[
+							"env_perf_probe",
+							"draw_calls="
+						],
+						[
+							"env_perf_probe",
+							"vram_mb="
+						]
+					]
 				}
 			],
 			"shot_camera": {
@@ -15997,6 +16017,10 @@
 				[
 					"terrain_probe",
 					"glued=no"
+				],
+				[
+					"env_perf_probe",
+					"vram_mb="
 				]
 			],
 			"wait_after": 1.8,
@@ -16296,6 +16320,26 @@
 							">=8"
 						]
 					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_env_perf",
+					"args": [],
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"env_perf_probe",
+							"scene="
+						],
+						[
+							"env_perf_probe",
+							"draw_calls="
+						],
+						[
+							"env_perf_probe",
+							"vram_mb="
+						]
+					]
 				}
 			],
 			"shot_camera": {
@@ -16339,6 +16383,10 @@
 				[
 					"reforge07_probe",
 					"phase=combat_active"
+				],
+				[
+					"env_perf_probe",
+					"vram_mb="
 				]
 			],
 			"wait_after": 0.4,
@@ -16736,6 +16784,26 @@
 							">=8"
 						]
 					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_env_perf",
+					"args": [],
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"env_perf_probe",
+							"scene="
+						],
+						[
+							"env_perf_probe",
+							"draw_calls="
+						],
+						[
+							"env_perf_probe",
+							"vram_mb="
+						]
+					]
 				}
 			],
 			"shot_camera": {
@@ -16771,6 +16839,10 @@
 				[
 					"terrain_probe",
 					"grass="
+				],
+				[
+					"env_perf_probe",
+					"vram_mb="
 				]
 			],
 			"wait_after": 0.4,
