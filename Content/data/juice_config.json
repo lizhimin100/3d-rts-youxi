@@ -568,7 +568,7 @@
 		"weak_color": "#B07CE0"
 	},
 	"camp_stage": {
-		"note": "《夯土演兵场》表现旋钮（2026-12-12 Baton G-1）。地面/摆件/军旗/营火全部读这里，脚本不写死魔数。坐标是世界米；棋盘 = 5×4 格 × 7m，几何中心 (-70.4, 0)。",
+		"note": "《原岛崛起 · 九格演兵场》表现旋钮（2026-12-12 G-1；2026-12-25 ENV_ART_REFORGE_01 三环重铸）。地面/摆件/军旗/营火/三环自然物全部读这里，脚本不写死魔数。坐标是世界米；棋盘 = 上5下4 九格 × 7m、节距 8.3m，几何中心 (-70.4, 0)。",
 		"ground": {
 			"material": "res://Content/art/材质/stage_ground_planning.tres",
 			"size_scale": 1.15,
@@ -581,15 +581,30 @@
 				17.9
 			],
 			"stage_round": 4.5,
-			"edge_noise_m": 6.5,
-			"edge_soft_m": 12.0,
+			"tile_size_m": 7.0,
+			"tex_tile_m": 4.0,
+			"grass_val_mult": 0.52,
+			"grass_sat_mult": 0.92,
+			"macro_variation_strength": 0.12,
+			"dry_slope_threshold": 0.42,
+			"roughness_bias": 0.0,
+			"roughness_floor": 0.74,
+			"wet_edge_strength": 0.8,
+			"dry_blend_softness": 0.2,
+			"camp_pad_strength": 0.9,
+			"camp_path_strength": 0.72,
+			"camp_row_offset_m": 4.15,
+			"camp_pitch_m": 8.3,
 			"edge_darken": 0.1,
-			"cracked_strength": 0.32,
-			"entry_road_strength": 0.55,
 			"cloud_shadow_strength": 0.12,
 			"vignette_strength": 0.22,
-			"albedo_gain": 0.94,
-			"note": "stage_half 必须 ≥ 棋盘半尺寸 + 2m；地面 PlaneMesh = 底壳尺寸 × size_scale（58°/FOV42 下不露边）。"
+			"albedo_gain": 1.0,
+			"grass_deep_darken": 0.15,
+			"note": "stage_ground.gdshader v2（Grass/Dry/Wet 三层 PBR）全部数值旋钮。stage_half 必须 ≥ 棋盘半尺寸 + 2m；grass_val_mult/grass_sat_mult 压低草层亮度与饱和；roughness_floor 抬住 Wet 的粗糙度（不出现湿塑料高光）；camp_pad_strength/camp_path_strength 控九格 pad 与土路（Dry）的显土量；wet_edge_strength 控外缘低地湿土。",
+			"dry_val_mult": 0.4,
+			"dry_sat_mult": 0.82,
+			"wet_val_mult": 0.38,
+			"wet_sat_mult": 0.9
 		},
 		"props": {
 			"note": "后高前低 / 左重右轻 / 四周微围合。近相机最下方（z ≥ 16.5）只许 low_edge（高 ≤ 0.6m），绝不遮挡手牌与底行棋盘。",
@@ -741,44 +756,326 @@
 			"note": "营火：自发光槽（emissiveStrength 2.6）压到 glow_energy，避免泛白；OmniLight shadow_enabled=false + 呼吸闪烁；火星 ≤ 20 颗。"
 		},
 		"nature": {
-			"rock": {
-				"count": 12,
-				"seed": 20261212,
-				"area": [
-					-112.0,
-					-33.0,
-					78.0,
-					50.0
-				],
-				"scale": [
-					0.55,
-					1.05
-				],
-				"base_color": "#2A2C2B",
-				"moss_color": "#556B3C",
-				"dirt_color": "#6A5638"
-			},
+			"note": "三环微缩景观（ENV_ART_REFORGE_01）。RING_INNER = 九格外沿 Chip/Flake 低矮碎石（≤0.4m）；RING_MID = R01A 单体岩 ROCK_A/B/C + 组合露头 Crown/Strike/Shoal（y 恒 0；负 Y 埋入 0.19~0.31m 由模型原点自带，禁止抬高）；RING_OUTER = F00C Oak/Fir 北/东/西林缘（缩放 0.58~0.78 → 3.6~5.4m，约为兵营 2.26m 的 1.6~2.4 倍，微缩林带不压垮兵营）。相机走廊：南侧 z > 9.5 禁止任何高树/高岩；近相机下沿只留 low_edge 摆件与克制短草。rock/pebble/tree 均为世界米坐标；yaw 为度；scale 等比。",
+			"rocks": [
+				{
+					"kind": "Crown",
+					"x": -96.8,
+					"z": -12.8,
+					"yaw": 15,
+					"scale": 0.95
+				},
+				{
+					"kind": "Strike",
+					"x": -43.0,
+					"z": -12.8,
+					"yaw": 205,
+					"scale": 0.92
+				},
+				{
+					"kind": "Shoal",
+					"x": -96.2,
+					"z": 10.8,
+					"yaw": 70,
+					"scale": 0.9
+				},
+				{
+					"kind": "ROCK_B",
+					"x": -90.6,
+					"z": -13.2,
+					"yaw": 30,
+					"scale": 0.92
+				},
+				{
+					"kind": "ROCK_B",
+					"x": -47.6,
+					"z": -13.4,
+					"yaw": 210,
+					"scale": 0.88
+				},
+				{
+					"kind": "ROCK_C",
+					"x": -94.2,
+					"z": -4.5,
+					"yaw": 120,
+					"scale": 0.88
+				},
+				{
+					"kind": "ROCK_C",
+					"x": -46.6,
+					"z": -4.2,
+					"yaw": 250,
+					"scale": 0.82
+				},
+				{
+					"kind": "ROCK_A",
+					"x": -95.4,
+					"z": 6.6,
+					"yaw": 40,
+					"scale": 0.95
+				},
+				{
+					"kind": "ROCK_A",
+					"x": -45.6,
+					"z": -0.5,
+					"yaw": 160,
+					"scale": 0.72
+				},
+				{
+					"kind": "ROCK_A",
+					"x": -44.6,
+					"z": 12.6,
+					"yaw": 300,
+					"scale": 0.9
+				},
+				{
+					"kind": "ROCK_C",
+					"x": -94.8,
+					"z": 14.2,
+					"yaw": 20,
+					"scale": 0.8
+				},
+				{
+					"kind": "ROCK_C",
+					"x": -80.6,
+					"z": -9.7,
+					"yaw": 28,
+					"scale": 0.86
+				}
+			],
+			"pebbles": [
+				{
+					"kind": "Chip",
+					"x": -89.2,
+					"z": -8.35,
+					"yaw": 20,
+					"scale": 1.0
+				},
+				{
+					"kind": "Flake",
+					"x": -84.0,
+					"z": -8.3,
+					"yaw": 60,
+					"scale": 1.0
+				},
+				{
+					"kind": "Chip",
+					"x": -73.2,
+					"z": -8.45,
+					"yaw": 130,
+					"scale": 0.9
+				},
+				{
+					"kind": "Flake",
+					"x": -64.2,
+					"z": -8.35,
+					"yaw": 10,
+					"scale": 1.05
+				},
+				{
+					"kind": "Chip",
+					"x": -56.2,
+					"z": -8.4,
+					"yaw": 250,
+					"scale": 0.95
+				},
+				{
+					"kind": "Flake",
+					"x": -86.2,
+					"z": 8.35,
+					"yaw": 90,
+					"scale": 0.9
+				},
+				{
+					"kind": "Chip",
+					"x": -78.2,
+					"z": 8.4,
+					"yaw": 170,
+					"scale": 1.0
+				},
+				{
+					"kind": "Flake",
+					"x": -69.6,
+					"z": 8.35,
+					"yaw": 300,
+					"scale": 0.95
+				},
+				{
+					"kind": "Chip",
+					"x": -61.6,
+					"z": 8.4,
+					"yaw": 40,
+					"scale": 1.05
+				},
+				{
+					"kind": "Flake",
+					"x": -53.6,
+					"z": 8.35,
+					"yaw": 220,
+					"scale": 0.9
+				},
+				{
+					"kind": "Chip",
+					"x": -91.8,
+					"z": -8.2,
+					"yaw": 15,
+					"scale": 0.9
+				},
+				{
+					"kind": "Flake",
+					"x": -49.2,
+					"z": -8.25,
+					"yaw": 130,
+					"scale": 0.95
+				},
+				{
+					"kind": "Chip",
+					"x": -91.7,
+					"z": 8.25,
+					"yaw": 200,
+					"scale": 0.95
+				},
+				{
+					"kind": "Flake",
+					"x": -49.3,
+					"z": 8.2,
+					"yaw": 75,
+					"scale": 0.9
+				},
+				{
+					"kind": "Flake",
+					"x": -91.8,
+					"z": 1.2,
+					"yaw": 310,
+					"scale": 0.9
+				},
+				{
+					"kind": "Chip",
+					"x": -49.0,
+					"z": 2.2,
+					"yaw": 25,
+					"scale": 0.9
+				}
+			],
+			"trees": [
+				{
+					"kind": "Oak",
+					"x": -100.5,
+					"z": -10.6,
+					"yaw": 20,
+					"scale": 0.7
+				},
+				{
+					"kind": "Fir",
+					"x": -94.2,
+					"z": -12.4,
+					"yaw": 140,
+					"scale": 0.74
+				},
+				{
+					"kind": "Oak",
+					"x": -86.2,
+					"z": -11.4,
+					"yaw": 250,
+					"scale": 0.66
+				},
+				{
+					"kind": "Fir",
+					"x": -79.6,
+					"z": -13.0,
+					"yaw": 65,
+					"scale": 0.78
+				},
+				{
+					"kind": "Oak",
+					"x": -72.6,
+					"z": -11.2,
+					"yaw": 310,
+					"scale": 0.72
+				},
+				{
+					"kind": "Fir",
+					"x": -65.6,
+					"z": -12.8,
+					"yaw": 10,
+					"scale": 0.68
+				},
+				{
+					"kind": "Oak",
+					"x": -59.0,
+					"z": -11.0,
+					"yaw": 190,
+					"scale": 0.64
+				},
+				{
+					"kind": "Fir",
+					"x": -52.8,
+					"z": -12.4,
+					"yaw": 95,
+					"scale": 0.72
+				},
+				{
+					"kind": "Oak",
+					"x": -45.4,
+					"z": -10.8,
+					"yaw": 275,
+					"scale": 0.68
+				},
+				{
+					"kind": "Fir",
+					"x": -105.0,
+					"z": -11.5,
+					"yaw": 40,
+					"scale": 0.62
+				},
+				{
+					"kind": "Oak",
+					"x": -103.4,
+					"z": -7.8,
+					"yaw": 110,
+					"scale": 0.58
+				},
+				{
+					"kind": "Fir",
+					"x": -43.4,
+					"z": -5.8,
+					"yaw": 170,
+					"scale": 0.62
+				},
+				{
+					"kind": "Oak",
+					"x": -43.2,
+					"z": 4.4,
+					"yaw": 300,
+					"scale": 0.6
+				}
+			],
 			"grass": {
-				"count": 64,
-				"seed": 20261213,
+				"enabled": true,
+				"note": "G01A 五变体草丛（Fan/Clover/Rush/Oat/Star）→ EnvGrassField MultiMesh。硬禁区自动生成 = 九格 pad + 全部摆件/岩石/碎石真实占地 + 树干根盘；克制区 = 棋盘外扩 1.8m（格缝只留克制短草）。area=[x,z,w,h] 世界米；scale 为单簇等比区间。",
 				"area": [
-					-112.0,
-					-33.0,
-					78.0,
-					50.0
+					-106.0,
+					-22.0,
+					62.0,
+					38.0
 				],
+				"base_count": 900,
+				"cluster_count": 11,
+				"cluster_radius": 2.5,
+				"seed": 20261225,
+				"density_mult": 1.0,
 				"scale": [
-					0.7,
-					1.15
+					0.95,
+					1.65
 				],
-				"palette": [
-					"#6D7D50",
-					"#6A8054",
-					"#586942"
-				]
-			},
-			"bottom_band_z": 16.5,
-			"note": "岩石/草丛只长在四周外缘与围栏脚下：禁区 = 棋盘外扩 6m + 近相机带 z ≥ bottom_band_z，硬性拒绝，绝不侵入棋盘。"
+				"restrain_density": 0.18,
+				"restrain_scale": 0.66,
+				"wind_strength": 0.05,
+				"wind_speed": 1.3,
+				"sway_height": 0.5,
+				"tint": "#F4F6E8",
+				"value_mult": 0.94
+			}
 		}
 	},
 	"run_proceed_arrow": {

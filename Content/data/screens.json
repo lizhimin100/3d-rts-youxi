@@ -15911,6 +15911,953 @@
 			],
 			"wait_after": 0.5,
 			"$note": "全部真实输入：RunRoot 地图节点真点 RunNode_0 → 内嵌战役场景；蓝图/手牌拖放与 StartButton/AllocConfirm 均真实鼠标事件；RunRoot 只读代理转发内嵌场景的 Model 权威探针，不重算规则。"
+		},
+		"env01_shot01_camp_overview": {
+			"description": "ENV_ART_REFORGE_01 · SHOT_01 演兵场全景（45° 俯角）：真实蓝图建 3 座营地后拍的 9 格营地 —— 新 PBR 草地/夯土 pad、R01A 岩石中环、F00C 北/东/西林缘、G01A 草丛 MultiMesh、旧摆件/旧建筑原位保留；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"dismiss_tooltips": true,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-70.4,
+					1.2
+				],
+				"dist": 48,
+				"pitch": 45
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"terrain_probe",
+					"rock=12 pebble=16 tree=13"
+				],
+				[
+					"terrain_probe",
+					"stage=1 mode=0 shader=1 tex=6"
+				],
+				[
+					"terrain_probe",
+					"tiles=9"
+				],
+				[
+					"terrain_probe",
+					"batches=5"
+				],
+				[
+					"terrain_probe",
+					"glued=no"
+				]
+			],
+			"wait_after": 1.8,
+			"$note": "3 次真实蓝图拖放（空盘 → 兵营/农场/哨塔）；机位 45°、焦距 48 整屏容纳九格营地；terrain_probe 为运行时真值（shader/6 贴图/岩石/树/草丛批次数/九格容器）。",
+			"map_click": [
+				0.24,
+				0.52
+			]
+		},
+		"env01_shot02_scale_closeup": {
+			"description": "ENV_ART_REFORGE_01 · SHOT_02 尺度压迫近景（36°）：营缘同框 —— 旧兵营(2.26m) + 1.75m 方块步兵 + F00C 树 + R01A 岩石 + G01A 草丛（隐藏 HUD 的纯 3D 实机）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"dismiss_tooltips": true,
+			"hide_ui_late": true,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"attack_infantry"
+					],
+					"wait": 0.15,
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards="
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-79.6,
+					-6.6
+				],
+				"dist": 18,
+				"pitch": 36
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"army_units",
+					"6"
+				],
+				[
+					"terrain_probe",
+					"stage=1 mode=0 shader=1 tex=6"
+				],
+				[
+					"terrain_probe",
+					"rock=12"
+				],
+				[
+					"terrain_probe",
+					"tree=13"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "真实流程：3 蓝图 + 训练牌拖到兵营格 → 6 名步兵落在 A2 格内；隐藏 HUD 后 18m 近景拍兵营/步兵/北缘 ROCK_C/树/草。"
+		},
+		"env01_shot03_hills_battle": {
+			"description": "ENV_ART_REFORGE_01 · SHOT_03 阳光丘陵会战可读性（45° 俯角 / hills_theme.tres hills_sunny）：3★兵营+3★农场产的 10 名方块步兵 + 防御塔 对 敌方军团在战场中央交战；新 PBR 草地/古道、环带岩石露头、外圈树簇；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"dismiss_tooltips": true,
+			"hide_ui_late": true,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						5,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.8,
+					"expect_after": [
+						[
+							"army_units",
+							">=8"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.8,
+					"expect_after": [
+						[
+							"planned_towers",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.05,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						3.2
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						],
+						[
+							"battle_phase",
+							"combat_active"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						5.6
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						],
+						[
+							"reforge07_player_units",
+							">=8"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-8.0,
+					0.0
+				],
+				"dist": 35,
+				"pitch": 44
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"stage_probe",
+					"hills_sunny"
+				],
+				[
+					"army_units",
+					">=10"
+				],
+				[
+					"terrain_probe",
+					"stage=1 mode=1 variant=hills_sunny shader=1 tex=6"
+				],
+				[
+					"terrain_probe",
+					"batches=5"
+				],
+				[
+					"terrain_probe",
+					"glued=no"
+				],
+				[
+					"reforge07_probe",
+					"phase=combat_active"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "真实流程：3 蓝图 + 3 张训练牌(18 兵) + 2 张防守牌(2 塔) + 真点开战 + 3.2s 列阵 + 1.6s 接战；机位 45° / 40m 以战场中心 (-8,0) 为焦点。"
+		},
+		"env01_shot04_low_angle_audit": {
+			"description": "ENV_ART_REFORGE_01 · SHOT_04 低角度穿帮审计（35° 俯角）：斜掠丘陵远翼岩环与树簇 —— 岩石负 Y 埋入无浮空底边、树冠双面+alpha 无背面破洞；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"dismiss_tooltips": true,
+			"hide_ui_late": true,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						5,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.8,
+					"expect_after": [
+						[
+							"army_units",
+							">=8"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.8,
+					"expect_after": [
+						[
+							"planned_towers",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.05,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						3.2
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						],
+						[
+							"battle_phase",
+							"combat_active"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						5.6
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						],
+						[
+							"reforge07_player_units",
+							">=8"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-6.0,
+					-15.0
+				],
+				"dist": 27,
+				"pitch": 35
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"stage_probe",
+					"hills_sunny"
+				],
+				[
+					"army_units",
+					">=10"
+				],
+				[
+					"terrain_probe",
+					"stage=1 mode=1 variant=hills_sunny shader=1 tex=6"
+				],
+				[
+					"terrain_probe",
+					"rock="
+				],
+				[
+					"terrain_probe",
+					"tree="
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "低机位 35° / 32m 对准远翼岩环与树簇（焦点 z=-14）；用同一场真实战斗状态，只换机位。"
+		},
+		"env01_shot05_high_angle_audit": {
+			"description": "ENV_ART_REFORGE_01 · SHOT_05 高角度抗平铺审计（55° 俯角）：大片草地/古道/裸土/低地湿土 —— 零贴图格纹、零高频噪点；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"dismiss_tooltips": true,
+			"hide_ui_late": true,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						3,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						2,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_set_building_star",
+					"args": [
+						5,
+						3
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.8,
+					"expect_after": [
+						[
+							"army_units",
+							">=8"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.8,
+					"expect_after": [
+						[
+							"planned_towers",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.05,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						3.2
+					],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						],
+						[
+							"battle_phase",
+							"combat_active"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						5.6
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"battle_phase",
+							"combat_active"
+						],
+						[
+							"reforge07_player_units",
+							">=8"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-8.0,
+					0.0
+				],
+				"dist": 44,
+				"pitch": 55
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
+				[
+					"battle_phase",
+					"combat_active"
+				],
+				[
+					"stage_probe",
+					"hills_sunny"
+				],
+				[
+					"army_units",
+					">=10"
+				],
+				[
+					"terrain_probe",
+					"stage=1 mode=1 variant=hills_sunny shader=1 tex=6"
+				],
+				[
+					"terrain_probe",
+					"grass="
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "55° 高俯角 / 44m 看整片地面（三层 PBR 混合），检查双频抗平铺与低频 macro 扰动。"
+		},
+		"env01_shot06_ground_pbr_closeup": {
+			"description": "ENV_ART_REFORGE_01 · SHOT_06 地表 PBR 微距：营地西南角三层混合（Grass 主草 / Dry 夯土 pad 边 / Wet 低地湿土）+ ORM 粗糙度变化 + G01A 草丛落位与碎石；1920x1080 实机",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"dismiss_tooltips": true,
+			"hide_ui_late": true,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.45,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				}
+			],
+			"shot_camera": {
+				"focus": [
+					-90.2,
+					8.4
+				],
+				"dist": 18,
+				"pitch": 40
+			},
+			"defer_camera": true,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"terrain_probe",
+					"stage=1 mode=0 shader=1 tex=6"
+				],
+				[
+					"terrain_probe",
+					"pebble=16"
+				],
+				[
+					"terrain_probe",
+					"batches=5"
+				]
+			],
+			"wait_after": 0.4,
+			"$note": "18m 近景拍营地西南角：九格 pad 外的草地过渡、外缘湿土、草丛/碎石落位；全部来自运行时同一套着色器。"
 		}
 	}
 }

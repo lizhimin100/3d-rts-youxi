@@ -187,6 +187,7 @@
 	},
 	"shaders": {
 		"banner_wind": "res://Content/art/着色器/banner_wind.gdshader",
+		"env_grass_wind": "res://Content/art/着色器/env_grass_wind.gdshader",
 		"focus_blur": "res://Content/art/着色器/focus_blur.gdshader",
 		"stage_ground": "res://Content/art/着色器/stage_ground.gdshader",
 		"卡通": "res://Content/art/着色器/卡通.gdshader",

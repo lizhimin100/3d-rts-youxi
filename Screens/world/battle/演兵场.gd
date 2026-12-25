@@ -1,19 +1,23 @@
 extends Node3D
-## 职责：**《夯土演兵场》**（2026-12-12 Baton G-1）—— 规划期唯一地面与摆件层。
+## 职责：**《原岛崛起 · 九格演兵场》**（2026-12-12 G-1；ENV_ART_REFORGE_01 三环重铸）—— 规划期唯一地面与摆件层。
 ## 属于：Screens/world/battle（表现层；由 规划棋盘场景.gd 实例化，挂名 `Terrain` 保持旧接口）
 ##
-## 为什么替换旧的 战役地形.gd（高度场 + 图集 + 立体块）：
-##   · 规划期三块战术区本来就是 Y=0 绝对平面，高度场只是给镜头"起伏好看"用的，
-##     却被旧链路绑死了图集/zt 侧壁/装饰撒点 —— 想让地面换画风就得改网格生成器；
-##   · 现在地面 = **一整块 PlaneMesh（Y=0）+ 4 通道舞台地面材质**（Content/art/材质/
-##     stage_ground_planning.tres → stage_ground.gdshader），尺度仍按 7m 单格对齐；
-##   · 棋盘交互/虚线/高亮/取景**一个都没动**：它们在上层 战役棋盘.gd / 战役镜头.gd 里，
-##     这一层只提供 `height_at()`（恒 0）与地面视觉。
+## 2026-12-25 ENV_ART_REFORGE_01（地面换 PBR + 三环微缩景观）：
+##   · 地面 = PlaneMesh(Y=0) + 迁移后的 `stage_ground.gdshader`（Grass/Dry/Wet 三层无缝 PBR，
+##     不再使用 `Field.glb` 静态展示地形）；规划九格 pad / 土路 / 外缘湿土遮罩在着色器里按
+##     7m 格位 + 8.3m 节距程序化生成；
+##   · 三环景观：
+##       RING_INNER(九格核心) = Chip/Flake 小石点缀 + 棋盘外扩带的克制短草；
+##       RING_MID (营缘)     = R01A 单体岩 ROCK_A/B/C + 组合露头 Crown/Strike/Shoal（y=0，负 Y 埋入由模型自带）；
+##       RING_OUTER(岛缘林带) = F00C Oak/Fir 沿北/东/西背景成簇；**南侧相机走廊 0 棵高树**；
+##   · 草丛 = G01A 五变体 MultiMesh（EnvGrassField）：九格 pad / 摆件 / 岩石 / 树根硬禁区；
+##   · 旧摆件（`美术/装饰品/夯土棋盘/*.glb` 8 件 + 军旗 + 营火）与旧建筑一律保留，不碰玩法。
 ##
 ## 纪律：
 ##   · 所有观感/摆位旋钮在 `Content/data/juice_config.json › camp_stage`，脚本零魔数；
-##   · 摆件全部引用 `res://美术/装饰品/夯土棋盘/*.glb`，每个是一个独立可手调节点；
-##   · 近相机最下方（z ≥ bottom_band_z）只许 low_edge（高 ≤ 0.6m），绝不遮挡手牌；
+##   · 岩石/树一律 y = 0（模型原点=地面，负 Y 埋入防浮空）；永不带 Field.glb；
+##   · Future-proof（Phase-4A 钩子，只搭骨架不写玩法）：`CampTiles/Tile_A1..B4` 九格容器 +
+##     `mount_natural_tile()` / `refresh_camp_ground_mask()`，7m 自然地块可直接挂进来；
 ##   · 旧 战役地形.gd / 岩石_场景.tscn 不删（只停用），回滚点还在。
 
 const JsonFile := preload("res://Engine/util/json_file.gd")
@@ -35,7 +39,16 @@ var _banners := 0
 var _fires: Array = []
 var _fire_cfg: Dictionary = {}
 var _rocks := 0
+var _pebbles := 0
+var _trees := 0
 var _grass := 0
+var _grass_batches := 0
+var _prop_nodes: Array[Node3D] = []
+var _rock_nodes: Array[Node3D] = []
+var _tree_nodes: Array[Node3D] = []
+var _grass_field: EnvGrassField = null
+var _tile_slots: Dictionary = {}
+var _tile_rects: Array[Rect2] = []
 var _probe := "stage=0"
 
 
@@ -47,9 +60,11 @@ func build(shell: Dictionary, look: Dictionary = {}, ctx: Dictionary = {}) -> vo
 	_board_rect = _board_rect_from(shell)
 	_build_ground(shell)
 	_build_props()
+	_build_tile_hooks(shell)
 	_build_nature()
-	_probe = "stage=1 mode=0 shader=%d tex=%d props=%d banner=%d fire=%d rock=%d grass=%d kit=%d" % [
-		1 if _mat != null else 0, _texture_count(), _props, _banners, _fires.size(), _rocks, _grass,
+	_probe = "stage=1 mode=0 shader=%d tex=%d props=%d banner=%d fire=%d rock=%d pebble=%d tree=%d grass=%d batches=%d tiles=%d glued=no kit=%d" % [
+		1 if _mat != null else 0, _texture_count(), _props, _banners, _fires.size(), _rocks, _pebbles,
+		_trees, _grass, _grass_batches, _tile_slots.size(),
 		1 if (_props >= 8 and _banners >= 1 and not _fires.is_empty()) else 0]
 	print("[stage] %s" % _probe)
 
@@ -78,7 +93,8 @@ func _texture_count() -> int:
 	if _mat == null:
 		return 0
 	var n := 0
-	for key in ["tex_grass", "tex_dirt", "tex_cracked", "tex_rock", "tex_road"]:
+	for key in ["tex_grass_base", "tex_grass_orm", "tex_dry_base", "tex_dry_orm",
+			"tex_wet_base", "tex_wet_orm"]:
 		if _mat.get_shader_parameter(StringName(key)) is Texture2D:
 			n += 1
 	return n
@@ -122,19 +138,15 @@ func _apply_ground_uniforms() -> void:
 	_mat.set_shader_parameter("stage_center", Vector2(float(center[0]), float(center[1])))
 	var half: Array = _ground_cfg.get("stage_half", [_board_rect.size.x * 0.5, _board_rect.size.y * 0.5])
 	_mat.set_shader_parameter("stage_half", Vector2(float(half[0]), float(half[1])))
-	for pair in [
-		["stage_round", "stage_round"], ["edge_noise_m", "edge_noise_m"],
-		["edge_soft_m", "edge_soft_m"], ["edge_darken", "edge_darken"],
-		["cracked_strength", "cracked_strength"],
-		["entry_road_strength", "entry_road_strength"],
-		["cloud_shadow_strength", "cloud_shadow_strength"],
-		["vignette_strength", "vignette_strength"],
-		["albedo_gain", "albedo_gain"],
-	]:
-		var key := String((pair as Array)[0])
-		if _ground_cfg.has(key):
-			_mat.set_shader_parameter(StringName(String((pair as Array)[1])),
-				float(_ground_cfg[key]))
+	# 其余数值旋钮：数据里写了的都原样透传（着色器/材质缺省值兜底）——
+	# 新增 uniform 只改 JSON，不改脚本里的映射表。
+	for key in _ground_cfg.keys():
+		var k := String(key)
+		if k in ["material", "note", "size_scale", "stage_center", "stage_half"]:
+			continue
+		var v: Variant = _ground_cfg[key]
+		if v is float or v is int:
+			_mat.set_shader_parameter(StringName(k), float(v))
 
 
 ## 棋盘矩形（世界 XZ）：只取 `role=build` 的格子，和取景/建造用的是同一批格。
@@ -207,6 +219,7 @@ func _spawn_prop(row: Dictionary, parent: Node3D, max_h: float) -> Node3D:
 	_set_shadows(inst)
 	parent.add_child(inst)
 	_props += 1
+	_prop_nodes.append(inst)
 	return inst
 
 
@@ -296,6 +309,7 @@ func _spawn_named(cfg: Dictionary, parent: Node3D, node_name: String) -> Node3D:
 	_set_shadows(inst)
 	parent.add_child(inst)
 	_props += 1
+	_prop_nodes.append(inst)
 	return inst
 
 
@@ -394,37 +408,213 @@ func _process(delta: float) -> void:
 # ===========================================================================
 func _build_nature() -> void:
 	var nature: Dictionary = _cfg.get("nature", {})
-	var banned: Array[Rect2] = [_board_rect.grow(6.0)]
-	var band_z := float(nature.get("bottom_band_z", 16.5))
-	var area_rock := _area_rect(nature.get("rock", {}))
-	banned.append(Rect2(Vector2(area_rock.position.x - 10.0, band_z),
-		Vector2(area_rock.size.x + 20.0, 40.0)))
 	var holder := Node3D.new()
 	holder.name = "Nature"
 	add_child(holder)
 
-	var rock_cfg: Dictionary = nature.get("rock", {})
-	var rock_palette := ProcProp.rock_palette(
-		Color(String(rock_cfg.get("base_color", "#2A2C2B"))),
-		Color(String(rock_cfg.get("moss_color", "#556B3C"))),
-		Color(String(rock_cfg.get("dirt_color", "#6A5638"))))
-	var scale_r: Array = rock_cfg.get("scale", [0.55, 1.05])
-	var mmi := RtsDecorLib.scatter(&"rock", area_rock, int(rock_cfg.get("count", 12)),
-		int(rock_cfg.get("seed", 20261212)),
-		Vector2(float(scale_r[0]), float(scale_r[1])), banned, holder, rock_palette)
-	_rocks = mmi.multimesh.instance_count if mmi != null else 0
+	# ① RING_MID：R01A 单体岩 + 组合露头（y 恒 0；负 Y 埋入是模型原点自带的 0.19~0.31m）
+	var rocks_holder := Node3D.new()
+	rocks_holder.name = "Rocks"
+	holder.add_child(rocks_holder)
+	for raw in (nature.get("rocks", []) as Array):
+		var rd: Dictionary = raw
+		var kind := String(rd.get("kind", ""))
+		var inst := EnvReforge.place(rocks_holder, EnvReforge.rock(kind),
+			float(rd.get("x", 0.0)), float(rd.get("z", 0.0)), float(rd.get("yaw", 0.0)),
+			float(rd.get("scale", 1.0)), "Rock_%s_%d" % [kind, _rocks])
+		if inst != null:
+			_rocks += 1
+			_rock_nodes.append(inst)
 
-	var grass_cfg: Dictionary = nature.get("grass", {})
-	var area_grass := _area_rect(grass_cfg)
-	var scale_g: Array = grass_cfg.get("scale", [0.7, 1.15])
-	var colors: Array = []
-	for c in (grass_cfg.get("palette", []) as Array):
-		colors.append(Color(String(c)))
-	var grass_palette := {"colors": colors} if not colors.is_empty() else {}
-	var gmm := RtsDecorLib.scatter(&"grass", area_grass, int(grass_cfg.get("count", 64)),
-		int(grass_cfg.get("seed", 20261213)),
-		Vector2(float(scale_g[0]), float(scale_g[1])), banned, holder, grass_palette)
-	_grass = gmm.multimesh.instance_count if gmm != null else 0
+	# ② RING_INNER：Chip/Flake 低矮碎石（≤0.4m，只在九格外沿与四角）
+	var pebbles_holder := Node3D.new()
+	pebbles_holder.name = "Pebbles"
+	holder.add_child(pebbles_holder)
+	for raw in (nature.get("pebbles", []) as Array):
+		var pd: Dictionary = raw
+		var kind2 := String(pd.get("kind", ""))
+		var inst2 := EnvReforge.place(pebbles_holder, EnvReforge.rock(kind2),
+			float(pd.get("x", 0.0)), float(pd.get("z", 0.0)), float(pd.get("yaw", 0.0)),
+			float(pd.get("scale", 1.0)), "Pebble_%s_%d" % [kind2, _pebbles])
+		if inst2 != null:
+			_pebbles += 1
+			_rock_nodes.append(inst2)
+
+	# ③ RING_OUTER：F00C Oak/Fir 林缘（北/东/西；南侧相机走廊由数据保证 0 棵）
+	var trees_holder := Node3D.new()
+	trees_holder.name = "Trees"
+	holder.add_child(trees_holder)
+	for raw in (nature.get("trees", []) as Array):
+		var td: Dictionary = raw
+		var kind3 := String(td.get("kind", ""))
+		var inst3 := EnvReforge.place(trees_holder, EnvReforge.tree(kind3),
+			float(td.get("x", 0.0)), float(td.get("z", 0.0)), float(td.get("yaw", 0.0)),
+			float(td.get("scale", 1.0)), "Tree_%s_%d" % [kind3, _trees])
+		if inst3 != null:
+			_trees += 1
+			_tree_nodes.append(inst3)
+
+	# ④ G01A 草丛：五变体 MultiMesh，硬禁区 / 克制区 / 簇群由真实占位算出
+	_build_grass(nature.get("grass", {}) as Dictionary, holder)
+
+
+func _build_grass(grass_cfg: Dictionary, parent: Node3D) -> void:
+	if not bool(grass_cfg.get("enabled", true)):
+		return
+	var field := EnvGrassField.new()
+	field.name = "GrassField"
+	field.variant_scenes = EnvReforge.grass_pool()
+	var sc: Array = grass_cfg.get("scale", [0.78, 1.28])
+	field.grass_scale_range = Vector2(float(sc[0]), float(sc[1]))
+	field.grass_density_mult = float(grass_cfg.get("density_mult", 1.0))
+	field.base_count = int(grass_cfg.get("base_count", 320))
+	field.cluster_count = int(grass_cfg.get("cluster_count", 9))
+	field.cluster_radius = float(grass_cfg.get("cluster_radius", 2.3))
+	field.seed_val = int(grass_cfg.get("seed", 20261225))
+	field.restrain_density = float(grass_cfg.get("restrain_density", 0.18))
+	field.restrain_scale = float(grass_cfg.get("restrain_scale", 0.62))
+	field.wind_strength = float(grass_cfg.get("wind_strength", 0.05))
+	field.wind_speed = float(grass_cfg.get("wind_speed", 1.3))
+	field.sway_height = float(grass_cfg.get("sway_height", 0.50))
+	field.value_mult = float(grass_cfg.get("value_mult", 0.94))
+	field.grass_tint = Color(String(grass_cfg.get("tint", "#FFFFFF")))
+	field.area_rect = _area_rect(grass_cfg)
+	field.restrain_rects = _grass_restrain_rects(grass_cfg)
+	field.exclude_rects = _grass_exclude_rects()
+	field.cluster_centers = _grass_clusters()
+	field.auto_build = false
+	parent.add_child(field)
+	field.rebuild()
+	_grass_field = field
+	_grass = field.instance_count()
+	_grass_batches = field.batch_count()
+
+
+## 草丛硬禁区：九格 pad（含裙边）+ 旧摆件真实占地 + 岩石/碎石真实占地 + 树干根盘。
+func _grass_exclude_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for r in _tile_rects:
+		out.append(r.grow(0.3))
+	for n in _prop_nodes:
+		if is_instance_valid(n):
+			out.append(EnvReforge.footprint_xz(n).grow(0.3))
+	for n in _rock_nodes:
+		if is_instance_valid(n):
+			out.append(EnvReforge.footprint_xz(n).grow(0.15))
+	for n in _tree_nodes:
+		if is_instance_valid(n):
+			var p := (n as Node3D).position
+			out.append(Rect2(p.x - 0.75, p.z - 0.75, 1.5, 1.5))
+	return out
+
+
+## 草丛克制区：棋盘外扩 1.8m（格缝只留克制短草）+ 数据追加矩形。
+func _grass_restrain_rects(cfg: Dictionary) -> Array[Rect2]:
+	var out: Array[Rect2] = [_board_rect.grow(1.8)]
+	for raw in (cfg.get("restrain_rects", []) as Array):
+		var a: Array = raw
+		if a.size() >= 4:
+			out.append(Rect2(float(a[0]), float(a[1]), float(a[2]), float(a[3])))
+	return out
+
+
+## 草丛簇群中心：每块岩石 / 每棵树的落点（围绕岩脚与树根成簇加密）。
+func _grass_clusters() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for n in _rock_nodes:
+		if is_instance_valid(n):
+			out.append(Vector2((n as Node3D).position.x, (n as Node3D).position.z))
+	for n in _tree_nodes:
+		if is_instance_valid(n):
+			out.append(Vector2((n as Node3D).position.x, (n as Node3D).position.z))
+	return out
+
+
+# ===========================================================================
+# Future-proof 钩子（Phase-4A 七米自然地块）：九格容器 + 地表遮罩刷新入口
+# ===========================================================================
+## 只搭骨架、不含玩法：`CampTiles/Tile_A1..A5/Tile_B1..B4` 九个 Node3D 槽位（位于格心，y=0），
+## 未来 7m×7m 交互自然地块（Camp Boulder / River-Bend / Choppable Forest）直接挂到对应槽位，
+## 不必重建营地场景。
+func _build_tile_hooks(shell: Dictionary) -> void:
+	var holder := Node3D.new()
+	holder.name = "CampTiles"
+	add_child(holder)
+	var rows: Array = []
+	for t in shell.get("tiles", []):
+		var row: Dictionary = t
+		if String(row.get("role", "build")) != "build":
+			continue
+		if String(row.get("side", "")) != "player":
+			continue
+		rows.append(row)
+	# 按 z 行（北/A 在前）、行内按 x 升序 → A1..A5 / B1..B4
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var az := snappedf(float(a.get("z", 0.0)), 0.1)
+		var bz := snappedf(float(b.get("z", 0.0)), 0.1)
+		if az != bz:
+			return az < bz
+		return float(a.get("x", 0.0)) < float(b.get("x", 0.0)))
+	var row_letters: Array[String] = ["A", "B", "C", "D"]
+	var rows_seen: Array[float] = []
+	var idx := 0
+	for raw in rows:
+		var r: Dictionary = raw
+		var x := float(r.get("x", 0.0))
+		var z := float(r.get("z", 0.0))
+		var w := float(r.get("w", tile_size_fallback()))
+		var d := float(r.get("d", tile_size_fallback()))
+		var zk := snappedf(z, 0.1)
+		var ri := rows_seen.find(zk)
+		if ri < 0:
+			rows_seen.append(zk)
+			ri = rows_seen.size() - 1
+		var letter: String = row_letters[mini(ri, row_letters.size() - 1)]
+		var n_in_row := 0
+		for raw2 in rows:
+			var r2: Dictionary = raw2
+			if snappedf(float(r2.get("z", 0.0)), 0.1) == zk and float(r2.get("x", 0.0)) < x:
+				n_in_row += 1
+		var tile_id := "%s%d" % [letter, n_in_row + 1]
+		var slot := Node3D.new()
+		slot.name = "Tile_" + tile_id
+		slot.position = Vector3(x, 0.0, z)
+		holder.add_child(slot)
+		slot.set_meta("tile_index", idx)
+		slot.set_meta("tile_rect", Rect2(x - w * 0.5, z - d * 0.5, w, d))
+		_tile_slots[tile_id] = slot
+		_tile_rects.append(Rect2(x - w * 0.5, z - d * 0.5, w, d))
+		idx += 1
+
+
+func tile_size_fallback() -> float:
+	return float(_ground_cfg.get("tile_size_m", 7.0))
+
+
+## 取九格之一（"A1".."A5","B1".."B4"）；未知 id 返回 null。
+func tile_slot(tile_id: String) -> Node3D:
+	return _tile_slots.get(tile_id, null) as Node3D
+
+
+func tile_ids() -> Array:
+	var keys: Array = _tile_slots.keys()
+	keys.sort()
+	return keys
+
+
+## 把一块未来的 7m 交互自然地块挂进指定格槽（只挂载，不写任何玩法逻辑）。
+func mount_natural_tile(tile_id: String, node: Node3D) -> Node3D:
+	var slot := tile_slot(tile_id)
+	if slot == null or node == null:
+		return null
+	slot.add_child(node)
+	node.position = Vector3.ZERO
+	return node
+
+
+## 阶段 4A 地表遮罩更新入口：格位/舞台变化后，把遮罩参数重新推给地面材质。
+func refresh_camp_ground_mask() -> void:
+	_apply_ground_uniforms()
 
 
 ## juice_config 里的 area = [x, z, w, h]（世界 XZ）

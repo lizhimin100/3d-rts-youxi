@@ -530,6 +530,18 @@ func _run() -> void:
 		await get_tree().create_timer(0.2).timeout
 		print("[shot] unit_iface 注入完成")
 
+	# --- 可选：交互全部完成后再收起 HUD（ENV_ART_REFORGE_01：拖牌要 HUD，验收图要纯 3D）---
+	# 与 `hide_ui` 的区别：`hide_ui` 在步骤之前收（会把蓝图栏/手牌一起藏掉，拖不了牌）；
+	# `hide_ui_late` 在所有 steps / drag / clicks_after 之后、摆机位之前才收 CanvasLayer。
+	if bool(recipe.get("hide_ui_late", false)) and not bool(recipe.get("hide_ui", false)):
+		var hid_late := 0
+		for c2 in _scene.get_children():
+			if c2 is CanvasLayer:
+				(c2 as CanvasLayer).visible = false
+				hid_late += 1
+		print("[shot] hide_ui_late 收起 %d 个 CanvasLayer" % hid_late)
+		await get_tree().create_timer(0.2).timeout
+
 	if recipe.has("shot_camera") and bool(recipe.get("defer_camera", false)):
 		if not await _apply_camera(recipe["shot_camera"] as Dictionary):
 			return
@@ -669,6 +681,20 @@ func _run() -> void:
 				str(cam_node.call("focus_point")),
 				str(cam_node.call("is_locked"))])
 
+	# --- 可选：收起 Godot 默认 tooltip 弹窗（合成鼠标事件不会触发 OS 级移出，它可能赖着不走）---
+	if bool(recipe.get("dismiss_tooltips", false)):
+		var hidden_tips := 0
+		for w in _all_windows(get_tree().root):
+			# Godot 的默认 tooltip 是视口内的 PopupPanel（名字形如 @PopupPanel@98，不含 tooltip 字样）
+			if w != get_tree().root and (w as Window).visible \
+					and (String((w as Window).name).to_lower().contains("tooltip")
+						or (w as Window).get_class() == "PopupPanel"):
+				(w as Window).hide()
+				hidden_tips += 1
+		if hidden_tips > 0:
+			print("[shot] dismiss_tooltips 收起 %d 个 tooltip 弹窗" % hidden_tips)
+			await get_tree().process_frame
+
 	if not _captured:
 		await RenderingServer.frame_post_draw
 		var saved := Screenshot.capture(_out, get_viewport())
@@ -681,6 +707,19 @@ func _run() -> void:
 		return
 	print("SHOT PASS %s（%s，%d 字节）" % [_out, _screen, size])
 	get_tree().quit(0)
+
+
+## 按名字找节点（先深度优先；找不到再全树兜底）。
+func _all_windows(root_node: Node) -> Array:
+	var out: Array = []
+	var stack: Array[Node] = [root_node]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Window:
+			out.append(n)
+		for c in n.get_children():
+			stack.append(c)
+	return out
 
 
 ## 连环悬停：control（控件名）/ tile（格子序号）/ unit（第一名我方单兵）/ at（绝对坐标）。

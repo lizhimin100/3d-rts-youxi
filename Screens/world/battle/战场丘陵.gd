@@ -1,35 +1,37 @@
 extends Node3D
-## 职责：**《青绿丘陵》战场舞台**（2026-12-12 Baton G-2）—— 战斗期唯一地面与摆件层。
+## 职责：**《青绿丘陵》战场舞台**（2026-12-12 G-2；2026-12-25 ENV_ART_REFORGE_01 环境重铸）——
+##       战斗期唯一地面与摆件层。
 ## 属于：Screens/world/battle（表现层；由 `中立战斗场景.gd` 实例化，挂名 `terrain` 保持旧接口）
 ##
-## 为什么原地替换旧的 战斗地形.gd（石砖演武台 + 石栏 + 战旗）：
-##   · 旧台面是"灰褐石砖台地"，与规划期的青绿草地是两套画风，换场景像换了个游戏；
-##   · 现在地面 = **一整块 PlaneMesh（Y = 0）+ 4 通道舞台地面材质（stage_mode = 1）**，
-##     与规划校场共用同一份 `stage_ground.gdshader`，只有模式与 uniform 不同；
-##   · 崖壁 / 灌木 / 树 / 遗迹全部来自 `StageThemeConfig` 的摆件池，撒点种子与密度来自
-##     `StageVariantConfig` —— 换天气只换 .tres，本文件一行不动。
+## 2026-12-25 换血（旧 崖壁/灌木/遗迹/ProcTree/ProcProp 全部退场，文件保留作回滚点）：
+##   · 地面 = 一整块 PlaneMesh（Y=0）+ 迁移后的 `stage_ground.gdshader`（stage_mode = 1）：
+##     Grass/Dry/Wet 三层 PBR；外翼伪坡地裸土、破损行军古道（Dry）、外圈低地湿土（Wet）；
+##   · 岩石 = R01A（露头 Crown/Strike/Shoal 与 ROCK_B 在围合环上交替；单体 ROCK_A/C；
+##             岩脚 Chip/Flake 碎石）—— 原点=地面，负 Y 埋入由模型自带，y 恒 0；
+##   · 树木 = F00C（Oak/Fir）在外圈成簇，缩放 0.60~0.82 × tree_scale_mult；
+##   · 草丛 = G01A 五变体 MultiMesh（EnvGrassField）：岩石/树根/战旗底座硬禁区；
+##             战场矩形（中央作战带）只做**克制区**（低密度 + 小缩放），外圈/岩脚/树根成簇加密；
+##   · 全部摆件只做视觉：没有任何物理体/导航体 —— 单兵寻路在 Model 的 XZ lane 里，
+##     视觉与玩法同步 = 摆件硬隔离在行军带（|z| ≤ 10m）与战场矩形之外，零穿模/零卡位。
 ##
 ## 纪律（P0 / 战斗平地铁律）：
 ##   · **作战区必须 Y = 0 绝对平整**（`height_at()` 恒 0，Model 的平面假设不变）；
-##   · 崖壁底部延展到 y = -0.30m（资产自带），直接坐在 y = 0 的地面上 → 任何机位都没有接缝；
-##   · 近相机下沿（|z| ≥ bush_edge_z）只许摆 `hills_bush_low`（高 0.76m ≤ 0.8m），绝不挡兵；
-##   · 树 / 岩石 / 草丛只在围合环与行军带之外撒点，**严禁侵入出生排与寻路区**；
-##   · 所有观感数字来自 .tres，本文件只有"规则常量"（低矮件高度上限 / 环带间距）。
+##   · 一切数值来自 `StageVariantConfig`（.tres）；本文件只留结构性规则常量；
+##   · 半透明草/树/岩都在战场矩形之外；中央带只有克制短草 —— 1.72~1.75m 方块兵始终是画面主体。
 
-## 摆件/撒点全部走全局类名（TreeLibrary / ProcProp / RtsDecorLib / ProcTree）——
-## 中文路径不写进 `preload()`：硬路径检查读的是字面量，`\u` 转义在那里会被当成真的路径。
-
-## 低矮摆件的硬上限（米）：写在代码里的是**规则**，不是观感 —— 高过它就是遮挡战场。
-const BUSH_MAX_H := 0.8
 ## 地面整块尺寸的下限（米）：镜头拉到最远（wide 机位 ~110m）也不许露边。
 const GROUND_MIN_W := 460.0
 const GROUND_MIN_H := 340.0
-## 围合环上每段平均多长（米）：摆件按段均匀分布 + 抖动，不排队列。
-const RING_SEG_M := 11.0
-## 行军带半宽（米）：单兵折排后最多铺到 |z| ≈ 8.6，这里留 1.4m 硬余量。
+## 行军带半宽（米）：单兵折排后最多铺到 |z| ≈ 8.6，这里留 1.4m 硬余量（岩/树绝不进带）。
 const MARCH_HALF_Z := 10.0
 ## 每条部署线各两面阵营旗（沿用旧演武台的读法：玩家蓝 / 敌方红）。
 const BANNER_PER_SIDE := 2
+## F00C 树基准缩放区间（6.18~6.95m → 3.7~5.7m，微缩林带；再乘 variant.tree_scale_mult）。
+const TREE_SCALE := Vector2(0.60, 0.82)
+## 岩石/露头基准缩放区间（R01A 单体/组合再乘）。
+const OUTCROP_SCALE := Vector2(0.86, 1.08)
+## 围合环上两件露头之间的最小间距（米）：防叠模。
+const RING_MIN_GAP := 4.2
 
 var _rect := Rect2()
 var _stage_rect := Rect2()
@@ -39,13 +41,22 @@ var _variant: StageVariantConfig = null
 var _theme: StageThemeConfig = null
 var _mat: ShaderMaterial = null
 
-var _cliffs := 0
-var _bushes := 0
-var _trees := 0
-var _ruins := 0
 var _rocks := 0
+var _pebbles := 0
+var _trees := 0
 var _grass := 0
+var _grass_batches := 0
 var _banners := 0
+var _rock_nodes: Array[Node3D] = []
+var _tree_nodes: Array[Node3D] = []
+var _pebble_nodes: Array[Node3D] = []
+var _grass_field: EnvGrassField = null
+var _ring_back_x := 0.0
+var _ring_front_x := 0.0
+var _ring_side_z := 0.0
+var _tree_back_x := 0.0
+var _tree_front_x := 0.0
+var _tree_side_z := 0.0
 var _probe := "stage=0"
 
 
@@ -58,16 +69,17 @@ func build(ctx: Dictionary) -> void:
 	_variant = ctx.get("variant", null) as StageVariantConfig
 	if _variant != null:
 		_theme = _variant.theme
+	_compute_rings()
 	_build_ground()
-	_build_cliffs()
-	_build_bushes()
-	_build_nature()
-	_build_ruins()
 	_build_banners()
-	_probe = "stage=1 mode=1 variant=%s shader=%d tex=%d cliff=%d bush=%d tree=%d ruin=%d rock=%d grass=%d banner=%d y=%.2f" % [
+	_build_rocks()
+	_build_trees()
+	_build_pebbles()
+	_build_grass()
+	_probe = "stage=1 mode=1 variant=%s shader=%d tex=%d rock=%d pebble=%d tree=%d grass=%d batches=%d banner=%d y=%.2f glued=no" % [
 		_variant.variant_id if _variant != null else "-",
 		1 if _mat != null else 0, _theme.texture_count() if _theme != null else 0,
-		_cliffs, _bushes, _trees, _ruins, _rocks, _grass, _banners, 0.0]
+		_rocks, _pebbles, _trees, _grass, _grass_batches, _banners, 0.0]
 	print("[battle-stage] %s" % _probe)
 
 
@@ -98,6 +110,25 @@ func variant_id() -> String:
 	return _variant.variant_id if _variant != null else ""
 
 
+func grass_field() -> EnvGrassField:
+	return _grass_field
+
+
+# ===========================================================================
+# 围合环几何（世界米）：露头环贴战场外沿，树环再外扩一圈
+# ===========================================================================
+func _compute_rings() -> void:
+	var back := _num("ring_back_m", 18.0)
+	var front := _num("ring_front_m", 18.0)
+	var side := _num("ring_side_m", 16.0)
+	_ring_back_x = maxf(_deploy_player, _deploy_enemy) + back
+	_ring_front_x = minf(_deploy_player, _deploy_enemy) - front
+	_ring_side_z = side
+	_tree_back_x = maxf(_deploy_player, _deploy_enemy) + _num("tree_ring_back_m", 28.0)
+	_tree_front_x = minf(_deploy_player, _deploy_enemy) - _num("tree_ring_front_m", 28.0)
+	_tree_side_z = _num("tree_ring_side_m", 22.0)
+
+
 # ===========================================================================
 # 地面：一整块 PlaneMesh（Y = 0）+ stage_ground.gdshader（stage_mode = 1）
 # ===========================================================================
@@ -115,7 +146,6 @@ func _build_ground() -> void:
 	if base is ShaderMaterial:
 		_mat = (base as ShaderMaterial).duplicate(true) as ShaderMaterial
 	if _mat == null:
-		# 兜底：材质丢了也要有地（不让玩家掉进虚空），但探针会报 shader=0。
 		var std := StandardMaterial3D.new()
 		std.albedo_color = Color(0.30, 0.36, 0.24)
 		std.roughness = 0.95
@@ -131,22 +161,22 @@ func _build_ground() -> void:
 func _apply_ground_uniforms() -> void:
 	if _mat == null:
 		return
-	# 模式与尺度：战斗丘陵 = 1；平铺周期跟着主题（唯一真源 7m 单格）。
 	_mat.set_shader_parameter("stage_mode", 1)
 	_mat.set_shader_parameter("tile_size_m", _theme.tile_size_m if _theme != null else 7.0)
-	# 舞台中心/半尺寸 = 战场矩形（rock 的径向兜底与土斑尺度都按它算）。
+	_mat.set_shader_parameter("tex_tile_m", _theme.tex_tile_m if _theme != null else 4.0)
 	var c := _rect.get_center()
 	_mat.set_shader_parameter("stage_center", Vector2(c.x, c.y))
 	_mat.set_shader_parameter("stage_half", Vector2(
 		maxf(_rect.size.x * 0.5, 1.0), maxf(_rect.size.y * 0.5, 1.0)))
-	# 5 张底材：主题级唯一真值（模板里已绑，这里再显式绑一次，
+	# 6 张 PBR 贴图：主题级唯一真值（模板里已绑，这里再显式绑一次，
 	# 让"换主题只换 .tres"在运行时也成立，不依赖模板被谁改过）。
 	if _theme != null:
-		_mat.set_shader_parameter("tex_grass", _theme.tex_grass)
-		_mat.set_shader_parameter("tex_dirt", _theme.tex_dirt)
-		_mat.set_shader_parameter("tex_cracked", _theme.tex_cracked)
-		_mat.set_shader_parameter("tex_rock", _theme.tex_rock)
-		_mat.set_shader_parameter("tex_road", _theme.tex_road)
+		_mat.set_shader_parameter("tex_grass_base", _theme.tex_grass_base)
+		_mat.set_shader_parameter("tex_grass_orm", _theme.tex_grass_orm)
+		_mat.set_shader_parameter("tex_dry_base", _theme.tex_dry_base)
+		_mat.set_shader_parameter("tex_dry_orm", _theme.tex_dry_orm)
+		_mat.set_shader_parameter("tex_wet_base", _theme.tex_wet_base)
+		_mat.set_shader_parameter("tex_wet_orm", _theme.tex_wet_orm)
 	if _variant != null:
 		var overrides := _variant.ground_uniforms()
 		for key in overrides:
@@ -154,245 +184,238 @@ func _apply_ground_uniforms() -> void:
 
 
 # ===========================================================================
-# 崖壁围合：敌方侧 / 玩家侧 / 左右两翼，底部坐在 y = 0
+# 岩石：露头环（Crown/Strike/Shoal 与 ROCK_B 交替）+ 单体 ROCK_A/C + 岩脚碎石
 # ===========================================================================
-func _build_cliffs() -> void:
+func _build_rocks() -> void:
 	if _theme == null:
 		return
-	if _theme.prop_cliff_large == null and _theme.prop_cliff_medium == null:
-		return
 	var holder := Node3D.new()
-	holder.name = "Cliffs"
+	holder.name = "Rocks"
 	add_child(holder)
-	var back := _deploy_enemy + _num("cliff_ring_back", 17.0)
-	var front := _deploy_player - _num("cliff_ring_front", 30.0)
-	var side := _num("cliff_ring_side", 26.0)
-	var rng := _rng(0)
-	# ① 敌方侧（屏幕右侧）：巨崖成排 —— 既是围合，也是右侧敌人栏的沉稳背景板。
-	_ring_row(holder, _theme.prop_cliff_large, back, side,
-		int(_num("cliff_large_count", 10)), rng, true)
-	# ② 玩家侧（屏幕左侧）：中崖稀疏一圈（镜头很少看它，但绝不许露空）。
-	_ring_row(holder, _theme.prop_cliff_medium, front, side,
-		int(_num("cliff_medium_count", 6)), rng, true)
-	# ③ 左右两翼：整条地平线必须被崖壁封死（"四角不露空"的根）。
-	var row_n := maxi(int(ceil((back - front) / RING_SEG_M)), 4)
-	_ring_row(holder, _theme.prop_cliff_large, -side, 0.0, row_n, rng, false, front, back)
-	_ring_row(holder, _theme.prop_cliff_large, side, 0.0, row_n, rng, false, front, back)
+	var rng := _rng(11)
+	var want := maxi(int(_num("outcrop_count", 9)), 0)
+	# ① 露头环：前 / 后（沿 Z）+ 左右两翼（沿 X）三条边按 3:3:4 比例分
+	var n_back := maxi(int(round(float(want) * 0.28)), 0)
+	var n_front := maxi(int(round(float(want) * 0.28)), 0)
+	var n_side := maxi(want - n_back - n_front, 0)
+	var kinds: Array[PackedScene] = [_theme.prop_rock_outcrop_a, _theme.prop_rock_large,
+		_theme.prop_rock_outcrop_b, _theme.prop_rock_large, _theme.prop_rock_outcrop_c]
+	var k_i := 0
+	# 敌方侧（屏幕右 / +X）
+	k_i = _ring_line(holder, rng, kinds, k_i, n_back, _ring_back_x, true)
+	# 玩家侧（屏幕左 / -X）
+	k_i = _ring_line(holder, rng, kinds, k_i, n_front, _ring_front_x, true)
+	# 两翼（屏幕上下沿 / ±Z）：每翼一半
+	var n_top := int(ceil(float(n_side) * 0.5))
+	var n_bottom := maxi(n_side - n_top, 0)
+	# 两翼沿 X 从 player→enemy 拉开，避开四角（角上已有前后排）
+	k_i = _ring_line_span(holder, rng, kinds, k_i, n_top, _ring_side_z, _ring_front_x + 3.0, _ring_back_x - 3.0, false)
+	k_i = _ring_line_span(holder, rng, kinds, k_i, n_bottom, -_ring_side_z, _ring_front_x + 3.0, _ring_back_x - 3.0, false)
 
-
-## 沿一条线摆一排崖壁。`along_z` = true：沿 Z 摆（X 固定 = fixed，Z 范围 ±half）；
-## 否则沿 X 摆（Z 固定 = fixed，X 范围 [span_from, span_to]）。
-func _ring_row(parent: Node3D, scene: PackedScene, fixed: float, half: float, count: int,
-		rng: RandomNumberGenerator, along_z: bool,
-		span_from: float = 0.0, span_to: float = 0.0) -> void:
-	if scene == null or count <= 0:
-		return
-	var from := -half
-	var to := half
-	if not along_z:
-		from = span_from
-		to = span_to
-	if absf(to - from) < 0.1:
-		return
-	var step := (to - from) / float(count)
-	for i in count:
-		var inst := scene.instantiate() as Node3D
-		if inst == null:
-			continue
-		inst.name = "Cliff_%d" % i
-		var t := from + step * (float(i) + 0.5) + rng.randf_range(-step * 0.22, step * 0.22)
-		# 崖壁的"长轴"是本地 X：沿 Z 摆时必须转 90°，否则会横着插进战场。
-		var yaw := 90.0 if along_z else 0.0
-		yaw += rng.randf_range(-8.0, 8.0)
-		var s := rng.randf_range(0.88, 1.08)
-		inst.rotation_degrees = Vector3(0.0, yaw, 0.0)
-		inst.scale = Vector3(s, s, s)
-		# 底部延展到 -0.30m（资产自带）→ 直接坐在 y = 0：既没有缝也不会浮空。
-		inst.position = Vector3(fixed, 0.0, t) if along_z else Vector3(t, 0.0, fixed)
-		_shadows(inst, true)
-		_tint(inst, _num("cliff_tint", 0.64))
-		parent.add_child(inst)
-		_cliffs += 1
-
-
-## 崖壁压暗：`hills_cliff_*` 自带材质偏亮偏绿，直接摆进画面会抢主体；
-## 逐表面 duplicate 并乘一个明度倍率（不改资产、不改贴图，只改这一场的观感）。
-func _tint(root: Node, k: float) -> void:
-	if k >= 0.999 or k <= 0.05:
-		return
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		var mi := n as MeshInstance3D
-		if mi != null and mi.mesh != null:
-			for i in mi.mesh.get_surface_count():
-				var src := mi.get_surface_override_material(i)
-				if src == null:
-					src = mi.mesh.surface_get_material(i)
-				if not (src is BaseMaterial3D):
-					continue
-				var dup := (src as BaseMaterial3D).duplicate() as BaseMaterial3D
-				dup.albedo_color = Color(dup.albedo_color.r * k, dup.albedo_color.g * k,
-					dup.albedo_color.b * k, dup.albedo_color.a)
-				mi.set_surface_override_material(i, dup)
-		for c in n.get_children():
-			stack.append(c)
-
-
-# ===========================================================================
-# 近相机下沿：低矮灌木（高 <= 0.8m，绝不挡兵）
-# ===========================================================================
-func _build_bushes() -> void:
-	if _theme == null or _theme.prop_bush_low == null:
-		return
-	var holder := Node3D.new()
-	holder.name = "Bushes"
-	add_child(holder)
-	var edge := _num("bush_edge_z", 11.0)
-	var rng := _rng(71)
-	var lo := _rect.position.x - 6.0
-	var hi := _rect.end.x + 6.0
-	for i in int(_num("bush_count", 10)):
-		var inst := _theme.prop_bush_low.instantiate() as Node3D
-		if inst == null:
-			continue
-		inst.name = "Bush_%d" % i
-		# |z| 一律在 edge 之外：单兵永远走不到那里，视觉上只是画面下沿的点缀。
-		var z := edge + rng.randf_range(0.4, 6.0)
-		if rng.randf() < 0.42:
-			z = -z
-		inst.position = Vector3(rng.randf_range(lo, hi), 0.0, z)
-		inst.rotation_degrees = Vector3(0.0, rng.randf_range(0.0, 360.0), 0.0)
-		var s := rng.randf_range(0.9, 1.55)
-		inst.scale = Vector3(s, s, s)
-		# 硬上限：量真实 AABB，超了就整体缩到 <= BUSH_MAX_H（不是"差不多就行"）。
-		var h := _visual_aabb(inst).size.y * s
-		if h > BUSH_MAX_H:
-			var k := BUSH_MAX_H / maxf(h, 0.001)
-			inst.scale = Vector3(s * k, s * k, s * k)
-		_shadows(inst, false)
-		holder.add_child(inst)
-		_bushes += 1
-
-
-# ===========================================================================
-# 树 / 岩石 / 草丛：只在行军带之外撒点（banned 矩形兜底）
-# ===========================================================================
-func _build_nature() -> void:
-	var holder := Node3D.new()
-	holder.name = "Nature"
-	add_child(holder)
-	var banned := _banned_rects()
-	_build_trees(holder, banned)
-	_build_scatter(holder, banned)
-
-
-func _build_scatter(parent: Node3D, banned: Array[Rect2]) -> void:
-	var seed_val := int(_num("scatter_seed", 20261212))
-	# ① 岩石：只铺崖脚环带（主题三色板），绝不进战场。
-	var rock_pal := {}
-	if _theme != null:
-		rock_pal = ProcProp.rock_palette(_theme.rock_base, _theme.rock_moss, _theme.rock_dirt)
-	var side := _num("cliff_ring_side", 26.0)
-	var ring := _ring_band(side + 18.0)
-	var rock_banned: Array[Rect2] = banned.duplicate()
-	rock_banned.append(Rect2(_rect.position - Vector2(side - 2.0, side - 2.0),
-		_rect.size + Vector2(side - 2.0, side - 2.0) * 2.0))
-	var mmi := RtsDecorLib.scatter(&"rock", ring, int(_num("rock_count", 16)), seed_val + 11,
-		Vector2(0.55, 1.15), rock_banned, parent, rock_pal)
-	_rocks = mmi.multimesh.instance_count if mmi != null else 0
-	# ② 草丛：战场外侧与两条部署线之外（深草层次），行军带仍然禁止。
-	var colors: Array = []
-	if _theme != null:
-		for c in _theme.grass_tint_palette:
-			colors.append(c)
-	var grass_pal := {"colors": colors} if not colors.is_empty() else {}
-	var grass_area := Rect2(_rect.position - Vector2(side, side),
-		_rect.size + Vector2(side, side) * 2.0)
-	var gmm := RtsDecorLib.scatter(&"grass", grass_area,
-		int(round(72.0 * _num("tree_density", 1.0))), seed_val + 23,
-		Vector2(0.75, 1.3), banned, parent, grass_pal)
-	_grass = gmm.multimesh.instance_count if gmm != null else 0
-
-
-func _build_trees(parent: Node3D, banned: Array[Rect2]) -> void:
-	if _theme == null:
-		return
-	var seed_val := int(_num("scatter_seed", 20261212))
-	var density := _num("tree_density", 1.0)
-	var side := _num("cliff_ring_side", 26.0)
-	var back := _deploy_enemy + _num("cliff_ring_back", 17.0)
-	var front := _deploy_player - _num("cliff_ring_front", 30.0)
-	var rng := _rng(37)
-	var want := int(round(26.0 * density))
+	# ② 单体岩 ROCK_A / ROCK_C：环带内随机（硬拒行军带与战场矩形内）
+	var singles := maxi(int(_num("rock_count", 14)), 0)
 	var made := 0
-	var tries := want * 16
+	var tries := singles * 24
 	var i := 0
+	while made < singles and i < tries:
+		i += 1
+		var p := _ring_sample(rng, 2.0, 5.0)
+		if _blocked_for_prop(p, 1.5):
+			continue
+		var ps: PackedScene = _theme.prop_rock_small if rng.randf() < 0.55 else _theme.prop_rock_medium
+		if ps == null:
+			continue
+		var inst := EnvReforge.place(holder, ps, p.x, p.y, rng.randf_range(0.0, 360.0),
+			rng.randf_range(0.82, 1.08), "Rock_%d" % _rocks)
+		if inst == null:
+			continue
+		_rock_nodes.append(inst)
+		_rocks += 1
+		made += 1
+
+
+## 沿一条固定 X 的线（along_z=true，Z 跨度 ±ring_side）或固定 Z 的线（along_z=false，
+## X 跨度 ring_front..ring_back）均匀摆露头，带轻微抖动。
+func _ring_line(parent: Node3D, rng: RandomNumberGenerator, kinds: Array[PackedScene], k_start: int,
+		count: int, fixed: float, along_z: bool) -> int:
+	var from := 0.0
+	var to := 0.0
+	if along_z:
+		from = -_ring_side_z + 1.5
+		to = _ring_side_z - 1.5
+	else:
+		from = _ring_front_x + 3.0
+		to = _ring_back_x - 3.0
+	return _ring_line_span(parent, rng, kinds, k_start, count, fixed, from, to, along_z)
+
+
+func _ring_line_span(parent: Node3D, rng: RandomNumberGenerator, kinds: Array[PackedScene],
+		k_start: int, count: int, fixed: float, from: float, to: float, along_z: bool) -> int:
+	if count <= 0 or kinds.is_empty() or absf(to - from) < 0.5:
+		return k_start
+	var span := to - from
+	var step := span / float(count)
+	var k := k_start
+	for i in count:
+		var t := from + step * (float(i) + 0.5) + rng.randf_range(-step * 0.18, step * 0.18)
+		var p := Vector2(fixed + rng.randf_range(-1.6, 1.6), t) if along_z \
+			else Vector2(t, fixed + rng.randf_range(-1.6, 1.6))
+		var ps: PackedScene = kinds[k % kinds.size()]
+		k += 1
+		if ps == null:
+			continue
+		var inst := EnvReforge.place(parent, ps, p.x, p.y, rng.randf_range(0.0, 360.0),
+			rng.randf_range(OUTCROP_SCALE.x, OUTCROP_SCALE.y), "Outcrop_%d" % _rocks)
+		if inst == null:
+			continue
+		_rock_nodes.append(inst)
+		_rocks += 1
+	return k
+
+
+# ===========================================================================
+# 树：F00C Oak / Fir 在树环带成簇（外圈，不进战场矩形）
+# ===========================================================================
+func _build_trees() -> void:
+	if _theme == null or (_theme.prop_tree_oak == null and _theme.prop_tree_fir == null):
+		return
+	var holder := Node3D.new()
+	holder.name = "Trees"
+	add_child(holder)
+	var rng := _rng(37)
+	var want := int(round(_num("tree_count", 16) * _num("tree_density", 1.0)))
+	var mult := _num("tree_scale_mult", 1.0)
+	var made := 0
+	var tries := want * 30
+	var i := 0
+	var placed: Array[Vector2] = []
 	while made < want and i < tries:
 		i += 1
-		var x := 0.0
-		var z := 0.0
-		if rng.randf() < 0.55:
-			# 后方 / 前方崖壁的背后：只做"地平线不露空"的兜底。
-			z = rng.randf_range(-side - 20.0, side + 20.0)
-			x = rng.randf_range(back + 2.0, back + 16.0) if rng.randf() < 0.5 \
-				else rng.randf_range(front - 16.0, front - 2.0)
-		else:
-			# 两翼：|z| 超出围合环，任何机位都压不到战场。
-			x = rng.randf_range(front - 8.0, back + 8.0)
-			z = rng.randf_range(side + 3.0, side + 22.0) if rng.randf() < 0.5 \
-				else rng.randf_range(-side - 22.0, -side - 3.0)
-		if _in_any(banned, x, z):
+		var p := _tree_sample(rng)
+		# 与已摆树的树干最小间距 2.6m（树冠可交叠成林，树干不叠）
+		var too_close := false
+		for q in placed:
+			if q.distance_to(p) < 2.6:
+				too_close = true
+				break
+		if too_close:
 			continue
-		var scene: PackedScene = _theme.prop_tree_pine if rng.randf() < 0.5 \
-			else _theme.prop_tree_broadleaf
-		var tree: Node3D = null
-		if scene != null:
-			tree = scene.instantiate() as Node3D
-		if tree == null:
-			# 制作人 G-1 拍板的默认树型：ProcTree(LOWPOLY_FLAT_CLUSTERS)。
-			tree = TreeLibrary.build_visual({"id": "tree", "height": rng.randf_range(4.4, 5.6)}, {
-				"seed": int(rng.randi() & 0xFFFF),
-				"scale": rng.randf_range(0.86, 1.16),
-				"yaw": rng.randf_range(0.0, TAU),
-				"crown_style": ProcTree.CROWN_LOWPOLY_FLAT_CLUSTERS,
-			})
-		if tree == null:
+		var use_oak := rng.randf() < 0.55
+		var ps: PackedScene = _theme.prop_tree_oak if use_oak else _theme.prop_tree_fir
+		if ps == null:
+			ps = _theme.prop_tree_fir if use_oak else _theme.prop_tree_oak
+		if ps == null:
 			continue
-		tree.name = "Tree_%d" % made
-		tree.position = Vector3(x, 0.0, z)
-		tree.rotation_degrees = Vector3(0.0, rng.randf_range(0.0, 360.0), 0.0)
-		_shadows(tree, true)
-		parent.add_child(tree)
-		made += 1
-	_trees = made
-
-
-## 遗迹里程碑：只在前景侧翼（玩家侧）摆 2~3 组，压住画面下沿的重量。
-func _build_ruins() -> void:
-	if _theme == null or _theme.prop_ruin_milestone == null:
-		return
-	var count := int(_num("ruin_count", 0))
-	if count <= 0:
-		return
-	var holder := Node3D.new()
-	holder.name = "Ruins"
-	add_child(holder)
-	var rng := _rng(53)
-	for i in count:
-		var inst := _theme.prop_ruin_milestone.instantiate() as Node3D
+		var s := rng.randf_range(TREE_SCALE.x, TREE_SCALE.y) * mult
+		var inst := EnvReforge.place(holder, ps, p.x, p.y, rng.randf_range(0.0, 360.0), s,
+			"Tree_%d" % _trees)
 		if inst == null:
 			continue
-		inst.name = "Ruin_%d" % i
-		var t := float(i) / float(maxi(count - 1, 1))
-		var z := lerpf(-10.5, 10.5, t) + rng.randf_range(-0.8, 0.8)
-		inst.position = Vector3(_deploy_player - rng.randf_range(3.5, 6.5), 0.0, z)
-		inst.rotation_degrees = Vector3(0.0, rng.randf_range(-40.0, 40.0), 0.0)
-		var s := rng.randf_range(1.0, 1.45)
-		inst.scale = Vector3(s, s, s)
-		_shadows(inst, true)
-		holder.add_child(inst)
-		_ruins += 1
+		_tree_nodes.append(inst)
+		placed.append(p)
+		_trees += 1
+		made += 1
+
+
+# ===========================================================================
+# 碎石：Chip / Flake —— 岩脚与树根附近 + 环带随机
+# ===========================================================================
+func _build_pebbles() -> void:
+	if _theme == null:
+		return
+	var holder := Node3D.new()
+	holder.name = "Pebbles"
+	add_child(holder)
+	var rng := _rng(59)
+	var want := maxi(int(_num("pebble_count", 22)), 0)
+	var made := 0
+	var anchors: Array[Node3D] = []
+	for n in _rock_nodes:
+		anchors.append(n)
+	for n in _tree_nodes:
+		anchors.append(n)
+	var i := 0
+	var tries := want * 16
+	while made < want and i < tries:
+		i += 1
+		var p := Vector2.ZERO
+		if not anchors.is_empty() and rng.randf() < 0.62:
+			var a := anchors[rng.randi_range(0, anchors.size() - 1)]
+			var ang := rng.randf_range(0.0, TAU)
+			var rad := rng.randf_range(1.7, 2.9)
+			p = Vector2(a.position.x + cos(ang) * rad, a.position.z + sin(ang) * rad)
+		else:
+			p = _ring_sample(rng, 1.0, 4.0)
+		if _blocked_for_prop(p, 0.5):
+			continue
+		var use_chip := rng.randf() < 0.5
+		var ps: PackedScene = _theme.prop_rock_chip if use_chip else _theme.prop_rock_flake
+		if ps == null:
+			ps = _theme.prop_rock_flake if use_chip else _theme.prop_rock_chip
+		if ps == null:
+			continue
+		var inst := EnvReforge.place(holder, ps, p.x, p.y, rng.randf_range(0.0, 360.0),
+			rng.randf_range(0.85, 1.25), "Pebble_%d" % _pebbles)
+		if inst == null:
+			continue
+		_pebble_nodes.append(inst)
+		_pebbles += 1
+		made += 1
+
+
+# ===========================================================================
+# 草丛：G01A 五变体 MultiMesh —— 战场矩形做克制区，环带/岩脚/树根成簇
+# ===========================================================================
+func _build_grass() -> void:
+	if _theme == null or _theme.grass_variants.is_empty():
+		return
+	var field := EnvGrassField.new()
+	field.name = "GrassField"
+	field.variant_scenes = _theme.grass_variants
+	field.grass_density_mult = _num("grass_density", 1.0)
+	field.grass_scale_range = Vector2(0.92, 1.58)
+	field.base_count = int(_num("grass_base_count", 900))
+	field.cluster_count = int(_num("grass_cluster_count", 10))
+	field.cluster_radius = 2.5
+	field.seed_val = int(_num("scatter_seed", 20261212)) + 101
+	field.restrain_density = 0.14
+	field.restrain_scale = 0.60
+	field.wind_strength = 0.05
+	field.wind_speed = 1.3
+	field.sway_height = 0.5
+	field.grass_tint = Color(1, 1, 1)
+	field.value_mult = 0.92
+	field.cast_shadow = false
+	var pad := 8.0
+	field.area_rect = Rect2(_ring_front_x - pad, -(_ring_side_z + pad),
+		(_ring_back_x + pad) - (_ring_front_x - pad), (_ring_side_z + pad) * 2.0)
+	field.restrain_rects = [_rect.grow(0.5)]
+	var excl: Array[Rect2] = []
+	for n in _rock_nodes:
+		if is_instance_valid(n):
+			excl.append(EnvReforge.footprint_xz(n).grow(0.15))
+	for n in _pebble_nodes:
+		if is_instance_valid(n):
+			excl.append(EnvReforge.footprint_xz(n).grow(0.10))
+	for n in _tree_nodes:
+		if is_instance_valid(n):
+			var pp := (n as Node3D).position
+			excl.append(Rect2(pp.x - 0.95, pp.z - 0.95, 1.9, 1.9))
+	field.exclude_rects = excl
+	var centers: Array[Vector2] = []
+	for n in _rock_nodes:
+		if is_instance_valid(n):
+			centers.append(Vector2((n as Node3D).position.x, (n as Node3D).position.z))
+	for n in _tree_nodes:
+		if is_instance_valid(n):
+			centers.append(Vector2((n as Node3D).position.x, (n as Node3D).position.z))
+	field.cluster_centers = centers
+	field.auto_build = false
+	add_child(field)
+	field.rebuild()
+	_grass_field = field
+	_grass = field.instance_count()
+	_grass_batches = field.batch_count()
 
 
 # ===========================================================================
@@ -441,7 +464,6 @@ func _banner(parent: Node3D, at: Vector3, pole_col: Color, cloth_col: Color, yaw
 	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	cmat.roughness = 0.94
 	cmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	# 旗面**不做自发光**（Glow 阈值 1.20 下会烧成白块），靠漫反射读阵营色。
 	cm.material_override = cmat
 	cm.position = at + Vector3(0.0, h * 0.68, 0.0)
 	cm.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
@@ -450,28 +472,75 @@ func _banner(parent: Node3D, at: Vector3, pole_col: Color, cloth_col: Color, yaw
 
 
 # ===========================================================================
-# 小工具
+# 采样 / 禁区小工具
 # ===========================================================================
-## 撒点禁区：整块行军带（两条部署线之间 + 折排纵深余量）。绝不许有东西长在里面。
-func _banned_rects() -> Array[Rect2]:
-	var x0 := minf(_deploy_player, _deploy_enemy) - 10.0
-	var x1 := maxf(_deploy_player, _deploy_enemy) + 10.0
-	var out: Array[Rect2] = []
-	out.append(Rect2(Vector2(x0, -MARCH_HALF_Z), Vector2(x1 - x0, MARCH_HALF_Z * 2.0)))
-	return out
+## 硬禁区：整块战场矩形 + 行军带（±MARCH_HALF_Z）—— 任何"会挡路/会穿插"的东西都不进去。
+func _banned_rect() -> Rect2:
+	return _rect.grow(1.0)
 
 
-## 围合环带的外框（内圈由 banned 挡住）：以战场矩形为中心外扩 outer 米。
-func _ring_band(outer: float) -> Rect2:
-	return Rect2(_rect.position - Vector2(outer, outer),
-		_rect.size + Vector2(outer, outer) * 2.0)
+func _banned_margin_rect(margin: float) -> Rect2:
+	return _rect.grow(1.0 + margin)
 
 
-func _in_any(list: Array[Rect2], x: float, z: float) -> bool:
-	for r in list:
-		if r.has_point(Vector2(x, z)):
+## 该点是否不允许放摆件（战场矩形内 / 行军带 / 离树太近）。
+func _blocked_for_prop(p: Vector2, margin: float) -> bool:
+	if absf(p.y) < MARCH_HALF_Z + margin:
+		return true
+	if _banned_margin_rect(margin).has_point(p):
+		return true
+	for a in _rock_nodes:
+		if Vector2(a.position.x, a.position.z).distance_to(p) < 1.9 + margin:
+			return true
+	for a in _tree_nodes:
+		if Vector2(a.position.x, a.position.z).distance_to(p) < 1.6 + margin:
 			return true
 	return false
+
+
+## 在围合环带（环线 ±band 米）上随机采样一点。
+func _ring_sample(rng: RandomNumberGenerator, band_in: float, band_out: float) -> Vector2:
+	var side := rng.randi_range(0, 3)
+	var off := rng.randf_range(-band_in, band_out)
+	match side:
+		0:
+			return Vector2(_ring_back_x + off, rng.randf_range(-_ring_side_z, _ring_side_z))
+		1:
+			return Vector2(_ring_front_x - off, rng.randf_range(-_ring_side_z, _ring_side_z))
+		2:
+			return Vector2(rng.randf_range(_ring_front_x, _ring_back_x), _ring_side_z + off)
+		_:
+			return Vector2(rng.randf_range(_ring_front_x, _ring_back_x), -_ring_side_z - off)
+
+
+## 树环带采样：只落在战场矩形之外（树环更外扩）。近相机下沿（z > side+10）不种大树。
+func _tree_sample(rng: RandomNumberGenerator) -> Vector2:
+	for _k in 24:
+		var side := rng.randi_range(0, 3)
+		var px := 0.0
+		var pz := 0.0
+		match side:
+			0:
+				px = _tree_back_x + rng.randf_range(0.0, 14.0)
+				pz = rng.randf_range(-_tree_side_z - 12.0, _tree_side_z + 12.0)
+			1:
+				px = _tree_front_x - rng.randf_range(0.0, 14.0)
+				pz = rng.randf_range(-_tree_side_z - 12.0, _tree_side_z + 12.0)
+			2:
+				px = rng.randf_range(_tree_front_x, _tree_back_x)
+				pz = _tree_side_z + rng.randf_range(0.0, 12.0)
+			_:
+				px = rng.randf_range(_tree_front_x, _tree_back_x)
+				pz = -_tree_side_z - rng.randf_range(0.0, 12.0)
+		# 硬性同步：只禁行军带（|z| ≤ MARCH_HALF_Z + 2），树可以长在战场纵深后方
+		# （|z| ≥ tree_ring_side_m）当围合背景 —— 单位永远走不到那里。
+		if absf(pz) < MARCH_HALF_Z + 2.0:
+			continue
+		# 前后两侧（X 环）已在战场矩形之外；保险再拒一次部署线包络。
+		if px > _rect.position.x and px < _rect.end.x and absf(pz) < MARCH_HALF_Z + 4.0:
+			continue
+		return Vector2(px, pz)
+	return Vector2(_tree_back_x + 6.0, rng.randf_range(-_tree_side_z, _tree_side_z))
 
 
 ## 变体数值读取：变体为空时退回到"中性默认"（不是调参，是兜底）。
@@ -485,59 +554,3 @@ func _rng(salt: int) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()
 	r.seed = int(_num("scatter_seed", 20261212)) + salt
 	return r
-
-
-func _shadows(root: Node, on: bool) -> void:
-	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on \
-		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var stack: Array[Node] = [root]
-	while not stack.is_empty():
-		var n: Node = stack.pop_back()
-		var mi := n as MeshInstance3D
-		if mi != null:
-			mi.cast_shadow = mode
-		for c in n.get_children():
-			stack.append(c)
-
-
-## 组合 AABB（节点本地空间）：低矮摆件的高度校验用，量的是**真实网格**，不是猜的。
-func _visual_aabb(root: Node) -> AABB:
-	var acc := AABB()
-	var has := false
-	var stack: Array = [[root, Transform3D.IDENTITY]]
-	while not stack.is_empty():
-		var item: Array = stack.pop_back()
-		var n: Node = item[0]
-		var xf: Transform3D = item[1]
-		var n3 := n as Node3D
-		if n3 != null and n != root:
-			xf = xf * n3.transform
-		var mi := n as MeshInstance3D
-		if mi != null and mi.mesh != null:
-			var box := _xf_aabb(xf, mi.mesh.get_aabb())
-			acc = acc.merge(box) if has else box
-			has = true
-		for c in n.get_children():
-			stack.append([c, xf])
-	return acc
-
-
-func _xf_aabb(xf: Transform3D, box: AABB) -> AABB:
-	var out := AABB()
-	var first := true
-	for i in 8:
-		var p := box.position + Vector3(
-			box.size.x if (i & 1) != 0 else 0.0,
-			box.size.y if (i & 2) != 0 else 0.0,
-			box.size.z if (i & 4) != 0 else 0.0)
-		var w := xf * p
-		if first:
-			out = AABB(w, Vector3.ZERO)
-			first = false
-		else:
-			var lo := Vector3(minf(out.position.x, w.x), minf(out.position.y, w.y),
-				minf(out.position.z, w.z))
-			var hi := Vector3(maxf(out.end.x, w.x), maxf(out.end.y, w.y),
-				maxf(out.end.z, w.z))
-			out = AABB(lo, hi - lo)
-	return out

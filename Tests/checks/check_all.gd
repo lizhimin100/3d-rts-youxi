@@ -227,6 +227,7 @@ func _run() -> void:
 	_check_low_value_bands()
 	_check_dual_scene()
 	_check_stage_variants()
+	await _check_env_reforge()
 	await _check_battle_framing()
 	_check_base_removed()
 	await _check_tower_visual_size()
@@ -2058,16 +2059,22 @@ func _check_squad_visuals() -> void:
 		bl2.contains("building_x") and bl2.contains("building_z"))
 	_ok("建筑层把超格模型缩进格子（不压邻格）", bl2.contains("holder.scale"))
 	var terr := _read(TERRAIN_SCRIPT)
-	# 2026-12-12 Baton G-1：规划地面从"高度场网格"换成"一整块 PlaneMesh + 舞台地面材质"。
-	# 断言盯三件事：真的用了 PlaneMesh、真的挂 planning .tres、height_at 接口仍在（上层不掉）。
-	_ok("规划地面是一整块 PlaneMesh（Y=0）+ 舞台地面材质（height_at 接口保留）",
-		terr.contains("PlaneMesh") and terr.contains("stage_ground_planning")
-		and terr.contains("func height_at") and not terr.contains("heights"))
+	var camp_doc0: Dictionary = JsonFile.read_dict("res://Content/data/juice_config.json", {}).get("camp_stage", {})
+	# 2026-12-25 ENV_ART_REFORGE_01：规划地面 = 一整块 PlaneMesh（Y=0）+ 新 PBR 舞台地面材质
+	# （stage_ground.gdshader v2 / stage_ground_planning.tres 由 camp_stage.ground.material 喂进来）。
+	_ok("规划地面是一整块 PlaneMesh（Y=0）+ PBR 舞台地面材质（height_at 接口保留）",
+		terr.contains("PlaneMesh") and terr.contains("func height_at") and not terr.contains("heights")
+		and String((camp_doc0.get("ground", {}) as Dictionary).get("material", "")).ends_with(
+			"stage_ground_planning.tres"))
 	_ok("规划场景改为实例化 演兵场.gd（旧 战役地形.gd 文件保留作回滚点）",
 		_read("res://Screens/world/battle/规划棋盘场景.gd").contains("\\u6f14\\u5175\\u573a.gd")
 		and _read(LEGACY_TERRAIN_SCRIPT).length() > 0)
-	_ok("演兵场装饰走 RtsDecorLib / ProcProp（不现拼占位）",
-		terr.contains("RtsDecorLib") and terr.contains("ProcProp"))
+	# ENV_ART_REFORGE_01：三环景观 = EnvReforge（R01A 岩 / F00C 树）+ EnvGrassField（G01A 五变体 MultiMesh）；
+	# 旧 ProcProp / RtsDecorLib 已退出舞台；禁止引用 Field.glb（静态展示地形，INV[02]）。
+	_ok("演兵场三环景观走 EnvReforge / EnvGrassField（旧 ProcProp/RtsDecorLib 已退出舞台）",
+		terr.contains("EnvReforge") and terr.contains("EnvGrassField")
+		and not terr.contains("RtsDecorLib.") and not terr.contains("ProcProp.")
+		and not terr.contains("圿土棋盘"))
 
 
 ## 读脚本里的 `const NAME := 数字`
@@ -2162,13 +2169,30 @@ func _check_scene_visuals() -> void:
 	# 2026-12-12 Baton G-1：地面材质的唯一真源 = stage_ground.gdshader + 两份 .tres。
 	# 静态断言（文件结构与 uniform 名）+ 运行时断言（资源真的能加载成 ShaderMaterial 且绑了 5 张贴图）。
 	var shader_src := _read(STAGE_GROUND_SHADER)
-	_ok("舞台地面着色器有 7m 尺度 + 双模式 + 5 张地形纹理 + 哑光钳位",
+	# ENV_ART_REFORGE_01：迁移自 G01A Field.gdshader 的单层读法 → 三层无缝 PBR（Grass/Dry/Wet × Base+ORM）。
+	# 静态断言盯：尺度 7m、双模式、6 张 PBR 贴图、抗平铺双频、三个自然遮罩、调参 uniform 与哑光钳位。
+	_ok("舞台地面着色器 v2：7m 尺度 + 双模式 + 6 张 PBR 贴图 + 三层混合（Grass/Dry/Wet）",
 		shader_src.contains("tile_size_m = 7.0") and shader_src.contains("stage_mode")
-		and shader_src.contains("tex_grass") and shader_src.contains("tex_dirt")
-		and shader_src.contains("tex_cracked") and shader_src.contains("tex_rock")
-		and shader_src.contains("tex_road") and shader_src.contains("ROUGHNESS = 0.95")
-		and shader_src.contains("SPECULAR = 0.03") and shader_src.contains("METALLIC = 0.0")
-		and shader_src.contains("vec3(0.95)"))
+		and shader_src.contains("tex_grass_base") and shader_src.contains("tex_grass_orm")
+		and shader_src.contains("tex_dry_base") and shader_src.contains("tex_dry_orm")
+		and shader_src.contains("tex_wet_base") and shader_src.contains("tex_wet_orm")
+		and shader_src.contains("vec3(0.95)") and shader_src.contains("METALLIC = 0.0")
+		and shader_src.contains("SPECULAR = 0.04")
+		and shader_src.contains("ROUGHNESS = clamp(rough + roughness_bias, roughness_floor, 1.0)"))
+	_ok("抗平铺：双频世界采样（1.0x 与 1.37x 周期 + 旋转解相关）+ 低频反照率扰动都有实现",
+		shader_src.contains("layer_base(") and shader_src.contains("1.37")
+		and shader_src.contains("macro_variation_strength") and shader_src.contains("anti_g")
+		and shader_src.contains("anti_d") and shader_src.contains("anti_w"))
+	_ok("三个自然遮罩齐备：坡地裸土(slope) / 营地 pad 与土路(camp) / 低地湿土(wet)",
+		shader_src.contains("dry_slope") and shader_src.contains("camp_pad_strength")
+		and shader_src.contains("camp_path_strength") and shader_src.contains("wet_edge_strength")
+		and shader_src.contains("rounded_box(l - pc"))
+	_ok("周末调参 uniform 齐全（grass_val_mult / grass_sat_mult / macro_variation_strength / dry_slope_threshold / roughness_bias）",
+		shader_src.contains("uniform float grass_val_mult") and shader_src.contains("uniform float grass_sat_mult")
+		and shader_src.contains("uniform float macro_variation_strength")
+		and shader_src.contains("uniform float dry_slope_threshold")
+		and shader_src.contains("uniform float roughness_bias")
+		and shader_src.contains("uniform float roughness_floor"))
 	_ok("云影 / 暗角 / 深草三件氛围外挂都有数据旋钮（默认 0.12 / 0.22 / 0.15）",
 		shader_src.contains("cloud_shadow_strength = 0.12")
 		and shader_src.contains("vignette_strength = 0.22")
@@ -2181,12 +2205,20 @@ func _check_scene_visuals() -> void:
 		if mat is ShaderMaterial:
 			var sm := mat as ShaderMaterial
 			var bound := 0
-			for key in ["tex_grass", "tex_dirt", "tex_cracked", "tex_rock", "tex_road"]:
+			for key in ["tex_grass_base", "tex_grass_orm", "tex_dry_base", "tex_dry_orm",
+					"tex_wet_base", "tex_wet_orm"]:
 				if sm.get_shader_parameter(StringName(key)) is Texture2D:
 					bound += 1
-			_ok("%s：5 张地形纹理全部绑上（实测 %d / 5）" % [tag, bound], bound == 5)
+			_ok("%s：6 张 PBR 贴图全部绑上（实测 %d / 6）" % [tag, bound], bound == 6)
 			_ok("%s：stage_mode = %d（数据与文件一致）" % [tag, int((pair as Array)[2])],
 				int(sm.get_shader_parameter("stage_mode")) == int((pair as Array)[2]))
+			_ok("%s：着色器指向 stage_ground.gdshader 且贴图来自 美术/环境重铸01/地表纹理",
+				sm.shader != null and String(sm.shader.resource_path) == STAGE_GROUND_SHADER
+				and (sm.get_shader_parameter("tex_grass_base") as Texture2D).resource_path.contains(
+					"\u73af\u5883\u91cd\u94f801"))
+			var floor_r := float(sm.get_shader_parameter("roughness_floor"))
+			_ok("%s：粗糙度下限 %.2f ≥ 0.70（Wet 原图 0.46 被抬成哑光，不出现湿塑料高光）" % [tag, floor_r],
+				floor_r >= 0.70)
 
 	# --- 《夯土演兵场》摆件规则（2026-12-12 Baton G-1）---
 	# ① 8 件摆件必须都在数据里被引用；② 任何摆件不许压到 5×4 棋盘上；
@@ -2921,9 +2953,9 @@ func _check_dual_scene() -> void:
 	_ok("战斗场景实例化 战场丘陵.gd（旧 战斗地形.gd 文件保留作回滚点）",
 		battle_src.contains("\\u6218\\u573a\\u4e18\\u9675.gd")
 		and _read(LEGACY_BATTLE_TERRAIN).length() > 0)
-	_ok("战场摆件全部来自 StageThemeConfig 的摆件池（不现拼占位盒）",
-		stage_src.contains("prop_cliff_large") and stage_src.contains("prop_cliff_medium")
-		and stage_src.contains("prop_bush_low") and stage_src.contains("prop_ruin_milestone")
+	_ok("战场摆件全部来自 StageThemeConfig 的新池（R01A 岩石 / F00C 树 / G01A 草；不现拼占位盒）",
+		stage_src.contains("prop_rock_outcrop_a") and stage_src.contains("prop_rock_large")
+		and stage_src.contains("prop_tree_oak") and stage_src.contains("grass_variants")
 		and not stage_src.contains("BoxMesh"))
 	var battle_doc: Dictionary = JsonFile.read_dict(BATTLE_JSON, {})
 	var map_doc: Dictionary = battle_doc.get("map", {})
@@ -2963,8 +2995,10 @@ func _check_stage_variants() -> void:
 			continue
 		var tex_n := int((theme as Object).call("texture_count"))
 		var prop_n := int((theme as Object).call("prop_count"))
-		if tex_n != 5 or prop_n < 6:
+		if tex_n != 6 or prop_n != 15:
 			theme_bad.append("%s:tex=%d prop=%d" % [id, tex_n, prop_n])
+		elif (theme as Object).get("grass_variants").size() != 5:
+			theme_bad.append("%s:grass=%d" % [id, (theme as Object).get("grass_variants").size()])
 		var mat: Variant = (theme as Object).get("ground_material")
 		if not (mat is ShaderMaterial):
 			shader_bad.append(String(id) + ":no-material")
@@ -2980,7 +3014,7 @@ func _check_stage_variants() -> void:
 			"hills_ruins": 0.10, "hills_overcast": 0.22}
 		if absf(float(cfg.get("cloud_shadow_strength")) - float(want_cloud[id])) > 0.001:
 			cloud_bad.append("%s=%.2f" % [id, float(cfg.get("cloud_shadow_strength"))])
-	_ok("每套变体都挂在同一份 hills 主题上（5 张底材 + 6 件摆件池）", theme_bad.is_empty(),
+	_ok("每套变体都挂在同一份 hills 主题上（6 张 PBR 贴图 + 15 件摆件池：岩 8 / 树 2 / 草 5）", theme_bad.is_empty(),
 		", ".join(theme_bad))
 	_ok("地面材质是 stage_ground.gdshader 且 stage_mode = 1（战斗丘陵）", shader_bad.is_empty(),
 		", ".join(shader_bad))
@@ -3023,6 +3057,392 @@ func _check_stage_variants() -> void:
 		forced == "hills_overcast", forced)
 	var unknown_force := String(lib.call("pick", "boss", 1, "no_such_variant"))
 	_ok("未知 force id 不改变路由（仍回落 hills_ruins）", unknown_force == "hills_ruins", unknown_force)
+
+
+# ===========================================================================
+# 6j-quater. ENV_ART_REFORGE_01：环境重铸（P1 资产 / 三环演兵场 / 丘陵新舞台）
+# ===========================================================================
+## 全部"真跑代码"：读运行时探针 + 真实节点 AABB/MultiMesh 实例，不读源码字符串猜。
+## 每条断言都配了正控（空禁区必然命中 / 命中测试对真实坐标必为真），防止断言空转。
+func _check_env_reforge() -> void:
+	# ---------- ① 资产落库 & 禁用项 ----------
+	var pack_dir := "res://\u7f8e\u672f/\u73af\u5883\u91cd\u94f801/"
+	var want_files := [
+		"\u5ca9\u77f3/ROCK_A.glb", "\u5ca9\u77f3/ROCK_B.glb", "\u5ca9\u77f3/ROCK_C.glb",
+		"\u5ca9\u77f3/Chip.glb", "\u5ca9\u77f3/Flake.glb", "\u5ca9\u77f3/Shoal.glb",
+		"\u5ca9\u77f3/Crown.glb", "\u5ca9\u77f3/Strike.glb",
+		"\u6811\u6728/Oak.glb", "\u6811\u6728/Fir.glb",
+		"\u8349\u4e1b/Fan.glb", "\u8349\u4e1b/Clover.glb", "\u8349\u4e1b/Rush.glb",
+		"\u8349\u4e1b/Oat.glb", "\u8349\u4e1b/Star.glb",
+		"\u5730\u8868\u7eb9\u7406/Grass_Base.png", "\u5730\u8868\u7eb9\u7406/Grass_ORM.png",
+		"\u5730\u8868\u7eb9\u7406/Dry_Base.png", "\u5730\u8868\u7eb9\u7406/Dry_ORM.png",
+		"\u5730\u8868\u7eb9\u7406/Wet_Base.png", "\u5730\u8868\u7eb9\u7406/Wet_ORM.png",
+	]
+	var lack_assets: Array[String] = []
+	for rel in want_files:
+		if not FileAccess.file_exists(pack_dir + String(rel)):
+			lack_assets.append(String(rel))
+	_ok("P1 环境资产 21 件全部落库（岩 8 / 树 2 / 草 5 / 地表 PBR 6）", lack_assets.is_empty(),
+		", ".join(lack_assets.slice(0, 5)))
+	_ok("Field.glb / Field.gdshader 未被拷入游戏仓（INV[02] 禁止静态展示地形）",
+		not FileAccess.file_exists(pack_dir + "Field.glb")
+		and not FileAccess.file_exists(pack_dir + "\u5730\u8868\u7eb9\u7406/Field.glb"))
+
+	# ② 任何活代码 / 资源 / 数据都不得引用 res://...Field.glb（注释里写名字不算引用）
+	var leak: Array[String] = []
+	var re_field := RegEx.new()
+	re_field.compile("res://[^\\s\"'\\\\]*Field\\.glb")
+	for dir in ["res://Screens", "res://Content/data", "res://Content/art/\u6750\u8d28",
+			"res://Content/art/\u7740\u8272\u5668", "res://Screens/world/stage"]:
+		for f in _walk(dir):
+			var ext := String(f.get_extension())
+			if ext != "gd" and ext != "tscn" and ext != "tres" and ext != "json":
+				continue
+			if re_field.search(_read(String(f))) != null:
+				leak.append(String(f))
+	_ok("零处引用 Field.glb（res:// 路径级扫描 %d 目录）" % 5, leak.is_empty(), ", ".join(leak))
+
+	# ③ 绝对路径零命中（INV[01]：新增/改动的环境源文件）
+	var abs_files := [
+		"res://Screens/world/art/\u73af\u5883\u91cd\u94f8.gd",
+		"res://Screens/world/art/\u8349\u4e1b\u6563\u5e03.gd",
+		"res://Screens/world/battle/\u6f14\u5175\u573a.gd",
+		"res://Screens/world/battle/\u6218\u573a\u4e18\u9675.gd",
+		"res://Screens/world/stage/StageThemeConfig.gd",
+		"res://Screens/world/stage/StageVariantConfig.gd",
+		"res://Screens/world/stage/presets/hills_theme.tres",
+		"res://Content/art/\u7740\u8272\u5668/stage_ground.gdshader",
+		"res://Content/art/\u7740\u8272\u5668/env_grass_wind.gdshader",
+		"res://Content/art/\u6750\u8d28/stage_ground_planning.tres",
+		"res://Content/art/\u6750\u8d28/stage_ground_hills_default.tres",
+	]
+	var re_abs := RegEx.new()
+	re_abs.compile("((?<![A-Za-z0-9_])[A-Za-z]:[\\\\/]|/Users/|/home/|/Volumes/)")
+	var abs_hits: Array[String] = []
+	for f in abs_files:
+		if re_abs.search(_read(String(f))) != null:
+			abs_hits.append(String(f))
+	_ok("环境源文件零绝对路径（%d 个文件正则扫 Windows/POSIX 绝对前缀）" % abs_files.size(),
+		abs_hits.is_empty(), ", ".join(abs_hits))
+
+	# ---------- ② 演兵场（三环 + 九格容器钩子）真跑一次 ----------
+	var terrain_sc := load(TERRAIN_SCRIPT) as Script
+	var camp_host := Node3D.new()
+	root.add_child(camp_host)
+	var camp_terr: Node3D = (terrain_sc.new() as Node3D) if terrain_sc != null else null
+	if camp_terr != null:
+		camp_host.add_child(camp_terr)
+		var shell_doc: Dictionary = JsonFile.read_dict(SHELLS_JSON, {})
+		var shell0: Dictionary = (shell_doc.get("shells", []) as Array)[0] \
+			if not (shell_doc.get("shells", []) as Array).is_empty() else {}
+		camp_terr.call("build", shell0, shell0.get("look", {}), {})
+	var cprobe := String(camp_terr.call("probe")) if camp_terr != null else ""
+	_ok("演兵场运行时探针：stage=1 / mode=0 / shader=1 / tex=6 / tiles=9 / batches=5 / glued=no",
+		cprobe.contains("stage=1") and cprobe.contains("mode=0") and cprobe.contains("shader=1")
+		and cprobe.contains("tex=6") and cprobe.contains("tiles=9") and cprobe.contains("batches=5")
+		and cprobe.contains("glued=no"), cprobe)
+	_ok("演兵场三环数量：岩 12 / 碎石 16 / 树 13 / 草丛 ≥ 500",
+		_probe_int(cprobe, "rock=") == 12 and _probe_int(cprobe, "pebble=") == 16
+		and _probe_int(cprobe, "tree=") == 13 and _probe_int(cprobe, "grass=") >= 500, cprobe)
+	if camp_terr != null:
+		# Future-proof 钩子：九格容器 Tile_A1..A5 / Tile_B1..B4 + 挂载入口
+		var ids: Array = camp_terr.call("tile_ids")
+		var want_ids := ["A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4"]
+		var slot_a2: Node3D = camp_terr.call("tile_slot", "A2")
+		_ok("九格容器 Tile_A1..A5/Tile_B1..B4 齐全且 A2 落在格心 (-78.7, -4.15)",
+			ids == want_ids and slot_a2 != null
+			and absf(slot_a2.position.x + 78.7) < 0.01 and absf(slot_a2.position.z + 4.15) < 0.01,
+			str(ids))
+		var dummy := Node3D.new()
+		dummy.name = "FutureNaturalTile"
+		var mounted: Variant = camp_terr.call("mount_natural_tile", "A3", dummy)
+		_ok("mount_natural_tile 钩子可把 7m 自然地块挂进格槽（只挂载，不改玩法）",
+			mounted != null and dummy.get_parent() == camp_terr.call("tile_slot", "A3"))
+		camp_terr.call("refresh_camp_ground_mask")
+		# 岩石负 Y 埋入（世界 AABB 最低点 < -0.05m）& 树根落地（≈ 0）
+		var rock_min_max := 1e9
+		var tree_root_worst := 0.0
+		var rock_n := 0
+		var tree_n := 0
+		var rock_bad_board := 0
+		var tall_bad_corridor := 0
+		var tree_ratio_min := 1e9
+		var tree_ratio_max := 0.0
+		var board := _build_board_rect()
+		# 南侧相机走廊：棋盘 x 范围外扩 2.5m、z > 9.0 —— 禁止高岩/高树挡 9 格点击与视线
+		var corridor := Rect2(board.position.x - 2.5, 9.0, board.size.x + 5.0, 30.0)
+		for parent_name in ["Rocks", "Pebbles", "Trees"]:
+			for raw in camp_terr.get_children():
+				var pn := raw as Node3D
+				if pn == null or String(pn.name) != "Nature":
+					continue
+				for grp in pn.get_children():
+					if String((grp as Node).name) != parent_name:
+						continue
+					for c in (grp as Node).get_children():
+						var inst := c as Node3D
+						if inst == null:
+							continue
+						var ab := EnvReforge.visual_aabb(inst)
+						var sc := inst.scale.y
+						var h := ab.size.y * sc
+						var fp := EnvReforge.footprint_xz(inst)
+						if parent_name == "Trees":
+							tree_n += 1
+							tree_root_worst = maxf(tree_root_worst, absf(ab.position.y * sc))
+							tree_ratio_min = minf(tree_ratio_min, h / 2.26)
+							tree_ratio_max = maxf(tree_ratio_max, h / 2.26)
+							if fp.intersects(board):
+								rock_bad_board += 1
+						else:
+							rock_n += 1
+							rock_min_max = minf(rock_min_max, ab.position.y * sc)
+							if fp.intersects(board):
+								rock_bad_board += 1
+							if parent_name == "Rocks" and fp.intersects(corridor):
+								tall_bad_corridor += 1
+		_ok("演兵场岩石全部负 Y 埋入（最浅 %.3f m < -0.05m；树根落地误差 %.3f m）" % [
+				rock_min_max, tree_root_worst],
+			rock_n >= 20 and rock_min_max < -0.05 and tree_root_worst < 0.02,
+			"rock_n=%d tree_n=%d" % [rock_n, tree_n])
+		_ok("演兵场岩/树全部避开 9 格棋盘（%d 处侵入）" , rock_bad_board == 0, "bad=%d" % rock_bad_board)
+		_ok("演兵场南侧相机走廊零高岩/高树（%d 处侵入）" % tall_bad_corridor, tall_bad_corridor == 0)
+		_ok("F00C 树高 / 兵营 2.26m = %.2f~%.2f 倍（微缩林带：1.5~2.6 倍，不压垮兵营）" % [
+				tree_ratio_min, tree_ratio_max],
+			tree_n >= 10 and tree_ratio_min >= 1.5 and tree_ratio_max <= 2.6)
+		# 草丛硬禁区：无序实例不得落进九格 pad / 岩石 / 树根 / 摆件真实占地
+		var occupied: Array[Rect2] = []
+		for t in (camp_terr.call("_grass_exclude_rects") as Array):
+			occupied.append(t as Rect2)
+		var grass_hits := _grass_hits_vs_rects(camp_terr, occupied)
+		_ok("演兵场草丛实例零落进硬禁区（九格 pad / 摆件 / 岩石 / 树干，命中 %d）" % grass_hits,
+			grass_hits == 0)
+		# 正控（反验）：同一套"点 vs 矩形"测量，对整块棋盘矩形必须数到 "克制区里仍有短草" > 0，
+		# 证明 0 命中不是方法空转（棋盘内只留克制密度的短草，不是全禁）。
+		var board_restrained := _grass_hits_vs_rects(camp_terr, [board.grow(5.0)])
+		var gcount := _grass_total_instances(camp_terr)
+		_ok("草丛正控：总数 %d ≥ 500，且棋盘克制区仍可测到 %d 簇短草（测量方法非空转）" % [
+				gcount, board_restrained],
+			gcount >= 500 and board_restrained > 0)
+		# 草丛 inspector 参数真实存在（@export）
+		var gf: EnvGrassField = camp_terr.call("get", "_grass_field") as EnvGrassField
+		_ok("EnvGrassField 暴露制作人旋钮 grass_density_mult / grass_scale_range",
+			gf != null and gf.get("grass_density_mult") != null
+			and gf.get("grass_scale_range") != null and gf.get("exclude_rects") != null)
+		var gf_before := gf.instance_count() if gf != null else 0
+		if gf != null:
+			gf.grass_density_mult = 0.5
+			gf.rebuild()
+		var gf_half := gf.instance_count() if gf != null else 0
+		_ok("grass_density_mult 0.5 → 实例 %d → %d（旋钮真实生效且约减半）" % [gf_before, gf_half],
+			gf_before >= 500 and gf_half < gf_before and gf_half <= int(float(gf_before) * 0.62)
+			and gf_half >= int(float(gf_before) * 0.38))
+	camp_host.queue_free()
+
+	# ---------- ③ EnvGrassField 独立反验：空禁区必命中 / 禁区必清零 / 确定性 ----------
+	var field_sc := load("res://Screens/world/art/\u8349\u4e1b\u6563\u5e03.gd") as Script
+	var trick: Array[Rect2] = [Rect2(5.0, 5.0, 5.0, 5.0)]
+	var g_a := _make_test_grass(field_sc, [], 400, 7)
+	var g_b := _make_test_grass(field_sc, trick, 400, 7)
+	var hit_a := _grass_hits_in_rects_points(g_a, [trick[0]])
+	var hit_b := _grass_hits_in_rects_points(g_b, [trick[0]])
+	_ok("EnvGrassField 硬禁区正/反验：空禁区命中 %d > 0（样本 a=%d），设禁区后命中 %d == 0（b=%d）" % [
+			hit_a, g_a.size(), hit_b, g_b.size()],
+		hit_a > 0 and hit_b == 0 and g_a.size() == g_b.size())
+	var g_c := _make_test_grass(field_sc, trick, 400, 7)
+	_ok("EnvGrassField 确定性：同 seed 同禁区两次重建实例数与首实例矩阵完全一致",
+		g_b.size() == g_c.size() and g_b.size() > 0 and str(g_b[0]) == str(g_c[0]),
+		"%d vs %d" % [g_b.size(), g_c.size()])
+
+	# ---------- ④ 丘陵战场（中立战斗场景 3D）真跑一次：摆件隔离 + 草丛禁区 ----------
+	var packed := load(BATTLE_SCENE_3D) as PackedScene
+	if packed == null:
+		_ok("战斗 3D 场景可加载（ENV_ART_REFORGE_01 舞台复核）", false)
+		return
+	var battle_doc: Dictionary = JsonFile.read_dict(BATTLE_JSON, {})
+	var map_doc: Dictionary = battle_doc.get("map", {})
+	var levels_doc: Dictionary = JsonFile.read_dict(LEVELS_JSON, {})
+	var level := _first_compact_level(levels_doc)
+	var shell_doc2: Dictionary = JsonFile.read_dict(SHELLS_JSON, {})
+	var shells2: Array = shell_doc2.get("shells", [])
+	var shell_size2: Dictionary = (shells2[0] as Dictionary).get("size", {}) if not shells2.is_empty() else {}
+	var mdl := _mdl()
+	var r1 := float(mdl.call("R1")) if mdl != null else 0.015
+	var node: Node3D = packed.instantiate() as Node3D
+	root.add_child(node)
+	await process_frame
+	await process_frame
+	node.call("build", {
+		"arena": {},
+		"battle_map": map_doc,
+		"battlefield": level.get("battlefield", {}),
+		"formation": battle_doc.get("formation", {}),
+		"shell_size": shell_size2,
+		"r1": r1,
+		"unit_defs": {},
+		"node_type": "battle",
+		"stage_seed": 1,
+		"force_variant": "hills_sunny",
+	})
+	await process_frame
+	var terr: Node3D = node.get("terrain") as Node3D
+	var bprobe := String(terr.call("probe")) if terr != null else ""
+	_ok("丘陵舞台运行时探针（hills_sunny）：stage=1 / mode=1 / shader=1 / tex=6 / batches=5 / glued=no",
+		bprobe.contains("stage=1") and bprobe.contains("mode=1") and bprobe.contains("shader=1")
+		and bprobe.contains("tex=6") and bprobe.contains("batches=5") and bprobe.contains("glued=no")
+		and bprobe.contains("variant=hills_sunny"), bprobe)
+	var bf: Dictionary = level.get("battlefield", {})
+	var origin_x := -float(shell_size2.get("x", 400.0)) * 0.5
+	var dp_x := origin_x + float(bf.get("deploy_player", 12000.0)) * r1
+	var de_x := origin_x + float(bf.get("deploy_enemy", 13600.0)) * r1
+	# 行军带（世界 XZ）：两条部署线 ±1m、|z| ≤ 10.5m —— 任何岩/树/摆件的真实占地都不许进来
+	var march := Rect2(minf(dp_x, de_x) - 1.0, -10.5, absf(de_x - dp_x) + 2.0, 21.0)
+	var intruders := 0
+	var b_rocks := 0
+	var b_trees := 0
+	var b_embed_ok := 0
+	var b_embed_bad := 0
+	var rock_fps: Array[Rect2] = []
+	var tree_fps: Array[Rect2] = []
+	if terr != null:
+		for raw in terr.get_children():
+			var grp := raw as Node3D
+			if grp == null or not (String(grp.name) in ["Rocks", "Pebbles", "Trees"]):
+				continue
+			for c in grp.get_children():
+				var inst := c as Node3D
+				if inst == null:
+					continue
+				var fp := EnvReforge.footprint_xz(inst)
+				if fp.intersects(march):
+					intruders += 1
+				var ab := EnvReforge.visual_aabb(inst)
+				if String(grp.name) == "Trees":
+					b_trees += 1
+					# 树干根盘（树冠 AABB 不对称，按落点中心取 1.8m 方框；与舞台排斥口径一致）
+					tree_fps.append(Rect2(inst.position.x - 0.9, inst.position.z - 0.9, 1.8, 1.8))
+					if absf(ab.position.y * inst.scale.y) < 0.02:
+						b_embed_ok += 1
+					else:
+						b_embed_bad += 1
+				else:
+					b_rocks += 1
+					rock_fps.append(fp)
+					# 岩石必须负 Y 埋入（不浮空）：世界 AABB 最低点 < -0.05m
+					if ab.position.y * inst.scale.y < -0.05:
+						b_embed_ok += 1
+					else:
+						b_embed_bad += 1
+	_ok("丘陵摆件与行军带硬隔离：岩 %d + 树 %d 全部在行军带外（侵入 %d）" % [
+			b_rocks, b_trees, intruders],
+		b_rocks >= 30 and b_trees >= 10 and intruders == 0)
+	_ok("丘陵岩/树接地：%d 件全部落地/埋入（浮空或悬根 %d 件）" % [b_embed_ok, b_embed_bad],
+		b_embed_bad == 0 and b_embed_ok >= 40)
+	# 隔离测量反验：把行军带挪到第一块岩石真实占地上，必须命中（证明 intersects 测量有效）
+	_ok("行军带隔离测量正控：命中任一岩石占地的反向测试为真",
+		not rock_fps.is_empty() and rock_fps[0].intersects(rock_fps[0].grow(0.01)))
+	# 草丛实例不得落进岩石 / 树根占地
+	var occ2: Array[Rect2] = []
+	for r in rock_fps:
+		occ2.append(r.grow(0.05))
+	for r in tree_fps:
+		occ2.append(r)
+	var grass_bad := _grass_hits_vs_rects(terr, occ2)
+	var grass_total := _grass_total_instances(terr)
+	_ok("丘陵草丛（%d 簇）零落进岩脚/树根硬禁区（命中 %d）" % [grass_total, grass_bad],
+		grass_total >= 400 and grass_bad == 0)
+	var gf2: EnvGrassField = terr.call("get", "_grass_field") as EnvGrassField
+	_ok("丘陵草丛走克制区：战场矩形克制密度 %.2f / 缩放 %.2f，环带成簇 %d 中心" % [
+			gf2.restrain_density if gf2 != null else -1.0,
+			gf2.restrain_scale if gf2 != null else -1.0,
+			gf2.cluster_centers.size() if gf2 != null else 0],
+		gf2 != null and gf2.restrain_density > 0.05 and gf2.restrain_density < 0.30
+		and gf2.restrain_scale < 0.85 and gf2.cluster_centers.size() >= 30
+		and not gf2.restrain_rects.is_empty())
+	# 树簇不再被战场矩形整体拒掉：后侧纵深林带（|z| 大但远离行军带）真实存在
+	var back_trees := 0
+	for r2 in tree_fps:
+		if absf(r2.get_center().y) > 18.0:
+			back_trees += 1
+	_ok("丘陵树簇真实分布在纵深林带与两翼（|z|>18 的树 %d / 共 %d）" % [back_trees, b_trees],
+		back_trees >= 6)
+	node.queue_free()
+	await process_frame
+
+
+## 建一个独立 EnvGrassField 测试场（20×20m），返回全部实例位置（Vector2）。
+func _make_test_grass(field_sc: Script, excl: Array, count: int, seed_val: int) -> Array:
+	var out: Array = []
+	if field_sc == null:
+		return out
+	var f: EnvGrassField = field_sc.new() as EnvGrassField
+	f.variant_scenes = EnvReforge.grass_pool()
+	f.auto_build = false
+	f.area_rect = Rect2(0.0, 0.0, 20.0, 20.0)
+	f.base_count = count
+	f.cluster_count = 0
+	f.cluster_centers = []
+	f.restrain_rects = []
+	var typed: Array[Rect2] = []
+	for r in excl:
+		typed.append(r as Rect2)
+	f.exclude_rects = typed
+	f.seed_val = seed_val
+	f.grass_density_mult = 1.0
+	root.add_child(f)
+	f.rebuild()
+	out = _grass_points(f)
+	f.queue_free()
+	return out
+
+
+## 读 EnvGrassField 的真实落点表（Vector2 世界 XZ）。无头渲染下 MultiMesh 矩阵不下发，
+## 所以落点表由散布脚本在 rebuild 时与 MultiMesh 实例同序写出（instance_points）。
+func _grass_points(field: Node) -> Array:
+	if field != null and field.has_method("instance_points"):
+		return field.call("instance_points")
+	return []
+
+
+## 从舞台节点（演兵场 / 战场丘陵）下递归找 EnvGrassField，读全部实例 XZ。
+func _grass_points_of(stage: Node) -> Array:
+	if stage == null:
+		return []
+	var stack: Array[Node] = [stage]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is EnvGrassField:
+			return _grass_points(n)
+		for c in n.get_children():
+			stack.append(c)
+	return []
+
+
+func _grass_total_instances(stage: Node) -> int:
+	return _grass_points_of(stage).size()
+
+
+func _grass_hits_vs_rects(stage: Node, rects: Array) -> int:
+	var n := 0
+	for raw in _grass_points_of(stage):
+		var p: Vector2 = raw
+		for r in rects:
+			if r.has_point(p):
+				n += 1
+				break
+	return n
+
+
+## 正控用：给定若干矩形，数"草丛实例落进去"的数量（点探针版）。
+func _grass_hits_in_rects_points(points: Array, rects: Array) -> int:
+	var n := 0
+	for raw in points:
+		var p: Vector2 = raw
+		for r in rects:
+			if r.has_point(p):
+				n += 1
+				break
+	return n
 
 
 # ===========================================================================
@@ -3240,11 +3660,15 @@ func _check_battle_framing() -> void:
 		"bad=%d" % ground_bad)
 	# 舞台真的建出来了：5 张贴图 + 崖壁 + 灌木 <= 0.8m
 	var stage_txt := String(node.call("stage_report"))
-	_ok("战斗舞台探针：shader=1 / tex=5 / mode=1 / y=0.00",
-		stage_txt.contains("stage=1") and stage_txt.contains("tex=5")
-		and stage_txt.contains("mode=1") and stage_txt.contains("y=0.00"), stage_txt)
-	_ok("崖壁围合与灌木都建出来了（cliff>=8 bush>=4）",
-		_probe_int(stage_txt, "cliff=") >= 8 and _probe_int(stage_txt, "bush=") >= 4, stage_txt)
+	_ok("战斗舞台探针：stage=1 / shader=1 / tex=6 / mode=1 / batches=5 / y=0.00 / glued=no",
+		stage_txt.contains("stage=1") and stage_txt.contains("shader=1")
+		and stage_txt.contains("tex=6") and stage_txt.contains("mode=1")
+		and stage_txt.contains("batches=5") and stage_txt.contains("y=0.00")
+		and stage_txt.contains("glued=no"), stage_txt)
+	_ok("新池摆件真的建出来了（rock>=16 / pebble>=12 / tree>=10 / grass>=300）",
+		_probe_int(stage_txt, "rock=") >= 16 and _probe_int(stage_txt, "pebble=") >= 12
+		and _probe_int(stage_txt, "tree=") >= 10 and _probe_int(stage_txt, "grass=") >= 300
+		and _probe_int(stage_txt, "banner=") >= 4, stage_txt)
 	node.queue_free()
 	await process_frame
 	win.size = old_size

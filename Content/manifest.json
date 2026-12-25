@@ -934,6 +934,14 @@
 			"size": 20
 		},
 		{
+			"path": "Screens/world/art/环境重铸.gd",
+			"size": 5786
+		},
+		{
+			"path": "Screens/world/art/环境重铸.gd.uid",
+			"size": 19
+		},
+		{
 			"path": "Screens/world/art/程序动画.gd",
 			"size": 13154
 		},
@@ -971,6 +979,14 @@
 		},
 		{
 			"path": "Screens/world/art/自然材质.gd.uid",
+			"size": 20
+		},
+		{
+			"path": "Screens/world/art/草丛散布.gd",
+			"size": 8512
+		},
+		{
+			"path": "Screens/world/art/草丛散布.gd.uid",
 			"size": 20
 		},
 		{
@@ -1027,7 +1043,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战场丘陵.gd",
-			"size": 21756
+			"size": 22152
 		},
 		{
 			"path": "Screens/world/battle/战场丘陵.gd.uid",
@@ -1099,7 +1115,7 @@
 		},
 		{
 			"path": "Screens/world/battle/演兵场.gd",
-			"size": 19950
+			"size": 27176
 		},
 		{
 			"path": "Screens/world/battle/演兵场.gd.uid",
@@ -1127,27 +1143,27 @@
 		},
 		{
 			"path": "Screens/world/stage/presets/hills_overcast.tres",
-			"size": 1974
+			"size": 2300
 		},
 		{
 			"path": "Screens/world/stage/presets/hills_pass.tres",
-			"size": 1972
+			"size": 2257
 		},
 		{
 			"path": "Screens/world/stage/presets/hills_ruins.tres",
-			"size": 2028
+			"size": 2298
 		},
 		{
 			"path": "Screens/world/stage/presets/hills_sunny.tres",
-			"size": 1879
+			"size": 2247
 		},
 		{
 			"path": "Screens/world/stage/presets/hills_theme.tres",
-			"size": 2700
+			"size": 3789
 		},
 		{
 			"path": "Screens/world/stage/StageThemeConfig.gd",
-			"size": 3354
+			"size": 4321
 		},
 		{
 			"path": "Screens/world/stage/StageThemeConfig.gd.uid",
@@ -1155,7 +1171,7 @@
 		},
 		{
 			"path": "Screens/world/stage/StageVariantConfig.gd",
-			"size": 7160
+			"size": 8332
 		},
 		{
 			"path": "Screens/world/stage/StageVariantConfig.gd.uid",
@@ -2135,7 +2151,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 626374
+			"size": 647802
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2143,7 +2159,7 @@
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd",
-			"size": 49346
+			"size": 51067
 		},
 		{
 			"path": "Tests/checks/shot_runner.gd.uid",
@@ -2559,7 +2575,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 32244
+			"size": 37964
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -2587,7 +2603,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 314401
+			"size": 331300
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2643,7 +2659,7 @@
 		},
 		{
 			"path": "Content/keys/assets.json",
-			"size": 11947
+			"size": 12022
 		},
 		{
 			"path": "addons/map_shell_editor/plugin.cfg",

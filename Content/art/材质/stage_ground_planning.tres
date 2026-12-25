@@ -1,47 +1,63 @@
-[gd_resource type="ShaderMaterial" load_steps=7 format=3]
+[gd_resource type="ShaderMaterial" load_steps=8 format=3]
 
 [ext_resource type="Shader" path="res://Content/art/着色器/stage_ground.gdshader" id="1_stage"]
-[ext_resource type="Texture2D" path="res://美术/地形纹理/grass_muted.png" id="2_grass"]
-[ext_resource type="Texture2D" path="res://美术/地形纹理/dirt_base.png" id="3_dirt"]
-[ext_resource type="Texture2D" path="res://美术/地形纹理/dirt_cracked.png" id="4_cracked"]
-[ext_resource type="Texture2D" path="res://美术/地形纹理/rock_ground.png" id="5_rock"]
-[ext_resource type="Texture2D" path="res://美术/地形纹理/road_flagstone.png" id="6_road"]
+[ext_resource type="Texture2D" path="res://美术/环境重铸01/地表纹理/Grass_Base.png" id="2_grass_base"]
+[ext_resource type="Texture2D" path="res://美术/环境重铸01/地表纹理/Grass_ORM.png" id="3_grass_orm"]
+[ext_resource type="Texture2D" path="res://美术/环境重铸01/地表纹理/Dry_Base.png" id="4_dry_base"]
+[ext_resource type="Texture2D" path="res://美术/环境重铸01/地表纹理/Dry_ORM.png" id="5_dry_orm"]
+[ext_resource type="Texture2D" path="res://美术/环境重铸01/地表纹理/Wet_Base.png" id="6_wet_base"]
+[ext_resource type="Texture2D" path="res://美术/环境重铸01/地表纹理/Wet_ORM.png" id="7_wet_orm"]
 
 [resource]
 resource_name = "StageGroundPlanning"
 render_priority = 0
 shader = ExtResource("1_stage")
-shader_parameter/tex_grass = ExtResource("2_grass")
-shader_parameter/tex_dirt = ExtResource("3_dirt")
-shader_parameter/tex_cracked = ExtResource("4_cracked")
-shader_parameter/tex_rock = ExtResource("5_rock")
-shader_parameter/tex_road = ExtResource("6_road")
+shader_parameter/tex_grass_base = ExtResource("2_grass_base")
+shader_parameter/tex_grass_orm = ExtResource("3_grass_orm")
+shader_parameter/tex_dry_base = ExtResource("4_dry_base")
+shader_parameter/tex_dry_orm = ExtResource("5_dry_orm")
+shader_parameter/tex_wet_base = ExtResource("6_wet_base")
+shader_parameter/tex_wet_orm = ExtResource("7_wet_orm")
 shader_parameter/tile_size_m = 7.0
+shader_parameter/tex_tile_m = 4.0
 shader_parameter/stage_mode = 0
-shader_parameter/stage_center = Vector2(-70.4, 0.0)
+shader_parameter/stage_center = Vector2(-70.4, 0)
 shader_parameter/stage_half = Vector2(22.1, 17.9)
 shader_parameter/stage_round = 4.5
-shader_parameter/edge_noise_m = 6.5
-shader_parameter/edge_soft_m = 12.0
+shader_parameter/grass_val_mult = 0.52
+shader_parameter/grass_sat_mult = 0.92
+shader_parameter/dry_val_mult = 0.40
+shader_parameter/dry_sat_mult = 0.82
+shader_parameter/wet_val_mult = 0.38
+shader_parameter/wet_sat_mult = 0.9
+shader_parameter/macro_variation_strength = 0.12
+shader_parameter/dry_slope_threshold = 0.42
+shader_parameter/roughness_bias = 0.0
+shader_parameter/roughness_floor = 0.74
+shader_parameter/wet_edge_strength = 0.8
+shader_parameter/dry_blend_softness = 0.2
+shader_parameter/camp_pad_strength = 0.9
+shader_parameter/camp_path_strength = 0.72
+shader_parameter/camp_row_offset_m = 4.15
+shader_parameter/camp_pitch_m = 8.3
+shader_parameter/edge_noise_m = 5.0
+shader_parameter/edge_soft_m = 9.0
 shader_parameter/edge_darken = 0.1
-shader_parameter/cracked_strength = 0.32
-shader_parameter/entry_road_strength = 0.55
-shader_parameter/road_strength = 0.62
-shader_parameter/road_width = 9.0
+shader_parameter/road_strength = 0.55
+shader_parameter/road_width = 7.5
 shader_parameter/road_wobble = 5.5
 shader_parameter/road_center_z = 0.0
-shader_parameter/dirt_patch_strength = 0.45
+shader_parameter/dirt_patch_strength = 0.22
 shader_parameter/dirt_patch_scale_m = 46.0
-shader_parameter/rock_inner_m = 26.0
+shader_parameter/rock_inner_m = 22.0
 shader_parameter/rock_soft_m = 16.0
-shader_parameter/rock_strength = 0.85
+shader_parameter/rock_strength = 0.78
 shader_parameter/grass_deep_darken = 0.15
-shader_parameter/grass_deep_cool = 0.55
 shader_parameter/grass_deep_scale_m = 23.0
 shader_parameter/cloud_wind_dir = Vector2(0.86, 0.51)
 shader_parameter/cloud_speed_mps = 2.2
 shader_parameter/cloud_scale_m = 56.0
 shader_parameter/cloud_shadow_strength = 0.12
 shader_parameter/vignette_strength = 0.22
-shader_parameter/albedo_gain = 0.94
-shader_parameter/macro_variation = 0.06
+shader_parameter/albedo_gain = 1.0
+shader_parameter/ground_tint = Color(1, 1, 1, 1)
