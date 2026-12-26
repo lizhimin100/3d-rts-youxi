@@ -1,0 +1,424 @@
+{
+	"res://Content/art/模型/units_reforge_02/alliance/infantry.glb": {
+		"height": 1.755,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 25,
+		"clips": [
+			"attack",
+			"death",
+			"guard_attack",
+			"guard_death",
+			"guard_hurt",
+			"guard_idle",
+			"guard_lower",
+			"guard_raise",
+			"guard_walk",
+			"hurt",
+			"idle",
+			"walk"
+		],
+		"guard_cue": 0.4
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/militia.glb": {
+		"height": 1.722,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 25,
+		"clips": [
+			"walk",
+			"idle",
+			"hurt",
+			"guard_walk",
+			"guard_raise",
+			"guard_lower",
+			"guard_idle",
+			"guard_hurt",
+			"guard_death",
+			"guard_attack",
+			"death",
+			"attack"
+		],
+		"guard_cue": 0.4
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/crossbowman.glb": {
+		"height": 1.72,
+		"cue": 0.5333333333333333,
+		"socket": "shield",
+		"bones": 25,
+		"clips": [
+			"death",
+			"hurt",
+			"idle",
+			"idle_b",
+			"reload",
+			"shoot",
+			"walk",
+			"attack"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/spearman.glb": {
+		"height": 2.27,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 25,
+		"clips": [
+			"walk",
+			"idle",
+			"hurt",
+			"guard_walk",
+			"guard_raise",
+			"guard_lower",
+			"guard_idle",
+			"guard_hurt",
+			"guard_death",
+			"guard_attack",
+			"death",
+			"attack",
+			"cast"
+		],
+		"guard_cue": 0.4
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/archer.glb": {
+		"height": 1.722,
+		"cue": 0.6,
+		"socket": "shield",
+		"bones": 25,
+		"clips": [
+			"attack",
+			"cast",
+			"death",
+			"hurt",
+			"idle",
+			"walk"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/farmer.glb": {
+		"height": 1.62,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 25,
+		"clips": [
+			"attack",
+			"carry_gold",
+			"carry_gold_idle",
+			"carry_wood",
+			"death",
+			"hurt",
+			"idle",
+			"idle_scratch",
+			"idle_stretch",
+			"walk"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/swordsman.glb": {
+		"height": 2.57,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 25,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/spellbreaker.glb": {
+		"height": 1.798,
+		"cue": 0.36666666666666664,
+		"socket": "weapon_R",
+		"bones": 25,
+		"clips": [
+			"attack",
+			"cast",
+			"death",
+			"hurt",
+			"idle",
+			"idle_alt",
+			"walk"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/musketeer.glb": {
+		"height": 1.42,
+		"cue": 0.5333333333333333,
+		"socket": "weapon_R",
+		"bones": 25,
+		"clips": [
+			"attack",
+			"death",
+			"hurt",
+			"idle",
+			"idle_alt",
+			"reload",
+			"walk"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/knight.glb": {
+		"height": 2.82,
+		"cue": 0.43333333333333335,
+		"socket": "",
+		"bones": 26,
+		"clips": [
+			"attack",
+			"dash",
+			"death",
+			"hurt",
+			"idle",
+			"walk",
+			"guard_raise",
+			"guard_idle",
+			"guard_lower"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/alliance/golem.glb": {
+		"height": 4.304,
+		"cue": 0.5,
+		"socket": "",
+		"bones": 14,
+		"clips": [
+			"attack",
+			"attack_alt",
+			"dash",
+			"death",
+			"hurt",
+			"idle",
+			"walk"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/blackiron.glb": {
+		"height": 1.693,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 25,
+		"clips": [
+			"walk",
+			"idle",
+			"hurt",
+			"guard_walk",
+			"guard_raise",
+			"guard_lower",
+			"guard_idle",
+			"guard_hurt",
+			"guard_death",
+			"guard_attack",
+			"death",
+			"attack"
+		],
+		"guard_cue": 0.4
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/gnoll.glb": {
+		"height": 1.96,
+		"cue": 0.4666666666666667,
+		"socket": "",
+		"bones": 18,
+		"clips": [
+			"walk",
+			"roar",
+			"idle",
+			"hurt",
+			"death",
+			"attack"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/gnoll_scout.glb": {
+		"height": 1.76,
+		"cue": 0.36666666666666664,
+		"socket": "",
+		"bones": 18,
+		"clips": [
+			"walk",
+			"idle",
+			"hurt",
+			"death",
+			"attack"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/gnoll_chief.glb": {
+		"height": 2.31258,
+		"cue": 0.4666666666666667,
+		"socket": "",
+		"bones": 18,
+		"clips": [
+			"walk",
+			"roar",
+			"idle",
+			"hurt",
+			"death",
+			"attack"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/gnoll_sentinel.glb": {
+		"height": 2.60144,
+		"cue": 0.4666666666666667,
+		"socket": "",
+		"bones": 18,
+		"clips": [
+			"walk",
+			"roar",
+			"idle",
+			"hurt",
+			"death",
+			"attack"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/gnoll_raider.glb": {
+		"height": 2.06,
+		"cue": 0.4666666666666667,
+		"socket": "",
+		"bones": 18,
+		"clips": [
+			"walk",
+			"roar",
+			"idle",
+			"hurt",
+			"death",
+			"attack"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/gnoll_shaman.glb": {
+		"height": 2.22839,
+		"cue": 0.4666666666666667,
+		"socket": "axe",
+		"bones": 18,
+		"clips": [
+			"walk",
+			"roar",
+			"idle",
+			"hurt",
+			"death",
+			"attack",
+			"cast"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_boss.glb": {
+		"height": 2.0891,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime.glb": {
+		"height": 0.75968,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_small_leaf.glb": {
+		"height": 0.74435,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_small_rock.glb": {
+		"height": 0.785,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_medium_water.glb": {
+		"height": 1.13952,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_medium_leaf.glb": {
+		"height": 1.15327,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_medium_rock.glb": {
+		"height": 1.17215,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_large_water.glb": {
+		"height": 1.57934,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_large_leaf.glb": {
+		"height": 1.6498,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	},
+	"res://Content/art/模型/units_reforge_02/enemies/slime_large_rock.glb": {
+		"height": 1.64388,
+		"cue": 0.4,
+		"socket": "",
+		"bones": 4,
+		"clips": [
+			"idle",
+			"walk",
+			"attack",
+			"hurt",
+			"death"
+		]
+	}
+}

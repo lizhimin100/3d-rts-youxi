@@ -451,6 +451,14 @@ func hit(index: int, hp_lost: int, block_absorbed: int, killed: bool) -> void:
 
 
 ## 单颗光团命中的轻反馈（连珠期间每颗一次；重击由 hit 在齐射结束时演）。
+func shield_break(index: int) -> void:
+	_cells[index].call("shield_break")
+
+
+func freeze_recoil(index: int) -> void:
+	_cells[index].call("freeze_recoil")
+
+
 func orb_hit(index: int) -> void:
 	if index < 0 or index >= _cells.size():
 		return

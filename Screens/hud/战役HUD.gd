@@ -180,7 +180,36 @@ var _info_col: VBoxContainer = null
 var _info_desc: Label = null
 
 
+var _skip: Button
+var _retained := Label.new()
+
+
+func dock_probe() -> String:
+	return "%s badge=%d skip=%d" % [_anim.call("dock_probe"), int(_retained.visible), int(_skip.visible)]
+
+
 func _ready() -> void:
+	_anim.call("capture_hand_layout")
+	_skip = _speed_btn.duplicate() as Button
+	_skip.name = "SkipBattle"
+	_skip.text = I18n.t("hud_battle_skip")
+	_skip.hide()
+	_skip.disabled = true
+	_speed_btn.get_parent().add_child(_skip)
+	_skip.pressed.connect(func() -> void: _call_root("skip_battle"))
+	add_child(_retained)
+	_retained.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_retained.position += Vector2(-92, -46)
+	_retained.size = Vector2(184, 36)
+	_retained.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_retained.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_retained.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_retained.add_theme_color_override("font_color", Color("D9B55C"))
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("16120F")
+	bg.set_corner_radius_all(8)
+	_retained.add_theme_stylebox_override("normal", bg)
+	_retained.hide()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# CanvasLayer 下的 Control 拿不到父级尺寸，必须自己铺满视口
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -189,6 +218,8 @@ func _ready() -> void:
 	_root = get_parent()
 	while _root != null and not _root.has_method("train_card"):
 		_root = _root.get_parent()
+	if _root != null and _root.has_method("can_start_card_drag"):
+		_anim.set("drag_allowed", Callable(_root, "can_start_card_drag"))
 	_card_scene = load(CARD_SCENE_PATH) as PackedScene
 	var bands_script := load(STAT_BANDS_PATH) as Script
 	if bands_script != null:
@@ -1339,14 +1370,10 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 		_exhaust_icon.tooltip_text = I18n.t("battle.hud.exhaust_tip", {"n": exhaust})
 	# 战斗期手牌区收成一条窄带（少挡战场），规划期还原；分伤期整条收走（面板要位置）
 	# 矮屏（窗口物理高度 < 960）规划期再多留一截：整排卡牌会放大 1.22 倍（见 手牌区.gd）
-	var target_top := -256.0 if phase == PHASE_PLANNING else -96.0
-	if phase == PHASE_PLANNING and _small_screen():
-		target_top = -312.0
-	if phase == "allocation":
-		target_top = -520.0
-	if not is_equal_approx(_hand_area.offset_top, target_top):
-		_hand_area.offset_top = target_top
-		_anim.call("relayout", false)
+	_anim.call("dock_hand", phase != PHASE_PLANNING)
+	var count := int(state.get("hand_count", 0))
+	_retained.visible = phase in ["battle", "allocation"] and count > 0
+	_retained.text = I18n.t("hud_hand_retained_combat", {"count": count})
 
 
 ## 矮屏吗（按**窗口物理高度**判断，不能只看视口：1600×720 的视口高度仍是 1080）
@@ -1364,6 +1391,8 @@ func _refresh_actions(state: Dictionary, phase: String, extra: Dictionary) -> vo
 	if _end_turn_panel != null:
 		_end_turn_panel.visible = phase == PHASE_PLANNING
 	_speed_btn.visible = phase == "battle"
+	_skip.visible = phase == "battle" and String(extra.get("battle_phase", "")) in ["formation_countdown", "combat_active"]
+	_skip.disabled = not _skip.visible
 	_speed_btn.text = I18n.t("battle.speed_button", {"x": "%.0f" % float(extra.get("time_scale", 1.0))})
 	_discard_icon.visible = true
 
@@ -1440,6 +1469,7 @@ func _reject(card: Control, code: String) -> void:
 		key = "battle.reason." + c
 	_show_toast(I18n.t(key), 0.0)
 	if c == "insufficient_cp":
+		AudioManager.cue("cp_insufficient")
 		_flash_cp()
 	if card != null:
 		card.call("shake")
@@ -1828,6 +1858,8 @@ func _on_play_requested(card: Control, tile: int) -> void:
 		return
 	var entry := _hand_entry(token)
 	var permanent := bool(entry.get("permanent", false))
+	card.set_meta("av_exhaust", entry.get("abolish", false) or entry.get("lifecycle") == "exhaust")
+	var origin := card.get_global_rect().get_center()
 	var res: Dictionary = _root.call("play_card_at", token, tile)
 	_on_aim_changed(0, false)
 	var play: Dictionary = res.get("play", {})
@@ -1835,6 +1867,10 @@ func _on_play_requested(card: Control, tile: int) -> void:
 		_reject(card, String(play.get("code", "card_unplayable")))
 		return
 	# 手牌同步可能已经把这张牌送去弃牌堆了（Model 状态先变），别重复飞第二遍
+	AudioManager.cue("card_play_command")
+	if not permanent:
+		var target: Vector2 = _root.call("screen_pos_of_tile", tile) if tile > 0 else origin
+		_anim.call("activation", origin, target)
 	if permanent and bool(play.get("ok", false)):
 		# BATON_12：永久牌「融入棋盘」——流光飞向棋盘中央消融（参数在 juice_config）。
 		var from := (card as Control).get_global_rect().get_center()
@@ -2139,7 +2175,7 @@ func is_card_busy() -> bool:
 
 
 func commit_selected_card(at: Vector2) -> bool:
-	if _anim == null:
+	if _last_phase != PHASE_PLANNING or _anim == null:
 		return false
 	if bool(_anim.call("try_commit", at)):
 		_on_aim_changed(0, false)

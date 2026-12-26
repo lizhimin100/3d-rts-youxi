@@ -29,7 +29,8 @@ const NAME_MAP := {
 const ONE_SHOT: Array[StringName] = [&"attack", &"shoot", &"cast", &"hurt", &"death", &"reload",
 	# 2026-11-13：举盾动作组的开/收两拍。它们只在开关变体时各播一次，
 	# 之后由 `guard_idle / guard_walk / guard_attack …` 接管，不能循环。
-	&"guard_raise", &"guard_lower"]
+	&"guard_raise", &"guard_lower", &"guard_attack", &"guard_hurt", &"guard_death",
+	&"dash", &"attack_alt", &"roar", &"idle_scratch", &"idle_stretch"]
 
 ## 缺动作时的降级链（第一个存在的就用）
 const FALLBACK := {
@@ -66,7 +67,7 @@ const HOLD_STATES := {&"carry_idle_wood": 0.30}
 ## 资产契约：`shoot` + `reload` 两个动作同时存在才生效，别的兵种完全不受影响。
 const RELOAD_AFTER := {&"shoot": &"reload"}
 
-const BLEND := 0.16
+const BLEND := 0.12
 ## 循环动作（walk）在高速播放时，0.16s 的淡入已经接近半个周期，会糊。
 ## 实测 2.3x 步频下用 0.09s 既不断帧、也不吃掉落脚。
 const BLEND_LOOP := 0.09
@@ -133,11 +134,9 @@ func bind(root: Node3D) -> void:
 	#   为什么必须显式设：glTF 导入的动作默认是**一次性**（loop_mode = NONE），
 	#   不设的话"待机 4.5 秒后定格""走路走一步就停""举着盾 0.6 秒自己放下"。
 	for n in _ap.get_animation_list():
-		if ONE_SHOT.has(StringName(n)):
-			continue
 		var a := _ap.get_animation(n)
 		if a != null:
-			a.loop_mode = Animation.LOOP_LINEAR
+			a.loop_mode = Animation.LOOP_NONE if ONE_SHOT.has(StringName(n)) else Animation.LOOP_LINEAR
 	# 待机动作池（随机用）。只有 1 个 = 不随机，行为和以前完全一样。
 	_idle_pool.clear()
 	for n in _ap.get_animation_list():
@@ -247,7 +246,7 @@ func set_state(state: String, speed_ratio: float = 1.0, force: bool = false) -> 
 		return
 	_current = want
 	_speed = clampf(speed_ratio, 0.2, 5.2)
-	_ap.speed_scale = _speed if is_loop else 1.0
+	_ap.speed_scale = _speed
 	_one_shot = want if ONE_SHOT.has(want) else &""
 	_start(want, BLEND_LOOP if is_loop else BLEND)
 	if force:
@@ -367,7 +366,7 @@ func set_idle_pool(names: Array) -> void:
 func _on_finished(anim: StringName) -> void:
 	if anim != _current:
 		return
-	if anim == &"death":
+	if anim in [&"death", &"guard_death"]:
 		_one_shot = &""
 		return
 	# 装填播完 → 回 idle
@@ -392,6 +391,10 @@ func _on_finished(anim: StringName) -> void:
 
 ## 当前动作的播放进度 0~1（没有动画 / 没在播返回 -1）。
 ## 采集用它抓"斧头落到最低点"那一下（见 单位._tick_chop_fx）。
+func seek_cue(seconds: float) -> void:
+	_ap.seek(seconds, true)
+
+
 func phase() -> float:
 	if _ap == null or not _ap.is_playing():
 		return -1.0

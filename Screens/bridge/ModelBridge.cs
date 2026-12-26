@@ -417,6 +417,11 @@ namespace WarIsland.Bridge
             {
                 arr.Add(new Godot.Collections.Dictionary
                 {
+                    { "slot_index", s.Slot }, { "is_empty", s.Empty },
+                    { "base_cost", s.BaseCostCp }, { "effective_cost", s.CostCp },
+                    { "is_discounted", s.IsDiscounted }, { "discount_amount", s.DiscountAmount },
+                    { "uses_left", s.UsesRemaining }, { "can_afford", s.CanAfford },
+                    { "usable_now", s.CanUse }, { "disabled_reason", s.Reason },
                     { "slot", s.Slot },
                     { "blueprint_id", s.BlueprintId },
                     { "empty", s.Empty },
@@ -481,6 +486,24 @@ namespace WarIsland.Bridge
         }
 
         /// <summary>蓝图预览（只读；不改 CP / 次数 / 棋盘 / 手牌）：字段与 Model.BlueprintPreview 一一对应。</summary>
+        public bool StartCardDrag(int handle) => Session(handle)?.CanStartCardDrag == true;
+
+        public Godot.Collections.Array PreviewBlueprintTargets(int handle, string blueprintId)
+        {
+            var rows = new Godot.Collections.Array();
+            var session = Session(handle);
+            if (session == null) return rows;
+            foreach (var tile in session.Board.Arena.Tiles)
+            {
+                var p = session.PreviewBlueprint(blueprintId, tile.Index);
+                rows.Add(new Godot.Collections.Dictionary {
+                    { "tile_id", tile.Index }, { "op_kind", p.OpKind },
+                    { "from_star", p.CurrentStar }, { "to_star", p.ResultStar }, { "reason", p.Reason }
+                });
+            }
+            return rows;
+        }
+
         public Godot.Collections.Dictionary CampaignBlueprintPreview(int handle, string blueprintId, int tile)
         {
             var session = Session(handle);
@@ -732,6 +755,7 @@ namespace WarIsland.Bridge
         {
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
+            if (!session.CanStartCardDrag) return Err("not_planning");
             PlayResult r = session.PlayCardAt(token, tile);
             var d = InfoDict(session);
             d["play"] = new Godot.Collections.Dictionary
@@ -2080,7 +2104,17 @@ namespace WarIsland.Bridge
         {
             var session = Session(handle);
             if (session == null) return Err("会话已失效");
-            BattleView view = session.Battle.View();
+            return PackBattle(session.Battle.View());
+        }
+
+        public Godot.Collections.Dictionary FastForwardBattle(int handle)
+        {
+            var final = Session(handle)?.FastForwardCurrentBattleToSettlement();
+            return final == null ? Err("not_executing") : PackBattle(final);
+        }
+
+        private Godot.Collections.Dictionary PackBattle(BattleView view)
+        {
             var units = new Godot.Collections.Array();
             foreach (UnitView u in view.Units)
             {
@@ -2114,6 +2148,10 @@ namespace WarIsland.Bridge
                     { "is_tower", u.IsTower },
                     { "tower_owner", u.TowerOwner },
                     { "body_radius", u.BodyRadius },
+                    { "attack_remaining", u.AttackRemaining },
+                    { "attack_sequence", u.AttackSequence },
+                    { "active_vfx", u.ActiveVfx },
+                    { "charging", u.Charging },
                     { "attack_cooldown", u.AttackCooldown },
                     { "attack_speed", StatusMath.AttacksPerSecond(u.AttackCooldown) },
                     { "base_attack_speed", StatusMath.AttacksPerSecond(u.BaseAttackCooldown) },

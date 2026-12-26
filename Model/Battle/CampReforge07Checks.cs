@@ -84,6 +84,8 @@ namespace WarIsland.Model
             Safe(report, "G723", () => G723_KnightProjectileRegression(report, ctx));
             Safe(report, "G724", () => G724_Determinism(report, ctx));
             Safe(report, "G725", () => G725_EntryConsistency(report, ctx));
+            Safe(report, "G729", () => SkipBattleParityCheck(report, ctx));
+            Safe(report, "07B", () => CrowdSteeringHighDensityCheck(report, ctx));
             Safe(report, "G726", () => G726_06BRegression(report, ctx));
             return report;
         }
@@ -793,6 +795,119 @@ namespace WarIsland.Model
             public string Building; public int Col; public int Row; public int Star;
             public StartSpec(string building, int col, int row, int star = 1)
             { Building = building; Col = col; Row = row; Star = Math.Clamp(star, 1, 3); }
+        }
+
+        private static bool CombatPhaseCardRejectionCheck(CampaignSession s)
+        {
+            int cp = s.Match.Cp;
+            var tokens = s.Match.Hand.Select(c=>c.Token).ToArray();
+            return !s.CanStartCardDrag && tokens.Length>0 && !s.PlayCardAt(tokens[0],A2).Ok
+                && cp==s.Match.Cp && tokens.SequenceEqual(s.Match.Hand.Select(c=>c.Token));
+        }
+
+        private static void SkipBattleParityCheck(CheckReport report, Ctx ctx)
+        {
+            var catalog=EnemyCatalog.FromDict(ctx.EnemiesDict,new List<string>());
+            foreach (int ticks in new[]{0, 1})
+            {
+                CampaignSession Start()
+                {
+                    var s=new CampaignSession(ctx.Units,ctx.Rules,ctx.Cfg,ctx.Arena,70729,false,
+                        tuning:ctx.TuningDict,statuses:ctx.Statuses,enemyCatalog:catalog);
+                    s.BeginPlanning();
+                    s.ExecuteBlueprintAt("barracks", A2);
+                    s.PlayCardAt(FindDef(s.Match.Hand,"attack_infantry").Token,A2);
+                    s.EndPlanning();
+                    s.BeginRound();
+                    if (ticks > 0)
+                    {
+                        // 首轮意图可能仅加状态。无对手时首帧即终局，无法检验战斗中途跳过。
+                        if (s.Battle.AliveEntities(1) == 0)
+                        {
+                            var p = ctx.Arena.LaneToWorld(ctx.Level.Battlefield.DeployEnemy, 0);
+                            s.Battle.AddUnit(1, "bandit_marauder", 1, p.X, p.Y);
+                        }
+                        s.Battle.SkipCountdown();
+                        s.Battle.Step(BattleSim.Dt);
+                        if (s.Battle.Finished) throw new InvalidOperationException("G730 缺少战斗中途样本");
+                    }
+                    return s;
+                }
+                var a=Start();
+                var b=Start();
+                bool rejected=CombatPhaseCardRejectionCheck(b);
+                for (int i=0;i<1500 && !a.Battle.Finished;i++) a.Battle.Step(BattleSim.Dt);
+                var normal=a.Battle.View();
+                a.SettleRound();
+                var fast=b.FastForwardCurrentBattleToSettlement();
+                string Sig(BattleView v) => string.Join("|",v.Units.Where(u=>u.Alive).Select(u=>$"{u.Id}/{u.UnitId}/{u.Side}/{u.X:R}/{u.Z:R}/{u.Hp:R}/{u.DamageDealt:R}"));
+                bool same=fast!=null && fast.Finished && normal.Outcome==fast.Outcome && normal.Time==fast.Time
+                    && Sig(normal)==Sig(fast) && b.FastForwardCurrentBattleToSettlement()==null && b.Rounds.Count==1
+                    && a.State().LiveArmyPop==b.State().LiveArmyPop && a.Rounds[0].DamagePool==b.Rounds[0].DamagePool
+                    && a.AllocationPending==b.AllocationPending && a.Rounds[0].PlayerBaseHpAfter==b.Rounds[0].PlayerBaseHpAfter;
+                report.Expect(rejected && CombatPhaseCardRejectionCheck(b),"[G729] CombatPhaseCardRejectionCheck",$"ticks={ticks} phase={b.PhaseName}");
+                report.Expect(same,"[G730] SkipBattleParityCheck",$"ticks={ticks} outcome={normal.Outcome} pop={a.State().LiveArmyPop} pool={a.Rounds[0].DamagePool} same={same}");
+            }
+        }
+
+        private static void CrowdSteeringHighDensityCheck(CheckReport report, Ctx ctx)
+        {
+            (string trace, int stuck, int flank, int rear, double drift, double damage, double incoming, int cycles, double min, bool valid) Run()
+            {
+                var b = NewBattle(ctx, 707182);
+                var plan = new ArmyPlan();
+                plan.Units.Add(new ArmyUnit { UnitId = "alliance_footman", Count = 24, Star = 1 });
+                plan.Towers.Add(new ArmyUnit { UnitId = "watchtower_bolt", Count = 3, Star = 1 });
+                BattleSession.SpawnArmy(b, plan, ctx.Level, ctx.Tuning, ctx.Arena);
+                var round = new LevelRound();
+                var wave = new Wave();
+                wave.Squads.Add(new WaveSquad { Unit = "bandit_marauder", Count = 24, Star = 1 });
+                wave.Squads.Add(new WaveSquad { Unit = "watchtower_bolt", Count = 3, Star = 1 });
+                round.Waves.Add(wave);
+                BattleSession.ScheduleEnemyWaves(b, round, ctx.Level, ctx.Arena);
+                b.BeginFormation(0);
+                var start = b.Bodies.ToDictionary(u => u.Id, u => (u.X,u.Z));
+                var sample = new Dictionary<int,(double X,double Z)>(start);
+                var rear = b.Bodies.Where(u => !u.Static && u.Side == 0).OrderByDescending(u => u.X).Skip(10).ToList();
+                var flank = new SortedSet<int>();
+                var trace = new System.Text.StringBuilder();
+                int stuck = 0;
+                double drift = 0, min = 1, incoming = 0;
+                bool valid = rear.Count == 14 && b.Bodies.Count >= 52;
+                var hits = new List<HitEvent>();
+                for (int tick=1; tick<=1201 && !b.Finished; tick++)
+                {
+                    b.Step(0.05);
+                    hits.AddRange(b.DrainHits());
+                    foreach (var u in b.Bodies.Where(u => u.Alive))
+                    {
+                        trace.Append($"{u.Id}/{u.X:R}/{u.Z:R}/{u.Hp:R}/{u.AttackTarget};");
+                        valid &= u.X >= ctx.Arena.MinX && u.X <= ctx.Arena.MaxX && u.Z >= ctx.Arena.MinY && u.Z <= ctx.Arena.MaxY;
+                        var p = start[u.Id];
+                        if (u.Static) drift = Math.Max(drift, Math.Abs(u.X-p.X)+Math.Abs(u.Z-p.Z));
+                        if (rear.Contains(u) && Math.Abs(u.Z-p.Z)>2*u.ContactRadius) flank.Add(u.Id);
+                        if (tick%8 == 0)
+                        {
+                            var q = sample[u.Id];
+                            if (u.WantsMove && !u.Locked && Math.Sqrt(Math.Pow(u.X-q.X,2)+Math.Pow(u.Z-q.Z,2)) < 0.22*u.Speed*0.4) stuck++;
+                            sample[u.Id]=(u.X,u.Z);
+                        }
+                        foreach (var v in b.Bodies)
+                            if (v.Alive && v.Id>u.Id)
+                                min=Math.Min(min,Math.Sqrt(Math.Pow(u.X-v.X,2)+Math.Pow(u.Z-v.Z,2))/(u.ContactRadius+v.ContactRadius));
+                    }
+                }
+                var towers=b.Bodies.Where(u=>u.Static).Select(u=>u.Id).ToList();
+                incoming=hits.Where(h=>towers.Contains(h.TargetId)).Sum(h=>h.Amount);
+                var firing=hits.Where(h=>h.SourceIsTower && h.Amount>0).ToList();
+                return (trace.ToString(),stuck,flank.Count,rear.Count(u=>u.DamageDealt>0),drift,firing.Sum(h=>h.Amount),incoming,
+                    firing.GroupBy(h=>h.SourceId).Select(g=>g.Count()).DefaultIfEmpty().Max(),min,valid && b.Finished && b.Stats.OverlapAfterTicks==0);
+            }
+            var a=Run();
+            bool same=a==Run();
+            string detail=$"stuck={a.stuck} flank={a.flank} rear={a.rear} drift={a.drift} dealt={a.damage} incoming={a.incoming} cycles={a.cycles} min={a.min:F4} valid={a.valid} same={same}";
+            report.Expect(same && a.valid && a.min>=0.55 && a.rear>0 && a.flank>0 && a.incoming>0,"[G727] CrowdSteeringHighDensityCheck",detail);
+            report.Expect(a.drift==0 && a.cycles>=3 && a.damage>0,"[G728] StaticTowerImmobilityCheck",detail);
         }
 
         private static BattleSim NewBattle(Ctx ctx, int seed)

@@ -2590,3 +2590,10 @@ static func pop_punch_scale() -> float:
 
 static func pop_punch_sec() -> float:
 	return clampf(float(_section("pop_live").get("punch_sec", 0.16)), 0.02, 0.6)
+
+
+static func av() -> Dictionary:
+	return config().av01
+
+static func audio_mix() -> Dictionary:
+	return config().audio

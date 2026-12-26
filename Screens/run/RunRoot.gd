@@ -113,6 +113,7 @@ var b07_alloc_probe := ""
 var b07_alloc_pool := 0
 var b07_alloc_self_consistent := 0
 var b07_confirm_probe := ""
+var av_pool_applied := 0
 var b07_confirm_applied := 0
 var b07_confirm_hp_delta := 0
 var b07_confirm_hp_eq := 0
@@ -697,6 +698,7 @@ func _sync_battle_proxies() -> void:
 	b07_alloc_self_consistent = int(_battle.get("reforge07_alloc_self_consistent"))
 	b07_confirm_probe = str(_battle.get("reforge07_confirm_probe"))
 	b07_confirm_applied = int(_battle.get("reforge07_confirm_applied"))
+	av_pool_applied = int(b07_alloc_pool > 0 and b07_alloc_pool == b07_confirm_applied)
 	b07_confirm_hp_delta = int(_battle.get("reforge07_confirm_hp_delta"))
 	b07_confirm_hp_eq = int(_battle.get("reforge07_confirm_hp_eq"))
 	b07_battle_finished = int(_battle.get("reforge07_battle_finished"))

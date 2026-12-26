@@ -239,7 +239,7 @@ var _alloc_boxing := false
 ## 每名敌人还差几颗光团落地 + 这一轮的真实战果（逐颗扣血/裂开的数据源）
 var _hit_rows: Dictionary = {}
 ## 顿帧令牌：多次顿帧重叠时只有最后一次负责恢复
-var _hitstop_token := 0
+
 ## 「所有光团都分完 → 自动轰击」是否已由玩家操作触发（调试钩子/自动 AI 不触发）
 var _alloc_auto_armed := false
 ## 光团层运行时读数（截图/自检读它：orbs / assigned / sel / box / striking）
@@ -759,6 +759,7 @@ func _build_hud() -> void:
 	if _hud.has_method("blueprint_bar"):
 		var bp_bar: Control = _hud.call("blueprint_bar") as Control
 		if bp_bar != null:
+			bp_bar.connect("target_hover", _bp_hover)
 			bp_bar.connect("drag_started", _on_bp_drag_started)
 			bp_bar.connect("drag_moved", _on_bp_drag_moved)
 			bp_bar.connect("drag_dropped", _on_bp_drag_dropped)
@@ -905,6 +906,20 @@ func _enter_planning_scene() -> void:
 	# BATON_F_FIX：机位必须知道"顶栏底边在哪" —— 否则 row 0 的高建筑会贴死/钻到顶栏底下。
 	_planning_scene.call("sync_hud_top_ndc", _hud_top_ndc())
 	_active_scene = "planning"
+	AudioManager.transition("CAMP_PLANNING")
+	if round_index == 0:
+		AudioManager.cue("bp_discount_chime")
+		for enemy in _state.get("enemies", []):
+			AudioManager.voice(enemy, "drop")
+	_telegraph()
+
+
+func _telegraph() -> void:
+	await get_tree().create_timer(Juice.audio_mix().intent_delay).timeout
+	if phase_name == "planning":
+		for enemy in _state.get("enemies", []):
+			if not enemy.get("intent", {}).is_empty():
+				AudioManager.voice(enemy, "intent")
 
 
 func _enter_battle_scene() -> void:
@@ -1078,6 +1093,10 @@ func _process(delta: float) -> void:
 			_battle_scene.call("push_hits", step.get("events", []))
 		_view = _mdl.call("BattleSnapshot", _handle)
 		_reforge07_record_view()
+		if battle_phase != "combat_active" and _view.get("phase") == "combat_active":
+			for enemy in _state.get("enemies", []):
+				if int(enemy.get("intent", {}).get("attack_count", 0)) > 0:
+					AudioManager.voice(enemy, "attack")
 		battle_phase = String(_view.get("phase", ""))
 		countdown_step = int(_view.get("countdown_step", 0))
 		# §2.3：倒计时**只认 Model 时间**（单一真源）。
@@ -1096,6 +1115,7 @@ func _process(delta: float) -> void:
 			_finish_round()
 	_hud_tick += delta
 	_update_enemy_hover()
+	_position_bp_marks()
 	_update_tile_hover(delta)
 	_update_battle_focus(delta)
 	_refresh(false)
@@ -1764,6 +1784,8 @@ func begin_execution() -> bool:
 	set_aim_tile(0, "none")
 	_clear_tile_detail()
 	_close_tooltips(true)
+	AudioManager.cue("battle_horn_start")
+	AudioManager.transition("BATTLE_CLASH")
 	phase_name = "battle"
 	round_kind = "battle"
 	status_text = ""
@@ -1806,6 +1828,7 @@ func _swap_to_battle() -> void:
 	if _handle == 0:
 		_switching = false
 		return
+	_clear_bp_marks()
 	_mdl.call("CampaignEndPlanning", _handle)
 	_mdl.call("CampaignBeginRound", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
@@ -1875,7 +1898,37 @@ func _trigger_star_flash_wave() -> void:
 ## 本轮打完：结算 → 胜负就进 result；有分伤草稿就进 DamageAllocation；否则回规划重打。
 ## BATON_11：`animate=true` 时先播"幸存者原地化光团"（胜）或"敌方光团反击玩家头像"（败），
 ## 演完才进分伤 / 回规划；`animate=false` 是调试快进路径（不演过渡，直接换态）。
-func _finish_round(animate: bool = true) -> void:
+var _skip_in_progress := false
+var hand_dock_probe := ""
+var skip_count := 0
+var tower_visual_samples := 0
+var tower_visual_pos := 0.0
+var tower_visual_yaw := 0.0
+
+
+func can_start_card_drag() -> bool:
+	return phase_name == "planning" and not _closing and not _switching and _handle > 0 and bool(_mdl.call("StartCardDrag", _handle))
+
+
+func skip_battle() -> void:
+	if _skip_in_progress or _switching or phase_name != "battle" or battle_phase not in ["formation_countdown", "combat_active"]:
+		return
+	_skip_in_progress = true
+	var final: Dictionary = _mdl.call("FastForwardBattle", _handle)
+	if bool(final.get("ok", false)):
+		skip_count += 1
+		AudioManager.cue("skip_battle_whoosh")
+		_view = final
+		battle_phase = final.phase
+		_selected.clear()
+		if _battle_intro_active():
+			_battle_scene.call("skip_intro")
+		_battle_scene.get("units").call("reconcile_final", final)
+		_finish_round(true, true)
+	_skip_in_progress = false
+
+
+func _finish_round(animate: bool = true, settled: bool = false) -> void:
 	if _switching:
 		return
 	_switching = true
@@ -1892,7 +1945,9 @@ func _finish_round(animate: bool = true) -> void:
 	# 结算前把现役记录全部标成"结算保留"：Model 清场后不再触发倒地/淡出。
 	if _battle_scene != null and is_instance_valid(_battle_scene):
 		_battle_scene.call("hold_on_settle")
-	_mdl.call("CampaignSettleRound", _handle)
+	# 快进接口已经完成结算，只借清场前的最后一帧做演出。
+	if not settled:
+		_mdl.call("CampaignSettleRound", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
 	round_kind = "done"
@@ -2034,6 +2089,7 @@ func _start_loss_raid(points: Array, hp_before: float) -> void:
 func _on_loss_orb_hit(n: int) -> void:
 	if not _loss_active:
 		return
+	AudioManager.cue("orb_impact_hit")
 	_loss_hits = n
 	var hp_now := maxf(_loss_hp_from - float(n), _loss_hp_to)
 	if _hud != null and is_instance_valid(_hud):
@@ -2045,7 +2101,7 @@ func _on_loss_orb_hit(n: int) -> void:
 			_player_shattered_this_round = true
 			if _hud.has_method("player_avatar_shatter"):
 				_hud.call("player_avatar_shatter")
-			_hitstop(Juice.alloc_hitstop_big_sec())
+			AudioManager.cue("enemy_entity_kill")
 	loss_raid_probe = "state=raid orbs=%d hits=%d/%d hp=%.0f->%.0f shatter=%d" % [
 		_loss_total, _loss_hits, _loss_total, hp_now, _loss_hp_to,
 		1 if _player_shattered_this_round else 0]
@@ -2151,6 +2207,10 @@ func _sum_counts(points: Array) -> int:
 func _enter_result() -> void:
 	_close_tooltips(true)
 	phase_name = "result"
+	match _state.get("outcome", ""):
+		"win": AudioManager.transition("VICTORY_STINGER")
+		"lose": AudioManager.transition("DEFEAT_STINGER")
+		_: AudioManager.transition("")
 	status_text = _result_text()
 	_alloc_entered = false
 	# BATON_I-1 兜底③：进胜利/失败页之前把跳字、累积数字、瞄准虚线全清空。
@@ -2710,6 +2770,7 @@ func _fill_hit_rows(applied: Array) -> void:
 			# 不能拿本波伤害 hp_lost 冒充剩余血量 —— 否则非致死分配也会被当成归零而误盖「战败」章。
 			"hp_left": wave_hp,
 			"block_absorbed": int(h.get("block_absorbed", 0)),
+			"break_at": int(h.get("block_before", 0)) if int(h.get("block_after", 0)) == 0 else -1,
 			"killed": bool(h.get("killed", false)),
 			"wave_hp": wave_hp,
 			"total": 0,
@@ -2754,6 +2815,7 @@ func _sync_aim_lines() -> void:
 			rows.append({
 				"uid": uid,
 				"from": from_pos,
+				"points": _alloc_amount(idx),
 				"to": to,
 			})
 	_aim_layer.call("set_lines", rows)
@@ -2854,6 +2916,7 @@ func _confirm_allocation() -> void:
 		status_text = I18n.t("battle.reason.nothing_assigned")
 		_refresh(true)
 		return
+	_alloc_striking = true
 	var merged: Array = []
 	var info: Dictionary = {}
 	var live: Array = []
@@ -2880,12 +2943,12 @@ func _confirm_allocation() -> void:
 		_state = _mdl.call("CampaignInfo", _handle)
 		_sync_settle_marks()
 	if live.is_empty():
+		_alloc_striking = false
 		_refresh(true)
 		return
 	alloc_confirms += 1
 	_alloc_auto_armed = false
 	_pending_state = info
-	_alloc_striking = true
 	_hit_rows.clear()
 	_fill_hit_rows(merged)
 	_clear_aim()
@@ -2935,7 +2998,8 @@ func _launch_volley(only_targets: Array, side: int) -> void:
 		uids.append(uid)
 	var h := Juice.settlement_ascend_height_m()
 	var dur := Juice.settlement_ascend_duration_sec()
-	var st := Juice.settlement_ascend_unit_stagger_sec()
+	AudioManager.cue("orb_gather_hum")
+	var st := minf(Juice.settlement_ascend_unit_stagger_sec(), Juice.av().ascend_spread / maxi(1, uids.size()-1))
 	# BATON_I-1：这一批士兵离地起飞，就逐条淡出它们各自的瞄准虚线（错峰对齐升空节奏）。
 	if side == 0 and _aim_layer != null and is_instance_valid(_aim_layer):
 		_aim_layer.call("fade_uids", uids, st)
@@ -3005,6 +3069,9 @@ func _on_orb_hit(index: int) -> void:
 	var row: Dictionary = _hit_rows.get(index, {})
 	if row.is_empty():
 		return
+	if int(row.left) <= 0:
+		return
+	AudioManager.cue("orb_impact_hit")
 	var first := int(row.get("left", 1)) >= int(row.get("requested", 1))
 	row["left"] = int(row.get("left", 1)) - 1
 	row["total"] = int(row.get("total", 0)) + 1
@@ -3013,25 +3080,30 @@ func _on_orb_hit(index: int) -> void:
 	if int(row.get("hp_left", 0)) > 0:
 		row["hp_left"] = int(row.get("hp_left", 0)) - 1
 		did_damage = true
-		if _enemy_bar != null and is_instance_valid(_enemy_bar):
+		if row.total == row.break_at and is_instance_valid(_enemy_bar):
+			AudioManager.cue("orb_shield_break")
+			_enemy_bar.call("shield_break", index)
+		if row.total > row.block_absorbed and _enemy_bar != null and is_instance_valid(_enemy_bar):
 			display = int(_enemy_bar.call("orb_damage", index, 1))
 	_hit_rows[index] = row
 	if _enemy_bar == null or not is_instance_valid(_enemy_bar):
 		return
 	# BATON_I-1 段 1：血量**首次**归零的那一颗 = 致命一击 ——
 	# 顿帧 + 冲击波纹 + 盖「战败」章，但**绝不退场**（血条锁 0，继续吃溢出光团）。
-	if did_damage and int(row.get("hp_left", 0)) <= 0 and not bool(row.get("lethal_marked", false)):
+	if did_damage and row.killed and int(row.get("hp_left", 0)) <= 0 and not bool(row.get("lethal_marked", false)):
 		row["lethal_marked"] = true
 		_enemy_bar.call("defeat_stamp", index)
-		_hitstop(Juice.death_lethal_hitstop_sec())
+		AudioManager.cue("enemy_entity_kill")
+		AudioManager.voice(_state.enemies[index], "defeat")
 	# 累积跳字 + 轻反馈：同一颗数字原位变大，不再另起浮字。
 	_enemy_bar.call("cumulative_hit", index, 1, int(row.get("wave_hp", 1)))
 	# 第一颗撞上给"重接触"（大闪/大爆裂），但不把整段伤害提前结算；
-	# 连珠余势只做轻反馈，顿帧只留给第一击与击杀瞬间。
+	# 连珠余势只做轻反馈，顿帧只留给击杀瞬间。
 	if first:
-		_hitstop(Juice.alloc_hitstop_sec())
 		_enemy_bar.call("hit", index, 0, int(row.get("block_absorbed", 0)), false)
 	# BATON_H1：归零只锁血条，不碎裂；等本波最后一颗撞完再延迟终结。
+	if row.get("lethal_marked", false) and row.total == row.wave_hp:
+		_enemy_bar.call("freeze_recoil", index)
 	if int(row.get("left", 0)) <= 0:
 		_schedule_final_shatter(index, row)
 	if _enemy_bar.has_method("shatter_probe"):
@@ -3061,7 +3133,7 @@ func _schedule_final_shatter(index: int, row: Dictionary) -> void:
 		return
 	if _enemy_bar != null and is_instance_valid(_enemy_bar):
 		_enemy_bar.call("shatter", index, _defeat_text(index))
-	_hitstop(Juice.alloc_hitstop_big_sec())
+
 
 
 func _defeat_text(index: int) -> String:
@@ -3074,22 +3146,7 @@ func _defeat_text(index: int) -> String:
 	return I18n.t(key)
 
 
-## 真·顿帧：整帧冻结一小段（用忽略 time_scale 的计时器计时，保证时长精确）。
-func _hitstop(sec: float) -> void:
-	if sec <= 0.0:
-		return
-	_hitstop_token += 1
-	var my := _hitstop_token
-	Engine.time_scale = Juice.alloc_hitstop_scale()
-	await get_tree().create_timer(sec, true, false, true).timeout
-	if my == _hitstop_token:
-		Engine.time_scale = 1.0
-
-
-## 一批光团落定 → WAVE_CHECK_CONTINUE：
-##   · 所有敌人 HP <= 0（或 Model 判胜）→ SETTLE_COMPLETE；
-##   · 战场已无剩余未派出的幸存非塔单位 → SETTLE_COMPLETE（打不死的敌人留到下轮，不再空转）；
-##   · 还有存活敌人 + 还有待命士兵 → 重置本波临时分配映射，回到 WAVE_SELECT 继续下一波。
+## 顿帧只暂停头像回弹，分波流程继续。
 func _after_allocation() -> void:
 	_alloc_striking = false
 	# BATON_I-1 兜底②：一整波落定（正常播完或快进）→ 清掉所有残留跳字与瞄准虚线。
@@ -3102,7 +3159,7 @@ func _after_allocation() -> void:
 		_aim_layer.call("clear_lines", true)
 		aim_line_probe = String(_aim_layer.call("probe_text"))
 	_alloc_auto_armed = false
-	Engine.time_scale = 1.0
+
 	if _enemy_bar != null and is_instance_valid(_enemy_bar):
 		_enemy_bar.call("end_strike_lock")
 	if not _pending_state.is_empty():
@@ -3159,11 +3216,11 @@ func _finalize_settlement() -> void:
 	_enemy_shattered_this_round = false
 	_alloc_entered = false
 	settle_stage = ""
+	if is_instance_valid(_orb_layer):
+		_orb_layer.call("clear")
 	if String(_state.get("outcome", "")) != "":
 		_enter_result()
 		return
-	if _orb_layer != null and is_instance_valid(_orb_layer):
-		_orb_layer.call("clear")
 	status_text = I18n.t("battle.round.next", {"n": int(_state.get("round_index", 0)) + 1})
 	_refresh(true)
 	_play_transition(func() -> void: _swap_to_planning())
@@ -3296,6 +3353,10 @@ func _refresh(force: bool) -> void:
 		tracer_min_y = float(_battle_scene.call("tracer_min_y"))
 		tracer_peak_y = float(_battle_scene.call("tracer_peak_y"))
 		tower_scale_probe = String(_battle_scene.call("tower_text"))
+		var layer: Node = _battle_scene.get("units")
+		tower_visual_samples = layer.get("tower_samples")
+		tower_visual_pos = layer.get("tower_pos_delta")
+		tower_visual_yaw = layer.get("tower_yaw_delta")
 		terrain_probe = String(_battle_scene.call("terrain_text"))
 		settle_morph_probe = String(_battle_scene.call("settle_morph_text"))
 		unit_probe = String(_battle_scene.call("unit_kind_text", probe_unit_id))
@@ -3390,6 +3451,7 @@ func text_probes() -> void:
 	board_cells_probe = _board_cells_text()
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
 		hand_probe = String(_hud.call("probe_text"))
+		hand_dock_probe = String(_hud.call("dock_probe"))
 	blueprint_hint_probe = String(_hud.call("blueprint_hint_probe")) \
 		if _hud != null and is_instance_valid(_hud) and _hud.has_method("blueprint_hint_probe") else "none"
 	hud_blueprint_probe = String(_hud.call("blueprint_render_probe")) \
@@ -3884,7 +3946,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## 顿帧改的是全局 Engine.time_scale：节点被释放时必须复位，否则整局都会变慢。
 func _exit_tree() -> void:
-	Engine.time_scale = 1.0
+	AudioManager.transition("")
 
 
 func _zoom(factor: float) -> void:
@@ -4027,6 +4089,9 @@ func _finish_building_drag(pos: Vector2) -> void:
 			_planning_scene.call("update_arena", _arena)
 		_drain_board_events()
 		_view = _mdl.call("BattleSnapshot", _handle)
+		if op.get("op") != "merge":
+			AudioManager.cue("building_move_swap")
+		_camp_feedback(to)
 		status_text = I18n.t("battle.building.done_" + String(op.get("op", "move")))
 	else:
 		status_text = I18n.t("battle.building.failed")
@@ -4060,7 +4125,66 @@ func _reset_building_drag() -> void:
 # CAMP_REFORGE_06B：常驻建筑蓝图 —— 拖放新建 / 同类直接升星（规则与判定全在 Model）
 # ===========================================================================
 ## 拖动开始（蓝图栏越过阈值后发来）：只清掉互斥输入并让 Model 给出合法目标高亮，不改任何权威状态。
+var _bp_marks := {}
+
+
+func _bp_hover(id: String) -> void:
+	if _bp_drag_id != "" or phase_name != "planning" or not is_instance_valid(_planning_scene):
+		return
+	_clear_bp_visuals()
+	if id != "":
+		_bp_targets(id)
+		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
+
+
+func _bp_targets(id: String) -> void:
+	_clear_bp_marks()
+	_bp_target_empty = []
+	_bp_target_upgrade = []
+	for row in _mdl.call("PreviewBlueprintTargets", _handle, id):
+		if row.op_kind == "INVALID":
+			continue
+		var build: bool = row.op_kind == "BUILD"
+		if build:
+			_bp_target_empty.append(row.tile_id)
+		else:
+			_bp_target_upgrade.append(row.tile_id)
+		var label := Label.new()
+		label.text = I18n.t("hud_bp_build") if build else I18n.t("hud_bp_upgrade", {"from": row.from_star, "to": row.to_star})
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.add_theme_color_override("font_color", Color("98ffcd") if build else Color("ffda75"))
+		label.add_theme_font_size_override("font_size", 18)
+		label.add_theme_constant_override("outline_size", 6)
+		_hud.add_child(label)
+		_bp_marks[row.tile_id] = label
+		if build:
+			var icon := TextureRect.new()
+			icon.texture = load(_building_defs[id].icon_path)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.size = Vector2(46, 46)
+			icon.position = Vector2(-4, -46)
+			icon.modulate = Color(0.65, 1, 0.84, 0.6)
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			label.add_child(icon)
+	_position_bp_marks()
+
+
+func _position_bp_marks() -> void:
+	for tile in _bp_marks:
+		var label: Label = _bp_marks[tile]
+		label.global_position = screen_pos_of_tile(tile) - label.get_minimum_size() * 0.5
+
+
+func _clear_bp_marks() -> void:
+	for label in _bp_marks.values():
+		label.hide()
+		label.queue_free()
+	_bp_marks.clear()
+
+
 func _on_bp_drag_started(blueprint_id: String) -> void:
+	AudioManager.cue("bp_drag_start")
 	if _handle == 0 or _mdl == null or phase_name != "planning" or _active_scene != "planning":
 		_cancel_bp_drag(true)
 		return
@@ -4074,9 +4198,7 @@ func _on_bp_drag_started(blueprint_id: String) -> void:
 	_bp_drag_id = blueprint_id
 	_bp_drag_tile = 0
 	_bp_preview = {}
-	var targets: Dictionary = _mdl.call("CampaignBlueprintTargets", _handle, blueprint_id)
-	_bp_target_empty = targets.get("empty", [])
-	_bp_target_upgrade = targets.get("upgrade", [])
+	_bp_targets(blueprint_id)
 	if _planning_scene != null and is_instance_valid(_planning_scene):
 		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
 		build_aim_probe = build_aim_text()
@@ -4159,6 +4281,7 @@ func _on_bp_drag_dropped(blueprint_id: String, pos: Vector2) -> void:
 			_planning_scene.call("update_arena", _arena)
 		_drain_board_events()
 		_view = _mdl.call("BattleSnapshot", _handle)
+		_camp_feedback(tile)
 		var bname := _building_display_name(blueprint_id)
 		var cost := int(bp.get("cost_cp", 0))
 		if String(bp.get("action", "")) == "upgrade":
@@ -4187,6 +4310,8 @@ func _on_bp_drag_cancelled(blueprint_id: String) -> void:
 
 
 func _on_bp_slot_rejected(blueprint_id: String, reason: String) -> void:
+	if reason.contains("cp"):
+		AudioManager.cue("cp_insufficient")
 	status_text = I18n.t("battle.blueprint.reason." + reason)
 	blueprint_drag_probe = "drag=0 id=%s tile=0 action=none reason=%s" % [blueprint_id, reason]
 	_refresh(true)
@@ -4211,6 +4336,7 @@ func _cancel_bp_drag(notify: bool = true) -> void:
 
 
 func _clear_bp_visuals() -> void:
+	_clear_bp_marks()
 	_bp_target_empty = []
 	_bp_target_upgrade = []
 	if _planning_scene != null and is_instance_valid(_planning_scene):
@@ -5907,6 +6033,27 @@ func preview_unit_interface() -> bool:
 	return ok1 and ok2 and ok3 and ok4
 
 
+var av_links := 0
+
+func _camp_feedback(tile: int) -> void:
+	var fx := preload("res://Screens/hud/CampPulse.gd").new()
+	fx.at = screen_pos_of_tile(tile)
+	var cell: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	fx.stars = int(cell.get("star", 1))
+	for raw in _arena.get("tiles", []):
+		if raw.get("side") != "player" or raw.get("role") != "build":
+			continue
+		var source := int(raw.index)
+		var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, source)
+		for link in info.get("support_links", []):
+			if link.direction == "out":
+				fx.links.append([building_screen_rect(source).get_center(), building_screen_rect(int(link.other_tile)).get_center()])
+	av_links = fx.links.size()
+	if av_links > 0:
+		AudioManager.cue("support_link_activate")
+	_orb_layer.add_child(fx)
+
+
 func _drain_board_events() -> Array:
 	if _planning_scene == null or not is_instance_valid(_planning_scene):
 		return []
@@ -5914,7 +6061,10 @@ func _drain_board_events() -> Array:
 	var events: Array = packed.get("events", [])
 	for e in events:
 		var ev: Dictionary = e
+		if ev.get("kind") == "placed":
+			AudioManager.cue("building_place")
 		if String(ev.get("kind", "")) == "upgraded":
+			AudioManager.cue("building_upgrade_merge")
 			merge_fx_serial += 1
 			_merge_fx_tile = int(ev.get("tile", 0))
 	if not events.is_empty():
@@ -6102,3 +6252,12 @@ func _fatal(text: String) -> void:
 	label.add_theme_font_size_override("font_size", 18)
 	label.add_theme_color_override("font_color", Color(0.95, 0.55, 0.45))
 	_fatal_layer.add_child(label)
+
+
+var av_clean := 0
+
+func debug_av_cleanup() -> bool:
+	if not App.test_mode:
+		return false
+	av_clean = int(not _alloc_striking and _orb_layer.call("av_empty") and _aim_layer.call("line_count") == 0)
+	return debug_avatar_return_check() and av_clean == 1

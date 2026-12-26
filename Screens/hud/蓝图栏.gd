@@ -16,6 +16,7 @@ signal drag_started(blueprint_id: String)
 signal drag_moved(blueprint_id: String, global_pos: Vector2)
 signal drag_dropped(blueprint_id: String, global_pos: Vector2)
 signal drag_cancelled(blueprint_id: String)
+signal target_hover(id: String)
 signal slot_rejected(blueprint_id: String, reason: String)
 
 const SLOT_COUNT := 5
@@ -59,6 +60,24 @@ var _swallow_release := false
 var _drag_probe := ""
 
 
+var _announced := false
+var _discounts: Array[Label] = []
+var _originals: Array[Label] = []
+
+
+func _tag(parent: Control, font: int) -> Label:
+	var label := Label.new()
+	parent.add_child(label)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font)
+	label.add_theme_color_override("font_color", Color("ffe098"))
+	label.add_theme_color_override("font_outline_color", Color("16120f"))
+	label.add_theme_constant_override("outline_size", 4)
+	return label
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ghost = get_node_or_null("Ghost") as Control
@@ -93,6 +112,21 @@ func _ready() -> void:
 		_slot_orbs.append(node.get_node_or_null(base + "Row/CostOrb") as PanelContainer)
 		_slot_costs.append(node.get_node_or_null(base + "Row/CostOrb/CostLabel") as Label)
 		_slot_uses.append(node.get_node_or_null(base + "Row/UsesLabel") as Label)
+		var old := _tag(_slot_uses[i].get_parent(), 14)
+		old.get_parent().move_child(old, 0)
+		old.add_theme_color_override("font_color", Color("a19b8c"))
+		var strike := ColorRect.new()
+		old.add_child(strike)
+		strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strike.color = Color("c3bba4")
+		strike.set_anchors_preset(Control.PRESET_CENTER)
+		strike.size = Vector2(16, 2)
+		strike.position += Vector2(-8, -1)
+		_originals.append(old)
+		var tag := _tag(_slot_icons[i], 13)
+		tag.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		tag.position.y = -4
+		_discounts.append(tag)
 		_slot_used.append(node.get_node_or_null("UsedStamp") as Label)
 		_slot_empty.append(node.get_node_or_null("EmptyMark") as Label)
 	_note_styles()
@@ -127,6 +161,16 @@ func apply(state: Dictionary, buildings: Dictionary, phase: String, locked: bool
 		_render_slot(i)
 
 
+	if not _locked and not _announced and bool(state.get("first_round", false)) and _slots.any(func(s: Dictionary) -> bool: return s.is_discounted):
+		_announced = true
+		var pulse := _tag(self, 18)
+		pulse.text = I18n.t("hud_bp_pulse")
+		pulse.position = Vector2(size.x + 10, 0)
+		var tw := create_tween()
+		tw.tween_property(pulse, "modulate:a", 0.0, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(pulse.queue_free)
+
+
 func _slot_info(index: int) -> Dictionary:
 	if index >= 0 and index < _slots.size() and _slots[index] is Dictionary:
 		return _slots[index] as Dictionary
@@ -144,6 +188,14 @@ func _render_slot(index: int) -> void:
 	var empty_label := _slot_empty[index]
 	var can_use := bool(info.get("can_use", false))
 	var reason := String(info.get("reason", "empty_slot"))
+	var low := reason == "no_cp" and not _locked
+	var discounted := bool(info.get("is_discounted", false)) and can_use and not _locked
+	_originals[index].visible = discounted
+	_originals[index].text = str(info.get("base_cost", 0))
+	_discounts[index].visible = discounted or low
+	_discounts[index].text = I18n.t("hud_bp_low") if low else (I18n.t("hud_bp_free") if info.get("effective_cost") == 0 else I18n.t("hud_bp_less", {"discount": info.get("discount_amount", 0)}))
+	_slot_costs[index].add_theme_color_override("font_color", Color("ff6961") if low else (Color("8fffc1") if discounted else Color("ffecb4")))
+	_slot_icons[index].modulate = Color("635e57") if _locked else (Color("968e83") if reason == "uses_exhausted" else Color.WHITE)
 	var dragging_this := not empty and id == _dragging_id
 	var panel_style := _style(STYLE_SLOT_NORMAL)
 	var view_state := "ready"
@@ -249,6 +301,8 @@ func _on_slot_hover(index: int, on: bool) -> void:
 	_slot_hover[index] = on
 	if _dragging_id == "":
 		_render_slot(index)
+		if not _locked and bool(_slot_info(index).get("can_use", false)):
+			target_hover.emit(String(_slot_info(index).blueprint_id) if on else "")
 
 
 func _on_slot_gui_input(event: InputEvent, index: int) -> void:
@@ -289,6 +343,10 @@ func _begin_press(index: int, at: Vector2) -> void:
 		return
 	if _locked or not bool(info.get("can_use", false)):
 		var reason := "not_planning" if _locked else String(info.get("reason", "empty_slot"))
+		if reason == "no_cp":
+			var shake := create_tween()
+			for x in [-4.0, 4.0, 0.0]:
+				shake.tween_property(_slot_nodes[index], "position:x", x, 0.05)
 		slot_rejected.emit(id, reason)
 		return
 	_pressed_slot = index

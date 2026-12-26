@@ -71,7 +71,8 @@ static func load_model(path: String, scale: float = 1.0) -> Node3D:
 	# ★ 自然物材质统一（树/草/岩石/金矿/木桩/尸骨）：这批 GLB 的 albedo 是灰度噪声，
 	#   不上这一层的话树冠和石头渲染成同一个灰白（老板原话"一坨"）。
 	#   幂等且自带缓存；角色（有骨骼）与建筑（主体/team）不会被它碰。
-	自然材质库.apply(外壳)
+	if not rigs().has(path):
+		自然材质库.apply(外壳)
 	return 外壳
 
 
@@ -232,3 +233,30 @@ static func _占位材质(键: String) -> StandardMaterial3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	_占位材质缓存[键] = m
 	return m
+static var _rigs: Dictionary = {}
+
+
+static func rigs() -> Dictionary:
+	if _rigs.is_empty():
+		_rigs = preload("res://Engine/util/json_file.gd").read_dict("res://Content/art/units_reforge_02.json", {})
+	return _rigs
+
+
+static func bar_height(def: Dictionary) -> float:
+	var rig: Dictionary = rigs().get(def.get("model_path", ""), {})
+	return 2.12 if rig.is_empty() else float(rig.height) * float(def.get("model_scale", 1.0)) + 0.25
+
+
+static func dye_rig(root: Node3D, enemy: bool) -> void:
+	for mi in _收集网格(root):
+		for i in mi.mesh.get_surface_count():
+			var base := mi.mesh.surface_get_material(i) as StandardMaterial3D
+			if base == null or base.resource_name not in ["team", "team_trim"]:
+				continue
+			var mat := base.duplicate() as StandardMaterial3D
+			mat.vertex_color_use_as_albedo = false
+			if base.resource_name == "team":
+				mat.albedo_color = Color("bb342c") if enemy else Color("305da5")
+			else:
+				mat.albedo_color = Color("16120f") if enemy else Color("d9b55c")
+			mi.set_surface_override_material(i, mat)

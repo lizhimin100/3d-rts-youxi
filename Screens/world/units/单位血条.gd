@@ -117,7 +117,7 @@ func _sync_overlays() -> void:
 		var sel := _selected.has(int(sq.get("id", 0)))
 		if not sel and hp >= max_hp - 0.01:
 			continue
-		var sp := _camera.unproject_position(Vector3(float(sq.get("x", 0.0)), 2.12, float(sq.get("z", 0.0))))
+		var sp := _camera.unproject_position(Vector3(float(sq.get("x", 0.0)), _bar_height(sq), float(sq.get("z", 0.0))))
 		if sp.x < -80.0 or sp.x > vp.x + 80.0 or sp.y < -60.0 or sp.y > vp.y + 80.0:
 			continue
 		var talents: Array = sq.get("talents", [])
@@ -202,6 +202,10 @@ func _hide_all(pool: Array[Control]) -> void:
 			c.visible = false
 
 
+func _bar_height(sq: Dictionary) -> float:
+	return ModelFactory.bar_height(_defs.get(sq.get("unit_id", ""), {}))
+
+
 func _draw() -> void:
 	if _camera == null or _view.is_empty() or not is_instance_valid(_camera):
 		return
@@ -222,7 +226,7 @@ func _draw() -> void:
 		if not sel and not is_tower and hp >= max_hp - 0.01:
 			continue
 		# 塔比人高得多：血条高度/宽度全部走 juice_config.json（塔体型缩小后不再写死 3.7）。
-		var bar_y := Juice.tower_hpbar_height() if is_tower else 2.12
+		var bar_y := Juice.tower_hpbar_height() if is_tower else _bar_height(sq)
 		if is_tower and _tower_ref_scale > 0.0:
 			# 按"这座塔自己的 model_scale"等比缩放血条锚点：高塔 5.00 m，矮塔按比例落下来。
 			var def: Dictionary = _defs.get(String(sq.get("unit_id", "")), {})

@@ -734,6 +734,7 @@ namespace WarIsland.Model
             info.BaseCostCp = baseCost;
             info.Discount = BlueprintDiscountFor(info.FirstRound);
             info.CostCp = BlueprintPayable(baseCost, info.Discount);
+            info.CanAfford = Match.Cp >= info.CostCp;
             if (!info.Owned)
             {
                 info.Reason = BlueprintReasons.NotOwned;
@@ -749,7 +750,7 @@ namespace WarIsland.Model
                 info.Reason = BlueprintReasons.UsesExhausted;
                 return info;
             }
-            if (Match.Cp < info.CostCp)
+            if (!info.CanAfford)
             {
                 info.Reason = BlueprintReasons.NoCp;
                 return info;

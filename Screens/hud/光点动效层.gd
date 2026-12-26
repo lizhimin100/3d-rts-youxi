@@ -378,8 +378,8 @@ func raid_run(on_hit: Callable, on_done: Callable, launch_delay: float = -1.0,
 	_striking = true
 	var charge := launch_delay if launch_delay >= 0.0 else Juice.raid_charge_sec()
 	_raid_charge_override = charge
-	var stagger := stagger_override if stagger_override >= 0.0 else Juice.raid_strike_stagger()
 	var dur := Juice.raid_strike_duration()
+	var stagger := spacing(_orbs.size(), charge, dur)
 	var order := 0
 	var last := 0.0
 	for o in _orbs:
@@ -399,6 +399,7 @@ func raid_run(on_hit: Callable, on_done: Callable, launch_delay: float = -1.0,
 		d2["t"] = 0.0
 		d2["from"] = d2.get("home", Vector2.ZERO)
 		d2["delay"] = float(k) * stagger
+		d2["progress"] = float(k) / maxi(order-1,1)
 		d2["dur"] = dur
 		k += 1
 	queue_redraw()
@@ -407,10 +408,9 @@ func raid_run(on_hit: Callable, on_done: Callable, launch_delay: float = -1.0,
 	var fired := 0
 	var wait := maxf(last, 0.001)
 	var elapsed := 0.0
-	var step := 0.016
-	while elapsed < wait + 0.02:
-		await get_tree().create_timer(step, true, false, true).timeout
-		elapsed += step
+	while elapsed < wait:
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
 		while fired < total:
 			var t_hit := float(fired) * stagger + dur
 			if elapsed + 1e-4 < t_hit:
@@ -580,6 +580,12 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = [],
 	var last := -1.0
 	var dur := Juice.alloc_strike_duration()
 	var at := 0.0
+	var count := 0
+	for orb in _orbs:
+		var dest := int(orb.get("assigned", -1))
+		if dest >= 0 and (only_targets.is_empty() or only_targets.has(dest)):
+			count += 1
+	_strike_stagger = spacing(count, _strike_launch_delay, dur)
 	_strike_hit_times.clear()
 	# 每名敌人已经排到第几颗（决定"这一颗算不算溢出"：前 hp_left 颗是实伤段）。
 	var ordinals: Dictionary = {}
@@ -600,7 +606,8 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = [],
 		ordinals[target] = ordinal + 1
 		d["tgt"] = _landing_point(target, ordinal, rand_state)
 		if order > 0:
-			at += _volley_interval(order)
+			at = order * _strike_stagger
+		d["progress"] = float(order) / maxi(count-1,1)
 		d["phase"] = "charge"
 		d["t"] = 0.0
 		d["delay"] = at
@@ -631,10 +638,9 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = [],
 	var fired := 0
 	var wait := maxf(last, 0.001)
 	var elapsed := 0.0
-	var step := 0.016
-	while elapsed < wait + 0.02:
-		await get_tree().create_timer(step, true, false, true).timeout
-		elapsed += step
+	while elapsed < wait:
+		await get_tree().process_frame
+		elapsed += get_process_delta_time()
 		while fired < hits:
 			# 第 fired 颗的预计命中时刻
 			var t_hit := _nth_hit_time(fired)
@@ -652,22 +658,13 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = [],
 		on_done.call()
 
 
-## BATON_H1：连珠加速曲线 —— 第 `k` 颗与第 `k-1` 颗之间的发射间隔。
-## 前 `accelerate_after` 颗保持起始间隔；之后按 `volley_accel_decay` 指数逼近 end 间隔
-## （默认 0.14 → 0.045，形成"机关枪"越打越快的痛快感）。曲线参数全在 juice_config.json。
-func _volley_interval(k: int) -> float:
-	var start := Juice.settlement_volley_stagger_start_sec()
-	var end := Juice.settlement_volley_stagger_end_sec()
-	var after := Juice.settlement_volley_accelerate_after()
-	if _strike_stagger >= 0.0:
-		start = _strike_stagger
-	if k < after:
-		return start
-	var decay := Juice.settlement_volley_accel_decay()
-	return maxf(end, end + (start - end) * pow(decay, float(k - after + 1)))
+## 以光团数的对数分配整波预算，扣除蓄力和飞行时间后均分发射时隙。
+static func spacing(count: int, charge: float, flight: float) -> float:
+	var cfg := Juice.av()
+	var weight := clampf(log(maxf(count,1)/float(cfg.small)) / log(float(cfg.mass)/cfg.small), 0, 1)
+	return maxf(0, lerpf(cfg.volley_min, cfg.volley_max, weight) - charge - flight) / maxi(1, count-1)
 
 
-## 第 n 颗（按 delay 排序）的命中时刻 = delay + dur（从飞行开始算）。
 func _nth_hit_time(n: int) -> float:
 	var dur := Juice.alloc_strike_duration()
 	if n >= 0 and n < _strike_hit_times.size():
@@ -762,11 +759,15 @@ func _process(delta: float) -> void:
 	var charge_sec := _strike_launch_delay if _strike_launch_delay >= 0.0 else Juice.alloc_charge_sec()
 	var pull := Juice.alloc_charge_pull()
 	var arc := Juice.alloc_strike_arc()
+	var av := Juice.av()
 	var to_map := _targets
 	for o in _orbs:
 		var d: Dictionary = o
 		d["t"] = float(d.get("t", 0.0)) + delta
 		var phase := String(d.get("phase", "idle"))
+		if phase in ["strike", "raid_fly"] and d.t >= d.delay and not d.get("launched", false):
+			d.launched = true
+			AudioManager.cue("orb_launch_whoosh", .5, 0, d.progress)
 		if phase == "emerge":
 			# BATON_14：从模型胸口升腾抽离到悬停位（短、轻、带一点上抛弧线）。
 			var te := float(d.get("t", 0.0)) - float(d.get("delay", 0.0))
@@ -800,13 +801,13 @@ func _process(delta: float) -> void:
 			var e := k * k
 			var from: Vector2 = d.get("from", d.get("home", Vector2.ZERO))
 			var tgt2: Vector2 = d.get("tgt", to_map.get(int(d.get("assigned", -1)), Vector2.ZERO))
-			var mid := (from + tgt2) * 0.5 + Vector2(0.0, -arc * (1.0 - 0.3 * e))
+			var mid := (from + tgt2) * 0.5 + Vector2(0.0, -arc * (1.0 + float(av.arc_variance)*sin(d.seed)))
 			d["draw_pos"] = _quad(from, mid, tgt2, e)
 			d["glow"] = 1.0
-			d["trail"] = _quad(from, mid, tgt2, maxf(e - 0.10, 0.0))
+			d["trail"] = _quad(from, mid, tgt2, maxf(e - float(av.trail), 0.0))
 			if k >= 1.0:
 				d["phase"] = "gone"
-				burst(tgt2, pool_color)
+				burst(tgt2, _batch_color)
 		elif phase == "raid_charge":
 			# 悬停蓄力：原地轻浮 + 越蓄越亮
 			var raid_charge := _raid_charge_override if _raid_charge_override >= 0.0 \
@@ -826,10 +827,10 @@ func _process(delta: float) -> void:
 			var ef := kf * kf
 			var from2: Vector2 = d.get("from", d.get("home", Vector2.ZERO))
 			var tgt3 := _raid_target
-			var mid2 := (from2 + tgt3) * 0.5 + Vector2(0.0, -Juice.raid_strike_arc() * (1.0 - 0.22 * ef))
+			var mid2 := (from2 + tgt3) * 0.5 + Vector2(0.0, -Juice.raid_strike_arc() * (1.0 + float(av.arc_variance)*sin(d.seed)))
 			d["draw_pos"] = _quad(from2, mid2, tgt3, ef)
 			d["glow"] = 1.0
-			d["trail"] = _quad(from2, mid2, tgt3, maxf(ef - 0.12, 0.0))
+			d["trail"] = _quad(from2, mid2, tgt3, maxf(ef - float(av.trail), 0.0))
 			if kf >= 1.0:
 				d["phase"] = "raid_gone"
 				burst(tgt3, _batch_color)
@@ -911,7 +912,14 @@ func _draw() -> void:
 			var trail: Vector2 = d.get("trail", p)
 			var ta := 0.5 if ph == "strike" else Juice.raid_trail_alpha()
 			var tw := Juice.raid_trail_width() if ph == "raid_fly" else r * 0.9
-			draw_line(trail, p, Color(c.r * 1.2, c.g, c.b, ta), tw, true)
+			if trail != p:
+				for i in 7:
+					var k := float(i+1)/7
+					var a := trail.lerp(p,float(i)/7)
+					var b := trail.lerp(p,k)
+					draw_line(a,b,Color(c,k*ta*.33),tw*k*1.8,true)
+					draw_line(a,b,Color(c,k*ta),tw*k,true)
+					draw_line(a,b,Color(Color.WHITE,k*ta),tw*k*.3,true)
 		# 选中的光团只"提亮"，不再逐个套大环 —— 32 颗同时套环会糊成一团金环，
 		# 选区的边界交给"选区余晖"那条矩形来表达。
 		if bool(d.get("sel", false)):
@@ -974,3 +982,7 @@ func _draw_orb(p: Vector2, color: Color, r: float, glow: float) -> void:
 func _quad(a: Vector2, b: Vector2, c: Vector2, k: float) -> Vector2:
 	var ik := 1.0 - k
 	return a * ik * ik + b * 2.0 * ik * k + c * k * k
+
+
+func av_empty() -> bool:
+	return _orbs.is_empty() and _marks.is_empty() and _rings.is_empty() and _vanish.is_empty() and not _striking

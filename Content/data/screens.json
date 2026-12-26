@@ -1,6 +1,975 @@
 {
 	"$note": "run-game --shot 的画面表；新增画面只改这里。click 必须配 expect（点了要验状态，不能只截图）",
 	"screens": {
+		"av01_ember": {
+			"description": "战吼真实废除与余烬",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"steps": [
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							"4"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						],
+						[
+							"hand_comp_probe",
+							"hand=4 ai=2 def=1 cry=1 build=0 src=4"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=0"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "GeneralCard_general_war_cry",
+					"to": [
+						0.5,
+						0.3
+					],
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "release",
+					"wait": 0.12,
+					"expect_after": [
+						[
+							"hand_probe",
+							"cards=3"
+						],
+						[
+							"hand_probe",
+							"cp=1/3"
+						],
+						[
+							"hand_comp_probe",
+							"hand=3 ai=2 def=1 cry=0 build=0 src=3"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=1 reshuffle=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"cards=3"
+				],
+				[
+					"hand_probe",
+					"cp=1/3"
+				],
+				[
+					"hand_comp_probe",
+					"hand=3 ai=2 def=1 cry=0 build=0 src=3"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=1 exh=1 reshuffle=0"
+				]
+			],
+			"wait_after": 0
+		},
+		"av01_expedition": {
+			"description": "远征实测幸存人口、扣血和重复确认",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1.2,
+			"steps": [
+				{
+					"kind": "click",
+					"click": "RunNode_0",
+					"settle": 0.35,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"battle=1"
+						],
+						[
+							"run_probe",
+							"phase=planning"
+						],
+						[
+							"b07_phase",
+							"planning"
+						],
+						[
+							"b07_built_count",
+							"<=0"
+						],
+						[
+							"b07_blueprint_probe",
+							"slots=5 eq=3"
+						],
+						[
+							"b07_hand_probe",
+							"cards=5"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"b07_built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"b07_built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"b07_built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"b07_production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"b07_production_probe",
+							"external_farm:alliance_footman×2★1"
+						],
+						[
+							"b07_hand_probe",
+							"cp=3/3"
+						],
+						[
+							"b07_hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"b07_hand_probe",
+							"cp=2/3"
+						],
+						[
+							"b07_pile_probe",
+							"disc=1"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_defense_watchtower",
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"b07_production_probe",
+							"base:watchtower_bolt×1★1"
+						]
+					],
+					"action": "release",
+					"wait": 0.65,
+					"expect_after": [
+						[
+							"b07_planned_towers",
+							">=1"
+						],
+						[
+							"b07_hand_probe",
+							"cp=1/3"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.35,
+					"wait": 0.75,
+					"expect_state": [
+						[
+							"b07_phase",
+							"battle"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_advance",
+					"args": [
+						70.0
+					],
+					"wait": 1.2,
+					"expect_state": [
+						[
+							"b07_battle_finished",
+							">=1"
+						],
+						[
+							"b07_battle_time",
+							">=5.0"
+						],
+						[
+							"b07_front_formation_ok",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"b07_phase",
+							"allocation"
+						],
+						[
+							"b07_alloc_probe",
+							"pending=1 pool="
+						],
+						[
+							"b07_alloc_pool",
+							">=1"
+						],
+						[
+							"b07_alloc_self_consistent",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "AllocConfirm",
+					"settle": 0.35,
+					"wait": 8.0,
+					"expect_state": [
+						[
+							"b07_alloc_confirms",
+							">=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_reforge07_repeat_confirm",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"b07_repeat_probe",
+							"ok=0 reason=already_confirmed same=1"
+						],
+						[
+							"b07_repeat_probe",
+							"hp_delta=0 block_before=0 block_after=0"
+						],
+						[
+							"b07_repeat_same",
+							">=1"
+						],
+						[
+							"b07_repeat_ok",
+							"<=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"battle=1"
+				],
+				[
+					"b07_phase",
+					"planning"
+				],
+				[
+					"b07_battle_finished",
+					">=1"
+				],
+				[
+					"b07_battle_time",
+					">=5.0"
+				],
+				[
+					"b07_front_formation_ok",
+					">=1"
+				],
+				[
+					"b07_alloc_probe",
+					"pending=1 pool="
+				],
+				[
+					"b07_alloc_self_consistent",
+					">=1"
+				],
+				[
+					"b07_confirm_probe",
+					"eq=1 block_before=0 block_after=0"
+				],
+				[
+					"b07_confirm_hp_delta",
+					">=1"
+				],
+				[
+					"b07_confirm_hp_eq",
+					">=1"
+				],
+				[
+					"b07_repeat_probe",
+					"ok=0 reason=already_confirmed same=1"
+				],
+				[
+					"b07_repeat_same",
+					">=1"
+				],
+				[
+					"b07_repeat_ok",
+					"<=0"
+				],
+				[
+					"av_pool_applied",
+					"1"
+				]
+			],
+			"wait_after": 0.5,
+			"$note": "全部真实输入：RunRoot 地图节点真点 RunNode_0 → 内嵌战役场景；蓝图/手牌拖放与 StartButton/AllocConfirm 均真实鼠标事件；RunRoot 只读代理转发内嵌场景的 Model 权威探针，不重算规则。"
+		},
+		"av01_crimson": {
+			"description": "首轮真点结束规划及跳过，确认赤红反击进入连发",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_01_gnoll_sentry",
+			"delay": 4,
+			"steps": [
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.05,
+					"wait": 1.7,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "SkipBattle",
+					"settle": 0.02,
+					"wait": 1.45,
+					"expect_state": [
+						[
+							"skip_count",
+							"1"
+						],
+						[
+							"loss_raid_probe",
+							"hits="
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"skip_count",
+					"1"
+				],
+				[
+					"settle_stage",
+					"volley"
+				]
+			],
+			"wait_after": 0
+		},
+		"av01_camp_polish": {
+			"description": "营地升星与支援",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 6,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						],
+						[
+							"board_cells_probe",
+							"n=1 (1,0)barracks★1:a1"
+						],
+						[
+							"hand_probe",
+							"cards=5"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						],
+						[
+							"blueprint_probe",
+							"0:barracks:c0:u1/1:ok"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.085,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						],
+						[
+							"board_cells_probe",
+							"barracks★2"
+						],
+						[
+							"av_links",
+							">=1"
+						]
+					]
+				}
+			],
+			"wait_after": 0,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"2"
+				],
+				[
+					"board_cells_probe",
+					"barracks★2"
+				],
+				[
+					"av_links",
+					">=1"
+				]
+			]
+		},
+		"av01_orb_gather": {
+			"description": "光团实测 gather",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 3,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"calls": [
+				{
+					"call": "debug_enter_settle_few",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 0.15,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					],
+					"settle": 0.01
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_confirms",
+					"1"
+				],
+				[
+					"settle_stage",
+					"ascend"
+				],
+				[
+					"settle_morph_probe",
+					"deaths_since=0"
+				]
+			],
+			"wait_after": 0
+		},
+		"av01_orb_volley_mid": {
+			"description": "光团实测 volley_mid",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 3,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [
+						false,
+						8
+					],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 1.14,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					],
+					"settle": 0.01
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_confirms",
+					"1"
+				],
+				[
+					"settle_stage",
+					"volley"
+				]
+			],
+			"wait_after": 0
+		},
+		"av01_orb_post_settle": {
+			"description": "光团实测 post_settle",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 3,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [
+						false,
+						8
+					],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "AllocConfirm",
+					"wait": 5,
+					"expect_state": [
+						[
+							"alloc_confirms",
+							">=1"
+						]
+					],
+					"settle": 0.01
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"planning"
+				],
+				[
+					"avatar_return_probe",
+					"PASS"
+				],
+				[
+					"av_clean",
+					"1"
+				]
+			],
+			"wait_after": 0,
+			"calls_after_clicks": [
+				{
+					"call": "debug_av_cleanup",
+					"args": [],
+					"expect_state": [
+						[
+							"phase_name",
+							"planning"
+						],
+						[
+							"avatar_return_probe",
+							"PASS"
+						],
+						[
+							"av_clean",
+							"1"
+						]
+					],
+					"wait": 0.02
+				}
+			]
+		},
+		"roster02_01_lineup": {
+			"description": "方块军团模型验收 roster02_01_lineup",
+			"scene": "res://Tests/checks/roster02.tscn",
+			"delay": 3
+		},
+		"roster02_02_faction_dye": {
+			"description": "方块军团模型验收 roster02_02_faction_dye",
+			"scene": "res://Tests/checks/roster02.tscn",
+			"delay": 3
+		},
+		"roster02_03_camp_view": {
+			"description": "CAMP_REFORGE_06B 04：合法营地（A1 农场 + A2 兵营 + A4 哨塔）上用真实手牌拖放训练：A2 预览 4 名基础 + 2 名农场给养 = 6 名★1 步兵；松手扣 1 CP、进弃牌堆、耗兵营行动",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★1"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						],
+						[
+							"hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						],
+						[
+							"hand_comp_probe",
+							"hand=4 ai=2 def=1 cry=1 build=0 src=4"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=0"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"board_cells_probe",
+							"(1,0)barracks★1:a0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"army_units",
+					"6"
+				],
+				[
+					"built_count",
+					"3"
+				],
+				[
+					"hand_probe",
+					"cp=2/3"
+				],
+				[
+					"hand_probe",
+					"cards=4"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=1 exh=0"
+				],
+				[
+					"board_cells_probe",
+					"(1,0)barracks★1:a0"
+				],
+				[
+					"blueprint_probe",
+					"used=3 can=0 cp=2"
+				]
+			],
+			"defer_camera": true,
+			"shot_camera": {
+				"focus_tile": 3,
+				"dist": 18,
+				"pitch": 45
+			},
+			"wait_after": 1.2,
+			"$note": "真实输入：三次 bp_drag 建营地 + 真实拖训练牌到 A2。production_probe / army_units / hand_probe / pile_probe / action_probe 全部来自 Model 快照。",
+			"hide_ui_late": true
+		},
+		"roster02_04_mass_battle": {
+			"description": "方块军团模型验收 roster02_04_mass_battle",
+			"scene": "res://Tests/checks/roster02.tscn",
+			"delay": 3
+		},
+		"roster02_05_action_close": {
+			"description": "方块军团模型验收 roster02_05_action_close",
+			"scene": "res://Tests/checks/roster02.tscn",
+			"delay": 3
+		},
+		"roster02_06_death_ground": {
+			"description": "方块军团模型验收 roster02_06_death_ground",
+			"scene": "res://Tests/checks/roster02.tscn",
+			"delay": 3
+		},
 		"shell": {
 			"description": "3D 地图底壳编辑器：点「战术格子」工具 → 格子列表与新增按钮出现（含三块区域按钮与撤销）",
 			"scene": "res://Screens/editor/map_shell/map_shell_editor.tscn",

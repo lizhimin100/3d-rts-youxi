@@ -24,6 +24,7 @@ Keys="*res://Engine/util/asset_keys.gd"
 I18n="*res://Engine/i18n/i18n_service.gd"
 SaveSvc="*res://Engine/save/save_service.gd"
 AudioSvc="*res://Engine/audio/audio_service.gd"
+AudioManager="*res://Screens/audio/AudioManager.gd"
 Platform="*res://Engine/platform/platform_service.gd"
 DbgBridge="*res://Engine/debug/debug_bridge.gd"
 
@@ -54,8 +55,6 @@ enabled=PackedStringArray("res://addons/war_island_editor/plugin.cfg", "res://ad
 
 [rendering]
 
-renderer/rendering_method="forward_plus"
-renderer/rendering_method.mobile="mobile"
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 textures/default_filters/anisotropic_filtering_level=4
 anti_aliasing/quality/msaa_3d=2

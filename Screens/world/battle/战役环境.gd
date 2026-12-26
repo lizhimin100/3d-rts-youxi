@@ -12,6 +12,7 @@ extends RefCounted
 
 ## 建环境 + 两盏方向光，挂到 parent 下；返回 WorldEnvironment（自检可读）。
 func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
+	var av: Dictionary = preload("res://Screens/world/art/juice_config.gd").av()
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	var sky: Dictionary = look.get("sky", {})
@@ -39,7 +40,8 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	env.adjustment_enabled = true
 	env.adjustment_contrast = float(tm.get("contrast", 1.05))
 	env.adjustment_saturation = float(tm.get("saturation", 1.04))
-	env.adjustment_brightness = 1.0
+	env.adjustment_contrast *= av.contrast
+	env.adjustment_saturation *= av.saturation
 
 	# 距离雾：**必须用深度模式**。指数雾在 60m 处就吃掉三成对比度，整片战场发白发灰。
 	# 2026-12-12 Baton G-2：`fog.enabled` / `fog.strength` 由 StageVariantConfig 提供 ——
@@ -52,7 +54,7 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 		var begin_m := float(fog.get("begin", 120.0))
 		var end_m := float(fog.get("end", 440.0))
 		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_depth_begin = begin_m
+		env.fog_depth_begin = begin_m * av.fog_start
 		# strength > 1 = 雾更浓（可见距离更短）；< 1 = 更透。begin 永远不动（战区不糊）。
 		env.fog_depth_end = maxf(begin_m + 1.0, begin_m + (end_m - begin_m) / fog_strength)
 		env.fog_depth_curve = float(fog.get("curve", 1.6))
@@ -119,6 +121,7 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 		float(sun_k.get("shadow_max_distance", 180.0)), 120.0, 460.0)
 	sun.shadow_bias = clampf(float(sun_k.get("shadow_bias", 0.035)), 0.005, 0.12)
 	sun.shadow_normal_bias = clampf(float(sun_k.get("shadow_normal_bias", 1.15)), 0.5, 2.0)
+	sun.light_energy *= av.sun_gain
 	parent.add_child(sun)
 
 	var fill_k: Dictionary = look.get("fill", {})
@@ -129,6 +132,7 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	fill.light_color = hex(fill_k, "color", "#9CBCE8")
 	fill.light_energy = float(fill_k.get("energy", 0.26))
 	fill.shadow_enabled = false
+	fill.light_energy *= av.rim_gain
 	parent.add_child(fill)
 	return we
 

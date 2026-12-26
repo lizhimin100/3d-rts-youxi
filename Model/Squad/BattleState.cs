@@ -185,6 +185,10 @@ namespace WarIsland.Model
         public double BodyRadius = 0.45;
         /// <summary>攻击间隔（秒）—— 表现层按这个节拍重播攻击动作/弹道。</summary>
         public double AttackCooldown = 1.0;
+        public double AttackRemaining;
+        public int AttackSequence;
+        public string ActiveVfx = "";
+        public bool Charging;
         /// <summary>当前攻击力（低数值体系：基础 × 星级 × 倍率 + 状态加减）。信息面板只显示这个。</summary>
         public double AttackValue;
         /// <summary>当前护甲（基础 × 倍率 + 光环 + 状态加减）。</summary>

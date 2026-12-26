@@ -577,7 +577,7 @@ namespace WarIsland.Model
             {
                 if (!JVal.Bool(row, "render", false)) bad.Add("render=false");
                 string path = JVal.Str(row, "model_path", "");
-                if (path != "res://Content/art/模型/精模/骑士.glb") bad.Add("model_path=" + path);
+                if (!path.EndsWith("/units_reforge_02/alliance/knight.glb", StringComparison.Ordinal)) bad.Add("model_path=" + path);
                 string icon = JVal.Str(row, "icon_path", "");
                 IDictionary<string, object> royal = FindUnitRow(ctx.UnitsDict, RoyalKnight);
                 string iconRoyal = royal != null ? JVal.Str(royal, "icon_path", "") : "";
@@ -585,7 +585,7 @@ namespace WarIsland.Model
                 if (icon != iconRoyal) bad.Add("图标与旧骑士身份不一致");
             }
             report.Expect(bad.Count == 0,
-                "[K14] 正式模型启用：render / 精模骑士.glb / knight.png（与旧 ID 同一身份图标）",
+                "[K14] 正式模型启用：render / knight.glb / knight.png（与旧 ID 同一身份图标）",
                 string.Join(" ", bad));
         }
 

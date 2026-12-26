@@ -1691,3 +1691,15 @@ battle.blueprint.reason.cost_missing,"缺少正式费用配置","Missing cost co
 battle.blueprint.reason.no_cp,"指挥点不足","Not enough CP","蓝图原因：CP 不足"
 battle.blueprint.reason.bad_slot,"非法槽位","Bad slot","蓝图原因：非法槽位"
 battle.blueprint.reason.duplicate,"蓝图重复装配","Duplicate blueprint","蓝图原因：重复装配"
+hud_hand_retained_combat,下轮保留 {count} 张,{count} retained,战斗手牌
+hud_battle_skip,跳过战斗,Skip battle,执行阶段
+hud_bp_free,首轮免费,Free R1,蓝图
+hud_bp_less,首轮-{discount},R1 -{discount},蓝图
+hud_bp_pulse,首轮蓝图优惠,Round 1 discount,蓝图
+hud_bp_low,CP不足,Low CP,蓝图
+hud_bp_build,建造,Build,蓝图
+hud_bp_upgrade,升星 {from}★→{to}★,Upgrade {from}★→{to}★,蓝图
+av.block,盾 {b} · 分配 {a} · HP {hp},Block {b} · Aim {a} · HP {hp},分伤
+av.break,破盾 · HP {hp},Break · HP {hp},分伤
+av.penetrate,破盾并伤血 · 盾 {b} · 总 {a},Break + HP · {b}/{a},分伤
+av.lethal,破盾 · 击杀,Break · Lethal,分伤

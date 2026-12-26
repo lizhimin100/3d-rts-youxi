@@ -123,6 +123,57 @@ var _last_reason := "ok"
 var _last_code := "ok"
 ## 收牌锁（结束规划点下去 → 换场完成）：锁上之后不响应任何拿起/拖动/悬停
 var _locked := false
+var drag_allowed: Callable
+var _base_y: float
+var _base_alpha: float
+var _dock: Tween
+var _docked := false
+
+
+func capture_hand_layout() -> void:
+	_base_y = _cards_layer.position.y
+	_base_alpha = _cards_layer.modulate.a
+
+
+func dock_hand(on: bool) -> void:
+	if on == _docked:
+		return
+	_docked = on
+	if not on:
+		_filter_hand(_cards_layer, false)
+	set_locked(on)
+	if on:
+		_hovered = null
+		relayout(false)
+	# 只移动真实承载卡片的层，HandArea 保留场景中的扇形坐标。
+	if on:
+		_filter_hand(_cards_layer, true)
+	if _dock != null:
+		_dock.kill()
+	AudioManager.cue("card_discard_or_dock")
+	var duration := float(Juice.av().dock if on else Juice.av().restore)
+	_dock = create_tween().set_parallel().set_trans(Tween.TRANS_SINE if on else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_dock.tween_property(_cards_layer, "position:y", _base_y + (_hand.size.y if on else 0.0), duration)
+	_dock.tween_property(_cards_layer, "modulate:a", 0.0 if on else _base_alpha, duration)
+	if not on:
+		_dock.chain().tween_callback(relayout.bind(false))
+
+
+func _filter_hand(node: Node, on: bool) -> void:
+	if node is Control:
+		if on:
+			node.set_meta("before_dock", node.mouse_filter)
+			node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		elif node.has_meta("before_dock"):
+			node.mouse_filter = node.get_meta("before_dock")
+			node.remove_meta("before_dock")
+	for child in node.get_children():
+		_filter_hand(child, on)
+
+
+func dock_probe() -> String:
+	return "dock=%d locked=%d alpha=%.2f dy=%.1f" % [int(_docked), int(_locked), _cards_layer.modulate.a, _cards_layer.position.y - _base_y]
+
 ## 探针（截图/自检量运行时真值，不是读配置）
 var _probe := ""
 
@@ -210,6 +261,8 @@ func is_selected() -> bool:
 ## 收牌锁：`true` = 手牌只许"飞走"，不许被拿起（也不弹 tooltip / 不悬停放大）。
 ## 幂等：重复设同一个值不会抖；锁上时立刻终止进行中的拖拽/选中。
 func set_locked(on: bool) -> void:
+	if _docked and not on:
+		return
 	if _locked == on:
 		return
 	_locked = on
@@ -336,6 +389,7 @@ func fly_from_draw(card: Control, delay: float = 0.0) -> void:
 	var t := create_tween()
 	if delay > 0.0:
 		t.tween_interval(delay)
+	t.tween_callback(AudioManager.cue.bind("card_draw"))
 	t.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	# **先加一个串行 tweener，再 set_parallel**：否则 set_parallel(true) 会把上面的
 	# tween_interval 一并并行掉 —— 5 张牌会在同一帧同时起飞（历史 bug，错峰形同虚设）。
@@ -420,6 +474,60 @@ func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Calla
 		_selected_mode = ""
 	_kill(card)
 	var from := card.global_position + card.size * 0.5
+	if card.get_meta("av_exhaust", false):
+		AudioManager.cue("card_exhaust")
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sec := float(Juice.av().ember_sec)
+		_flash_at(from, Juice.alloc_hit_burst_big_particles(), Color("F38A38"), sec)
+		# 用裁切边沿逐行烧去整张卡（含文字和角标），火星从边沿升起。
+		var mask := Control.new()
+		mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mask.clip_contents = true
+		mask.size = card.size
+		mask.pivot_offset = card.pivot_offset
+		mask.position = card.position
+		mask.rotation = card.rotation
+		mask.scale = card.scale
+		mask.z_index = card.z_index
+		card.get_parent().add_child(mask)
+		card.reparent(mask, false)
+		card.position = Vector2.ZERO
+		card.rotation = 0
+		card.scale = Vector2.ONE
+		var edge := ColorRect.new()
+		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		edge.color = Color("F3C85A")
+		edge.size = Vector2(card.size.x, Juice.av().ember_edge)
+		mask.add_child(edge)
+		var burn := create_tween().set_parallel()
+		burn.tween_method(func(q: float) -> void:
+			mask.size.y = card.size.y * (1-q)
+			edge.position.y = mask.size.y-edge.size.y,
+			0.0, 1.0, sec)
+		for i in Juice.alloc_hit_burst_particles():
+			var spark := ColorRect.new()
+			spark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			spark.color = Color("FAAB4D")
+			spark.size = Vector2.ONE * float(Juice.av().ember_edge)
+			mask.get_parent().add_child(spark)
+			spark.z_index = mask.z_index+1
+			var q := float(i)/Juice.alloc_hit_burst_particles()
+			spark.global_position = mask.get_global_transform() * Vector2(card.size.x*fmod(i*.618,1.0),card.size.y*(1-q))
+			spark.modulate.a = 0
+			var rise := spark.create_tween()
+			rise.tween_interval(q*sec)
+			rise.tween_property(spark,"modulate:a",1.0,sec*.1)
+			rise.tween_property(spark,"position:y",spark.position.y-Juice.av().dust_px,sec)
+			rise.parallel().tween_property(spark,"modulate:a",0.0,sec)
+			rise.tween_callback(spark.queue_free)
+		burn.tween_property(card, "modulate", Color(1,.38,.08,0), sec)
+		burn.chain().tween_callback(mask.queue_free)
+		if on_done.is_valid():
+			burn.chain().tween_callback(on_done)
+		_tweens.erase(card)
+		relayout(true)
+		return
+	AudioManager.cue("card_discard_or_dock")
 	var to := _node_center(_discard_icon)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.pivot_offset = card.size * 0.5
@@ -569,6 +677,8 @@ func _place(card: Control, pos: Vector2, rot: float, sc: float, z: int = 0) -> v
 # 悬停 / 拖拽（双轨）
 # ===========================================================================
 func hover(card: Control, on: bool) -> void:
+	if on:
+		AudioManager.cue("card_hover")
 	if _drag != null or _locked:
 		return
 	if on:
@@ -634,6 +744,8 @@ func motion(card: Control, at: Vector2) -> void:
 
 
 func _begin_drag(card: Control, at: Vector2) -> void:
+	if _locked or (drag_allowed.is_valid() and not bool(drag_allowed.call())):
+		return
 	_drag = card
 	_dragging = true
 	_drag_mode = str(card.get("target_mode"))
@@ -1163,3 +1275,9 @@ func _permanent_flash(flow: Control, at: Vector2) -> void:
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(ring, "modulate:a", 0.0, Juice.permanent_flash_sec())
 	tw.chain().tween_callback(flow.queue_free)
+
+
+func activation(origin: Vector2, target: Vector2) -> void:
+	if origin.distance_to(target) > Juice.av().dust_px:
+		play_permanent(origin, target)
+	_flash_at(target, Juice.alloc_hit_burst_particles(), Color("F3C85A"), Juice.av().pop_sec)

@@ -433,6 +433,21 @@ namespace WarIsland.Model
             }
         }
 
+        // 结算会清场，先交出最后一帧供光团定位。倒计时不推进模拟时间。
+        public BattleView FastForwardCurrentBattleToSettlement()
+        {
+            if (!_executing || _settled || Battle.Finished ||
+                (!Battle.Frozen && Battle.Phase != BattlePhases.CombatActive)) return null;
+            Battle.SkipCountdown();
+            int limit = (int)Math.Ceiling(Battle.TimeLimit / BattleSim.Dt) + 16;
+            while (!Battle.Finished && limit-- > 0) Battle.Step(BattleSim.Dt);
+            if (!Battle.Finished) throw new InvalidOperationException("战斗未在时限内结算");
+            var final = Battle.View();
+            Battle.DrainHits();
+            SettleRound();
+            return final;
+        }
+
         public bool Executing => _executing;
         public IReadOnlyList<string> Log => _log;
         /// <summary>"" = 规划中；battle = 本轮战斗中；done = 本轮已结算。</summary>
@@ -516,9 +531,11 @@ namespace WarIsland.Model
         /// 拖拽出牌的**唯一执行口**（界面松手只调这一个）。
         /// 先问 <see cref="BoardSession.CheckTarget"/>，不合法就直接返回原因，**一帧状态都不改**。
         /// </summary>
+        public bool CanStartCardDrag => !_executing && !AllocationPending && Board.PlanningActive && _outcome == "";
+
         public PlayResult PlayCardAt(string token, int tile)
         {
-            if (_executing)
+            if (!CanStartCardDrag)
             {
                 return new PlayResult { Token = token ?? "", Reason = TargetReasons.NotInHand, Tile = tile };
             }

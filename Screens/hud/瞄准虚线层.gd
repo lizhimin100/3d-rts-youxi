@@ -62,6 +62,7 @@ func set_lines(rows: Array) -> void:
 		else:
 			line["from"] = from
 			line["to"] = to
+		line["points"] = r.get("points", 1)
 		next.append(line)
 	_lines = next
 	_probe = "lines=%d" % _lines.size()
@@ -81,7 +82,7 @@ func fade_uids(uids: Array, stagger: float = 0.0) -> int:
 			if bool(d.get("fading", false)):
 				break
 			d["fading"] = true
-			d["fade_delay"] = maxf(float(i) * maxf(stagger, 0.0), 0.0)
+			d["fade_delay"] = float(Juice.av().aim_hold) + float(i)*maxf(stagger,0.0)
 			n += 1
 			break
 	set_process(true)
@@ -136,7 +137,8 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var color: Color = Juice.aim_line_color()
-	var width := Juice.aim_line_width()
+	var av := Juice.av()
+	var drawn := {}
 	var dash := maxf(Juice.aim_line_dash_px(), 1.0)
 	var gap := maxf(Juice.aim_line_gap_px(), 1.0)
 	var flow_hz := Juice.aim_line_flow_hz()
@@ -150,6 +152,13 @@ func _draw() -> void:
 			continue
 		var from: Vector2 = d.get("from", Vector2.ZERO)
 		var to: Vector2 = d.get("to", Vector2.ZERO)
+		if drawn.has(to):
+			continue
+		drawn[to] = true
+		if d.fading:
+			a *= 0.55
+		var strength := clampf(log(1.0 + float(d.points)) / log(float(av.mass)), 0, 1)
+		var width := Juice.aim_line_width() * (1.0 + float(av.aim_gain)*strength + float(av.aim_pulse)*sin(_t*TAU*flow_hz))
 		var span := to - from
 		if span.length() < 12.0:
 			continue
@@ -159,6 +168,7 @@ func _draw() -> void:
 		for i in 25:
 			pts.append(_quad(from, mid, to, float(i) / 24.0))
 		# ① 外发光（更宽更淡）
+		_draw_dashed(pts, Color(.09,.07,.05,a*.55),width*2,dash,gap,phase)
 		_draw_dashed(pts, Color(color.r, color.g, color.b, a * glow),
 			width * 3.0, dash, gap, phase)
 		# ② 主线（虚线流动）

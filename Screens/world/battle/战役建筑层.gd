@@ -486,8 +486,8 @@ func _fx_placed(ev: Dictionary) -> void:
 	holder.scale = Vector3(base.x * 1.08, base.y * 0.9, base.z * 1.08)
 	var t := create_tween().set_parallel(true)
 	t.set_trans(Tween.TRANS_QUAD)
-	t.tween_property(holder, "position:y", y0, 0.26).set_ease(Tween.EASE_IN)
-	t.tween_property(holder, "scale", base, 0.30).set_ease(Tween.EASE_OUT)
+	t.tween_property(holder, "position:y", y0, Juice.av().pop_sec).set_ease(Tween.EASE_IN)
+	t.tween_property(holder, "scale", base, Juice.av().pop_sec).set_ease(Tween.EASE_OUT)
 
 
 func _fx_upgraded(ev: Dictionary) -> void:
@@ -496,10 +496,10 @@ func _fx_upgraded(ev: Dictionary) -> void:
 	if holder == null or not is_instance_valid(holder):
 		return
 	var base := holder.scale
-	holder.scale = base * 1.16
+	holder.scale = base * float(Juice.av().pop_scale)
 	var t := create_tween()
 	t.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	t.tween_property(holder, "scale", base, 0.28)
+	t.tween_property(holder, "scale", base, Juice.av().pop_sec)
 	# BATON_B：升星瞬间换徽章 + 2.5s 非阻塞白闪（玩家可以立刻继续打牌）。
 	_add_badge(key, holder, int(ev.get("star", 1)), _tile(int(ev.get("tile", 0))))
 	StarFlash.spawn(holder, holder, 0.0)

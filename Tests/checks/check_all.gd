@@ -165,6 +165,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	print("========== 地基体检（run-game --check） ==========")
+	await _av_checks()
 	_check_layout()
 	_check_hard_paths()
 	_check_json_tables()
@@ -432,8 +433,8 @@ func _check_units_data() -> void:
 			icon_bad.append("%s=%s" % [String(row.get("id", "?")), ip])
 	_ok("启用兵种的 icon_path 全部闭环（无死链）", icon_bad.is_empty(), ", ".join(icon_bad))
 	# 视觉口径（2026-12-12 新美术接入 + KNIGHT_01 骑士）：联盟 5 个兵种 + 2 座哨塔有模型；敌人只留 1 个阵营
-	_ok("场上画 5 个联盟**步兵**兵种（步兵 / 长枪兵 / 弩兵 / 民兵 / 骑士）",
-		_visible_count(units, "alliance", false) == 5,
+	_ok("联盟 8 个正式模型（含弓手、破法者、傀儡）",
+		_visible_count(units, "alliance", false) == 8,
 		"实测 %d" % _visible_count(units, "alliance", false))
 	_ok("哨塔实体渲染开关已打开（2 座 static 塔有模型）",
 		_visible_count(units, "alliance", true) == 2,
@@ -2492,7 +2493,7 @@ func _check_visuals_runtime(shell_doc: Dictionary, sh: Dictionary, look: Diction
 		if mp.is_empty():
 			continue
 		looks[mp] = true
-		if not (mp.begins_with("res://Content/art/模型/野怪/") or mp.begins_with("res://美术/单位/")):
+		if not (mp.begins_with("res://Content/art/模型/units_reforge_02/enemies/") or (row.id == "iron_knight" and mp == "res://Content/art/模型/units_reforge_02/alliance/knight.glb")):
 			bad_roots.append(mp)
 	_ok("敌人外观只用野怪目录 / 新单位目录的 GLB（%d 个，防御塔单列）" % looks.size(),
 		looks.size() >= 1 and bad_roots.is_empty(), ", ".join(bad_roots))
@@ -10499,6 +10500,8 @@ func _check_unit_whitening() -> void:
 		checked += 1
 		var raw := (load(path) as PackedScene).instantiate() as Node3D
 		if raw != null:
+			for mi in _all_meshes(raw):
+				mi.set_surface_override_material(0, StandardMaterial3D.new())
 			if _white_violations(raw) > 0:
 				raw_bad += 1
 			raw.free()
@@ -10508,14 +10511,17 @@ func _check_unit_whitening() -> void:
 		if model == null:
 			bad.append(String(u.get("id", "")) + ":build")
 			continue
-		art.call("apply_team_color", model, Color(0.16, 0.38, 0.78))
+		if ModelFactory.rigs().has(path):
+			ModelFactory.dye_rig(model, false)
+		else:
+			art.call("apply_team_color", model, Color(0.16, 0.38, 0.78))
 		var v := _white_violations(model)
 		if v > 0:
 			bad.append("%s(%d)" % [String(u.get("id", "")), v])
 		model.free()
 	_ok("BATON_H1 泛白巡检：%d 件上场模型换色后 0 件泛白（顶点色/主体/透明槽全部正确）" % checked,
 		checked >= 12 and bad.is_empty(), ", ".join(bad))
-	_ok("反向验错：未换色的原始 GLB 至少有一件会被泛白指纹抓出（断言不是空跑）",
+	_ok("反向验错：故意覆盖纯白材质后至少有一件会被泛白指纹抓出（断言不是空跑）",
 		raw_bad > 0, "raw_bad=%d" % raw_bad)
 
 
@@ -11785,6 +11791,7 @@ func _check_knight01() -> void:
 		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 15 and fail == 0 and missing.is_empty(),
 		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
 	_check_knight01_asset()
+	_check_roster02()
 
 
 ## 正式模型资产：真加载 GLB，验动画名 / 骨骼 / 包围盒（贴地与战场尺度）。
@@ -11797,8 +11804,8 @@ func _check_knight01_asset() -> void:
 			row = u
 			break
 	var path := String(row.get("model_path", ""))
-	_ok("KNIGHT_01：骑士正式模型指向 精模/骑士.glb 且文件存在",
-		path == "res://Content/art/模型/精模/骑士.glb" and ResourceLoader.exists(path), path)
+	_ok("KNIGHT_01：骑士正式模型指向新版 knight.glb 且文件存在",
+		path == "res://Content/art/模型/units_reforge_02/alliance/knight.glb" and ResourceLoader.exists(path), path)
 	_ok("KNIGHT_01：骑士 render 开关已打开（真模型上场，不是占位盒）",
 		bool(row.get("render", false)), str(row.get("render")))
 	var icon := String(row.get("icon_path", ""))
@@ -12507,7 +12514,7 @@ func _check_camp_reforge06b() -> void:
 
 # ===========================================================================
 # CAMP_REFORGE_07：固守单位分类 / 双方前置布阵 / 真实防御 / 战斗回归
-#   G701~G726 规则全在 C# CampReforge07Checks（桥接只喂数据/转结果）；
+#   G701~G730 规则全在 C# CampReforge07Checks（桥接只喂数据/转结果）；
 #   这里再核对夹具契约与真实运行时场景：九格空盘、默认镜头、真实交互链路。
 # ===========================================================================
 func _check_camp_reforge07() -> void:
@@ -12527,7 +12534,7 @@ func _check_camp_reforge07() -> void:
 	for line in lines:
 		text += String(line) + "\n"
 	var tags: Array[String] = []
-	for i in range(701, 727):
+	for i in range(701, 731):
 		tags.append("G%d" % i)
 	var missing: Array[String] = []
 	for tag in tags:
@@ -12539,7 +12546,7 @@ func _check_camp_reforge07() -> void:
 			print("  · " + String(line))
 		elif String(line).begins_with("OK") and String(line).contains("[G7"):
 			print("  · " + String(line))
-	_ok("CAMP_REFORGE_07 正式专项自检（G701~G726 已注册并执行，%d 项）" % int(res.get("checks", 0)),
+	_ok("CAMP_REFORGE_07 正式专项自检（G701~G730 已注册并执行，%d 项）" % int(res.get("checks", 0)),
 		bool(res.get("ok", false)) and int(res.get("checks", 0)) >= 26 and fail == 0 and missing.is_empty(),
 		"missing=" + ",".join(missing) + " " + _err_text(res.get("errors", [])))
 
@@ -12941,3 +12948,140 @@ func _check_camp_reforge05b_studio() -> void:
 	_ok("CAMP_REFORGE_05B 工作台：same_row_adjacent / target_capability / grant_capability 三档可读写；「按建筑」不按数字解析、全表保存与未知字段保护通过",
 		bad.is_empty(), " | ".join(bad))
 
+
+
+func _check_roster02() -> void:
+	var bad: Array[String] = []
+	var count := 0
+	for path in ModelFactory.rigs():
+		var rig: Dictionary = ModelFactory.rigs()[path]
+		var a := ModelFactory.load_model(path)
+		var b := ModelFactory.load_model(path)
+		var ap := _knight_find_anim(a)
+		var sk := ArtKit._find_skeleton(a)
+		if ap == null or sk == null or sk.get_bone_count() != int(rig.bones):
+			bad.append(path)
+			a.free()
+			b.free()
+			continue
+		if rig.socket != "" and sk.find_bone(rig.socket) < 0:
+			bad.append(path + ":socket")
+		for clip in rig.clips:
+			count += 1
+			if not ap.has_animation(clip):
+				bad.append(path + ":" + clip)
+				continue
+			var anim := ap.get_animation(clip)
+			var loops: bool = clip in ["idle","walk","guard_idle","guard_walk","idle_b","idle_alt","carry_gold","carry_gold_idle","carry_wood"]
+			if anim.loop_mode != (Animation.LOOP_LINEAR if loops else Animation.LOOP_NONE):
+				bad.append(path + ":loop:" + clip)
+			for i in anim.get_track_count():
+				if sk.find_bone(anim.track_get_path(i).get_concatenated_subnames()) < 0:
+					bad.append(path + ":track:" + clip)
+					break
+		ModelFactory.dye_rig(a, false)
+		ModelFactory.dye_rig(b, true)
+		var ma: MeshInstance3D = _all_meshes(a)[0]
+		var mb: MeshInstance3D = _all_meshes(b)[0]
+		var slots := 0
+		for i in ma.mesh.get_surface_count():
+			var src := ma.mesh.surface_get_material(i)
+			if src.resource_name not in ["team","team_trim"]:
+				continue
+			slots += 1
+			var blue := ma.get_surface_override_material(i) as StandardMaterial3D
+			var red := mb.get_surface_override_material(i) as StandardMaterial3D
+			if blue == null or red == null or blue == src or red == src or blue.albedo_color == red.albedo_color:
+				bad.append(path + ":dye")
+		if slots != 2:
+			bad.append(path + ":slots")
+		a.free()
+		b.free()
+	_ok("ROSTER02 28 GLB / 194 clips / sockets / dye", count == 194 and ModelFactory.rigs().size() == 28 and bad.is_empty(), str(bad.slice(0, 6)))
+
+
+func _av_checks() -> void:
+	var audio := root.get_node_or_null("AudioManager")
+	var valid: bool = audio != null and audio.disabled and not audio.bank.events.is_empty()
+	var count := 0
+	if valid:
+		var required := "card_hover card_draw card_play_command card_exhaust card_discard_or_dock cp_insufficient bp_discount_chime bp_drag_start building_place building_upgrade_merge building_move_swap support_link_activate battle_horn_start skip_battle_whoosh melee_clash ranged_bow_release crossbow_twang tower_fire knight_charge_hooves shield_block unit_hurt unit_death tower_collapse orb_gather_hum orb_launch_whoosh orb_impact_hit orb_shield_break enemy_entity_kill CAMP_PLANNING BATTLE_CLASH victory_fanfare defeat_toll".split(" ")
+		for actor in ["slime","gnoll","iron_lord"]:
+			for action in ["drop","intent","attack","defeat"]:
+				required.append(actor+"_"+action)
+		for key in required:
+			valid = valid and audio.bank.events.has(key)
+		for key in audio.bank.events:
+			var spec: Dictionary = audio.bank.events[key]
+			valid = valid and spec.bus in ["BGM","SFX_UI","SFX_WORLD","VO_ENEMY"] and AudioServer.get_bus_index(spec.bus) >= 0
+			valid = valid and not spec.variants.is_empty() and spec.pitch_min > 0 and spec.pitch_max >= spec.pitch_min and spec.max_polyphony >= 1 and spec.cooldown_ms >= 0
+			for path in spec.variants:
+				count += 1
+				valid = valid and _av_sample(path, key in ["CAMP_PLANNING","BATTLE_CLASH"])
+		valid = valid and AudioServer.get_bus_effect_count(0) > 0 and AudioServer.get_bus_effect(0,0) is AudioEffectLimiter
+	_ok("AudioManifestIntegrityCheck", valid and count > 0, "files=%d" % count)
+	var cell: Control = load("res://Screens/hud/EnemyStageCell.tscn").instantiate()
+	root.add_child(cell)
+	var moved := false
+	# 负例用内存样本和真实偏移，避免损坏磁盘资源。
+	_ok("AudioRejectEmpty", not _av_pcm(PackedByteArray()))
+	_ok("AudioRejectSilent", not _av_pcm(PackedByteArray([0,0,0,0])))
+	_ok("AudioRejectClip", not _av_pcm(PackedByteArray([255,127,0,0])))
+	for i in 12:
+		cell.call("shuffle_avatar", 12.0, 0.08)
+		await process_frame
+		moved = moved or float(cell.call("avatar_offset")) > 0.01
+		await process_frame
+	await create_timer(0.32).timeout
+	var error := float(cell.call("avatar_offset"))
+	print("AV01 anchor=",error," files=",count)
+	_ok("PortraitAnchorReturnCheck", moved and error >= 0 and error <= 0.01, str(error))
+	cell.queue_free()
+	var orb := load("res://Screens/hud/光点动效层.gd") as Script
+	var layer: Control = orb.new()
+	root.add_child(layer)
+	var juice := preload("res://Screens/world/art/juice_config.gd")
+	var charge := juice.settlement_orb_launch_delay_sec()
+	var flight := juice.alloc_strike_duration()
+	for n in [5,40,50,80]:
+		var seconds := charge + flight + (int(n)-1)*float(orb.call("spacing",n,charge,flight))
+		print("AV01 volley ",n," = ",seconds)
+		_ok("Volley%d" % n,seconds >= 0.799 and seconds <= 2.201)
+		if n == 50:
+			continue
+		layer.call("spawn", [{"pos":Vector2(100,200),"count":n}])
+		layer.call("set_targets", {0:Vector2(750,200)})
+		layer.call("sync_rows", [{"index":0,"amount":n}])
+		var hits := []
+		var done := []
+		var start := Time.get_ticks_msec()
+		var hit := func(index: int) -> void: hits.append(index)
+		var finish := func() -> void: done.append(Time.get_ticks_msec()-start)
+		layer.call("strike",hit,finish,[],charge)
+		layer.call("strike",hit,finish,[],charge)
+		while done.is_empty() and Time.get_ticks_msec()-start < 4000:
+			await process_frame
+		print("AV01 live ",n," hits=",hits.size()," done_ms=",done)
+		_ok("VolleyOnce%d" % n,done.size()==1 and hits.size()==n and hits.count(0)==n)
+	layer.queue_free()
+
+
+func _av_sample(path: String, looping: bool) -> bool:
+	if not ResourceLoader.exists(path):
+		return false
+	var wave := load(path) as AudioStreamWAV
+	if wave == null or wave.get_length() <= 0.03 or wave.mix_rate not in [44100,48000] or wave.format != AudioStreamWAV.FORMAT_16_BITS:
+		return false
+	if looping != (wave.loop_mode == AudioStreamWAV.LOOP_FORWARD):
+		return false
+	return _av_pcm(wave.data)
+
+
+func _av_pcm(pcm: PackedByteArray) -> bool:
+	var energy := 0.0
+	var peak := 0
+	for i in range(0,pcm.size(),2):
+		var v := pcm.decode_s16(i)
+		peak = maxi(peak,absi(v))
+		energy += v*v
+	return not pcm.is_empty() and peak <= 0.99*32768 and energy > 0

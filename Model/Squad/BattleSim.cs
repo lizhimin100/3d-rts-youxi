@@ -74,6 +74,7 @@ namespace WarIsland.Model
         public int AttackTarget = -1;
         /// <summary>攻击冷却（秒，模型时间）。</summary>
         public double Cd;
+        public int AttackSequence;
         /// <summary>索敌节流（秒）：到点才重扫一次目标，避免每 tick 全表扫描。</summary>
         public double Retarget;
 
@@ -88,6 +89,8 @@ namespace WarIsland.Model
         /// BATON_1 §2.2.3：脱困引导的剩余时间（秒）。&gt;0 时移动会叠一条确定性侧移，
         /// 由 <see cref="EscapeSide"/> 决定往左还是往右（按 id 奇偶分流，同 seed 必然同结果）。
         /// </summary>
+        public double SpawnX, SpawnZ, StepX, StepZ;
+        public int FlankTicks, StuckTicks, SeekTicks, Load;
         public double Escape;
         public int EscapeSide = 1;
 
@@ -204,7 +207,7 @@ namespace WarIsland.Model
     /// </summary>
     public sealed class BattleSim
     {
-        private const double Dt = 0.05;
+        internal const double Dt = 0.05;
         private const double Eps = 1e-9;
         /// <summary>近战判定容差（游戏数值）：0.06 米。</summary>
         private const double RangeSlack = 4.0;
@@ -241,7 +244,6 @@ namespace WarIsland.Model
         private const double SoftSeparationGain = 0.18;
         /// <summary>判定"卡位"的观察窗口（秒）与窗口内允许的最小位移（游戏数值 = 1.5 厘米）。</summary>
         private const double StuckWindow = 0.4;
-        private const double StuckMoveEps = 1.0;
         /// <summary>脱困侧移持续多久（秒）与侧移量占步长的比例。</summary>
         private const double StuckEscapeSeconds = 0.25;
         private const double StuckEscapeRatio = 0.90;
@@ -317,6 +319,7 @@ namespace WarIsland.Model
 
         public BattleArena Arena => _arena;
         public UnitCatalog Units => _catalog;
+        internal IReadOnlyList<BattleUnit> Bodies => _units;
         public double Time => _time;
         public bool Finished => _finished;
         public string Outcome => _outcome;
@@ -586,7 +589,8 @@ namespace WarIsland.Model
                 SourceBuilding = sourceBuilding ?? "",
                 SpawnRangeAdd = rangeAdd,
                 SpawnUnitsAdd = Math.Max(unitsAdd, 0),
-                Static = def.Static,
+                Static = def.Static || def.IsTower,
+                SpawnX = lane.X, SpawnZ = lane.Y,
                 TowerOwner = towerOwner ?? "",
             };
 
@@ -733,8 +737,8 @@ namespace WarIsland.Model
                 // 世界米 → lane（游戏数值）：BattleUnit 内部一律存 lane，别把米混进去。
                 Vec2 lane = _arena.WorldToLane(center.X + slots[i].X, center.Y + slots[i].Y);
                 lane = _route.ClampPoint(lane, s.Radius);
-                s.X = lane.X;
-                s.Z = lane.Y;
+                s.X = s.SpawnX = lane.X;
+                s.Z = s.SpawnZ = lane.Y;
                 s.LastX = s.X;
                 s.LastZ = s.Z;
                 s.OrderX = s.X;
@@ -895,8 +899,8 @@ namespace WarIsland.Model
                 int tierIdx = UnitTiers.IndexOf(tier);
                 Vec2 lane = layout.Slot(frontX, 0.0, dirX, tier, cursor[tierIdx]++);
                 lane = _route.ClampPoint(lane, s.Radius);
-                s.X = lane.X;
-                s.Z = lane.Y;
+                s.X = s.SpawnX = lane.X;
+                s.Z = s.SpawnZ = lane.Y;
                 s.LastX = s.X;
                 s.LastZ = s.Z;
                 s.OrderX = s.X;
@@ -1370,6 +1374,7 @@ namespace WarIsland.Model
             SpawnDueWaves(_time);
             UpdateControl(dt);
 
+            IndexCrowd();
             UpdateOrders(dt);
             ResolveSeparation();
             UpdateAttacks(dt);
@@ -1541,6 +1546,105 @@ namespace WarIsland.Model
         // =================================================================
         // 指令 → 移动
         // =================================================================
+        // 桶按出生序填充，合并后按编号处理。
+        private readonly Dictionary<(int,int),List<BattleUnit>> _grid = new();
+        private readonly List<BattleUnit> _near = new();
+        private double _cell;
+        private (int,int) Cell(BattleUnit u) => ((int)Math.Floor(u.X/_cell),(int)Math.Floor(u.Z/_cell));
+
+        private void IndexCrowd()
+        {
+            foreach (var bucket in _grid.Values) bucket.Clear();
+            _cell = 1;
+            foreach (var u in _units)
+            {
+                u.Load = 0;
+                if (!u.Alive) continue;
+                if (u.Static) { u.X = u.SpawnX; u.Z = u.SpawnZ; }
+                u.StepX = u.X;
+                u.StepZ = u.Z;
+                _cell = Math.Max(_cell, u.ContactRadius * 2.5);
+            }
+            foreach (var u in _units)
+            {
+                if (!u.Alive) continue;
+                var key = Cell(u);
+                if (!_grid.TryGetValue(key,out var bucket)) _grid[key] = bucket = new();
+                bucket.Add(u);
+                if (!u.Static && !u.Def.Projectile && u.MoveTarget >= 0 && Find(u.MoveTarget) is BattleUnit target)
+                    target.Load++;
+            }
+        }
+
+        private void Gather(BattleUnit u)
+        {
+            _near.Clear();
+            var (x,z) = Cell(u);
+            for (int i=x-2;i<=x+2;i++)
+                for (int j=z-2;j<=z+2;j++)
+                    if (_grid.TryGetValue((i,j),out var bucket))
+                        foreach (var v in bucket)
+                            if (v!=u && v.Side==u.Side && Dist(u.X,u.Z,v.X,v.Z)<2.2*(u.ContactRadius+v.ContactRadius))
+                                _near.Add(v);
+            _near.Sort((a,b)=>a.Id.CompareTo(b.Id));
+        }
+
+        private void SeekLane(BattleUnit u, double detect)
+        {
+            if (u.Def.Projectile || u.Locked || (--u.SeekTicks>0 && u.MoveTarget>=0)) return;
+            double best = double.MaxValue;
+            BattleUnit chosen = null;
+            double r = Math.Max(u.ContactRadius,1);
+            foreach (var v in _units)
+            {
+                if (!CanTarget(u,v)) continue;
+                double d = Dist(u.X,u.Z,v.X,v.Z);
+                if (d>detect || d<Eps) continue;
+                int cap = Math.Max(1,(int)(Math.PI*(v.ContactRadius+r)/(2*r)));
+                int blocked = 0;
+                foreach (var a in _near)
+                    if (((a.X-u.X)*(v.X-u.X)+(a.Z-u.Z)*(v.Z-u.Z)) >
+                        0.8*d*Dist(a.X,a.Z,u.X,u.Z)) blocked++;
+                bool intercept = UnitCategories.IsGuard(v.Def) && Math.Abs(v.Z-u.Z)<v.ContactRadius+2*r;
+                double score = d + r*(Math.Max(0,v.Load-cap) + blocked*0.7 - (intercept ? 3 : 0));
+                if (score<best) { best=score; chosen=v; }
+            }
+            if (chosen==null) return;
+            if (Find(u.MoveTarget) is BattleUnit prev && prev.Load>0) prev.Load--;
+            u.MoveTarget=chosen.Id;
+            chosen.Load++;
+            u.SeekTicks=12;
+        }
+
+        private void Steer(BattleUnit u, ref double x, ref double z, double step)
+        {
+            BattleUnit blocker=null;
+            double nearest=double.MaxValue;
+            int left=0,right=0;
+            foreach (var a in _near)
+            {
+                double dx=a.X-u.X, dz=a.Z-u.Z, d=Dist(a.X,a.Z,u.X,u.Z);
+                if (x*dz-z*dx>0) left++; else right++;
+                if ((!a.Static && !a.Engaged && u.StuckTicks==0) || d>=nearest ||
+                    x*dx+z*dz<=0 || Math.Abs(x*dz-z*dx)>step*(u.ContactRadius+a.ContactRadius)) continue;
+                blocker=a;
+                nearest=d;
+            }
+            if (blocker==null || nearest<Eps) return;
+            if (u.FlankTicks<=0)
+            {
+                double clearLeft=Math.Min(x>0?_arena.MaxY-u.Z:u.Z-_arena.MinY,z>0?u.X-_arena.MinX:_arena.MaxX-u.X);
+                double clearRight=Math.Min(x>0?u.Z-_arena.MinY:_arena.MaxY-u.Z,z>0?_arena.MaxX-u.X:u.X-_arena.MinX);
+                double bias=right-left + (Math.Min(clearLeft,_cell)-Math.Min(clearRight,_cell))/_cell;
+                u.EscapeSide=Math.Abs(bias)>Eps ? Math.Sign(bias) : ((u.Id&1)==0 ? 1 : -1);
+                u.FlankTicks=15;
+            }
+            double gain=(blocker.Static?1.65:1.1)+Math.Min(2,u.StuckTicks*0.12);
+            double tangent=step*u.EscapeSide*gain/nearest;
+            x-=(blocker.Z-u.Z)*tangent;
+            z+=(blocker.X-u.X)*tangent;
+        }
+
         private void UpdateOrders(double dt)
         {
             for (int i = 0; i < _units.Count; i++)
@@ -1553,7 +1657,12 @@ namespace WarIsland.Model
                 ReacquireFor(s);
 
                 // BATON_E：冲锋（位移类主动技能）优先接管这一 tick 的移动与落地。
-                if (UpdateCharge(s, dt)) continue;
+                if (!s.Static)
+                {
+                    Gather(s);
+                    if (s.FlankTicks>0) s.FlankTicks--;
+                    if (UpdateCharge(s, dt)) continue;
+                }
 
                 // Phase 1：先算"够不够得着"，再决定动不动。
                 // hasFire = 实际开火线（R+4）；hasLock = 免推挤的滞回线（R+12）。
@@ -1590,6 +1699,7 @@ namespace WarIsland.Model
                     case UnitOrder.AttackMove:
                     {
                         double detect = Math.Max(DetectRadius, s.MaxRange * 1.6);
+                        SeekLane(s, detect);
                         if (s.MoveTarget < 0)
                         {
                             int near = NearestEnemyUnit(s, detect);
@@ -1673,11 +1783,13 @@ namespace WarIsland.Model
                     s.StuckTimer += dt;
                     if (s.StuckTimer >= StuckWindow)
                     {
-                        if (Dist(s.X, s.Z, s.StuckX, s.StuckZ) < StuckMoveEps)
+                        if (Dist(s.X, s.Z, s.StuckX, s.StuckZ) < 0.22 * s.Speed * s.StuckTimer)
                         {
                             s.Escape = StuckEscapeSeconds;
-                            s.EscapeSide = (s.Id & 1) == 0 ? 1 : -1;
+                            s.StuckTicks += (int)Math.Round(s.StuckTimer / dt);
+                            s.SeekTicks = 0;
                         }
+                        else s.StuckTicks = 0;
                         s.StuckTimer = 0.0;
                         s.StuckX = s.X;
                         s.StuckZ = s.Z;
@@ -1986,7 +2098,7 @@ namespace WarIsland.Model
             double speedScale = 1.0)
         {
             // BATON_E 控制矩阵：定身 / 硬控 / 压制 / 减速到 0 一律不移动（不做除法，也不发 NaN）。
-            if (s.Control.MovementBlocked) return;
+            if (s.Static || s.Control.MovementBlocked) return;
             double dx = tx - s.X;
             double dz = tz - s.Z;
             double d = Math.Sqrt(dx * dx + dz * dz);
@@ -2000,6 +2112,7 @@ namespace WarIsland.Model
 
             // ① 脱困侧移：目标方向的左法线 × 确定性符号。
             // 不加这一条时，一整排人同时被同一个障碍挡住会保持完全对称，谁都不让谁。
+            Steer(s, ref stepX, ref stepZ, step);
             if (s.Escape > 0.0)
             {
                 double ex = -dz / d;
@@ -2019,7 +2132,7 @@ namespace WarIsland.Model
                 BattleUnit o = _units[i];
                 if (o == s || !o.Alive) continue;
                 // 只挡敌人：友军交给分离去挤。若连友军也挡，后排会被前排堵死在同一条路径点上。
-                if (o.Side == s.Side) continue;
+                if (o.Side == s.Side && !o.Static) continue;
                 double ex = s.X - o.X;
                 double ez = s.Z - o.Z;
                 double ed = Math.Sqrt(ex * ex + ez * ez);
@@ -2057,6 +2170,12 @@ namespace WarIsland.Model
             }
 
             double moved = Math.Sqrt(stepX * stepX + stepZ * stepZ);
+            if (moved > step)
+            {
+                stepX *= step/moved;
+                stepZ *= step/moved;
+                moved = step;
+            }
             s.X += stepX;
             s.Z += stepZ;
             s.Travelled += moved;
@@ -2233,7 +2352,7 @@ namespace WarIsland.Model
             SoftSeparation();
             var pushX = new double[_units.Count];
             var pushZ = new double[_units.Count];
-            for (int pass = 0; pass < 8; pass++)
+            for (int pass = 0; pass < 2; pass++)
             {
                 for (int i = 0; i < pushX.Length; i++)
                 {
@@ -2273,9 +2392,10 @@ namespace WarIsland.Model
                         double sum = invA + invB;
                         if (sum <= 1e-9)
                         {
-                            invA = 0.5;
-                            invB = 0.5;
-                            sum = 1.0;
+                            invA = a.Static ? 0 : 1;
+                            invB = b.Static ? 0 : 1;
+                            sum = invA + invB;
+                            if (sum == 0) continue;
                         }
                         pushX[i] += nx * overlap * (invA / sum);
                         pushZ[i] += nz * overlap * (invA / sum);
@@ -2288,6 +2408,7 @@ namespace WarIsland.Model
                     BattleUnit s = _units[i];
                     if (!s.Alive) continue;
                     // 分离是"挤"，不是"弹射"：每 tick 最多挪 0.9 个身位/秒的速度
+                    if (s.Static) continue;
                     double maxPush = Math.Max(s.Speed * Dt * 0.9, 6.0);
                     double len = Math.Sqrt(pushX[i] * pushX[i] + pushZ[i] * pushZ[i]);
                     if (len > maxPush && len > 1e-9)
@@ -2302,6 +2423,15 @@ namespace WarIsland.Model
                 }
             }
             // 分离之后仍残留的深度重叠 = 玩家真正看到的叠模。
+            foreach (var u in _units)
+            {
+                if (!u.Alive || u.Static) continue;
+                double length = Dist(u.X,u.Z,u.StepX,u.StepZ);
+                double limit = RtsUnits.ToUnits(u.Def.MoveSpeed)*Dt;
+                if (length <= limit) continue;
+                u.X = u.StepX + (u.X-u.StepX)*limit/length;
+                u.Z = u.StepZ + (u.Z-u.StepZ)*limit/length;
+            }
             MeasureOverlap(true);
         }
 
@@ -2311,7 +2441,7 @@ namespace WarIsland.Model
         /// </summary>
         private static double InvMass(BattleUnit s)
         {
-            if (s.Locked) return 0.0;
+            if (s.Static || s.Locked) return 0.0;
             if (s.Speed <= 1e-9) return 0.0;
             if (s.Order == UnitOrder.Hold || s.Order == UnitOrder.Stop) return 0.15;
             return 1.0;
@@ -2361,6 +2491,7 @@ namespace WarIsland.Model
                 // 状态数据只有 status_effects.json 一份，数值修正只有这一处加。
                 // BATON_D：本体级 StS 状态（力量/敏捷 + 六对称百分比状态）也在这里一次性投影成数值。
                 // KNIGHT_01：公式收进 ComputeHit（普通攻击与冲锋撞击共用），这里不再展开。
+                s.AttackSequence++;
                 bool hitOk = ComputeHit(s, ts, 0.0, out DamageBreakdown br, out StatusAggregate aggA);
 
                 // BATON_E：狂暴段的"护甲归零 / 攻速×2"随机制一起删除，这里只保留纯状态修正。
@@ -3250,6 +3381,10 @@ namespace WarIsland.Model
                     AttackValue = StatusMath.EffectiveAttack(baseAttack, statusAgg) + _statuses.SumAttackAdd(statuses),
                     ArmorValue = StatusMath.EffectiveArmor(
                         baseArmor + _statuses.SumArmorAdd(statuses), statusAgg),
+                    AttackRemaining = s.Cd,
+                    AttackSequence = s.AttackSequence,
+                    ActiveVfx = s.Skills?.Slots.Find(slot => slot.Active && !string.IsNullOrEmpty(slot.Atom.VfxWhileActive))?.Atom.VfxWhileActive ?? "",
+                    Charging = s.Charging,
                     AttackCooldown = StatusMath.AttackInterval(s.Def.AttackCooldown, statusAgg),
                     BaseAttackValue = baseAttack,
                     BaseArmorValue = baseArmor,

@@ -289,6 +289,7 @@ namespace WarIsland.Model
     /// <summary>蓝图命令预览（只读判定结果；字段覆盖蓝图身份/目标格/新建或升星/星级/费用/剩余机会/原因）。</summary>
     public sealed class BlueprintPreview
     {
+        public string OpKind => !Valid ? "INVALID" : Action == "upgrade" ? "UPGRADE" : "BUILD";
         public bool Valid;
         public string Reason = BlueprintReasons.Ok;
         public string BlueprintId = "";
@@ -346,6 +347,9 @@ namespace WarIsland.Model
         public bool FirstRound;
         public bool Planning;
         public bool CanUse;
+        public bool CanAfford;
+        public int DiscountAmount => BaseCostCp - CostCp;
+        public bool IsDiscounted => DiscountAmount > 0;
         public string Reason = BlueprintReasons.EmptySlot;
     }
 

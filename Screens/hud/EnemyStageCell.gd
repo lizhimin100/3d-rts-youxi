@@ -297,10 +297,14 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 	# BATON_F_FIX2：分配读数必须**先于签名**计算 —— 旧实现的 sig 不含 amount，
 	# 点 [+] 后 hp / pending / phase 都没变 → 直接 early-return，数字永远停在 0。
 	var alloc_amount := 0
+	var capacity := 0
+	var shield := 0
 	for raw_alloc in allocation.get("rows", []):
 		var alloc_row: Dictionary = raw_alloc
 		if int(alloc_row.get("index", -1)) == index:
 			alloc_amount = int(alloc_row.get("amount", 0))
+			capacity = int(alloc_row.get("cap", hp))
+			shield = int(alloc_row.get("block", 0))
 			break
 	# 状态也要进签名：BATON_9 的本体状态会在不换意图、不掉血时变化（调试钩子 / 回合结算），
 	# 少了这一段，血条旁的状态图标条会停在上一帧。
@@ -311,6 +315,7 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 	var sig := "%s:%d/%d:%d:%s:%s:%s:%s:%s:%d" % [String(e.get("id", "")), hp, max_hp,
 		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single), phase, st_sig,
 		alloc_amount]
+	sig += ":%d:%d" % [capacity, shield]
 	if sig == _sig:
 		return
 	_sig = sig
@@ -354,11 +359,16 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 		_alloc_amount.add_theme_color_override("font_color",
 			Color(1.0, 0.86, 0.55, 1.0) if alloc_amount > 0 else Color(0.62, 0.58, 0.52, 1.0))
 		if _alloc_info != null:
-			var lethal := alloc_amount > 0 and hp_left > 0 and alloc_amount >= hp_left
+			var lethal := alloc_amount > 0 and hp_left > 0 and alloc_amount >= capacity
 			_alloc_info.visible = true
 			_alloc_info.text = I18n.t(
 				"alloc.enemy_lethal" if lethal else "alloc.enemy_readout",
 				{"a": alloc_amount, "hp": hp_left})
+			if shield > 0:
+				var preview := "av.block" if alloc_amount < shield else "av.break"
+				if alloc_amount > shield:
+					preview = "av.lethal" if lethal else "av.penetrate"
+				_alloc_info.text = I18n.t(preview, {"a": alloc_amount, "b": shield, "hp": hp_left})
 			_alloc_info.add_theme_color_override("font_color",
 				Juice.alloc_enemy_lethal_color() if lethal else Color(0.70, 0.64, 0.55, 1.0))
 	elif _alloc_info != null:
@@ -699,6 +709,21 @@ func avatar_offset() -> float:
 ## 单颗光团命中：极短的一声"叮"——小幅震位 + 一点白 + 几粒金星。
 ## 真正的"重击"（大跳字 / 强白闪 / 大爆裂）留给一整轮齐射结束的 hit(big=true)，
 ## 否则 32 颗光团会连着闪 1.6 秒，读起来是癫痫而不是打击感。
+func shield_break() -> void:
+	_flash_white(Juice.alloc_hit_flash_big_alpha(), Juice.alloc_hit_flash_sec())
+	_spawn_ring(Color("BADEED"), Juice.alloc_hit_flash_sec(), 2.0)
+	_burst(Juice.alloc_hit_burst_big_particles())
+
+
+func freeze_recoil() -> void:
+	var recoil := _shake_tween
+	if recoil and recoil.is_valid():
+		recoil.pause()
+		await get_tree().create_timer(clampf(Juice.av().portrait_stop_sec, 0.04, 0.06)).timeout
+		if recoil.is_valid():
+			recoil.play()
+
+
 func orb_hit() -> void:
 	shuffle_avatar(Juice.alloc_hit_shake_amp(), 0.12)
 	_flash_white(Juice.alloc_hit_flash_alpha(), Juice.alloc_hit_flash_sec() * 0.6)
@@ -804,7 +829,7 @@ func cumulative_hit(amount: int, wave_hp: int) -> void:
 	# 受创震颤 / 白闪 / 命中火花随溢出段同步加重（越砸越狠）。
 	var amp := lerpf(Juice.settlement_cum_shake_base_amp(),
 		Juice.settlement_cum_shake_base_amp() + Juice.settlement_cum_shake_overkill_bonus_amp(), t)
-	shuffle_avatar(amp, 0.12)
+	shuffle_avatar(amp, Juice.av().recoil)
 	_flash_white(lerpf(Juice.alloc_hit_flash_alpha(), Juice.alloc_hit_flash_big_alpha(), t),
 		Juice.alloc_hit_flash_sec() * 0.6)
 	_spawn_ring(Color(1.0, 0.86, 0.52, 1.0).lerp(Color(1.0, 0.45, 0.28, 1.0), t),

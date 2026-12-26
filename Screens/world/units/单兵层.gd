@@ -183,7 +183,7 @@ func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_
 			(_units[sid] as Dictionary)["sq"] = sq
 			_sync_badge(_units[sid] as Dictionary)
 			_sync_status_ring(_units[sid] as Dictionary)
-		elif _units.size() < UNIT_CAP:
+		else:
 			fresh.append(sq)
 	# 空降错峰：同一帧新出现的 N 个人按 0.065 秒依次落地（不是"啪"一下全站好）
 	for i in fresh.size():
@@ -213,6 +213,39 @@ func update_view(view: Dictionary, selected: Array, _order_point: Vector3, _has_
 		if bool(rec2.get("settle_hold", false)) or bool(rec2.get("morphing", false)):
 			continue
 		_retire(int(sid), mass)
+
+
+func reconcile_final(view: Dictionary) -> void:
+	for bolt in _tracers:
+		var motion: Tween = bolt.get_meta("tw", null)
+		if motion != null:
+			motion.kill()
+		bolt.hide()
+	var survivors := {}
+	for sq in view.get("units", []):
+		if sq.alive:
+			survivors[sq.id] = sq
+	for sid in _units.keys():
+		if not survivors.has(sid):
+			_units[sid].root.hide()
+			_units[sid].root.queue_free()
+			_units.erase(sid)
+	update_view({"units": survivors.values()}, [], Vector3.ZERO, false)
+	for rec in _units.values():
+		var root: Node3D = rec.root
+		var sq: Dictionary = rec.sq
+		root.visible = true
+		root.position = Vector3(sq.x, _h(sq.x, sq.z), sq.z)
+		root.rotation.y = rec.spawn_yaw if rec.fixed else _yaw(sq.heading)
+		rec.landed = true
+		rec.frozen = true
+		if rec.model != null:
+			_unflash(rec.model)
+			rec.model.position = Vector3.ZERO
+			rec.model.rotation.x = 0.0
+			rec.model.scale = rec.base_scale
+		if rec.anim != null:
+			ArtKit.set_anim(rec.anim, "idle", 1.0, true)
 
 
 func model_instance_count() -> int:
@@ -279,7 +312,7 @@ func hold_on_settle() -> void:
 ## 返回真正进入凯旋姿态的单位数。颜色白名单只在 juice_config.json。
 func begin_settle_morph(side: int, gold: bool, duration: float = -1.0) -> int:
 	var dur := duration if duration > 0.0 else Juice.settle_orb_emerge_duration()
-	var color := Juice.morph_gold_color() if gold else Juice.morph_raid_color()
+	var color := Juice.settlement_gold_color() if gold else Juice.settlement_raid_color()
 	var n := 0
 	for sid in _units.keys():
 		var rec: Dictionary = _units[sid]
@@ -450,6 +483,9 @@ func begin_settle_shrink(uids: Array, dur: float = -1.0) -> int:
 		var tw := create_tween().set_parallel(true)
 		tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		tw.tween_property(root, "scale", root.scale * 0.06, d)
+		for mesh in root.find_children("*", "MeshInstance3D", true, false):
+			if not mesh.is_queued_for_deletion():
+				tw.tween_property(mesh, "transparency", 1.0, d)
 		tw.chain().tween_callback(root.hide)
 		_morph_tweens.append(tw)
 	return n
@@ -531,6 +567,18 @@ func _spawn_settle_glow(rec: Dictionary, at: Vector3, color: Color) -> void:
 	light.position = Vector3(at.x, at.y + Juice.settle_unit_glow_light_offset_m(), at.z)
 	_fx_root.add_child(light)
 	nodes.append(light)
+	var core := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = Juice.av().core_radius
+	sphere.height = sphere.radius * 2
+	sphere.radial_segments = 12
+	sphere.rings = 6
+	core.mesh = sphere
+	core.material_override = _glow_material(color, alpha)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rec.root.add_child(core)
+	core.global_position = light.global_position
+	nodes.append(core)
 	rec["settle_nodes"] = nodes
 
 
@@ -844,6 +892,9 @@ func _make_unit(sq: Dictionary, delay: float) -> void:
 		float(sq.get("z", 0.0)))
 	root.rotation.y = _yaw(float(sq.get("heading", 0.0)))
 	root.visible = delay <= 0.0
+	rec["fixed"] = not _planning and bool(sq.get("is_tower", false))
+	rec["anchor"] = Vector3(root.position.x, _h(root.position.x, root.position.z), root.position.z)
+	rec["spawn_yaw"] = root.rotation.y
 
 	var built := _build_model(def, int(sq.get("side", 0)))
 	if built.is_empty():
@@ -853,6 +904,12 @@ func _make_unit(sq: Dictionary, delay: float) -> void:
 	root.add_child(built["node"])
 	rec["model"] = built["node"]
 	rec["anim"] = built["anim"]
+	rec["rig"] = ModelFactory.rigs().get(def.get("model_path", ""), {})
+	if not rec.rig.is_empty() and rec.rig.socket != "":
+		var sk := ArtKit._find_skeleton(built.node)
+		if sk != null:
+			rec["skeleton"] = sk
+			rec["socket"] = sk.find_bone(rec.rig.socket)
 	# 2026-12-04 BATON_1：**基础缩放必须留档**。动画层每帧写 model.scale 做压扁/回弹，
 	# 以前直接写 Vector3.ONE，把 units.json 的 model_scale 整个抹掉了 ——
 	# 于是所有塔都以 1.0 渲染（17 米高），这才是"塔太大、射程显短"的真正根因。
@@ -1053,7 +1110,15 @@ func _build_model(def: Dictionary, side: int) -> Dictionary:
 	if model == null:
 		return {}
 	_hide_helper_meshes(model)
-	ArtKit.apply_team_color(model, PLAYER_COLOR if side == 0 else ENEMY_COLOR)
+	if ModelFactory.rigs().has(path):
+		ModelFactory.dye_rig(model, side != 0)
+	else:
+		ArtKit.apply_team_color(model, PLAYER_COLOR if side == 0 else ENEMY_COLOR)
+	if bool(def.get("is_tower", false)):
+		for player in model.find_children("*", "AnimationPlayer", true, false):
+			player.stop()
+			player.active = false
+		return {"node": model, "anim": null}
 	var anim := ArtKit.attach_anim(model)
 	if anim != null:
 		ArtKit.set_anim(anim, "idle", 1.0, true)
@@ -1165,7 +1230,7 @@ func _animate(rec: Dictionary, delta: float) -> void:
 	if _planning:
 		var tile_idx := int(sq.get("spawn_tile", 0))
 		want_scale = _planning_scale(int(_tile_counts.get(tile_idx, 1)))
-	root.scale = root.scale.lerp(Vector3.ONE * want_scale, 1.0 - exp(-9.0 * delta))
+	root.scale = Vector3.ONE if rec.fixed else root.scale.lerp(Vector3.ONE * want_scale, 1.0 - exp(-9.0 * delta))
 
 	# ---- ① 空降：等自己的那一拍 → 自由落体 → 压扁回弹 + 光圈 ----
 	if not bool(rec["landed"]):
@@ -1173,9 +1238,19 @@ func _animate(rec: Dictionary, delta: float) -> void:
 		return
 
 	# ---- ② 贴地与插值：逻辑 20Hz，渲染 60Hz，位置必须插值，否则"一顿一顿" ----
+	if rec.fixed:
+		_lock_foundation(rec, root)
+		rec.state = sq.get("state", "hold")
+		rec.cd = maxf(float(rec.cd) - delta, 0.0)
+		if rec.state == "fight" and rec.cd <= 0.0:
+			AudioManager.world("tower_fire", root)
+			_fire_tracer(rec)
+			rec.cd = float(sq.get("attack_cooldown", 1.2))
+		_hit_and_selection(rec, model, sq, delta)
+		return
 	var tx := float(sq.get("x", rec["last_x"]))
 	var tz := float(sq.get("z", rec["last_z"]))
-	var ty := _h(tx, tz)
+	root.position.y = _h(tx, tz)
 	var k := 1.0 - exp(-18.0 * delta)
 	root.position.x = lerpf(root.position.x, tx, k)
 	root.position.z = lerpf(root.position.z, tz, k)
@@ -1193,6 +1268,11 @@ func _animate(rec: Dictionary, delta: float) -> void:
 	var raw := String(sq.get("state", "hold"))
 	var age := float(sq.get("state_age", 0.0))
 	var moving := bool(sq.get("moving", moved))
+	if model != null and not rec.rig.is_empty():
+		model.scale = rec.base_scale
+		_sync_rig(rec, raw, moving)
+		_hit_and_selection(rec, model, sq, delta)
+		return
 	if raw != String(rec["state"]) and (age >= STATE_DEBOUNCE or raw == "dead"):
 		rec["state"] = raw
 		_play_state(rec, raw, moving)
@@ -1236,8 +1316,28 @@ func _animate(rec: Dictionary, delta: float) -> void:
 		model.rotation.x = lean
 
 	# ---- ⑥ 受击闪白 ----
+	_hit_and_selection(rec, model, sq, delta)
+
+
+var tower_pos_delta := 0.0
+var tower_yaw_delta := 0.0
+var tower_samples := 0
+
+
+func _lock_foundation(rec: Dictionary, root: Node3D) -> void:
+	var anchor: Vector3 = rec.anchor
+	var yaw := float(rec.spawn_yaw)
+	tower_pos_delta = maxf(tower_pos_delta, root.position.distance_to(anchor))
+	tower_yaw_delta = maxf(tower_yaw_delta, absf(angle_difference(root.rotation.y, yaw)))
+	tower_samples += 1
+	root.position = anchor
+	root.rotation = Vector3(0, yaw, 0)
+
+
+func _hit_and_selection(rec: Dictionary, model: Node3D, sq: Dictionary, delta: float) -> void:
 	var hp := float(sq.get("hp", 0.0))
 	if hp < float(rec["hp"]) - 0.01:
+		AudioManager.world("shield_block" if rec.get("guarding", false) else "unit_hurt", rec.root)
 		_bite(rec, model)
 	rec["hp"] = hp
 	if float(rec["hit"]) > 0.0:
@@ -1263,8 +1363,7 @@ func _drop_tick(rec: Dictionary, delta: float, root: Node3D) -> void:
 	var p := clampf(t / DROP_TIME, 0.0, 1.0)
 	# 自由落体：y = H(1-p²) —— 越落越快，不是匀速下坠
 	root.position.y = _h(root.position.x, root.position.z) + DROP_HEIGHT * (1.0 - p * p)
-	if model != null:
-		# 下落时纵向拉伸，落地后压扁（Squash & Stretch）
+	if model != null and not rec.fixed:
 		var bs2: Vector3 = rec.get("base_scale", Vector3.ONE)
 		model.scale = Vector3(bs2.x * (1.0 - 0.12 * p), bs2.y * (1.0 + 0.22 * p), bs2.z * (1.0 - 0.12 * p))
 	if p < 1.0:
@@ -1316,6 +1415,56 @@ func _death_mark(pos: Vector3) -> void:
 	t.chain().tween_callback(mi.queue_free)
 
 
+# 只读内核剩余冷却。首击或断帧跨过事件点时直接采样命中姿势。
+func _sync_rig(rec: Dictionary, state: String, moving: bool) -> void:
+	var sq: Dictionary = rec.sq
+	var anim: Node = rec.anim
+	if anim == null:
+		return
+	var guarding: bool = sq.get("active_vfx", "") == "shield_loop"
+	if guarding != rec.get("guarding", false):
+		rec.guarding = guarding
+		anim.set_variant("guard", guarding)
+		rec.winding = false
+	if sq.get("charging", false) and anim.has_state("dash"):
+		state = "dash"
+	var left := float(sq.get("attack_remaining", 0.0))
+	var sequence := int(sq.get("attack_sequence", 0))
+	var fired: bool = sequence > int(rec.get("sequence", 0))
+	rec.sequence = sequence
+	if fired:
+		var sound := "melee_clash"
+		if _is_ranged(rec):
+			sound = AudioManager.bank.weapons.get(rec.unit_id, "ranged_bow_release")
+		AudioManager.world(sound, rec.root)
+	if state != rec.state:
+		rec.state = state
+		rec.winding = false
+		if state == "dash":
+			AudioManager.world("knight_charge_hooves", rec.root)
+			ArtKit.set_anim(anim, state, 1.0, true)
+		elif state != "fight":
+			_play_state(rec, state, moving)
+		else:
+			ArtKit.set_anim(anim, "idle")
+	if state != "fight":
+		return
+	var clip := _clip_for(state, _is_ranged(rec), rec.def)
+	var speed := maxf(1.0, anim.clip_length(clip) / maxf(float(sq.attack_cooldown), 0.01))
+	var cue := float(rec.rig.get("guard_cue", rec.rig.cue) if guarding else rec.rig.cue)
+	if fired:
+		if not rec.get("winding", false):
+			ArtKit.set_anim(anim, clip, speed, true)
+		anim.seek_cue(cue)
+		rec.winding = false
+		if _is_ranged(rec):
+			_fire_tracer(rec)
+	elif left > 0.0 and left * speed <= cue and not rec.get("winding", false):
+		rec.winding = true
+		ArtKit.set_anim(anim, clip, speed, true)
+		anim.seek_cue(cue - left * speed)
+
+
 func _play_state(rec: Dictionary, state: String, moving: bool) -> void:
 	var anim: Node = rec.get("anim", null)
 	if anim == null:
@@ -1353,6 +1502,8 @@ func _is_ranged(rec: Dictionary) -> bool:
 # ===========================================================================
 func _bite(rec: Dictionary, model: Node3D) -> void:
 	rec["hit"] = FLASH_TIME
+	if rec.get("anim") != null and not rec.get("rig", {}).is_empty() and rec.state == "hold":
+		ArtKit.set_anim(rec.anim, "hurt", 1.0, true)
 	if model == null:
 		return
 	if rec.get("flash_saved", null) == null:
@@ -1414,7 +1565,10 @@ func _fire_tracer(rec: Dictionary) -> void:
 	if not is_instance_valid(shooter) or not is_instance_valid(victim):
 		return
 	var from: Vector3 = shooter.position + Vector3(0.0, 1.18, 0.0)
-	var to: Vector3 = victim.position + Vector3(0.0, 1.0, 0.0)
+	if int(rec.get("socket", -1)) >= 0:
+		var sk: Skeleton3D = rec.skeleton
+		from = to_local(sk.to_global(sk.get_bone_global_pose(rec.socket).origin))
+	var to: Vector3 = victim.position + Vector3.UP * (ModelFactory.bar_height(other.def) - 0.25) * 0.55
 	var d := from.distance_to(to)
 	if d < 0.3:
 		return
@@ -1500,6 +1654,19 @@ func _retire(sid: int, mass: bool) -> void:
 	if float(rec.get("hit", 0.0)) > 0.0:
 		_unflash(rec.get("model", null))
 	var anim: Node = rec.get("anim", null)
+	if not _planning and rec.landed:
+		AudioManager.world("tower_collapse" if rec.fixed else "unit_death", root)
+	if anim != null and not rec.get("rig", {}).is_empty() and rec.landed:
+		deaths_played += 1
+		ArtKit.set_anim(anim, "death", 1.0, true)
+		rec.ring.visible = false
+		var fade := create_tween()
+		fade.tween_interval(anim.clip_length("death"))
+		for mesh in root.find_children("*", "MeshInstance3D", true, false):
+			fade.parallel().tween_property(mesh, "transparency", 1.0, 0.22).set_delay(anim.clip_length("death"))
+		fade.chain().tween_callback(root.queue_free)
+		_death_mark(root.position)
+		return
 	if mass:
 		var t := create_tween()
 		t.tween_property(root, "scale", Vector3(0.6, 0.6, 0.6), 0.18)
