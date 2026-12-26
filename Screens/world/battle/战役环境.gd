@@ -1,37 +1,24 @@
 extends RefCounted
-## 职责：3D 世界的**共享布光/天空/雾**唯一实现（规划草地与战斗沙石台地都用它）。
-## 属于：Screens/world/battle（表现层，纯静态工具）
-##
-## 纪律：
-##   · 观感参数全部来自数据（`look.sky / ambient / tonemap / fog / sun / fill / post`），
-##     这里不写死任何颜色；两个场景各传自己那份 look；
-##   · 布光：一张程序天空 + 一盏主方向光（软阴影）+ 一盏冷色补光 + 距离雾；
-##   · 后期（PC 高品质手绘微缩档）：SSAO 接触阴影 + 只吃自发光的阈值 Glow；
-##     SSIL / SSR / SDFGI / 体积雾保持关闭（干净的手绘可读性，不糊）。
-
-
-## 建环境 + 两盏方向光，挂到 parent 下；返回 WorldEnvironment（自检可读）。
-func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
+## 黑曜石展台，暖主光、冷轮廓和无高光补光。
+func build(parent: Node3D, look: Dictionary, battle := false) -> WorldEnvironment:
 	var av: Dictionary = preload("res://Screens/world/art/juice_config.gd").av()
 	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	var sky: Dictionary = look.get("sky", {})
-	sky_mat.sky_top_color = hex(sky, "top", "#6E9BCB")
-	sky_mat.sky_horizon_color = hex(sky, "horizon", "#DCE4E6")
-	sky_mat.ground_bottom_color = hex(sky, "ground", "#8C8676")
-	sky_mat.ground_horizon_color = hex(sky, "horizon", "#DCE4E6")
-	sky_mat.sky_energy_multiplier = float(sky.get("energy", 0.9))
-	var sky_res := Sky.new()
-	sky_res.sky_material = sky_mat
+	var table: Dictionary = preload("res://Screens/world/art/juice_config.gd").config().table
+	var rig: Dictionary = table.battle if battle else table.camp
+	var horizon := ProceduralSkyMaterial.new()
+	horizon.sky_top_color = Color(rig.ambient).darkened(0.56)
+	horizon.sky_horizon_color = Color(rig.ambient).darkened(0.33)
+	horizon.ground_horizon_color = horizon.sky_horizon_color
+	horizon.ground_bottom_color = Color("#16120F")
+	horizon.sun_angle_max = 0.0
+	env.sky = Sky.new()
+	env.sky.sky_material = horizon
 	env.background_mode = Environment.BG_SKY
-	env.sky = sky_res
-
-	var amb: Dictionary = look.get("ambient", {})
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.9
-	env.ambient_light_color = hex(amb, "color", "#BFD0DF")
-	env.ambient_light_energy = float(amb.get("energy", 0.62))
-
+	env.background_color = Color("#16120F")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(rig.ambient)
+	env.ambient_light_energy = rig.gain
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var tm: Dictionary = look.get("tonemap", {})
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX \
 		if String(tm.get("mode", "aces")) == "agx" else Environment.TONE_MAPPER_ACES
@@ -70,6 +57,7 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	var post: Dictionary = look.get("post", {})
 	var ssao: Dictionary = post.get("ssao", {})
 	env.ssao_enabled = bool(ssao.get("enabled", true))
+	env.ssao_light_affect = 0.35
 	env.ssao_radius = float(ssao.get("radius", 0.75))
 	env.ssao_intensity = float(ssao.get("intensity", 1.35))
 	env.ssao_power = float(ssao.get("power", 1.5))
@@ -82,7 +70,7 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	env.glow_normalized = bool(glow_k.get("normalized", true))
 	env.glow_intensity = float(glow_k.get("intensity", 0.30))
 	env.glow_strength = float(glow_k.get("strength", 0.85))
-	env.glow_bloom = float(glow_k.get("bloom", 0.12))
+	env.glow_bloom = float(glow_k.get("bloom",0.12))
 	# 阈值下限 1.20：低于这个数会把赤陶/灰泥的亮面一起点亮，整片建筑发白发糊。
 	env.glow_hdr_threshold = maxf(float(glow_k.get("hdr_threshold", 1.25)), 1.20)
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
@@ -97,45 +85,31 @@ func build(parent: Node3D, look: Dictionary) -> WorldEnvironment:
 	we.environment = env
 	parent.add_child(we)
 
-	var sun_k: Dictionary = look.get("sun", {})
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(float(sun_k.get("pitch_deg", -50.0)),
-		float(sun_k.get("yaw_deg", -56.0)), 0.0)
-	sun.light_color = hex(sun_k, "color", "#FFE9C9")
-	sun.light_energy = float(sun_k.get("energy", 1.28))
-	sun.shadow_enabled = bool(sun_k.get("shadow", true))
-	# PC 档软阴影上限 1.50：再糊就把微缩模型的地形起伏抹平了。
-	sun.shadow_blur = clampf(float(sun_k.get("shadow_blur", 1.25)), 1.0, 1.5)
-	sun.light_angular_distance = float(sun_k.get("angular_distance", 0.7))
-	# 2026-12-12 BATON_F_FIX：**阴影只剩一小块 / 脚底断开（Peter-Panning & 截断）**三连修：
-	#   ① 4 split：7m 棋盘 + 58°/42° 机位只占画面中央一小块，2 split 时近端 split 太大、
-	#      纹素密度不够，阴影边缘被裁成一截一截；
-	#   ② max_distance：必须覆盖整块战场（相机最远 ~260m），否则远处建筑的阴影整个被剪掉；
-	#   ③ bias / normal_bias 收紧：旧版吃的是引擎默认 normal_bias=2.0，接收面沿法线被推走 2 个
-	#      纹素 —— 于是阴影从"脚底"抬起来悬空，模型与影子之间露一条亮缝。收到 0.8~1.5 后
-	#      脚底阴影紧贴地面；同时用 0.02~0.05 的 bias 压住自阴影条纹（acne）。
-	# 全部可被 JSON 覆盖：真值在 look.sun.shadow_*（P0-8 观感旋钮归制作人）。
+	sun.rotation_degrees = Vector3(-39 if battle else -47, -52, 0)
+	sun.light_color = Color(rig.key)
+	sun.light_energy = rig.energy * av.sun_gain
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.12
+	sun.light_angular_distance = 0.43
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = clampf(
-		float(sun_k.get("shadow_max_distance", 180.0)), 120.0, 460.0)
-	sun.shadow_bias = clampf(float(sun_k.get("shadow_bias", 0.035)), 0.005, 0.12)
-	sun.shadow_normal_bias = clampf(float(sun_k.get("shadow_normal_bias", 1.15)), 0.5, 2.0)
-	sun.light_energy *= av.sun_gain
+	var shadows: Dictionary = look.get("sun",{})
+	sun.directional_shadow_max_distance = shadows.get("shadow_max_distance",285.0)
+	sun.directional_shadow_split_1 = 0.11
+	sun.directional_shadow_split_2 = 0.26
+	sun.shadow_bias = shadows.get("shadow_bias",0.023)
+	sun.shadow_normal_bias = shadows.get("shadow_normal_bias",0.81)
 	parent.add_child(sun)
-
-	var fill_k: Dictionary = look.get("fill", {})
-	var fill := DirectionalLight3D.new()
-	fill.name = "Fill"
-	fill.rotation_degrees = Vector3(float(fill_k.get("pitch_deg", -34.0)),
-		float(fill_k.get("yaw_deg", 128.0)), 0.0)
-	fill.light_color = hex(fill_k, "color", "#9CBCE8")
-	fill.light_energy = float(fill_k.get("energy", 0.26))
-	fill.shadow_enabled = false
-	fill.light_energy *= av.rim_gain
-	parent.add_child(fill)
+	for edge in [false,true]:
+		var light := DirectionalLight3D.new()
+		light.name = "Rim" if edge else "Fill"
+		light.rotation_degrees = Vector3(-16,146,0) if edge else Vector3(-35,56,0)
+		light.light_color = Color(rig.rim)
+		light.light_energy = (0.78 if battle else 0.53)*av.rim_gain if edge else 0.27
+		light.light_specular = 0.58 if edge else 0.0
+		parent.add_child(light)
 	return we
-
 
 func hex(d: Dictionary, key: String, fallback: String) -> Color:
 	var v := String(d.get(key, fallback))

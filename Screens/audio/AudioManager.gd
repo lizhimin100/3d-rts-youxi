@@ -28,16 +28,16 @@ func _ready() -> void:
 		add_child(p)
 		music.append(p)
 
-func voice(enemy: Dictionary, action: String) -> void:
-	if disabled or not enemy.get("alive", true) and action != "defeat":
+func voice(enemy: Dictionary, action: String, hits := 0) -> void:
+	if not enemy.get("alive", true) and action not in ["hurt", "defeat"]:
 		return
 	for tag in bank.voices:
 		if String(enemy.id).contains(tag):
-			cue(bank.voices[tag] + "_" + action)
+			cue(bank.voices[tag] + "_" + action, 0.5, 0, 0, hits)
 			return
 
 func world(key: String, actor: Node3D) -> void:
-	if disabled:
+	if disabled and not App.test_mode:
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or cam.is_position_behind(actor.global_position):
@@ -45,45 +45,81 @@ func world(key: String, actor: Node3D) -> void:
 	var uv := cam.unproject_position(actor.global_position) / get_viewport().get_visible_rect().size
 	cue(key, uv.x, clampf(1.0 - uv.y, 0, 1))
 
-func cue(key: String, x := 0.5, depth := 0.0, progress := 0.0) -> void:
-	if disabled or AudioSvc.is_silent() or not bank.events.has(key):
+func cue(key: String, x := 0.5, depth := 0.0, progress := 0.0, hits := 0) -> void:
+	if not bank.events.has(key) or (not App.test_mode and (disabled or AudioSvc.is_silent())):
 		return
 	var ev: Dictionary = bank.events[key]
 	var now := Time.get_ticks_msec()
 	if last.has(key) and now - int(last[key]) < ev.cooldown_ms:
 		return
-	var voices: Array = pool.get(key, [])
-	var p: AudioStreamPlayer2D
-	for player in voices:
-		if not player.playing:
-			p = player
-			break
-	if p == null:
-		if voices.size() >= ev.max_polyphony:
-			return
-		p = AudioStreamPlayer2D.new()
-		p.bus = ev.bus
-		p.attenuation = 0.001
-		add_child(p)
-		voices.append(p)
-		pool[key] = voices
-	last[key] = now
 	var path: String = ev.variants[rng.randi_range(0, ev.variants.size() - 1)]
 	if not samples.has(path):
 		samples[path] = load(path)
-	p.stream = samples[path]
+	var stream := samples[path] as AudioStream
+	if stream == null:
+		return
+	var priority := int(ev.get("priority", 1))
+	var p := _reserve(key, ev.bus, priority, int(ev.max_polyphony), now)
+	if p == null:
+		return
+	last[key] = now
+	p.stream = stream
+	var intensity := clampf((hits-1)*float(mix.hit_step),0.0,1.0)
 	var size := get_viewport().get_visible_rect().size
 	p.max_distance = size.x
 	p.position = size * Vector2(0.5 + (clampf(x, 0, 1) - 0.5) * float(mix.pan), 0.5)
 	p.pitch_scale = rng.randf_range(ev.pitch_min, ev.pitch_max) + progress * float(mix.launch_pitch)
-	p.volume_db = ev.db_offset + mix[ev.bus] + depth * float(mix.depth_db)
+	p.volume_db = ev.db_offset + mix[ev.bus] + depth * float(mix.depth_db) + intensity * float(mix.hit_gain)
+	p.pitch_scale += intensity * float(mix.hit_step)
+	p.set_meta("end_ms", now+ceili(stream.get_length()*1000/p.pitch_scale))
+	if App.test_mode:
+		print("[audio04] ",key," bus=",ev.bus," pitch=",p.pitch_scale," db=",p.volume_db," slots=",pool[ev.bus].size())
+		return
 	p.play()
-	if key in ["enemy_entity_kill", "tower_collapse", "battle_horn_start", "orb_shield_break"]:
+	if ev.bus == "VO_ENEMY" or ev.get("duck",false):
 		if duck:
 			duck.kill()
-		reduction = mix.duck_db
 		duck = create_tween()
-		duck.tween_method(_reduce, reduction, 0.0, mix.duck_release)
+		duck.tween_method(_reduce, reduction, float(mix.duck_db), mix.duck_attack)
+		duck.tween_interval(mix.duck_hold)
+		duck.tween_method(_reduce, float(mix.duck_db), 0.0, mix.duck_release)
+
+# 每条总线共用一个有界池。同类超额顶掉最早者，低优先级不能抢占击杀声。
+func _reserve(key: String, bus: String, priority: int, limit: int, now: int) -> AudioStreamPlayer2D:
+	var voices: Array = pool.get(bus, [])
+	var idle: AudioStreamPlayer2D
+	var oldest: AudioStreamPlayer2D
+	var victim: AudioStreamPlayer2D
+	var count := 0
+	for player: AudioStreamPlayer2D in voices:
+		var active := int(player.get_meta("end_ms",0)) > now if App.test_mode else player.playing
+		if not active:
+			idle = player
+			continue
+		if player.get_meta("key") == key:
+			count += 1
+			if oldest == null or player.get_meta("start") < oldest.get_meta("start"):
+				oldest = player
+		var rank := int(player.get_meta("priority"))
+		if rank <= priority and (victim == null or rank < victim.get_meta("priority") or
+				(rank == victim.get_meta("priority") and player.get_meta("start") < victim.get_meta("start"))):
+			victim = player
+	var p := oldest if count >= limit else idle
+	if p == null and voices.size() < int(mix.limits[bus]):
+		p = AudioStreamPlayer2D.new()
+		p.bus = bus
+		p.attenuation = 0.001
+		add_child(p)
+		voices.append(p)
+		pool[bus] = voices
+	if p == null:
+		p = victim
+	if p != null:
+		p.stop()
+		p.set_meta("key",key)
+		p.set_meta("priority",priority)
+		p.set_meta("start",now)
+	return p
 
 func _reduce(db: float) -> void:
 	for p in music:

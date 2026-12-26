@@ -13007,7 +13007,7 @@ func _av_checks() -> void:
 	if valid:
 		var required := "card_hover card_draw card_play_command card_exhaust card_discard_or_dock cp_insufficient bp_discount_chime bp_drag_start building_place building_upgrade_merge building_move_swap support_link_activate battle_horn_start skip_battle_whoosh melee_clash ranged_bow_release crossbow_twang tower_fire knight_charge_hooves shield_block unit_hurt unit_death tower_collapse orb_gather_hum orb_launch_whoosh orb_impact_hit orb_shield_break enemy_entity_kill CAMP_PLANNING BATTLE_CLASH victory_fanfare defeat_toll".split(" ")
 		for actor in ["slime","gnoll","iron_lord"]:
-			for action in ["drop","intent","attack","defeat"]:
+			for action in ["drop","intent","attack","hurt","defeat"]:
 				required.append(actor+"_"+action)
 		for key in required:
 			valid = valid and audio.bank.events.has(key)
@@ -13019,6 +13019,21 @@ func _av_checks() -> void:
 				count += 1
 				valid = valid and _av_sample(path, key in ["CAMP_PLANNING","BATTLE_CLASH"])
 		valid = valid and AudioServer.get_bus_effect_count(0) > 0 and AudioServer.get_bus_effect(0,0) is AudioEffectLimiter
+	if valid:
+		for bus in ["VO_ENEMY","SFX_WORLD"]:
+			var idx := AudioServer.get_bus_index(bus)
+			valid = valid and AudioServer.get_bus_effect_count(idx)>0 and AudioServer.get_bus_effect(idx,0) is AudioEffectCompressor and AudioServer.is_bus_effect_enabled(idx,0)
+		for bus in audio.mix.limits:
+			var cap := int(audio.mix.limits[bus])
+			for i in 100:
+				var slot: AudioStreamPlayer2D = audio._reserve(str(i),bus,5,1,0)
+				if slot == null:
+					valid = false
+					break
+				slot.set_meta("end_ms",100)
+			valid = valid and audio.pool[bus].size()==cap and audio._reserve("blocked",bus,1,1,0)==null
+			for slot in audio.pool[bus]:
+				slot.set_meta("end_ms",0)
 	_ok("AudioManifestIntegrityCheck", valid and count > 0, "files=%d" % count)
 	var cell: Control = load("res://Screens/hud/EnemyStageCell.tscn").instantiate()
 	root.add_child(cell)

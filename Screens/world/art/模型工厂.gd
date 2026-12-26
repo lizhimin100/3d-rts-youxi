@@ -255,6 +255,8 @@ static func dye_rig(root: Node3D, enemy: bool) -> void:
 				continue
 			var mat := base.duplicate() as StandardMaterial3D
 			mat.vertex_color_use_as_albedo = false
+			mat.roughness = 0.76 if base.resource_name == "team" else 0.36
+			mat.metallic = 0.0 if base.resource_name == "team" else 0.62
 			if base.resource_name == "team":
 				mat.albedo_color = Color("bb342c") if enemy else Color("305da5")
 			else:

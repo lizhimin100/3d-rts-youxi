@@ -76,6 +76,7 @@ func build(ctx: Dictionary) -> void:
 	_build_trees()
 	_build_pebbles()
 	_build_grass()
+	preload("TableFrame.gd").new().build(self, _rect, true)
 	_probe = "stage=1 mode=1 variant=%s shader=%d tex=%d rock=%d pebble=%d tree=%d grass=%d batches=%d banner=%d y=%.2f glued=no" % [
 		_variant.variant_id if _variant != null else "-",
 		1 if _mat != null else 0, _theme.texture_count() if _theme != null else 0,
@@ -425,21 +426,18 @@ func _build_banners() -> void:
 	var holder := Node3D.new()
 	holder.name = "Banners"
 	add_child(holder)
-	var player_col := Color(0.30, 0.62, 1.00)
-	var enemy_col := Color(1.00, 0.32, 0.26)
-	var pole := Color(0.16, 0.14, 0.12)
+	var style: Dictionary = preload("res://Screens/world/art/juice_config.gd").config().table
+	var pole := Color(style.walnut)
 	for i in BANNER_PER_SIDE:
-		var t := (float(i) + 1.0) / float(BANNER_PER_SIDE + 1)
-		var z := lerpf(_rect.position.y + _rect.size.y * 0.30,
-			_rect.end.y - _rect.size.y * 0.30, t)
-		_banner(holder, Vector3(_deploy_player - 2.4, 0.0, z), pole, player_col, 90.0)
-		_banner(holder, Vector3(_deploy_enemy + 2.4, 0.0, z), pole, enemy_col, -90.0)
+		var z := (-1.0 if i == 0 else 1.0) * float(style.lane_edge)
+		_banner(holder, Vector3(_deploy_player+1.6, 0, z), pole, Color("#214E94"), -28)
+		_banner(holder, Vector3(_deploy_enemy-1.6, 0, z), pole, Color("#A22C23"), 28)
 		_banners += 2
 
 
 func _banner(parent: Node3D, at: Vector3, pole_col: Color, cloth_col: Color, yaw_deg: float) -> void:
-	var h := 5.4
-	var w := 2.4
+	var h := 3.55
+	var w := 1.22
 	var pm := MeshInstance3D.new()
 	var cylinder := CylinderMesh.new()
 	cylinder.top_radius = 0.07
@@ -469,6 +467,31 @@ func _banner(parent: Node3D, at: Vector3, pole_col: Color, cloth_col: Color, yaw
 	cm.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
 	cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(cm)
+	var brass := StandardMaterial3D.new()
+	brass.albedo_color = Color("#D9B55C")
+	brass.metallic = 0.47
+	brass.roughness = 0.36
+	brass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for i in 3:
+		var trim := MeshInstance3D.new()
+		var applique := QuadMesh.new()
+		applique.size = [Vector2(w,.085),Vector2(.38,.38),Vector2(w,.07)][i]
+		applique.material = brass
+		trim.mesh = applique
+		trim.position = Vector3(0,[h*.18,0.0,-h*.16][i],.018)
+		if i == 1:
+			trim.rotation.z = PI/4
+		cm.add_child(trim)
+	var finial := MeshInstance3D.new()
+	var cap := SphereMesh.new()
+	cap.radius = .145
+	cap.height = .34
+	cap.radial_segments = 8
+	cap.rings = 4
+	cap.material = brass
+	finial.mesh = cap
+	finial.position.y = h*.32
+	cm.add_child(finial)
 
 
 # ===========================================================================

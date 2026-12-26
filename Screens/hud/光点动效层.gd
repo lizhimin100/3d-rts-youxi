@@ -94,7 +94,7 @@ func spawn(points: Array, tint: Variant = null) -> void:
 			var rad := r * (0.55 + 0.45 * float(k % 2)) + gap * float(k / 6)
 			_orbs.append({
 				"idx": _orbs.size(),
-				"home": at + Vector2(cos(ang), sin(ang) * 0.62) * rad,
+				"home": _safe_launch(at + Vector2(cos(ang), sin(ang) * 0.62) * rad),
 				"from": at,
 				"assigned": -1,
 				"sel": false,
@@ -312,7 +312,7 @@ func marks_to_orbs(origin_of: Dictionary = {}, only_targets: Array = [], tint: V
 			var rad := r * (0.5 + 0.45 * float(k % 2)) + gap * float(k / 6)
 			_orbs.append({
 				"idx": _orbs.size(),
-				"home": at + Vector2(cos(ang), sin(ang) * 0.62) * rad,
+				"home": _safe_launch(at + Vector2(cos(ang), sin(ang) * 0.62) * rad),
 				"from": at,
 				"assigned": tgt,
 				"sel": false,
@@ -631,7 +631,7 @@ func strike(on_hit: Callable, on_done: Callable, only_targets: Array = [],
 		if String(d.get("phase", "")) == "charge":
 			d["phase"] = "strike"
 			d["t"] = 0.0
-			d["from"] = d.get("home", Vector2.ZERO)
+			d["from"] = d.get("draw_pos", d.get("home", Vector2.ZERO))
 	queue_redraw()
 	# 逐颗命中回调（用真实时间等，不受顿帧影响）
 	var hits := order
@@ -798,12 +798,13 @@ func _process(delta: float) -> void:
 				continue
 			var dur := maxf(float(d.get("dur", 0.3)), 0.001)
 			var k := clampf(t / dur, 0.0, 1.0)
-			var e := k * k
+			var e := lerpf(k, k*k, 0.64)
 			var from: Vector2 = d.get("from", d.get("home", Vector2.ZERO))
 			var tgt2: Vector2 = d.get("tgt", to_map.get(int(d.get("assigned", -1)), Vector2.ZERO))
 			var mid := (from + tgt2) * 0.5 + Vector2(0.0, -arc * (1.0 + float(av.arc_variance)*sin(d.seed)))
 			d["draw_pos"] = _quad(from, mid, tgt2, e)
 			d["glow"] = 1.0
+			d["curve"] = [from,mid,tgt2,e]
 			d["trail"] = _quad(from, mid, tgt2, maxf(e - float(av.trail), 0.0))
 			if k >= 1.0:
 				d["phase"] = "gone"
@@ -917,6 +918,11 @@ func _draw() -> void:
 					var k := float(i+1)/7
 					var a := trail.lerp(p,float(i)/7)
 					var b := trail.lerp(p,k)
+					if ph == "strike" and d.has("curve"):
+						var path: Array = d.curve
+						var tail := maxf(0, path[3]-float(Juice.av().trail))
+						a = _quad(path[0],path[1],path[2],lerpf(tail,path[3],float(i)/7))
+						b = _quad(path[0],path[1],path[2],lerpf(tail,path[3],k))
 					draw_line(a,b,Color(c,k*ta*.33),tw*k*1.8,true)
 					draw_line(a,b,Color(c,k*ta),tw*k,true)
 					draw_line(a,b,Color(Color.WHITE,k*ta),tw*k*.3,true)
@@ -933,7 +939,13 @@ func _draw() -> void:
 		var k := clampf(float(d.get("t", 0.0)) / maxf(float(d.get("dur", 0.34)), 0.001), 0.0, 1.0)
 		var col: Color = d.get("color", Color.WHITE)
 		var at: Vector2 = d.get("at", Vector2.ZERO)
-		draw_arc(at, 6.0 + 26.0 * k, 0.0, TAU, 26, Color(col.r, col.g, col.b, (1.0 - k) * 0.85), 2.4, true)
+		var fade := (1.0-k)*(1.0-k)
+		draw_circle(at, 44.0*k+16,Color(col,0.32*fade))
+		draw_circle(at, 21*fade,Color(Color.WHITE,fade))
+		for i in 9:
+			var ray := Vector2.from_angle(TAU*i/9+at.x)
+			draw_line(at+ray*(14+36*k),at+ray*(27+46*k),Color(col,fade),3*fade,true)
+		draw_arc(at, 6.0 + 45.0 * k, 0.0, TAU, 26, Color(col.r, col.g, col.b, (1.0 - k) * 0.85), 2.4, true)
 
 
 ## BATON_2：待命标记的绘制。
@@ -970,6 +982,13 @@ func _draw_marks() -> void:
 				var dot := p + Vector2(cos(ang), sin(ang)) * (rr + 7.0)
 				draw_circle(dot, 2.4, Color(tint.r, tint.g, tint.b, 0.95))
 				draw_circle(dot, 1.1, Color(1, 1, 1, 0.9))
+
+
+# 飞行起点避开两侧固定 HUD。原地抽离仍以每名幸存者的真实屏幕投影为准。
+func _safe_launch(point: Vector2) -> Vector2:
+	var vp := get_viewport_rect().size
+	var margin := float(Juice.av().launch_margin)
+	return point.clamp(vp * margin, vp * (1.0-margin))
 
 
 func _draw_orb(p: Vector2, color: Color, r: float, glow: float) -> void:

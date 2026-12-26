@@ -62,6 +62,7 @@ func build(shell: Dictionary, look: Dictionary = {}, ctx: Dictionary = {}) -> vo
 	_build_props()
 	_build_tile_hooks(shell)
 	_build_nature()
+	preload("TableFrame.gd").new().build(self, _board_rect, false)
 	_probe = "stage=1 mode=0 shader=%d tex=%d props=%d banner=%d fire=%d rock=%d pebble=%d tree=%d grass=%d batches=%d tiles=%d glued=no kit=%d" % [
 		1 if _mat != null else 0, _texture_count(), _props, _banners, _fires.size(), _rocks, _pebbles,
 		_trees, _grass, _grass_batches, _tile_slots.size(),
@@ -127,9 +128,14 @@ func _build_ground(shell: Dictionary) -> void:
 		push_warning("[stage] stage_ground material missing")
 	else:
 		_apply_ground_uniforms()
+		_mat.set_shader_parameter("table_center", _board_rect.get_center())
+		_mat.set_shader_parameter("table_half", _board_rect.size*0.5+Vector2(_cfg_table().margin_x,_cfg_table().margin_z))
 		mi.material_override = _mat
 	add_child(mi)
 
+
+func _cfg_table() -> Dictionary:
+	return preload("res://Screens/world/art/juice_config.gd").config().table
 
 func _apply_ground_uniforms() -> void:
 	if _mat == null:

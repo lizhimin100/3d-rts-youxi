@@ -3083,6 +3083,8 @@ func _on_orb_hit(index: int) -> void:
 		if row.total == row.break_at and is_instance_valid(_enemy_bar):
 			AudioManager.cue("orb_shield_break")
 			_enemy_bar.call("shield_break", index)
+		if row.total > row.block_absorbed and (not row.killed or row.hp_left > 0):
+			AudioManager.voice(_state.enemies[index], "hurt", int(row.total))
 		if row.total > row.block_absorbed and _enemy_bar != null and is_instance_valid(_enemy_bar):
 			display = int(_enemy_bar.call("orb_damage", index, 1))
 	_hit_rows[index] = row

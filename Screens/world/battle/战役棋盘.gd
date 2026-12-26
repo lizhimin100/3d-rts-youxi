@@ -358,8 +358,7 @@ func set_hover_tile(index: int) -> void:
 	if _hover == index:
 		return
 	_hover = index
-	if _armed or _build_aim:
-		_rebuild_highlight()
+	_rebuild_highlight()
 
 
 ## 点选格子的金色选择框（格子详情的视觉锚点；0 = 取消）。
@@ -543,7 +542,7 @@ func _rebuild_dashes() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lift := _lift() + 0.006
-	var col: Color = _col("line", Color(0.95, 0.90, 0.78))
+	var col := Color("#D9B55C")
 	col.a = clampf(_style("line_alpha", LINE_ALPHA_DEFAULT), 0.0, 1.0)
 	var w := _line_width() * 0.5
 	var dash := _dash_len()
@@ -559,7 +558,14 @@ func _rebuild_dashes() -> void:
 		var y := float(tile.get("terrain_y", 0.0)) + lift
 		var hw := maxf(float(tile.get("w", 4.0)) * 0.5 - inset, 0.2)
 		var hd := maxf(float(tile.get("d", 4.0)) * 0.5 - inset, 0.2)
-		# 四条边：沿边步进，画 dash 长、跳 gap 长
+		_flat_ring_rect(st,x,z,hw+0.07,hd+0.07,0.21,y-0.003,Color("#241910DA"))
+		_flat_ring_rect(st,x,z,hw-0.16,hd-0.16,0.044,y,Color("#D9B55CA0"))
+		for dx in [-1,1]:
+			for dz in [-1,1]:
+				var cx := x+float(dx)*(hw-0.11)
+				var cz := z+float(dz)*(hd-0.11)
+				_flat_rect(st,cx,cz,.21,.21,y+.003,Color("#DEA94B"))
+				_flat_rect(st,cx,cz,.09,.09,y+.005,Color("#41281C"))
 		drawn += _dash_edge(st, Vector2(x - hw, z - hd), Vector2(x + hw, z - hd), y, w, dash, gap, col)
 		drawn += _dash_edge(st, Vector2(x + hw, z - hd), Vector2(x + hw, z + hd), y, w, dash, gap, col)
 		drawn += _dash_edge(st, Vector2(x + hw, z + hd), Vector2(x - hw, z + hd), y, w, dash, gap, col)
@@ -792,8 +798,10 @@ func _rebuild_marks() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var build_col := _col("build_anchor", Color(0.75, 0.54, 0.18))
 	build_col.a = 0.30
-	var spawn_col := _col("spawn_anchor", Color(0.30, 0.62, 1.0))
-	spawn_col.a = 0.34
+	var spawn_col := Color("#E3BC72C0")
+	var occupied := {}
+	for building in _arena.get("player_buildings",[]):
+		occupied[int(building.tile)] = true
 	var lift := _lift()
 	var ratio := float(_spec.get("footprint_ratio", RtsTileSpec.FOOTPRINT_DEFAULT))
 	for t in _arena.get("tiles", []):
@@ -812,7 +820,12 @@ func _rebuild_marks() -> void:
 		# 出兵位：正中心圆环（细一圈，别抢建筑的视线）
 		var sx := float(tile.get("spawn_x", tile.get("x", 0.0)))
 		var sz := float(tile.get("spawn_z", tile.get("z", 0.0)))
-		_flat_ring(st, sx, sz, 0.58, 0.49, y, spawn_col)
+		if occupied.has(int(tile.index)):
+			_flat_ring_rect(st,sx,sz,tile.w*0.44,tile.d*0.44,0.12,y,Color("#BD9146DC"))
+			continue
+		_flat_ring(st, sx, sz, 0.66, 0.605, y, spawn_col)
+		_flat_rect(st,sx,sz,.31,.068,y,spawn_col)
+		_flat_rect(st,sx,sz,.068,.31,y,spawn_col)
 	_marks.mesh = st.commit()
 	_marks.material_override = _line_mat()
 	_dirty_marks = false
@@ -843,6 +856,10 @@ func _rebuild_highlight() -> void:
 			var hd := float(tile.get("d", 4.0)) * 0.5
 			var col := hot if idx == _hover else base
 			_flat_rect(st, float(tile.get("x", 0.0)), float(tile.get("z", 0.0)), hw, hd, y, col)
+	elif _hover > 0:
+		var hovered := _tile_row(_hover)
+		if not hovered.is_empty():
+			_flat_ring_rect(st,hovered.x,hovered.z,hovered.w*.44,hovered.d*.44,.13,lift+.022,Color("#FFE391"))
 	_highlight.mesh = st.commit()
 	_highlight.material_override = _line_mat()
 
@@ -887,7 +904,7 @@ func _draw_build_aim(st: SurfaceTool, lift: float) -> void:
 			_flat_ring_rect(st, x, z, hw, hd, 0.17, y + 0.008, sc)
 			_merge_chevron(st, x, z, hw, hd, y + 0.012, sc)
 	if _neighbor_cells.size() > 0:
-		var ncol := Juice.board_neighbor_ring()
+		var ncol := Juice.board_neighbor_ring().srgb_to_linear()
 		ncol.a = Juice.board_neighbor_ring_alpha()
 		for n in _neighbor_cells:
 			var nt := int((n as Dictionary).get("tile", 0)) if n is Dictionary else int(n)
@@ -898,7 +915,11 @@ func _draw_build_aim(st: SurfaceTool, lift: float) -> void:
 			var nhw := maxf(float(row.get("w", 4.0)) * 0.5 - 0.12, 0.3)
 			var nhd := maxf(float(row.get("d", 4.0)) * 0.5 - 0.12, 0.3)
 			_flat_ring_rect(st, float(row.get("x", 0.0)), float(row.get("z", 0.0)),
-				nhw, nhd, 0.09, ny, ncol)
+				nhw, nhd, 0.19, ny, ncol)
+			var target := _tile_row(_hover)
+			if not target.is_empty():
+				var mid := Vector2(row.x,row.z).lerp(Vector2(target.x,target.z),.5)
+				_flat_ring(st,mid.x,mid.y,.42,.26,ny+.01,ncol)
 
 
 ## 叠合框的脉动倍率（0.45~1.0 往返；hz=0 时恒为 1）。

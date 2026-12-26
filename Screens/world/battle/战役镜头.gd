@@ -16,7 +16,7 @@ extends Node3D
 
 const PITCH_DEG := 58.0
 const YAW_DEG := 0.0
-const FOV := 42.0
+const FOV := 38.0
 
 ## 安全边距（NDC）：规划期让「5×4 棋盘」整块落进**黄金可视区**
 ##   横向 ±0.57（2026-12-05 BATON_5：右侧让出 232px 敌人舞台席位，棋盘仍然严格居中）

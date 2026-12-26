@@ -88,7 +88,7 @@ func build(ctx: Dictionary) -> void:
 
 	var look := _look_for_variant()
 	var env: RefCounted = (load(ENV_PATH) as Script).new()
-	env.call("build", self, look)
+	env.call("build", self, look, true)
 
 	terrain = Node3D.new()
 	terrain.name = "BattleTerrain"

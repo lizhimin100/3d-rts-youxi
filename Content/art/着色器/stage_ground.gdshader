@@ -149,6 +149,8 @@ void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+uniform vec2 table_center;
+uniform vec2 table_half;
 void fragment() {
 	vec2 w = v_world.xz;
 	float warp = (fbm2(w / 17.0) - 0.5) * 2.0;
@@ -297,6 +299,32 @@ void fragment() {
 	float vig = 1.0 - vignette_strength * smoothstep(0.35, 1.0, vd);
 	albedo *= vig;
 
+	// 暗木桌面，边缘压暗。保留原地表的碎石细节和云影。
+	vec2 q = w - (stage_mode == 0 ? table_center : stage_center);
+	vec2 edge = abs(q) - (stage_mode == 0 ? table_half : vec2(stage_half.x+2.3,9.6));
+	float border = max(edge.x,edge.y);
+	float grain = fbm2(w * vec2(0.24,5.2));
+	float stone = fbm2(w*2.1);
+	float lum = dot(albedo,vec3(.26,.63,.11));
+	if(stage_mode == 0){
+		albedo = mix(albedo*vec3(.43,.60,.63),vec3(.12,.18,.09)*lum,0.25);
+	} else {
+		float road = 1.0-smoothstep(3.6,8.7,abs(q.y)+stone*1.6);
+		albedo = mix(vec3(.047,.088,.062),vec3(.166,.138,.114),road)*(.55+lum);
+		vec2 paver = q*vec2(.69,1.24);
+		paver.x += .5*mod(floor(paver.y),2.);
+		vec2 groove = abs(fract(paver)-.5);
+		albedo *= 1.-.21*smoothstep(.451,.5,max(groove.x,groove.y))*smoothstep(.35,.76,grain)*road;
+		float crest = abs(length(q)-3.6);
+		albedo += vec3(.055,.036,.012)*(1.-smoothstep(.02,.08,crest));
+	}
+	albedo *= (.68+.64*stone)*(1.-.47*smoothstep(-1.6,0.,border));
+	vec3 timber = vec3(.066,.033,.023)*(.38+grain)*(.42+.58*lum);
+	float moss = smoothstep(.29,.65,stone*.33+fbm2(w*.27)*.67);
+	float grove = 1.-smoothstep(1.0,5.2,border);
+	if(stage_mode==0 && q.y<0.) grove=max(grove,.83);
+	timber = mix(timber,vec3(.026,.062,.032)*(.4+stone),grove*(.38+.62*moss));
+	albedo = mix(albedo,timber,smoothstep(-.15,.18,border));
 	ALBEDO = albedo;
 	// 地面哑光：粗糙度抬到 floor 以上（Wet 的 0.46 也不出现塑料反光）、低镜面、零金属
 	ROUGHNESS = clamp(rough + roughness_bias, roughness_floor, 1.0);

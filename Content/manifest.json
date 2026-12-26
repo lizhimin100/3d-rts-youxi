@@ -11,7 +11,7 @@
 		},
 		{
 			"path": "Screens/audio/AudioManager.gd",
-			"size": 3943
+			"size": 5632
 		},
 		{
 			"path": "Screens/audio/AudioManager.gd.uid",
@@ -287,7 +287,7 @@
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd",
-			"size": 36037
+			"size": 36955
 		},
 		{
 			"path": "Screens/hud/光点动效层.gd.uid",
@@ -363,7 +363,7 @@
 		},
 		{
 			"path": "Screens/hud/场景转场.gd",
-			"size": 3715
+			"size": 3769
 		},
 		{
 			"path": "Screens/hud/场景转场.gd.uid",
@@ -935,7 +935,7 @@
 		},
 		{
 			"path": "Screens/world/art/模型工厂.gd",
-			"size": 10048
+			"size": 10178
 		},
 		{
 			"path": "Screens/world/art/模型工厂.gd.uid",
@@ -1046,8 +1046,16 @@
 			"size": 20
 		},
 		{
+			"path": "Screens/world/battle/TableFrame.gd",
+			"size": 2145
+		},
+		{
+			"path": "Screens/world/battle/TableFrame.gd.uid",
+			"size": 20
+		},
+		{
 			"path": "Screens/world/battle/中立战斗场景.gd",
-			"size": 27337
+			"size": 27343
 		},
 		{
 			"path": "Screens/world/battle/中立战斗场景.gd.uid",
@@ -1059,7 +1067,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战场丘陵.gd",
-			"size": 22152
+			"size": 22845
 		},
 		{
 			"path": "Screens/world/battle/战场丘陵.gd.uid",
@@ -1083,7 +1091,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd",
-			"size": 255671
+			"size": 255817
 		},
 		{
 			"path": "Screens/world/battle/战役战场.gd.uid",
@@ -1091,7 +1099,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd",
-			"size": 38112
+			"size": 39038
 		},
 		{
 			"path": "Screens/world/battle/战役棋盘.gd.uid",
@@ -1099,7 +1107,7 @@
 		},
 		{
 			"path": "Screens/world/battle/战役环境.gd",
-			"size": 7408
+			"size": 5582
 		},
 		{
 			"path": "Screens/world/battle/战役环境.gd.uid",
@@ -1131,7 +1139,7 @@
 		},
 		{
 			"path": "Screens/world/battle/演兵场.gd",
-			"size": 27176
+			"size": 27535
 		},
 		{
 			"path": "Screens/world/battle/演兵场.gd.uid",
@@ -2167,7 +2175,7 @@
 		},
 		{
 			"path": "Tests/checks/check_all.gd",
-			"size": 654528
+			"size": 655197
 		},
 		{
 			"path": "Tests/checks/check_all.gd.uid",
@@ -2175,7 +2183,7 @@
 		},
 		{
 			"path": "Tests/checks/roster02.gd",
-			"size": 5335
+			"size": 5606
 		},
 		{
 			"path": "Tests/checks/roster02.gd.uid",
@@ -2579,7 +2587,7 @@
 		},
 		{
 			"path": "Content/data/audio_manifest.json",
-			"size": 14427
+			"size": 15919
 		},
 		{
 			"path": "Content/data/battle.json",
@@ -2595,7 +2603,7 @@
 		},
 		{
 			"path": "Content/data/enemies.json",
-			"size": 18912
+			"size": 24898
 		},
 		{
 			"path": "Content/data/enemy_encounters.json",
@@ -2607,7 +2615,7 @@
 		},
 		{
 			"path": "Content/data/juice_config.json",
-			"size": 38740
+			"size": 39290
 		},
 		{
 			"path": "Content/data/levels.json",
@@ -2635,7 +2643,7 @@
 		},
 		{
 			"path": "Content/data/screens.json",
-			"size": 348992
+			"size": 357224
 		},
 		{
 			"path": "Content/data/scrolls.json",
@@ -2691,7 +2699,7 @@
 		},
 		{
 			"path": "Content/keys/assets.json",
-			"size": 20737
+			"size": 21155
 		},
 		{
 			"path": "addons/map_shell_editor/plugin.cfg",

@@ -66,14 +66,14 @@ func play(mid: Callable) -> void:
 	_tween = create_tween()
 	_tween.set_parallel(true)
 	_tween.tween_property(self, "modulate:a", 1.0, cover_time).set_trans(Tween.TRANS_QUAD)
-	_tween.tween_method(_set_veil_alpha, 0.0, 0.965, cover_time)
+	_tween.tween_method(_set_veil_alpha, 0.0, 1.0, cover_time).set_trans(Tween.TRANS_SINE)
 	_tween.tween_property(_line, "position:y", y1, cover_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_tween.tween_property(_line2, "position:y", y1 - gold_glow_thickness, cover_time * 0.9)
 	_tween.chain().tween_callback(func() -> void:
 		covered.emit()
 		if mid.is_valid():
 			mid.call())
-	_tween.chain().tween_property(self, "modulate:a", 0.0, reveal_time).set_trans(Tween.TRANS_QUAD)
+	_tween.chain().tween_property(self, "modulate:a", 0.0, reveal_time).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_tween.chain().tween_callback(func() -> void:
 		_playing = false
 		visible = false

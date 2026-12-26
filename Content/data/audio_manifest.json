@@ -2,11 +2,11 @@
   "events": {
     "card_hover": {
       "bus": "SFX_UI",
-      "db_offset": -25,
+      "db_offset": -27,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
-      "max_polyphony": 3,
+      "cooldown_ms": 125,
+      "max_polyphony": 2,
       "variants": [
         "res://Content/audio/sfx_ui/card_hover_1.wav",
         "res://Content/audio/sfx_ui/card_hover_2.wav"
@@ -27,10 +27,10 @@
     },
     "card_play_command": {
       "bus": "SFX_UI",
-      "db_offset": -15,
+      "db_offset": -21,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
+      "cooldown_ms": 95,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_ui/card_play_command_1.wav",
@@ -87,10 +87,10 @@
     },
     "bp_drag_start": {
       "bus": "SFX_WORLD",
-      "db_offset": -15,
+      "db_offset": -21,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
+      "cooldown_ms": 95,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_camp/bp_drag_start_1.wav",
@@ -153,7 +153,9 @@
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_combat/battle_horn_start_1.wav"
-      ]
+      ],
+      "priority": 4,
+      "duck": true
     },
     "skip_battle_whoosh": {
       "bus": "SFX_WORLD",
@@ -172,7 +174,7 @@
       "db_offset": -21,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
+      "cooldown_ms": 95,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_combat/melee_clash_1.wav",
@@ -207,10 +209,10 @@
     },
     "tower_fire": {
       "bus": "SFX_WORLD",
-      "db_offset": -15,
+      "db_offset": -18,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
+      "cooldown_ms": 95,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_combat/tower_fire_1.wav",
@@ -231,10 +233,10 @@
     },
     "shield_block": {
       "bus": "SFX_WORLD",
-      "db_offset": -15,
+      "db_offset": -21,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
+      "cooldown_ms": 95,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_combat/shield_block_1.wav",
@@ -243,11 +245,11 @@
     },
     "unit_hurt": {
       "bus": "SFX_WORLD",
-      "db_offset": -21,
+      "db_offset": -27,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
-      "max_polyphony": 3,
+      "cooldown_ms": 125,
+      "max_polyphony": 2,
       "variants": [
         "res://Content/audio/sfx_combat/unit_hurt_1.wav",
         "res://Content/audio/sfx_combat/unit_hurt_2.wav"
@@ -255,11 +257,11 @@
     },
     "unit_death": {
       "bus": "SFX_WORLD",
-      "db_offset": -15,
+      "db_offset": -27,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 75,
-      "max_polyphony": 3,
+      "cooldown_ms": 125,
+      "max_polyphony": 2,
       "variants": [
         "res://Content/audio/sfx_combat/unit_death_1.wav",
         "res://Content/audio/sfx_combat/unit_death_2.wav"
@@ -274,7 +276,9 @@
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_combat/tower_collapse_1.wav"
-      ]
+      ],
+      "priority": 4,
+      "duck": true
     },
     "orb_gather_hum": {
       "bus": "SFX_WORLD",
@@ -293,7 +297,7 @@
       "db_offset": -21,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 32,
+      "cooldown_ms": 68,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_orb/orb_launch_whoosh_1.wav",
@@ -302,16 +306,18 @@
     },
     "orb_impact_hit": {
       "bus": "SFX_WORLD",
-      "db_offset": -21,
+      "db_offset": -18,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
-      "cooldown_ms": 32,
+      "cooldown_ms": 68,
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_orb/orb_impact_hit_1.wav",
         "res://Content/audio/sfx_orb/orb_impact_hit_2.wav",
         "res://Content/audio/sfx_orb/orb_impact_hit_3.wav"
-      ]
+      ],
+      "priority": 4,
+      "duck": true
     },
     "orb_shield_break": {
       "bus": "SFX_WORLD",
@@ -323,7 +329,9 @@
       "variants": [
         "res://Content/audio/sfx_orb/orb_shield_break_1.wav",
         "res://Content/audio/sfx_orb/orb_shield_break_2.wav"
-      ]
+      ],
+      "priority": 4,
+      "duck": true
     },
     "enemy_entity_kill": {
       "bus": "SFX_WORLD",
@@ -334,11 +342,13 @@
       "max_polyphony": 3,
       "variants": [
         "res://Content/audio/sfx_orb/enemy_entity_kill_1.wav"
-      ]
+      ],
+      "priority": 4,
+      "duck": true
     },
     "slime_drop": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -346,11 +356,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/slime_drop_1.wav",
         "res://Content/audio/vo_enemy/slime_drop_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "slime_intent": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -358,11 +369,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/slime_intent_1.wav",
         "res://Content/audio/vo_enemy/slime_intent_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "slime_attack": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -370,11 +382,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/slime_attack_1.wav",
         "res://Content/audio/vo_enemy/slime_attack_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "slime_defeat": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -10,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -382,11 +395,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/slime_defeat_1.wav",
         "res://Content/audio/vo_enemy/slime_defeat_2.wav"
-      ]
+      ],
+      "priority": 5
     },
     "gnoll_drop": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -394,11 +408,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/gnoll_drop_1.wav",
         "res://Content/audio/vo_enemy/gnoll_drop_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "gnoll_intent": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -406,11 +421,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/gnoll_intent_1.wav",
         "res://Content/audio/vo_enemy/gnoll_intent_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "gnoll_attack": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -418,11 +434,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/gnoll_attack_1.wav",
         "res://Content/audio/vo_enemy/gnoll_attack_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "gnoll_defeat": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -10,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -430,11 +447,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/gnoll_defeat_1.wav",
         "res://Content/audio/vo_enemy/gnoll_defeat_2.wav"
-      ]
+      ],
+      "priority": 5
     },
     "iron_lord_drop": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -442,11 +460,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/iron_lord_drop_1.wav",
         "res://Content/audio/vo_enemy/iron_lord_drop_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "iron_lord_intent": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -454,11 +473,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/iron_lord_intent_1.wav",
         "res://Content/audio/vo_enemy/iron_lord_intent_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "iron_lord_attack": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -13,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -466,11 +486,12 @@
       "variants": [
         "res://Content/audio/vo_enemy/iron_lord_attack_1.wav",
         "res://Content/audio/vo_enemy/iron_lord_attack_2.wav"
-      ]
+      ],
+      "priority": 2
     },
     "iron_lord_defeat": {
       "bus": "VO_ENEMY",
-      "db_offset": -16,
+      "db_offset": -10,
       "pitch_min": 0.92,
       "pitch_max": 1.08,
       "cooldown_ms": 230,
@@ -478,7 +499,8 @@
       "variants": [
         "res://Content/audio/vo_enemy/iron_lord_defeat_1.wav",
         "res://Content/audio/vo_enemy/iron_lord_defeat_2.wav"
-      ]
+      ],
+      "priority": 5
     },
     "CAMP_PLANNING": {
       "bus": "BGM",
@@ -523,6 +545,45 @@
       "variants": [
         "res://Content/audio/bgm/defeat_toll_1.wav"
       ]
+    },
+    "gnoll_hurt": {
+      "bus": "VO_ENEMY",
+      "db_offset": -13,
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_ms": 175,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/vo_enemy/gnoll_hurt_1.wav",
+        "res://Content/audio/vo_enemy/gnoll_hurt_2.wav"
+      ],
+      "priority": 3
+    },
+    "slime_hurt": {
+      "bus": "VO_ENEMY",
+      "db_offset": -13,
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_ms": 175,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/vo_enemy/slime_hurt_1.wav",
+        "res://Content/audio/vo_enemy/slime_hurt_2.wav"
+      ],
+      "priority": 3
+    },
+    "iron_lord_hurt": {
+      "bus": "VO_ENEMY",
+      "db_offset": -13,
+      "pitch_min": 0.92,
+      "pitch_max": 1.08,
+      "cooldown_ms": 175,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/vo_enemy/iron_lord_hurt_1.wav",
+        "res://Content/audio/vo_enemy/iron_lord_hurt_2.wav"
+      ],
+      "priority": 3
     }
   },
   "voices": {

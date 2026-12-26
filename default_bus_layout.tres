@@ -4,6 +4,20 @@
 ceiling_db = -1.5
 threshold_db = -3.0
 
+[sub_resource type="AudioEffectCompressor" id="WorldComp"]
+threshold = -15.0
+ratio = 4.0
+attack_us = 700.0
+release_ms = 120.0
+gain = 0.0
+
+[sub_resource type="AudioEffectCompressor" id="VoiceComp"]
+threshold = -17.0
+ratio = 3.0
+attack_us = 950.0
+release_ms = 155.0
+gain = 0.0
+
 [resource]
 bus/0/effect/0/effect = SubResource("Limiter")
 bus/0/effect/0/enabled = true
@@ -25,9 +39,13 @@ bus/3/mute = false
 bus/3/bypass_fx = false
 bus/3/volume_db = 0.0
 bus/3/send = &"Master"
+bus/3/effect/0/effect = SubResource("WorldComp")
+bus/3/effect/0/enabled = true
 bus/4/name = &"VO_ENEMY"
 bus/4/solo = false
 bus/4/mute = false
 bus/4/bypass_fx = false
 bus/4/volume_db = 0.0
 bus/4/send = &"Master"
+bus/4/effect/0/effect = SubResource("VoiceComp")
+bus/4/effect/0/enabled = true

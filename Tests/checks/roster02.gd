@@ -18,6 +18,14 @@ func _ready() -> void:
 	var hill := Hills.new()
 	add_child(hill)
 	hill.build({"rect": Rect2(-22,-10,44,20), "variant": load("res://Screens/world/stage/presets/hills_sunny.tres")})
+	if mode == 4:
+		preload("res://Screens/world/battle/战役环境.gd").new().build(self, load("res://Screens/world/stage/presets/hills_sunny.tres").to_look(), true)
+	else:
+		_build_studio()
+	_setup_lineup()
+
+
+func _build_studio() -> void:
 	var sun := DirectionalLight3D.new()
 	add_child(sun)
 	sun.rotation_degrees = Vector3(-54, 142, 0)
@@ -28,6 +36,9 @@ func _ready() -> void:
 	env.ambient_light_color = Color("fff6ea")
 	env.ambient_light_energy = 0.68
 	camera.environment = env
+
+
+func _setup_lineup() -> void:
 	add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = [0, 13.8, 8.6, 0, 17.8, 7.7, 9.4][mode]

@@ -1,5 +1,32 @@
 {
+	"table": {
+		"walnut": "#583323",
+		"brass": "#D9B55C",
+		"iron": "#393036",
+		"margin_x": 2.3,
+		"margin_z": 2.1,
+		"lane_edge": 9.6,
+		"camp": {
+			"key": "#FFDEAB",
+			"energy": 1.68,
+			"rim": "#A1DAFF",
+			"ambient": "#BAC6DA",
+			"gain": 0.57
+		},
+		"battle": {
+			"key": "#FFCA93",
+			"energy": 1.86,
+			"rim": "#87CBFF",
+			"ambient": "#99B2D0",
+			"gain": 0.67
+		}
+	},
 	"audio": {
+		"limits": {"VO_ENEMY": 2, "SFX_WORLD": 12, "SFX_UI": 4},
+		"hit_step": 0.13,
+		"hit_gain": 3.0,
+		"duck_attack": 0.035,
+		"duck_hold": 0.16,
 		"intent_delay": 0.85,
 		"crossfade": 1.2,
 		"duck_db": -6,
@@ -21,8 +48,9 @@
 		"small": 5,
 		"mass": 50,
 		"ascend_spread": 0.26,
+		"launch_margin": 0.16,
 		"arc_variance": 0.48,
-		"trail": 0.21,
+		"trail": 0.28,
 		"pop_sec": 0.25,
 		"pop_scale": 1.16,
 		"dust_px": 62,
@@ -53,8 +81,8 @@
 		"badge_color": "#F0C86A"
 	},
 	"board_highlight": {
-		"empty_fill": "#8FD98A",
-		"empty_fill_alpha": 0.26,
+		"empty_fill": "#5CDCAE",
+		"empty_fill_alpha": 0.105,
 		"empty_ring_alpha": 0.72,
 		"stack_ring": "#FFD24A",
 		"stack_fill_alpha": 0.2,
@@ -62,7 +90,7 @@
 		"stack_pulse_hz": 1.6,
 		"stack_pulse_min": 0.62,
 		"neighbor_ring": "#9BE7FF",
-		"neighbor_ring_alpha": 0.4,
+		"neighbor_ring_alpha": 0.95,
 		"note": "建造牌双色高亮（BATON_3）：空格 = 温润草绿填充+细框；同名同星叠合格 = 亮金脉动框；悬停空格的邻格加成 = 冷蓝细环。频率单位 Hz，0.0 表示不脉动。"
 	},
 	"pile_viewer": {
@@ -343,8 +371,8 @@
 		"charge_brighten": 1.7,
 		"strike_stagger": 0.05,
 		"strike_duration": 0.3,
-		"strike_arc_px": 150.0,
-		"strike_orb_scale": 1.3,
+		"strike_arc_px": 226.0,
+		"strike_orb_scale": 1.56,
 		"strike_trail_ratio": 0.22,
 		"hitstop_sec": 0.045,
 		"hitstop_scale": 0.05,
@@ -1115,7 +1143,7 @@
 				"wind_strength": 0.05,
 				"wind_speed": 1.3,
 				"sway_height": 0.5,
-				"tint": "#F4F6E8",
+				"tint": "#789664",
 				"value_mult": 0.94
 			}
 		}
