@@ -12,7 +12,7 @@ extends Control
 ## 交互：
 ##   · 点卡体 = 点绿勾「选择」= 收入牌组（同一入口，防重复点击）；
 ##   · 放大镜「查看」= 打开查看子层（放大卡 + 关联迷你情报卡 + 「升级查看」对照）；
-##   · 「跳过」= 跳过奖励并回到战利品面板。
+##   · 「跳过」= 只关闭选牌弹窗回战利品面板；**不消费奖励** —— 卡牌奖励行保持可点，直到玩家真的选牌或离场。
 
 signal card_chosen_requested(index: int)
 signal skip_requested
@@ -255,6 +255,9 @@ func _build_item(index: int, card_id: String, card_size: Vector2) -> Dictionary:
 	card.name = "RewardCard_%d" % index
 	lift.add_child(card)
 	card.custom_minimum_size = card_size
+	var art_frame := card.find_child("ArtFrame", true, false) as Control
+	if art_frame != null:
+		art_frame.custom_minimum_size.y = card_size.y * 0.35
 	card.call("set_preview", true)
 	card.call("setup", RunCards.meta(_row_of(card_id, false), _planning, _units_doc, _all_vars))
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -340,23 +343,18 @@ func _row_of(card_id: String, upgraded: bool) -> Dictionary:
 
 
 func _meta_of(card_id: String, upgraded: bool) -> Dictionary:
-	var row := _row_of(card_id, upgraded)
-	var vars: Dictionary = {}
-	var bucket: Variant = _all_vars.get("card", {})
-	if bucket is Dictionary:
-		var base: Variant = (bucket as Dictionary).get(card_id, {})
-		if base is Dictionary:
-			vars = (base as Dictionary).duplicate()
-	var def := RunCards.find_card(_planning, card_id)
-	var entries: Array = def.get("spawn_entries", [])
-	if upgraded:
-		var up: Variant = def.get("upgrade", {})
-		if up is Dictionary:
-			var up_entries: Array = (up as Dictionary).get("spawn_entries", [])
-			if not up_entries.is_empty():
-				entries = up_entries
-	vars["count"] = _entry_count(entries)
-	return RunCards.meta(row, _planning, _units_doc, {"card": {card_id: vars}})
+	# BATON_05B：卡面元数据全部走 RunCards.meta（card / card_plus 变量上下文已由 RunRoot 备好）。
+	return RunCards.meta(_row_of(card_id, upgraded), _planning, _units_doc, _all_vars)
+
+
+## 卡牌当前定义的生产条目：优先 production.entries（BATON_05B 唯一正式口径），旧 spawn_entries 兜底。
+func _entries_of(def: Dictionary) -> Array:
+	var prod: Variant = def.get("production", {})
+	if prod is Dictionary:
+		var pents: Variant = (prod as Dictionary).get("entries", [])
+		if pents is Array and not (pents as Array).is_empty():
+			return pents as Array
+	return def.get("spawn_entries", [])
 
 
 func _entry_count(entries: Array) -> int:
@@ -443,15 +441,20 @@ func _choose(index: int) -> void:
 
 
 func _on_skip() -> void:
-	_skip_calls += 1
-	if _locked:
+	if not _open or _locked or _inspect_index >= 0 or _choices.is_empty():
 		return
-	if _inspect_index >= 0:
-		_close_inspect()
+	_skip_calls += 1
 	_locked = true
 	_fly_state = "skipped"
 	skip_requested.emit()
-	close()
+
+
+func finish_skip(accepted: bool) -> void:
+	if accepted:
+		close()
+	else:
+		_locked = false
+		_fly_state = "open"
 
 
 ## 「返回」= 只关弹窗，不动 Model：战利品页的卡牌奖励行仍保留未领取。
@@ -621,7 +624,7 @@ func _build_mini_cards(card_id: String) -> void:
 			_add_mini(MINI_SCENE_PATH, _building_card_data(bid, star))
 			return
 	# 策略 / 通用牌：先给产出的兵种，再给要求的地块策略（一张"一句话机制"卡）。
-	var entries: Array = def.get("spawn_entries", [])
+	var entries: Array = _entries_of(def)
 	var seen := {}
 	for raw in entries:
 		var e: Dictionary = raw
@@ -832,7 +835,7 @@ func debug_toggle_upgrade() -> bool:
 func debug_inspect_first_with_intel() -> bool:
 	for i in range(_choices.size()):
 		var def := RunCards.find_card(_planning, String(_choices[i]))
-		var has_unit := not (def.get("spawn_entries", []) as Array).is_empty()
+		var has_unit := not _entries_of(def).is_empty()
 		var has_build := not String(def.get("building", "")).is_empty()
 		var has_tile := not String(def.get("required_tile_strategy", "")).is_empty()
 		if has_unit or has_build or has_tile:
@@ -856,6 +859,27 @@ func debug_back() -> void:
 	_on_back()
 
 
-## 自检钩子：「跳过」（放弃卡牌奖励并回战利品页）。
+## 自检钩子：「跳过」（只关弹窗；奖励行保持未领取，可再次打开选牌）。
 func debug_skip() -> void:
 	_on_skip()
+
+
+## BATON_05A：转场前强制收起查看子层 / 悬停光晕（弹窗本体是否关闭由上层奖励流决定）。
+func force_clear_popups() -> void:
+	_hover_index = -1
+	if _inspect_layer != null and is_instance_valid(_inspect_layer) and _inspect_layer.visible:
+		_close_inspect()
+	if _hover_tween != null and _hover_tween.is_valid():
+		_hover_tween.kill()
+	for item in _items:
+		var row: Dictionary = item
+		var box: Variant = row.get("box", null)
+		if box is Control and is_instance_valid(box):
+			(box as Control).scale = Vector2.ONE
+		var glow: Variant = row.get("glow", null)
+		if glow is Control and is_instance_valid(glow):
+			(glow as Control).visible = false
+			(glow as Control).modulate.a = 0.0
+		var lift: Variant = row.get("lift", null)
+		if lift is Control and is_instance_valid(lift):
+			(lift as Control).position.y = 0.0

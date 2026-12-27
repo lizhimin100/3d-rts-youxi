@@ -12,6 +12,8 @@ var music: Array[AudioStreamPlayer] = []
 var fade: Tween
 var duck: Tween
 var reduction := 0.0
+var duck_until_ms := 0
+var previous_sample := {}
 var disabled := true
 var samples := {}
 
@@ -52,17 +54,30 @@ func cue(key: String, x := 0.5, depth := 0.0, progress := 0.0, hits := 0) -> voi
 	var now := Time.get_ticks_msec()
 	if last.has(key) and now - int(last[key]) < ev.cooldown_ms:
 		return
-	var path: String = ev.variants[rng.randi_range(0, ev.variants.size() - 1)]
+	var index := rng.randi_range(0, ev.variants.size() - 1)
+	if ev.variants.size() > 1 and previous_sample.get(key, -1) == index:
+		index = (index + rng.randi_range(1, ev.variants.size() - 1)) % ev.variants.size()
+	var path: String = ev.variants[index]
 	if not samples.has(path):
 		samples[path] = load(path)
 	var stream := samples[path] as AudioStream
 	if stream == null:
 		return
 	var priority := int(ev.get("priority", 1))
+	# 一次听清一句。战败台词可打断低优先级喊话，同级不互相截断。
+	if ev.bus == "VO_ENEMY":
+		for speaking: AudioStreamPlayer2D in pool.get(ev.bus, []):
+			var busy := int(speaking.get_meta("end_ms", 0)) > now if App.test_mode else speaking.playing
+			if busy and int(speaking.get_meta("priority", 0)) >= priority:
+				return
+			if busy:
+				speaking.stop()
+				speaking.set_meta("end_ms", now)
 	var p := _reserve(key, ev.bus, priority, int(ev.max_polyphony), now)
 	if p == null:
 		return
 	last[key] = now
+	previous_sample[key] = index
 	p.stream = stream
 	var intensity := clampf((hits-1)*float(mix.hit_step),0.0,1.0)
 	var size := get_viewport().get_visible_rect().size
@@ -70,7 +85,8 @@ func cue(key: String, x := 0.5, depth := 0.0, progress := 0.0, hits := 0) -> voi
 	p.position = size * Vector2(0.5 + (clampf(x, 0, 1) - 0.5) * float(mix.pan), 0.5)
 	p.pitch_scale = rng.randf_range(ev.pitch_min, ev.pitch_max) + progress * float(mix.launch_pitch)
 	p.volume_db = ev.db_offset + mix[ev.bus] + depth * float(mix.depth_db) + intensity * float(mix.hit_gain)
-	p.pitch_scale += intensity * float(mix.hit_step)
+	if ev.bus != "VO_ENEMY":
+		p.pitch_scale += intensity * float(mix.hit_step)
 	p.set_meta("end_ms", now+ceili(stream.get_length()*1000/p.pitch_scale))
 	if App.test_mode:
 		print("[audio04] ",key," bus=",ev.bus," pitch=",p.pitch_scale," db=",p.volume_db," slots=",pool[ev.bus].size())
@@ -81,7 +97,9 @@ func cue(key: String, x := 0.5, depth := 0.0, progress := 0.0, hits := 0) -> voi
 			duck.kill()
 		duck = create_tween()
 		duck.tween_method(_reduce, reduction, float(mix.duck_db), mix.duck_attack)
-		duck.tween_interval(mix.duck_hold)
+		# 后来的短促撞击不能缩短仍在播放的敌声让位时间。
+		duck_until_ms = maxi(duck_until_ms, int(p.get_meta("end_ms")))
+		duck.tween_interval(maxf(mix.duck_hold, (duck_until_ms - now) / 1000.0 - mix.duck_attack))
 		duck.tween_method(_reduce, float(mix.duck_db), 0.0, mix.duck_release)
 
 # 每条总线共用一个有界池。同类超额顶掉最早者，低优先级不能抢占击杀声。
@@ -141,7 +159,8 @@ func transition(state: String) -> void:
 		var ev: Dictionary = bank.events[key]
 		next.stream = load(ev.variants[0])
 		next.set_meta("level", ev.db_offset + mix.BGM)
-		next.volume_db = -80
+		next.set_meta("duck", reduction)
+		next.volume_db = -80 + reduction
 		next.play()
 	var start := db_to_linear(old.volume_db - reduction) if old.playing else 0.0
 	fade = create_tween()

@@ -7,7 +7,7 @@
 [ext_resource type="Texture2D" path="res://Content/ui/fx/bubble_tail.svg" id="5_tail"]
 
 [node name="EnemyIntentBubble" type="Control"]
-custom_minimum_size = Vector2(228, 104)
+custom_minimum_size = Vector2(0, 0)
 layout_mode = 3
 anchors_preset = 0
 offset_right = 228.0
@@ -31,7 +31,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = 10.0
+offset_top = 0.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 1
@@ -79,16 +79,29 @@ alignment = 1
 
 [node name="Chip0" type="TextureRect" parent="Panel/Margin/Col/ChipSlot/ChipRow"]
 visible = false
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
+
+[node name="Count0" type="Label" parent="Panel/Margin/Col/ChipSlot/ChipRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.91, 0.72, 1)
+theme_override_font_sizes/font_size = 24
+
 [node name="Chip1" type="TextureRect" parent="Panel/Margin/Col/ChipSlot/ChipRow"]
 visible = false
-custom_minimum_size = Vector2(20, 20)
+custom_minimum_size = Vector2(32, 32)
 layout_mode = 2
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
+
+[node name="Count1" type="Label" parent="Panel/Margin/Col/ChipSlot/ChipRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.91, 0.72, 1)
+theme_override_font_sizes/font_size = 24

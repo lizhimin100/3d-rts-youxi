@@ -262,6 +262,11 @@ func _show_tip(index: int) -> void:
 		index, card_ids.size(), keywords.size(), ",".join(PackedStringArray(card_ids))]
 
 
+## BATON_05A：转场前强制收起事件悬停说明 / 提示气泡。
+func force_clear_popups() -> void:
+	_hide_tip()
+
+
 func _hide_tip() -> void:
 	_tip_hover = -1
 	event_tip_probe = "tip=0 opt=-1 cards=0 kws=0"

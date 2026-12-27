@@ -56,6 +56,8 @@ var _pin := false
 var _mouse := Vector2(-10000.0, -10000.0)
 var _grace_left := 0.0
 var _narrow := false
+var _tags: Array[Label] = []
+var _active_tag := -1
 var _cards: Array[Control] = []
 var _l3_index := -1
 var _l3_rect := Rect2()
@@ -82,8 +84,12 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		_mouse = (event as InputEventMouseMotion).position
+		if _open and not _pin and not _in_hot(_mouse):
+			force_close()
 	elif event is InputEventMouseButton:
 		_mouse = (event as InputEventMouseButton).position
+		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not _pin:
+			force_close()
 
 
 func _process(delta: float) -> void:
@@ -357,6 +363,9 @@ func tick(delta: float) -> void:
 
 ## Level 3：进入任意迷你卡/状态卡 → 打开它的详述；移回 Level 1 → 平滑收起；进入 L3 本身保持。
 func _sync_level3(p: Vector2) -> void:
+	if not _tags.is_empty():
+		_sync_tag(p)
+		return
 	if _l3.visible and (_l3.get_global_rect().has_point(p) or _l3_bridge.has_point(p)):
 		return
 	var idx := _card_at(p)
@@ -386,6 +395,20 @@ func _rebuild_l1() -> void:
 	var title := _resolve(_payload, "title_key", "title", _payload.get("title_vars", {}))
 	if not title.is_empty():
 		_l1_body.add_child(_mk_label(title, "TooltipTitle", "l1_title", content_w))
+	if _payload.has("tags"):
+		var summary := _mk_label(String(_payload.get("summary", "")), "TooltipBody", "l1_body", content_w)
+		summary.max_lines_visible = 2
+		_l1_body.add_child(summary)
+		var flow := HFlowContainer.new()
+		flow.custom_minimum_size.x = content_w
+		flow.mouse_filter = MOUSE_FILTER_IGNORE
+		_l1_body.add_child(flow)
+		for tag in _payload.tags:
+			var chip := _mk_label("[%s]" % tag.title, "TooltipSection", "l1_section", 0)
+			chip.name = "Keyword%d" % _tags.size()
+			chip.add_theme_color_override("font_color", Color(tag.get("color", "D9B55C")))
+			_tags.append(chip)
+			flow.add_child(chip)
 	var sub := _resolve(_payload, "subtitle_key", "subtitle", _payload.get("title_vars", {}))
 	if not sub.is_empty():
 		_l1_body.add_child(_mk_label(sub, "TooltipNote", "l1_note", content_w))
@@ -456,6 +479,32 @@ func _mk_row(row: Dictionary, width: float) -> Control:
 # ===========================================================================
 # 内容：Level 2（迷你情报卡 + 状态说明卡）
 # ===========================================================================
+# 只构造指针命中的词条。沿用两面板之间的通行区，避免跨缝闪退。
+func _sync_tag(p: Vector2) -> void:
+	for i in _tags.size():
+		if not _tags[i].get_global_rect().has_point(p):
+			continue
+		if _active_tag == i:
+			return
+		_active_tag = i
+		var tag: Dictionary = _payload.tags[i]
+		_purge(_l2_grid)
+		var width := Juice.tt_l3_width(_narrow) - _pad_of(_l2).x
+		_l2_title.text = String(tag.title)
+		_l2_title.visible = true
+		_l2_grid.add_child(_mk_label(String(tag.desc), "TooltipBody", "l3_body", width))
+		_l2.visible = true
+		_l2.custom_minimum_size = Vector2.ZERO
+		_l2.reset_size()
+		# 展开时主面板不能再居中，否则标签会从鼠标下方移走。
+		_place_secondary(_l1.position, _l1.size, _placed_dir)
+		return
+	if _l2.visible and _l2.get_global_rect().has_point(p):
+		return
+	_active_tag = -1
+	_l2.visible = false
+
+
 func _rebuild_l2() -> void:
 	_l2.visible = false
 	var cards: Array = _payload.get("l2_cards", [])
@@ -620,6 +669,13 @@ func _place_chain() -> void:
 	if dir == 0:
 		dir = 1 if _anchor.get_center().x < vp.x * 0.5 else -1
 	var l1_size := _l1.size
+	# 先用两层总宽选边；两侧都不足时分居锚点左右。
+	if _l2.visible and _tags.is_empty():
+		var need := l1_size.x + _l2.size.x + gap * 2.0
+		var left := _anchor.position.x - m
+		var right := vp.x - m - _anchor.end.x
+		if maxf(left, right) >= need:
+			dir = -1 if left >= right else 1
 	var l1_pos := Vector2.ZERO
 	var got := false
 	for d in [dir, -dir]:
@@ -633,14 +689,26 @@ func _place_chain() -> void:
 	if not got:
 		l1_pos.x = clampf(_anchor.position.x - gap - l1_size.x, m, maxf(m, vp.x - m - l1_size.x))
 		l1_pos.y = clampf(_anchor.get_center().y - l1_size.y * 0.5, m, maxf(m, vp.y - m - l1_size.y))
+	if _source == "card" and _anchor.position.y > l1_size.y + gap + m:
+		l1_pos.x = clampf(_anchor.get_center().x - l1_size.x * 0.5, m, vp.x - m - l1_size.x)
+		l1_pos.y = _anchor.position.y - gap - l1_size.y
 	_placed_dir = dir
 	_l1.position = l1_pos
 	if not _l2.visible:
 		return
+	_place_secondary(l1_pos, l1_size, dir)
+
+
+func _place_secondary(l1_pos: Vector2, l1_size: Vector2, dir: int) -> void:
+	var vp := _viewport()
+	var m := Juice.tt_safe_margin()
+	var gap := Juice.tt_panel_gap()
 	var l2_size := _l2.size
 	var l2_x := l1_pos.x - gap - l2_size.x if dir < 0 else l1_pos.x + l1_size.x + gap
-	var l2_y := l1_pos.y
+	var l2_y := clampf(l1_pos.y, m, maxf(m, vp.y - m - l2_size.y))
 	if not _fits(Rect2(Vector2(l2_x, l2_y), l2_size), vp, m):
+		if l2_x < m or l2_x + l2_size.x > vp.x - m:
+			l2_x = _anchor.end.x + gap if dir < 0 else _anchor.position.x - gap - l2_size.x
 		l2_x = clampf(l2_x, m, maxf(m, vp.x - m - l2_size.x))
 		l2_y = clampf(l2_y, m, maxf(m, vp.y - m - l2_size.y))
 	_l2.position = Vector2(l2_x, l2_y)
@@ -885,6 +953,8 @@ func _purge(parent: Node) -> void:
 
 
 func _clear_chain_nodes() -> void:
+	_tags.clear()
+	_active_tag = -1
 	_purge(_l1_body)
 	_purge(_l2_grid)
 	_purge(_l3_stats)
@@ -966,6 +1036,9 @@ func l3_text() -> String:
 
 func l2_text() -> String:
 	var parts: Array[String] = []
+	if not _tags.is_empty() and _l2.visible:
+		_collect_text(_l2_col, parts)
+		return " | ".join(parts)
 	for c in _cards:
 		parts.append(String(c.call("probe_text")))
 	return " / ".join(parts)

@@ -39,6 +39,8 @@ const EVENTS_JSON := "res://Content/data/events.json"
 @onready var _map_overlay: Control = %MapOverlay
 ## BATON_H2：全局虚幻锻锤升级演出（营火 / 事件 / 任意升级入口共用这一份）。
 @onready var _upgrade_fx: Control = %UpgradeFx
+## BATON_05A：长局层自己的右→左黑幕转场（地图↔战斗 / 战利品→地图 等场景切换）。
+@onready var _transition: Control = %SceneTransition
 ## BATON_15B：金币旁**唯一**那组 3 槽卷轴栏。地图 / 商店 / 营火挂在长局顶栏上，
 ## 进战斗规划期用 `reparent` 临时挂到战斗 HUD 的 ScrollSlotHost，退出再挂回来 ——
 ## 全场景树永远只有这一份，不存在"第二条卷轴栏"。
@@ -97,6 +99,11 @@ var upgrade_probe := ""
 var event_tip_probe := ""
 ## CAMP_REFORGE_06B：正式奖励候选全集 / 当前商店货架读数（普通建造牌退出正式获取渠道的实景证据；数据来自 Model）。
 var pool_probe := ""
+## BATON_05A：战利品页背景（"battle" = 仍压在战斗竞技场上；"map" = 地图；"" = 无）。
+var _reward_backdrop := ""
+var reward_backdrop_probe := ""
+## BATON_05A：长局层转场遮罩实时读数（右→左黑幕）。
+var run_transition_probe := ""
 
 ## CAMP_REFORGE_07：正式远征整局闭环只读代理（内嵌战斗场景的真实 Model 快照/状态，供截图配方在 RunRoot 根节点断言）。
 var b07_phase := ""
@@ -211,13 +218,16 @@ func _unmount_scroll_bar() -> void:
 
 
 func _build_card_vars() -> void:
-	_card_vars = {"card": {}}
+	_card_vars = {"card": {}, "card_plus": {}}
 	for raw in _planning.get("cards", []):
 		var card: Dictionary = raw
 		var card_id := String(card.get("id", ""))
 		if card_id.is_empty():
 			continue
 		_card_vars["card"][card_id] = _mdl.call("TextContext", "card", card, {})
+		# BATON_05B：锻造版文案变量（{count}/{count2}/{value2} 按 upgrade 覆盖解析）。
+		if card.get("upgrade", {}) is Dictionary:
+			_card_vars["card_plus"][card_id] = _mdl.call("TextContextVariant", "card", card, true, {})
 
 
 func _build_scroll_meta() -> void:
@@ -287,8 +297,11 @@ func _wire() -> void:
 func _start_new_run(seed_value: Variant = "") -> void:
 	if not _data_ok:
 		return
+	if _transition != null and is_instance_valid(_transition) and _transition.has_method("finish_now"):
+		_transition.call("finish_now")
 	_close_map_overlay()
 	_free_battle()
+	_reward_backdrop = ""
 	# BATON_C：新局 = 新的一张空白卷轴；战斗 / 商店 / 营火 / 地图重开都不清笔画。
 	if _map_draw_state != null:
 		_map_draw_state.call("clear")
@@ -476,6 +489,14 @@ func _probe_update() -> void:
 			int(lp.get("candidates", 0)), int(lp.get("shop", 0)),
 			int(lp.get("build_in_candidates", -1)), int(lp.get("build_in_shop", -1)),
 			",".join(PackedStringArray(cids)), ",".join(PackedStringArray(sids))]
+	# BATON_05A：战利品背景 / 黑幕转场读数（截图与自检读运行时真值）。
+	var battle_alive := 1 if _battle != null and is_instance_valid(_battle) else 0
+	var map_vis := 1 if _map != null and is_instance_valid(_map) and _map.visible else 0
+	reward_backdrop_probe = "backdrop=%s battle=%d map=%d reward=%d modal=%d" % [
+		_reward_backdrop if not _reward_backdrop.is_empty() else "none",
+		battle_alive, map_vis, 1 if bool(_reward.call("is_open")) else 0, modal_open]
+	run_transition_probe = String(_transition.call("probe")) \
+		if _transition != null and is_instance_valid(_transition) else ""
 	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d map_open=%d upgrade=%d event_tip=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 9)),
@@ -514,6 +535,9 @@ func _shop_tech_sold() -> int:
 
 func _show_map() -> void:
 	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = true
+	_reward_backdrop = ""
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = false
@@ -591,6 +615,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _show_shop() -> void:
 	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = true
+	_reward_backdrop = ""
 	_map.visible = true
 	_shop.visible = true
 	_campfire.visible = false
@@ -602,6 +629,9 @@ func _show_shop() -> void:
 
 func _show_campfire() -> void:
 	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = true
+	_reward_backdrop = ""
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = true
@@ -613,6 +643,9 @@ func _show_campfire() -> void:
 
 func _show_event() -> void:
 	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = true
+	_reward_backdrop = ""
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = false
@@ -638,22 +671,71 @@ func _on_node_selected(node_id: int) -> void:
 	match kind:
 		"battle":
 			_start_battle(String(enter.get("level_id", "")), String(enter.get("node_type", "")))
-		"shop":
-			_refresh_all()
-			_show_shop()
-		"campfire":
-			_refresh_all()
-			_show_campfire()
-		"event":
-			_refresh_all()
-			_show_event()
+		"shop", "campfire", "event":
+			_play_run_transition(_enter_room.bind(kind))
+
+
+func _enter_room(kind: String) -> void:
+	_refresh_all()
+	match kind:
+		"shop": _show_shop()
+		"campfire": _show_campfire()
+		"event": _show_event()
 
 
 # ===========================================================================
 # 战斗
 # ===========================================================================
+## BATON_05A：地图 → 战斗也走右→左黑幕；黑幕盖满的那一帧才真正实例化战斗场景。
 func _start_battle(level_id: String, node_type: String = "") -> void:
 	_close_map_overlay()
+	_play_run_transition(func() -> void: _start_battle_now(level_id, node_type))
+
+
+## 长局层转场（与战役阶段切换共用同一份 `场景转场.tscn` 右→左黑幕）。
+func _play_run_transition(mid: Callable) -> void:
+	_force_clear_popups()
+	if _transition == null or not is_instance_valid(_transition):
+		mid.call()
+		return
+	_transition.call("play", mid)
+	run_transition_probe = String(_transition.call("probe"))
+
+
+## BATON_05A：场景切换前的强制清场 —— 引擎 tooltip / 大地图浮层 / 牌堆检视 / 选择器 /
+## 事件与商店的悬停提示和飘字 / 战斗场景内的气泡与说明，全部立刻收起（绝不把旧卡带进下一幕）。
+func _force_clear_popups() -> void:
+	_reward.call("force_clear_popups")
+	if _transition != null and is_instance_valid(_transition) and _transition.has_method("dismiss_system_tooltips"):
+		_transition.call("dismiss_system_tooltips")
+	if _map_overlay != null and is_instance_valid(_map_overlay) and bool(_map_overlay.call("is_open")):
+		_map_overlay.call("close")
+	_release_map_pause()
+	_map_open = false
+	if _topbar != null and is_instance_valid(_topbar) and _topbar.has_method("set_map_active"):
+		_topbar.call("set_map_active", false)
+	if _scroll_bar != null and _scroll_bar.has_method("close_menu"):
+		_scroll_bar.call("close_menu")
+	_scroll_menu_open = false
+	if _deck_viewer != null and is_instance_valid(_deck_viewer) and _deck_viewer.has_method("close_now"):
+		_deck_viewer.call("close_now")
+	if _deck_picker != null and is_instance_valid(_deck_picker):
+		if _deck_picker.has_method("is_open") and bool(_deck_picker.call("is_open")):
+			_deck_picker.call("close")
+		_deck_picker.visible = false
+	if _event != null and is_instance_valid(_event) and _event.has_method("force_clear_popups"):
+		_event.call("force_clear_popups")
+	if _shop != null and is_instance_valid(_shop) and _shop.has_method("force_clear_popups"):
+		_shop.call("force_clear_popups")
+	if _campfire != null and is_instance_valid(_campfire) and _campfire.has_method("force_clear_popups"):
+		_campfire.call("force_clear_popups")
+	if _card_modal != null and is_instance_valid(_card_modal) and _card_modal.has_method("force_clear_popups"):
+		_card_modal.call("force_clear_popups")
+	if _battle != null and is_instance_valid(_battle) and _battle.has_method("force_clear_popups"):
+		_battle.call("force_clear_popups")
+
+
+func _start_battle_now(level_id: String, node_type: String = "") -> void:
 	if _battle != null and is_instance_valid(_battle):
 		_free_battle()
 	var scene := (load(BATTLE_SCENE_PATH) as PackedScene).instantiate()
@@ -740,6 +822,24 @@ func debug_reforge07_repeat_confirm() -> bool:
 	return ok
 
 
+## BATON_05A 截图/自检代理（全部转发内嵌战役场景的真实调试钩子，不绕规则）：
+## 用正式蓝图搭出过渡营地 → 训练三张起手牌并快进到战后分伤 → 整批分配 → 确认收场。
+func debug_battle_apply_camp() -> bool:
+	if _battle == null or not is_instance_valid(_battle) or not _battle.has_method("debug_apply_transition_camp"):
+		return false
+	var ok := bool(_battle.call("debug_apply_transition_camp"))
+	_sync_battle_proxies()
+	return ok
+
+
+func debug_battle_enter_allocation(extra: int = 8) -> bool:
+	if _battle == null or not is_instance_valid(_battle) or not _battle.has_method("debug_enter_allocation"):
+		return false
+	var ok := bool(_battle.call("debug_enter_allocation", false, extra))
+	_sync_battle_proxies()
+	return ok
+
+
 func _process(delta: float) -> void:
 	_sync_battle_proxies()
 	process_probe += 1
@@ -758,26 +858,51 @@ func _process(delta: float) -> void:
 
 
 ## 由战役场景在进入 result 时回调（真实 outcome + 战后本体血量）。
+## BATON_05A：若本场有战利品待领，**不拆战斗场景、不切回地图** —— 战利品页直接压在战斗竞技场之上，
+## 直到玩家点「继续前进」由转场黑幕盖满那一刻才释放战斗场景回地图。
 func on_battle_finished(outcome: String, player_hp: int) -> void:
 	if _handle == 0:
 		return
-	_free_battle()
 	var res: Dictionary = _mdl.call("RunBattleFinished", _handle, outcome, player_hp)
 	_info = res
 	_refresh_all()
 	if bool(_info.get("finished", false)):
-		_show_run_end()
+		_play_run_transition(_finish_battle_run)
 	elif _info.get("pending_reward", null) != null:
-		_show_map()
-		_reward.call("open", _info, _planning, _units, _card_vars)
-		# BATON_H2 两段式：先停在《战斗胜利 / 战利品》页；
-		# 玩家点「卡牌奖励」行才弹三选一（绝不自动弹出）。
-		_probe_update()
+		_show_reward_over_battle()
 	else:
-		_show_map()
+		_play_run_transition(_return_from_battle)
+
+
+func _finish_battle_run() -> void:
+	_free_battle()
+	_show_run_end()
+
+
+## 战利品页压在仍然存活的战斗竞技场场景之上（不是地图）。只显示战利品面板（+ 三选一弹窗），
+## 隐藏地图 / 顶栏 / 其他长局界面；战斗场景在此阶段已停在 result，不再推进模型。
+func _show_reward_over_battle() -> void:
+	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = false
+	_map.visible = false
+	_shop.visible = false
+	_campfire.visible = false
+	_event.visible = false
+	_run_end.visible = false
+	_deck_picker.visible = false
+	_reward_backdrop = "battle"
+	if _battle != null and is_instance_valid(_battle) and _battle.has_method("force_clear_popups"):
+		_battle.call("force_clear_popups")
+	_reward.call("open", _info, _planning, _units, _card_vars)
+	_probe_update()
 
 
 func on_battle_restart_requested() -> void:
+	_play_run_transition(_return_from_battle)
+
+
+func _return_from_battle() -> void:
 	_free_battle()
 	_refresh_all()
 	_show_map()
@@ -914,19 +1039,47 @@ func _on_card_modal_closed() -> void:
 	_probe_update()
 
 
+## BATON_05A（StS 奖励流）：三选一「跳过」**只关掉选牌弹窗**，不消费卡牌奖励 ——
+## Model 只记 skipped（不置 resolved / 不入袋），战利品页的「卡牌奖励」行保持可点、
+## 直到玩家真的选了一张、或点「继续前进」离场（LeaveReward 才把未领的牌记跳过）。
 func _on_reward_skip() -> void:
+	var pending: Variant = _info.get("pending_reward")
+	if _handle == 0 or not bool(_reward.call("is_open")) or not (pending is Dictionary) \
+			or bool((pending as Dictionary).get("resolved", false)):
+		_card_modal.call("finish_skip", false)
+		return
+	_force_clear_popups()
 	var res: Dictionary = _mdl.call("RunRewardSkip", _handle)
+	var accepted := bool(res.get("ok", false))
+	_card_modal.call("finish_skip", accepted)
+	if not accepted:
+		return
 	_info = res
 	_refresh_all()
 	_reward.call("refresh", _info)
+	_probe_update()
 
 
+## 「继续前进」：先清场，再走右→左黑幕；黑幕盖满的那一帧才离场并换回地图（房间转场）。
 func _on_reward_continue() -> void:
+	if _card_modal.visible:
+		return
+	if _handle == 0 or not bool(_reward.call("is_open")):
+		return
+	_play_run_transition(_finish_reward_leave)
+
+
+## 转场中点：结算离场（未领奖励记跳过）、释放战斗场景、切回地图并聚焦下一层可选节点。
+func _finish_reward_leave() -> void:
+	if _handle == 0:
+		return
 	var res: Dictionary = _mdl.call("RunRewardLeave", _handle)
 	_info = res
 	_reward.call("close")
+	_free_battle()
 	_refresh_all()
 	_show_map()
+	_probe_update()
 
 
 # ===========================================================================
@@ -1003,6 +1156,10 @@ func _on_shop_remove() -> void:
 
 
 func _on_shop_leave() -> void:
+	_play_run_transition(_finish_shop_leave)
+
+
+func _finish_shop_leave() -> void:
 	var res: Dictionary = _mdl.call("RunShopLeave", _handle)
 	_info = res
 	_refresh_all()
@@ -1101,6 +1258,10 @@ func _on_campfire_tech(tech_id: String) -> void:
 
 
 func _on_campfire_leave() -> void:
+	_play_run_transition(_finish_campfire_leave)
+
+
+func _finish_campfire_leave() -> void:
 	var res: Dictionary = _mdl.call("RunCampfireLeave", _handle)
 	_info = res
 	_refresh_all()
@@ -1224,6 +1385,10 @@ func _event_option_upgrades(index: int) -> bool:
 
 
 func _on_event_continue() -> void:
+	_play_run_transition(_finish_event_continue)
+
+
+func _finish_event_continue() -> void:
 	if _handle == 0:
 		return
 	var res: Dictionary = _mdl.call("RunEventLeave", _handle)
@@ -1233,7 +1398,7 @@ func _on_event_continue() -> void:
 	# BATON_F：事件排出来的额外战斗（追敌 / 硬闯）——离场后立刻开打，打完才回大地图。
 	var queued: Variant = _info.get("queued_battle", null)
 	if queued is Dictionary and not (queued as Dictionary).is_empty():
-		_start_battle(String((queued as Dictionary).get("level_id", "")))
+		_start_battle_now(String((queued as Dictionary).get("level_id", "")))
 		return
 	_show_map()
 
@@ -1243,6 +1408,9 @@ func _on_event_continue() -> void:
 # ===========================================================================
 func _show_run_end() -> void:
 	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = true
+	_reward_backdrop = ""
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = false

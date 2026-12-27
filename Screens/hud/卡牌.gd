@@ -24,6 +24,7 @@ signal card_pressed(card: Control)
 signal card_moved(card: Control, at: Vector2)
 signal card_released(card: Control, at: Vector2, was_drag: bool)
 signal card_cancelled(card: Control)
+signal keyword_changed(card: Control, keyword: String)
 signal card_hovered(card: Control, on: bool)
 
 ## 观感调参的唯一读取口（矮屏字号补偿 / 描述高亮色）
@@ -42,6 +43,18 @@ const KIND_KEYS := {
 	"general": "card.type.general",
 }
 
+## 动作标签 → i18n 标题 key（征募 / 工事复用策略词条；其余关键词用 kw_*_name）。
+const KEYWORD_LABEL_KEYS := {
+	"recruit": "strategy.recruit",
+	"fortify": "strategy.fortify",
+	"convert": "kw_convert_name",
+	"replace": "kw_replace_name",
+	"append": "kw_append_name",
+	"echo": "kw_echo_name",
+}
+## 正文可着色 / 可悬停解释的修饰关键词（展示顺序）。
+const BODY_KEYWORDS := ["convert", "replace", "append", "echo"]
+
 var card_id := ""
 ## 卡牌种类（**三类，2026-12-03 BATON_03A 起唯一口径**）：strategy / build / general。
 ## 兵与塔不再分卡类 —— 它们都是 strategy，区别只在产出的兵种自己（is_tower）。
@@ -50,6 +63,12 @@ var role := ""
 var cost := 0
 var playable := true
 var reason := "ok"
+## BATON_05B：独立动作标签（recruit / fortify，空 = 无）与当前实例的语义关键词（Model 给）。
+var action_tag := ""
+var keywords: Array[String] = []
+var _body_word := ""
+## BATON_05B：附魔效果 id（echo 时飘带用回响紫 + 关键词小卡多一格「回响」）。
+var enchantment_effect := ""
 ## 拖拽目标模式（Model 给：none_global / friendly_recruit_tile / empty_build_tile / any_building_tile）
 var target_mode := "none_global"
 ## 生命周期（Model 给：normal / exhaust / power / temp_free_this_turn）
@@ -88,6 +107,7 @@ var desc_base := ""
 @onready var _type_icon: TextureRect = %TypeIcon
 @onready var _type_text: Label = %TypeText
 @onready var _art: TextureRect = %Art
+@onready var _action_tag: Label = %ActionTag
 @onready var _desc: RichTextLabel = %Desc
 @onready var _role: Label = %RoleTag
 @onready var _units: Label = %Units
@@ -112,7 +132,23 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	pivot_offset = size * 0.5
 	mouse_entered.connect(_on_mouse_entered)
+	# 只让实际的字形区域响应，事件继续向上冒泡给卡牌拖拽。
+	_action_tag.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_action_tag.mouse_filter = Control.MOUSE_FILTER_PASS
+	_action_tag.gui_input.connect(_tag_motion.bind(""))
+	_action_tag.mouse_exited.connect(_keyword_exit)
+	_desc.gui_input.connect(_body_motion)
+	_desc.mouse_filter = Control.MOUSE_FILTER_PASS
+	_desc.mouse_exited.connect(_keyword_exit)
+	_desc.add_theme_constant_override("line_separation", -3)
+	_enchant_ribbon.gui_input.connect(_tag_motion.bind("echo"))
+	_enchant_ribbon.mouse_exited.connect(_keyword_exit)
 	mouse_exited.connect(_on_mouse_exited)
+	_stars.label_settings = _stars.label_settings.duplicate()
+	_stars.label_settings.font_size = 14
+	_stars.label_settings.font_color = Juice.star_badge_star_color()
+	_stars.label_settings.outline_color = Juice.star_badge_shadow_color()
+	_stars.label_settings.outline_size = 3
 	if _title.label_settings != null:
 		_title_settings = _title.label_settings.duplicate() as LabelSettings
 		_title.label_settings = _title_settings
@@ -142,9 +178,18 @@ func setup(meta: Dictionary) -> void:
 	free = bool(meta.get("free_this_turn", false))
 	desc_base = String(meta.get("desc_base", ""))
 	enchantment_id = String(meta.get("enchantment_id", ""))
+	enchantment_effect = String(meta.get("enchantment_effect", ""))
 	enchantment_name = String(meta.get("enchantment_name", ""))
 	enchantment_desc = String(meta.get("enchantment_desc", ""))
 	enchantment_icon = String(meta.get("enchantment_icon", ""))
+	action_tag = String(meta.get("action_tag", ""))
+	keywords.clear()
+	var raw_keywords: Variant = meta.get("keywords", [])
+	if raw_keywords is Array:
+		for raw_kw in (raw_keywords as Array):
+			var kw := String(raw_kw)
+			if not kw.is_empty() and not keywords.has(kw):
+				keywords.append(kw)
 	# BATON_H2 唯一规范：未升级 = 纯白；已升级 = 翠绿 + 名称末尾固定 `+`。
 	# 数据里的升级名可能已经带 `+`（如 `card.attack_infantry.plus` = 「训练+」），
 	# 这里只在末尾没有 `+` 时补一个 —— 永远恰好一个，不会出现 `++`。
@@ -155,10 +200,17 @@ func setup(meta: Dictionary) -> void:
 	_apply_title_color()
 	_cost.text = str(cost)
 	_units.text = I18n.t("battle.card.units", {"n": int(meta.get("units", 0))}) \
-		if int(meta.get("units", 0)) > 0 else ""
-	_desc.text = _highlight(String(meta.get("desc", "")))
+		if action_tag.is_empty() and int(meta.get("units", 0)) > 0 else ""
+	# 落点决定实际产量。生命周期已有徽章，其它纯文本视图仍保留完整说明。
+	var body := String(meta.get("desc", ""))
+	if lifecycle == "exhaust":
+		body = body.trim_suffix(I18n.t("card.badge.exhaust_suffix"))
+	elif lifecycle == "power":
+		body = body.trim_prefix(I18n.t("card.badge.power_prefix"))
+	_desc.text = _highlight(body)
 	_role.text = String(meta.get("tag_line", ""))
 	_stars.text = "★".repeat(clampi(star - 1, 0, 2))
+	_art.texture = null
 	var tex_path := String(meta.get("art", ""))
 	if not tex_path.is_empty() and ResourceLoader.exists(tex_path):
 		_art.texture = load(tex_path) as Texture2D
@@ -167,18 +219,56 @@ func setup(meta: Dictionary) -> void:
 	_apply_state()
 	_apply_fonts()
 	_apply_enchant()
-	var card_tip := String(meta.get("tip", ""))
-	if not enchantment_id.is_empty():
-		var line := I18n.t("run.card.enchant_tag", {"name": enchantment_name})
-		card_tip = line if card_tip.is_empty() else card_tip + "\n" + line
-	tooltip_text = I18n.t("battle.reason." + reason) if not playable else card_tip
+	_apply_action_tag()
+	tooltip_text = ""
+
+
+func primary_info() -> Dictionary:
+	var tags := []
+	for word in keywords:
+		var label := "strategy." + word if word in ["recruit", "fortify"] else "kw_" + word + "_name"
+		if I18n.has(label) and I18n.has("kw_" + word):
+			tags.append({"title": I18n.t(label), "desc": I18n.t("kw_" + word),
+				"color": "D9B55C" if word == "recruit" else ("89C9FF" if word == "fortify" else "83D8B1")})
+	if kind == KIND_STRATEGY:
+		tags.append({"title": I18n.t("card.badge.strategy"), "desc": I18n.t("card.badge.strategy.desc")})
+	if not enchantment_desc.is_empty() and not keywords.has("echo"):
+		tags.append({"title": enchantment_name, "desc": enchantment_desc})
+	if lifecycle in ["exhaust", "power"]:
+		var key := "card.badge." + lifecycle
+		tags.append({"title": I18n.t(key), "desc": I18n.t(key + ".desc"), "color": "E8AA84"})
+	if not playable and not preview and I18n.has("battle.reason." + reason):
+		tags.append({"title": I18n.t("hud.card.unavailable"), "desc": I18n.t("battle.reason." + reason), "color": "FF9886"})
+	return {"source": "card", "title": _title.text + "  " + "★".repeat(star),
+		"summary": _desc.get_parsed_text(), "tags": tags}
+
+
+func _apply_action_tag() -> void:
+	if _action_tag == null:
+		return
+	var tag := action_tag.strip_edges()
+	if tag.is_empty():
+		_action_tag.text = ""
+		_action_tag.visible = false
+		return
+	var label_key := String(KEYWORD_LABEL_KEYS.get(tag, ""))
+	var label := I18n.t(label_key) if not label_key.is_empty() and I18n.has(label_key) else tag
+	_action_tag.text = "[%s]" % label
+	_action_tag.add_theme_color_override("font_color", Juice.ck_color(tag))
+	_action_tag.visible = true
 
 
 ## 附魔飘带（BATON_F）：只有刻了附魔的牌才出现；悬停给"名字 + 效果"的完整解释。
 ## 「链式提示」= 卡面 tooltip 先给一行【附魔 · 回响】，飘带自己再给详细说明。
+## BATON_05B：回响飘带用语义紫（与正文色字 / 关键词小卡同色），其余附魔沿用原青色。
 func _apply_enchant() -> void:
 	var on := not enchantment_id.is_empty()
 	_enchant_ribbon.visible = on
+	if _enchant_label != null:
+		if on and enchantment_effect == "echo":
+			_enchant_label.add_theme_color_override("font_color", Juice.ck_color("echo"))
+		else:
+			_enchant_label.remove_theme_color_override("font_color")
 	if not on:
 		_enchant_icon.texture = null
 		_enchant_ribbon.tooltip_text = ""
@@ -189,13 +279,9 @@ func _apply_enchant() -> void:
 	else:
 		_enchant_icon.texture = null
 	_enchant_icon.visible = _enchant_icon.texture != null
-	var tip := enchantment_name
-	if not enchantment_desc.is_empty():
-		tip += "：" + enchantment_desc
-	_enchant_ribbon.tooltip_text = tip
+	_enchant_ribbon.tooltip_text = ""
 
 
-## 只读预览态（牌堆检视弹窗）：不接任何出牌输入，只保留悬停。
 func set_preview(on: bool) -> void:
 	preview = on
 	playable = true
@@ -242,15 +328,13 @@ func _apply_kind() -> void:
 	_type_text.text = I18n.t(String(KIND_KEYS.get(kind, KIND_KEYS[KIND_GENERAL])))
 	# BATON_10：类型徽章本身就是词条入口 —— 悬停「策略」弹出「策略牌」的极简说明。
 	_type_bar.mouse_filter = Control.MOUSE_FILTER_PASS
-	_type_bar.tooltip_text = I18n.t("card.badge.strategy.desc") if kind == KIND_STRATEGY else ""
+	_type_bar.tooltip_text = ""
 	# 词条顶饰：power = 永久（整场常驻）/ exhaust = 废除（打出后进废牌堆）。
 	_crest.visible = lifecycle == "power" or lifecycle == "exhaust"
 	if _crest.visible:
 		_crest.mouse_filter = Control.MOUSE_FILTER_PASS
 		_crest_label.text = I18n.t("card.badge.exhaust" if lifecycle == "exhaust" else "card.badge.power")
-		_crest.tooltip_text = I18n.t("card.badge.exhaust.desc" if lifecycle == "exhaust" else "card.badge.power.desc")
-	else:
-		_crest.tooltip_text = ""
+	_crest.tooltip_text = ""
 
 
 func _style(file: String) -> StyleBox:
@@ -260,7 +344,7 @@ func _style(file: String) -> StyleBox:
 ## 矮屏（窗口物理高度 < 阈值）按 juice_config 的系数放大字号 —— 1600×720 下不糊。
 func _apply_fonts() -> void:
 	var boost := Juice.card_font_boost(_window_height())
-	for lb in [_title, _stars, _type_text, _role, _units, _cost, _crest_label, _enchant_label]:
+	for lb in [_title, _stars, _type_text, _role, _units, _cost, _crest_label, _enchant_label, _action_tag]:
 		var label := lb as Label
 		if label == null:
 			continue
@@ -349,8 +433,79 @@ func _highlight(text: String) -> String:
 	return out
 
 
-## 纯文本片段的单遍高亮：命中项包一层 [color]，其余原样。绝不递归、绝不二次替换。
+## 纯文本片段：先给 Model 下发的语义关键词（转换/替换/追加/回响）上语义色，
+## 再对剩余片段做【建筑名】/ 数字高亮。绝不递归、绝不二次替换。
 func _highlight_plain(chunk: String, color: String, changed_color: String,
+		base_numbers: Dictionary) -> String:
+	if chunk.is_empty():
+		return chunk
+	var spans := _semantic_spans(chunk)
+	if spans.is_empty():
+		return _highlight_generic(chunk, color, changed_color, base_numbers)
+	var out := ""
+	var last := 0
+	for sp in spans:
+		var st := int(sp.get("start", 0))
+		var en := int(sp.get("end", st))
+		var kw := String(sp.get("kw", ""))
+		if st > last:
+			out += _highlight_generic(chunk.substr(last, st - last), color, changed_color, base_numbers)
+		out += "[color=#%s]%s[/color]" % [Juice.ck_color(kw).to_html(false), chunk.substr(st, en - st)]
+		last = en
+	if last < chunk.length():
+		out += _highlight_generic(chunk.substr(last), color, changed_color, base_numbers)
+	return out
+
+
+## 正文里属于本卡 `keywords` 的词面区间（按关键词顺序找；重叠时先出现/更长的优先）。
+func _semantic_spans(chunk: String) -> Array:
+	var spans: Array = []
+	for kw in BODY_KEYWORDS:
+		if not keywords.has(kw):
+			continue
+		var key := String(KEYWORD_LABEL_KEYS.get(kw, ""))
+		if key.is_empty() or not I18n.has(key):
+			continue
+		var label := I18n.t(key)
+		if label.is_empty():
+			continue
+		var from := 0
+		while true:
+			var idx := chunk.findn(label, from)
+			if idx < 0:
+				break
+			spans.append({"start": idx, "end": idx + label.length(), "kw": kw})
+			from = idx + maxi(label.length(), 1)
+	if spans.size() <= 1:
+		return spans
+	# 按起点升序、同起点时长者优先（数据量极小，手写插入排序，避免跨行 lambda）。
+	for i in range(1, spans.size()):
+		var cur: Dictionary = spans[i]
+		var j := i - 1
+		while j >= 0:
+			var prev: Dictionary = spans[j]
+			var after := int(cur.get("start", 0)) < int(prev.get("start", 0)) \
+				or (int(cur.get("start", 0)) == int(prev.get("start", 0)) \
+					and int(cur.get("end", 0)) > int(prev.get("end", 0)))
+			if not after:
+				break
+			spans[j + 1] = prev
+			j -= 1
+		spans[j + 1] = cur
+	var out: Array = []
+	var last_end := -1
+	for sp in spans:
+		var st := int((sp as Dictionary).get("start", 0))
+		var en := int((sp as Dictionary).get("end", 0))
+		if st < last_end:
+			continue
+		out.append(sp)
+		last_end = en
+	return out
+
+
+## 旧口径的通用高亮（【…】与数字）：只接收已被语义区间切开的纯文本片段。
+func _highlight_generic(chunk: String, color: String, changed_color: String,
 		base_numbers: Dictionary) -> String:
 	if chunk.is_empty():
 		return chunk
@@ -367,6 +522,81 @@ func _highlight_plain(chunk: String, color: String, changed_color: String,
 		last = m.get_end()
 	out += chunk.substr(last)
 	return out
+
+
+## BATON_05B：独立动作标签的真实渲染读数（文本 + 生效色）。
+func action_tag_visual_probe() -> String:
+	if _action_tag == null or not _action_tag.visible:
+		return "off"
+	return "text=%s|color=%s" % [_action_tag.text, _action_tag.get_theme_color("font_color").to_html(false)]
+
+
+## BATON_05B：本卡当前关键词列表（Model 下发，展示顺序）。
+func keywords_probe() -> String:
+	return ",".join(keywords) if not keywords.is_empty() else "none"
+
+
+# 按富文本实际换行和字宽命中。数字色码不占字符，坐标已由 GUI 转为牌内坐标。
+func _body_motion(event: InputEvent) -> void:
+	if event is not InputEventMouseMotion:
+		return
+	var pos := (event as InputEventMouseMotion).position
+	var text := _desc.get_parsed_text()
+	var font := _desc.get_theme_font("normal_font")
+	var fs := _desc.get_theme_font_size("normal_font_size")
+	var hit := ""
+	for span in _semantic_spans(text):
+		if _word_rect(span, text, font, fs).has_point(pos):
+			hit = str(span.kw)
+			break
+	if _body_word != hit:
+		_body_word = hit
+		if hit.is_empty():
+			_keyword_exit()
+		else:
+			_keyword_enter(hit)
+
+
+func keyword_center(word: String) -> Vector2:
+	var text := _desc.get_parsed_text()
+	for span in _semantic_spans(text):
+		if span.kw == word:
+			var rect := _word_rect(span, text, _desc.get_theme_font("normal_font"), _desc.get_theme_font_size("normal_font_size"))
+			return _desc.get_global_transform() * rect.get_center()
+	return Vector2(-1, -1)
+
+
+func _word_rect(span: Dictionary, text: String, font: Font, fs: int) -> Rect2:
+	var start := int(span.start)
+	var line := _desc.get_character_line(start)
+	if line < 0:
+		return Rect2()
+	var first := start
+	while first > 0 and text[first - 1] != "\n" and _desc.get_character_line(first - 1) == line:
+		first -= 1
+	var x := font.get_string_size(text.substr(first, start-first), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w := font.get_string_size(text.substr(start, int(span.end)-start), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	return Rect2(x, _desc.get_line_offset(line), w, _desc.get_line_height(line))
+
+
+# 抬牌动画会把标签移到静止的指针下方，只有真实移动到词上才展开。
+func _tag_motion(event: InputEvent, word: String) -> void:
+	if event is InputEventMouseMotion and not event.relative.is_zero_approx():
+		_keyword_enter(action_tag if word.is_empty() else word)
+
+
+func _action_enter() -> void:
+	_keyword_enter(action_tag)
+
+
+func _keyword_enter(word: Variant) -> void:
+	if keywords.has(str(word)) and not _pressed and not _dragging:
+		keyword_changed.emit(self, str(word))
+
+
+func _keyword_exit(_word: Variant = null) -> void:
+	_body_word = ""
+	keyword_changed.emit(self, "")
 
 
 func _on_mouse_entered() -> void:

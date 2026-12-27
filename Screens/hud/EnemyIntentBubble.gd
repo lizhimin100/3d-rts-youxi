@@ -1,19 +1,9 @@
 extends Control
-## 职责：**敌人意图气泡**（暖黑暗金 · 上指小尖角）。
-##       上方是羊皮纸暖白的定性短句（最多 2 行），正下方暗色括号槽里放 1~2 个
-##       低饱和定性小图标（攻/防/强/负面）。**绝不出现阿拉伯数字与兵种名**。
-## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
-##
-## 纪律：
-##   · 文案只收 i18n 渲染后的字符串（bubble_text_key），本脚本不写中文、不拼数字；
-##   · 图标/颜色/名字全部来自 enemies.json 的 category_visuals（经 Model 快照传进来），
-##     这里只 load + 压低饱和，不 switch 类型；
-##   · 位置/尺寸全在 `EnemyIntentBubble.tscn` 里（节点名就是契约）；
-##   · 悬停详细行动由上层（RightEnemyStage）接 `hovered/unhovered` 信号弹暖黑浮窗。
-
+## 头像上方只展示本轮图标和快照数字。台词仅供剧情事件调用。
 signal hovered(rect: Rect2, action_text: String)
 signal unhovered
 
+const JsonFile := preload("res://Engine/util/json_file.gd")
 const MAX_LINES := 2
 ## 定性图标的"低调"处理：暖灰压暗（不做 shader，避免多一层材质）
 const CHIP_TINT := Color(0.78, 0.73, 0.64, 0.92)
@@ -55,6 +45,11 @@ func _ready() -> void:
 func setup(visuals: Dictionary) -> void:
 	_icons.clear()
 	_colors.clear()
+	var atlas: Dictionary = JsonFile.read_dict("res://Content/keys/assets.json", {}).get("icons", {})
+	for key in ["sword", "team", "bow", "staff", "shield"]:
+		_icons[key] = atlas[key]
+	_icons["horse"] = atlas.knight
+	_icons["special"] = atlas.fire
 	for k in visuals.keys():
 		var row: Dictionary = visuals[k]
 		var path := String(row.get("icon", ""))
@@ -72,6 +67,9 @@ func show_intent(text: String, categories: Array, action_text: String) -> void:
 	_fade_tw = null
 	modulate.a = 1.0
 	var changed := visible and text != _text.text
+	_text.visible = not text.is_empty()
+	$Tail.visible = _text.visible
+	_panel.add_theme_stylebox_override("panel", preload("res://Content/ui/styles/enemy_intent_bubble.tres") if _text.visible else StyleBoxEmpty.new())
 	_text.text = text
 	_action_text = action_text
 	_build_chips(categories)
@@ -126,7 +124,22 @@ func action_text() -> String:
 
 
 ## 只往两个**场景内**图标位填贴图：1~2 个定性图标，低饱和、无声、无数字。
+func show_turn(entries: Array) -> void:
+	var keys := []
+	for entry in entries.slice(0, 2):
+		keys.append(entry[0])
+	show_intent("", keys, "")
+	for i in keys.size():
+		var count := _chip_row.get_node("Count%d" % i) as Label
+		count.visible = int(entries[i][1]) > 0
+		count.text = str(entries[i][1]) if count.visible else ""
+		_probe += " %s=%s" % [keys[i], count.text]
+	_probe += " speech=%d" % int(_text.visible)
+
+
 func _build_chips(categories: Array) -> void:
+	$Panel/Margin/Col/ChipSlot/ChipRow/Count0.hide()
+	$Panel/Margin/Col/ChipSlot/ChipRow/Count1.hide()
 	var shown := 0
 	for chip in _chips:
 		chip.visible = false
@@ -139,7 +152,13 @@ func _build_chips(categories: Array) -> void:
 			continue
 		var chip := _chips[shown]
 		chip.texture = load(String(_icons[key])) as Texture2D
-		chip.self_modulate = CHIP_TINT
+		if key == "horse":
+			var head := AtlasTexture.new()
+			head.atlas = chip.texture
+			var extent := chip.texture.get_size()
+			head.region = Rect2(extent * Vector2(0.15, 0.20), extent * 0.42)
+			chip.texture = head
+		chip.self_modulate = Color("85C8FF") if key == "shield" else (Color("FF966D") if key in ["sword", "team", "bow", "staff"] else Color.WHITE)
 		chip.visible = true
 		shown += 1
 	_chip_slot.visible = shown > 0

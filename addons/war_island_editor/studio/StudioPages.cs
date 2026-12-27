@@ -1869,6 +1869,19 @@ namespace WarIsland.EditorStudio
 				"永久：卡面顶饰名 + 说明", "auras", "核心词条"));
 			list.Add(Need("keyword", "free", "card.badge.free", "card.badge.free.desc", "",
 				"免费：卡面角标名 + 说明", "auras", "核心词条"));
+			// BATON_05B：卡面语义关键词（独立动作标签 + 生产修饰 + 回响）——游戏悬停小卡与工作台共用同一份词条定义。
+			list.Add(Need("keyword", "kw_recruit", "strategy.recruit", "kw_recruit", "",
+				"[征募]：消耗建筑行动，按星级训练基础军团并触发相邻支援", "auras", "核心词条"));
+			list.Add(Need("keyword", "kw_fortify", "strategy.fortify", "kw_fortify", "",
+				"[工事]：消耗建筑行动，部署战场防御塔（默认 0 人口、前置承伤）", "auras", "核心词条"));
+			list.Add(Need("keyword", "kw_convert", "kw_convert_name", "kw_convert", "",
+				"转换：征募主体整体改为指定兵种与数量；外部追加不受影响", "auras", "核心词条"));
+			list.Add(Need("keyword", "kw_replace", "kw_replace_name", "kw_replace", "",
+				"替换：按指定数量换兵；主体不足时按实际人数替换", "auras", "核心词条"));
+			list.Add(Need("keyword", "kw_append", "kw_append_name", "kw_append", "",
+				"追加：保留原主体，额外编入指定单位", "auras", "核心词条"));
+			list.Add(Need("keyword", "kw_echo", "kw_echo_name", "kw_echo", "",
+				"回响：不耗额外建筑行动，再触发一次正式征募", "auras", "核心词条"));
 			// ⑧ 敌人 + 意图
 			foreach (EnemyEntry e in EnemyEntries)
 			{

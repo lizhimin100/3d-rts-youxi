@@ -337,18 +337,19 @@ namespace WarIsland.Model
             var produced = new List<PlannedSquad>();
             imprintBoard.PlayActivate("ambush", rangeTile, produced);
             // 2026-12-05 BATON_4：哨塔的「视野提升 +100 射程」已彻底删除。
-            // 2026-12-18 CAMP_REFORGE_05A：靶场不再叠「箭术专精」—— 弩兵牌走完整转换，结果就是 2 名弩手。
-            // CAMP_REFORGE_05B：B2 靶场同排左邻 B1 农场（可征募能力）→ 给养另追加 2 名步兵；转换主体仍只有 2 弩手。
-            PlannedSquad convertedRow = produced.Find(p => p.Origin == ProductionOrigins.Converted);
-            bool noVision = rangePlaced && convertedRow != null &&
+            // 2026-12-18 CAMP_REFORGE_05A：靶场不再叠「箭术专精」，结果只由落点靶场基础产量决定。
+            // BATON_05B：埋伏迁为「替换 2 名主体士兵为弩手」；1★ 靶场主体恰为 2 弩手 → 2 名 replaced、无剩余。
+            // CAMP_REFORGE_05B：B2 靶场同排左邻 B1 农场（可征募能力）→ 给养另追加 2 名步兵；主体仍只有 2 弩手。
+            PlannedSquad replacedRow = produced.Find(p => p.Origin == ProductionOrigins.Replaced);
+            bool noVision = rangePlaced && replacedRow != null &&
                             produced.TrueForAll(p => Math.Abs(p.RangeAdd) < 1e-9) &&
-                            convertedRow.UnitId == "alliance_crossbowman" && convertedRow.Units == 2 &&
-                            convertedRow.Star == 1 &&
+                            replacedRow.UnitId == "alliance_crossbowman" && replacedRow.Units == 2 &&
+                            replacedRow.Star == 1 &&
                             produced.TrueForAll(p => p.UnitId == "alliance_crossbowman" ||
                                 (p.Origin == ProductionOrigins.ExternalFarm && p.UnitId == "alliance_footman" && p.Units == 2));
-            report.Expect(noVision, "出生烙印：哨塔横邻无射程加成；弩兵牌在靶场 = 转换 2 弩手（同排农场另追加 2 步兵）",
-                convertedRow != null
-                    ? $"range_add={convertedRow.RangeAdd:0} men={convertedRow.Units} buff={rangeBuff.Describe()} board={boardDesc}"
+            report.Expect(noVision, "出生烙印：哨塔横邻无射程加成；埋伏在靶场 = 替换 2 弩手（同排农场另追加 2 步兵）",
+                replacedRow != null
+                    ? $"range_add={replacedRow.RangeAdd:0} men={replacedRow.Units} buff={rangeBuff.Describe()} board={boardDesc}"
                     : $"no squad board={boardDesc}");
 
             // 下一轮再测农场增产（本轮 3 CP 已花在射场 + 弩兵上）。

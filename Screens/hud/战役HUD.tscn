@@ -42,6 +42,7 @@
 [ext_resource type="StyleBox" path="res://Content/ui/styles/panel_warm.tres" id="44_panel"]
 [ext_resource type="PackedScene" path="res://Screens/hud/ActionToast.tscn" id="45_toast"]
 [ext_resource type="PackedScene" path="res://Screens/hud/NestedTooltipManager.tscn" id="46_tooltip"]
+[ext_resource type="PackedScene" path="res://Screens/hud/卡牌关键词提示.tscn" id="52_kw_tip"]
 [ext_resource type="PackedScene" path="res://Screens/hud/HandCardPicker.tscn" id="47_picker"]
 [ext_resource type="PackedScene" path="res://Screens/hud/PermanentBadge.tscn" id="48_badge"]
 [ext_resource type="PackedScene" path="res://Screens/hud/蓝图栏.tscn" id="51_bpbar"]
@@ -476,51 +477,6 @@ mouse_filter = 2
 theme_override_constants/separation = 22
 alignment = 0
 
-[node name="DrawStack" type="Button" parent="BottomLeftPanel/BLMargin/BLRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 96)
-layout_mode = 2
-size_flags_vertical = 8
-focus_mode = 0
-theme_override_styles/normal = ExtResource("37_pile_btn")
-theme_override_styles/hover = ExtResource("37_pile_btn")
-theme_override_styles/pressed = ExtResource("37_pile_btn")
-theme_override_styles/focus = ExtResource("37_pile_btn")
-tooltip_text = ""
-
-[node name="DrawIcon" type="TextureRect" parent="BottomLeftPanel/BLMargin/BLRow/DrawStack"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 0
-offset_right = 96.0
-offset_bottom = 96.0
-mouse_filter = 2
-texture = ExtResource("6_card")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="DrawValue" type="Label" parent="BottomLeftPanel/BLMargin/BLRow/DrawStack"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -50.0
-offset_top = -50.0
-offset_right = -6.0
-offset_bottom = -8.0
-grow_horizontal = 0
-grow_vertical = 0
-mouse_filter = 2
-theme_type_variation = &"BattleNumber"
-theme_override_constants/outline_size = 5
-theme_override_font_sizes/font_size = 30
-text = "0"
-horizontal_alignment = 2
-vertical_alignment = 2
-
 [node name="PopGroup" type="HBoxContainer" parent="BottomLeftPanel/BLMargin/BLRow"]
 layout_mode = 2
 size_flags_vertical = 8
@@ -664,6 +620,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -238.0
 offset_top = -256.0
+offset_bottom = -16.0
 offset_right = -18.0
 grow_horizontal = 0
 grow_vertical = 0
@@ -693,19 +650,69 @@ theme_override_styles/hover = ExtResource("29_plaque_h")
 theme_override_styles/pressed = ExtResource("30_plaque_p")
 text = "结束规划"
 
-[node name="DiscardDock" type="Button" parent="BottomRightPanel"]
+[node name="Piles" type="HBoxContainer" parent="BottomRightPanel"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 12
+
+[node name="DrawStack" type="Button" parent="BottomRightPanel/Piles"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 96)
+layout_mode = 2
+size_flags_vertical = 8
+focus_mode = 0
+theme_override_styles/normal = ExtResource("28_plaque_n")
+theme_override_styles/hover = ExtResource("29_plaque_h")
+theme_override_styles/pressed = ExtResource("28_plaque_n")
+theme_override_styles/focus = ExtResource("28_plaque_n")
+tooltip_text = ""
+
+[node name="DrawIcon" type="TextureRect" parent="BottomRightPanel/Piles/DrawStack"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 0
+offset_right = 96.0
+offset_bottom = 96.0
+mouse_filter = 2
+texture = ExtResource("6_card")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DrawValue" type="Label" parent="BottomRightPanel/Piles/DrawStack"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -50.0
+offset_top = -50.0
+offset_right = -6.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"BattleNumber"
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 30
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 2
+
+[node name="DiscardDock" type="Button" parent="BottomRightPanel/Piles"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 96)
 layout_mode = 2
 size_flags_horizontal = 8
 focus_mode = 0
-theme_override_styles/normal = ExtResource("37_pile_btn")
-theme_override_styles/hover = ExtResource("37_pile_btn")
-theme_override_styles/pressed = ExtResource("37_pile_btn")
-theme_override_styles/focus = ExtResource("37_pile_btn")
+theme_override_styles/normal = ExtResource("28_plaque_n")
+theme_override_styles/hover = ExtResource("29_plaque_h")
+theme_override_styles/pressed = ExtResource("28_plaque_n")
+theme_override_styles/focus = ExtResource("28_plaque_n")
 tooltip_text = ""
 
-[node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/DiscardDock"]
+[node name="DiscardIcon" type="TextureRect" parent="BottomRightPanel/Piles/DiscardDock"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 0
@@ -716,7 +723,7 @@ texture = ExtResource("7_bones")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="DiscardValue" type="Label" parent="BottomRightPanel/DiscardDock"]
+[node name="DiscardValue" type="Label" parent="BottomRightPanel/Piles/DiscardDock"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 3
@@ -762,6 +769,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 360.0
 offset_top = -256.0
+offset_bottom = -16.0
 offset_right = -256.0
 offset_bottom = -8.0
 grow_horizontal = 2
@@ -945,6 +953,11 @@ mouse_filter = 2
 
 [node name="NestedTooltipManager" parent="." instance=ExtResource("46_tooltip")]
 unique_name_in_owner = true
+layout_mode = 1
+
+[node name="CardKeywordTooltip" parent="." instance=ExtResource("52_kw_tip")]
+unique_name_in_owner = true
+z_index = 250
 layout_mode = 1
 
 [node name="DeckPileViewer" parent="." instance=ExtResource("35_pile")]

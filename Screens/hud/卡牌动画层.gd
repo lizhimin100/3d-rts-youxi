@@ -25,8 +25,6 @@ signal play_rejected(card: Control, reason: String, code: String)
 signal aim_changed(tile: int, legal: bool)
 ## 单击吸附态变化（HUD 用它隐藏信息面板 / 探针）
 signal selection_changed(active: bool, mode: String)
-## 每张牌真的落进弃牌堆（牌堆图标已弹跳、火花已迸）—— HUD 用它逐张 +1 计数。
-signal discard_landed
 
 const CARD_BACK := preload("res://Screens/hud/卡背.tscn")
 ## 观感调参的唯一读取口（抽/弃/洗牌时长、悬停幅度等手感参数）
@@ -128,6 +126,11 @@ var _base_y: float
 var _base_alpha: float
 var _dock: Tween
 var _docked := false
+## 整排沿纵轴沉入屏底，露出高度以中间牌的上沿为准。
+var _fold_inset := 52.0
+var _fold_alpha := 0.94
+var _fold_sec := 0.22
+var _fold_restore_sec := 0.26
 
 
 func capture_hand_layout() -> void:
@@ -144,19 +147,30 @@ func dock_hand(on: bool) -> void:
 	set_locked(on)
 	if on:
 		_hovered = null
-		relayout(false)
-	# 只移动真实承载卡片的层，HandArea 保留场景中的扇形坐标。
-	if on:
+		# 只移动真实承载卡片的层，HandArea 保留场景中的扇形坐标。
 		_filter_hand(_cards_layer, true)
-	if _dock != null:
+	if _dock != null and _dock.is_valid():
 		_dock.kill()
 	AudioManager.cue("card_discard_or_dock")
-	var duration := float(Juice.av().dock if on else Juice.av().restore)
-	_dock = create_tween().set_parallel().set_trans(Tween.TRANS_SINE if on else Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_dock.tween_property(_cards_layer, "position:y", _base_y + (_hand.size.y if on else 0.0), duration)
-	_dock.tween_property(_cards_layer, "modulate:a", 0.0 if on else _base_alpha, duration)
-	if not on:
-		_dock.chain().tween_callback(relayout.bind(false))
+	if on:
+		for card in _cards:
+			_kill(card)
+			if card.has_meta("flying"):
+				card.remove_meta("flying")
+				card.modulate = Color.WHITE
+		relayout(false)
+	var duration := _fold_sec if on else _fold_restore_sec
+	_dock = create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_dock.tween_property(_cards_layer, "position:y", _base_y + (_sink_distance() if on else 0.0), duration)
+	_dock.tween_property(_cards_layer, "modulate:a", _base_alpha * (_fold_alpha if on else 1.0), duration)
+
+
+func _sink_distance() -> float:
+	if _cards.is_empty():
+		return 0.0
+	var middle := _cards[_cards.size() >> 1]
+	var center: Vector2 = _hand.call("slot_center_global", _cards.find(middle), _cards.size())
+	return maxf(0.0, get_viewport_rect().end.y - _fold_inset - center.y + middle.size.y * _slot_scale() * 0.5)
 
 
 func _filter_hand(node: Node, on: bool) -> void:
@@ -172,7 +186,15 @@ func _filter_hand(node: Node, on: bool) -> void:
 
 
 func dock_probe() -> String:
-	return "dock=%d locked=%d alpha=%.2f dy=%.1f" % [int(_docked), int(_locked), _cards_layer.modulate.a, _cards_layer.position.y - _base_y]
+	var intact := not _cards.is_empty()
+	var edge := get_viewport_rect().end.y
+	for card in _cards:
+		var center := card.get_global_transform() * (card.size * 0.5)
+		intact = intact and card.is_visible_in_tree() and card.mouse_filter == Control.MOUSE_FILTER_IGNORE \
+			and card.scale.is_equal_approx(Vector2.ONE * _slot_scale()) and is_equal_approx(card.rotation, _slot_rot(card)) \
+			and center.distance_to(_slot_pos(card)) < 1.0 and center.y > edge and center.y - card.size.y * card.scale.y * 0.5 < edge
+	return "dock=%d locked=%d alpha=%.2f dy=%.1f strip=%d" % [
+		int(_docked), int(_locked), _cards_layer.modulate.a, _cards_layer.position.y - _base_y, int(_docked and intact)]
 
 ## 探针（截图/自检量运行时真值，不是读配置）
 var _probe := ""
@@ -206,6 +228,11 @@ func _apply_juice() -> void:
 	hover_lift = Juice.card_hover_lift()
 	neighbor_push = Juice.card_neighbor_push()
 	relayout_duration = Juice.card_relayout_time()
+	var fold: Dictionary = Juice.hand_fold()
+	_fold_inset = clampf(float(fold.get("bottom_inset", _fold_inset)), 0.0, 160.0)
+	_fold_alpha = clampf(float(fold.get("alpha", _fold_alpha)), 0.4, 1.0)
+	_fold_sec = clampf(float(fold.get("fold_sec", _fold_sec)), 0.05, 1.0)
+	_fold_restore_sec = clampf(float(fold.get("restore_sec", _fold_restore_sec)), 0.05, 1.0)
 
 
 ## 外部注入三个引用 + 两个回调（都在运行时绑，编辑器里不需要拖 NodePath）。
@@ -227,6 +254,8 @@ func setup(hand: Control, draw_icon: Control, discard_icon: Control,
 
 
 func _on_hand_resized() -> void:
+	if _docked and (_dock == null or not _dock.is_running()):
+		_cards_layer.position.y = _base_y + _sink_distance()
 	relayout(false)
 
 
@@ -358,6 +387,8 @@ func attach(card: Control, index: int) -> void:
 	card.pivot_offset = card.size * 0.5
 	if not _cards.has(card):
 		_cards.insert(clampi(index, 0, _cards.size()), card)
+	if _docked:
+		_filter_hand(card, true)
 	_place(card, _slot_pos(card), _slot_rot(card), _slot_scale())
 
 
@@ -414,6 +445,8 @@ func fly_from_draw(card: Control, delay: float = 0.0) -> void:
 ## 抽牌堆锚点还没布局好时的重试（最多 24 帧，约 0.4 秒）。
 func _retry_draw(card: Control, delay: float, tries: int) -> void:
 	if not is_instance_valid(card):
+		return
+	if _docked or not card.has_meta("flying"):
 		return
 	if tries >= 24:
 		# 极端兜底：锚点永远没出来（HUD 被隐藏），直接按槽位落位，别把牌卡成透明
@@ -550,7 +583,6 @@ func fly_to_discard(card: Control, delay: float = 0.0, on_done: Callable = Calla
 		punch(_discard_icon)
 		if to != Vector2.ZERO:
 			_flash_at(to, 6.0, Color(1.0, 0.74, 0.36, 1.0), 0.24)
-		discard_landed.emit()
 		if on_done.is_valid():
 			on_done.call())
 	_tweens.erase(card)
@@ -1025,7 +1057,7 @@ func _slot_pos(card: Control) -> Vector2:
 	if _hand == null or _hand.get_script() == null:
 		return card.global_position + card.size * 0.5
 	var i := _cards.find(card)
-	return _hand.call("slot_center_global", i, maxi(_cards.size(), 1))
+	return _hand.call("slot_center_global", i, maxi(_cards.size(), 1)) + Vector2(0, _cards_layer.position.y - _base_y)
 
 
 func _slot_rot(card: Control) -> float:

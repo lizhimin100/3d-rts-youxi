@@ -196,13 +196,27 @@ func _build_props() -> void:
 		_spawn_prop(row as Dictionary, holder, LOW_EDGE_MAX_H)
 	_build_banner(holder)
 	_build_campfire(holder)
+	# 在棋盘外侧按边界布置宿营区，避开所有落子格。
+	for raw in props.get("perimeter", []):
+		var row: Dictionary = raw.duplicate()
+		var side := float(row.side)
+		row.x = _board_rect.get_center().x + side * (_board_rect.size.x * 0.5 + float(row.outset))
+		row.z = _board_rect.get_center().y + float(row.z)
+		if row.file == "fire":
+			var fire: Dictionary = _cfg.campfire.duplicate()
+			fire.x = row.x
+			fire.z = row.z
+			_build_campfire(holder, fire)
+		else:
+			_spawn_prop(row, holder, 0.0)
 
 
 func _spawn_prop(row: Dictionary, parent: Node3D, max_h: float) -> Node3D:
 	var file := String(row.get("file", ""))
 	if file.is_empty():
 		return null
-	var ps := load(PROP_DIR + file) as PackedScene
+	var resource := String(row.get("asset", PROP_DIR + file))
+	var ps := load(resource) as PackedScene
 	if ps == null:
 		push_warning("[stage] prop missing: " + file)
 		return null
@@ -216,7 +230,7 @@ func _spawn_prop(row: Dictionary, parent: Node3D, max_h: float) -> Node3D:
 	inst.scale = Vector3.ONE * s
 	# 资产包材质层按 `model_path` 认资产（WarbandStyle 的 _base_name 读它）：
 	# 直接 instantiate 不会自动带 meta，这里补上，军旗的 team / team_trim 才认得出自己。
-	inst.set_meta("model_path", PROP_DIR + file)
+	inst.set_meta("model_path", resource)
 	# 低矮摆件硬上限：session 里量真实 AABB，超了就整体缩到 ≤ max_h（不是"差不多就行"）
 	if max_h > 0.0:
 		var h := _visual_aabb(inst).size.y * s
@@ -272,8 +286,9 @@ func _build_banner(parent: Node3D) -> void:
 
 
 ## 营火：自发光压到柔和档 + 一盏不投影的暖光 + ≤20 颗火星。
-func _build_campfire(parent: Node3D) -> void:
-	var cfg: Dictionary = _cfg.get("campfire", {})
+func _build_campfire(parent: Node3D, cfg: Dictionary = {}) -> void:
+	if cfg.is_empty():
+		cfg = _cfg.get("campfire", {})
 	var inst := _spawn_named(cfg, parent, "CampFire")
 	if inst == null:
 		return

@@ -711,6 +711,16 @@ namespace WarIsland.Model
         public IReadOnlyList<SpawnEntry> SpawnEntriesOf(bool upgraded) =>
             upgraded && HasUpgrade && Upgrade.SpawnEntries.Count > 0 ? Upgrade.SpawnEntries : SpawnEntries;
 
+        /// <summary>
+        /// 这张牌当前版本的第一项产出兵种（BATON_05B）：`production.entries[0]`（含铸造覆盖），
+        /// 旧 `spawn_entries` 兜底；`mode=base` 的通用命令（没有 entries）返回 ""，由落点建筑决定。
+        /// </summary>
+        public string PrimaryUnitIdOf(bool upgraded)
+        {
+            IReadOnlyList<ProductionEntry> entries = ProductionEntriesOf(upgraded);
+            return entries.Count > 0 ? entries[0].UnitId : "";
+        }
+
         public IReadOnlyList<CardEffectOp> OpsOf(bool upgraded) =>
             upgraded && HasUpgrade && Upgrade.Ops.Count > 0 ? Upgrade.Ops : Ops;
 

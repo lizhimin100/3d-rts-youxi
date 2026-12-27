@@ -108,23 +108,24 @@ func refresh(info: Dictionary) -> void:
 
 	var choices: Array = _pending.get("choices", [])
 	var resolved := bool(_pending.get("resolved", false))
-	_reveal_open = resolved
+	var skipped := bool(_pending.get("skipped", false))
+	_reveal_open = resolved or skipped
 	var has_cards := not choices.is_empty()
+	# BATON_05A：跳过 = 只关选牌弹窗（skipped=1 / resolved=0）→ 「卡牌奖励」行**保持可见可点**，
+	# 直到玩家真的选了一张（resolved=1）或点继续前进离场（LeaveReward 清理）。
 	_reveal_button.visible = has_cards and not resolved
 	_reveal_button.disabled = resolved
 	if has_cards:
 		_reveal_button.text = I18n.t("run.reward.cards")
 	if resolved:
-		var skipped := bool(_pending.get("skipped", false))
 		var chosen := String(_pending.get("chosen_card_id", ""))
-		if not skipped and not chosen.is_empty():
+		if skipped:
+			_notice.text = I18n.t("run.reward.skipped")
+		elif not chosen.is_empty():
 			_notice.text = I18n.t("run.reward.chosen", {"name": I18n.t("card." + chosen)})
 
-	# 只有**真实存在的条目**都处理完，右下角弯曲箭头才可点。
-	var gold_done := gold <= 0 or gold_claimed
-	var scroll_done := scroll_id.is_empty() or scroll_claimed
-	var cards_done := not has_cards or resolved
-	_proceed.set_arrow_enabled(gold_done and scroll_done and cards_done)
+	# 离场时统一由 RunState.LeaveReward 处理未领取项。
+	_proceed.set_arrow_enabled(true)
 
 
 func _rebuild(info: Dictionary, _planning: Dictionary, _units_doc: Dictionary,
@@ -149,9 +150,10 @@ func _float_text(text: String, at: Vector2, color: Color) -> void:
 	lbl.add_theme_color_override("font_outline_color", Color(0.07, 0.05, 0.04, 0.9))
 	lbl.add_theme_constant_override("outline_size", 5)
 	add_child(lbl)
+	lbl.set_meta("loot_float", true)
 	lbl.reset_size()
 	lbl.position = at - lbl.size * 0.5
-	var tw := create_tween().set_parallel(true)
+	var tw := lbl.create_tween().set_parallel(true)
 	tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "position:y", lbl.position.y - 64.0, 0.55)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.55)
@@ -184,17 +186,20 @@ func show_notice(text: String) -> void:
 		_notice.text = text
 
 
+func force_clear_popups() -> void:
+	for child in get_children():
+		if child.has_meta("loot_float"):
+			child.hide()
+			child.queue_free()
+	_notice.text = ""
+
+
 func close() -> void:
+	# 此时幕布已经全黑，不能再向地图淡出一帧旧奖励。
 	_open = false
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
-	_tween = create_tween()
-	_tween.tween_property(self, "modulate:a", 0.0, Juice.run_overlay_fade_out())
-	_tween.tween_callback(_finish_close)
-
-
-func _finish_close() -> void:
-	visible = false
+	hide()
 	modulate.a = 1.0
 
 

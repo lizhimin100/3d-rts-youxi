@@ -189,7 +189,7 @@
 			"$note": "reforge07_contact_probe = 真实伤害事件第一次出现的模型秒与 source_unit_id。"
 		},
 		"baton04_defeat": {
-			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑）+ 弹出失败遗言气泡",
+			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑），史莱姆无台词",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"level": "level_t1_02_slime_trio",
 			"delay": 8,
@@ -239,7 +239,7 @@
 			"expect_scene_state": [
 				[
 					"enemy_shatter_probe",
-					"bubble=1"
+					"bubble=0"
 				],
 				[
 					"phase_name",
@@ -247,7 +247,7 @@
 				]
 			],
 			"wait_after": 0.1,
-			"$note": "把最低血量史莱姆用真实分批点杀灌满并发射；最后一颗撞击触发裂开与 defeat_bubble_key 遗言。"
+			"$note": "把最低血量史莱姆用真实分批点杀灌满并发射；最后一颗撞击触发裂开，史莱姆无遗言。"
 		},
 		"baton04_support": {
 			"description": "农场支援兵营预览",
@@ -940,6 +940,1080 @@
 				]
 			],
 			"wait_after": 0
+		},
+		"b05_field": {
+			"description": "训练后开战，核对野战地表",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 7,
+			"steps": [
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 2,
+					"to_tile": 5,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"production_probe",
+							"base:alliance_footman×4★1"
+						],
+						[
+							"production_probe",
+							"external_farm:alliance_footman×2★1"
+						],
+						[
+							"hand_probe",
+							"cp=3/3"
+						],
+						[
+							"hand_probe",
+							"drag=1"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"army_units",
+							"6"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						],
+						[
+							"hand_comp_probe",
+							"hand=4 ai=2 def=1 cry=1 build=0 src=4"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=0"
+						],
+						[
+							"action_probe",
+							"spent=1"
+						],
+						[
+							"board_cells_probe",
+							"(1,0)barracks★1:a0"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.04,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						]
+					],
+					"wait": 6
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
+				[
+					"terrain_probe",
+					"banner=0"
+				]
+			],
+			"defer_camera": true,
+			"wait_after": 0.3
+		},
+		"b05_camp": {
+			"description": "升星后悬停兵营",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 6,
+			"steps": [
+				{
+					"kind": "call",
+					"call": "debug_grant_card",
+					"args": [
+						"build_barracks"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"wait": 0.45
+				},
+				{
+					"kind": "drag",
+					"card": "BuildCard_build_barracks",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.55,
+					"expect_after": [
+						[
+							"built_count",
+							"1"
+						],
+						[
+							"board_cells_probe",
+							"n=1 (1,0)barracks★1:a1"
+						],
+						[
+							"hand_probe",
+							"cards=5"
+						],
+						[
+							"hand_probe",
+							"cp=2/3"
+						],
+						[
+							"blueprint_probe",
+							"0:barracks:c0:u1/1:ok"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 1,
+					"to_tile": 2,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.5,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						]
+					]
+				},
+				{
+					"kind": "bp_drag",
+					"slot": 0,
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"action": "release",
+					"wait": 0.085,
+					"expect_after": [
+						[
+							"built_count",
+							"2"
+						],
+						[
+							"board_cells_probe",
+							"barracks★2"
+						],
+						[
+							"av_links",
+							">=1"
+						]
+					]
+				}
+			],
+			"wait_after": 0,
+			"expect_scene_state": [
+				[
+					"built_count",
+					"2"
+				],
+				[
+					"board_cells_probe",
+					"barracks★2"
+				],
+				[
+					"tooltip_probe",
+					"src=tile"
+				],
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			],
+			"hovers": [
+				{
+					"tile": 3,
+					"expect": "Level1",
+					"wait": 0.5
+				}
+			]
+		},
+		"b05_aim": {
+			"description": "同一头像六条实际绘制的瞄准线",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"level": "level_t1_02_slime_trio",
+			"delay": 3,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"calls": [
+				{
+					"call": "debug_enter_allocation",
+					"args": [
+						false,
+						8
+					],
+					"wait": 0.9,
+					"expect_state": [
+						[
+							"phase_name",
+							"allocation"
+						]
+					]
+				},
+				{
+					"call": "debug_alloc_aim",
+					"args": [
+						6
+					],
+					"wait": 0.35,
+					"expect_state": [
+						[
+							"aim_line_probe",
+							"aim=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"alloc_probe",
+					"on"
+				],
+				[
+					"aim_line_probe",
+					"aim=1"
+				],
+				[
+					"enemy_probe",
+					"alloc=on"
+				],
+				[
+					"aim_line_probe",
+					"drawn=6"
+				]
+			],
+			"wait_after": 0.12,
+			"$note": "虚线由系统按 uid→敌人 的分配关系自动生成（瞄准虚线层 / MOUSE_FILTER_IGNORE，绝不挡点击）；框选与手动画箭头已物理删除。"
+		},
+		"b05_claim": {
+			"description": "跳过后逐项领取金币、卷轴并返回地图",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1,
+			"calls": [
+				{
+					"call": "debug_show_reward",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4
+				},
+				{
+					"click": "SkipButton",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"reward_modal_probe",
+							"skip_calls=1"
+						],
+						[
+							"reward_probe",
+							"resolved=0"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						]
+					]
+				},
+				{
+					"click": "GoldButton",
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"reward_probe",
+							"claimed=1"
+						]
+					]
+				},
+				{
+					"click": "ScrollButton",
+					"wait": 0.25,
+					"expect_state": [
+						[
+							"reward_probe",
+							"scroll_claimed=1"
+						]
+					]
+				},
+				{
+					"click": "RewardProceedArrow",
+					"wait": 0.65,
+					"expect_state": [
+						[
+							"run_transition_probe",
+							"playing=1 dir=rtl"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"reward=0"
+				],
+				[
+					"reward_backdrop_probe",
+					"backdrop=none"
+				]
+			],
+			"wait_after": 0.25
+		},
+		"b05_skip": {
+			"description": "先跳过选牌，金币和卷轴仍可领取",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1,
+			"calls": [
+				{
+					"call": "debug_show_reward",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4
+				},
+				{
+					"click": "SkipButton",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"reward_modal_probe",
+							"skip_calls=1"
+						],
+						[
+							"reward_probe",
+							"resolved=0"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"reward_probe",
+					"gold_row=1"
+				],
+				[
+					"reward_probe",
+					"scroll_row=1"
+				],
+				[
+					"reward_probe",
+					"resolved=0"
+				],
+				[
+					"reward_probe",
+					"card_row=1"
+				]
+			],
+			"wait_after": 0.3
+		},
+		"baton05a_reward_skip_reopen": {
+			"description": "BATON_05A 奖励跳过 = 只关选牌弹窗：奖励行保留可再开，随后真选一张入袋、领金币、继续前进黑幕回地图",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1,
+			"calls": [
+				{
+					"call": "debug_show_reward_no_scroll",
+					"args": [],
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						]
+					]
+				}
+			],
+			"clicks_after": [
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"run_probe",
+							"modal=1"
+						]
+					]
+				},
+				{
+					"click": "SkipButton",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"reward_modal_probe",
+							"skip_calls=1"
+						],
+						[
+							"reward_modal_probe",
+							"open=0"
+						],
+						[
+							"reward_probe",
+							"resolved=0"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						],
+						[
+							"reward_probe",
+							"gold_row=1"
+						]
+					]
+				},
+				{
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"run_probe",
+							"modal=1"
+						],
+						[
+							"reward_modal_probe",
+							"choices=3"
+						]
+					]
+				},
+				{
+					"click": "SelectButton_0",
+					"wait": 1.4,
+					"expect_state": [
+						[
+							"run_probe",
+							"modal=1"
+						],
+						[
+							"reward_modal_probe",
+							"fly=flying"
+						]
+					]
+				},
+				{
+					"click": "GoldButton",
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"reward_probe",
+							"claimed=1"
+						]
+					]
+				},
+				{
+					"click": "RewardProceedArrow",
+					"wait": 0.65,
+					"expect_state": [
+						[
+							"run_transition_probe",
+							"playing=1 dir=rtl"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"reward=0"
+				],
+				[
+					"run_probe",
+					"deck=6"
+				],
+				[
+					"reward_probe",
+					"open=0"
+				],
+				[
+					"reward_backdrop_probe",
+					"backdrop=none"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "跳过后 resolved=0 / card_row=1（奖励入口仍可点）；重开选牌点 SelectButton_0 → 牌组 5→6；继续前进走黑幕转场回地图。"
+		},
+		"baton05a_reward_backdrop_battle": {
+			"description": "BATON_05A 真实战斗胜利：战利品页背景仍停在战斗竞技场场景（不是地图）",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1,
+			"steps": [
+				{
+					"kind": "click",
+					"click": "RunNode_0",
+					"settle": 0.35,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"battle=1"
+						],
+						[
+							"run_probe",
+							"phase=planning"
+						],
+						[
+							"reward_backdrop_probe",
+							"backdrop=none battle=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_battle_apply_camp",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"b07_built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_battle_enter_allocation",
+					"args": [
+						140
+					],
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"b07_phase",
+							"allocation"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"b07_phase",
+							"allocation"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "AllocConfirm",
+					"settle": 8.0,
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"run_probe",
+							"reward=1"
+						],
+						[
+							"run_probe",
+							"phase=result"
+						],
+						[
+							"reward_backdrop_probe",
+							"backdrop=battle battle=1 map=0 reward=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"reward_backdrop_probe",
+					"backdrop=battle battle=1 map=0 reward=1"
+				],
+				[
+					"run_probe",
+					"phase=result"
+				],
+				[
+					"reward_probe",
+					"open=1"
+				],
+				[
+					"reward_probe",
+					"card_row=1"
+				],
+				[
+					"reward_probe",
+					"gold_row=1"
+				]
+			],
+			"wait_after": 0.35,
+			"$note": "真点 RunNode_0 → 真实蓝图搭建/训练/开战/分伤确认 → _enter_result → on_battle_finished：战斗场景不释放、地图不显示，战利品页直接压在竞技场上。"
+		},
+		"baton05a_reward_to_map_transition": {
+			"description": "BATON_05A 战利品页点「继续前进」：黑幕盖满才离场释放战斗场景回地图",
+			"scene": "res://Screens/run/RunRoot.tscn",
+			"delay": 1,
+			"steps": [
+				{
+					"kind": "click",
+					"click": "RunNode_0",
+					"settle": 0.35,
+					"wait": 0.8,
+					"expect_state": [
+						[
+							"run_probe",
+							"battle=1"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_battle_apply_camp",
+					"args": [],
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"b07_built_count",
+							"3"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_battle_enter_allocation",
+					"args": [
+						140
+					],
+					"wait": 0.6,
+					"expect_state": [
+						[
+							"b07_phase",
+							"allocation"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "debug_allocate_spread",
+					"args": [],
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"b07_phase",
+							"allocation"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "AllocConfirm",
+					"settle": 8.0,
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"reward_backdrop_probe",
+							"backdrop=battle battle=1 map=0 reward=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "GoldButton",
+					"wait": 0.3,
+					"expect_state": [
+						[
+							"reward_probe",
+							"claimed=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "RevealButton",
+					"expect": "RewardCard_0",
+					"wait": 0.4,
+					"expect_state": [
+						[
+							"run_probe",
+							"modal=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "SkipButton",
+					"wait": 0.5,
+					"expect_state": [
+						[
+							"reward_probe",
+							"resolved=0"
+						],
+						[
+							"reward_probe",
+							"card_row=1"
+						],
+						[
+							"reward_backdrop_probe",
+							"backdrop=battle battle=1"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "RewardProceedArrow",
+					"wait": 0.7,
+					"expect_state": [
+						[
+							"run_transition_probe",
+							"playing=1 dir=rtl"
+						],
+						[
+							"reward_backdrop_probe",
+							"backdrop=battle battle=1 map=0 reward=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"run_probe",
+					"layer=2 layers=9 deck=5"
+				],
+				[
+					"run_probe",
+					"reward=0"
+				],
+				[
+					"run_probe",
+					"battle=0"
+				],
+				[
+					"reward_backdrop_probe",
+					"backdrop=none battle=0 map=1 reward=0"
+				],
+				[
+					"run_transition_probe",
+					"playing=0 dir=rtl phase=idle"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "点击瞬间断言转场 playing=1 dir=rtl 且战斗背景仍在；0.7s 后黑幕退完：战斗场景释放、回地图。"
+		},
+		"baton05a_transition_wipe_cleanup": {
+			"description": "BATON_05A 阶段转场：悬停中的敌人说明/气泡在点击开战瞬间强制清空，右→左黑幕压入中途截图",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 4,
+			"hover_control": "AvatarHover",
+			"hover_wait": 0.7,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"steps": [
+				{
+					"kind": "call",
+					"call": "text_probes",
+					"args": [],
+					"wait": 0.05,
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"src=enemy"
+						]
+					]
+				},
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.05,
+					"wait": 0.08,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						],
+						[
+							"tooltip_probe",
+							"open=0"
+						],
+						[
+							"enemy_drop_probe",
+							"bubble=0"
+						]
+					]
+				},
+				{
+					"kind": "call",
+					"call": "text_probes",
+					"args": [],
+					"wait": 0.02,
+					"expect_state": [
+						[
+							"transition_probe",
+							"playing=1 dir=rtl"
+						],
+						[
+							"transition_probe",
+							"phase=cover"
+						],
+						[
+							"tooltip_probe",
+							"open=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"transition_probe",
+					"dir=rtl"
+				],
+				[
+					"transition_probe",
+					"phase=cover"
+				],
+				[
+					"tooltip_probe",
+					"open=0"
+				]
+			],
+			"wait_after": 0,
+			"$note": "真悬停敌人头像弹出连环说明 → 真点结束规划：begin_execution 强制清场（tooltip open=0、气泡 bubble=0）；0.10s 后黑幕从右向左压入，截到 cover 中途。"
+		},
+		"baton05a_duplicate_play": {
+			"description": "BATON_05A 拖出第二张同名训练牌，不能误删第一张后从抽牌堆补飞",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 4,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"steps": [
+				{
+					"kind": "drag",
+					"card": "StrategyCard_attack_infantry2",
+					"to_tile": 3,
+					"steps": 9,
+					"hold": 0.3,
+					"expect_state": [
+						[
+							"hand_probe",
+							"drag=1"
+						],
+						[
+							"hand_probe",
+							"flights=5"
+						]
+					],
+					"action": "release",
+					"wait": 0.6,
+					"expect_after": [
+						[
+							"hand_probe",
+							"cards=4"
+						],
+						[
+							"pile_probe",
+							"draw=0 disc=1 exh=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"cards=4"
+				],
+				[
+					"pile_probe",
+					"draw=0 disc=1 exh=0"
+				],
+				[
+					"hand_probe",
+					"flights=5 piles=0/1/0"
+				]
+			],
+			"wait_after": 0.25
+		},
+		"baton05a_folded_hand": {
+			"description": "BATON_05A 战斗期保留手牌折叠成底部紧致只读横带（不消失、不可交互）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 4,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.5
+				}
+			],
+			"steps": [
+				{
+					"kind": "click",
+					"click": "StartButton",
+					"settle": 0.75,
+					"wait": 1.1,
+					"expect_state": [
+						[
+							"phase_name",
+							"battle"
+						],
+						[
+							"hand_dock_probe",
+							"dock=1 locked=1"
+						],
+						[
+							"hand_dock_probe",
+							"strip=1"
+						],
+						[
+							"hand_dock_probe",
+							"alpha=0.94"
+						],
+						[
+							"hand_probe",
+							"cards=5"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"phase_name",
+					"battle"
+				],
+				[
+					"hand_dock_probe",
+					"dock=1 locked=1"
+				],
+				[
+					"hand_dock_probe",
+					"strip=1"
+				],
+				[
+					"hand_probe",
+					"cards=5"
+				],
+				[
+					"hand_probe",
+					"drag=0"
+				]
+			],
+			"wait_after": 0.25,
+			"$note": "开战后 1.1s：手牌节点仍 5 张、全部锁死不可交互（locked=1），原尺寸扇形下沉，逐张检查露边和鼠标穿透；不再整排滑出屏幕淡成 0。"
 		},
 		"av01_camp_polish": {
 			"description": "营地升星与支援",
@@ -5152,6 +6226,22 @@
 			"wait_after": 0.5,
 			"$note": "真点一次底部抽牌堆图标；弹窗层级高于手牌与格子悬停，网格按稳定展示序（类型 → CP → id）排布。"
 		},
+		"baton06a_discard": {
+			"scene": "res://Screens/scenes/战役.tscn",
+			"steps_from": "reforge06b_recruit",
+			"clicks_after": [
+				{
+					"click": "DiscardDock",
+					"expect": "DeckPileViewer"
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"pile[open=1 kind=discard"
+				]
+			]
+		},
 		"pile_discard_open": {
 			"description": "先真打一张策略牌（进弃牌堆）→ 点弃牌堆 → 弹窗按「最近进入的在前」展示",
 			"scene": "res://Screens/scenes/战役.tscn",
@@ -5601,8 +6691,130 @@
 			"wait_after": 0,
 			"$note": "截图钩子只负责触发真实 _reject 链（ActionToast + CP 闪红），不绕过任何规则。"
 		},
+		"baton06a_hand1": {
+			"scene": "res://Screens/scenes/战役.tscn",
+			"hovers": [
+				{
+					"control": "StrategyCard_attack_infantry",
+					"child": "Art",
+					"expect": "Level1",
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"src=card"
+						],
+						[
+							"tooltip_probe",
+							"l2=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			]
+		},
+		"baton06a_hand2": {
+			"scene": "res://Screens/scenes/战役.tscn",
+			"hovers": [
+				{
+					"control": "StrategyCard_attack_infantry",
+					"child": "Art",
+					"expect": "Level1",
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"src=card"
+						],
+						[
+							"tooltip_probe",
+							"l2=0"
+						]
+					]
+				},
+				{
+					"control": "Keyword0",
+					"expect": "Level2",
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"l2=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			]
+		},
+		"baton06a_blueprint1": {
+			"scene": "res://Screens/scenes/战役.tscn",
+			"hovers": [
+				{
+					"control": "BlueprintSlot0",
+					"expect": "Level1",
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"src=blueprint"
+						],
+						[
+							"tooltip_probe",
+							"l2=0"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			]
+		},
+		"baton06a_blueprint2": {
+			"scene": "res://Screens/scenes/战役.tscn",
+			"hovers": [
+				{
+					"control": "BlueprintSlot0",
+					"expect": "Level1",
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"src=blueprint"
+						],
+						[
+							"tooltip_probe",
+							"l2=0"
+						]
+					]
+				},
+				{
+					"control": "Keyword0",
+					"expect": "Level2",
+					"expect_state": [
+						[
+							"tooltip_probe",
+							"l2=1"
+						]
+					]
+				}
+			],
+			"expect_scene_state": [
+				[
+					"tooltip_probe",
+					"clip=0"
+				]
+			]
+		},
 		"tooltip_enemy": {
-			"description": "BATON_7 连环说明：悬停右侧敌人头像 → Level 1「本回合具体行动（真实数字）+ 自身状态」+ Level 2 兵种/塔/状态迷你情报卡",
+			"description": "悬停头像只显示摘要和关键词",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8,
 			"setup_calls": [
@@ -5632,7 +6844,7 @@
 				],
 				[
 					"tooltip_probe",
-					"l2=1"
+					"l2=0"
 				],
 				[
 					"tooltip_probe",
@@ -5640,10 +6852,10 @@
 				]
 			],
 			"wait_after": 0.25,
-			"$note": "真发 MouseMotion 到敌人头像（AvatarHover）；断言读运行时探针：源是 enemy、Level 2 已展开、0 越界。"
+			"$note": "悬停头像只显示摘要和关键词"
 		},
 		"tooltip_enemy_l3": {
-			"description": "BATON_7 连环说明：鼠标穿过 Level 1 滑入 Level 2 的迷你情报卡 → 弹出 Level 3 详述浮窗",
+			"description": "悬停头像后指向首个关键词，只显示对应说明",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8,
 			"setup_calls": [
@@ -5666,15 +6878,15 @@
 					"wait": 0.55
 				},
 				{
-					"control": "MiniInfoCard0",
-					"expect": "Level3",
+					"control": "Keyword0",
+					"expect": "Level2",
 					"wait": 0.5
 				}
 			],
 			"expect_scene_state": [
 				[
 					"tooltip_probe",
-					"l3=1"
+					"l2=1"
 				],
 				[
 					"tooltip_probe",
@@ -5682,10 +6894,10 @@
 				]
 			],
 			"wait_after": 0.25,
-			"$note": "两张卡的悬停热区由管理器按 get_global_rect 命中；Level 3 出现是运行时读到的，不是只截了个图。"
+			"$note": "悬停头像后指向首个关键词，只显示对应说明"
 		},
 		"tooltip_board": {
-			"description": "BATON_10/05B 棋盘连环说明：悬停开局 B1 农场格 → Level 1 建筑说明 + 策略说明 + 支援段（过渡开局无同排紧邻目标），Level 2 建筑卡 + 策略卡",
+			"description": "悬停建筑只显示摘要和关键词",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8,
 			"setup_calls": [
@@ -5715,7 +6927,7 @@
 				],
 				[
 					"tooltip_probe",
-					"cards=2"
+					"l2=0"
 				],
 				[
 					"tooltip_probe",
@@ -5723,10 +6935,10 @@
 				]
 			],
 			"wait_after": 0.25,
-			"$note": "tile 7 = 开局 B1 农场；05B 起同排紧邻单格，右邻 B2 是空格 → L1 支援段读「当前无同排紧邻合法支援目标」，不再有跨行粮食层。"
+			"$note": "悬停建筑只显示摘要和关键词"
 		},
 		"tooltip_board_defense": {
-			"description": "BATON_10/12 棋盘连环说明：悬停哨塔格 → Level 1「工事」极简说明 + 防御塔卡；手牌里的「防守」同时可见",
+			"description": "悬停建筑只显示摘要和关键词",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8,
 			"setup_calls": [
@@ -5756,7 +6968,7 @@
 				],
 				[
 					"tooltip_probe",
-					"cards=2"
+					"l2=0"
 				],
 				[
 					"tooltip_probe",
@@ -5764,10 +6976,10 @@
 				]
 			],
 			"wait_after": 0.25,
-			"$note": "tile 14 = 开局哨塔（col0,row2）；Level 1 读 strategy.fortify.desc，Level 2 建筑卡 + 哨塔弩炮卡。"
+			"$note": "悬停建筑只显示摘要和关键词"
 		},
 		"tooltip_board_l3": {
-			"description": "BATON_7 棋盘连环说明：鼠标穿过 Level 1 滑到步兵卡 → Level 3 读 unit.alliance_footman.desc（含射程/移速/攻速）",
+			"description": "悬停建筑后指向首个关键词，只显示对应说明",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"delay": 8,
 			"setup_calls": [
@@ -5790,15 +7002,15 @@
 					"wait": 0.6
 				},
 				{
-					"control": "MiniInfoCard1",
-					"expect": "Level3",
+					"control": "Keyword0",
+					"expect": "Level2",
 					"wait": 0.5
 				}
 			],
 			"expect_scene_state": [
 				[
 					"tooltip_probe",
-					"l3=1"
+					"l2=1"
 				],
 				[
 					"tooltip_probe",
@@ -5806,7 +7018,7 @@
 				]
 			],
 			"wait_after": 0.25,
-			"$note": "Level 2 第一张是建筑卡（MiniInfoCard0），第二张是步兵卡（MiniInfoCard1）。"
+			"$note": "悬停建筑后指向首个关键词，只显示对应说明"
 		},
 		"tooltip_battle": {
 			"description": "BATON_7 战斗期单体聚焦：悬停战场上具体单兵 → 该单位的迷你情报卡 + 旁侧详细说明（不带格子外围信息）",
@@ -6355,7 +7567,7 @@
 			"$note": "真实分批点杀路径：光团正在连珠命中，敌人头像上方应看到一个累积数字（不是每颗一个 -1）。"
 		},
 		"baton14_enemy_shatter": {
-			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑）+ 弹出失败遗言气泡",
+			"description": "BATON_14 归零演出：敌人头像裂开（裂纹贴图 + 两半错位 + 暗金碎屑），史莱姆无台词",
 			"scene": "res://Screens/scenes/战役.tscn",
 			"level": "level_t1_02_slime_trio",
 			"delay": 8,
@@ -6387,6 +7599,7 @@
 					"wait": 2.2
 				},
 				{
+					"await_probe": ["enemy_shatter_probe", "shattered=1"],
 					"call": "debug_shatter_probe",
 					"args": [],
 					"wait": 0,
@@ -6405,7 +7618,7 @@
 			"expect_scene_state": [
 				[
 					"enemy_shatter_probe",
-					"bubble=1"
+					"bubble=0"
 				],
 				[
 					"phase_name",
@@ -6413,7 +7626,7 @@
 				]
 			],
 			"wait_after": 0.1,
-			"$note": "把最低血量史莱姆用真实分批点杀灌满并发射；最后一颗撞击触发裂开与 defeat_bubble_key 遗言。"
+			"$note": "把最低血量史莱姆用真实分批点杀灌满并发射；最后一颗撞击触发裂开，史莱姆无遗言。"
 		},
 		"baton12_resolve_plus_picker": {
 			"description": "BATON_12 坚毅+：打出后弹出暖黑暗金「指定废除」手牌选择条（chips=5，可点一张送入废牌堆）",
@@ -6813,7 +8026,7 @@
 				],
 				[
 					"tooltip_probe",
-					"l2=1"
+					"l2=0"
 				],
 				[
 					"tooltip_probe",
@@ -8012,21 +9225,21 @@
 						],
 						[
 							"reward_probe",
-							"resolved=1"
+							"resolved=0"
 						],
 						[
 							"reward_probe",
-							"card_row=0"
+							"card_row=1"
 						]
 					]
 				},
 				{
 					"click": "RewardProceedArrow",
-					"wait": 0.5,
+					"wait": 0.65,
 					"expect_state": [
 						[
-							"run_probe",
-							"reward=0"
+							"run_transition_probe",
+							"playing=1 dir=rtl"
 						]
 					]
 				}
@@ -8035,10 +9248,14 @@
 				[
 					"run_probe",
 					"reward=0"
+				],
+				[
+					"reward_backdrop_probe",
+					"backdrop=none"
 				]
 			],
-			"wait_after": 0.35,
-			"$note": "返回 = 只关弹窗（不消费奖励）；跳过 = RunRewardSkip；继续 = RunRewardLeave 回大地图。"
+			"wait_after": 0.25,
+			"$note": "BATON_05A：返回 = 只关弹窗（不消费奖励）；跳过 = 只关选牌弹窗（奖励行保留可重开，resolved 仍为 0）；继续 = 黑幕转场后 RunRewardLeave 回大地图。"
 		},
 		"run_map_overlay": {
 			"description": "BATON_H2 房间内打开只读大地图浮层：半透明遮罩 + 当前节点高亮（current）+ 已走路径 / 前方分支 + 关底 Boss 路线，严格只读",
@@ -18380,6 +19597,230 @@
 			],
 			"wait_after": 0.4,
 			"$note": "18m 近景拍营地西南角：九格 pad 外的草地过渡、外缘湿土、草丛/碎石落位；全部来自运行时同一套着色器。"
+		},
+		"baton05b_card_tags": {
+			"description": "BATON_05B 卡面语义：8 张手牌同屏展示独立 [征募]/[工事] 色行 + 正文语义色字（替换 / 转换 / 追加）",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 5,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.4
+				}
+			],
+			"calls": [
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"assault"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"conscript"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=7"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"call": "debug_grant_card",
+					"args": [
+						"recruiter"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=8"
+						]
+					],
+					"wait": 0.45
+				}
+			],
+			"expect_scene_state": [
+				[
+					"hand_probe",
+					"cards=8"
+				]
+			],
+			"park_mouse": [
+				0.5,
+				0.06
+			],
+			"park_mouse_wait": 0.4,
+			"wait_after": 0.25,
+			"$note": "初始 5 张（训练×3 显示 [征募]、防守显示 [工事]、战吼）+ 调试发牌 3 张（突击=替换 / 征召=转换 / 征募官=追加）。标签色值来自 juice_config › card_keywords；鼠标停顶栏避免格子浮窗入镜。"
+		},
+		"baton05b_keyword_tooltips": {
+			"description": "BATON_05B 悬停关键词小卡：悬停带「回响」的埋伏 → 牌面只显示主提示，逐词展开征募与替换，越界=0、压卡=0；移出即收",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 5,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.4
+				}
+			],
+			"calls_before": [
+				{
+					"call": "debug_grant_enchanted",
+					"args": [
+						"ambush",
+						"echo",
+						1
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"wait": 0.45
+				}
+			],
+			"hovers": [
+				{
+					"at": [
+						960,
+						58
+					],
+					"expect_state": [
+						[
+							"keyword_tooltip_probe",
+							"open=0"
+						]
+					],
+					"wait": 0.35
+				},
+				{
+					"control": "StrategyCard_ambush~ench_echo",
+					"expect_state": [["keyword_tooltip_probe", "open=0"]]
+				},
+				{
+					"control": "StrategyCard_ambush~ench_echo",
+					"child": "ActionTag",
+					"expect_state": [["keyword_tooltip_probe", "open=1 count=1 ks=recruit"]]
+				},
+				{
+					"control": "StrategyCard_ambush~ench_echo",
+					"child": "EnchantRibbon",
+					"expect_state": [["keyword_tooltip_probe", "open=1 count=1 ks=echo"]]
+				},
+				{
+					"control": "StrategyCard_ambush~ench_echo",
+					"child": "Desc",
+					"line": 0,
+					"expect_state": [["keyword_tooltip_probe", "open=0"]]
+				},
+				{
+					"control": "StrategyCard_ambush~ench_echo",
+					"child": "Desc",
+					"line": 2,
+					"keyword": "replace",
+					"expect": "CardKeywordTooltip",
+					"expect_state": [
+						[
+							"keyword_tooltip_probe",
+							"open=1 count=1 ks=replace"
+						],
+						[
+							"keyword_tooltip_probe",
+							"clip=0 overlap=0"
+						]
+					],
+					"wait": 0.75
+				}
+			],
+			"dismiss_tooltips": true,
+			"wait_after": 0.25,
+			"$note": "先悬停顶栏空白确认无残留（open=0），再真移鼠标到附魔回响的埋伏卡面。先验牌面只显示主提示，再依次悬停征募与替换，只显示当前词；小卡只读不抢输入；dismiss_tooltips 收起引擎原生气泡避免叠在卡上。"
+		},
+		"baton05b_replace_clamp_preview": {
+			"description": "BATON_05B 替换钳制预览：锻造突击（替换 5）拖到 1★ 兵营（主体 4）→ 只换 4 名长枪兵、无剩余主体",
+			"scene": "res://Screens/scenes/战役.tscn",
+			"delay": 5,
+			"setup_calls": [
+				{
+					"call": "debug_apply_transition_camp",
+					"args": [],
+					"expect_state": [
+						[
+							"built_count",
+							"3"
+						]
+					],
+					"wait": 0.45
+				}
+			],
+			"calls_before": [
+				{
+					"call": "debug_grant_card_plus",
+					"args": [
+						"assault"
+					],
+					"expect_state": [
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"wait": 0.45
+				}
+			],
+			"drag": [
+				{
+					"card": "StrategyCard_assault",
+					"to_tile": 3,
+					"steps": 10,
+					"hold": 0.35,
+					"capture": true,
+					"expect_state": [
+						[
+							"production_probe",
+							"replaced:alliance_pikeman×4★1"
+						],
+						[
+							"hand_probe",
+							"cards=6"
+						]
+					],
+					"action": "cancel",
+					"wait": 0.3,
+					"expect_after": [
+						[
+							"army_units",
+							"0"
+						]
+					]
+				}
+			],
+			"$note": "正式卡池的锻造突击（5 名）落在 1★ 兵营（4 名主体）：预览只替换 4 名、不补单位、不留 replaced_left；截图取拖拽中态。"
 		}
 	}
 }

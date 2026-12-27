@@ -9,7 +9,7 @@ extends Node3D
 ##   · 岩石 = R01A（露头 Crown/Strike/Shoal 与 ROCK_B 在围合环上交替；单体 ROCK_A/C；
 ##             岩脚 Chip/Flake 碎石）—— 原点=地面，负 Y 埋入由模型自带，y 恒 0；
 ##   · 树木 = F00C（Oak/Fir）在外圈成簇，缩放 0.60~0.82 × tree_scale_mult；
-##   · 草丛 = G01A 五变体 MultiMesh（EnvGrassField）：岩石/树根/战旗底座硬禁区；
+##   · 草丛 = G01A 五变体 MultiMesh（EnvGrassField）：岩石/树根硬禁区；
 ##             战场矩形（中央作战带）只做**克制区**（低密度 + 小缩放），外圈/岩脚/树根成簇加密；
 ##   · 全部摆件只做视觉：没有任何物理体/导航体 —— 单兵寻路在 Model 的 XZ lane 里，
 ##     视觉与玩法同步 = 摆件硬隔离在行军带（|z| ≤ 10m）与战场矩形之外，零穿模/零卡位。
@@ -24,8 +24,6 @@ const GROUND_MIN_W := 460.0
 const GROUND_MIN_H := 340.0
 ## 行军带半宽（米）：单兵折排后最多铺到 |z| ≈ 8.6，这里留 1.4m 硬余量（岩/树绝不进带）。
 const MARCH_HALF_Z := 10.0
-## 每条部署线各两面阵营旗（沿用旧演武台的读法：玩家蓝 / 敌方红）。
-const BANNER_PER_SIDE := 2
 ## F00C 树基准缩放区间（6.18~6.95m → 3.7~5.7m，微缩林带；再乘 variant.tree_scale_mult）。
 const TREE_SCALE := Vector2(0.60, 0.82)
 ## 岩石/露头基准缩放区间（R01A 单体/组合再乘）。
@@ -46,7 +44,7 @@ var _pebbles := 0
 var _trees := 0
 var _grass := 0
 var _grass_batches := 0
-var _banners := 0
+
 var _rock_nodes: Array[Node3D] = []
 var _tree_nodes: Array[Node3D] = []
 var _pebble_nodes: Array[Node3D] = []
@@ -71,16 +69,14 @@ func build(ctx: Dictionary) -> void:
 		_theme = _variant.theme
 	_compute_rings()
 	_build_ground()
-	_build_banners()
 	_build_rocks()
 	_build_trees()
 	_build_pebbles()
 	_build_grass()
-	preload("TableFrame.gd").new().build(self, _rect, true)
 	_probe = "stage=1 mode=1 variant=%s shader=%d tex=%d rock=%d pebble=%d tree=%d grass=%d batches=%d banner=%d y=%.2f glued=no" % [
 		_variant.variant_id if _variant != null else "-",
 		1 if _mat != null else 0, _theme.texture_count() if _theme != null else 0,
-		_rocks, _pebbles, _trees, _grass, _grass_batches, _banners, 0.0]
+		_rocks, _pebbles, _trees, _grass, _grass_batches, find_children("Banner*", "", true, false).size(), 0.0]
 	print("[battle-stage] %s" % _probe)
 
 
@@ -293,6 +289,10 @@ func _build_trees() -> void:
 	while made < want and i < tries:
 		i += 1
 		var p := _tree_sample(rng)
+		# 镜头远侧林缘留出缺口，近侧不放高树。
+		if made < want / 2:
+			p = Vector2(rng.randf_range(_rect.position.x, _rect.end.x),
+				-MARCH_HALF_Z - rng.randf_range(2.5, 6.5))
 		# 与已摆树的树干最小间距 2.6m（树冠可交叠成林，树干不叠）
 		var too_close := false
 		for q in placed:
@@ -312,6 +312,14 @@ func _build_trees() -> void:
 			"Tree_%d" % _trees)
 		if inst == null:
 			continue
+		# 按完整树冠边界留出行军带，不能只看树干中心。
+		var footprint := EnvReforge.footprint_xz(inst)
+		var margin := MARCH_HALF_Z + 0.6
+		if p.y < 0.0:
+			inst.position.z -= maxf(0.0, footprint.end.y + margin)
+		else:
+			inst.position.z += maxf(0.0, margin - footprint.position.y)
+		p.y = inst.position.z
 		_tree_nodes.append(inst)
 		placed.append(p)
 		_trees += 1
@@ -379,8 +387,8 @@ func _build_grass() -> void:
 	field.cluster_count = int(_num("grass_cluster_count", 10))
 	field.cluster_radius = 2.5
 	field.seed_val = int(_num("scatter_seed", 20261212)) + 101
-	field.restrain_density = 0.14
-	field.restrain_scale = 0.60
+	field.restrain_density = 0.26
+	field.restrain_scale = 0.82
 	field.wind_strength = 0.05
 	field.wind_speed = 1.3
 	field.sway_height = 0.5
@@ -420,84 +428,8 @@ func _build_grass() -> void:
 
 
 # ===========================================================================
-# 阵营旗：两条部署线各两面（玩家蓝 / 敌方红），旗面绝不发光
+# 行军带与装饰物排除区
 # ===========================================================================
-func _build_banners() -> void:
-	var holder := Node3D.new()
-	holder.name = "Banners"
-	add_child(holder)
-	var style: Dictionary = preload("res://Screens/world/art/juice_config.gd").config().table
-	var pole := Color(style.walnut)
-	for i in BANNER_PER_SIDE:
-		var z := (-1.0 if i == 0 else 1.0) * float(style.lane_edge)
-		_banner(holder, Vector3(_deploy_player+1.6, 0, z), pole, Color("#214E94"), -28)
-		_banner(holder, Vector3(_deploy_enemy-1.6, 0, z), pole, Color("#A22C23"), 28)
-		_banners += 2
-
-
-func _banner(parent: Node3D, at: Vector3, pole_col: Color, cloth_col: Color, yaw_deg: float) -> void:
-	var h := 3.55
-	var w := 1.22
-	var pm := MeshInstance3D.new()
-	var cylinder := CylinderMesh.new()
-	cylinder.top_radius = 0.07
-	cylinder.bottom_radius = 0.10
-	cylinder.height = h
-	pm.mesh = cylinder
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = pole_col
-	pmat.roughness = 0.85
-	pmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	pm.material_override = pmat
-	pm.position = at + Vector3(0.0, h * 0.5, 0.0)
-	pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	parent.add_child(pm)
-
-	var cm := MeshInstance3D.new()
-	var cloth := QuadMesh.new()
-	cloth.size = Vector2(w, h * 0.40)
-	cm.mesh = cloth
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = cloth_col
-	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cmat.roughness = 0.94
-	cmat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	cm.material_override = cmat
-	cm.position = at + Vector3(0.0, h * 0.68, 0.0)
-	cm.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
-	cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(cm)
-	var brass := StandardMaterial3D.new()
-	brass.albedo_color = Color("#D9B55C")
-	brass.metallic = 0.47
-	brass.roughness = 0.36
-	brass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for i in 3:
-		var trim := MeshInstance3D.new()
-		var applique := QuadMesh.new()
-		applique.size = [Vector2(w,.085),Vector2(.38,.38),Vector2(w,.07)][i]
-		applique.material = brass
-		trim.mesh = applique
-		trim.position = Vector3(0,[h*.18,0.0,-h*.16][i],.018)
-		if i == 1:
-			trim.rotation.z = PI/4
-		cm.add_child(trim)
-	var finial := MeshInstance3D.new()
-	var cap := SphereMesh.new()
-	cap.radius = .145
-	cap.height = .34
-	cap.radial_segments = 8
-	cap.rings = 4
-	cap.material = brass
-	finial.mesh = cap
-	finial.position.y = h*.32
-	cm.add_child(finial)
-
-
-# ===========================================================================
-# 采样 / 禁区小工具
-# ===========================================================================
-## 硬禁区：整块战场矩形 + 行军带（±MARCH_HALF_Z）—— 任何"会挡路/会穿插"的东西都不进去。
 func _banned_rect() -> Rect2:
 	return _rect.grow(1.0)
 

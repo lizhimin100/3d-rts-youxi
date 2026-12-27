@@ -1,13 +1,13 @@
 extends Control
 ## 职责：**右侧敌人舞台里的一格**（一名敌人本体）。
 ##       居中大号圆形暗金边框头像 + 正下方血条与数值 + 名字；
-##       血条下面是意图气泡（`EnemyIntentBubble`），结算分伤态时名字下方展开数字分配器。
+##       头像上方是意图图标（`EnemyIntentBubble`），结算分伤态时名字下方展开数字分配器。
 ## 属于：Screens/hud（屏幕像素层，不跟 3D 镜头缩放）
 ##
 ## 纪律：
 ##   · 布局/尺寸/颜色全部在 `EnemyStageCell.tscn` 里（节点名就是契约），本脚本只写文本/贴图/宽度；
 ##   · 规则一问三不知：意图类型、数值、图标、颜色、文案 key **全部来自 InfoDict**；
-##   · 气泡短句**严禁数字**：只渲染 `bubble_text_key`；真实数值只出现在悬停的 `action_desc_key`；
+##   · 常规意图不显示台词，攻击人口和工事数量直接读取快照。
 ##   · 只有 1 名敌人时（`single=true`）分配器整块隐藏 —— 点数已在 Model 里预填满，直接轰击。
 
 signal allocate_requested(index: int, delta: int)
@@ -182,7 +182,15 @@ func set_chain_context(ctx: Dictionary) -> void:
 	_chain_ctx = ctx if ctx is Dictionary else {}
 
 
+var _hover_serial := 0
+
+
 func _on_avatar_enter() -> void:
+	_hover_serial += 1
+	var ticket := _hover_serial
+	await get_tree().create_timer(float(Juice.config().nested_tooltip.hover_sec)).timeout
+	if ticket != _hover_serial:
+		return
 	if _last_enemy.is_empty() or not bool(_last_enemy.get("alive", true)):
 		return
 	var payload := chain_payload()
@@ -192,6 +200,7 @@ func _on_avatar_enter() -> void:
 
 
 func _on_avatar_exit() -> void:
+	_hover_serial += 1
 	chain_left.emit()
 
 
@@ -206,80 +215,35 @@ func chain_payload() -> Dictionary:
 	var intent: Dictionary = e.get("intent", {})
 	var meta: Dictionary = _chain_ctx.get("status_meta", {})
 	var defs: Dictionary = _chain_ctx.get("unit_defs", {})
-	var tiers: Dictionary = _chain_ctx.get("star_tiers", {})
-	var hp := int(e.get("hp", 0))
-	var max_hp := maxi(int(e.get("max_hp", 1)), 1)
-	var threat := int(e.get("threat", 0))
-	# BATON_H1 铁律：Level 1 的「自身状态」**只读敌人当前已生效的运行时状态**
-	# （`e.statuses` = Model 的 SnapshotActive，已剔除 next_turn 计划态）。
-	# 意图里"本回合即将施加"的载荷一律进下面的「意图 · 即将施加」独立分段，
-	# 绝不允许混进状态栏 / 状态列表 —— 否则玩家会看到"力量 +2 还没发生就先挂上了"。
-	var rows: Array = []
-	var notes: Array = []
-	for raw_st in e.get("statuses", []):
-		var st_now: Dictionary = raw_st
-		var sid_now := String(st_now.get("id", ""))
-		if sid_now.is_empty():
-			continue
-		rows.append(TooltipData.status_row(sid_now, int(st_now.get("stacks", 0)), "", meta))
-	var upcoming: Array = []
+	var tags := []
+	var steps: Array[String] = []
+	var action := _action_text(intent)
 	for st in intent.get("apply_statuses", []):
-		var row: Dictionary = st
-		var sid := String(row.get("status_id", ""))
-		if sid.is_empty():
-			continue
-		var target := String(row.get("target", ""))
-		var stacks := int(row.get("stacks", 1))
-		if target != "player_army":
-			upcoming.append(TooltipData.status_row(sid, stacks, target, meta))
-		notes.append(TooltipData.status_note(sid, stacks, target, meta))
-	var block := int(e.get("block", 0))
-	if block > 0:
-		rows.append({
-			"name": I18n.t("tooltip.enemy.block"),
-			"stacks": block,
-			"desc": I18n.t("tooltip.enemy.block_desc", {"cap": int(e.get("block_cap", 0))}),
-			"tone": "buff",
-		})
-	var cards: Array = []
-	for u in intent.get("spawn_units", []):
-		var row2: Dictionary = u
-		var uid := String(row2.get("unit_id", ""))
-		if uid.is_empty():
-			continue
-		cards.append(TooltipData.unit_card(uid, int(row2.get("star", 1)), int(row2.get("count", 0)),
-			defs, tiers, _vars("unit", uid)))
-	for t in intent.get("spawn_towers", []):
-		var row3: Dictionary = t
-		var uid2 := String(row3.get("unit_id", ""))
-		if uid2.is_empty():
-			continue
-		cards.append(TooltipData.unit_card(uid2, int(row3.get("star", 1)), int(row3.get("count", 0)),
-			defs, tiers, _vars("unit", uid2)))
-	var vars := {"hp": hp, "max": max_hp, "threat": threat}
-	var blocks: Array = [
-		{"header_key": "tooltip.enemy.action_title", "text": _action_text(intent)},
-		{"header_key": "tooltip.enemy.status_title", "rows": rows,
-			"empty_key": "tooltip.enemy.no_status"},
-	]
-	if not upcoming.is_empty():
-		blocks.append({
-			"header_key": "tooltip.enemy.intent_status_title",
-			"rows": upcoming,
-			"note": I18n.t("tooltip.enemy.intent_status_note"),
-		})
-	var payload := {
-		"source": "enemy",
-		"dir": -1,
-		"title_key": String(e.get("name_key", "")),
-		"title": String(e.get("id", "")),
-		"title_vars": vars,
-		"subtitle_key": "tooltip.enemy.subtitle",
-		"l1_blocks": blocks,
-		"l2_title_key": "tooltip.enemy.l2_title",
-		"l2_cards": cards,
-		"l2_notes": notes,
-	}
+		var row := TooltipData.status_row(st.status_id, st.stacks, st.target, meta)
+		steps.append("%s ×%s" % [row.name, row.stacks])
+		tags.append({"group": "intent", "title": row.name, "desc": row.desc, "color": "CFA7FA"})
+	for group in intent.get("spawn_units", []) + intent.get("spawn_towers", []):
+		var uid := String(group.unit_id)
+		var label := _unit_name(uid)
+		steps.append("%s %s ×%d" % [label, "★".repeat(int(group.star)), group.count])
+		var key := "unit." + uid + ".desc"
+		var unit_vars := _vars("unit", uid).duplicate()
+		var stats := TooltipData.stat_at(uid, group.star, defs, _chain_ctx.get("star_tiers", {}))
+		unit_vars.merge(stats, true)
+		var lines := [I18n.tc(key, unit_vars) if I18n.has(key) else label]
+		for skill in defs.get(uid, {}).get("skills", []):
+			var sk := "skill." + String(skill.id)
+			if I18n.has(sk + ".name"):
+				lines.append(I18n.t(sk + ".name"))
+		tags.append({"title": label, "desc": "\n".join(lines), "color": "89C9FF"})
+	tags.push_front({"title": I18n.t("tooltip.enemy.action_title"), "desc": action if steps.is_empty() else " → ".join(steps)})
+	for st in e.get("statuses", []):
+		var current := TooltipData.status_row(st.id, st.stacks, "", meta)
+		tags.append({"group": "active", "title": "%s ×%s" % [current.name, current.stacks], "desc": current.desc, "color": "83D8B1"})
+	if int(e.get("block", 0)) > 0:
+		tags.append({"title": "%s ×%d" % [I18n.t("tooltip.enemy.block"), e.block],
+			"desc": I18n.t("tooltip.enemy.block_desc", {"cap": e.block_cap})})
+	var payload := {"source": "enemy", "dir": -1, "title_key": e.get("name_key", ""), "summary": action, "tags": tags}
 	_chain_sig = _sig
 	_chain_cache = payload
 	return payload
@@ -315,7 +279,7 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 	var sig := "%s:%d/%d:%d:%s:%s:%s:%s:%s:%d" % [String(e.get("id", "")), hp, max_hp,
 		1 if alive else 0, String(intent.get("id", "")), str(pending), str(single), phase, st_sig,
 		alloc_amount]
-	sig += ":%d:%d" % [capacity, shield]
+	sig += ":%d:%d:%d" % [capacity, shield, intent.hash()]
 	if sig == _sig:
 		return
 	_sig = sig
@@ -343,14 +307,9 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 	# --- 名字 ---
 	var name_key := String(e.get("name_key", ""))
 	_name.text = I18n.t(name_key) if not name_key.is_empty() else String(e.get("id", ""))
-	var desc_key := String(e.get("desc_key", ""))
-	if not desc_key.is_empty():
-		var desc := I18n.tc(desc_key, _vars("enemy", String(e.get("id", ""))))
-		_name.tooltip_text = desc
-		_portrait.tooltip_text = desc
+	_name.tooltip_text = ""
+	_portrait.tooltip_text = ""
 
-	# --- 分配器（2026-12-05 BATON_8：单/多敌**都常驻**，不再有"预填满所以隐藏"的特殊态）---
-	# BATON_F_FIX2：大数字 = 本敌已分配；下方小字 = 「已分配 / 剩余血量」读数（必杀换醒目色）。
 	var show_alloc := pending and alive and not _shattered
 	_alloc.visible = show_alloc
 	if show_alloc:
@@ -377,31 +336,40 @@ func apply(index: int, e: Dictionary, allocation: Dictionary, pending: bool, sin
 
 	# --- 意图气泡（BATON_9：规划期全程常驻，只有切战斗才淡出）---
 	# BATON_14：已裂开 = 遗言气泡常驻，任何刷新都不许盖回意图。
-	var bkey := String(intent.get("bubble_text_key", ""))
 	if _defeated:
 		_bubble_phase = "defeated"
-	elif phase == "battle":
-		# 规划 → 战斗：平滑淡出一次；战斗期不再重画。
-		if _bubble_phase != "battle":
-			_bubble_phase = "battle"
-			_bubble.call("fade_out", 0.28)
-	elif phase == "allocation":
-		_bubble_phase = "allocation"
-		_bubble.call("hide_bubble")
-	elif alive and not intent.is_empty() and _bubble_ready and not pending and not bkey.is_empty():
-		_bubble_phase = "planning"
-		var bubble_text := I18n.t(bkey)
-		# 意图专有名字（战吼 / 铁壁誓言…）与效果载荷解耦；名字放在气泡第一行。
-		var intent_name_key := String(intent.get("intent_name_key", ""))
-		if not intent_name_key.is_empty():
-			bubble_text = "%s\n%s" % [I18n.t(intent_name_key), bubble_text]
-		var action := _action_text(intent)
-		_bubble.call("show_intent", bubble_text, intent.get("categories", []), action)
+	elif phase == "planning" and alive and _bubble_ready and not pending and not intent.is_empty():
+		_bubble_phase = phase
+		_bubble.call("show_turn", _turn_icons(intent))
 	else:
 		_bubble_phase = phase
 		_bubble.call("hide_bubble")
 
 	_sync_status_rail(e.get("statuses", []))
+
+
+func _turn_icons(intent: Dictionary) -> Array:
+	var icons := []
+	var troops: Array = intent.get("spawn_units", [])
+	var population := int(intent.get("attack_population", 0))
+	if population > 0 and not troops.is_empty():
+		var uid := String(troops[0].unit_id)
+		var def: Dictionary = _chain_ctx.get("unit_defs", {}).get(uid, {})
+		var kind := "sword"
+		if uid.contains("knight") or uid.contains("cavalry"):
+			kind = "horse"
+		elif bool(def.get("projectile", false)):
+			kind = "staff" if bool(intent.get("magic_ranged", false)) else "bow"
+		elif troops.size() > 1 or uid.contains("slime") or uid.ends_with("_sentry"):
+			kind = "team"
+		icons.append([kind, population])
+	var count := int(intent.get("fortification_count", 0))
+	if count > 0:
+		icons.append(["shield", count])
+	for category in intent.get("categories", []):
+		if category != "attack" and (category != "defense" or count == 0):
+			icons.append([category if category in ["buff", "debuff", "defense"] else "special", 0])
+	return icons.slice(0, 2) if not icons.is_empty() else [["special", 0]]
 
 
 func _action_text(intent: Dictionary) -> String:
@@ -589,7 +557,7 @@ func _on_bubble_unhovered() -> void:
 # 开战砸落 / 受击演出（舞台脚本调用）
 # ===========================================================================
 func set_drop_offset(y: float) -> void:
-	_drop_root.position.y = y
+	_drop_root.position.y = _drop_base.y + y
 
 
 func set_bubble_ready(on: bool) -> void:
@@ -599,6 +567,16 @@ func set_bubble_ready(on: bool) -> void:
 	_sig = ""          # 强制下一帧重画（把气泡补出来 / 收起来）
 	if not on:
 		_bubble.call("hide_bubble")
+
+
+## BATON_05A：转场开始强制清场 —— 意图气泡 / 浮动跳字 / 累积数字 / 悬停票号全部立刻收起。
+func clear_popups_now() -> void:
+	_hover_serial += 1
+	if _bubble != null and is_instance_valid(_bubble) and _bubble.has_method("hide_bubble"):
+		_bubble.call("hide_bubble")
+	_bubble_phase = ""
+	clear_floats()
+	cumulative_clear()
 
 
 ## 落地稳住后，气泡"弹"出来一下（不是硬切）。
@@ -899,6 +877,14 @@ func avatar_radius() -> float:
 
 
 ## 裂纹长一级（每次溢出命中到阈值就调一次）。
+func reset_round_cracks() -> void:
+	_hit_since_crack = 0
+	_crack_stage = 0
+	_cracks.call("set_stage", 0)
+	_crack.hide()
+	_shatter.hide()
+
+
 func bump_cracks() -> void:
 	if _cracks == null or not is_instance_valid(_cracks):
 		return
@@ -1067,8 +1053,6 @@ func shatter(defeat_text: String) -> void:
 	if _alloc_info != null:
 		_alloc_info.visible = false
 	var text := defeat_text.strip_edges()
-	if text.is_empty():
-		text = I18n.t("enemy.fallen")
 	var path := Juice.settle_avatar_shatter_texture()
 	if ResourceLoader.exists(path):
 		_shatter.texture = load(path) as Texture2D
@@ -1090,9 +1074,9 @@ func shatter(defeat_text: String) -> void:
 		_explode_shards()
 	# 遗言气泡：立即切台词（不淡入、不等阶段刷新）；停留由战场的 enemy_defeat_hold_sec 控制。
 	_bubble_phase = "defeated"
-	_bubble.call("show_intent", text, [], "")
-	if _bubble.has_method("pop_bubble"):
-		_bubble.call("pop_bubble")
+	_bubble.call("hide_bubble")
+	if String(_last_enemy.get("id", "")) in ["black_iron_lord", "gnoll_warlord", "gnoll_chieftain"] and not text.is_empty():
+		_bubble.call("show_intent", text, [], "")
 	_spawn_float(I18n.t("enemy.fallen"), Color(0.78, 0.72, 0.62, 1.0), 30.0, 30, 4)
 	# BATON_2：裂开演出立刻接第二拍（停顿 → 右移微缩压暗淡出），占位一动不动。
 	retreat_fade()

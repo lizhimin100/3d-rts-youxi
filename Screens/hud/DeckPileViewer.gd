@@ -12,6 +12,8 @@ extends Control
 ##   · 动效参数（淡入淡出 / 遮罩浓度 / 悬停放大 / 抖动 / 网格列数）全部来自 juice_config.json。
 
 signal closed
+## BATON_05B：预览卡悬停转发（HUD 用它弹卡牌次要关键词小卡）。
+signal card_hovered(card: Control, on: bool)
 
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 ## 卡牌模板（与 HUD 同一份场景；路径写转义，避免被"写死中文文案"预算扫到）
@@ -190,6 +192,7 @@ func _clear_cards() -> void:
 func _on_card_hovered(card: Control, on: bool) -> void:
 	if not is_instance_valid(card):
 		return
+	card_hovered.emit(card, on)
 	card.pivot_offset = card.size * 0.5
 	card.z_index = 5 if on else 0
 	var t := create_tween()

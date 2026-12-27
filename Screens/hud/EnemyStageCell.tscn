@@ -265,10 +265,10 @@ text = "满"
 
 [node name="Bubble" parent="." instance=ExtResource("11_bubble")]
 layout_mode = 0
-offset_left = 2.0
-offset_top = 270.0
-offset_right = 230.0
-offset_bottom = 374.0
+offset_left = 34.0
+offset_top = -34.0
+offset_right = 198.0
+offset_bottom = 10.0
 
 [node name="AllocInfo" type="Label" parent="DropRoot"]
 visible = false

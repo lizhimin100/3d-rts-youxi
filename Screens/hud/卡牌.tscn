@@ -1,8 +1,7 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://Screens/hud/卡牌.gd" id="1_card"]
 [ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
-[ext_resource type="Texture2D" path="res://Content/art/图标/单位/footman.png" id="3_art"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/card_strategy_normal.tres" id="4_body"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/card_band_strategy.tres" id="5_band"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/card_badge_strategy.tres" id="6_badge"]
@@ -133,7 +132,7 @@ vertical_alignment = 1
 
 [node name="ArtFrame" type="PanelContainer" parent="Visual/Body"]
 mouse_filter = 2
-custom_minimum_size = Vector2(0, 40)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 theme_override_styles/panel = ExtResource("9_artframe")
 
@@ -141,7 +140,6 @@ theme_override_styles/panel = ExtResource("9_artframe")
 mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
-texture = ExtResource("3_art")
 expand_mode = 1
 stretch_mode = 5
 
@@ -151,9 +149,27 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_styles/panel = ExtResource("10_desc")
 
-[node name="Desc" type="RichTextLabel" parent="Visual/Body/DescPlate"]
+[node name="DescCol" type="VBoxContainer" parent="Visual/Body/DescPlate"]
+mouse_filter = 2
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="ActionTag" type="Label" parent="Visual/Body/DescPlate/DescCol"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85098, 0.709804, 0.360784, 1)
+theme_override_colors/font_outline_color = Color(0.0705882, 0.054902, 0.0431373, 1)
+theme_override_constants/outline_size = 2
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 1
+text = ""
+
+[node name="Desc" type="RichTextLabel" parent="Visual/Body/DescPlate/DescCol"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
 mouse_filter = 2
 theme_override_colors/default_color = Color(0.952941, 0.921569, 0.862745, 1)
 theme_override_colors/font_outline_color = Color(0.0705882, 0.054902, 0.0431373, 1)
@@ -162,7 +178,7 @@ theme_override_constants/outline_size = 1
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_constants/shadow_outline_size = 1
-theme_override_font_sizes/normal_font_size = 13
+theme_override_font_sizes/normal_font_size = 12
 bbcode_enabled = true
 text = ""
 scroll_active = false

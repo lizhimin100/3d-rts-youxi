@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://Screens/run/RunRoot.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://Screens/run/EventScreen.tscn" id="10_event"]
@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://Screens/run/CardRewardModal.tscn" id="11_cardreward"]
 [ext_resource type="PackedScene" path="res://Screens/run/RunMapOverlay.tscn" id="12_mapoverlay"]
 [ext_resource type="PackedScene" path="res://Screens/ui/CardUpgradeEffectOverlay.tscn" id="13_upgradefx"]
+[ext_resource type="PackedScene" path="res://Screens/hud/场景转场.tscn" id="14_trans"]
 
 [node name="RunRoot" type="Node"]
 script = ExtResource("1_script")
@@ -105,4 +106,10 @@ layer = 9
 unique_name_in_owner = true
 
 [node name="UpgradeFx" parent="OverlayLayer" instance=ExtResource("13_upgradefx")]
+unique_name_in_owner = true
+
+[node name="TransitionLayer" type="CanvasLayer" parent="."]
+layer = 30
+
+[node name="SceneTransition" parent="TransitionLayer" instance=ExtResource("14_trans")]
 unique_name_in_owner = true

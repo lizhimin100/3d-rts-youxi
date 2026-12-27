@@ -645,26 +645,104 @@ namespace WarIsland.Model
         // =================================================================
         // P20 旧特殊牌 / 混编 / 附魔 / 升级数据兼容
         // =================================================================
+        // P20 BATON_05B：旧特殊牌全部迁到建筑驱动语义（替换 / 转换 / 追加）；
+        // 不再有卡面写死产出的 spawn_entries；替换不足额时预览与实际都严格钳制。
+        // =================================================================
         private static void CheckP20(CheckReport report, Ctx ctx)
         {
             var got = new List<string>();
             bool ok = true;
-            void Case(string cardId, string unitId, int count, bool upgraded = false)
+
+            // ① 替换族：1★ 兵营主体 4 名步兵（干净格 A5，远离农场）。
+            //    assault(3) → 3 长枪 + 1 保留步兵；ambush(2) → 2 弩手 + 2 步兵；charge(1) → 1 骑士 + 3 步兵。
+            foreach (var spec in new[]
+            {
+                (Card: "assault", Unit: "alliance_pikeman", Count: 3, Up: false),
+                (Card: "assault", Unit: "alliance_pikeman", Count: 4, Up: true),   // 想要 5，4 人主体只换 4
+                (Card: "ambush", Unit: "alliance_crossbowman", Count: 2, Up: false),
+                (Card: "charge", Unit: "alliance_knight", Count: 1, Up: false),
+            })
             {
                 BoardSession b = NewBoard(ctx, 2026122000 + got.Count, null, false);
-                BuildAt(b, "build_barracks", A5);   // 远离农场的干净格
-                b.GrantBuildingActions(A5, 1);
-                CardInstance card = Give(b, cardId, upgraded);
+                BuildAt(b, "build_barracks", A5);
+                CardInstance card = Give(b, spec.Card, spec.Up);
                 ProductionPreview pv = b.PreviewProduction(card.Token, A5);
-                int n = SumUnits(pv, unitId);
-                got.Add($"{cardId}{(upgraded ? "+" : "")}:{n}");
-                ok &= pv.Valid && n == count;
+                int replaced = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Replaced).Sum(r => r.Squad.Units);
+                int left = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.ReplacedLeft).Sum(r => r.Squad.Units);
+                int wantLeft = 4 - spec.Count;
+                PlayResult play = b.PlayAt(card.Token, A5);
+                int playedReplaced = b.Match.Army.Where(x => x.Origin == ProductionOrigins.Replaced).Sum(x => x.Units);
+                int playedLeft = b.Match.Army.Where(x => x.Origin == ProductionOrigins.ReplacedLeft).Sum(x => x.Units);
+                bool one = pv.Valid && SumUnits(pv, spec.Unit) == spec.Count && replaced == spec.Count &&
+                           left == wantLeft && play.Ok && playedReplaced == spec.Count && playedLeft == wantLeft;
+                got.Add($"{spec.Card}{(spec.Up ? "+" : "")}:{replaced}+{left}left");
+                ok &= one;
             }
-            Case("assault", "alliance_pikeman", 3);
-            Case("assault", "alliance_pikeman", 5, true);
-            Case("ambush", "alliance_crossbowman", 2);
-            Case("charge", "alliance_knight", 1);
-            // 旧特殊牌 + 附魔：活力 +2 只加第一条主体。
+
+            // ② 替换钳制（正式卡）：ambush+ 想要 4 名弩手，但 1★ 靶场主体只有 2 名 → 预览/实产都只换 2。
+            {
+                BoardSession b = NewBoard(ctx, 2026122020, null, false);
+                BuildAt(b, "build_archery_range", A5);
+                CardInstance card = Give(b, "ambush", true);
+                ProductionPreview pv = b.PreviewProduction(card.Token, A5);
+                int replaced = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Replaced).Sum(r => r.Squad.Units);
+                int left = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.ReplacedLeft).Sum(r => r.Squad.Units);
+                PlayResult play = b.PlayAt(card.Token, A5);
+                bool clamp = pv.Valid && replaced == 2 && left == 0 && SumUnits(pv, "alliance_crossbowman") == 2 &&
+                             play.Ok && play.Produced == 2 &&
+                             b.Match.Army.Where(x => ProductionOrigins.IsBody(x.Origin)).Sum(x => x.Units) == 2;
+                got.Add($"ambush+@range1:{replaced}+{left}left played={play.Produced}");
+                ok &= clamp;
+            }
+
+            // ③ 转换族：conscript = 2 步兵 + 2 弩手（两条 converted），农场给养另成 external_farm 且不被覆盖。
+            {
+                BoardSession b = NewBoard(ctx, 2026122030);   // A1 农场 + A2 兵营 + A4 哨塔
+                CardInstance card = Give(b, "conscript");
+                ProductionPreview pv = b.PreviewProduction(card.Token, A2);
+                int convFoot = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Converted && r.Squad.UnitId == "alliance_footman").Sum(r => r.Squad.Units);
+                int convCross = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Converted && r.Squad.UnitId == "alliance_crossbowman").Sum(r => r.Squad.Units);
+                int farm = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.ExternalFarm).Sum(r => r.Squad.Units);
+                PlayResult play = b.PlayAt(card.Token, A2);
+                bool conv = pv.Valid && convFoot == 2 && convCross == 2 && farm == 2 && play.Ok && play.Produced == 6 &&
+                            pv.Rows.Where(r => ProductionOrigins.IsBody(r.Squad.Origin)).All(r => r.Squad.Origin == ProductionOrigins.Converted);
+                got.Add($"conscript:conv{convFoot}+{convCross},farm{farm}");
+                ok &= conv;
+            }
+
+            // ④ 追加族：recruiter = 原主体 4 步兵保留 + 追加 3 民兵（继承星级）。
+            {
+                BoardSession b = NewBoard(ctx, 2026122040, null, false);
+                BuildAt(b, "build_barracks", A5);
+                CardInstance card = Give(b, "recruiter");
+                ProductionPreview pv = b.PreviewProduction(card.Token, A5);
+                int baseFoot = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Base && r.Squad.UnitId == "alliance_footman").Sum(r => r.Squad.Units);
+                int addMilitia = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.CommandAdd && r.Squad.UnitId == "alliance_militia").Sum(r => r.Squad.Units);
+                PlayResult play = b.PlayAt(card.Token, A5);
+                bool add = pv.Valid && baseFoot == 4 && addMilitia == 3 && play.Ok && play.Produced == 7;
+                got.Add($"recruiter:base{baseFoot}+add{addMilitia}");
+                ok &= add;
+            }
+
+            // ⑤ 工事族（内部 convert，不显示征募修饰词）：哨塔 1★ → hold_fast 换 3 箭塔 / resolve 换 1 箭塔。
+            {
+                BoardSession b = NewBoard(ctx, 2026122050);   // A4 哨塔
+                CardInstance hold = Give(b, "hold_fast");
+                ProductionPreview pv = b.PreviewProduction(hold.Token, A4);
+                int arrows = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Converted && r.Squad.UnitId == "arrow_tower_bolt").Sum(r => r.Squad.Units);
+                int baseTowers = pv.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Base).Sum(r => r.Squad.Units);
+                got.Add($"hold_fast:arrow{arrows},base{baseTowers}");
+                ok &= pv.Valid && arrows == 3 && baseTowers == 0 && TowersOf(pv) == 3;
+
+                BoardSession b2 = NewBoard(ctx, 2026122051);
+                CardInstance resolve = Give(b2, "resolve");
+                ProductionPreview pv2 = b2.PreviewProduction(resolve.Token, A4);
+                int arrows2 = pv2.Rows.Where(r => r.Squad.Origin == ProductionOrigins.Converted && r.Squad.UnitId == "arrow_tower_bolt").Sum(r => r.Squad.Units);
+                got.Add($"resolve:arrow{arrows2}");
+                ok &= pv2.Valid && arrows2 == 1 && TowersOf(pv2) == 1;
+            }
+
+            // ⑥ 旧特殊牌 + 附魔：活力 +2 只加第一条主体（替换后的弩手 2 → 4）。
             BoardSession vigorBoard = NewBoard(ctx, 2026122010, null, false);
             BuildAt(vigorBoard, "build_barracks", A5);
             CardInstance vig = Give(vigorBoard, "ambush");
@@ -675,8 +753,9 @@ namespace WarIsland.Model
             int vigUnits = SumUnits(vigPv, "alliance_crossbowman");
             got.Add($"ambush+vigor:{vigUnits}");
             ok &= vigPv.Valid && vigUnits == 4;
+
             report.Expect(ok,
-                "[P20] 旧特殊牌（突击/埋伏/冲锋）与锻造 + / 附魔口径一字不改；混编与旧 spawn_entries 按完整转换执行",
+                "[P20] BATON_05B 迁移：突击/埋伏/冲锋=替换（不足额钳制）、征召=转换（保农场追加）、征募官=追加、坚毅/固守=工事转换",
                 string.Join(" / ", got));
         }
 

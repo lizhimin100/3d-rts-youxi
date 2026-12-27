@@ -607,11 +607,15 @@ namespace WarIsland.Model
             return RunActionResult.Success(cardId);
         }
 
+        /// <summary>
+        /// BATON_05A（StS 奖励流）：跳过**只关闭选牌弹窗** —— 只记 Skipped，不置 Resolved、不入袋。
+        /// 战利品页的「卡牌奖励」入口保持可点（可再次 ChooseRewardCard 选牌）；
+        /// 真正离场时由 <see cref="LeaveReward"/> 清理未领奖励（未选则保持 Skipped 并清空 PendingReward）。
+        /// </summary>
         public RunActionResult SkipRewardCards()
         {
             if (PendingReward == null) return RunActionResult.Fail("no_reward");
             if (PendingReward.Resolved) return RunActionResult.Fail("reward_resolved");
-            PendingReward.Resolved = true;
             PendingReward.Skipped = true;
             return RunActionResult.Success();
         }

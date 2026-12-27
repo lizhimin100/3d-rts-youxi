@@ -630,6 +630,89 @@ static func tt_font(role: String, narrow: bool) -> int:
 
 
 # ===========================================================================
+# 卡面语义关键词（BATON_05B）
+#   独立动作标签 [征募]/[工事] 与正文色字（转换/替换/追加/回响）共用同一组语义色；
+#   悬停侧边关键词小卡的宽度/间距/字号/底色全部读 juice_config.json › card_keywords。
+# ===========================================================================
+const DEFAULT_CK_COLORS := {
+	"recruit": "#D9B55C", "fortify": "#6BA3BE",
+	"convert": "#E08E45", "replace": "#5CB874",
+	"append": "#5BC0DE", "echo": "#B57EDC",
+}
+
+
+static func _ck() -> Dictionary:
+	var v: Variant = config().get("card_keywords", {})
+	return v if v is Dictionary else {}
+
+
+## 关键词语义色：recruit / fortify / convert / replace / append / echo。
+static func ck_color(keyword: String) -> Color:
+	var fallback := String(DEFAULT_CK_COLORS.get(keyword, "#D9B55C"))
+	return _color("card_keywords", keyword + "_color", fallback)
+
+
+static func ck_box_width() -> float:
+	return _num("card_keywords", "box_width", 204.0, 140.0, 340.0)
+
+
+static func ck_box_gap() -> float:
+	return _num("card_keywords", "box_gap", 8.0, 0.0, 24.0)
+
+
+static func ck_card_gap() -> float:
+	return _num("card_keywords", "card_gap", 12.0, 4.0, 40.0)
+
+
+static func ck_safe_margin() -> float:
+	return _num("card_keywords", "safe_margin", 12.0, 0.0, 64.0)
+
+
+static func ck_panel_pad() -> float:
+	return _num("card_keywords", "panel_pad", 12.0, 6.0, 24.0)
+
+
+static func ck_title_size() -> int:
+	return clampi(int(_num("card_keywords", "title_size", 16.0, 10.0, 30.0)), 10, 30)
+
+
+static func ck_body_size() -> int:
+	return clampi(int(_num("card_keywords", "body_size", 13.0, 9.0, 24.0)), 9, 24)
+
+
+static func ck_line_spacing() -> int:
+	return clampi(int(_num("card_keywords", "line_spacing", 4.0, 0.0, 16.0)), 0, 16)
+
+
+static func ck_corner_radius() -> int:
+	return clampi(int(_num("card_keywords", "corner_radius", 6.0, 0.0, 20.0)), 0, 20)
+
+
+static func ck_border_width() -> int:
+	return clampi(int(_num("card_keywords", "border_width", 1.0, 0.0, 4.0)), 0, 4)
+
+
+static func ck_top_bar() -> int:
+	return clampi(int(_num("card_keywords", "top_bar", 3.0, 0.0, 8.0)), 0, 8)
+
+
+static func ck_bg_color() -> Color:
+	return _color("card_keywords", "bg_color", "#10131A")
+
+
+static func ck_bg_alpha() -> float:
+	return _num("card_keywords", "bg_alpha", 0.97, 0.6, 1.0)
+
+
+static func ck_body_color() -> Color:
+	return _color("card_keywords", "body_color", "#EDE6DA")
+
+
+static func ck_border_alpha() -> float:
+	return _num("card_keywords", "border_alpha", 0.72, 0.2, 1.0)
+
+
+# ===========================================================================
 # 战后结算光团（2026-12-05 BATON_8）
 #   原地悬停光团 / RTS 框选 / 贝塞尔瞄准 / 蓄力连珠 / 顿帧 / 白闪 / 跳字 / 碎裂
 #   全部读 juice_config.json 的 allocation 块；缺字段一律回落本文件默认值。
@@ -2594,6 +2677,15 @@ static func pop_punch_sec() -> float:
 
 static func av() -> Dictionary:
 	return config().av01
+
+## BATON_05A：阶段/场景转场黑幕参数（缺字段由场景脚本回落 @export 默认值）。
+static func transition_cfg() -> Dictionary:
+	return _section("transition")
+
+## BATON_05A：战斗期保留手牌折叠横带参数（scale / step_px / bottom_inset / alpha / fold_sec / restore_sec）。
+static func hand_fold() -> Dictionary:
+	return _section("hand_fold")
+
 
 static func audio_mix() -> Dictionary:
 	return config().audio

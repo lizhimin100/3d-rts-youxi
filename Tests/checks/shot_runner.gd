@@ -48,6 +48,13 @@ func _run() -> void:
 		_fail("没有这个画面：%s（现有：%s）" % [_screen, ", ".join(recipes.keys())])
 		return
 	var recipe: Dictionary = recipes[_screen]
+	# 复用带断言的真实建营、打牌步骤，避免复制坐标与数值。
+	if recipe.has("steps_from"):
+		var source: Dictionary = recipes.get(recipe.steps_from, {})
+		if not source.has("steps") or source.steps.is_empty():
+			_fail("找不到前置操作 " + str(recipe.steps_from))
+			return
+		recipe.steps = source.steps
 	# --- 可选：把客户区钉成精确像素（1920x1080 会被任务栏裁成 1061，验收要的是原尺寸）---
 	var size_arg := _arg("--shot-size")
 	if not size_arg.is_empty():
@@ -739,6 +746,23 @@ func _run_hovers(jobs: Array) -> bool:
 				_fail("悬停目标控件不存在：" + what)
 				return false
 			at = (n as Control).get_global_rect().get_center()
+			if jd.has("child"):
+				var part := n.find_child(str(jd.child), true, false) as Control
+				if part == null or not part.is_visible_in_tree():
+					_fail("找不到悬停区域 " + str(jd.child))
+					return false
+				at = part.get_global_rect().get_center()
+				if jd.has("keyword"):
+					at = n.call("keyword_center", String(jd.keyword))
+				elif jd.has("line"):
+					var body := part as RichTextLabel
+					var line := int(jd.line)
+					if body == null or line >= body.get_line_count():
+						_fail("找不到目标正文行")
+						return false
+					at = body.get_global_transform() * Vector2(body.get_theme_font_size("normal_font_size") * 0.75,
+							body.get_line_offset(line) + body.get_line_height(line) * 0.5)
+				what += "/" + str(jd.child)
 		elif jd.has("tile"):
 			what = "tile %d" % int(jd["tile"])
 			if not _scene.has_method("screen_pos_of_tile"):
@@ -765,7 +789,7 @@ func _run_hovers(jobs: Array) -> bool:
 			_fail("悬停 %s 找不到屏幕坐标" % what)
 			return false
 		print("[shot] hover %s at %s" % [what, str(at)])
-		_push_motion(at)
+		_push_motion(at, true)
 		await get_tree().create_timer(float(jd.get("wait", 0.45))).timeout
 		var expect_name := String(jd.get("expect", ""))
 		if not expect_name.is_empty() and not _shown(expect_name):
@@ -1090,6 +1114,14 @@ func _run_calls(list: Array) -> bool:
 		if not _scene.has_method(meth):
 			_fail("场景没有方法：" + meth)
 			return false
+		if jd.has("await_probe"):
+			var condition: Array = jd.await_probe
+			var deadline := Time.get_ticks_msec() + 5000
+			while not str(_scene.get(condition[0])).contains(str(condition[1])):
+				if Time.get_ticks_msec() >= deadline:
+					_fail("等待动画状态超时 " + str(condition))
+					return false
+				await get_tree().process_frame
 		var ret: Variant = _scene.callv(meth, jd.get("args", []))
 		print("[shot] call %s%s → %s" % [meth, str(jd.get("args", [])), str(ret)])
 		if jd.has("expect_state"):
@@ -1152,8 +1184,13 @@ func _hand_names() -> String:
 	return ", ".join(names)
 
 
-func _push_motion(at: Vector2) -> void:
+var _previous_motion := Vector2.ZERO
+
+func _push_motion(at: Vector2, hover := false) -> void:
 	var mm := InputEventMouseMotion.new()
+	if hover:
+		mm.relative = at - _previous_motion
+		_previous_motion = at
 	mm.position = at
 	mm.global_position = at
 	get_viewport().push_input(mm, true)

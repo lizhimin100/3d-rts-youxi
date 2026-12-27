@@ -1257,6 +1257,7 @@ namespace WarIsland.Bridge
             foreach (CardInstance inst in list)
             {
                 if (!session.Board.Cfg.Cards.TryGetValue(inst.DefId, out CardDef card)) continue;
+                var keywords = CardSemantics.KeywordsOf(card, inst.Upgraded, inst.EnchantEffect);
                 arr.Add(new Godot.Collections.Dictionary
                 {
                     { "token", inst.Token },
@@ -1272,8 +1273,16 @@ namespace WarIsland.Bridge
                     { "free_this_turn", inst.FreeThisTurn },
                     { "cost_cp", session.Match.CostOf(inst) },
                     { "building_id", card.Building },
-                    { "unit_id", card.Unit },
+                    { "unit_id", card.PrimaryUnitIdOf(inst.Upgraded) },
                     { "target_mode", card.TargetMode },
+                    // BATON_05B：牌堆预览也走同一份语义（动作标签 + 去重关键词）+ 附魔快照。
+                    { "action_tag", CardSemantics.ActionTagOf(card, inst.Upgraded) },
+                    { "keywords", ToGodotArray(keywords) },
+                    { "enchantment_id", inst.EnchantId },
+                    { "enchantment_name_key", inst.EnchantNameKey },
+                    { "enchantment_desc_key", inst.EnchantDescKey },
+                    { "enchantment_effect", inst.EnchantEffect },
+                    { "enchantment_icon", inst.EnchantIcon },
                 });
             }
             return arr;
@@ -1987,6 +1996,9 @@ namespace WarIsland.Bridge
                         { "spawn_towers", spawnTowers },
                         { "apply_statuses", statuses },
                         { "value", e.Intent.Value },
+                        { "magic_ranged", e.MagicRanged },
+                        { "attack_population", e.AttackPopulation },
+                        { "fortification_count", e.FortificationCount },
                         { "attack_count", e.Intent.AttackCount },
                         { "block", e.Intent.Block },
                         { "towers", e.Intent.TowerCount },
@@ -2428,6 +2440,9 @@ namespace WarIsland.Bridge
                     { "enchantment_desc_key", c.EnchantDescKey },
                     { "enchantment_icon", c.EnchantIcon },
                     { "enchantment_effect", c.EnchantEffect },
+                    // BATON_05B：卡面独立动作标签 + 语义关键词（全部来自 Model/Planning/CardSemantics.cs）
+                    { "action_tag", c.ActionTag },
+                    { "keywords", ToGodotArray(c.Keywords) },
                 });
             }
             return arr;
@@ -5683,6 +5698,21 @@ namespace WarIsland.Bridge
         public Godot.Collections.Dictionary TextContext(string kind, Godot.Collections.Dictionary row, Godot.Collections.Dictionary related = null)
         {
             var ctx = TextContexts.For(kind ?? "", ToPlainDict(row), ToRelated(related));
+            var d = new Godot.Collections.Dictionary();
+            foreach (var kv in ctx) d[kv.Key] = kv.Value;
+            return d;
+        }
+
+        /// <summary>
+        /// BATON_05B：锻造（+）版本的文案变量上下文 —— 把 `upgrade{}` 覆盖字段叠到卡牌行上
+        /// 再走同一个 TextContexts.For，因此 `{count}`（如突击+ 5 名）与普通版同一份解析。
+        /// </summary>
+        public Godot.Collections.Dictionary TextContextVariant(string kind, Godot.Collections.Dictionary row, bool upgraded,
+            Godot.Collections.Dictionary related = null)
+        {
+            var plain = ToPlainDict(row);
+            if (upgraded) plain = TextContexts.WithUpgrade(plain);
+            var ctx = TextContexts.For(kind ?? "", plain, ToRelated(related));
             var d = new Godot.Collections.Dictionary();
             foreach (var kv in ctx) d[kv.Key] = kv.Value;
             return d;

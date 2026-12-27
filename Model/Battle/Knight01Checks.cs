@@ -232,7 +232,8 @@ namespace WarIsland.Model
             {
                 foreach (bool upgraded in new[] { false, true })
                 {
-                    var list = kv.Value.SpawnEntriesOf(upgraded);
+                    // BATON_05B：卡牌产出统一读 ProductionEntriesOf（覆盖 production.entries 与旧 spawn_entries）。
+                    var list = kv.Value.ProductionEntriesOf(upgraded);
                     for (int i = 0; i < list.Count; i++)
                     {
                         if (list[i].UnitId != Knight) continue;
@@ -246,20 +247,22 @@ namespace WarIsland.Model
             }
             else
             {
-                var baseEntries = charge.SpawnEntriesOf(false);
-                var plusEntries = charge.SpawnEntriesOf(true);
+                var baseEntries = charge.ProductionEntriesOf(false);
+                var plusEntries = charge.ProductionEntriesOf(true);
+                if (charge.ProductionModeOf(false) != ProductionModes.Replace)
+                    badKnight.Add("mode=" + charge.ProductionModeOf(false));
                 if (baseEntries.Count != 1 || baseEntries[0].UnitId != Knight || baseEntries[0].Count != 1)
-                    badKnight.Add("base=" + Describe(baseEntries));
+                    badKnight.Add("base=" + Describe(charge, false));
                 if (plusEntries.Count != 1 || plusEntries[0].UnitId != Knight || plusEntries[0].Count != 2)
-                    badKnight.Add("plus=" + Describe(plusEntries));
+                    badKnight.Add("plus=" + Describe(charge, true));
                 if (charge.CostCpOf(false) != 2) badKnight.Add("cost=" + charge.CostCpOf(false));
             }
             report.Expect(badKnight.Count == 0,
-                "[K04] 冲锋卡（含 + 版）是唯一的骑士生产入口，且只产 alliance_knight",
+                "[K04] 冲锋卡（含 + 版）是唯一的骑士生产入口（替换 1/2 名主体），且只产 alliance_knight",
                 string.Join(" ", badKnight));
         }
 
-        /// <summary>卡池扫描（正反两用）：返回所有"禁止出现的兵种"掉落点。</summary>
+        /// <summary>卡池扫描（正反两用）：返回所有"禁止出现的兵种"掉落点（production.entries 唯一口径）。</summary>
         private static List<string> ScanForbiddenProduction(PlanningConfig planning, params string[] forbidden)
         {
             var bad = new List<string>();
@@ -267,7 +270,7 @@ namespace WarIsland.Model
             {
                 foreach (bool upgraded in new[] { false, true })
                 {
-                    var list = kv.Value.SpawnEntriesOf(upgraded);
+                    var list = kv.Value.ProductionEntriesOf(upgraded);
                     for (int i = 0; i < list.Count; i++)
                     {
                         for (int f = 0; f < forbidden.Length; f++)
@@ -744,6 +747,14 @@ namespace WarIsland.Model
             return string.Join("+", parts);
         }
 
+        private static string Describe(CardDef card, bool upgraded)
+        {
+            var parts = new List<string>();
+            var list = card.ProductionEntriesOf(upgraded);
+            for (int i = 0; i < list.Count; i++) parts.Add(list[i].Describe());
+            return (card.ProductionModeOf(upgraded) + ":" + string.Join("+", parts)).TrimEnd(':');
+        }
+
         private static string DescribeHits(List<Hit> hits)
         {
             var parts = new List<string>();
@@ -817,7 +828,10 @@ namespace WarIsland.Model
 
         private static void SetFirstSpawnUnit(IDictionary<string, object> card, string unitId)
         {
-            List<object> entries = JVal.List(card, "spawn_entries");
+            // BATON_05B：卡牌产出以 production.entries 为唯一口径；旧 spawn_entries 只作兜底。
+            IDictionary<string, object> prod = JVal.Dict(card, "production");
+            List<object> entries = prod != null ? JVal.List(prod, "entries") : null;
+            if (entries == null || entries.Count == 0) entries = JVal.List(card, "spawn_entries");
             if (entries == null || entries.Count == 0) return;
             IDictionary<string, object> first = JVal.AsDict(entries[0]);
             if (first != null) first["unit_id"] = unitId;

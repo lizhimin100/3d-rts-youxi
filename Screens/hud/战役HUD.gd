@@ -60,6 +60,7 @@ const BEAT_BEFORE_TRANSITION := 0.10
 var _root: Node = null
 
 var _hand_sig := ""
+var _playing_card := false
 ## CP 闪红/轻震（出牌被拒 INSUFFICIENT_CP 时的那一下）
 var _cp_tween: Tween = null
 var _flash: Tween = null
@@ -78,9 +79,8 @@ var _last_status := ""
 var _announced_phase := ""
 ## 结束规划的当前环节（见 FLOW_* 常量）
 var _flow := FLOW_IDLE
-## 牌堆计数"逐张扣减/累加"的进行中标记（>0 时 10Hz 刷新不覆盖标签，避免数字瞬间跳满）
-var _draw_tick_guard := 0
-var _discard_tick_guard := 0
+## 实际从抽牌堆起飞的次数，供交互回归区分同名牌误补与真正抽牌。
+var _draw_flights := 0
 ## 重洗演出播过几次（探针给截图/自检读：证明"抽空才洗"的演出真的播了）
 var _reshuffle_shows := 0
 ## BATON_11：玩家战败反击期间的血量预览（>=0 时覆盖 view.player_hp，逐颗光团扣减）。
@@ -155,6 +155,8 @@ var _pop_base_taken := false
 @onready var _pile_viewer: Control = %DeckPileViewer
 ## BATON_7 连环可移入悬浮说明引擎（z_index 100：高于敌人/意图/光点，低于牌堆弹窗 200 与结算 210）
 @onready var _tooltip: Control = %NestedTooltipManager
+## BATON_05B Slay-the-Spire 式次要关键词小卡（z_index 250：盖过牌堆预览弹窗 200，低于选牌条 300）
+@onready var _kw_tip: Control = %CardKeywordTooltip
 ## 顶栏 Z3 回合位（阶段横幅的收尾落点；到达时脉冲一次）
 @onready var _round_block: Control = %RoundBlock
 ## 顶栏配重用的左右两组（敌人迁出后必须量真实宽度，不能再写死 5 区等宽）
@@ -181,14 +183,14 @@ var _info_desc: Label = null
 
 
 var _skip: Button
-var _retained := Label.new()
-
-
 func dock_probe() -> String:
-	return "%s badge=%d skip=%d" % [_anim.call("dock_probe"), int(_retained.visible), int(_skip.visible)]
+	return "%s skip=%d" % [_anim.call("dock_probe"), int(_skip.visible)]
 
+
+@onready var _tooltip_z: int = _tooltip.z_index
 
 func _ready() -> void:
+	_blueprint_bar.detail_requested.connect(show_tile_chain)
 	_anim.call("capture_hand_layout")
 	_skip = _speed_btn.duplicate() as Button
 	_skip.name = "SkipBattle"
@@ -197,19 +199,6 @@ func _ready() -> void:
 	_skip.disabled = true
 	_speed_btn.get_parent().add_child(_skip)
 	_skip.pressed.connect(func() -> void: _call_root("skip_battle"))
-	add_child(_retained)
-	_retained.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_retained.position += Vector2(-92, -46)
-	_retained.size = Vector2(184, 36)
-	_retained.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_retained.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_retained.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_retained.add_theme_color_override("font_color", Color("D9B55C"))
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color("16120F")
-	bg.set_corner_radius_all(8)
-	_retained.add_theme_stylebox_override("normal", bg)
-	_retained.hide()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# CanvasLayer 下的 Control 拿不到父级尺寸，必须自己铺满视口
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -244,6 +233,8 @@ func _ready() -> void:
 	_wire_buttons()
 	_wire_anim()
 	_wire_stacks()
+	if _pile_viewer != null and _pile_viewer.has_signal("card_hovered"):
+		_pile_viewer.connect("card_hovered", _on_preview_card_hovered)
 	if _picker != null and _picker.has_signal("chosen"):
 		_picker.connect("chosen", _on_abolish_chosen)
 	_result_panel.visible = false
@@ -323,6 +314,7 @@ func _open_pile(kind: String) -> void:
 		metas.append(_pile_card_meta(r as Dictionary))
 	_lock_cards(true)
 	_close_tooltips()
+	_hide_keyword_tooltip_all()
 	if not _pile_viewer.closed.is_connected(_on_pile_closed):
 		_pile_viewer.closed.connect(_on_pile_closed)
 	_pile_viewer.call("open", kind, metas, bool(data.get("shuffled", false)))
@@ -346,6 +338,8 @@ func _open_run_deck() -> void:
 
 
 func _on_pile_closed() -> void:
+	_tooltip.z_index = _tooltip_z
+	_hide_keyword_tooltip_all()
 	if _flow == FLOW_IDLE:
 		_lock_cards(false)
 
@@ -359,6 +353,7 @@ func is_modal_open() -> bool:
 func close_pile_viewer() -> bool:
 	if _pile_viewer == null or not bool(_pile_viewer.call("is_open")):
 		return false
+	_hide_keyword_tooltip_all()
 	_pile_viewer.call("close_now")
 	return true
 
@@ -372,7 +367,9 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 	var star := int(row.get("star", 1))
 	var free := bool(row.get("free_this_turn", false))
 	var upgraded := bool(row.get("upgraded", false))
-	var card_vars := _vars("card", card_id)
+	var card_vars := _vars("card_plus" if upgraded else "card", card_id)
+	if card_vars.is_empty():
+		card_vars = _vars("card", card_id)
 	var name_key := String(row.get("name_key", ""))
 	if name_key.is_empty():
 		name_key = "card." + card_id
@@ -401,8 +398,10 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 		if not ed_key.is_empty() and I18n.has(ed_key):
 			enchant_desc = I18n.t(ed_key)
 		if enchant_name.is_empty():
-			enchant_name = enchant_id
-		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("run.card.enchant_tag", {"name": enchant_name})
+			enchant_name = I18n.t("kw_echo_name") if row.get("enchantment_effect", "") == "echo" else enchant_id
+	var enchant_effect := String(row.get("enchantment_effect", ""))
+	var action_tag := _card_action_tag(row, card_vars)
+	var keywords := _card_keywords(row, card_vars, enchant_effect)
 	return {
 		"card_id": card_id,
 		"kind": kind,
@@ -421,9 +420,12 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 		"desc": desc,
 		"tip": "",
 		"art": _card_icon(kind, d, _last_extra),
+		"action_tag": action_tag,
+		"keywords": keywords,
 		"enchantment_id": enchant_id,
 		"enchantment_name": enchant_name,
 		"enchantment_desc": enchant_desc,
+		"enchantment_effect": enchant_effect,
 		"enchantment_icon": String(row.get("enchantment_icon", "")),
 	}
 
@@ -440,7 +442,6 @@ func _wire_anim() -> void:
 	_anim.connect("selection_changed", _on_selection_changed)
 	_anim.connect("aim_changed", _on_aim_changed)
 	# 2026-12-05 BATON_8：每张牌真的落进弃牌堆 → 计数 +1（配合牌堆弹跳，读数不"瞬间跳满"）
-	_anim.connect("discard_landed", _on_card_discarded)
 
 
 ## 3D 棋盘上的高亮跟着拖拽走（格子判定在 Model，画在棋盘层）。
@@ -962,6 +963,7 @@ func begin_end_planning() -> bool:
 	if _anim == null or not is_instance_valid(_anim):
 		return false
 	_flow = FLOW_CLOSING
+	_hide_keyword_tooltip_all()
 	_lock_cards(true)
 	_start_btn.disabled = true
 	_hand_sig = ""
@@ -982,6 +984,8 @@ func _run_end_planning_sequence() -> void:
 
 ## 手牌锁：收牌途中不许再拿起任何一张（也不许弹 tooltip）。
 func _lock_cards(on: bool) -> void:
+	if on:
+		_hide_keyword_tooltip_all()
 	if _anim != null and is_instance_valid(_anim):
 		_anim.call("set_locked", on)
 
@@ -1060,6 +1064,9 @@ func refresh(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 	_last_state = state
 	_last_phase = phase
 	_last_extra = extra
+	# BATON_05B：阶段切换 / 收牌换场 / 结算期间，关键词小卡零延迟收起（绝不跨阶段滞留）。
+	if phase != PHASE_PLANNING or _flow != FLOW_IDLE:
+		_hide_keyword_tooltip_all()
 	_text_vars = extra.get("text_vars", _text_vars)
 	_refresh_top(state, view, phase, seconds, extra)
 	_refresh_bottom(state, phase, extra)
@@ -1084,6 +1091,7 @@ func _refresh_blueprint(_state: Dictionary, phase: String, extra: Dictionary) ->
 	var bp: Dictionary = extra.get("blueprint_state", {})
 	var buildings: Dictionary = extra.get("buildings", {})
 	_blueprint_bar.call("apply", bp, buildings, phase, phase != PHASE_PLANNING)
+	_blueprint_bar.visible = not phase.begins_with("allocation")
 
 
 ## 常驻蓝图栏节点（战役战场接线拖放信号用）。
@@ -1356,10 +1364,10 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 		_pop_flash()
 	_pop_last = pop
 	_pop_value.text = str(pop)
-	if _draw_tick_guard <= 0:
-		_draw_value.text = str(int(state.get("draw_pile", 0)))
-	if _discard_tick_guard <= 0:
-		_discard_value.text = str(int(state.get("discard_pile", 0)))
+	# BATON_05A：抽牌堆读数**只认 Model 快照**（不再由本地逐张新建手牌节点扣减 ——
+	# 三合一返牌 / 外部发牌 / 跨轮 token 变化都曾被误扣成「凭空少抽一张」）。
+	_draw_value.text = str(int(state.get("draw_pile", 0)))
+	_discard_value.text = str(int(state.get("discard_pile", 0)))
 	_draw_icon.tooltip_text = I18n.t("battle.hud.deck_tip", {"n": int(state.get("draw_pile", 0))})
 	_discard_icon.tooltip_text = I18n.t("battle.hud.discard_tip", {"n": int(state.get("discard_pile", 0))})
 	# 消耗堆：数量 > 0 才出现（建造牌打出后进这里）
@@ -1368,12 +1376,8 @@ func _refresh_bottom(state: Dictionary, phase: String, extra: Dictionary) -> voi
 		_exhaust_stack.visible = exhaust > 0 and phase == PHASE_PLANNING
 		_exhaust_value.text = str(exhaust)
 		_exhaust_icon.tooltip_text = I18n.t("battle.hud.exhaust_tip", {"n": exhaust})
-	# 战斗期手牌区收成一条窄带（少挡战场），规划期还原；分伤期整条收走（面板要位置）
-	# 矮屏（窗口物理高度 < 960）规划期再多留一截：整排卡牌会放大 1.22 倍（见 手牌区.gd）
+	# 只随阶段移动整排手牌，不改变扇形布局。
 	_anim.call("dock_hand", phase != PHASE_PLANNING)
-	var count := int(state.get("hand_count", 0))
-	_retained.visible = phase in ["battle", "allocation"] and count > 0
-	_retained.text = I18n.t("hud_hand_retained_combat", {"count": count})
 
 
 ## 矮屏吗（按**窗口物理高度**判断，不能只看视口：1600×720 的视口高度仍是 1080）
@@ -1502,7 +1506,7 @@ func _flash_cp() -> void:
 func _sync_hand(state: Dictionary, phase: String, extra: Dictionary) -> void:
 	# 收牌途中（flow != idle）：Model 的手牌还没变，但动画层已经把牌全飞走了。
 	# 这时再同步一次就会把刚飞出去的牌"凭空补回来" —— 必须整段跳过。
-	if _flow != FLOW_IDLE:
+	if _playing_card or _flow != FLOW_IDLE:
 		return
 	if _anim != null and (bool(_anim.call("is_dragging")) or bool(_anim.call("is_selected"))):
 		return
@@ -1574,31 +1578,12 @@ func _fill_hand(hand: Array, state: Dictionary, phase: String, extra: Dictionary
 				# 重洗演出从"上一张落定"那一刻开始，然后把剩余牌的飞入整体推后。
 				var at := maxf(delay - stagger, 0.0) + Juice.card_draw_duration()
 				delay = at + float(_anim.call("shuffle_back", at))
+			_draw_flights += 1
 			_anim.call("fly_from_draw", card, delay)
-			_tick_draw_count(1, delay)
+			if source_ok and String(sources[i]) in ["draw", "reshuffle"] \
+					and not bool(meta.get("free_this_turn", false)):
+				create_tween().tween_callback(_anim.pulse_draw).set_delay(delay)
 			delay += stagger
-
-
-## 抽牌堆计数：从当前显示值开始，每张 -1（`delay` = 这张牌离堆的时刻）。
-func _tick_draw_count(n: int, delay: float) -> void:
-	var steps := maxi(n, 1)
-	_draw_tick_guard += 1
-	var tw := create_tween()
-	tw.tween_interval(maxf(delay, 0.0))
-	for i in steps:
-		tw.tween_callback(func() -> void:
-			_draw_value.text = str(maxi(int(_draw_value.text) - 1, 0)))
-		tw.tween_interval(Juice.card_draw_stagger())
-	tw.tween_callback(func() -> void: _draw_tick_guard = maxi(_draw_tick_guard - 1, 0))
-
-
-## 弃牌堆计数：每有一张牌真的落进牌堆就 +1（动画层的 discard_landed 驱动）。
-func _on_card_discarded() -> void:
-	_discard_tick_guard += 1
-	_discard_value.text = str(int(_discard_value.text) + 1)
-	var tw := create_tween()
-	tw.tween_interval(0.26)
-	tw.tween_callback(func() -> void: _discard_tick_guard = maxi(_discard_tick_guard - 1, 0))
 
 
 func _draw_delay() -> float:
@@ -1683,8 +1668,11 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 	var reason := String(row.get("reason", "ok"))
 	if not row.is_empty() and phase != PHASE_PLANNING:
 		reason = "not_in_hand"
-	var card_vars := _vars("card", card_id)
 	var upgraded := bool(row.get("upgraded", false))
+	# BATON_05B：锻造版用 card_plus 变量（{count}/{count2}/{value2} 已按 upgrade 覆盖解析）。
+	var card_vars := _vars("card_plus" if upgraded else "card", card_id)
+	if card_vars.is_empty():
+		card_vars = _vars("card", card_id)
 	var name_key := String(row.get("name_key", ""))
 	if name_key.is_empty():
 		name_key = "card." + card_id
@@ -1713,8 +1701,11 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		if not ed_key.is_empty() and I18n.has(ed_key):
 			enchant_desc = I18n.t(ed_key)
 		if enchant_name.is_empty():
-			enchant_name = enchant_id
-		tag_line += ("" if tag_line.is_empty() else " · ") + I18n.t("run.card.enchant_tag", {"name": enchant_name})
+			enchant_name = I18n.t("kw_echo_name") if row.get("enchantment_effect", "") == "echo" else enchant_id
+	# BATON_05B：语义标签与关键词只读 Model 下发（手牌行 / 文本上下文），界面不按 id 或文案猜。
+	var enchant_effect := String(row.get("enchantment_effect", ""))
+	var action_tag := _card_action_tag(row, card_vars)
+	var keywords := _card_keywords(row, card_vars, enchant_effect)
 	return {
 		"card_id": token,
 		"kind": kind,
@@ -1734,11 +1725,40 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"desc": desc,
 		"tip": I18n.tc(name_key + ".tip", card_vars) if I18n.has(name_key + ".tip") else "",
 		"art": _card_icon(kind, d, extra),
+		"action_tag": action_tag,
+		"keywords": keywords,
 		"enchantment_id": enchant_id,
 		"enchantment_name": enchant_name,
 		"enchantment_desc": enchant_desc,
+		"enchantment_effect": enchant_effect,
 		"enchantment_icon": String(row.get("enchantment_icon", "")),
 	}
+
+
+## BATON_05B：动作标签（recruit / fortify / ""）取自行里 Model 给的值，旧输入回落 card_vars。
+func _card_action_tag(row: Dictionary, card_vars: Dictionary) -> String:
+	if row.has("action_tag"):
+		return String(row.get("action_tag", ""))
+	return String(card_vars.get("action_tag", ""))
+
+
+## BATON_05B：去重关键词列表（手牌行给全量含 echo；否则读 card_vars.keywords，再补 echo 附魔）。
+func _card_keywords(row: Dictionary, card_vars: Dictionary, enchant_effect: String) -> Array:
+	var out: Array = []
+	var raw: Variant = row.get("keywords", null)
+	if raw is Array:
+		for item in (raw as Array):
+			var kw := String(item)
+			if not kw.is_empty() and not out.has(kw):
+				out.append(kw)
+	else:
+		for item in String(card_vars.get("keywords", "")).split(",", false):
+			var kw2 := String(item)
+			if not kw2.is_empty() and not out.has(kw2):
+				out.append(kw2)
+	if enchant_effect == "echo" and not out.has("echo"):
+		out.append("echo")
+	return out
 
 
 ## Model 的 card_type（三类：strategy/build/general）→ 卡牌组件的 kind（同名直通）。
@@ -1775,7 +1795,7 @@ func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
 	if kind == "strategy":
 		# 派系条只写「策略」；这一行按**产出的兵种**（spawn_entries + units.is_tower）决定写"产兵"还是"立塔"。
 		var spawn_towers := 0
-		for e in d.get("spawn_entries", []):
+		for e in _def_entries(d):
 			var uid := String((e as Dictionary).get("unit_id", ""))
 			var u: Dictionary = (extra.get("units", {}) as Dictionary).get(uid, {})
 			if bool(u.get("is_tower", false)):
@@ -1810,24 +1830,36 @@ func _card_desc(kind: String, units: int, d: Dictionary, extra: Dictionary,
 func _card_icon(kind: String, d: Dictionary, extra: Dictionary) -> String:
 	if kind == "build":
 		var b: Dictionary = (extra.get("buildings", {}) as Dictionary).get(String(d.get("building", "")), {})
-		return String(b.get("icon_path", ""))
+		return TooltipData.icon_for(String(d.get("building", "")), b)
 	if kind == "general":
 		var s: Dictionary = (extra.get("strategies", {}) as Dictionary).get(String(d.get("effect", "")), {})
 		if not String(s.get("icon_path", "")).is_empty():
 			return String(s.get("icon_path", ""))
-	var entries: Array = d.get("spawn_entries", [])
+	var entries: Array = _def_entries(d)
 	var first_unit := String((entries[0] as Dictionary).get("unit_id", "")) if not entries.is_empty() else ""
 	var u: Dictionary = (extra.get("units", {}) as Dictionary).get(first_unit, {})
-	var icon := String(u.get("icon_path", ""))
+	var icon := TooltipData.icon_for(first_unit, u)
 	if icon.is_empty():
 		icon = String(d.get("icon_path", ""))
 	return icon
+
+
+## BATON_05B：卡牌定义的生产条目 —— 优先 production.entries，旧 spawn_entries 只作兜底。
+func _def_entries(d: Dictionary) -> Array:
+	var prod: Variant = d.get("production", {})
+	if prod is Dictionary:
+		var pents: Variant = (prod as Dictionary).get("entries", [])
+		if pents is Array and not (pents as Array).is_empty():
+			return pents as Array
+	var old: Variant = d.get("spawn_entries", [])
+	return old as Array if old is Array else []
 
 
 # ===========================================================================
 # 卡牌交互：只转发（位置/动画全在 卡牌动画层）
 # ===========================================================================
 func _on_card_pressed(card: Control) -> void:
+	_hide_keyword_tooltip_all()
 	if not bool(card.get("playable")):
 		_reject(card, str(card.get("reject_code")))
 		return
@@ -1835,24 +1867,105 @@ func _on_card_pressed(card: Control) -> void:
 
 
 func _on_card_moved(card: Control, at: Vector2) -> void:
+	if _anim != null and bool(_anim.call("is_dragging")):
+		_hide_keyword_tooltip_all()
 	_anim.call("motion", card, at)
 
 
 func _on_card_released(card: Control, at: Vector2, was_drag: bool) -> void:
+	_hide_keyword_tooltip_all()
 	_anim.call("release", card, at, was_drag)
 
 
 func _on_card_cancelled(card: Control) -> void:
+	_hide_keyword_tooltip_all()
 	_anim.call("cancel", card)
 	_on_aim_changed(0, false)
 
 
 func _on_card_hovered(card: Control, on: bool) -> void:
 	_anim.call("hover", card, on)
+	# BATON_05B：悬停手牌只绑定词条事件；移出立刻收（零残留）。
+	if on:
+		_show_keyword_tooltip(card)
+	else:
+		_hide_keyword_tooltip_for(card)
+
+
+## 牌堆 / 牌组预览弹窗里同样支持关键词小卡（DeckPileViewer 转发预览卡的悬停）。
+func _on_preview_card_hovered(card: Control, on: bool) -> void:
+	if on:
+		_show_keyword_tooltip(card)
+	else:
+		_hide_keyword_tooltip_for(card)
+
+
+## 只在规划期、非拖动 / 非收牌 / 非选牌条时显示；关键词集合原样读卡面上的 Model 下发值。
+## BATON_05B：牌堆 / 牌组预览卡不受"手牌锁"与手牌拖动/选中态约束 —— 打开预览弹窗本身就会锁手牌，
+## 预览卡不是手牌，悬停它照样弹关键词小卡（弹窗关闭 / 预览卡移出时由 closed / _hide_keyword_tooltip_for 收起）。
+func _show_keyword_tooltip(card: Control) -> void:
+	if _flow == FLOW_IDLE and not _anim.call("is_dragging") and not _anim.call("is_selected"):
+		var anchor := card.get_global_rect()
+		if _is_pile_preview_card(card):
+			_tooltip.z_index = _pile_viewer.z_index + 1
+		else:
+			anchor = anchor.expand(Vector2(anchor.get_center().x, _anim.call("release_line_y")))
+		_tooltip.call("open_chain", card.call("primary_info"), anchor)
+	if not card.is_connected("keyword_changed", _on_keyword_changed):
+		card.connect("keyword_changed", _on_keyword_changed)
+
+
+func _on_keyword_changed(card: Control, word: String) -> void:
+	if word.is_empty():
+		_hide_keyword_tooltip_for(card)
+		return
+	if _kw_tip == null or card == null or not is_instance_valid(card):
+		return
+	var preview := _is_pile_preview_card(card)
+	if _flow != FLOW_IDLE or (not preview and _anim != null and bool(_anim.call("is_locked"))):
+		_kw_tip.call("hide_now")
+		return
+	var raw: Variant = card.get("keywords")
+	var kws: Array = raw as Array if raw is Array else []
+	if not kws.has(word) or not card.is_visible_in_tree():
+		_kw_tip.call("hide_now")
+		return
+	# 手牌被拖起或进入单击选定态时，悬停层不是主角 —— 立刻让位（预览卡不参与手牌状态）。
+	if not preview and _anim != null and (bool(_anim.call("is_dragging")) or bool(_anim.call("is_selected"))):
+		_kw_tip.call("hide_now")
+		return
+	var primary := Rect2()
+	if _tooltip.call("current_source") == "card":
+		primary = _tooltip.call("panel_rects").l1
+	_kw_tip.call("show_for_card", card, [word], word, primary)
+
+
+## BATON_05B：这张牌当前是否属于已打开的牌堆 / 牌组预览弹窗（DeckPileViewer 的后代节点）。
+func _is_pile_preview_card(card: Control) -> bool:
+	if _pile_viewer == null or card == null or not is_instance_valid(card):
+		return false
+	if not is_instance_valid(_pile_viewer) or not bool(_pile_viewer.call("is_open")):
+		return false
+	return _pile_viewer.is_ancestor_of(card)
+
+
+func _hide_keyword_tooltip_for(card: Control) -> void:
+	if _kw_tip == null:
+		return
+	if card == null or _kw_tip.call("anchor_card") == card:
+		_kw_tip.call("hide_now")
+
+
+func _hide_keyword_tooltip_all() -> void:
+	if is_instance_valid(_tooltip) and _tooltip.call("current_source") == "card":
+		_tooltip.call("force_close")
+	if _kw_tip != null:
+		_kw_tip.call("hide_now")
 
 
 ## 松手且规则允许：**唯一**的 Model 出牌调用（失败由 Model 给 reason，界面不猜）
 func _on_play_requested(card: Control, tile: int) -> void:
+	_hide_keyword_tooltip_all()
 	var token := str(card.get("card_id"))
 	if _root == null or not _root.has_method("play_card_at"):
 		return
@@ -1860,13 +1973,18 @@ func _on_play_requested(card: Control, tile: int) -> void:
 	var permanent := bool(entry.get("permanent", false))
 	card.set_meta("av_exhaust", entry.get("abolish", false) or entry.get("lifecycle") == "exhaust")
 	var origin := card.get_global_rect().get_center()
+	# 出牌会同步刷新 HUD。同名牌不能先按数量删一张，再移走玩家拖出的那张。
+	if _playing_card or not _anim.call("cards").has(card):
+		return
+	_playing_card = true
 	var res: Dictionary = _root.call("play_card_at", token, tile)
+	_playing_card = false
 	_on_aim_changed(0, false)
 	var play: Dictionary = res.get("play", {})
 	if not bool(play.get("ok", false)):
 		_reject(card, String(play.get("code", "card_unplayable")))
 		return
-	# 手牌同步可能已经把这张牌送去弃牌堆了（Model 状态先变），别重复飞第二遍
+	# 先移走确切的出牌节点，再用最终快照同步一次。
 	AudioManager.cue("card_play_command")
 	if not permanent:
 		var target: Vector2 = _root.call("screen_pos_of_tile", tile) if tile > 0 else origin
@@ -1993,12 +2111,14 @@ func _on_play_rejected(card: Control, _reason: String, code: String) -> void:
 func _on_drag_changed(dragging: bool, _mode: String) -> void:
 	if dragging:
 		_close_tooltips()
+		_hide_keyword_tooltip_all()
 
 
 ## 单击吸附同样算"强交互"：选中一张牌就让悬浮说明立刻让位。
 func _on_selection_changed(active: bool, _mode: String) -> void:
 	if active:
 		_close_tooltips()
+		_hide_keyword_tooltip_all()
 
 
 # ===========================================================================
@@ -2022,7 +2142,7 @@ func probe_text() -> String:
 	# 取消闭环取证：箭头（瞄准曲线）与产兵提示的真实当前态（只读，不影响玩法）。
 	var aim_on := "1" if _anim != null and bool(_anim.call("is_aiming")) else "0"
 	var prod_on := "1" if _ascend_hint != null and _ascend_hint.visible and _production_visible else "0"
-	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d ascend=%s aim_on=%s prod=%s" % [
+	return "cards=%d drag=%s sel=%s tile=%s line=%.0f hw=%.0f k=%.2f aim=%s status=%s cp=%s cp_lines=%d banned=%d top_frames=%d flow=%s banner=%s pile[%s] reshuffle=%d ascend=%s aim_on=%s prod=%s flights=%d piles=%s/%s/%s" % [
 		int(_anim.call("count")) if _anim != null else 0, drag, sel, tile,
 		float(_anim.call("release_line_y")) if _anim != null else 0.0,
 		_hand_area.size.x,
@@ -2030,7 +2150,8 @@ func probe_text() -> String:
 		_cp_value.text if _cp_value != null else "", cp_lines, banned, top_frames,
 		_flow,
 		String(_banner.call("probe_text")) if _banner != null else "banner=off", pile,
-		_reshuffle_shows, ascend, aim_on, prod_on]
+		_reshuffle_shows, ascend, aim_on, prod_on, _draw_flights,
+		_draw_value.text, _discard_value.text, _exhaust_value.text]
 
 
 ## CAMP_REFORGE_05A：拖牌时"这批会产什么"的只读探针（截图/自检断言预览与正式结果一致）。
@@ -2239,6 +2360,20 @@ func close_tooltips(immediate: bool = true) -> void:
 	_close_tooltips(immediate)
 
 
+## BATON_05A：换场/阶段转场开始的强制清场 —— 悬停说明、格子详情、废除选择条、牌堆检视、飘字全部立刻收起，
+## 绝不让旧卡片/旧提示滞留到新场景之上。
+func force_clear_popups() -> void:
+	_close_tooltips(true)
+	_hide_keyword_tooltip_all()
+	hide_tile_detail()
+	if _picker != null and is_instance_valid(_picker) and _picker.has_method("close"):
+		_picker.call("close")
+	if _pile_viewer != null and is_instance_valid(_pile_viewer) and _pile_viewer.has_method("close_now"):
+		_pile_viewer.call("close_now")
+	if _toast != null and is_instance_valid(_toast) and _toast.has_method("clear"):
+		_toast.call("clear")
+
+
 func _close_tooltips(immediate: bool = true) -> void:
 	if _tooltip == null:
 		return
@@ -2258,6 +2393,15 @@ func tooltip_rects() -> Dictionary:
 
 func tooltip_card_rects() -> Array:
 	return _tooltip.call("card_rects") if _tooltip != null else []
+
+
+## BATON_05B：卡牌关键词小卡的运行时读数（截图 / 自检读这一条）。
+func keyword_tooltip_probe() -> String:
+	return String(_kw_tip.call("probe_text")) if _kw_tip != null else "open=0"
+
+
+func keyword_tooltip_rect() -> Rect2:
+	return _kw_tip.call("panel_rect") if _kw_tip != null else Rect2()
 
 
 ## 截图用：重播一次抽牌飞行（纯表现，不改规则状态）。count>0 = 只补最后几张。

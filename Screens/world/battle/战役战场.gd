@@ -81,7 +81,7 @@ const PLAYER_COLOR := Color(0.30, 0.62, 1.00)
 const ENEMY_COLOR := Color(1.00, 0.32, 0.26)
 const TILE_PICK_SLACK := 0.35
 ## 格子详情悬停去抖（秒）：指针在一格上停够这么久才弹浮窗（2026-11-28 第 6 棒）
-const HOVER_DEBOUNCE := 0.12
+var _hover_delay := float(Juice.config().nested_tooltip.hover_sec)
 
 ## 单场时长（秒）。--phase-seconds=N 可以缩短（截图/自检用，正式局必须 60）。
 const ROUND_SECONDS := 60.0
@@ -212,6 +212,9 @@ var focus_card_probe := ""
 ## 当前打开了连环说明的棋盘格（0 = 没有）
 var _chain_tile := 0
 ## 战斗期单体聚焦的 unit id（-1 = 没有）
+var _focus_origin := Vector2.ZERO
+var _focus_candidate := -1
+var _focus_elapsed := 0.0
 var _focus_unit := -1
 ## 说明引擎的数据上下文：unit_defs / star_tiers / status_meta
 var _chain_ctx: Dictionary = {}
@@ -338,6 +341,8 @@ var hud_blueprint_probe := ""
 var board_cells_probe := ""
 ## CAMP_REFORGE_05A 拖牌生产预览探针：`base:alliance_footman×4★1|external_farm:...`（none = 没有预览）。
 var production_probe := "none"
+## BATON_05B：卡牌次要关键词小卡读数（Hover 截图 / 自检断言 open/clip/overlap）。
+var keyword_tooltip_probe := "open=0"
 ## CAMP_REFORGE_05B 支援关系探针：`tile=3 out=2:grain_supply in=none`（悬停/选中/建筑拖动预览读它）。
 var support_probe := "tile=0 out=none in=none"
 # --- 格子详情：悬停（去抖 0.12s）+ 点击锁定（2026-11-28 第 6 棒）---
@@ -1057,6 +1062,8 @@ func _active_ground() -> Callable:
 
 ## 转场：幕布压下来 → 最不透明时换场景 → 淡出。`mid` 里做真正的切换。
 func _play_transition(mid: Callable) -> void:
+	# BATON_05A：转场开始先强制清场（悬停说明 / 敌人气泡 / 浮字 / 拖拽态），再压黑幕。
+	force_clear_popups()
 	if _transition == null or not is_instance_valid(_transition):
 		mid.call()
 		return
@@ -1067,8 +1074,10 @@ func _play_transition(mid: Callable) -> void:
 
 
 func _on_transition_covered() -> void:
-	# 幕布到顶的同一帧：换场景、列阵就位（mid 在 play() 里紧跟着调用）。
-	pass
+	# 黑幕盖满的同一帧：换场景、列阵就位（mid 在 play() 里紧跟着调用）。
+	# 换场落地后放开敌人气泡压制，让新阶段自己的意图气泡正常出现。
+	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.has_method("release_popup_suppression"):
+		_enemy_bar.call("release_popup_suppression")
 
 
 # ===========================================================================
@@ -1166,7 +1175,7 @@ func _update_tile_hover(delta: float) -> void:
 	if _inspector_locked:
 		# 已锁定：悬停不抢锁（换格要点一下才换，避免手抖把锁定的格换掉）
 		return
-	if _hover_timer + 1e-6 < HOVER_DEBOUNCE:
+	if _hover_timer + 1e-6 < _hover_delay:
 		return
 	if tile == _inspector_tile:
 		tile_hover_probe = "hover=1 lock=0 tile=%d" % tile
@@ -1248,113 +1257,17 @@ func _building_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 	var bdef: Dictionary = _building_defs.get(bid, {})
 	var star := int(info.get("star", 0))
 	var strategies: Array = info.get("tags", [])
-	var strategy := String(info.get("tile_strategy", ""))
-	var blocks: Array = []
-	var strat_lines: Array[String] = []
-	for raw in strategies:
-		var sid := String(raw)
-		if sid.is_empty() or not I18n.has("strategy." + sid + ".desc"):
-			continue
-		var line := "%s：%s" % [I18n.t("strategy." + sid), I18n.t("strategy." + sid + ".desc")]
-		if not strat_lines.has(line):
-			strat_lines.append(line)
-	if strat_lines.is_empty() and not strategy.is_empty() and I18n.has("strategy." + strategy + ".desc"):
-		strat_lines.append(I18n.t("strategy." + strategy + ".desc"))
-	var strat_text := "\n".join(strat_lines) if not strat_lines.is_empty() else I18n.t("tooltip.tile.no_strategy")
-	blocks.append({"header_key": "tooltip.tile.strategy_title", "text": strat_text})
-	# CAMP_REFORGE_05B：正式支援关系（支援建筑 → 实际受益建筑；生产建筑 ← 给养/装备/临时工事来源）。
-	var sup_lines: Array[String] = TooltipData.support_lines(info, bool(info.get("support_capable", false)))
-	if not sup_lines.is_empty():
-		blocks.append({"header_key": "tooltip.tile.support_title", "text": "\n".join(sup_lines)})
-	var rows: Array = []
-	var layers: Dictionary = info.get("layers", {})
-	for grant in layers.keys():
-		var n := int(layers[grant])
-		if n <= 0:
-			continue
-		var key := "tile.layer." + String(grant)
-		rows.append({
-			"name": I18n.t(key) if I18n.has(key) else String(grant),
-			"stacks": n,
-			"desc": I18n.t(key + ".desc") if I18n.has(key + ".desc") else "",
-			"tone": "buff",
-		})
-	blocks.append({"header_key": "tooltip.tile.aura_title", "rows": rows,
-		"empty_key": "tooltip.tile.no_aura"})
-	var live: Array[String] = []
-	var ua := int(info.get("units_add", 0))
-	if ua > 0:
-		live.append(I18n.t("tile.stat.units", {"n": ua}))
-	var ra := int(round(float(info.get("range_add", 0.0))))
-	if ra > 0:
-		live.append(I18n.t("tile.stat.range", {"n": ra}))
-	var garrison := int(info.get("garrison_total", 0))
-	if garrison > 0:
-		live.append(I18n.t("tile.stat.garrison", {"n": garrison}))
-	if not live.is_empty():
-		blocks.append({"header_key": "tooltip.tile.live_title", "text": "\n".join(live)})
-	var cards: Array = []
-	cards.append(_building_card(bid, star, strategy, bdef))
+	var payload := TooltipData.building_summary(bid, star, bdef.get("strategies", strategies))
+	payload.merge({"source": "tile", "tile": tile})
+	var support := TooltipData.support_lines(info, bool(info.get("support_capable", false)))
+	if not support.is_empty():
+		payload.tags.append({"title": I18n.t("tooltip.tile.support_title"), "desc": "\n".join(support), "color": "83D8B1"})
 	var uid := _output_unit_of(bid)
-	if not uid.is_empty():
-		cards.append(TooltipData.unit_card(uid, maxi(star, 1), 0, _unit_defs,
-			_chain_ctx.get("star_tiers", {}), _unit_card_vars(uid, star)))
-	var sub := ""
-	var sub_vars := {"star": star}
-	var sub_strategy := strategy
-	if sub_strategy.is_empty() and not strategies.is_empty():
-		sub_strategy = String(strategies[0])
-	if not sub_strategy.is_empty() and I18n.has("strategy." + sub_strategy):
-		sub_vars["strategy"] = I18n.t("strategy." + sub_strategy)
-		sub = I18n.t("tooltip.tile.building_subtitle", sub_vars)
-	return {
-		"source": "tile",
-		"dir": 0,
-		"tile": tile,
-		"title_key": "building." + bid,
-		"title": String(bdef.get("display_name", bid)),
-		"title_vars": {},
-		"subtitle": sub,
-		"l1_blocks": blocks,
-		"l2_title_key": "tooltip.tile.l2_title",
-		"l2_cards": cards,
-		"l2_notes": [],
-	}
+	if not uid.is_empty() and I18n.has("unit." + uid + ".desc"):
+		payload.tags.append({"title": I18n.t("unit." + uid), "desc": I18n.t("unit." + uid + ".desc", _unit_card_vars(uid, star)), "color": "89C9FF"})
+	return payload
 
 
-func _building_card(bid: String, star: int, strategy: String, bdef: Dictionary) -> Dictionary:
-	var chip_key := "tooltip.building.no_chip"
-	var chip_vars := {}
-	var lines: Array = [I18n.t("tooltip.building.star", {"star": star})]
-	# BATON_10：建筑卡只列策略名（极简）；机制细节留给 Level 1 的策略说明。
-	for sid in (bdef.get("strategies", []) as Array):
-		var sid_text := String(sid)
-		if not I18n.has("strategy." + sid_text):
-			continue
-		var sd := _strategy_def(sid_text)
-		var passive := String(sd.get("trigger_mode", "")) == "passive"
-		var key := "tooltip.building.passive" if passive else "tooltip.building.strategy"
-		lines.append(I18n.t(key, {"name": I18n.t("strategy." + sid_text)}))
-		if chip_key == "tooltip.building.no_chip":
-			chip_key = "strategy." + sid_text
-	if not strategy.is_empty() and I18n.has("strategy." + strategy) and chip_key == "tooltip.building.no_chip":
-		chip_key = "strategy." + strategy
-	return {
-		"mode": "building",
-		"id": bid,
-		"name_key": "building." + bid,
-		"name": String(bdef.get("display_name", bid)),
-		"name_vars": text_vars("building", bid),
-		"icon": String(bdef.get("icon_path", "")),
-		"star": star,
-		"chip_key": chip_key,
-		"chip_vars": chip_vars,
-		"desc_key": "building." + bid + ".tip",
-		"detail_lines": lines,
-	}
-
-
-## 策略表查一行（BATON_9：建筑只存 strategies[]，效果全在 tile_strategies）。
 func _strategy_def(sid: String) -> Dictionary:
 	if sid.is_empty():
 		return {}
@@ -1386,7 +1299,7 @@ func _output_unit_of(bid: String) -> String:
 		for eff in (sd.get("effects", []) as Array):
 			var op := String((eff as Dictionary).get("op", ""))
 			var uid := String((eff as Dictionary).get("unit_id", ""))
-			if op == "bonus_spawn" and not uid.is_empty():
+			if op in ["bonus_spawn", "external_add"] and not uid.is_empty():
 				return uid
 	for sid2 in (bdef.get("strategies", []) as Array):
 		var sd2 := _strategy_def(String(sid2))
@@ -1399,37 +1312,10 @@ func _output_unit_of(bid: String) -> String:
 ## 纯空格：只给 Level 1（空格状态 + 相邻可用光环预览），不堆 Level 2。
 func _empty_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 	var placeable := bool(info.get("placeable", false))
-	var rows: Array = []
-	var preview: Dictionary = _mdl.call("CampaignNeighborPreview", _handle, tile, "")
-	for row in preview.get("tiles", []):
-		var d: Dictionary = row
-		var grant := String(d.get("grant", ""))
-		if grant.is_empty():
-			continue
-		var key := "tile.layer." + grant
-		var n := int(d.get("units_add", 0)) + int(d.get("range_add", 0))
-		rows.append({
-			"name": I18n.t(key) if I18n.has(key) else grant,
-			"stacks": maxi(n, 1),
-			"desc": I18n.t(key + ".desc") if I18n.has(key + ".desc") else "",
-			"tone": "buff",
-		})
-	return {
-		"source": "tile",
-		"dir": 0,
-		"tile": tile,
-		"title_key": "tile.empty",
-		"title": I18n.t("tile.empty"),
-		"title_vars": {},
-		"l1_blocks": [
-			{"header_key": "tooltip.tile.empty_title",
-				"text": I18n.t("tile.placeable") if placeable else I18n.t("tile.not_placeable")},
-			{"header_key": "tooltip.tile.aura_title", "rows": rows,
-				"empty_key": "tooltip.tile.no_aura"},
-		],
-		"l2_cards": [],
-		"l2_notes": [],
-	}
+	return {"source": "tile", "tile": tile, "title_key": "tile.empty",
+		"summary": I18n.t("tile.placeable") if placeable else I18n.t("tile.not_placeable"),
+		"tags": [{"title": I18n.t("battle.card.build"), "desc": I18n.t("battle.blueprint.tip_drag")}]}
+
 
 
 # ===========================================================================
@@ -1437,10 +1323,8 @@ func _empty_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 # ===========================================================================
 ## 只在不拖牌、不和说明面板抢指针时拾取；拾取用 Model 的 BattlePickWorld（side=-1 = 不限阵营）。
 func _update_battle_focus(delta: float) -> void:
-	if _active_scene != "battle" or phase_name != "battle" or _switching or _handle == 0:
-		_focus_unit = -1
-		return
-	if _card_busy():
+	if _active_scene != "battle" or phase_name != "battle" or _switching or _handle == 0 or _card_busy():
+		_focus_candidate = -1
 		_focus_unit = -1
 		return
 	if _tooltip != null and is_instance_valid(_tooltip) and bool(_tooltip.call("is_open")):
@@ -1458,17 +1342,24 @@ func _update_battle_focus(delta: float) -> void:
 	if pos.x <= 0.0 and pos.y <= 0.0:
 		return
 	# 先用屏幕空间最近邻（与血条同一个 unproject，塔/单位都成立），再退回地面拾取。
+	# 单兵在延迟期间会移动，鼠标留在起始热区时沿用最初指向的实体。
+	if _focus_candidate > 0 and pos.distance_to(_focus_origin) <= Juice.tt_bridge_px():
+		_focus_elapsed += delta
+		if _focus_elapsed >= _hover_delay:
+			if not _show_focus_for(_focus_candidate):
+				_focus_candidate = -1
+		return
 	var id := _pick_unit_screen(pos)
 	if id <= 0:
 		var g := ground_at_screen(pos)
 		id = int(_mdl.call("BattlePickWorld", _handle, g.x, g.z, -1, 1.1))
 	if id <= 0:
+		_focus_candidate = -1
 		_focus_unit = -1
 		return
-	if id == _focus_unit:
-		return
-	if not _show_focus_for(id):
-		_focus_unit = -1
+	_focus_candidate = id
+	_focus_origin = pos
+	_focus_elapsed = 0.0
 
 
 func _show_focus_for(unit_id: int) -> bool:
@@ -1476,6 +1367,8 @@ func _show_focus_for(unit_id: int) -> bool:
 	if row.is_empty() or not bool(row.get("alive", true)):
 		return false
 	var anchor := _focus_anchor(row)
+	if unit_id == _focus_candidate and anchor.has_area():
+		anchor = anchor.merge(Rect2(_focus_origin - Vector2.ONE, Vector2.ONE * 2.0))
 	if anchor.size.x <= 0.0:
 		return false
 	var uid := String(row.get("unit_id", ""))
@@ -1596,7 +1489,32 @@ func _close_tooltips(immediate: bool = true) -> void:
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("close_tooltips"):
 		_hud.call("close_tooltips", immediate)
 	_chain_tile = 0
+	_focus_candidate = -1
 	_focus_unit = -1
+
+
+## BATON_05A：阶段/场景转场开始的**强制清场**（唯一入口）：
+##   · 棋盘格详情 / 连环悬浮说明 / 施法提示 / 合法格高亮 / 建筑与蓝图拖动全部立刻收起；
+##   · 敌人本体栏所有意图气泡、浮动跳字、累积数字、悬停链强制隐藏并暂时压制；
+##   · HUD 的废除选择条 / 牌堆检视 / 飘字 / 格子详情同步清空；
+##   · 引擎自带 tooltip（PopupPanel）一并收起 —— 绝不把旧悬停卡带进新场景。
+func force_clear_popups() -> void:
+	if _transition != null and is_instance_valid(_transition) and _transition.has_method("dismiss_system_tooltips"):
+		_transition.call("dismiss_system_tooltips")
+	_close_tooltips(true)
+	_clear_tile_detail()
+	_reset_building_drag()
+	_cancel_bp_drag(true)
+	cancel_arm()
+	cancel_selected_card()
+	set_aim_tile(0, "none")
+	_clear_aim()
+	_selected.clear()
+	_selected_tile = 0
+	if _enemy_bar != null and is_instance_valid(_enemy_bar) and _enemy_bar.has_method("force_clear_popups"):
+		_enemy_bar.call("force_clear_popups")
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("force_clear_popups"):
+		_hud.call("force_clear_popups")
 
 
 func _card_busy() -> bool:
@@ -1782,8 +1700,7 @@ func begin_execution() -> bool:
 	cancel_arm()
 	cancel_selected_card()
 	set_aim_tile(0, "none")
-	_clear_tile_detail()
-	_close_tooltips(true)
+	force_clear_popups()
 	AudioManager.cue("battle_horn_start")
 	AudioManager.transition("BATTLE_CLASH")
 	phase_name = "battle"
@@ -2230,6 +2147,8 @@ func _enter_result() -> void:
 	_refresh(true)
 	if _run_active and not _run_reported and _run_host != null and is_instance_valid(_run_host):
 		_run_reported = true
+		# 只留竞技场给长局战利品页，避免战斗牌堆与继续箭头重叠。
+		$HUDLayer.hide()
 		var outcome := String(_state.get("outcome", ""))
 		var hp := int(round(float(_view.get("player_hp", 0.0))))
 		_run_host.call_deferred("on_battle_finished", outcome, hp)
@@ -3367,6 +3286,8 @@ func _refresh(force: bool) -> void:
 	# CAMP_REFORGE_05A：拖牌预览的正文/来源（截图断言"预览 = 正式结果"读它）。
 	production_probe = String(_hud.call("production_probe")) \
 		if _hud != null and is_instance_valid(_hud) and _hud.has_method("production_probe") else "none"
+	keyword_tooltip_probe = String(_hud.call("keyword_tooltip_probe")) \
+		if _hud != null and is_instance_valid(_hud) and _hud.has_method("keyword_tooltip_probe") else "open=0"
 
 	if _blood != null and is_instance_valid(_blood):
 		# 血条的贴地口径与模型一致：两个场景都用自己地形节点的 height_at（切场景时自动换）。
@@ -3719,7 +3640,7 @@ func _star_tier_map() -> Dictionary:
 ## 一次算好全部实体的 {变量}，HUD/浮窗只做查表 —— 每帧零重算。
 ## 卡牌自动带上它产出的单位/建筑；意图自动带上所属敌人（跨字段引用靠这个）。
 func _build_text_vars() -> void:
-	_text_vars = {"card": {}, "unit": {}, "building": {}, "enemy": {}, "intent": {}}
+	_text_vars = {"card": {}, "card_plus": {}, "unit": {}, "building": {}, "enemy": {}, "intent": {}}
 	for row in _units_doc.get("units", []):
 		var u: Dictionary = row
 		var uid := String(u.get("id", ""))
@@ -3738,9 +3659,13 @@ func _build_text_vars() -> void:
 		if cid.is_empty():
 			continue
 		var related := {}
-		# 2026-12-04 BATON_1：卡牌的产出单位在 spawn_entries[0].unit_id（旧 `unit` 字段已删）。
-		# 不补这一步，卡面里的 {hp}/{atk}/{unit.name} 全是空 —— 玩家看到的是一张没有数值的卡。
+		# BATON_05B：卡牌的产出兵种优先读 production.entries[0]（旧 spawn_entries 只作兜底）。
 		var unit_id := String(c.get("unit", ""))
+		if unit_id.is_empty():
+			var prod: Dictionary = c.get("production", {}) if c.get("production", {}) is Dictionary else {}
+			var pents: Array = prod.get("entries", [])
+			if not pents.is_empty() and pents[0] is Dictionary:
+				unit_id = String((pents[0] as Dictionary).get("unit_id", ""))
 		if unit_id.is_empty():
 			var ents: Array = c.get("spawn_entries", [])
 			if not ents.is_empty() and ents[0] is Dictionary:
@@ -3751,6 +3676,9 @@ func _build_text_vars() -> void:
 		if not building_id.is_empty() and _building_defs.has(building_id):
 			related["building"] = _building_defs[building_id]
 		_text_vars["card"][cid] = _mdl.call("TextContext", "card", c, related)
+		# BATON_05B：锻造版描述里的 {count}/{count2}/{value2} 用升级覆盖字段解析。
+		if c.get("upgrade", {}) is Dictionary:
+			_text_vars["card_plus"][cid] = _mdl.call("TextContextVariant", "card", c, true, related)
 	for row in _enemies_doc.get("enemies", []):
 		var e: Dictionary = row
 		var eid := String(e.get("id", ""))
@@ -5235,7 +5163,7 @@ func debug_allocate_spread() -> bool:
 
 
 ## BATON_I-1 截图钩子：真实派 2 名士兵 → 系统自动拉出「士兵 → 敌人头像」的瞄准虚线。
-func debug_alloc_aim() -> bool:
+func debug_alloc_aim(count: int = 2) -> bool:
 	if phase_name != "allocation" or _alloc_striking:
 		return false
 	if settle_stage != "victory_hold" and settle_stage != "target_select":
@@ -5248,8 +5176,8 @@ func debug_alloc_aim() -> bool:
 			target = int((r as Dictionary).get("index", -1))
 			break
 	# 走玩家真实按钮的同一条入口（[_on_alloc_step] → _assign_one_unit → Model 草稿）。
-	_on_alloc_step(target, 1)
-	_on_alloc_step(target, 1)
+	for i in count:
+		_on_alloc_step(target, 1)
 	_sync_settle_marks()
 	_sync_aim_lines()
 	_refresh(true)
@@ -5509,7 +5437,7 @@ func debug_hover_tile(tile: int) -> bool:
 		return false
 	_mouse_pos = pos
 	_hover_tile_id = tile
-	_hover_timer = HOVER_DEBOUNCE
+	_hover_timer = _hover_delay
 	_show_tile_chain(tile)
 	return _tooltip != null and bool(_tooltip.call("is_open"))
 
@@ -6261,5 +6189,5 @@ var av_clean := 0
 func debug_av_cleanup() -> bool:
 	if not App.test_mode:
 		return false
-	av_clean = int(not _alloc_striking and _orb_layer.call("av_empty") and _aim_layer.call("line_count") == 0)
+	av_clean = int(_enemy_bar.call("round_cracks") == 0 and not _alloc_striking and _orb_layer.call("av_empty") and _aim_layer.call("line_count") == 0)
 	return debug_avatar_return_check() and av_clean == 1

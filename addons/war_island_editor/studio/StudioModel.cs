@@ -1608,10 +1608,24 @@ namespace WarIsland.EditorStudio
             return null;
         }
 
-        /// <summary>卡牌第一段产出的兵种 id（spawn_entries[0].unit_id；旧 unit 字段兼容）。</summary>
+        /// <summary>卡牌第一段产出的兵种 id（production.entries[0] 优先；旧 spawn_entries / unit 兜底）。</summary>
         private static string CardSpawnUnitId(JNode card)
         {
             if (card == null) return "";
+            JNode prod = card.Get("production");
+            if (prod != null && prod.IsObject)
+            {
+                JNode prodEntries = prod.Get("entries");
+                if (prodEntries != null && prodEntries.IsArray && prodEntries.Items.Count > 0)
+                {
+                    JNode first = prodEntries.Items[0];
+                    if (first != null && first.IsObject)
+                    {
+                        JNode uid = first.Get("unit_id");
+                        if (uid != null && uid.AsString().Length > 0) return uid.AsString();
+                    }
+                }
+            }
             JNode entries = card.Get("spawn_entries");
             if (entries != null && entries.IsArray && entries.Items.Count > 0)
             {

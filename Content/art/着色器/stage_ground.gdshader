@@ -254,15 +254,8 @@ void fragment() {
 		float patch = smoothstep(0.56, 0.78, fbm2(w / dirt_patch_scale_m + 5.1))
 			* dirt_patch_strength;
 
-		// ③ 破损行军古道（沿 X 贯穿，低频摆动 + 噪声断口）
-		float wobble = (fbm2(w / 37.0 + 9.4) - 0.5) * 2.0 * road_wobble
-			+ sin(w.x * 0.021) * road_wobble * 0.35;
-		float dz = abs(w.y - (road_center_z + wobble));
-		float band = 1.0 - smoothstep(road_width * 0.5, road_width * 0.5 + 2.4, dz);
-		float holes = smoothstep(0.28, 0.56, fbm2(w / 6.5 + 41.7));
-		float road_amt = band * mix(0.58, 1.0, holes) * road_strength;
-		contact += (1.0 - abs(band * 2.0 - 1.0)) * 0.09 * road_strength;
-
+		// 林间裸土随噪声成片，不留贯通车道。
+		float road_amt = smoothstep(.44,.73,fbm2(w*.105)+.14*(fbm2(w*.63)-.5))*road_strength;
 		// ④ 崖脚 / 外圈裸土接地
 		float rock_edge = abs(w.y - stage_center.y) + warp * 4.0;
 		float rock_amt = smoothstep(rock_inner_m, rock_inner_m + rock_soft_m, rock_edge);
@@ -309,15 +302,11 @@ void fragment() {
 	if(stage_mode == 0){
 		albedo = mix(albedo*vec3(.43,.60,.63),vec3(.12,.18,.09)*lum,0.25);
 	} else {
-		float road = 1.0-smoothstep(3.6,8.7,abs(q.y)+stone*1.6);
-		albedo = mix(vec3(.047,.088,.062),vec3(.166,.138,.114),road)*(.55+lum);
-		vec2 paver = q*vec2(.69,1.24);
-		paver.x += .5*mod(floor(paver.y),2.);
-		vec2 groove = abs(fract(paver)-.5);
-		albedo *= 1.-.21*smoothstep(.451,.5,max(groove.x,groove.y))*smoothstep(.35,.76,grain)*road;
-		float crest = abs(length(q)-3.6);
-		albedo += vec3(.055,.036,.012)*(1.-smoothstep(.02,.08,crest));
+		float scrub = smoothstep(.29,.68,fbm2(w*.16 + 4.3)*.78+stone*.22);
+		albedo *= mix(vec3(.78,.84,.76),vec3(1.08,1.02,.88),scrub);
+		albedo *= (.53+.28*stone)*(1.-.26*smoothstep(7.,17.,abs(q.y)));
 	}
+	if(stage_mode == 0){
 	albedo *= (.68+.64*stone)*(1.-.47*smoothstep(-1.6,0.,border));
 	vec3 timber = vec3(.066,.033,.023)*(.38+grain)*(.42+.58*lum);
 	float moss = smoothstep(.29,.65,stone*.33+fbm2(w*.27)*.67);
@@ -325,6 +314,7 @@ void fragment() {
 	if(stage_mode==0 && q.y<0.) grove=max(grove,.83);
 	timber = mix(timber,vec3(.026,.062,.032)*(.4+stone),grove*(.38+.62*moss));
 	albedo = mix(albedo,timber,smoothstep(-.15,.18,border));
+	}
 	ALBEDO = albedo;
 	// 地面哑光：粗糙度抬到 floor 以上（Wet 的 0.46 也不出现塑料反光）、低镜面、零金属
 	ROUGHNESS = clamp(rough + roughness_bias, roughness_floor, 1.0);

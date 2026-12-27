@@ -1,22 +1,19 @@
 [gd_resource type="AudioBusLayout" format=3 uid="uid://bdey0h34knjsy"]
 
 [sub_resource type="AudioEffectLimiter" id="Limiter"]
-ceiling_db = -1.5
+ceiling_db = -2.0
 threshold_db = -3.0
 
 [sub_resource type="AudioEffectCompressor" id="WorldComp"]
 threshold = -15.0
-ratio = 4.0
 attack_us = 700.0
 release_ms = 120.0
-gain = 0.0
 
 [sub_resource type="AudioEffectCompressor" id="VoiceComp"]
 threshold = -17.0
 ratio = 3.0
 attack_us = 950.0
 release_ms = 155.0
-gain = 0.0
 
 [resource]
 bus/0/effect/0/effect = SubResource("Limiter")

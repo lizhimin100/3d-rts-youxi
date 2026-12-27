@@ -69,6 +69,22 @@
 		"saturation": 0.94,
 		"recoil": 0.12
 	},
+	"transition": {
+		"note": "2026-12-26 BATON_05A：阶段/场景转场黑幕（从右向左压入 → 从右向左退场揭示）。只在表现层读；不只规则数值。",
+		"cover_sec": 0.16,
+		"reveal_sec": 0.22,
+		"veil_color": "#0B0C0F",
+		"gold_color": "#D9B55C",
+		"gold_px": 3.0,
+		"gold_glow_px": 9.0
+	},
+	"hand_fold": {
+		"note": "战斗期整排原尺寸下沉，bottom_inset 是中间牌露出的高度。",
+		"bottom_inset": 68.0,
+		"alpha": 0.94,
+		"fold_sec": 0.22,
+		"restore_sec": 0.26
+	},
 	"version": 2,
 	"note": "表现调参（juice）。**只放观感参数，不放规则数值**：改这里不会影响 Model/ 的结算。防御塔体型与血条位置、牌堆检视弹窗、按钮微动效、卡牌手感都由制作人实时微调；文件缺失或字段缺失时，表现层回落到 表现调参.gd 里的默认值。",
 	"tower": {
@@ -327,14 +343,14 @@
 		"star_flash_color": "#FFFFFF",
 		"star_flash_emission_energy": 1.8,
 		"star_badge_scale": 0.6,
-		"star_badge_px_unit": 30.0,
-		"star_badge_px_building": 36.0,
+		"star_badge_px_unit": 22.0,
+		"star_badge_px_building": 26.0,
 		"star_badge_offset_x_px": 12.0,
 		"star_badge_offset_y_px": 7.0,
 		"note_badge_scale": "2026-12-13 BATON_H1：星徽在战斗与规划场景统一缩小 40%（star_badge_scale=0.60，任务单 35%~45%），偏移同步收小；仍保持清晰可辨但不再喧宾夺主。改这里下一场即生效。",
-		"star_badge_chevron_color": "#E8DDBE",
-		"star_badge_star_color": "#F5D882",
-		"star_badge_shadow_color": "#241C12"
+		"star_badge_chevron_color": "#D9B55C",
+		"star_badge_star_color": "#D9B55C",
+		"star_badge_shadow_color": "#16120F"
 	},
 	"hpbar": {
 		"note": "2026-12-06 BATON_14：格斗游戏式白血/金黄缓冲追赶条。主血条立刻收缩，缓冲条先定格再缓出追平；连续命中不重置起点。",
@@ -396,6 +412,7 @@
 	},
 	"nested_tooltip": {
 		"note": "2026-12-05 BATON_7：连环可移入悬浮说明引擎 + 迷你情报卡的全部观感参数。**代码里一个数都不写死**：宽限桥接 / 桥接带 / 淡入淡出 / 安全边距 / 各层最大宽度 / 卡片尺寸与列数 / 字号全部在这里。改完存盘下一场即生效，不影响任何规则数值。",
+		"hover_sec": 0.17,
 		"grace_sec": 0.18,
 		"bridge_px": 8.0,
 		"fade_in_sec": 0.12,
@@ -544,7 +561,7 @@
 		"note": "BATON_13 长局 UI 观感：金币滚动 / 可选节点脉动 / 弹窗淡入淡出 / 三选一错峰 / 营火回血与锻造流光。经济数值只认 run_config.json。",
 		"reward_modal": {
 			"note": "BATON_A 战后三选一独立弹窗：遮罩浓度 / 悬停放大 / 飞牌入袋 / 牌堆闪烁 / 查看子层。只是观感，奖励与牌组规则只在 Model。",
-			"dim_alpha": 0.82,
+			"dim_alpha": 0.91,
 			"open_sec": 0.16,
 			"close_sec": 0.14,
 			"panel_scale_from": 0.94,
@@ -553,7 +570,7 @@
 			"card_gap": 46.0,
 			"reward_hover_scale": 1.09,
 			"reward_hover_lift": 6.0,
-			"reward_hover_sec": 0.1,
+			"reward_hover_sec": 0.17,
 			"reward_glow_alpha": 0.85,
 			"reward_stagger": 0.07,
 			"reward_fly_duration": 0.46,
@@ -678,6 +695,22 @@
 		},
 		"props": {
 			"note": "后高前低 / 左重右轻 / 四周微围合。近相机最下方（z ≥ 16.5）只许 low_edge（高 ≤ 0.6m），绝不遮挡手牌与底行棋盘。",
+			"perimeter": [
+				{"file": "帐篷.glb", "side": -1, "outset": 4.2, "z": -6, "yaw": 24, "asset": "res://Content/art/模型/帐篷.glb"},
+				{"file": "帐篷.glb", "side": -1, "outset": 5.1, "z": -2.8, "yaw": 38, "asset": "res://Content/art/模型/帐篷.glb"},
+				{"file": "camp_supplies_cluster.glb", "side": -1, "outset": 3.6, "z": 1, "yaw": 12},
+				{"file": "camp_wooden_fence.glb", "side": -1, "outset": 7, "z": -5, "yaw": 90},
+				{"file": "camp_wooden_fence.glb", "side": -1, "outset": 7, "z": 1, "yaw": 90},
+				{"file": "fire", "side": -1, "outset": 3.3, "z": -2, "yaw": 0},
+				{"file": "camp_armor_rack.glb", "side": -1, "outset": 4, "z": 4, "yaw": 40},
+				{"file": "帐篷.glb", "side": 1, "outset": 4.2, "z": -5, "yaw": -24, "asset": "res://Content/art/模型/帐篷.glb"},
+				{"file": "帐篷.glb", "side": 1, "outset": 5.1, "z": -1.8, "yaw": -38, "asset": "res://Content/art/模型/帐篷.glb"},
+				{"file": "camp_supplies_cluster.glb", "side": 1, "outset": 3.6, "z": 2, "yaw": -12},
+				{"file": "camp_wooden_fence.glb", "side": 1, "outset": 7, "z": -4, "yaw": -90},
+				{"file": "camp_wooden_fence.glb", "side": 1, "outset": 7, "z": 2, "yaw": -90},
+				{"file": "fire", "side": 1, "outset": 3.3, "z": -1, "yaw": 0},
+				{"file": "camp_armor_rack.glb", "side": 1, "outset": 4, "z": 5, "yaw": -40}
+			],
 			"camp": [
 				{
 					"file": "camp_watchtower.glb",
@@ -1242,8 +1275,8 @@
 	},
 	"aim_line": {
 		"note": "BATON_I-1 结算瞄准虚线：柔和发光的动态流动虚线（士兵 3D 身体中心 → 敌人头像中心）",
-		"color": "#F2D287",
-		"width": 2.65,
+		"color": "#D9B55C",
+		"width": 2.85,
 		"dash_px": 12.0,
 		"gap_px": 9.0,
 		"flow_hz": 1.15,
@@ -1281,5 +1314,29 @@
 		"flash_sec": 0.22,
 		"punch_scale": 1.14,
 		"punch_sec": 0.16
+	},
+	"card_keywords": {
+		"note": "BATON_05B 卡面语义关键词：独立动作标签 / 正文色字 / 悬停侧边小卡共用。色值按制作人定稿：征募暖金、工事钢蓝、转换琥珀橙、替换翠绿、追加冰青、回响皇家紫。只影响观感，不改规则数值。",
+		"recruit_color": "#D9B55C",
+		"fortify_color": "#6BA3BE",
+		"convert_color": "#E08E45",
+		"replace_color": "#5CB874",
+		"append_color": "#5BC0DE",
+		"echo_color": "#B57EDC",
+		"box_width": 204.0,
+		"box_gap": 8.0,
+		"card_gap": 12.0,
+		"safe_margin": 12.0,
+		"panel_pad": 12.0,
+		"title_size": 16,
+		"body_size": 13,
+		"line_spacing": 4,
+		"corner_radius": 6,
+		"border_width": 1,
+		"top_bar": 3,
+		"bg_color": "#10131A",
+		"bg_alpha": 0.97,
+		"body_color": "#EDE6DA",
+		"border_alpha": 0.72
 	}
 }

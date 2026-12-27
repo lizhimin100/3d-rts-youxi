@@ -279,6 +279,8 @@ func _run() -> void:
 	await _check_camp_reforge06()
 	await _check_camp_reforge06b()
 	await _check_result01()
+	await _check_baton05a()
+	await _check_baton05b()
 	_finish()
 
 
@@ -3669,10 +3671,10 @@ func _check_battle_framing() -> void:
 		and stage_txt.contains("tex=6") and stage_txt.contains("mode=1")
 		and stage_txt.contains("batches=5") and stage_txt.contains("y=0.00")
 		and stage_txt.contains("glued=no"), stage_txt)
-	_ok("新池摆件真的建出来了（rock>=16 / pebble>=12 / tree>=10 / grass>=300）",
+	_ok("野战无旗，保留自然摆件（rock>=16 / pebble>=12 / tree>=10 / grass>=300）",
 		_probe_int(stage_txt, "rock=") >= 16 and _probe_int(stage_txt, "pebble=") >= 12
 		and _probe_int(stage_txt, "tree=") >= 10 and _probe_int(stage_txt, "grass=") >= 300
-		and _probe_int(stage_txt, "banner=") >= 4, stage_txt)
+		and _probe_int(stage_txt, "banner=") == 0, stage_txt)
 	node.queue_free()
 	await process_frame
 	win.size = old_size
@@ -6794,26 +6796,25 @@ func _check_card_text() -> void:
 		if not bool(i18n.call("has", key)):
 			missing.append(id)
 			continue
-		var vars := {}
-		var entries: Array = c.get("spawn_entries", [])
+		# BATON_05B：变量表只走 Model/Text/TextContexts.cs（真实 production / ops / 语义元数据），
+		# 检查侧不再自己从 spawn_entries 拼 {count} —— 否则会把"迁移后的卡"误判成占位符残留。
+		var prod: Dictionary = c.get("production", {}) if c.get("production", {}) is Dictionary else {}
+		var entries: Array = prod.get("entries", [])
+		if entries.is_empty():
+			entries = c.get("spawn_entries", [])
 		var uid := ""
-		if not entries.is_empty():
-			var e0: Dictionary = entries[0]
-			uid = String(e0.get("unit_id", ""))
-			var n := int(e0.get("count", 0))
-			vars["units"] = n
-			vars["towers"] = n
-			vars["spawn_count"] = n
-			# BATON_10：卡面正文统一写「训练出 {count} 名{unit}」。
-			vars["count"] = n
-		vars["cost"] = int(c.get("cost_cp", 0))
+		if not entries.is_empty() and entries[0] is Dictionary:
+			uid = String((entries[0] as Dictionary).get("unit_id", ""))
 		var u: Dictionary = unit_by_id.get(uid, {})
+		var related := {}
 		if not u.is_empty():
-			vars["hp"] = int(u.get("hp", 0))
-			vars["atk"] = int(u.get("attack_damage", 0))
-			vars["unit"] = String(u.get("display_name", uid))
-			vars["unit_name"] = vars["unit"]
+			related["unit"] = u
+		var vars: Dictionary = _mdl().call("TextContext", "card", c, related)
 		var zh := String(i18n.call("tc", key, vars))
+		var action_tag := String(vars.get("action_tag", ""))
+		var kws: Array = []
+		for raw_kw in String(vars.get("keywords", "")).split(",", false):
+			kws.append(String(raw_kw))
 		var inst := packed.instantiate()
 		root.add_child(inst)
 		inst.call("setup", {
@@ -6826,6 +6827,8 @@ func _check_card_text() -> void:
 			"target_mode": String(c.get("target_mode", "none_global")),
 			"lifecycle": String(c.get("lifecycle", "normal")),
 			"units": 0,
+			"action_tag": action_tag,
+			"keywords": kws,
 		})
 		var label := inst.get_node_or_null("%Desc") as RichTextLabel
 		var rendered := "" if label == null else label.text
@@ -6834,7 +6837,8 @@ func _check_card_text() -> void:
 		count += 1
 		var opens := rendered.count("[color=")
 		var closes := rendered.count("[/color]")
-		if opens != closes or opens <= 0:
+		# 带独立动作标签的牌（[征募]/[工事]）正文可以没有额外色字；其余牌正文必须至少有 1 处高亮。
+		if opens != closes or (opens <= 0 and action_tag.is_empty()):
 			bad_tags.append("%s open=%d close=%d" % [id, opens, closes])
 		var stripped := _strip_bbcode(rendered)
 		if stripped.contains("]") or stripped.contains("["):
@@ -6973,14 +6977,28 @@ func _check_i18n_concise() -> void:
 		", ".join(bbcode_bad.slice(0, 8)))
 
 	var card_bad: Array[String] = []
+	var redundant: Array[String] = []
+	for key in zh:
+		if not (String(key).begins_with("kw_") or String(key).begins_with("card.")):
+			continue
+		if String(key).begins_with("card.build_"):
+			continue
+		for phrase in ["星级决定人数", "按建筑星级征募", "兵营出", "靶场出", "农场等", "主体士兵"]:
+			if String(zh[key]).contains(phrase):
+				redundant.append(key)
+	_ok("05B 通用卡面与词条无建筑枚举或星级决定人数的断言", redundant.is_empty(), str(redundant))
 	for pair in [
-		# CAMP_REFORGE_05A：训练 / 防守两张牌变成通用命令 —— 正文不再写死人数与兵种，
-		# 只写"由落点建筑按星级决定"（旧口径是「{count} 名步兵 / {count} 座哨塔」）。
-		["card.attack_infantry.desc", ["【征募】", "建筑", "星级"]],
-		["card.defense_watchtower.desc", ["【工事】", "星级", "塔数"]],
-		["card.assault.desc", ["【征募】", "{count}", "长枪兵"]],
-		["card.ambush.desc", ["【征募】", "{count}", "弩手"]],
-		["card.charge.desc", ["【征募】", "{count}", "名骑士"]],
+		# BATON_05B：动作标签改为卡面独立 [征募]/[工事] 色行，正文不再重复【征募】/【工事】；
+		# 招募副词语义（转换 / 替换 / 追加）直接出现在正文里并由卡牌着语义色。
+		["card.attack_infantry.desc", ["发动目标建筑的征募。"]],
+		["card.defense_watchtower.desc", ["发动目标建筑的工事。"]],
+		["card.assault.desc", ["{count}", "替换", "长枪兵"]],
+		["card.ambush.desc", ["{count}", "替换", "弩手"]],
+		["card.charge.desc", ["{count}", "替换", "骑士"]],
+		["card.conscript.desc", ["{count}", "{count2}", "转换", "步兵", "弩手", "废除。"]],
+		["card.recruiter.desc", ["{count}", "追加", "民兵", "废除。"]],
+		["card.resolve.desc", ["{count}", "箭塔", "随机废除"]],
+		["card.hold_fast.desc", ["{count}", "箭塔"]],
 		["card.build_barracks.desc", ["【兵营】", "星级相加", "废除。"]],
 		["card.build_watchtower.desc", ["【哨塔】", "星级相加", "废除。"]],
 		["card.build_farm.desc", ["【农场】", "星级相加", "废除。"]],
@@ -6992,9 +7010,10 @@ func _check_i18n_concise() -> void:
 		for need in (pair[1] as Array):
 			if not text.contains(String(need)):
 				card_bad.append("%s 缺「%s」" % [key, need])
-		if text.replace("\\n", "").length() > 40:
-			card_bad.append("%s 超 40 字" % key)
-	_ok("全库文案：卡牌正文统一句式（训练 → {count} / {unit}；建造 → 星级相加 / 废除）",
+		# 正文长度按"占位符渲染后"由 _check_card_text 逐卡实断；这里只拦明显超长（留出 {count} 等令牌宽度）。
+		if text.replace("\\n", "").length() > 48:
+			card_bad.append("%s 超 48 字（模板）" % key)
+	_ok("全库文案：卡牌正文统一句式（[征募]/[工事] 独立行 + 转换/替换/追加 + {count} 动态令牌；建造 → 星级相加 / 废除）",
 		card_bad.is_empty(), ", ".join(card_bad.slice(0, 8)))
 
 
@@ -7021,10 +7040,10 @@ func _check_card_badge_tooltips() -> void:
 	var type_bar := inst.find_child("TypeBar", true, false) as Control
 	var crest := inst.find_child("PowerCrest", true, false) as Control
 	_ok("卡面角标：策略牌的类型徽章挂着「策略牌」极简说明",
-		type_bar != null and type_bar.tooltip_text == _tr("card.badge.strategy.desc"),
+		type_bar != null and type_bar.tooltip_text.is_empty() and str(inst.call("primary_info").tags).contains(_tr("card.badge.strategy.desc")),
 		type_bar.tooltip_text if type_bar != null else "no TypeBar")
 	_ok("卡面角标：废除顶饰挂着「废除」极简说明",
-		crest != null and crest.visible and crest.tooltip_text == _tr("card.badge.exhaust.desc"),
+		crest != null and crest.visible and crest.tooltip_text.is_empty() and str(inst.call("primary_info").tags).contains(_tr("card.badge.exhaust.desc")),
 		crest.tooltip_text if crest != null else "no PowerCrest")
 	inst.call("setup", {
 		"card_id": "badge_probe_power", "kind": "general", "card_type": "general",
@@ -7033,7 +7052,7 @@ func _check_card_badge_tooltips() -> void:
 	})
 	await process_frame
 	_ok("卡面角标：永久顶饰挂着「永久」极简说明",
-		crest != null and crest.visible and crest.tooltip_text == _tr("card.badge.power.desc"),
+		crest != null and crest.visible and crest.tooltip_text.is_empty() and str(inst.call("primary_info").tags).contains(_tr("card.badge.power.desc")),
 		crest.tooltip_text if crest != null else "no PowerCrest")
 	inst.queue_free()
 	await process_frame
@@ -7444,8 +7463,8 @@ func _check_enemy_stage_layout() -> void:
 		# 气泡是玩家真正读的东西：这里读运行时探针，证明渲染出来的纯文本 0 阿拉伯数字。
 		var stage := inst.find_child("EnemyBar", true, false)
 		var bprobe := String(stage.call("bubble_probe")) if stage != null else "<no-stage>"
-		_ok("[%s] 气泡渲染后 0 个阿拉伯数字（%s）" % [tag, bprobe],
-			bprobe.contains("bubble=1") and bprobe.contains("digits=0"), bprobe)
+		_ok("[%s] 意图无战术台词（%s）" % [tag, bprobe],
+			bprobe.contains("bubble=1") and bprobe.contains("speech=0"), bprobe)
 		# 头像走的是 JSON 的 icon_path（不是 tscn 里写死的占位贴图）：贴图必须真的加载出来。
 		var portrait: TextureRect = null
 		if stage != null:
@@ -8190,7 +8209,7 @@ func _check_baton9_bubble() -> void:
 	stage.call("apply", [enemy], {}, "planning")
 	await create_timer(0.15).timeout
 	var s0: Dictionary = stage.call("bubble_state")
-	_ok("BATON_9：规划期第 1 帧气泡已弹出（含意图专有名字）",
+	_ok("BATON_9：规划期已显示本轮意图图标",
 		bool(s0.get("open", false)) and is_equal_approx(float(s0.get("alpha", 0.0)), 1.0),
 		str(s0))
 	await create_timer(5.2).timeout
@@ -8198,6 +8217,21 @@ func _check_baton9_bubble() -> void:
 	_ok("BATON_9：规划期停留 5 秒后气泡仍常驻清晰（无定时自动淡出）",
 		bool(s1.get("open", false)) and is_equal_approx(float(s1.get("alpha", 0.0)), 1.0),
 		str(s1))
+	var sample: Dictionary = enemy.duplicate(true)
+	sample.intent.attack_population = 11
+	sample.intent.fortification_count = 3
+	stage.call("apply", [sample], {}, "planning")
+	var intent_probe := String(stage.call("bubble_probe"))
+	_ok("06A 只显示快照人口与工事数量，超过两项不挤入第三图标",
+		intent_probe.contains("sword=11 shield=3") and not intent_probe.contains("buff=") and intent_probe.contains("speech=0"), intent_probe)
+	sample.intent.attack_population = 0
+	sample.intent.fortification_count = 0
+	sample.intent.categories = ["debuff"]
+	stage.call("apply", [sample], {}, "planning")
+	intent_probe = String(stage.call("bubble_probe"))
+	_ok("06A 减益只显示图标，切换后清掉两个数字",
+		intent_probe.contains("debuff= speech=0") and not intent_probe.contains("shield="), intent_probe)
+	stage.call("apply", [enemy], {}, "planning")
 	var sc := int(stage.call("status_count_at", 0))
 	_ok("BATON_9：敌人本体状态图标 = 2（力量2 / 虚弱2，0 层不画）", sc == 2, "count=%d" % sc)
 	# BATON_F_FIX：**状态栏只绑已生效状态**。同一名敌人（意图里照旧带 apply_statuses：
@@ -8228,8 +8262,8 @@ func _check_baton9_bubble() -> void:
 	stage.call("apply", [enemy], {}, "planning")
 	await create_timer(0.2).timeout
 	var bprobe := String(stage.call("bubble_probe"))
-	_ok("BATON_9：气泡渲染后 0 个阿拉伯数字（名字+短句，%s）" % bprobe,
-		bprobe.contains("bubble=1") and bprobe.contains("digits=0"), bprobe)
+	_ok("BATON_9：意图无战术台词（名字+短句，%s）" % bprobe,
+		bprobe.contains("bubble=1") and bprobe.contains("speech=0"), bprobe)
 
 	stage.call("apply", [enemy], {}, "battle")
 	await create_timer(0.45).timeout
@@ -9198,34 +9232,21 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 	_tt_push(vp, av.get_center())
 	await create_timer(0.35).timeout
 	var probe := str(inst.get("tooltip_probe"))
-	_ok("[%s] 悬停敌人头像 → Level 1 行动+状态 & Level 2 迷你卡同时展开" % tag,
-		probe.contains("src=enemy") and probe.contains("l1=1") and probe.contains("l2=1")
-		and int(mgr.call("clipped_panels")) == 0, probe)
-	var l1_text := String(mgr.call("l1_text"))
-	_ok("[%s] Level 1「本回合具体行动」读到真实出兵数字、状态分段齐全" % tag,
-		l1_text.contains(_tr("tooltip.enemy.action_title")) and _has_digit(l1_text)
-		and l1_text.contains(_tr("tooltip.enemy.status_title")), l1_text.left(160))
-	var cards: Array = mgr.call("card_rects")
-	_ok("[%s] Level 2 陈列意图涉及的兵种/塔/状态卡（%d 张，全部在屏内）" % [tag, cards.size()],
-		cards.size() >= 1 and int(mgr.call("clipped_panels")) == 0, str(cards.size()))
-	if cards.is_empty():
-		vp.queue_free()
-		return
-	var card0: Vector2 = (cards[0]["rect"] as Rect2).get_center()
-	_tt_push(vp, card0)
-	await create_timer(0.30).timeout
-	probe = str(inst.get("tooltip_probe"))
-	var l3_text := String(mgr.call("l3_text"))
-	_ok("[%s] 鼠标滑入 Level 2 迷你卡 → Level 3 详述浮窗（%d 字，0 越界）" % [tag, l3_text.length()],
-		probe.contains("l3=1") and l3_text.length() > 10
-		and int(mgr.call("clipped_panels")) == 0, probe + " l3=" + l3_text.left(80))
-	var rects3: Dictionary = mgr.call("panel_rects")
-	var l1_rect: Rect2 = rects3.get("l1", Rect2())
-	_tt_push(vp, l1_rect.get_center())
-	await create_timer(0.30).timeout
-	probe = str(inst.get("tooltip_probe"))
-	_ok("[%s] 移回 Level 1 → Level 3 收起、Level 1+2 保留" % tag,
-		probe.contains("l3=0") and probe.contains("l1=1") and probe.contains("l2=1"), probe)
+	_ok("[%s] 悬停头像只显示本轮行动和关键词" % tag,
+		probe.contains("src=enemy") and probe.contains("l1=1") and probe.contains("l2=0")
+		and _has_digit(mgr.call("l1_text")) and int(mgr.call("clipped_panels")) == 0, probe)
+	var first := mgr.find_child("Keyword0", true, false) as Control
+	_ok("[%s] 头像提供行动词条" % tag, first != null)
+	if first != null:
+		_tt_push(vp, first.get_global_rect().get_center())
+		await create_timer(0.30).timeout
+		var action := String(mgr.call("l2_text"))
+		_ok("[%s] 行动词条展开星级和数量，不出现第三级" % tag,
+			action.contains("★") and action.contains("×") and not mgr.get_node("Level3").visible
+			and int(mgr.call("clipped_panels")) == 0, action)
+		_tt_push(vp, av.get_center())
+		await create_timer(0.30).timeout
+		_ok("[%s] 返回头像只保留主提示" % tag, mgr.get_node("Level1").visible and not mgr.get_node("Level2").visible)
 	_tt_push(vp, Vector2(6, 6))
 	await create_timer(0.55).timeout
 	_ok("[%s] 离开全部热区超宽限 → 整栈关闭" % tag,
@@ -9279,50 +9300,25 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		_tt_push(vp, inst.call("screen_pos_of_tile", farm_tile))
 		await create_timer(0.45).timeout
 		var fprobe := str(inst.get("tooltip_probe"))
-		var fcards: Array = mgr.call("card_rects")
-		# CAMP_REFORGE_05B：农场是支援建筑；过渡开局 B1 右侧 B2 是空格 → 无合法目标提示，不再有跨行粮食签。
-		var fl1 := String(mgr.call("l1_text"))
-		_ok("[%s] 悬停农场格 → 建筑卡「无血攻甲」+ 支援段「当前无同排紧邻合法支援目标」" % tag,
-			fprobe.contains("src=tile") and fcards.size() >= 1
-			and String(fcards[0]["probe"]).contains("mode=building")
-			and String(fcards[0]["probe"]).contains("stats=0")
-			and fl1.contains(_tr("tooltip.tile.support_none_out")),
-			fprobe + " " + (String(fcards[0]["probe"]) if fcards.size() > 0 else "") + " L1=" + fl1.left(160))
-	# --- 规划棋盘：Level 1 策略+农场光环 / Level 2 建筑卡+步兵卡 ---
+		_ok("[%s] 农场只显示星级、核心效果和支援标签" % tag,
+			fprobe.contains("src=tile") and fprobe.contains("l2=0")
+			and String(mgr.call("l1_text")).contains(_tr("strategy.grain_supply")), fprobe)
+
 	_tt_push(vp, Vector2(6, 6))
 	await create_timer(0.30).timeout
 	var tile_pos: Vector2 = inst.call("screen_pos_of_tile", 3)
 	_tt_push(vp, tile_pos)
 	await create_timer(0.40).timeout
 	probe = str(inst.get("tooltip_probe"))
-	_ok("[%s] 悬停兵营格 → L1 策略+农场光环 & L2 建筑卡+步兵卡（0 越界）" % tag,
-		probe.contains("src=tile") and probe.contains("l1=1") and probe.contains("l2=1")
-		and probe.contains("cards=2") and int(mgr.call("clipped_panels")) == 0, probe)
-	var l1_board := String(mgr.call("l1_text"))
-	# CAMP_REFORGE_05B：过渡开局 A2 兵营没有同排紧邻支援 → 读 strategy.recruit + 无相邻加成（不再有跨行粮食层）。
-	_ok("[%s] L1 读到 strategy.recruit.desc 与「无相邻加成」（过渡开局无跨行给养）" % tag,
-		l1_board.contains(_tr("strategy.recruit"))
-		and l1_board.contains(_tr("tooltip.tile.no_aura"))
-		and not l1_board.contains(_tr("tile.layer.food")), l1_board.left(220))
-	var bcards: Array = mgr.call("card_rects")
-	_ok("[%s] Level 2 恰为两张卡" % tag, bcards.size() == 2, str(bcards.size()))
-	if bcards.size() >= 2:
-		var b0 := String(bcards[0]["probe"])
-		var b1 := String(bcards[1]["probe"])
-		_ok("[%s] 建筑卡：无血攻甲、策略签=征募、星级徽标" % tag,
-			b0.contains("mode=building") and b0.contains("stats=0") and b0.contains("chip=1")
-			and b0.contains(_tr("strategy.recruit")), b0)
-		_ok("[%s] 步兵卡：血/攻/甲完整、名字走 ui.csv" % tag,
-			b1.contains("mode=combat") and b1.contains("stats=3")
-			and b1.contains(_tr("unit.alliance_footman")), b1)
-		_tt_push(vp, (bcards[1]["rect"] as Rect2).get_center())
+	var recruit := mgr.find_child("Keyword0", true, false) as Control
+	_ok("[%s] 兵营摘要含征募标签，初始无二级" % tag, probe.contains("src=tile") and probe.contains("l2=0")
+		and recruit != null and String(mgr.call("l1_text")).contains(_tr("strategy.recruit")), probe)
+	if recruit != null:
+		_tt_push(vp, recruit.get_global_rect().get_center())
 		await create_timer(0.30).timeout
-		var l3_unit := String(mgr.call("l3_text"))
-		var want_unit := _tr_c("unit.alliance_footman.desc", {"hp": 15, "atk": 2, "armor": 1})
-		var flat := l3_unit.replace("\n", "")
-		_ok("[%s] 步兵卡悬停 → Level 3 读 unit.alliance_footman.desc" % tag,
-			flat.contains(want_unit.replace("\n", "")), flat.left(140))
-		# 指着建筑模型（屋顶）也不能跳到背后那格
+		var desc := String(mgr.call("l2_text")).replace("\n", "")
+		_ok("[%s] 征募标签只展开征募解释" % tag, desc.contains(_tr("kw_recruit"))
+			and not desc.contains(_tr("kw_fortify")) and int(mgr.call("clipped_panels")) == 0, desc)
 		var b_rect: Rect2 = inst.call("building_screen_rect", 3)
 		if b_rect.size.x > 0.0:
 			var opens_model := int(mgr.call("debug_opens"))
@@ -9355,15 +9351,10 @@ func _tt_check_game(size: Vector2i, tag: String, with_focus: bool) -> void:
 		await create_timer(0.30).timeout
 		_tt_push(vp, inst.call("screen_pos_of_tile", tower_tile))
 		await create_timer(0.45).timeout
-		var wcards: Array = mgr.call("card_rects")
-		var w0 := String(wcards[0]["probe"]) if wcards.size() > 0 else ""
-		var w1 := String(wcards[1]["probe"]) if wcards.size() > 1 else ""
-		_ok("[%s] 哨塔格 → 建筑卡（工事）+ 防御塔卡（血/攻/甲）" % tag,
-			wcards.size() == 2 and w0.contains("mode=building") and w0.contains("stats=0")
-			and w0.contains(_tr("strategy.fortify"))
-			and w1.contains("mode=combat") and w1.contains("stats=3")
-			and w1.contains(_tr("unit.watchtower_bolt")), w0 + " | " + w1)
-	# --- 纯空格：只轻量 L1 ---
+		var tower_text := String(mgr.call("l1_text"))
+		_ok("[%s] 哨塔摘要提供工事和塔词条" % tag,
+			tower_text.contains(_tr("strategy.fortify")) and tower_text.contains(_tr("unit.watchtower_bolt"))
+			and not mgr.get_node("Level2").visible, tower_text)
 	var free_list: Array = _mdl().call("CampaignFreeTiles", h)
 	var empty_tile := 0
 	for t in free_list:
@@ -9700,9 +9691,9 @@ func _check_baton14() -> void:
 		_ok("BATON_14 白血条：缓出后残条追平主血条（%.2f ≈ %.2f）" % [end_fill, end_trail],
 			absf(end_fill - end_trail) < 1.0, String(cell.call("hpbar_probe")))
 		cell.call("shatter", "裂开了")
-		_ok("BATON_14 裂开：头像裂开态 + 失败遗言气泡同时成立",
+		_ok("BATON_14 裂开：普通敌人裂开时不说话",
 			String(cell.call("hpbar_probe")).contains("shatter=1")
-			and bool(cell.call("defeat_bubble_open")), String(cell.call("hpbar_probe")))
+			and not bool(cell.call("defeat_bubble_open")), String(cell.call("hpbar_probe")))
 		cell.queue_free()
 		await process_frame
 
@@ -9809,9 +9800,9 @@ func _check_baton14() -> void:
 		_ok("BATON_I-1 鞭尸四段：战败章已盖 / 裂纹到阶段 %.0f / 碎片 %.0f 块（%s）" % [
 				crack_max, shards_n, death],
 			stamp_n == 1 and crack_max >= 1.0 and shards_n >= 12.0 and shards_n <= 16.0, death)
-		_ok("BATON_14 归零演出：最后一颗光团撞击触发头像裂开 + 失败气泡，且仍在分伤态",
+		_ok("BATON_14 归零演出：最后一颗光团撞击触发头像裂开且史莱姆无台词，且仍在分伤态",
 			kill_ok and sh_probe.contains("shattered=") and not sh_probe.contains("shattered=0")
-			and sh_probe.contains("bubble=") and not sh_probe.contains("bubble=0")
+			and sh_probe.contains("bubble=0")
 			and str(battle.get("phase_name")) == "allocation", sh_probe)
 		battle.queue_free()
 		await process_frame
@@ -10360,6 +10351,12 @@ func _check_baton_h1() -> void:
 		var p1 := String(cell.call("cumulative_probe"))
 		cell.call("cumulative_hit", 9, 5)
 		var p2 := String(cell.call("cumulative_probe"))
+		cell.call("bump_cracks")
+		cell.call("crack_visible", true)
+		var cracked := int(cell.call("crack_stage")) > 0
+		cell.call("reset_round_cracks")
+		_ok("新规划轮清除头像受击裂纹和入场贴花", cracked and int(cell.call("crack_stage")) == 0
+			and not cell.call("crack_node").visible and not cell.find_child("Cracks", true, false).visible)
 		var size_base := _probe_num(p1, "size=")
 		var size_over := _probe_num(p2, "size=")
 		_ok("BATON_H1 累积伤害：单个标签从 %s → %s（-12 原位累加，不另起 OVERKILL）" % [p1, p2],
@@ -10403,15 +10400,9 @@ func _check_baton_h1() -> void:
 		stage.call("apply", [enemy_clean], {}, "planning")
 		await process_frame
 		var payload: Dictionary = stage.call("chain_payload_at", 0)
-		var blocks: Array = payload.get("l1_blocks", [])
-		var active_rows := -1
-		var intent_rows := -1
-		for b in blocks:
-			var bd: Dictionary = b
-			if String(bd.get("header_key", "")) == "tooltip.enemy.status_title":
-				active_rows = (bd.get("rows", []) as Array).size()
-			elif String(bd.get("header_key", "")) == "tooltip.enemy.intent_status_title":
-				intent_rows = (bd.get("rows", []) as Array).size()
+		var blocks: Array = payload.tags
+		var active_rows := blocks.filter(func(t): return t.get("group") == "active").size()
+		var intent_rows := blocks.filter(func(t): return t.get("group") == "intent").size()
 		_ok("BATON_H1 悬停面板：意图 Buff 不混进「自身状态」（active=%d / intent=%d）" % [
 				active_rows, intent_rows],
 			active_rows == 0 and intent_rows == 1, str(blocks))
@@ -10421,13 +10412,10 @@ func _check_baton_h1() -> void:
 		stage.call("apply", [enemy_armed], {}, "planning")
 		await process_frame
 		var payload2: Dictionary = stage.call("chain_payload_at", 0)
-		var active_rows2 := -1
-		for b in payload2.get("l1_blocks", []):
-			var bd2: Dictionary = b
-			if String(bd2.get("header_key", "")) == "tooltip.enemy.status_title":
-				active_rows2 = (bd2.get("rows", []) as Array).size()
+		var tags2: Array = payload2.tags
+		var active_rows2 := tags2.filter(func(t): return t.get("group") == "active").size()
 		_ok("反向验错：状态真正生效后立刻进「自身状态」（active=%d）" % active_rows2,
-			active_rows2 == 1, str(payload2.get("l1_blocks", [])))
+			active_rows2 == 1, str(tags2))
 		stage.queue_free()
 		await process_frame
 
@@ -11092,7 +11080,8 @@ func _check_baton_f_text() -> void:
 		"heal": true, "hp": true, "cost_hp": true, "cost_gold": true, "gold": true,
 		"max_hp": true, "max_hp_up": true, "max_hp_down": true, "name": true, "card": true,
 		"relic": true, "enchant": true, "tech": true, "scroll": true, "n": true,
-		"stacks": true, "value": true, "count": true, "units": true, "towers": true,
+		"stacks": true, "value": true, "count": true, "count2": true, "value2": true,
+		"units": true, "towers": true,
 		"cost": true, "star": true, "copies": true, "unit": true, "unit_name": true,
 		"fps": true, "mode": true, "profile": true, "round": true, "rounds": true,
 		"time": true, "left": true, "sec": true, "cp": true, "pop": true, "level": true,
@@ -11224,9 +11213,9 @@ func _check_baton_h2() -> void:
 		planning, units_doc, vars)
 	await process_frame
 	var p1 := String(reward.call("probe_text"))
-	_ok("BATON_H2 战利品动态条目：有金币 / 无卷轴 / 有卡牌 → gold_row=1 scroll_row=0 card_row=1（%s）" % p1,
+	_ok("BATON_H2 战利品动态条目：有金币 / 无卷轴 / 有卡牌，未领取也可继续 → gold_row=1 scroll_row=0 card_row=1（%s）" % p1,
 		p1.contains("gold_row=1") and p1.contains("scroll_row=0") and p1.contains("card_row=1")
-		and p1.contains("arrow=0"), p1)
+		and p1.contains("arrow=1"), p1)
 	var scroll_btn := reward.find_child("ScrollButton", true, false) as Control
 	_ok("BATON_H2 本场未掉落时卷轴行根本不渲染（不做「本场未掉落」空行 / 置灰行）",
 		scroll_btn != null and not scroll_btn.visible)
@@ -11264,8 +11253,19 @@ func _check_baton_h2() -> void:
 	# ---- ③ 卡名颜色唯一规范：#FFFFFF / #5CE65C + 尾缀 +；升级变动数值翠绿 ----
 	var RunCardsRef := load("res://Screens/run/RunCards.gd")
 	# CAMP_REFORGE_05A：训练/防守两张通用命令牌的锻造版不再改人数（人数由建筑给），
-	# 这里改用**仍然有升级人数差**的「突击」（3→5）验"变动数值翠绿"这条表现规则。
-	var card_vars := {"card": {"assault": {"count": 4}}}
+	# 这里改用**仍然有升级数量差**的「突击」（替换 3→5）验"变动数值翠绿"这条表现规则。
+	# BATON_05B：变量必须走 Model 的 TextContext / TextContextVariant（普通=3、锻造=5），
+	# 不再手写假 count=4 —— 否则检查测的是假数据而不是真实卡面链路。
+	var assault_row: Dictionary = {}
+	for raw_c in planning.get("cards", []):
+		if String((raw_c as Dictionary).get("id", "")) == "assault":
+			assault_row = raw_c as Dictionary
+			break
+	var mdl_h2 := _mdl()
+	var card_vars := {
+		"card": {"assault": mdl_h2.call("TextContext", "card", assault_row, {})},
+		"card_plus": {"assault": mdl_h2.call("TextContextVariant", "card", assault_row, true, {})},
+	}
 	var base_meta: Dictionary = RunCardsRef.meta(
 		RunCardsRef.row(planning, "assault", false), planning, units_doc, card_vars)
 	var up_meta: Dictionary = RunCardsRef.meta(
@@ -11495,8 +11495,17 @@ func _check_baton_h2() -> void:
 	run2.call("debug_reward_skip")
 	await create_timer(0.45).timeout
 	var rp_skip := str(run2.get("reward_probe"))
-	_ok("BATON_H2 三选一「跳过」：卡牌奖励行标记已处理并移除（resolved=1 card_row=0）",
-		rp_skip.contains("resolved=1") and rp_skip.contains("card_row=0"), rp_skip)
+	var rm_skip := str(run2.get("reward_modal_probe"))
+	_ok("BATON_05A 三选一「跳过」：只关选牌弹窗，卡牌奖励行保留可领（modal=0 resolved=0 card_row=1）",
+		str(run2.get("run_probe")).contains("modal=0") and rm_skip.contains("open=0")
+		and rp_skip.contains("resolved=0") and rp_skip.contains("card_row=1"), rp_skip + " | " + rm_skip)
+	run2.call("debug_open_reward_modal")
+	await create_timer(0.35).timeout
+	_ok("BATON_05A 跳过后「卡牌奖励」仍可再次打开选牌（modal=1 choices=3）",
+		str(run2.get("run_probe")).contains("modal=1")
+		and str(run2.get("reward_modal_probe")).contains("choices=3"))
+	run2.call("debug_reward_back")
+	await create_timer(0.45).timeout
 	run2.call("debug_reward_claim_gold")
 	await create_timer(0.08).timeout
 	var rp_gold := str(run2.get("reward_probe"))
@@ -11505,10 +11514,11 @@ func _check_baton_h2() -> void:
 		rp_gold.contains("claimed=1") and rp_gold.contains("gold_row=0") and loot_float != null,
 		rp_gold)
 	run2.call("debug_reward_continue")
-	await create_timer(0.4).timeout
-	_ok("BATON_H2 点右下角弯曲箭头「继续前进」→ 关闭战利品页回大地图（reward=0）",
+	await create_timer(0.7).timeout
+	_ok("BATON_05A 点右下角弯曲箭头「继续前进」→ 黑幕转场后关闭战利品页回大地图（reward=0）",
 		str(run2.get("run_probe")).contains("reward=0")
-		and str(run2.get("reward_probe")).contains("open=0"))
+		and str(run2.get("reward_probe")).contains("open=0")
+		and str(run2.get("reward_backdrop_probe")).contains("backdrop=none"))
 	run2.queue_free()
 	await process_frame
 
@@ -13034,6 +13044,30 @@ func _av_checks() -> void:
 			valid = valid and audio.pool[bus].size()==cap and audio._reserve("blocked",bus,1,1,0)==null
 			for slot in audio.pool[bus]:
 				slot.set_meta("end_ms",0)
+	if valid:
+		var limiter := AudioServer.get_bus_effect(0,0) as AudioEffectLimiter
+		_ok("05C 总线限幅已启用且保留峰值余量", AudioServer.is_bus_effect_enabled(0,0) and limiter.ceiling_db <= -2.0, str(limiter.ceiling_db))
+		var key_draw := "card_draw"
+		audio.last.erase(key_draw)
+		audio.cue(key_draw)
+		var first: int = audio.previous_sample[key_draw]
+		audio.cue(key_draw)
+		var blocked: bool = first == audio.previous_sample[key_draw]
+		audio.last.erase(key_draw)
+		audio.cue(key_draw)
+		_ok("05C 抽牌冷却与连续变体去重", blocked and first != audio.previous_sample[key_draw], str(first))
+		for id in ["gnoll_drop", "slime_attack", "iron_lord_defeat"]:
+			audio.last.erase(id)
+		audio.cue("gnoll_drop")
+		audio.cue("slime_attack")
+		var single: bool = audio.last.has("gnoll_drop") and not audio.last.has("slime_attack")
+		audio.cue("iron_lord_defeat")
+		var active := 0
+		for slot in audio.pool["VO_ENEMY"]:
+			if int(slot.get_meta("end_ms", 0)) > Time.get_ticks_msec():
+				active += 1
+			slot.set_meta("end_ms", 0)
+		_ok("05C 同时只播一句，战败可打断普通喊话", single and active == 1 and audio.last.has("iron_lord_defeat"))
 	_ok("AudioManifestIntegrityCheck", valid and count > 0, "files=%d" % count)
 	var cell: Control = load("res://Screens/hud/EnemyStageCell.tscn").instantiate()
 	root.add_child(cell)
@@ -13100,3 +13134,577 @@ func _av_pcm(pcm: PackedByteArray) -> bool:
 		peak = maxi(peak,absi(v))
 		energy += v*v
 	return not pcm.is_empty() and peak <= 0.99*32768 and energy > 0
+
+
+# ===========================================================================
+# BATON_05A：奖励跳过保留 / 右→左黑幕 / 折叠手牌 / 抽牌计数回归
+# ===========================================================================
+func _b05_deck(id: String, n: int, upgraded: bool = false) -> Array:
+	var rows: Array = []
+	for i in n:
+		rows.append({"card_id": id, "upgraded": upgraded})
+	return rows
+
+
+func _b05_campaign(mdl: RefCounted, deck_rows: Array, seed: int = 20261226) -> int:
+	var res: Dictionary = mdl.call("CampaignNew",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), _json_level(), _json_shell(), _json_layout(),
+		_json_encounter(), JsonFile.read_dict(BATTLE_JSON, {}),
+		JsonFile.read_dict(STATUS_JSON, {}), seed, true,
+		JsonFile.read_dict(TALENTS_JSON, {}), JsonFile.read_dict(ENEMIES_JSON, {}))
+	var h := int(res.get("handle", 0))
+	if h <= 0:
+		return 0
+	mdl.call("CampaignApplyRunLoadout", h, deck_rows, 80, 80)
+	mdl.call("CampaignBeginPlanning", h)
+	for step in [["barracks", 3], ["farm", 7], ["watchtower", 5]]:
+		mdl.call("CampaignBlueprintExecute", h, String(step[0]), int(step[1]))
+	return h
+
+
+func _b05_state(mdl: RefCounted, h: int) -> Dictionary:
+	var info: Dictionary = mdl.call("CampaignInfo", h)
+	return info.get("state", info) as Dictionary
+
+
+func _b05_counts(st: Dictionary) -> String:
+	return "hand=%d draw=%d disc=%d exh=%d" % [
+		int(st.get("hand_count", -1)), int(st.get("draw_pile", -1)),
+		int(st.get("discard_pile", -1)), int(st.get("exhaust_pile", -1))]
+
+
+func _b05_expect(mdl: RefCounted, h: int, label: String, hand: int, draw: int, disc: int, exh: int) -> void:
+	var st := _b05_state(mdl, h)
+	_ok("BATON_05A 抽牌计数回归：%s（%s）" % [label, _b05_counts(st)],
+		int(st.get("hand_count", -1)) == hand and int(st.get("draw_pile", -1)) == draw
+		and int(st.get("discard_pile", -1)) == disc and int(st.get("exhaust_pile", -1)) == exh)
+
+
+func _check_baton05a() -> void:
+	print("\n=== BATON_05A：奖励跳过 / 右→左黑幕 / 抽牌计数回归 ===")
+	var mdl := _mdl()
+	if mdl == null:
+		_ok("BATON_05A：Model 桥可用", false, "bridge=null")
+		return
+	# ---- ① 右→左黑幕：play() 真跑 tween；盖满时 mid 回调、veil 在 x=0；退场揭示向左移 ----
+	var tr_packed := load("res://Screens/hud/场景转场.tscn") as PackedScene
+	var tr: Control = tr_packed.instantiate() as Control
+	root.add_child(tr)
+	await process_frame
+	var mark := {"mid": 0, "x": 9999.0, "playing": 0}
+	tr.call("play", func() -> void:
+		mark["mid"] = int(mark["mid"]) + 1
+		var v: Variant = tr.get("_veil")
+		mark["x"] = float((v as Control).position.x) if v is Control else -9999.0
+		mark["playing"] = 1 if bool(tr.call("is_playing")) else 0)
+	var p0 := str(tr.call("probe"))
+	await create_timer(0.06).timeout
+	var p1 := str(tr.call("probe"))
+	_ok("BATON_05A 转场：开始即右→左压入（%s → %s）" % [p0, p1],
+		p0.contains("playing=1") and p0.contains("dir=rtl") and p1.contains("phase=cover")
+		and p1.contains("dir=rtl"))
+	await create_timer(0.19).timeout
+	_ok("BATON_05A 转场：黑幕盖满瞬间回调 mid 恰好一次且 veil 完全盖住（x=%.1f mid=%d）" % [
+		float(mark["x"]), int(mark["mid"])],
+		int(mark["mid"]) == 1 and absf(float(mark["x"])) <= 0.5 and int(mark["playing"]) == 1)
+	await create_timer(0.07).timeout
+	var p2 := str(tr.call("probe"))
+	_ok("BATON_05A 转场：随后向右→左退场揭示（%s）" % p2,
+		p2.contains("phase=reveal") and p2.contains("veil_x=-"))
+	await create_timer(0.28).timeout
+	var p3 := str(tr.call("probe"))
+	_ok("BATON_05A 转场：结束后复位隐藏（%s）" % p3,
+		p3.contains("playing=0") and p3.contains("phase=idle") and not tr.visible)
+	tr.queue_free()
+	await process_frame
+
+	# ---- ② 奖励跳过：只关选牌弹窗，不消费奖励；可再次选牌；离场才清空 ----
+	var run_res: Dictionary = mdl.call("RunNew",
+		JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+		JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+		JsonFile.read_dict(RUN_CONFIG_JSON, {}), JsonFile.read_dict(SCROLLS_JSON, {}),
+		JsonFile.read_dict(EVENTS_JSON, {}), 13013)
+	var rh := int(run_res.get("handle", 0))
+	if rh > 0:
+		mdl.call("RunDebugNavigateTo", rh, "battle", "")
+		var fin: Dictionary = mdl.call("RunBattleFinished", rh, "win", 70)
+		var deck0 := int(fin.get("deck_count", 0))
+		var sk: Dictionary = mdl.call("RunRewardSkip", rh)
+		var pend := sk.get("pending_reward", {}) as Dictionary
+		_ok("BATON_05A Model：RunRewardSkip 只记 skipped，不置 resolved（resolved=%s skipped=%s deck=%d）" % [
+			str(pend.get("resolved", "?")), str(pend.get("skipped", "?")), int(sk.get("deck_count", -1))],
+			bool(sk.get("ok", false)) and not bool(pend.get("resolved", true))
+			and bool(pend.get("skipped", false)) and int(sk.get("deck_count", -1)) == deck0)
+		var pick: Dictionary = mdl.call("RunRewardChoose", rh, 0)
+		var pend2 := pick.get("pending_reward", {}) as Dictionary
+		_ok("BATON_05A Model：跳过后仍可选牌入袋（resolved=%s deck %d→%d）" % [
+			str(pend2.get("resolved", "?")), deck0, int(pick.get("deck_count", -1))],
+			bool(pick.get("ok", false)) and bool(pend2.get("resolved", false))
+			and int(pick.get("deck_count", -1)) == deck0 + 1)
+		# 第二局：跳过但不选，直接离场 → PendingReward 清空，牌组不增长（不吞奖励也不脏牌组）
+		var rh2 := int((mdl.call("RunNew",
+			JsonFile.read_dict(UNITS_JSON, {}), JsonFile.read_dict(COMBAT_JSON, {}),
+			JsonFile.read_dict(PLANNING_JSON, {}), JsonFile.read_dict(LEVELS_JSON, {}),
+			JsonFile.read_dict(RUN_CONFIG_JSON, {}), JsonFile.read_dict(SCROLLS_JSON, {}),
+			JsonFile.read_dict(EVENTS_JSON, {}), 13013)).get("handle", 0))
+		if rh2 > 0:
+			mdl.call("RunDebugNavigateTo", rh2, "battle", "")
+			var fin2: Dictionary = mdl.call("RunBattleFinished", rh2, "win", 70)
+			var deck_before := int(fin2.get("deck_count", 0))
+			mdl.call("RunRewardSkip", rh2)
+			var leave: Dictionary = mdl.call("RunRewardLeave", rh2)
+			_ok("BATON_05A Model：跳过未领直接离场 → 待领奖励清空、牌组不增（reward=%s deck %d→%d）" % [
+				str(leave.get("pending_reward", null)), deck_before, int(leave.get("deck_count", -1))],
+				leave.get("pending_reward", null) == null
+				and int(leave.get("deck_count", -1)) == deck_before)
+			mdl.call("RunFree", rh2)
+		mdl.call("RunFree", rh)
+
+	# ---- ③ 抽牌 / 弃牌 / 废除 精确计数回归（真实 CampaignSession.PlayCardAt）----
+	# (a) 普通号角 12 张：开局手 5 / 抽 7；打 1 张 = 出 1 抽 3 → 手 7 / 抽 4 / 弃 1 / 废 0
+	var h1 := _b05_campaign(mdl, _b05_deck("general_horn", 12))
+	if h1 > 0:
+		_b05_expect(mdl, h1, "号角开局 5/7/0/0", 5, 7, 0, 0)
+		var play1: Dictionary = mdl.call("CampaignPlayAt", h1, String(_b05_state(mdl, h1).get("hand", [""])[0]), 0)
+		_ok("BATON_05A 号角出牌成功", bool((play1.get("play", {}) as Dictionary).get("ok", false)),
+			str(play1.get("play", {})))
+		_b05_expect(mdl, h1, "普通号角出牌 = 出 1 抽 3（非 4）", 7, 4, 1, 0)
+		mdl.call("CampaignFree", h1)
+	# (b) 升级号角：出 1 抽 4 → 手 8 / 抽 3 / 弃 1 / 废 0
+	var h2 := _b05_campaign(mdl, _b05_deck("general_horn", 12, true))
+	if h2 > 0:
+		var hand2: Array = _b05_state(mdl, h2).get("hand", [])
+		var play2: Dictionary = mdl.call("CampaignPlayAt", h2, String(hand2[0]), 0)
+		_ok("BATON_05A 号角+ 出牌成功", bool((play2.get("play", {}) as Dictionary).get("ok", false)),
+			str(play2.get("play", {})))
+		_b05_expect(mdl, h2, "号角+ 出牌 = 出 1 抽 4（非 5）", 8, 3, 1, 0)
+		mdl.call("CampaignFree", h2)
+	# (c) 黏液 12 张：打 1 张 = 出 1 抽 1 + 废除自身 → 手 5 / 抽 6 / 弃 0 / 废 1（若多抽 1 则抽 5）
+	var h3 := _b05_campaign(mdl, _b05_deck("status_slime", 12))
+	if h3 > 0:
+		_b05_expect(mdl, h3, "黏液开局 5/7/0/0", 5, 7, 0, 0)
+		var hand3: Array = _b05_state(mdl, h3).get("hand", [])
+		var play3: Dictionary = mdl.call("CampaignPlayAt", h3, String(hand3[0]), 0)
+		_ok("BATON_05A 黏液出牌成功", bool((play3.get("play", {}) as Dictionary).get("ok", false)),
+			str(play3.get("play", {})))
+		_b05_expect(mdl, h3, "黏液出牌 = 抽 1 + 废除 1（不多抽）", 5, 6, 0, 1)
+		# 连打 5 张：每张自补 1 张并废除自身 → 手 5 / 抽 2 / 弃 0 / 废 5，总数守恒 12
+		for i in 4:
+			mdl.call("CampaignDebugAddCp", h3, 5)
+			var hnd: Array = _b05_state(mdl, h3).get("hand", [])
+			mdl.call("CampaignPlayAt", h3, String(hnd[0]), 0)
+		var st3 := _b05_state(mdl, h3)
+		_ok("BATON_05A 连打 5 张黏液：手 5 / 抽 2 / 弃 0 / 废 5，总牌数守恒 12（%s）" % _b05_counts(st3),
+			int(st3.get("hand_count", -1)) == 5 and int(st3.get("draw_pile", -1)) == 2
+			and int(st3.get("discard_pile", -1)) == 0 and int(st3.get("exhaust_pile", -1)) == 5)
+		mdl.call("CampaignFree", h3)
+	# (d) 策略牌（训练）12 张：出兵只进弃牌堆、不抽牌 → 手 4 / 抽 7 / 弃 1 / 废 0
+	var h4 := _b05_campaign(mdl, _b05_deck("attack_infantry", 12))
+	if h4 > 0:
+		mdl.call("CampaignDebugAddCp", h4, 1)
+		var play4: Dictionary = mdl.call("CampaignPlayAt", h4, "attack_infantry", 3)
+		_ok("BATON_05A 训练牌出牌成功", bool((play4.get("play", {}) as Dictionary).get("ok", false)),
+			str(play4.get("play", {})))
+		_b05_expect(mdl, h4, "策略牌出牌 = 进弃牌堆、零抽牌", 4, 7, 1, 0)
+		mdl.call("CampaignFree", h4)
+	# (e) 废除型通用牌（战吼）12 张：进废牌堆、零抽牌 → 手 4 / 抽 7 / 弃 0 / 废 1
+	var h5 := _b05_campaign(mdl, _b05_deck("general_war_cry", 12))
+	if h5 > 0:
+		var play5: Dictionary = mdl.call("CampaignPlayAt", h5, "general_war_cry", 0)
+		_ok("BATON_05A 战吼（exhaust）出牌成功",
+			bool((play5.get("play", {}) as Dictionary).get("ok", false)), str(play5.get("play", {})))
+		_b05_expect(mdl, h5, "exhaust 通用牌出牌 = 废除 1、零抽牌", 4, 7, 0, 1)
+		mdl.call("CampaignFree", h5)
+
+
+# ===========================================================================
+# BATON_05B：卡面语义动作标签 / 关键词小卡 / 旧卡迁移审计
+# ===========================================================================
+func _check_baton05b() -> void:
+	print("\n=== BATON_05B：卡面语义标签 / 关键词小卡 / 迁移审计 ===")
+	var i18n := root.get_node_or_null("I18n")
+	var mdl := _mdl()
+	var card_packed := load(CARD_SCENE) as PackedScene
+	if i18n == null or mdl == null or card_packed == null:
+		_ok("BATON_05B：I18n / Model 桥 / 卡牌场景就绪", false, "缺依赖")
+		return
+	var planning := JsonFile.read_dict(PLANNING_JSON, {})
+	var cards := {}
+	for raw in planning.get("cards", []):
+		var row: Dictionary = raw
+		cards[String(row.get("id", ""))] = row
+
+	# ---- ① 迁移审计：所有非建造策略牌都必须显式 production（不再有卡面写死的 spawn_entries）----
+	var audit_bad: Array[String] = []
+	var strategy_n := 0
+	for id in cards:
+		var c: Dictionary = cards[id]
+		var ct := String(c.get("card_type", ""))
+		if ct == "build":
+			continue
+		if ct == "strategy":
+			strategy_n += 1
+			var prod: Variant = c.get("production", null)
+			if not (prod is Dictionary) or String((prod as Dictionary).get("mode", "")).is_empty():
+				audit_bad.append(id + " 缺 production")
+			if c.has("spawn_entries"):
+				audit_bad.append(id + " 仍写 spawn_entries")
+			var up: Variant = c.get("upgrade", {})
+			if up is Dictionary and (up as Dictionary).has("spawn_entries"):
+				audit_bad.append(id + "+ 仍写 spawn_entries")
+	_ok("BATON_05B 迁移审计：%d 张非建造策略牌全部改用显式 production（0 张旧 spawn_entries，退役建造牌除外）" % strategy_n,
+		strategy_n >= 9 and audit_bad.is_empty(), ", ".join(audit_bad))
+
+	# ② 语义映射逐张实断（Model 变量 → 卡牌场景真实渲染）
+	#    mode 是数据里的生产模式；tag / kws / word 是 Model/CardSemantics 唯一解析结果。
+	var specs := [
+		{"id": "attack_infantry", "mode": "base", "tag": "recruit", "kws": "recruit", "word": "", "base_has": "发动目标建筑的征募。", "up_has": "发动目标建筑的征募。"},
+		{"id": "defense_watchtower", "mode": "base", "tag": "fortify", "kws": "fortify", "word": "", "base_has": "发动目标建筑的工事。", "up_has": "发动目标建筑的工事。"},
+		{"id": "assault", "mode": "replace", "tag": "recruit", "kws": "recruit,replace", "word": "replace", "base_has": "并将 3 名单位替换为 3 名", "up_has": "并将 5 名单位替换为 5 名"},
+		{"id": "ambush", "mode": "replace", "tag": "recruit", "kws": "recruit,replace", "word": "replace", "base_has": "并将 2 名单位替换为 2 名", "up_has": "并将 4 名单位替换为 4 名"},
+		{"id": "conscript", "mode": "convert", "tag": "recruit", "kws": "recruit,convert", "word": "convert", "base_has": "转换为 2 名步兵、2 名弩手", "up_has": "转换为 4 名步兵、2 名弩手"},
+		{"id": "charge", "mode": "replace", "tag": "recruit", "kws": "recruit,replace", "word": "replace", "base_has": "并将 1 名单位替换为 1 名", "up_has": "并将 2 名单位替换为 2 名"},
+		{"id": "recruiter", "mode": "add", "tag": "recruit", "kws": "recruit,append", "word": "append", "base_has": "3 名民兵", "up_has": "5 名民兵"},
+		{"id": "resolve", "mode": "convert", "tag": "fortify", "kws": "fortify", "word": "", "base_has": "1 座", "up_has": "2 座"},
+		{"id": "hold_fast", "mode": "convert", "tag": "fortify", "kws": "fortify", "word": "", "base_has": "3 座", "up_has": "4 座"},
+	]
+	var tag_hex := {"recruit": "d9b55c", "fortify": "6ba3be"}
+	var word_hex := {"convert": "e08e45", "replace": "5cb874", "append": "5bc0de", "echo": "b57edc"}
+	var word_zh := {"convert": "转换", "replace": "替换", "append": "追加", "echo": "回响"}
+	var bad_mode: Array[String] = []
+	var bad_tag: Array[String] = []
+	var bad_kw: Array[String] = []
+	var bad_color: Array[String] = []
+	var bad_count: Array[String] = []
+	for spec in specs:
+		var id := String(spec["id"])
+		var c: Dictionary = cards.get(id, {})
+		for upgraded in [false, true]:
+			var vars: Dictionary = mdl.call("TextContextVariant", "card", c, upgraded, {})
+			var want_mode := String(spec["mode"])
+			# 升级版也必须是同一生产方式（Model 在 TextContexts 里输出 production_mode，不靠卡面文案）
+			var mode_now := String(vars.get("production_mode", ""))
+			if mode_now != want_mode:
+				bad_mode.append("%s%s=%s(应%s)" % [id, "+" if upgraded else "", mode_now, want_mode])
+			var tag := String(vars.get("action_tag", ""))
+			var kws := String(vars.get("keywords", ""))
+			var kw_arr: Array = []
+			for k in kws.split(",", false):
+				kw_arr.append(String(k))
+			var desc_key := "card." + id + (".plus.desc" if upgraded else ".desc")
+			var desc := String(i18n.call("tc", desc_key, vars))
+			var inst := card_packed.instantiate() as Control
+			root.add_child(inst)
+			inst.call("setup", {
+				"card_id": id, "kind": "strategy", "cost_cp": int(c.get("cost_cp", 0)), "star": 1,
+				"display_name": id, "desc": desc, "upgraded": upgraded, "units": 4,
+				"target_mode": "strategy_tile", "lifecycle": String(c.get("lifecycle", "normal")),
+				"action_tag": tag, "keywords": kw_arr,
+			})
+			var units_label := inst.find_child("Units", true, false) as Label
+			if units_label == null or not units_label.text.is_empty():
+				bad_tag.append(id + " 未落点却显示固定人数")
+			var tp := String(inst.call("action_tag_visual_probe"))
+			var want_tp := "text=[%s]|color=%s" % [_tr("strategy." + String(spec["tag"])), String(tag_hex[String(spec["tag"])])]
+			if tp != want_tp:
+				bad_tag.append("%s%s:%s(应%s)" % [id, "+" if upgraded else "", tp, want_tp])
+			if String(inst.call("keywords_probe")) != String(spec["kws"]):
+				bad_kw.append("%s%s:%s(应%s)" % [id, "+" if upgraded else "", String(inst.call("keywords_probe")), String(spec["kws"])])
+			var word := String(spec["word"])
+			var rendered := String(inst.call("desc_visual_probe"))
+			if not word.is_empty():
+				await process_frame
+				var label := inst.find_child("Desc", true, false) as RichTextLabel
+				var motion := InputEventMouseMotion.new()
+				var found := false
+				for y in range(2, int(label.size.y), 5):
+					for x in range(3, int(label.size.x), 6):
+						motion.position = Vector2(x, y)
+						inst.call("_body_motion", motion)
+						if str(inst.get("_body_word")) == word:
+							found = true
+							break
+					if found:
+						break
+				if not found or label.get_content_height() > label.size.y:
+					bad_color.append("%s 命中=%s 正文高度=%d/%d" % [id, found, label.get_content_height(), label.size.y])
+				var want_bb := "[color=#%s]%s[/color]" % [String(word_hex[word]), String(word_zh[word])]
+				if not rendered.to_lower().contains(want_bb.to_lower()):
+					bad_color.append("%s%s 缺 %s" % [id, "+" if upgraded else "", want_bb])
+			var plain := desc.replace("\\n", "").replace("\n", "")
+			var must := String(spec["up_has"] if upgraded else spec["base_has"])
+			if not plain.contains(must):
+				bad_count.append("%s%s 缺「%s」(%s)" % [id, "+" if upgraded else "", must, plain])
+			inst.queue_free()
+	_ok("BATON_05B 语义映射：9 张策略牌的 production.mode 与 Model 语义解析一致（base/convert/replace/add）",
+		bad_mode.is_empty(), ", ".join(bad_mode))
+	_ok("BATON_05B 独立动作标签：18 组（9 张 × 普通/锻造）卡面 [征募]#D9B55C / [工事]#6BA3BE 文本与生效色精确",
+		bad_tag.is_empty(), ", ".join(bad_tag.slice(0, 6)))
+	_ok("BATON_05B 关键词集合：征募/工事 + 转换/替换/追加 与每张卡一一对应（工事牌不显示征募修饰词）",
+		bad_kw.is_empty(), ", ".join(bad_kw.slice(0, 6)))
+	_ok("BATON_05B 正文语义色：转换 #E08E45 / 替换 #5CB874 / 追加 #5BC0DE 真实写进 RichTextLabel BBCode",
+		bad_color.is_empty(), ", ".join(bad_color.slice(0, 6)))
+	_ok("BATON_05B 动态数量：{count}/{count2} 在普通与锻造版都解析成真实值（替换不足额由预览另行钳制）",
+		bad_count.is_empty(), ", ".join(bad_count.slice(0, 4)))
+
+	# ③ 回响附魔：关键词多一格 echo、飘带用回响紫 #B57EDC；正文没有「回响」二字也照样提示
+	var amb_row: Dictionary = cards.get("ambush", {})
+	var amb_vars: Dictionary = mdl.call("TextContextVariant", "card", amb_row, false, {})
+	var amb_kws: Array = []
+	for k in String(amb_vars.get("keywords", "")).split(",", false):
+		amb_kws.append(String(k))
+	amb_kws.append("echo")
+	var echo_card := card_packed.instantiate() as Control
+	root.add_child(echo_card)
+	echo_card.call("setup", {
+		"card_id": "ambush", "kind": "strategy", "cost_cp": 1, "star": 1, "display_name": "埋伏",
+		"desc": String(i18n.call("tc", "card.ambush.desc", amb_vars)), "units": 0,
+		"target_mode": "strategy_tile", "lifecycle": "normal",
+		"action_tag": String(amb_vars.get("action_tag", "")), "keywords": amb_kws,
+		"enchantment_id": "ench_echo", "enchantment_effect": "echo", "enchantment_name": "回响",
+	})
+	var echo_lbl := echo_card.find_child("EnchantLabel", true, false) as Label
+	_ok("BATON_05B 回响：关键词集合追加 echo，飘带色 = #B57EDC（%s / %s）" % [
+		String(echo_card.call("keywords_probe")), echo_lbl.get_theme_color("font_color").to_html(false) if echo_lbl != null else "no-label"],
+		String(echo_card.call("keywords_probe")) == "recruit,replace,echo" and echo_lbl != null
+		and echo_lbl.get_theme_color("font_color").to_html(false) == "b57edc")
+
+	# ④ 关键词小卡层：真实实例化 → 右侧并排 / 贴右缘自动翻左 / 永不重叠、永不越界 / 立刻隐藏
+	var tip_packed := load("res://Screens/hud/卡牌关键词提示.tscn") as PackedScene
+	if tip_packed == null:
+		_ok("BATON_05B 关键词小卡场景可加载", false, "缺 CardKeywordTip scene")
+	else:
+		var tip: Control = tip_packed.instantiate() as Control
+		root.add_child(tip)
+		await process_frame
+		var vp := root.get_viewport().get_visible_rect().size
+		var probe_card := Control.new()
+		probe_card.size = Vector2(150, 226)
+		probe_card.position = Vector2(600, 640)
+		root.add_child(probe_card)
+		await process_frame
+		tip.call("show_for_card", probe_card, ["recruit", "replace"])
+		await process_frame
+		var pr := String(tip.call("probe_text"))
+		var rects: Array = tip.call("box_rects")
+		var row_rect: Rect2 = tip.call("panel_rect")
+		var side_by_side := false
+		if rects.size() == 2:
+			var r0: Rect2 = rects[0]
+			var r1: Rect2 = rects[1]
+			side_by_side = r0.size.x >= 199.0 and r1.size.x >= 199.0 \
+				and r1.position.x >= r0.end.x + 7.0 \
+				and not row_rect.intersects(probe_card.get_global_rect()) \
+				and row_rect.position.x >= 11.0 and row_rect.end.x <= vp.x - 11.0
+		_ok("BATON_05B 悬停小卡（右侧）：两格并排不互压、贴卡 12px 且不压卡 / 不越界（%s）" % pr,
+			pr.contains("open=1 count=2 ks=recruit,replace") and pr.contains("side=right")
+			and pr.contains("clip=0") and pr.contains("overlap=0") and side_by_side, pr)
+		var box0 := tip.find_child("Keyword_recruit", true, false) as Control
+		var box1 := tip.find_child("Keyword_replace", true, false) as Control
+		var t0: Label = null
+		if box0 != null:
+			t0 = box0.find_child("Title", true, false) as Label
+		var d0: Label = null
+		if box0 != null:
+			d0 = box0.find_child("Body", true, false) as Label
+		var t1: Label = null
+		if box1 != null:
+			t1 = box1.find_child("Title", true, false) as Label
+		var d1: Label = null
+		if box1 != null:
+			d1 = box1.find_child("Body", true, false) as Label
+		_ok("BATON_05B 悬停小卡文案：标题 + 定义直读 ui.csv（征募 / 替换），标题色 = 语义色",
+			t0 != null and d0 != null and t1 != null and d1 != null
+			and t0.text == _tr("strategy.recruit") and t0.get_theme_color("font_color").to_html(false) == "d9b55c"
+			and d0.text == _tr("kw_recruit")
+			and t1.text == _tr("kw_replace_name") and t1.get_theme_color("font_color").to_html(false) == "5cb874"
+			and d1.text == _tr("kw_replace"),
+			"%s/%s | %s/%s" % [t0.text if t0 != null else "?", d0.text if d0 != null else "?",
+				t1.text if t1 != null else "?", d1.text if d1 != null else "?"])
+
+		# 贴右缘 → 自动翻到左侧；三格都要放得下且不压卡
+		probe_card.position = Vector2(vp.x - 170.0, 420.0)
+		await process_frame
+		tip.call("show_for_card", probe_card, ["recruit", "replace", "echo"])
+		await process_frame
+		pr = String(tip.call("probe_text"))
+		rects = tip.call("box_rects")
+		row_rect = tip.call("panel_rect")
+		var three_ok := rects.size() == 3
+		for i in range(1, rects.size()):
+			var ri: Rect2 = rects[i]
+			var rp: Rect2 = rects[i - 1]
+			if ri.position.x < rp.end.x + 7.0:
+				three_ok = false
+		three_ok = three_ok and not row_rect.intersects(probe_card.get_global_rect()) \
+			and row_rect.end.x <= probe_card.position.x - 11.5 \
+			and row_rect.position.x >= 11.0 and row_rect.end.y <= vp.y - 11.0
+		_ok("BATON_05B 悬停小卡（右缘翻左）：三格 [征募/替换/回响] 并排、贴卡左侧、0 越界 0 压卡（%s）" % pr,
+			pr.contains("open=1 count=3 ks=recruit,replace,echo") and pr.contains("side=left")
+			and pr.contains("clip=0") and pr.contains("overlap=0") and three_ok, pr)
+
+		# 贴左缘 → 翻到右侧
+		probe_card.position = Vector2(16.0, 420.0)
+		await process_frame
+		tip.call("show_for_card", probe_card, ["fortify", "append"])
+		await process_frame
+		pr = String(tip.call("probe_text"))
+		var left_right: Rect2 = tip.call("panel_rect")
+		_ok("BATON_05B 悬停小卡（左缘翻右）：[工事/追加] 贴卡右侧、0 越界 0 压卡（%s）" % pr,
+			pr.contains("open=1 count=2 ks=fortify,append") and pr.contains("side=right")
+			and pr.contains("clip=0") and pr.contains("overlap=0")
+			and left_right.position.x >= probe_card.position.x + 150.0 + 11.5, pr)
+
+		# 立刻隐藏
+		tip.call("hide_now")
+		await process_frame
+		var pr_hide := String(tip.call("probe_text"))
+		_ok("BATON_05B 悬停小卡：hide_now() 零延迟全然隐藏（%s）" % pr_hide,
+			pr_hide.begins_with("open=0") and not tip.visible)
+
+		# 悬停生命周期（真实 HUD 场景接线）：拖拽开始 / 单击选中 / 移出 / 出牌入口 / 锁牌 都立刻清场
+		var hud_packed := load(HUD_SCENE) as PackedScene
+		var hud: Control = hud_packed.instantiate() as Control
+		root.add_child(hud)
+		await process_frame
+		await process_frame
+		var live_card := card_packed.instantiate() as Control
+		hud.add_child(live_card)
+		live_card.position = Vector2(760, 640)
+		live_card.call("setup", {
+			"card_id": "assault", "kind": "strategy", "cost_cp": 1, "star": 1, "display_name": "突击",
+			"desc": String(i18n.call("tc", "card.assault.desc", mdl.call("TextContextVariant", "card", cards["assault"], false, {}))),
+			"units": 0, "target_mode": "strategy_tile", "lifecycle": "normal", "playable": true,
+			"action_tag": "recruit", "keywords": ["recruit", "replace"],
+		})
+		await process_frame
+		hud.call("_show_keyword_tooltip", live_card)
+		_ok("05B 悬停牌面不展开", str(hud.call("keyword_tooltip_probe")).contains("open=0"))
+		live_card.call("_action_enter")
+		await process_frame
+		var live_open := str(hud.call("keyword_tooltip_probe"))
+		hud.call("_on_drag_changed", true, "strategy")
+		var after_drag := str(hud.call("keyword_tooltip_probe"))
+		hud.call("_show_keyword_tooltip", live_card)
+		live_card.call("_action_enter")
+		await process_frame
+		hud.call("_on_selection_changed", true, "strategy")
+		var after_select := str(hud.call("keyword_tooltip_probe"))
+		hud.call("_show_keyword_tooltip", live_card)
+		live_card.call("_action_enter")
+		await process_frame
+		hud.call("_on_card_hovered", live_card, false)
+		var after_exit := str(hud.call("keyword_tooltip_probe"))
+		hud.call("_show_keyword_tooltip", live_card)
+		live_card.call("_action_enter")
+		await process_frame
+		hud.call("_on_play_requested", live_card, 0)
+		var after_play := str(hud.call("keyword_tooltip_probe"))
+		hud.call("_show_keyword_tooltip", live_card)
+		live_card.call("_action_enter")
+		await process_frame
+		hud.call("_lock_cards", true)
+		var after_lock := str(hud.call("keyword_tooltip_probe"))
+		_ok("BATON_05B 悬停生命周期：拖拽开始 / 选中 / 移出 / 出牌入口 / 锁牌 五路全部立刻 open=0（open=%s | %s | %s | %s | %s | %s）" % [
+			live_open, after_drag, after_select, after_exit, after_play, after_lock],
+			live_open.contains("open=1 count=1 ks=recruit") and after_drag.contains("open=0")
+			and after_select.contains("open=0") and after_exit.contains("open=0")
+			and after_play.contains("open=0") and after_lock.contains("open=0"))
+
+		# 预览弹窗回归（BATON_05B 修复）：打开牌堆检视会锁手牌；预览卡不是手牌，悬停它必须照常弹关键词小卡
+		#（旧实现拿 _anim.is_locked() 一刀切，把 DeckPileViewer 转发的预览卡悬停也拦死了）。
+		var viewer := hud.find_child("DeckPileViewer", true, false) as Control
+		var preview_meta := {
+			"card_id": "ambush", "kind": "strategy", "cost_cp": 1, "star": 1, "display_name": "埋伏",
+			"desc": String(i18n.call("tc", "card.ambush.desc", mdl.call("TextContextVariant", "card", cards["ambush"], false, {}))),
+			"units": 0, "target_mode": "strategy_tile", "lifecycle": "normal", "playable": true,
+			"action_tag": "recruit", "keywords": ["recruit", "replace"],
+		}
+		hud.call("_lock_cards", true)
+		viewer.call("open", "draw", [preview_meta], false)
+		await process_frame
+		await process_frame
+		var pcard := viewer.find_child("PileCard_ambush_0", true, false) as Control
+		# 关窗会 queue_free 预览卡：先在有效期内记下"找到了"，收尾断言不能对已释放实例取 != null。
+		var has_preview := pcard != null
+		if has_preview:
+			viewer.call("_on_card_hovered", pcard, true)
+			pcard.call("_keyword_enter", "replace")
+		await process_frame
+		var preview_open := str(hud.call("keyword_tooltip_probe"))
+		hud.call("_show_keyword_tooltip", live_card)
+		live_card.call("_action_enter")
+		await process_frame
+		var hand_locked := str(hud.call("keyword_tooltip_probe"))
+		if has_preview:
+			viewer.call("_on_card_hovered", pcard, true)
+			pcard.call("_keyword_enter", "replace")
+		await process_frame
+		if has_preview:
+			viewer.call("_on_card_hovered", pcard, false)
+		var preview_exit := str(hud.call("keyword_tooltip_probe"))
+		hud.call("close_pile_viewer")
+		await process_frame
+		var preview_closed := str(hud.call("keyword_tooltip_probe"))
+		_ok("BATON_05B 预览弹窗：手牌锁定时悬停牌堆预览卡仍弹关键词小卡，手牌锁定不弹、移出/关窗立刻收起（%s | 手牌=%s | %s | %s）" % [
+			preview_open, hand_locked, preview_exit, preview_closed],
+			has_preview and viewer != null
+			and preview_open.contains("open=1 count=1 ks=replace")
+			and hand_locked.contains("open=0") and preview_exit.contains("open=0")
+			and preview_closed.contains("open=0"))
+		hud.queue_free()
+		await process_frame
+		probe_card.queue_free()
+		tip.queue_free()
+		await process_frame
+	echo_card.queue_free()
+
+	# ⑤ Model → 桥 → 手牌行：action_tag / keywords 全链路一致（含回响实例关键词）
+	var h := _b05_campaign(mdl, _b05_deck("attack_infantry", 2))
+	if h <= 0:
+		_ok("BATON_05B 手牌行语义：Campaign 会话可创建", false, "handle=0")
+	else:
+		var want_rows := {
+			"defense_watchtower": ["fortify", "fortify"],
+			"assault": ["recruit", "recruit,replace"],
+			"conscript": ["recruit", "recruit,convert"],
+			"recruiter": ["recruit", "recruit,append"],
+			"resolve": ["fortify", "fortify"],
+			"hold_fast": ["fortify", "fortify"],
+			"charge": ["recruit", "recruit,replace"],
+		}
+		var row_bad: Array[String] = []
+		for cid in want_rows.keys():
+			var g: Dictionary = mdl.call("CampaignDebugGrantCard", h, String(cid))
+			if not bool(g.get("ok", false)):
+				row_bad.append(cid + " 发牌失败")
+				continue
+			var found := false
+			for row in _b05_state(mdl, h).get("hand_cards", []):
+				var d: Dictionary = row
+				if String(d.get("card_id", "")) != String(cid):
+					continue
+				found = true
+				var kw_join := ",".join(PackedStringArray(d.get("keywords", [])))
+				if String(d.get("action_tag", "")) != String(want_rows[cid][0]) or kw_join != String(want_rows[cid][1]):
+					row_bad.append("%s:%s/%s" % [cid, str(d.get("action_tag", "")), kw_join])
+			if not found:
+				row_bad.append(cid + " 未进手牌")
+		var echo_res: Dictionary = mdl.call("CampaignDebugGrantEnchantedCard", h, "ambush", "echo", 1)
+		if not bool(echo_res.get("ok", false)):
+			row_bad.append("echo 发牌失败")
+		else:
+			var echo_seen := false
+			for row in _b05_state(mdl, h).get("hand_cards", []):
+				var d: Dictionary = row
+				if String(d.get("card_id", "")) == "ambush" and String(d.get("token", "")).contains("~"):
+					echo_seen = true
+					var kw_join := ",".join(PackedStringArray(d.get("keywords", [])))
+					if String(d.get("action_tag", "")) != "recruit" or kw_join != "recruit,replace,echo":
+						row_bad.append("ambush~echo:%s/%s" % [str(d.get("action_tag", "")), kw_join])
+			if not echo_seen:
+				row_bad.append("ambush~echo 未进手牌")
+		_ok("BATON_05B 桥 → 手牌行：8 张迁移/附魔牌的 action_tag 与 keywords（含回响）与 Model 语义逐项一致",
+			row_bad.is_empty(), ", ".join(row_bad))
+		mdl.call("CampaignFree", h)

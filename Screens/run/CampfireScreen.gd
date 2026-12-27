@@ -238,6 +238,13 @@ func show_toast(text: String, hold: float = 0.0) -> void:
 		_toast.call("show_text", text, hold)
 
 
+## BATON_05A：转场前强制收起营火对比预览 / 飘字。
+func force_clear_popups() -> void:
+	hide_compare()
+	if _toast != null and is_instance_valid(_toast) and _toast.has_method("clear"):
+		_toast.call("clear")
+
+
 ## 休整成功的温和反馈：篝火亮一下，再慢慢回到常态呼吸。
 func _play_rest_flash() -> void:
 	var t := create_tween()

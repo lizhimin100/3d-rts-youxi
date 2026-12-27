@@ -58,6 +58,8 @@ var _aim_index := -1
 var _cell_scale := 1.0
 ## 右下角按钮群的真实顶边（由战役战场按 HUD 实测传入；0 = 用兜底 256px）
 var _safe_bottom := 0.0
+## BATON_05A：转场进行中禁止任何旧气泡/旧悬浮弹回来（换场落地后由 release_popups 放开）。
+var _popups_suppressed := false
 
 
 func _ready() -> void:
@@ -113,12 +115,12 @@ func _on_avatar_clicked(index: int) -> void:
 # 数据装配（战役战场每 0.1s 调一次）
 # ===========================================================================
 func setup_bubble(visuals: Dictionary) -> void:
-	for cell in _cells:
+	for cell in _normal_cells + _compact_cells:
 		cell.call("setup_bubble", visuals)
 
 
 func set_unit_names(names: Dictionary) -> void:
-	for cell in _cells:
+	for cell in _normal_cells + _compact_cells:
 		cell.call("set_unit_names", names)
 
 
@@ -127,13 +129,13 @@ func set_safe_bottom(y: float) -> void:
 
 
 func set_text_vars(vars: Dictionary) -> void:
-	for cell in _cells:
+	for cell in _normal_cells + _compact_cells:
 		cell.call("set_text_vars", vars)
 
 
 ## 连环说明的数据上下文：一次注入到所有格（unit_defs / star_tiers / status_meta）。
 func set_chain_context(ctx: Dictionary) -> void:
-	for cell in _cells:
+	for cell in _normal_cells + _compact_cells:
 		cell.call("set_chain_context", ctx)
 
 
@@ -164,7 +166,7 @@ func slot_under(pos: Vector2) -> int:
 		if _cell_defeated(cell):
 			continue
 		var rect: Rect2 = cell.call("avatar_rect")
-		if rect.grow(4.0).has_point(pos):
+		if rect.grow(4.0).has_point(pos) or (cell.call("bubble_open") and cell.call("bubble_rect").has_point(pos)):
 			return i
 	return -1
 
@@ -181,11 +183,18 @@ func set_enemies_cache(enemies: Array) -> void:
 func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
 	_enemies = enemies
 	_allocation = allocation
+	if phase == "planning" and _phase != "" and _phase != phase:
+		for cell in _cells:
+			cell.call("reset_round_cracks")
 	_phase = phase
 	if enemies.is_empty():
 		visible = false
 		_probe = "n=0"
 		return
+	if _popups_suppressed:
+		for cell in _cells:
+			if cell.has_method("clear_popups_now"):
+				cell.call("clear_popups_now")
 	visible = true
 	_single = enemies.size() == 1
 	var want_compact := enemies.size() >= 3 and not _compact_cells.is_empty()
@@ -207,8 +216,28 @@ func apply(enemies: Array, allocation: Dictionary, phase: String) -> void:
 			continue
 		cell.visible = true
 		cell.call("apply", i, enemies[i], allocation, pending, _single, phase)
+	if _popups_suppressed:
+		for cell in _cells:
+			if cell.has_method("clear_popups_now"):
+				cell.call("clear_popups_now")
 	_update_confirm(enemies, allocation, pending)
 	_probe = _build_probe(enemies, allocation, phase)
+
+
+## BATON_05A：转场开始强制清场 —— 所有敌人格子的意图气泡 / 浮字 / 累积数字 / 悬停链全部立刻收起，
+## 并暂时压制旧气泡在幕布揭开前重新弹出。
+func force_clear_popups() -> void:
+	_popups_suppressed = true
+	for cell in _cells:
+		if cell.has_method("clear_popups_now"):
+			cell.call("clear_popups_now")
+	_aim_index = -1
+	enemy_chain_left.emit()
+
+
+## 换场落地（幕布盖满后的下一次刷新）放开压制：新阶段的意图气泡可以正常出现。
+func release_popup_suppression() -> void:
+	_popups_suppressed = false
 
 
 ## 确认条：贴在**最后一名存活敌人**的分配条下方；单/多敌同一个按钮（不再有单敌特例）。
@@ -382,6 +411,13 @@ func debug_replay_drop() -> bool:
 		cell.call("crack_visible", false)
 		cell.call("set_drop_offset", 0.0)
 	return play_drop()
+
+
+func round_cracks() -> int:
+	var count := 0
+	for cell in _cells:
+		count += int(cell.call("crack_stage")) + int(cell.call("crack_node").visible)
+	return count
 
 
 func drop_probe() -> String:

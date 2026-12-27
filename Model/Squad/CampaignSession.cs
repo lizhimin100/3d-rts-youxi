@@ -47,6 +47,11 @@ namespace WarIsland.Model
         /// <summary>空 = 普通落子；非空 = 叠打目标格（轨道 1）。</summary>
         public int StackTile;
 
+        /// <summary>BATON_05B：动作标签 recruit / fortify（空 = 无独立标签）；由 CardSemantics 唯一解析。</summary>
+        public string ActionTag = "";
+        /// <summary>BATON_05B：当前实例的语义关键词（去重，展示顺序：动作标签 → 转换/替换/追加 → 回响）。</summary>
+        public readonly List<string> Keywords = new List<string>();
+
         // ---- BATON_F 附魔（卡面飘带 + 悬停链式提示）----
         public string EnchantmentId = "";
         public string EnchantNameKey = "";
@@ -168,6 +173,10 @@ namespace WarIsland.Model
         public bool Alive = true;
         /// <summary>本轮意图（阵亡后为 null）。</summary>
         public EnemyIntentPlan Intent;
+        // 只读意图摘要，使用本轮已展开的载荷，不参与生成和结算。
+        public int AttackPopulation;
+        public int FortificationCount;
+        public bool MagicRanged;
         /// <summary>本体级 Buff / Debuff（BATON_9，规划期/战斗期都可查看）。</summary>
         public readonly List<ActiveStatus> Statuses = new List<ActiveStatus>();
     }
@@ -1361,6 +1370,9 @@ namespace WarIsland.Model
                     EnchantIcon = inst.EnchantIcon,
                     EnchantEffect = inst.EnchantEffect,
                 };
+                // BATON_05B：标签与关键词只走 Model 语义解析；界面不按 id / 文案猜。
+                entry.ActionTag = CardSemantics.ActionTagOf(card, inst.Upgraded);
+                CardSemantics.CollectKeywords(card, inst.Upgraded, inst.EnchantEffect, entry.Keywords);
 
                 if (card.Unplayable) { entry.Available = false; entry.Reason = "unplayable"; }
                 else if (Match.Cp < entry.CostCp) { entry.Available = false; entry.Reason = "no_cp"; }
@@ -1423,6 +1435,21 @@ namespace WarIsland.Model
                     Alive = b.Alive,
                     Intent = b.Intent,
                 };
+                if (b.Intent != null)
+                {
+                    foreach (var group in b.Intent.SpawnUnits)
+                    {
+                        // 小型史莱姆按实体数展示，仍按原攻击载荷参战。
+                        if (group.UnitId == "small_slime") row.FortificationCount += group.Count;
+                        else if (_units.Get(group.UnitId) is UnitDef unit)
+                        {
+                            row.AttackPopulation += group.Count * unit.PopCountOf(group.Star);
+                            row.MagicRanged |= unit.Projectile && unit.AttackType == (int)AttackType.Magic;
+                        }
+                    }
+                    foreach (var group in b.Intent.SpawnTowers)
+                        row.FortificationCount += group.Count;
+                }
                 // BATON_F_FIX：敌人本体栏只吃**已生效**状态（`SnapshotActive` 跳过 next_turn 这类
                 // 计划态）—— 意图里的增益/减益载荷到此为止，绝不会提前混进状态栏。
                 if (b.Statuses != null) row.Statuses.AddRange(b.Statuses.SnapshotActive());

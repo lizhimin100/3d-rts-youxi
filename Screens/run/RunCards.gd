@@ -35,16 +35,14 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 			desc_base = I18n.tc(base_key, base_vars)
 		else:
 			desc_base = fallback_desc(kind, def, base_vars)
-	# 升级产出的数量在 `upgrade.spawn_entries` 里（不随基础卡 vars 走）：
-	# 卡面描述必须显示升级后的真实数量，否则 "+" 版会继续印旧数字。
+	# BATON_05B：升级卡用 `card_plus` 变量上下文（{count}/{count2}/{value2} 已按 upgrade 覆盖解析）。
 	var card_vars := base_vars
 	if upgraded:
-		var up_raw: Variant = def.get("upgrade", {})
-		if up_raw is Dictionary:
-			var up_entries: Array = (up_raw as Dictionary).get("spawn_entries", [])
-			if not up_entries.is_empty():
-				card_vars = base_vars.duplicate()
-				card_vars["count"] = _entry_count(up_entries)
+		var plus_bucket: Variant = all_vars.get("card_plus", {})
+		if plus_bucket is Dictionary:
+			var plus_vars: Variant = (plus_bucket as Dictionary).get(card_id, {})
+			if plus_vars is Dictionary and not (plus_vars as Dictionary).is_empty():
+				card_vars = plus_vars as Dictionary
 	var desc := ""
 	if not desc_key.is_empty() and I18n.has(desc_key):
 		desc = I18n.tc(desc_key, card_vars)
@@ -83,6 +81,17 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 		if enchant_name.is_empty():
 			enchant_name = enchant_id
 		tag += " · " + I18n.t("run.card.enchant_tag", {"name": enchant_name})
+	# BATON_05B：动作标签与关键词全部来自 Model 写入的文本上下文（card_vars），界面不按 id 猜。
+	var action_tag := String(card_vars.get("action_tag", ""))
+	var keywords: Array = []
+	for raw_kw in String(card_vars.get("keywords", "")).split(",", false):
+		if not keywords.has(raw_kw):
+			keywords.append(String(raw_kw))
+	var enchant_effect := String(row.get("enchantment_effect", ""))
+	if enchant_effect.is_empty() and enchant_id == "ench_echo":
+		enchant_effect = "echo"
+	if enchant_effect == "echo" and not keywords.has("echo"):
+		keywords.append("echo")
 	return {
 		"card_id": card_id,
 		"kind": kind,
@@ -104,9 +113,12 @@ static func meta(row: Dictionary, planning: Dictionary, units_doc: Dictionary, a
 		"desc_base": desc_base,
 		"tip": tip,
 		"art": icon_for(kind, def, row, planning, units_doc),
+		"action_tag": action_tag,
+		"keywords": keywords,
 		"enchantment_id": enchant_id,
 		"enchantment_name": enchant_name,
 		"enchantment_desc": enchant_desc,
+		"enchantment_effect": enchant_effect,
 		"enchantment_icon": String(row.get("enchantment_icon", "")),
 	}
 
@@ -133,7 +145,16 @@ static func row(planning: Dictionary, card_id: String, upgraded: bool) -> Dictio
 	var name_key := String(up.get("name_key", def.get("name_key", "card." + card_id)))
 	var desc_key := String(up.get("desc_key", def.get("desc_key", "card." + card_id + ".desc")))
 	var star := maxi(int(up.get("building_star", def.get("building_star", 1))), 1)
-	var entries: Array = up.get("spawn_entries", def.get("spawn_entries", []))
+	var entries: Array = []
+	var up_prod: Variant = up.get("production", {})
+	if up_prod is Dictionary and (up_prod as Dictionary).get("entries", []) is Array:
+		entries = (up_prod as Dictionary).get("entries", [])
+	if entries.is_empty():
+		var base_prod: Variant = def.get("production", {})
+		if base_prod is Dictionary and (base_prod as Dictionary).get("entries", []) is Array:
+			entries = (base_prod as Dictionary).get("entries", [])
+	if entries.is_empty():
+		entries = up.get("spawn_entries", def.get("spawn_entries", []))
 	var unit_id := ""
 	for raw_entry in entries:
 		var e: Dictionary = raw_entry
@@ -180,6 +201,12 @@ static func icon_for(kind: String, def: Dictionary, row: Dictionary, planning: D
 		if not String(sdef.get("icon_path", "")).is_empty():
 			return String(sdef.get("icon_path", ""))
 	var uid := String(row.get("unit_id", ""))
+	if uid.is_empty():
+		var prod: Variant = def.get("production", {})
+		if prod is Dictionary and (prod as Dictionary).get("entries", []) is Array:
+			var pents: Array = (prod as Dictionary).get("entries", [])
+			if not pents.is_empty() and pents[0] is Dictionary:
+				uid = String((pents[0] as Dictionary).get("unit_id", ""))
 	if uid.is_empty():
 		var entries: Array = def.get("spawn_entries", [])
 		if not entries.is_empty():

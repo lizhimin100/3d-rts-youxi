@@ -213,6 +213,12 @@ func show_toast(text: String, hold: float = 0.0) -> void:
 		_toast.call("show_text", text, hold)
 
 
+## BATON_05A：转场前强制收起商店飘字。
+func force_clear_popups() -> void:
+	if _toast != null and is_instance_valid(_toast) and _toast.has_method("clear"):
+		_toast.call("clear")
+
+
 func probe_text() -> String:
 	var sold := 0
 	for raw in _shop.get("cards", []):

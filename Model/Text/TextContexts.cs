@@ -109,7 +109,7 @@ namespace WarIsland.Model.Text
                 case "card":
                     return new[]
                     {
-                        "cost", "count", "unit", "star", "card_type", "lifecycle", "copies",
+                        "cost", "count", "count2", "value2", "unit", "star", "card_type", "lifecycle", "copies",
                         "unit.hp", "unit.atk", "unit.armor", "hp", "armor",
                     };
                 case "building":
@@ -159,10 +159,14 @@ namespace WarIsland.Model.Text
             IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>> related)
         {
             Put(ctx, "cost", NumText(row, "cost_cp"));
-            // units = 每格产出人数（攻略/卡面真正关心的那个数）；copies/count = 牌堆里的份数。
-            // 2026-12-04 BATON_1：产出人数从 `spawn_entries[0].count` 取 —— 旧的 `units` 字段
-            // 早在三权分立时就删了，继续读它会让所有卡面显示 "0 名步兵"。
-            string spawn = SpawnCountText(row);
+
+            // BATON_05B：卡面人数统一从**生产命令**读：
+            //   · production.entries[0/1].count（convert / replace / add，正式迁移后的唯一口径）；
+            //   · mode=base 的通用命令没有固定人数（由落点建筑 base_production 决定）→ 不写死；
+            //   · 旧 spawn_entries 只作兼容兜底（迁移前数据 / 外部夹具）。
+            // {count} = 第一项，{count2} = 第二项（混编如「征召」：2 步兵 + 2 弩手）。
+            string spawn = ProductionCountText(row, 0);
+            string second = ProductionCountText(row, 1);
             if (spawn != null)
             {
                 ctx["spawn_count"] = spawn;
@@ -172,12 +176,14 @@ namespace WarIsland.Model.Text
                 // 牌堆份数只留给 {copies}（旧口径把 {count} 当份数，会让正文显示 5 名）。
                 ctx["count"] = spawn;
             }
+            if (second != null) ctx["count2"] = second;
             Put(ctx, "copies", NumText(row, "count"));
             if (!ctx.ContainsKey("count")) Put(ctx, "count", NumText(row, "count"));
             if (!ctx.ContainsKey("star")) ctx["star"] = "1";
 
-            // BATON_12：通用牌的 ops[] 原子效果给卡面提供 {stacks}/{value}/{count}。
-            // 第一条 ops 就是这张牌的主效果（战吼 +1 / 铁壁 2 / 号角 3 …）。
+            // BATON_12：通用牌的 ops[] 原子效果给卡面提供 {stacks}/{value}/{value2}/{count}。
+            // 第一条 ops 是这张牌的主效果（战吼 +1 / 铁壁 2 / 号角 3 …）；第二条的数值给 {value2}
+            //（奉献：失去 2 点生命，获得 2/3 点指挥点）。
             object opsRaw;
             if (row.TryGetValue("ops", out opsRaw) && opsRaw is IList<object> ops && ops.Count > 0)
             {
@@ -196,6 +202,41 @@ namespace WarIsland.Model.Text
                             ctx["count"] = value;
                     }
                 }
+                if (ops.Count > 1)
+                {
+                    var op1 = ops[1] as IReadOnlyDictionary<string, object>;
+                    if (op1 != null)
+                    {
+                        string value2 = op1.ContainsKey("value") ? NumText(op1, "value") : null;
+                        if (string.IsNullOrEmpty(value2) && op1.ContainsKey("stacks"))
+                            value2 = NumText(op1, "stacks");
+                        Put(ctx, "value2", value2);
+                    }
+                }
+            }
+
+            // BATON_05B：语义元数据（由 Model/Planning/CardSemantics.cs 唯一解析）：
+            // 动作标签（recruit / fortify）与招募修饰（convert / replace / append）。
+            // 界面只读这两个字段，不按卡牌 id / 文案猜测；回响由实例附魔另行追加。
+            string cardType = Str(row, "card_type");
+            string required = Str(row, "required_tile_strategy");
+            bool unplayable = BoolOf(row, "unplayable");
+            string actionTag = CardSemantics.ActionTagOf(cardType, required, unplayable);
+            if (!string.IsNullOrEmpty(actionTag)) ctx["action_tag"] = actionTag;
+            IReadOnlyDictionary<string, object> prod = Obj(row, "production");
+            string mode = prod != null ? Str(prod, "mode") : "";
+            if (string.IsNullOrEmpty(mode) && row.ContainsKey("spawn_entries") && Arr(row, "spawn_entries") != null)
+                mode = ProductionModes.Convert;   // 旧 spawn_entries 卡 = 完整转换
+            if (!string.IsNullOrEmpty(mode)) ctx["production_mode"] = mode;
+            string modifier = CardSemantics.ModifierOf(cardType, required, unplayable, mode);
+            if (!string.IsNullOrEmpty(modifier))
+            {
+                string kws = string.IsNullOrEmpty(actionTag) ? modifier : actionTag + "," + modifier;
+                ctx["keywords"] = kws;
+            }
+            else if (!string.IsNullOrEmpty(actionTag))
+            {
+                ctx["keywords"] = actionTag;
             }
 
             IReadOnlyDictionary<string, object> unit;
@@ -227,17 +268,67 @@ namespace WarIsland.Model.Text
             }
         }
 
-        /// <summary>卡牌每格产出人数（`spawn_entries[0].count`）；建造/通用卡没有这个字段 → null。</summary>
-        private static string SpawnCountText(IReadOnlyDictionary<string, object> row)
+        /// <summary>
+        /// 卡牌第 <paramref name="index"/> 项生产数量（BATON_05B）：`production.entries[index].count`。
+        /// `mode=base` 的通用命令由落点建筑决定人数 → 返回 null；旧 `spawn_entries` 只作兼容兜底。
+        /// </summary>
+        private static string ProductionCountText(IReadOnlyDictionary<string, object> row, int index)
         {
             if (row == null) return null;
-            object raw;
-            if (!row.TryGetValue("spawn_entries", out raw) || raw == null) return null;
-            var list = raw as IList<object>;
-            if (list == null || list.Count == 0) return null;
-            var first = list[0] as IReadOnlyDictionary<string, object>;
-            if (first == null) return null;
-            return NumText(first, "count");
+            object prodRaw;
+            if (row.TryGetValue("production", out prodRaw))
+            {
+                var prod = prodRaw as IReadOnlyDictionary<string, object>;
+                if (prod != null)
+                {
+                    string mode = Str(prod, "mode") ?? "";
+                    if (string.Equals(mode, ProductionModes.Base, StringComparison.Ordinal)) return null;
+                    var entries = Arr(prod, "entries");
+                    if (entries != null && index >= 0 && index < entries.Count)
+                    {
+                        var entry = entries[index] as IReadOnlyDictionary<string, object>;
+                        if (entry != null) return NumText(entry, "count");
+                    }
+                    return null;
+                }
+            }
+            var list = Arr(row, "spawn_entries");
+            if (list != null && index >= 0 && index < list.Count)
+            {
+                var entry = list[index] as IReadOnlyDictionary<string, object>;
+                if (entry != null) return NumText(entry, "count");
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// BATON_05B：把 `upgrade{}` 的覆盖字段叠到卡牌行上（文本上下文 / 升级版卡面用）。
+        /// 例如突击+ 的 `upgrade.production.entries[0].count=5` 会覆盖基础的 3，
+        /// 这样 `{count}` 在普通版与锻造版卡面上都显示真实值。只做浅拷贝，不改原字典。
+        /// </summary>
+        public static Dictionary<string, object> WithUpgrade(IReadOnlyDictionary<string, object> row)
+        {
+            var d = new Dictionary<string, object>(StringComparer.Ordinal);
+            if (row == null) return d;
+            foreach (var kv in row) d[kv.Key] = kv.Value;
+            object upRaw;
+            if (!row.TryGetValue("upgrade", out upRaw)) return d;
+            var up = upRaw as IReadOnlyDictionary<string, object>;
+            if (up == null) return d;
+            string[] keys =
+            {
+                "production", "spawn_entries", "ops", "cost_cp", "building_star",
+                "abolish", "rarity", "lifecycle", "required_tile_strategy", "target_mode",
+            };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                object v;
+                if (up.TryGetValue(keys[i], out v)) d[keys[i]] = v;
+            }
+            // production 与 spawn_entries 是同一份产出的两种写法：升级版写了哪一种，另一种就失效。
+            if (up.ContainsKey("production") && !up.ContainsKey("spawn_entries")) d.Remove("spawn_entries");
+            if (up.ContainsKey("spawn_entries") && !up.ContainsKey("production")) d.Remove("production");
+            return d;
         }
 
         private static void BuildingAliases(Dictionary<string, string> ctx, IReadOnlyDictionary<string, object> row)
@@ -566,7 +657,8 @@ namespace WarIsland.Model.Text
             { "hit", "命中" }, { "dodge", "闪避" }, { "crit", "暴击" }, { "is_tower", "是否塔" },
             // 卡牌
             { "cost", "费用 CP" }, { "cost_cp", "费用 CP" }, { "spawn_count", "每格产出人数" },
-            { "count", "每格产出人数" }, { "copies", "牌堆份数" }, { "units", "每格产出人数" },
+            { "count", "每格产出人数" }, { "count2", "第二项产出人数" }, { "value2", "第二效果数值" },
+            { "copies", "牌堆份数" }, { "units", "每格产出人数" },
             { "unit", "产出兵种名" }, { "unit_name", "产出兵种名" }, { "star", "星级" },
             { "card_type", "卡牌类型" }, { "lifecycle", "生命周期" },
             // 建筑

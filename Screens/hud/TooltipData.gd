@@ -12,6 +12,32 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 
 ## 单位 / 防御塔 → 迷你情报卡（combat 模式）。
 ## defs = units.json 的 id→行；tiers = unit_id→star_tiers 行；vars = TextContext 变量表。
+# 优先使用同名图标，旧数据仍可指向仓库内已有的专用美术。
+static var _icons: Dictionary = {}
+
+
+static func icon_for(id: String, record: Dictionary) -> String:
+	if _icons.is_empty():
+		_icons = preload("res://Engine/util/json_file.gd").read_dict("res://Content/keys/assets.json", {}).get("icons", {})
+	var key := id.trim_prefix("alliance_")
+	var configured := String(record.get("icon_path", ""))
+	var path := String(_icons.get(key, configured))
+	if not path.is_empty() and ResourceLoader.exists(path):
+		return path
+	return configured if not configured.is_empty() and ResourceLoader.exists(configured) else ""
+
+
+static func building_summary(id: String, star: int, strategies: Array) -> Dictionary:
+	var key := "building." + id
+	var tags := []
+	for sid in strategies:
+		var label := "strategy." + String(sid)
+		var desc := "kw_" + String(sid) if I18n.has("kw_" + String(sid)) else label + ".desc"
+		if I18n.has(label) and I18n.has(desc):
+			tags.append({"title": I18n.t(label), "desc": I18n.t(desc)})
+	return {"title": I18n.t(key) + "  " + "★".repeat(star), "summary": I18n.t(key + ".tip"), "tags": tags}
+
+
 static func unit_card(uid: String, star: int, count: int, defs: Dictionary, tiers: Dictionary,
 		vars: Dictionary = {}, with_detail: bool = true) -> Dictionary:
 	var d: Dictionary = defs.get(uid, {})
@@ -33,7 +59,7 @@ static func unit_card(uid: String, star: int, count: int, defs: Dictionary, tier
 		"name_key": "unit." + uid,
 		"name": String(d.get("display_name", uid)),
 		"name_vars": vars,
-		"icon": String(d.get("icon_path", "")),
+		"icon": icon_for(uid, d),
 		"star": maxi(star, 1),
 		"count": count,
 		"hp": int(stats.get("hp", 0)),

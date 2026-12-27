@@ -380,11 +380,15 @@ namespace WarIsland.Model
                 $"reward={reward} upgrade={withUpgrade} rarityBad={rarityBad} deck={deckSize}");
             // CAMP_REFORGE_05A：防守牌变成通用工事命令（卡面不写死座数，塔数由哨塔建筑给），
             // 因此锻造 + 对它不再改人数 —— 这一条只验"仍然有锻造覆盖数据（名/描述）"，人数去建筑侧验。
+            // BATON_05B：旧特殊牌全部迁到 production（replace / convert），cost_cp 与定义数量不改；
+            // 实际产出按落点建筑主体结算（替换不足额时钳制）。
             report.Expect(CardSpawn(cfg, "assault", false) == 3 && CardSpawn(cfg, "assault", true) == 5 &&
+                          cfg.Cards["assault"].ProductionModeOf(false) == ProductionModes.Replace &&
                           CardSpawn(cfg, "hold_fast", false) == 3 && CardSpawn(cfg, "hold_fast", true) == 4 &&
+                          cfg.Cards["hold_fast"].ProductionModeOf(false) == ProductionModes.Convert &&
                           cfg.Cards["defense_watchtower"].HasProduction &&
                           cfg.Cards["defense_watchtower"].Production.Mode == ProductionModes.Base,
-                "锻造 +：突击 3→5 / 固守 3→4；防守 = 通用工事命令（人数由哨塔建筑决定）",
+                "锻造 +：突击 replace 3→5 / 固守 convert 3→4；防守 = 通用工事命令（人数由哨塔建筑决定）",
                 $"assault={CardSpawn(cfg, "assault", false)}/{CardSpawn(cfg, "assault", true)} " +
                 $"hold={CardSpawn(cfg, "hold_fast", false)}/{CardSpawn(cfg, "hold_fast", true)}");
             report.Expect(AbolishOf(cfg, "resolve", false) == "random" &&
@@ -543,7 +547,7 @@ namespace WarIsland.Model
                 "T05 预览·高星 3★：基础产量 6 人且批次星级 = 3",
                 $"units={UnitsOf(t05Prev)} {t05Detail}");
 
-            // T06 靶场：同一张弩兵牌走完整转换 = 2 名弩手（不再叠箭术专精）
+            // T06 靶场：埋伏是「替换 2 名主体士兵为弩手」；1★ 靶场主体恰为 2 弩手，结果仍是 2 名弩手。
             var t06 = FreshBoard(cfg, units, shellDict, layoutDict, 13006);
             int t06Tile = t06.Arena.TileAt(2, 1);
             bool t06Placed = PlaceBuilding(t06, "build_archery_range", t06Tile, 1);
@@ -554,9 +558,9 @@ namespace WarIsland.Model
                 out ProductionPreview t06Prev, out PlayResult t06Play, out string t06Detail);
             report.Expect(t06Placed && t06Ok && t06Play.Ok && UnitsOf(t06Prev) == 2 &&
                           t06Prev.Rows.Count == 1 &&
-                          t06Prev.Rows[0].Source == ProductionOrigins.Converted &&
+                          t06Prev.Rows[0].Source == ProductionOrigins.Replaced &&
                           t06Prev.Rows[0].Squad.UnitId == "alliance_crossbowman",
-                "T06 预览·靶场：弩兵牌 = 完整转换 2 名弩手（单一来源 converted）",
+                "T06 预览·靶场：埋伏 = 替换 2 名弩手（单一来源 replaced，恰好换满靶场 2 名主体）",
                 $"units={UnitsOf(t06Prev)} {t06Detail}");
 
             // T07 混合转换：conscript = 2 步兵 + 2 弩手（卡面混编保留，人数不改）
@@ -942,7 +946,8 @@ namespace WarIsland.Model
         private static int CardSpawn(PlanningConfig cfg, string id, bool upgraded)
         {
             if (!cfg.Cards.TryGetValue(id, out CardDef c)) return -1;
-            IReadOnlyList<SpawnEntry> list = c.SpawnEntriesOf(upgraded);
+            // BATON_05B：卡牌产出数量唯一读取口 = ProductionEntriesOf（含升级覆盖；旧 spawn_entries 已迁空）。
+            IReadOnlyList<ProductionEntry> list = c.ProductionEntriesOf(upgraded);
             int n = 0;
             for (int i = 0; i < list.Count; i++) n += list[i].Count;
             return n;

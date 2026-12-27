@@ -429,7 +429,7 @@
 			"armor_type": "重甲",
 			"hp": 600,
 			"buildable": true,
-			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"icon_path": "res://Content/art/图标/建筑/blacksmith.png",
 			"model_path": "res://Content/art/模型/铁匠铺.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
@@ -445,7 +445,7 @@
 			"armor_type": "重甲",
 			"hp": 520,
 			"buildable": true,
-			"icon_path": "res://Content/art/图标/建筑/farm.png",
+			"icon_path": "res://Content/art/图标/建筑/lumbercamp.png",
 			"model_path": "res://Content/art/模型/伐木场.glb",
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
@@ -461,7 +461,7 @@
 			"armor_type": "重甲",
 			"hp": 800,
 			"buildable": true,
-			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"icon_path": "res://Content/art/图标/建筑/townhall.png",
 			"model_path": "res://Content/art/模型/神秘圣地.glb",
 			"model_scale": 0.6,
 			"use_placeholder_mesh": false,
@@ -483,7 +483,7 @@
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 3,
-			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"icon_path": "res://美术/单位/联盟/步兵/方块人_联盟步兵_图标.png",
 			"note": "CAMP_REFORGE_05A：通用征募命令 —— 卡面不写死兵种与人数，产出由落点建筑的 base_production 按星级决定（兵营 4/5/6 名步兵、靶场 2/3/4 名弩手）。CAMP_REFORGE_06A：正式初始牌组份数 3。",
 			"upgrade": {
 				"name_key": "card.attack_infantry.plus",
@@ -582,19 +582,20 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "recruit",
-			"spawn_entries": [
+			"production": { "mode": "replace", "entries": [
 				{ "unit_id": "alliance_pikeman", "count": 3 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 0,
-			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"icon_path": "res://美术/单位/联盟/长枪兵/长枪兵.png",
+			"note": "BATON_05B：替换 3 名主体士兵为长枪兵（不足额按实际人数）；锻造 + 为 5 名。cost_cp 不变。",
 			"upgrade": {
 				"name_key": "card.assault.plus",
 				"desc_key": "card.assault.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "replace", "entries": [
 					{ "unit_id": "alliance_pikeman", "count": 5 }
-				]
+				] }
 			}
 		},
 		{
@@ -606,19 +607,20 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "recruit",
-			"spawn_entries": [
+			"production": { "mode": "replace", "entries": [
 				{ "unit_id": "alliance_crossbowman", "count": 2 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 0,
 			"icon_path": "res://Content/art/图标/单位/archer.png",
+			"note": "BATON_05B：替换 2 名主体士兵为弩手（不足额按实际人数）；锻造 + 为 4 名。cost_cp 不变。",
 			"upgrade": {
 				"name_key": "card.ambush.plus",
 				"desc_key": "card.ambush.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "replace", "entries": [
 					{ "unit_id": "alliance_crossbowman", "count": 4 }
-				]
+				] }
 			}
 		},
 		{
@@ -630,20 +632,21 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "fortify",
-			"spawn_entries": [
+			"production": { "mode": "convert", "entries": [
 				{ "unit_id": "arrow_tower_bolt", "count": 1 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 0,
 			"abolish": "random",
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
+			"note": "BATON_05B：工事内部走完整转换 —— 该建筑本次工事整体换为 1 座箭塔（锻造 + 为 2 座）；工事不显示征募修饰词。",
 			"upgrade": {
 				"name_key": "card.resolve.plus",
 				"desc_key": "card.resolve.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "convert", "entries": [
 					{ "unit_id": "arrow_tower_bolt", "count": 2 }
-				],
+				] },
 				"abolish": "choose"
 			}
 		},
@@ -656,21 +659,22 @@
 			"card_type": "strategy",
 			"lifecycle": "exhaust",
 			"required_tile_strategy": "recruit",
-			"spawn_entries": [
+			"production": { "mode": "convert", "entries": [
 				{ "unit_id": "alliance_footman", "count": 2 },
 				{ "unit_id": "alliance_crossbowman", "count": 2 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 0,
 			"count": 0,
 			"icon_path": "res://Content/art/图标/单位/footman.png",
+			"note": "BATON_05B：完整转换（2 步兵 + 2 弩手；锻造 + 为 4 步兵 + 2 弩手），外部追加仍照常结算。cost_cp 不变。",
 			"upgrade": {
 				"name_key": "card.conscript.plus",
 				"desc_key": "card.conscript.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "convert", "entries": [
 					{ "unit_id": "alliance_footman", "count": 4 },
 					{ "unit_id": "alliance_crossbowman", "count": 2 }
-				]
+				] }
 			}
 		},
 		{
@@ -682,19 +686,20 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "recruit",
-			"spawn_entries": [
+			"production": { "mode": "replace", "entries": [
 				{ "unit_id": "alliance_knight", "count": 1 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 2,
 			"count": 0,
 			"icon_path": "res://Content/art/图标/单位/knight.png",
+			"note": "BATON_05B：替换 1 名主体士兵为骑士（不足额按实际人数）；锻造 + 为 2 名。cost_cp 不变。",
 			"upgrade": {
 				"name_key": "card.charge.plus",
 				"desc_key": "card.charge.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "replace", "entries": [
 					{ "unit_id": "alliance_knight", "count": 2 }
-				]
+				] }
 			}
 		},
 		{
@@ -706,19 +711,20 @@
 			"card_type": "strategy",
 			"lifecycle": "normal",
 			"required_tile_strategy": "fortify",
-			"spawn_entries": [
+			"production": { "mode": "convert", "entries": [
 				{ "unit_id": "arrow_tower_bolt", "count": 3 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 2,
 			"count": 0,
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
+			"note": "BATON_05B：工事内部走完整转换 —— 本次工事整体换为 3 座箭塔（锻造 + 为 4 座）；工事不显示征募修饰词。",
 			"upgrade": {
 				"name_key": "card.hold_fast.plus",
 				"desc_key": "card.hold_fast.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "convert", "entries": [
 					{ "unit_id": "arrow_tower_bolt", "count": 4 }
-				]
+				] }
 			}
 		},
 		{
@@ -755,7 +761,7 @@
 			"cost_cp": 1,
 			"count": 0,
 			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
-			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"icon_path": "res://Content/art/图标/建筑/blacksmith.png",
 			"building_star": 1,
 			"upgrade": {
 				"name_key": "card.build_blacksmith.plus",
@@ -776,7 +782,7 @@
 			"cost_cp": 1,
 			"count": 0,
 			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
-			"icon_path": "res://Content/art/图标/建筑/farm.png",
+			"icon_path": "res://Content/art/图标/建筑/lumbercamp.png",
 			"building_star": 1,
 			"upgrade": {
 				"name_key": "card.build_lumber_mill.plus",
@@ -797,7 +803,7 @@
 			"cost_cp": 2,
 			"count": 0,
 			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
-			"icon_path": "res://Content/art/图标/建筑/barracks.png",
+			"icon_path": "res://Content/art/图标/建筑/townhall.png",
 			"building_star": 1,
 			"upgrade": {
 				"name_key": "card.build_town_hall.plus",
@@ -840,7 +846,7 @@
 			"target_mode": "none_global",
 			"cost_cp": 1,
 			"count": 0,
-			"icon_path": "res://Content/ui/icons/status_armor_up.svg",
+			"icon_path": "res://Content/art/图标/技能/shield_up.png",
 			"ops": [
 				{ "op": "self_status", "status_id": "iron_wall", "stacks": 2 }
 			],
@@ -1033,19 +1039,20 @@
 			"card_type": "strategy",
 			"lifecycle": "exhaust",
 			"required_tile_strategy": "recruit",
-			"spawn_entries": [
+			"production": { "mode": "add", "entries": [
 				{ "unit_id": "alliance_militia", "count": 3 }
-			],
+			] },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
 			"count": 0,
-			"icon_path": "res://Content/ui/icons/relic_militia_squad.svg",
+			"icon_path": "res://美术/单位/联盟/民兵/民兵.png",
+			"note": "BATON_05B：追加 —— 原征募主体保留，额外编入 3 名民兵（继承发动建筑星级；锻造 + 为 5 名）。cost_cp 不变。",
 			"upgrade": {
 				"name_key": "card.recruiter.plus",
 				"desc_key": "card.recruiter.plus.desc",
-				"spawn_entries": [
+				"production": { "mode": "add", "entries": [
 					{ "unit_id": "alliance_militia", "count": 5 }
-				]
+				] }
 			}
 		},
 		{

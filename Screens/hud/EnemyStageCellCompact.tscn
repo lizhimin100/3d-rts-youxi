@@ -38,6 +38,7 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_top = 46.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
@@ -266,10 +267,10 @@ text = "满"
 
 [node name="Bubble" parent="." instance=ExtResource("11_bubble")]
 layout_mode = 0
-offset_left = 4.0
-offset_top = 86.0
-offset_right = 228.0
-offset_bottom = 190.0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 92.0
+offset_bottom = 44.0
 
 [node name="AllocInfo" type="Label" parent="DropRoot"]
 visible = false

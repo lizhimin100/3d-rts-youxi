@@ -16,6 +16,7 @@ signal drag_started(blueprint_id: String)
 signal drag_moved(blueprint_id: String, global_pos: Vector2)
 signal drag_dropped(blueprint_id: String, global_pos: Vector2)
 signal drag_cancelled(blueprint_id: String)
+signal detail_requested(payload: Dictionary, anchor: Rect2)
 signal target_hover(id: String)
 signal slot_rejected(blueprint_id: String, reason: String)
 
@@ -242,14 +243,13 @@ func _render_slot(index: int) -> void:
 	if _slot_names[index] != null:
 		_slot_names[index].visible = true
 		_slot_names[index].text = display_name
-	var icon_path := String(def.get("icon_path", ""))
+	var icon_path := preload("res://Screens/hud/TooltipData.gd").icon_for(id, def)
 	if _slot_icons[index] != null:
 		if not icon_path.is_empty() and ResourceLoader.exists(icon_path):
 			_slot_icons[index].texture = load(icon_path) as Texture2D
 		else:
 			_slot_icons[index].texture = null
 	var cost := int(info.get("cost_cp", 0))
-	var base_cost := int(info.get("base_cost_cp", cost))
 	var discount := int(info.get("discount", 0))
 	if _slot_costs[index] != null:
 		_slot_costs[index].text = str(cost)
@@ -275,24 +275,9 @@ func _render_slot(index: int) -> void:
 		empty_label.visible = false
 
 	# 悬浮说明：名称 / 真实费用（含首轮优惠）/ 本轮剩余机会 / 可用性或操作提示。
-	var lines := PackedStringArray()
-	lines.append(display_name)
-	if discount > 0:
-		lines.append(I18n.t("battle.blueprint.tip_cost_discount",
-			{"base": base_cost, "cost": cost, "discount": discount}))
-	else:
-		lines.append(I18n.t("battle.blueprint.tip_cost", {"cost": cost}))
-	lines.append(I18n.t("battle.blueprint.tip_uses", {"left": uses_left, "max": uses_max}))
-	if can_use:
-		lines.append(I18n.t("battle.blueprint.tip_drag"))
-	else:
-		lines.append(I18n.t("battle.blueprint.reason." + reason))
-	node.tooltip_text = "\n".join(lines)
+	node.tooltip_text = ""
 
 
-# ===========================================================================
-# 输入：按下 → 阈值 → 拖动 → 松手 / 取消（与手牌拖放 / 建筑拖动互斥）
-# ===========================================================================
 func _on_slot_hover(index: int, on: bool) -> void:
 	if index < 0 or index >= _slot_hover.size():
 		return
@@ -301,6 +286,13 @@ func _on_slot_hover(index: int, on: bool) -> void:
 	_slot_hover[index] = on
 	if _dragging_id == "":
 		_render_slot(index)
+		var id := String(_slot_info(index).get("blueprint_id", ""))
+		if on and not id.is_empty():
+			var def: Dictionary = _buildings.get(id, {})
+			var payload := preload("res://Screens/hud/TooltipData.gd").building_summary(id, 1, def.get("strategies", []))
+			payload.source = "blueprint"
+			payload.tags.append({"title": I18n.t("battle.card.build"), "desc": I18n.t("battle.blueprint.tip_drag"), "color": "89C9FF"})
+			detail_requested.emit(payload, _slot_nodes[index].get_global_rect())
 		if not _locked and bool(_slot_info(index).get("can_use", false)):
 			target_hover.emit(String(_slot_info(index).blueprint_id) if on else "")
 
@@ -428,7 +420,7 @@ func _show_ghost(on: bool) -> void:
 	if _ghost_name != null:
 		_ghost_name.text = display_name
 	if _ghost_icon != null:
-		var icon_path := String(def.get("icon_path", ""))
+		var icon_path := preload("res://Screens/hud/TooltipData.gd").icon_for(id, def)
 		_ghost_icon.texture = load(icon_path) as Texture2D if not icon_path.is_empty() and ResourceLoader.exists(icon_path) else null
 	if _ghost_cost != null:
 		var cost := int(info.get("cost_cp", 0))

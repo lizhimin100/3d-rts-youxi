@@ -18,6 +18,7 @@ const Juice := preload("res://Screens/world/art/juice_config.gd")
 ## 一条线：{uid, from, to, alpha, fade_delay, fading}
 var _lines: Array[Dictionary] = []
 var _t := 0.0
+var _drawn := 0
 var _probe := "lines=0"
 
 
@@ -111,7 +112,7 @@ func line_count() -> int:
 
 
 func probe_text() -> String:
-	return "%s aim=%d" % [_probe, 1 if not _lines.is_empty() else 0]
+	return "%s aim=%d drawn=%d" % [_probe, 1 if not _lines.is_empty() else 0, _drawn]
 
 
 func _process(delta: float) -> void:
@@ -138,7 +139,11 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var color: Color = Juice.aim_line_color()
 	var av := Juice.av()
-	var drawn := {}
+	_drawn = 0
+	var totals := {}
+	var ranks := {}
+	for row in _lines:
+		totals[row.to] = int(totals.get(row.to, 0)) + 1
 	var dash := maxf(Juice.aim_line_dash_px(), 1.0)
 	var gap := maxf(Juice.aim_line_gap_px(), 1.0)
 	var flow_hz := Juice.aim_line_flow_hz()
@@ -152,9 +157,8 @@ func _draw() -> void:
 			continue
 		var from: Vector2 = d.get("from", Vector2.ZERO)
 		var to: Vector2 = d.get("to", Vector2.ZERO)
-		if drawn.has(to):
-			continue
-		drawn[to] = true
+		var rank := int(ranks.get(to, 0))
+		ranks[to] = rank + 1
 		if d.fading:
 			a *= 0.55
 		var strength := clampf(log(1.0 + float(d.points)) / log(float(av.mass)), 0, 1)
@@ -163,7 +167,9 @@ func _draw() -> void:
 		if span.length() < 12.0:
 			continue
 		# 轻微上拱的二次贝塞尔：虚线要"软"，不能像一根钢尺。
-		var mid := (from + to) * 0.5 + Vector2(0.0, -arc)
+		var spread := (rank - (int(totals[to]) - 1) * 0.5) / maxf(1.0, float(totals[to]) * 0.25)
+		var mid := (from + to) * 0.5 + Vector2(0.0, -arc) + span.normalized().orthogonal() * arc * spread
+		_drawn += 1
 		var pts := PackedVector2Array()
 		for i in 25:
 			pts.append(_quad(from, mid, to, float(i) / 24.0))
@@ -196,7 +202,7 @@ func _draw_dashed(pts: PackedVector2Array, color: Color, width: float,
 		var local := 0.0
 		while local < seg:
 			var at := run + local
-			var pos_in := fmod(at + phase, dash + gap)
+			var pos_in := fposmod(at - phase, dash + gap)
 			if pos_in < dash:
 				var remain := dash - pos_in
 				var step := minf(remain, seg - local)
