@@ -117,6 +117,14 @@ namespace WarIsland.Model
 
         public int SpawnTile;
         public string SourceBuilding = "";
+        /// <summary>BATON_06PD：产出它的敌人本体 id（空 = 旧波次 / 玩家单位）。</summary>
+        public string OwnerCore = "";
+        /// <summary>BATON_06PD：本轮临时攻击加成（war_drum / bloodlust），随本轮战斗结束而消失。</summary>
+        public int TempAttackBonus;
+        /// <summary>BATON_06PD：是否启用史莱姆阵亡分裂链（仅本体持有 slime_split 时打开）。</summary>
+        public bool SplitEnabled;
+        public int SplitDepth;
+        public bool SplitDone;
         /// <summary>出生烙印：产它的格子「粮食充足」层数（状态栏 well_fed 的层数来源）。</summary>
         public int SpawnUnitsAdd;
         /// <summary>出生烙印：产它的格子「视野提升」换算出的额外射程（游戏数值）。</summary>
@@ -157,6 +165,10 @@ namespace WarIsland.Model
         public string VictimUnitId = "";
         /// <summary>死者是不是防御塔（塔不计掠夺层数）。</summary>
         public bool VictimIsTower;
+        /// <summary>BATON_06PD：凶手所属敌人本体 id（feed_on_war 只认自己本体小队的击杀）。</summary>
+        public string KillerOwnerCore = "";
+        /// <summary>BATON_06PD：死者阵营（0 玩家 / 1 敌人）—— 只统计击杀玩家士兵，不算塔。</summary>
+        public int VictimSide;
         public double Time;
     }
 
@@ -565,7 +577,8 @@ namespace WarIsland.Model
         /// </summary>
         public int AddUnit(int side, string unitId, int star, double worldX, double worldZ,
             string sourceBuilding = "", int spawnTile = 0, ModifierSet mods = null, double rangeAdd = 0.0,
-            int unitsAdd = 0, string towerOwner = "")
+            int unitsAdd = 0, string towerOwner = "", string ownerCore = "", int tempAttackBonus = 0,
+            bool splitEnabled = false, int splitDepth = 0)
         {
             UnitDef def = _catalog.Get(unitId);
             if (def == null || !def.Enabled) return -1;
@@ -592,6 +605,10 @@ namespace WarIsland.Model
                 Static = def.Static || def.IsTower,
                 SpawnX = lane.X, SpawnZ = lane.Y,
                 TowerOwner = towerOwner ?? "",
+                OwnerCore = ownerCore ?? "",
+                TempAttackBonus = tempAttackBonus,
+                SplitEnabled = splitEnabled,
+                SplitDepth = Math.Max(splitDepth, 0),
             };
 
             double starHp = _planning != null ? _planning.StarHpMult(unit.Star) : 1.0;
@@ -2632,6 +2649,8 @@ namespace WarIsland.Model
                         StringComparison.Ordinal),
                     VictimUnitId = target.Def.Id,
                     VictimIsTower = target.Def.IsTower,
+                    KillerOwnerCore = source.OwnerCore ?? "",
+                    VictimSide = target.Side,
                     Time = Round2(_time),
                 });
                 KillUnit(target);
@@ -2664,7 +2683,7 @@ namespace WarIsland.Model
             double armorStatusAdd = _statuses.SumArmorAdd(listD);
             double baseAttack = s.Def.AttackDamage *
                                 (_planning != null ? _planning.StarAttackMult(s.Star) : 1.0) * s.AttackMult
-                                + s.AtkFlat;
+                                + s.AtkFlat + s.TempAttackBonus;
             baseAttack = ApplySkillAttackMods(s, ts, baseAttack);
             double effAttack = StatusMath.EffectiveAttack(baseAttack, aggA);
             if (effAttack <= 0.0) return false;
@@ -2869,6 +2888,59 @@ namespace WarIsland.Model
             if (u.Side == 0) _stats.PlayerUnitsLost += 1;
             else _stats.EnemyUnitsLost += 1;
             StatOf(u.Side, u.Def.Id).Losses += 1;
+            SplitOnDeath(u);
+        }
+
+        /// <summary>BATON_06PD：史莱姆分裂链的硬上限（单场战斗分裂出的子体总数 / 最大深度），防无限循环。</summary>
+        private const int SplitMaxDepth = 8;
+        private const int SplitSpawnCapPerBattle = 512;
+        private int _splitSpawned;
+
+        /// <summary>
+        /// BATON_06PD 史莱姆分裂链（纯战场实体层）：只在阵亡单位携带 `split` 数据且所属本体启用
+        /// `slime_split` 时触发；每个单位最多分裂一次（SplitDone），有硬深度/总数上限。
+        /// 绝不创建新的敌人本体，也不碰 EnemyRun 的 Bodies。
+        /// </summary>
+        private void SplitOnDeath(BattleUnit u)
+        {
+            if (u == null || u.SplitDone) return;
+            u.SplitDone = true;
+            if (!u.SplitEnabled || u.Def == null || !u.Def.CanSplit) return;
+            if (u.SplitDepth >= SplitMaxDepth) return;
+            if (_splitSpawned >= SplitSpawnCapPerBattle) return;
+            UnitDef childDef = _catalog.Get(u.Def.SplitUnitId);
+            if (childDef == null || !childDef.Enabled) return;
+            int count = Math.Min(Math.Max(u.Def.SplitCount, 0), SplitSpawnCapPerBattle - _splitSpawned);
+            Vec2 centerWorld = _arena.LaneToWorld(u.X, u.Z);
+            Vec2 goal = BaseWorld(u.Side);
+            for (int k = 0; k < count; k++)
+            {
+                double ang = count > 1 ? (Math.PI * 2.0 * k / count) : 0.0;
+                double off = Math.Max(u.Radius, 0.45);
+                double wx = centerWorld.X + Math.Cos(ang) * off;
+                double wz = centerWorld.Y + Math.Sin(ang) * off;
+                int id = AddUnit(u.Side, childDef.Id, u.Star, wx, wz, "", 0, null, 0.0, 0, "",
+                    u.OwnerCore ?? "", 0, true, u.SplitDepth + 1);
+                if (id > 0)
+                {
+                    _splitSpawned += 1;
+                    OrderMarch(id, goal.X, goal.Y);
+                }
+            }
+        }
+
+        /// <summary>BATON_06PD：某方仍存活的非塔单兵按敌人本体归属集合（reckless 只在自身小队幸存时触发）。</summary>
+        public HashSet<string> SurvivingOwnerCores(int side)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < _units.Count; i++)
+            {
+                BattleUnit s = _units[i];
+                if (!s.Alive || s.Side != side) continue;
+                if (s.Def == null || s.Def.IsTower || s.Static) continue;
+                if (!string.IsNullOrEmpty(s.OwnerCore)) set.Add(s.OwnerCore);
+            }
+            return set;
         }
 
         /// <summary>
@@ -3056,7 +3128,8 @@ namespace WarIsland.Model
                     Vec2 lane = layout.Slot(anchor.X, anchor.Y, dirX, tier, cursor[tierIdx]++);
                     Vec2 world = _arena.LaneToWorld(lane.X, lane.Y);
                     int id = AddUnit(entry.Side, def.Id, Math.Max(ws.Star, 1),
-                        world.X, world.Y, "", entry.Tile);
+                        world.X, world.Y, "", entry.Tile, null, 0.0, 0, "",
+                        ws.OwnerCore ?? "", ws.TempAttackBonus, ws.SplitEnabled, 0);
                     if (id >= 0) OrderMarch(id, goal.X, goal.Y);
                 }
             }
@@ -3104,6 +3177,19 @@ namespace WarIsland.Model
             unit.Hp = Math.Max(0.0, Math.Min(hp, unit.HpMax));
             return true;
         }
+
+        /// <summary>
+        /// **自检钩子**：走真实阵亡路径（<see cref="KillUnit"/>，含史莱姆分裂链与击杀统计）杀死某名单兵。
+        /// 只给 --check 的确定性被动断言使用；重复调用对已死单位幂等（不会二次分裂）。
+        /// </summary>
+        internal void DebugKill(int unitId)
+        {
+            BattleUnit unit = Find(unitId);
+            if (unit != null) KillUnit(unit);
+        }
+
+        /// <summary>BATON_06PD：本场战斗已分裂出的子体总数（防无限循环上限读数）。</summary>
+        internal int SplitSpawnedTotal => _splitSpawned;
 
         /// <summary>
         /// **整份替换**某名单兵身上的状态（BATON_9：本体状态每轮部署时拍快照的唯一入口）。

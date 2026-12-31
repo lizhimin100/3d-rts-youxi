@@ -86,20 +86,23 @@ namespace WarIsland.Model
                 "星级相加：1★ 兵营 + 2★ 升级卡 = 3★（直接跳满星）",
                 $"check={c3.Ok}/{c3.TileStar}+{c3.CardStar}→{c3.UpgradeToStar} star={(p3.Barracks == null ? 0 : p3.Barracks.Star)}");
 
-            // ④ 已满 3★：拒绝 + 牌留手 + CP 不扣
+            // ④ 已满 3★：BATON_08 第三态 → 该建筑本轮 +1 行动（牌进弃牌堆、照常扣费；星级不变）
             var p4 = new Probe(layoutCfg, units, shellDict, layoutDict, 9204);
             p4.SetStar(3);
-            CardInstance inst4 = p4.Give("build_barracks", 3);
+            CardInstance inst4 = p4.Give("build_barracks", 1);
             int handBefore = p4.Board.Match.Hand.Count;
             int cpBefore = p4.Board.Match.Cp;
+            int actBefore = p4.Board.ActionsLeftAt(p4.BarracksTile);
             TargetCheck c4 = p4.Board.CheckTarget(inst4.Token, p4.BarracksTile);
             PlayResult r4 = p4.Board.PlayAt(inst4.Token, p4.BarracksTile);
-            report.Expect(!c4.Ok && c4.AtMaxStar && c4.Code == RejectCodes.MaxStarReached
-                          && !r4.Ok && r4.Code == RejectCodes.MaxStarReached
-                          && p4.Board.Match.Hand.Count == handBefore && p4.Board.Match.Cp == cpBefore
-                          && p4.Barracks != null && p4.Barracks.Star == 3,
-                "星级相加：3★ 满星拒打（MAX_STAR_REACHED / 牌留手 / CP 不扣 / 星级不变）",
-                $"check={c4.Ok}/{c4.Code} play={r4.Code} hand={p4.Board.Match.Hand.Count}/{handBefore} cp={p4.Board.Match.Cp}/{cpBefore}");
+            report.Expect(c4.Ok && c4.BuildOutcome == BuildOutcomes.ExtraAction && c4.ActionsAfter == actBefore + 1
+                          && r4.Ok && p4.Board.Match.Hand.Count == handBefore - 1
+                          && p4.Board.Match.Cp == cpBefore - 2
+                          && p4.Barracks != null && p4.Barracks.Star == 3
+                          && p4.Board.ActionsLeftAt(p4.BarracksTile) == actBefore + 1,
+                "星级相加：3★ 满星再打同名 → +1 行动（不拒绝；星级不变、照常扣 2CP）",
+                $"check={c4.Ok}/{c4.BuildOutcome} act={actBefore}->{p4.Board.ActionsLeftAt(p4.BarracksTile)} " +
+                $"cp={p4.Board.Match.Cp}/{cpBefore} star={(p4.Barracks == null ? 0 : p4.Barracks.Star)}");
 
             // ⑤ 2★ + 2★ = 3★（封顶，不产生 4★）
             var p5 = new Probe(layoutCfg, units, shellDict, layoutDict, 9205);

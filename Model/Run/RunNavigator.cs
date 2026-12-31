@@ -93,6 +93,13 @@ namespace WarIsland.Model
                 run.LeaveCampfire();
                 return;
             }
+            if (node.Type == RunConfig.TypeChest)
+            {
+                // BATON_06B：路过宝箱只按"已通过"记账（不吃金币/不拿蓝图，避免污染其它专项的基线）。
+                run.EnterNode(node.Id);
+                run.SkipChestForNavigation();
+                return;
+            }
             if (node.Type == RunConfig.TypeEvent)
             {
                 run.EnterNode(node.Id);
@@ -116,7 +123,7 @@ namespace WarIsland.Model
                 if (opt.Ops.Count > 0) continue;
                 if (opt.CostHp > 0 || opt.CostGold > 0) continue;
                 if (!string.IsNullOrEmpty(opt.CardMode) || !string.IsNullOrEmpty(opt.ScrollMode)) continue;
-                if (opt.UpgradeCard || opt.RemoveCard || opt.RandomUpgradeCard) continue;
+                if (opt.IsLegacyCardUpgrade || opt.RemoveCard) continue;
                 if (opt.NeedsCardPick) continue;
                 return i;
             }

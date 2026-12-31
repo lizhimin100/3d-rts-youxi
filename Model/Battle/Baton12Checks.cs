@@ -331,10 +331,10 @@ namespace WarIsland.Model
             int cp2 = CommandPostCp(cfg, units, shellDict, layoutDict, 12014, 2, out int cap2, out int hand2);
             int cp3 = CommandPostCp(cfg, units, shellDict, layoutDict, 12015, 3, out int cap3, out int hand3);
             // CAMP_REFORGE_06A：手牌跨轮保留（首轮 5）+ 第 2 轮基础摸 3 张 + 指挥所额外摸牌（2★/3★ +1）。
-            report.Expect(cp1 == 4 && cap1 == 4 && hand1 == 8 &&
-                          cp2 == 4 && cap2 == 4 && hand2 == 9 &&
-                          cp3 == 5 && cap3 == 5 && hand3 == 9,
-                "指挥所：1★ CP4/上限4/手牌8 · 2★ CP4/上限4/手牌9 · 3★ CP5/上限5/手牌9（保留5+抽3/4）",
+            report.Expect(cp1 == 6 && cap1 == 6 && hand1 == 10 &&
+                          cp2 == 6 && cap2 == 6 && hand2 == 10 &&
+                          cp3 == 7 && cap3 == 7 && hand3 == 10,
+                "指挥所：基础 5 CP，1★ CP6/上限6/手牌10 · 2★ CP6/上限6/手牌10 · 3★ CP7/上限7/手牌10（保留5+抽5(+1)，上限10）",
                 $"1★{cp1}/{cap1}/{hand1} 2★{cp2}/{cap2}/{hand2} 3★{cp3}/{cap3}/{hand3}");
 
             // =============================================================
@@ -375,8 +375,8 @@ namespace WarIsland.Model
                 if (!CardRarities.IsValid(c.Rarity)) rarityBad += 1;
             }
             int deckSize = cfg.MakeDeck().Count;
-            report.Expect(reward >= 18 && withUpgrade >= 18 && rarityBad == 0 && deckSize == 5,
-                "卡牌库：奖励池 ≥18 张、全部带锻造 +、稀有度合法、CAMP_REFORGE_06A 初始牌堆 5 张",
+            report.Expect(reward >= 18 && withUpgrade >= 18 && rarityBad == 0 && deckSize == 8,
+                "卡牌库：奖励池 ≥18 张、全部带锻造 +、稀有度合法、BATON_08 初始牌堆 8 张",
                 $"reward={reward} upgrade={withUpgrade} rarityBad={rarityBad} deck={deckSize}");
             // CAMP_REFORGE_05A：防守牌变成通用工事命令（卡面不写死座数，塔数由哨塔建筑给），
             // 因此锻造 + 对它不再改人数 —— 这一条只验"仍然有锻造覆盖数据（名/描述）"，人数去建筑侧验。

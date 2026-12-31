@@ -132,6 +132,8 @@ func _level_text(level_id: String, type: String) -> String:
 			return I18n.t("run.map.level.campfire")
 		"event":
 			return I18n.t("run.map.level.event")
+		"chest":
+			return I18n.t("run.map.level.chest")
 		_:
 			return I18n.t("run.map.level.unknown")
 

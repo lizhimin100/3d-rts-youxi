@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://Screens/world/battle/TileStrategyGrid.gd" id="1_grid"]
+
+[node name="TileStrategyGrid" type="Control"]
+custom_minimum_size = Vector2(94, 46)
+mouse_filter = 2
+script = ExtResource("1_grid")

@@ -23,15 +23,15 @@ namespace WarIsland.EditorStudio
         private static readonly Dictionary<string, string> CardType = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "strategy", "策略牌" },
-            { "build", "建造牌" },
+            { "build", "建筑牌" },
             { "general", "通用牌" },
         };
 
         private static readonly Dictionary<string, string> Lifecycle = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "normal", "常规（用后进弃牌堆）" },
-            { "exhaust", "废除（用后移入废牌堆）" },
-            { "power", "永久（整场常驻）" },
+            { "exhaust", "消耗（用后移入消耗堆）" },
+            { "power", "常驻（整场常驻）" },
         };
 
         private static readonly Dictionary<string, string> CardRarity = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -78,11 +78,18 @@ namespace WarIsland.EditorStudio
         private static readonly Dictionary<string, string> StrategyScope = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "self", "仅本格" },
+            { "self_only", "仅自身格（self_only）" },
             { "vertical_neighbors", "上下相邻格" },
             { "horizontal_neighbors", "左右相邻格" },
-            { "cross_neighbors", "十字相邻格" },
+            { "cross_neighbors", "跨行错位相邻格" },
             { "same_row", "整行（同排全部格）" },
             { "same_row_adjacent", "同排紧邻单格（左优先）" },
+            { "same_row_both_adjacent", "同排紧邻双格（左右同时）" },
+            { "self_and_same_row_both_adjacent", "自身与同排左右紧邻格" },
+            { "same_row_leftmost", "同排最左目标格" },
+            { "same_row_rightmost", "同排最右目标格" },
+            { "same_row_all", "同排全部目标格（不含自身）" },
+            { "targeted_tile", "指定目标格" },
         };
 
         /// <summary>同排紧邻作用域的合法目标能力（CAMP_REFORGE_05B）。</summary>

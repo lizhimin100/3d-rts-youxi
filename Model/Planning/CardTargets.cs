@@ -142,6 +142,19 @@ namespace WarIsland.Model
     }
 
     /// <summary>
+    /// BATON_08 建造牌三态落点结果（与 <see cref="TargetCheck.BuildOutcome"/> 对应）。
+    /// </summary>
+    public static class BuildOutcomes
+    {
+        /// <summary>空格 → 新建 1★ 建筑。</summary>
+        public const string Build = "build";
+        /// <summary>同名 1★/2★ → 星级相加升星（剩余行动数不变）。</summary>
+        public const string Upgrade = "upgrade";
+        /// <summary>同名 3★ → 本轮该建筑 +1 行动（可叠加）。</summary>
+        public const string ExtraAction = "extra_action";
+    }
+
+    /// <summary>
     /// 一次"这张牌能不能打在这一格"的判定结果（纯数据，可序列化给桥）。
     /// `Tile = 0` 表示"不指定格子"（轨道 A 的自动顺位）。
     /// </summary>
@@ -168,14 +181,22 @@ namespace WarIsland.Model
         public int UpgradeToStar;
         /// <summary>建造牌专用：这次升星会顶到 max_star（悬停提示"将升至满星"）。</summary>
         public bool WillMaxStar;
-        /// <summary>建造牌专用：这一格已经是满星（拒绝码 MAX_STAR_REACHED）。</summary>
+        /// <summary>建造牌专用：这一格已经是满星（BATON_08：3★ 同名格 = 合法的 +1 行动目标）。</summary>
         public bool AtMaxStar;
+        /// <summary>BATON_08 建造牌三态：build / upgrade / extra_action（非建造牌或拒绝时为空）。</summary>
+        public string BuildOutcome = "";
+        /// <summary>建造牌专用：落点建筑当前剩余行动数（空格 = 0）。</summary>
+        public int TileActions;
+        /// <summary>建造牌专用：打下去之后该格建筑的剩余行动数（build=1 / upgrade=不变 / extra_action=+1）。</summary>
+        public int ActionsAfter;
 
         public string Line() =>
             $"{(Ok ? "OK" : "NO")} {Token}<{Mode}>@{Tile} reason={Reason} code={Code} cost={CostCp}" +
             (Privileged ? " free=1" : "") +
+            (!string.IsNullOrEmpty(BuildOutcome) ? $" outcome={BuildOutcome}" : "") +
             (UpgradeToStar > 0 ? $" star={TileStar}+{CardStar}→{UpgradeToStar}" +
-                (WillMaxStar ? " max=1" : "") : "");
+                (WillMaxStar ? " max=1" : "") : "") +
+            (!string.IsNullOrEmpty(BuildOutcome) ? $" act={TileActions}->{ActionsAfter}" : "");
     }
 
     /// <summary>一次出牌的结果（成功与否 + 实际落点 + 产出人数 + 原因）。</summary>

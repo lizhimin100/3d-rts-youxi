@@ -126,13 +126,18 @@ func action_text() -> String:
 ## 只往两个**场景内**图标位填贴图：1~2 个定性图标，低饱和、无声、无数字。
 func show_turn(entries: Array) -> void:
 	var keys := []
+	var amounts: Array[int] = []
 	for entry in entries.slice(0, 2):
-		keys.append(entry[0])
+		var key := String(entry[0])
+		if not _icons.has(key):
+			continue
+		keys.append(key)
+		amounts.append(int(entry[1]) if key in ["horse", "team", "sword", "bow", "staff", "shield"] else 0)
 	show_intent("", keys, "")
 	for i in keys.size():
 		var count := _chip_row.get_node("Count%d" % i) as Label
-		count.visible = int(entries[i][1]) > 0
-		count.text = str(entries[i][1]) if count.visible else ""
+		count.visible = amounts[i] > 0
+		count.text = str(amounts[i]) if count.visible else ""
 		_probe += " %s=%s" % [keys[i], count.text]
 	_probe += " speech=%d" % int(_text.visible)
 

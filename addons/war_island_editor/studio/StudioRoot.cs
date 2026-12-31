@@ -14,6 +14,7 @@ namespace WarIsland.EditorStudio
         Table = 0,
         Enemy = 1,
         Texts = 2,
+        Lab = 3,
     }
 
     /// <summary>一个页签：id（稳定契约）/ 中文标签 / 内容形态。</summary>
@@ -56,6 +57,7 @@ namespace WarIsland.EditorStudio
             new PageDef("enemies", "敌人与意图", PageKind.Enemy),
             new PageDef("auras", "状态与词条", PageKind.Table),
             new PageDef("general", "界面文案", PageKind.Texts),
+            new PageDef("battle_lab", "对战实验室", PageKind.Lab),
         };
 
         public StudioDocument Doc { get; private set; } = new StudioDocument();
@@ -86,6 +88,7 @@ namespace WarIsland.EditorStudio
         private StudioNumericView _numeric;
         private StudioEnemyView _enemy;
         private StudioTextView _texts;
+        private StudioBattleLabView _lab;
         private Control _empty;
 
         private PanelContainer _logDrawer;
@@ -184,6 +187,11 @@ namespace WarIsland.EditorStudio
             _texts.Setup(this);
             _texts.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
             _body.AddChild(_texts);
+
+            _lab = new StudioBattleLabView();
+            _lab.Setup(this);
+            _lab.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            _body.AddChild(_lab);
 
             _empty = new CenterContainer();
             _empty.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
@@ -497,6 +505,7 @@ namespace WarIsland.EditorStudio
             _numeric.Visible = def.Kind == PageKind.Table;
             _enemy.Visible = def.Kind == PageKind.Enemy;
             _texts.Visible = def.Kind == PageKind.Texts;
+            if (_lab != null) _lab.Visible = def.Kind == PageKind.Lab;
 
             // 加载失败时，"加载失败"页必须一直可见 —— 切页签不许把它藏掉。
             if (!_loadOk)
@@ -527,6 +536,8 @@ namespace WarIsland.EditorStudio
                         _enemy.ApplyFilter(_filter);
                         _enemy.Rebuild();
                         break;
+                    case PageKind.Lab:
+                        break;
                     default:
                         _texts.ShowGroup("general");
                         _texts.ApplyFilter(_filter);
@@ -546,7 +557,18 @@ namespace WarIsland.EditorStudio
         public bool ForceSwitch(string name)
         {
             if (name == "numeric") { SelectTab(0); return true; }
-            if (name == "texts") { SelectTab(PageDefs.Length - 1); return true; }
+            if (name == "texts")
+            {
+                for (int i = 0; i < PageDefs.Length; i++)
+                    if (PageDefs[i].Id == "general") { SelectTab(i); return true; }
+                return false;
+            }
+            if (name == "battle_lab" || name == "lab")
+            {
+                for (int i = 0; i < PageDefs.Length; i++)
+                    if (PageDefs[i].Id == "battle_lab") { SelectTab(i); return true; }
+                return false;
+            }
             return false;
         }
 
@@ -575,9 +597,9 @@ namespace WarIsland.EditorStudio
         // ===================================================================
         private void LoadAll(bool first)
         {
-            if (_numeric == null || _enemy == null || _texts == null || _empty == null
+            if (_numeric == null || _enemy == null || _texts == null || _empty == null || _lab == null
                 || !GodotObject.IsInstanceValid(_numeric) || !GodotObject.IsInstanceValid(_enemy)
-                || !GodotObject.IsInstanceValid(_texts))
+                || !GodotObject.IsInstanceValid(_texts) || !GodotObject.IsInstanceValid(_lab))
             {
                 GD.PushWarning("[Studio] LoadAll 早于视图构建，已忽略");
                 return;
@@ -594,6 +616,7 @@ namespace WarIsland.EditorStudio
                 _numeric.Visible = false;
                 _enemy.Visible = false;
                 _texts.Visible = false;
+                if (_lab != null) _lab.Visible = false;
                 GD.PushError("[Studio] 加载抛出异常：" + ex);
                 SetStatus("加载抛出异常：" + ex.Message, StudioSkin.Red);
                 return;
@@ -606,6 +629,7 @@ namespace WarIsland.EditorStudio
                 _numeric.Visible = false;
                 _enemy.Visible = false;
                 _texts.Visible = false;
+                if (_lab != null) _lab.Visible = false;
                 SetStatus("加载失败：" + result["error"].AsString(), StudioSkin.Red);
                 return;
             }
@@ -860,6 +884,12 @@ namespace WarIsland.EditorStudio
         /// <summary>敌人主从页探针（截图 expect_state / 自检读它）。</summary>
         public string EnemyProbe() => _enemy.ProbeText();
 
+        /// <summary>对战实验室探针（截图/自检读它）。</summary>
+        public string LabProbe() => _lab != null ? _lab.ProbeText() : "FAIL no_lab";
+
+        /// <summary>对战实验室无头冒烟：按工作台视图形状建 W01 会话并执行一条正式命令。</summary>
+        public string RunLabSmoke() => _lab != null ? _lab.RunSelfCheck() : "FAIL no_lab";
+
         /// <summary>布局探针（截图排查用）：敌人页各控件的真实像素尺寸。</summary>
         public string LayoutProbe() => _enemy.LayoutProbe();
 
@@ -951,8 +981,8 @@ namespace WarIsland.EditorStudio
                 catch (Exception ex) { fails.Add(name + " → " + ex.GetType().Name + ": " + ex.Message); }
             };
 
-            if (_numeric == null || _enemy == null || _texts == null)
-                return "FAIL 视图未构建（_numeric/_enemy/_texts 为 null）";
+            if (_numeric == null || _enemy == null || _texts == null || _lab == null)
+                return "FAIL 视图未构建（_numeric/_enemy/_texts/_lab 为 null）";
 
             int count = _subButtons.Count;
             if (count != PageDefs.Length) fails.Add("页签数 " + count + " != " + PageDefs.Length);
@@ -978,9 +1008,11 @@ namespace WarIsland.EditorStudio
                     bool numeric = kind == PageKind.Table;
                     bool enemy = kind == PageKind.Enemy;
                     bool texts = kind == PageKind.Texts;
-                    if (_numeric.Visible != numeric || _enemy.Visible != enemy || _texts.Visible != texts)
+                    bool lab = kind == PageKind.Lab;
+                    if (_numeric.Visible != numeric || _enemy.Visible != enemy || _texts.Visible != texts || _lab.Visible != lab)
                         fails.Add("页签 " + want + " 可见视图不对（numeric=" + _numeric.Visible
-                            + " enemy=" + _enemy.Visible + " texts=" + _texts.Visible + "）");
+                            + " enemy=" + _enemy.Visible + " texts=" + _texts.Visible
+                            + " lab=" + _lab.Visible + "）");
                     if (_empty.Visible) fails.Add("页签 " + want + " 仍显示空态");
                     // 每一页都必须在"真的显示出来"之后做一次可见文案扫描
                     string audit = VisibleTextAudit();

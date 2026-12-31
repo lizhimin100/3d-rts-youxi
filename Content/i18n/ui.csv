@@ -84,7 +84,7 @@ building.watchtower,哨塔,Watchtower,建筑显示名（开发者编辑器写回
 building.keep.tip,主堡。归零即败。,Your keep. Lose it and you lose the run.,建筑悬停
 building.barracks.tip,征募步兵。,Recruit footmen.,建筑悬停
 building.farm.tip,向同排紧邻的征募建筑增派步兵，优先支援左侧。,"Send footmen to one adjacent recruiting building in this row, preferring the left.",建筑悬停
-building.watchtower.tip,部署哨塔。,Deploy watchtowers.,建筑悬停
+building.watchtower.tip,战场防御建筑；哨塔建造牌已退出营地现役建造牌与宝箱池（由伐木场接替）。,Battlefield defense structure; Watchtower camp card retired in favor of Lumber Mill.,建筑悬停（BATON_09A 退役营地建造牌；定义保留）
 building.archery_range.tip,征募弩手。,Recruit crossbowmen.,建筑悬停
 card.build_farm,农场,Farm,卡牌显示名（开发者编辑器写回）
 card.build_barracks,兵营,Barracks,卡牌显示名（开发者编辑器写回）
@@ -104,17 +104,17 @@ card.attack_cavalry.desc,在具有【征募】的格子训练出 {count} 名{uni
 card.attack_crossbowman,弩兵训练,Crossbow Training,卡牌名（策略卡，奖励池）
 card.attack_crossbowman.desc,在具有【征募】的格子训练出 {count} 名{unit},Train {count} {unit} on a tile with [Recruit].,卡牌说明（BATON_3 极简口径）
 card.general_war_drum,战鼓,War Drum,卡牌名（general / power 词条）
-card.general_war_drum.desc,【永久】本场征募人数 +50%。,[Permanent] +50% recruits this battle.,BATON_05B：统一征募用词
+card.general_war_drum.desc,【常驻】本场征募人数 +50%。,[Persistent] +50% recruits this battle.,BATON_05B：统一征募用词
 card.general_war_drum.tip,只影响打出后的征募。,Affects subsequent recruitment.,卡牌悬停
 card.build_watchtower,哨塔,Watchtower,卡牌名
-card.build_barracks.desc,建造【兵营】，星级相加。废除。,"Build [Barracks]. On the same building, stars add. Abolish.",卡牌说明（BATON_3 极简口径）
+card.build_barracks.desc,建造【兵营】。同名升星；3★ 再打 +1 行动。,Build [Barracks]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_barracks.tip,可在此征募步兵。,Recruit footmen here.,卡牌悬停
-card.build_farm.desc,建造【农场】，星级相加。废除。,"Build [Farm]. On the same building, stars add. Abolish.",卡牌说明（BATON_3 极简口径）
+card.build_farm.desc,建造【农场】。同名升星；3★ 再打 +1 行动。,Build [Farm]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_farm.tip,上下相邻格每次部署单位 +1。,Vertical neighbours gain +1 body per deployment.,卡牌悬停
-card.build_watchtower.desc,建造【哨塔】，星级相加。废除。,"Build [Watchtower]. On the same building, stars add. Abolish.",卡牌说明（BATON_4 被动策略大扫除：不再加射程）
+card.build_watchtower.desc,建造【哨塔】。同名升星；3★ 再打 +1 行动。,Build [Watchtower]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_watchtower.tip,本格可打出防守牌。,Play Defend cards here.,卡牌悬停
 card.build_archery_range,靶场,Archery Range,卡牌显示名（BATON_12 定稿）
-card.build_archery_range.desc,建造【靶场】，星级相加。废除。,"Build [Archery Range]. On the same building, stars add. Abolish.",卡牌说明（BATON_12 极简口径）
+card.build_archery_range.desc,建造【靶场】。同名升星；3★ 再打 +1 行动。,Build [Archery Range]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_archery_range.tip,可在此征募弩手。,Recruit crossbowmen here.,卡牌悬停（BATON_12）
 editor.app.title,战争原岛,War Island,开发者编辑器标题
 editor.app.subtitle,开发者编辑器 · 内容与数值,DEVELOPER EDITOR · CONTENT & NUMBERS,开发者编辑器副标题
@@ -254,7 +254,7 @@ editor.cards.kind_train,训练,Train,卡牌类型
 editor.cards.kind_strategy,策略,Strategy,卡牌类型
 editor.cards.cost,CP 费用,CP cost,卡牌字段
 editor.cards.count,张数,Copies,卡牌字段
-editor.cards.exhaust,打出即废除,Abolish,卡牌字段（BATON_8 定名：打出后移入废牌堆）
+editor.cards.exhaust,打出即消耗,Exhaust,卡牌字段（BATON_8 定名：打出后移入消耗堆）
 editor.cards.target,绑定,Target,卡牌字段
 editor.cards.id,卡牌 id,Card id,卡牌字段
 editor.cards.name,显示名,Display name,卡牌字段
@@ -680,11 +680,11 @@ battle.hud.discard,弃牌堆,Discard,弃牌堆
 battle.hud.hand,手牌,Hand,手牌区标题
 battle.hud.pop,人口,Pop,人口
 battle.card.units,{n} 名,{n} units,卡面产出人数
-battle.card.build,建造,Build,卡面派系条：建造
-battle.card.general,通用,General,卡面派系条：通用
+battle.card.build,建筑牌,Building,卡面派系条
+battle.card.general,通用牌,General,卡面派系条
 battle.card.desc_attack,每格训练 {units} 名,Each tile trains {units}.,进攻牌卡面一行
 battle.card.desc_defense,每格构筑 {towers} 座塔,Each tile builds {towers} towers.,防守牌卡面一行
-battle.card.strategy,策略,Skill,卡面派系条：策略
+battle.card.strategy,策略牌,Strategy,卡面派系条
 battle.play_zone,出牌区,Play zone,拖拽出牌提示区
 battle.play_zone_hint,把卡拖到这里打出,Drag a card here to play,出牌区副标题
 battle.play_zone_release,松手打出,Release to play,拖到出牌区时
@@ -694,7 +694,7 @@ battle.hud.deck_tip,抽牌堆 {n} 张,Draw pile: {n},抽牌堆提示
 battle.hud.discard_tip,弃牌堆 {n} 张,Discard pile: {n},弃牌堆提示
 battle.hud.phase_sep,·,·,顶部阶段分隔符
 battle.card.desc_train,每个征募格训练 {units} 名{role},Each Recruit tile trains {units} {role}.,训练牌描述（每格人数，已含粮食层数）
-battle.card.desc_build,占 1 格，按列填满。,Takes 1 tile; fills columns in order.,建造牌描述
+battle.card.desc_build,空格新建；同名升星；3★ +1 行动。,Empty: build. Same type: upgrade. 3★: +1 action.,建筑牌卡面描述（BATON_08 三态落点）
 battle.card.desc_strategy,本回合训练人数 +{pct}%。,+{pct}% training this round.,策略牌描述
 battle.card.desc_tactic,本回合训练人数 +{pct}%。,+{pct}% training this round.,战术牌描述
 battle.order.info_only,只能查看，不能下令。,View only.,右键提示
@@ -855,19 +855,19 @@ intent.hunter_guard.desc,全力固守！,Skips attacking — raises two bulwark 
 intent.fx.block_absorb,盾 -{n},Blocked -{n},分伤撞击时的格挡跳字
 pile.viewer.title.draw,抽牌堆,Draw Pile,牌堆检视弹窗标题
 pile.viewer.title.discard,弃牌堆,Discard Pile,牌堆检视弹窗标题
-pile.viewer.title.exhaust,废牌堆,Scrap Pile,牌堆检视弹窗标题（BATON_8 定名）
+pile.viewer.title.exhaust,消耗堆,Exhaust Pile,牌堆检视弹窗标题（BATON_8 定名）
 pile.viewer.shuffled,顺序已打乱,Order hidden,抽牌堆防剧透副标
-pile.viewer.recent,最近进入的在前,Most recent first,弃牌堆与废牌堆副标
+pile.viewer.recent,最近进入的在前,Most recent first,弃牌堆与消耗堆副标
 pile.viewer.count,{n} 张,{n} card(s),牌堆检视弹窗张数
 pile.viewer.empty,这一堆是空的,This pile is empty,牌堆检视弹窗空态
 pile.viewer.close,关闭,Close,牌堆检视弹窗关闭按钮
 pile.viewer.hint,点遮罩 / Esc / 右键 关闭,"Click outside, Esc or right-click to close",牌堆检视弹窗底部提示
-battle.hud.exhaust_tip,废牌堆 {n} 张,Scrap pile: {n},废牌堆提示（BATON_8 定名）
-card.badge.power,永久,Permanent,永久词条（power）卡面顶饰
+battle.hud.exhaust_tip,消耗堆 {n} 张,Exhaust pile: {n},消耗堆提示（BATON_8 定名）
+card.badge.power,常驻,Persistent,BATON_08 常驻词条（power）卡面顶饰
 card.badge.free,免费,Free,免费牌卡面角标
-card.type.strategy,策略,Strategy,卡面类型短标
-card.type.build,建造,Build,卡面类型短标
-card.type.general,通用,General,卡面类型短标
+card.type.strategy,策略牌,Strategy,卡面类型短标
+card.type.build,建筑牌,Building,卡面类型短标
+card.type.general,通用牌,General,卡面类型短标
 battle.reason.max_star,该建筑已达最高星级,That building is already at max star,拖到满星建筑格
 battle.reject.insufficient_cp,行动点不足,Not enough action points,出牌被拒：CP 不够（顶栏 CP 闪红）
 battle.reject.invalid_build_tile,只能放在空格或同名建筑上。,Build on an empty tile or the same building.,出牌被拒：建造落点非法
@@ -896,9 +896,9 @@ status.attack_up.desc,攻击 +1。,Attack +1.,状态详细说明（BATON_6 补�
 status.attack_down.desc,攻击 -1。,Attack -1.,状态详细说明（BATON_6 补齐）
 status.armor_up.desc,护甲 +1。,Armor +1.,状态详细说明（BATON_6 补齐）
 status.armor_down.desc,护甲 -1。,Armor -1.,状态详细说明（BATON_6 补齐）
-card.badge.power.desc,打出后整场战斗常驻，不进入任何牌堆。,Stays for the whole battle and never enters any pile.,卡牌词条说明（BATON_6 补齐）
-card.badge.exhaust,废除,Abolish,废除词条（BATON_8）卡面顶饰
-card.badge.exhaust.desc,打出后移入废牌堆，本场战斗不再参与抽牌循环。,Goes to the scrap pile and never returns to the draw cycle this battle.,废除词条说明（BATON_8）
+card.badge.power.desc,打出后常驻整场战斗，不进入任何牌堆。,Stays for the whole battle and never enters any pile.,卡牌词条说明
+card.badge.exhaust,消耗,Exhaust,BATON_08 消耗词条卡面顶饰
+card.badge.exhaust.desc,打出后移入消耗堆，本场战斗不再参与抽牌循环。,Goes to the exhaust pile and never returns to the draw cycle this battle.,消耗词条说明
 card.badge.free.desc,不消耗 CP。,Costs no CP.,卡牌词条说明（BATON_6 补齐）
 card.attack_spearman.tip,攻高血薄，专克重甲。,"Hits harder, dies faster.",卡牌悬停（BATON_6 补齐）
 card.attack_cavalry.tip,血最厚，冲锋最快。,"Thickest health, fastest charge.",卡牌悬停（BATON_6 补齐）
@@ -963,20 +963,20 @@ battle.building.support_none,当前没有同排紧邻的合法支援目标,No le
 tooltip.tile.building_subtitle,★{star} · {strategy},★{star} · {strategy},棋盘连环说明副标题（建筑星级 + 策略名）
 tooltip.focus.no_status,无状态,No status,战斗单体聚焦：没有任何状态
 tooltip.focus.unit_hint,悬停单兵 / 防御塔看它的情报卡,Hover a unit or tower for its info card,战斗期操作提示（暂无入口，保留给帮助）
-status.strength.name,力量,Strength,状态栏：StS 力量（层数=攻击加成，整场）
-status.dexterity.name,敏捷,Dexterity,状态栏：StS 敏捷（层数=护甲加成，整场）
+status.strength.name,士气,Morale,状态栏：StS 士气（层数=攻击加成，整场）
+status.dexterity.name,军备,Armament,状态栏：StS 军备（层数=护甲加成，整场）
 status.anger.name,愤怒,Anger,状态栏：六对称状态（攻击 +30%，按回合倒计时）
 status.sturdy.name,坚硬,Sturdy,状态栏：六对称状态（护甲 +30%，按回合倒计时）
 status.frenzy.name,狂怒,Frenzy,状态栏：六对称状态（攻速 +60%，按回合倒计时）
 status.timid.name,胆怯,Timid,状态栏：六对称状态（攻击 -25%，按回合倒计时）
 status.fragile.name,脆弱,Fragile,状态栏：六对称状态（护甲 -25%，按回合倒计时）
 status.weak.name,虚弱,Weak,状态栏：六对称状态（攻速 -50%，按回合倒计时）
-status.lose_strength.name,失去力量,Lose Strength,状态栏：立即失去 X 层力量
-status.lose_dexterity.name,失去敏捷,Lose Dexterity,状态栏：立即失去 X 层敏捷
-status.next_turn_gain_strength.name,下回合获得力量,Gain Strength next turn,状态栏：下回合开始获得 X 层力量
-status.next_turn_gain_dexterity.name,下回合获得敏捷,Gain Dexterity next turn,状态栏：下回合开始获得 X 层敏捷
-status.next_turn_lose_strength.name,下回合失去力量,Lose Strength next turn,状态栏：下回合开始失去 X 层力量
-status.next_turn_lose_dexterity.name,下回合失去敏捷,Lose Dexterity next turn,状态栏：下回合开始失去 X 层敏捷
+status.lose_strength.name,失去士气,Lose Morale,状态栏：立即失去 X 层士气
+status.lose_dexterity.name,失去军备,Lose Armament,状态栏：立即失去 X 层军备
+status.next_turn_gain_strength.name,下回合获得士气,Gain Morale next turn,状态栏：下回合开始获得 X 层士气
+status.next_turn_gain_dexterity.name,下回合获得军备,Gain Armament next turn,状态栏：下回合开始获得 X 层军备
+status.next_turn_lose_strength.name,下回合失去士气,Lose Morale next turn,状态栏：下回合开始失去 X 层士气
+status.next_turn_lose_dexterity.name,下回合失去军备,Lose Armament next turn,状态栏：下回合开始失去 X 层军备
 status.strength.desc,攻击力 +X。,Attack +X.,状态详细说明（BATON_9）
 status.dexterity.desc,护甲 +X。,Armor +X.,状态详细说明（BATON_9）
 status.anger.desc,攻击 +30%，增益向上取整（持续 X 回合）。,"Attack +30%, rounded up for buffs (X rounds).",状态详细说明（BATON_D）
@@ -985,12 +985,12 @@ status.frenzy.desc,攻速 +60%（持续 X 回合）。,Attack speed +60% (X roun
 status.timid.desc,攻击 -25%，削减向下取整；不足 1 严格算 0（持续 X 回合）。,"Attack -25%, rounded down; below 1 becomes 0 (X rounds).",状态详细说明（BATON_D）
 status.fragile.desc,护甲 -25%，削减向下取整；0 甲仍是 0（持续 X 回合）。,"Armor -25%, rounded down; 0 armor stays 0 (X rounds).",状态详细说明（BATON_D）
 status.weak.desc,攻速 -50%（持续 X 回合）。,Attack speed -50% (X rounds).,状态详细说明（BATON_D）
-status.lose_strength.desc,失去 X 层力量。,Lose X Strength.,状态详细说明（BATON_9）
-status.lose_dexterity.desc,失去 X 层敏捷。,Lose X Dexterity.,状态详细说明（BATON_9）
-status.next_turn_gain_strength.desc,下回合获得 X 层力量。,Gain X Strength next round.,状态详细说明（BATON_9）
-status.next_turn_gain_dexterity.desc,下回合获得 X 层敏捷。,Gain X Dexterity next round.,状态详细说明（BATON_9）
-status.next_turn_lose_strength.desc,下回合失去 X 层力量。,Lose X Strength next round.,状态详细说明（BATON_9）
-status.next_turn_lose_dexterity.desc,下回合失去 X 层敏捷。,Lose X Dexterity next round.,状态详细说明（BATON_9）
+status.lose_strength.desc,失去 X 层士气。,Lose X Morale.,状态详细说明（BATON_9）
+status.lose_dexterity.desc,失去 X 层军备。,Lose X Armament.,状态详细说明（BATON_9）
+status.next_turn_gain_strength.desc,下回合获得 X 层士气。,Gain X Morale next round.,状态详细说明（BATON_9）
+status.next_turn_gain_dexterity.desc,下回合获得 X 层军备。,Gain X Armament next round.,状态详细说明（BATON_9）
+status.next_turn_lose_strength.desc,下回合失去 X 层士气。,Lose X Morale next round.,状态详细说明（BATON_9）
+status.next_turn_lose_dexterity.desc,下回合失去 X 层军备。,Lose X Armament next round.,状态详细说明（BATON_9）
 enemy.gnoll_warlord.intent.charge,冲锋号令,Charge Order,敌人意图专有名字
 enemy.gnoll_warlord.intent.bulwark,铁壁誓言,Ironclad Oath,敌人意图专有名字
 enemy.gnoll_warlord.intent.warcry,战吼,War Cry,敌人意图专有名字
@@ -1002,7 +1002,7 @@ enemy.gnoll_warlord.action.sunder,对你施加 {stacks} 层{status_name}。,Appl
 strategy.recruit,征募,Recruit,策略名：通用准入（兵营/靶场共用）
 strategy.recruit.desc,可在此征募部队。,Recruit troops here.,策略纯机制说明（BATON_9）
 strategy.fortify,工事,Fieldworks,策略名：哨塔主动（BATON_12 统一为「工事」）
-strategy.fortify.desc,本格可构筑防御塔。,Build towers here.,策略纯机制说明（BATON_9）
+strategy.fortify.desc,在有剩余行动的建筑格打出防守牌，构筑简易哨塔（固守单位，不占人口）。,"Play Defend on a building tile with an action left to deploy simple towers (fortified units, 0 population).",策略纯机制说明（BATON_09A 工事 + 固守单位）
 strategy.grain_supply,粮食给养,Grain Supply,策略名：农场被动
 strategy.grain_supply.desc,同排紧邻左优先支援一个可征募建筑：每次正式征募外部追加 2/3/4 名步兵（按农场星级）。,Supports the adjacent recruiter in the same row (left first): +2/3/4 extra footmen per recruit by farm star.,策略纯机制说明（CAMP_REFORGE_05B）
 strategy.ground_legion,地面军团,Ground Legion,策略名：兵营专属
@@ -1010,7 +1010,7 @@ strategy.ground_legion.desc,在此格训练时，额外训练 2/3/5 名步兵（
 strategy.archery_mastery,箭术专精,Archery Mastery,策略名：靶场专属
 strategy.archery_mastery.desc,在此格训练时，额外训练 1/2/3 名弩手（按靶场星级）。,Training here also trains 1/2/3 crossbowmen by range star.,策略纯机制说明（BATON_B 三档）
 card.build_barracks_veteran,老兵兵营,Veteran Barracks,卡牌显示名（BATON_9 升级建造卡）
-card.build_barracks_veteran.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（星级相加）
+card.build_barracks_veteran.desc,建造【兵营】★2。空格新建 2★；同名升星；同名 3★ 本轮 +1 行动。,Build 2-star [Barracks]. Empty: 2★. Same: star up. Same 3★: +1 action this round.,建筑牌说明（星级相加）
 card.build_barracks_veteran.tip,1★ 兵营会升到 3★。,"A 1-star barracks becomes 3-star., capped at 3. A maxed tile rejects the card.",卡牌悬停（星级相加）
 battle.hud.ascend_to_max,将升至满星 3★,Will reach max 3★,建造牌悬停提示（BATON_9）
 battle.building.move,移动至该格,Move here,建筑拖动提示（CAMP_REFORGE_04 移动）
@@ -1047,8 +1047,8 @@ status.black_iron.name,黑铁,Black Iron,BATON_12 状态名
 status.iron_wall.desc,本回合全军护甲 +X；回合结束清除。,All your units gain X armor this round; clears at round end.,BATON_12 状态说明
 status.rally.desc,每秒回复 1 点生命，所有恢复效果 +50%；持续 1 回合。,Heal 1 HP per second; healing effects +50%. Lasts 1 round.,BATON_12 状态说明
 status.rally_greater.desc,每秒回复 1.5 点生命，所有恢复效果 +75%；持续 1 回合。,Heal 1.5 HP per second; healing effects +75%. Lasts 1 round.,BATON_12 状态说明
-status.plunder.desc,掠夺战鼓：+1 力量；带掠夺的单位每击杀 1 名非塔单位，下回合额外召来 1 名掠夺者。,Plunder drum: +1 Strength. Plunderers that kill a non-tower unit call another raider next round.,BATON_12 状态说明
-status.rage.desc,头目之怒：玩家每打出 1 张策略牌，持有者 +1 力量并挂下回合 -1 力量。,Rage: each strategy card you play gives the holder +1 Strength and -1 next round.,BATON_12 状态说明
+status.plunder.desc,掠夺战鼓：+1 士气；带掠夺的单位每击杀 1 名非塔单位，下回合额外召来 1 名掠夺者。,Plunder drum: +1 Morale. Plunderers that kill a non-tower unit call another raider next round.,BATON_12 状态说明
+status.rage.desc,头目之怒：玩家每打出 1 张策略牌，持有者 +1 士气并挂下回合 -1 士气。,Rage: each strategy card you play gives the holder +1 Morale and -1 next round.,BATON_12 状态说明
 status.black_iron.desc,黑铁：敌方全军护甲 +1；持有者每回合额外自动构筑 1 座黑铁之塔。,Black Iron: enemy army gains +1 armor; the holder raises an extra Black Iron Tower each round.,BATON_12 状态说明
 unit.alliance_royal_knight,皇家骑士,Royal Knight,历史兵种（KNIGHT_01 起退出正常生产，旧 ID / 图标 / 技能定义保留）
 unit.alliance_royal_knight.desc,血 {hp} / 攻 {atk} / 甲 {armor}。重甲前排，一刀一刀磨。,HP {hp} / ATK {atk} / armor {armor}. An armored front-liner.,单位图鉴
@@ -1073,19 +1073,19 @@ building.archery_range.desc,可在此征募弩手。,Recruit crossbowmen here.,�
 building.blacksmith,铁匠铺,Blacksmith,BATON_12 建筑名
 building.blacksmith.desc,为同排紧邻建筑征募的士兵提升攻击和护甲，优先支援左侧。,"Boost attack and armor for troops recruited next door in this row, preferring the left.",建筑说明
 building.lumber_mill,伐木场,Lumber Mill,BATON_12 建筑名
-building.lumber_mill.desc,让同排紧邻的生产建筑临时修筑哨塔，优先支援左侧。,"Let one adjacent producer in this row build watchtowers, preferring the left.",建筑说明
+building.lumber_mill.desc,【伐木】为本格与左右同排紧邻格提供【工事】；被覆盖建筑有剩余行动时可执行工事。,[Lumbering] grants Fieldworks to this tile and left/right neighbors; covered buildings with an action left can fortify.,建筑说明（BATON_09A）
 building.town_hall,城镇大厅,Town Hall,BATON_12 建筑名
 building.town_hall.desc,规划开始：提高 CP 上限并回复 CP；高星额外抽牌。,At planning start: raises and refills CP; higher stars also draw.,建筑说明
 building.blacksmith.tip,同排相邻产兵建筑本次征募的士兵获得装备，左优先。,"Soldiers recruited by the same-row adjacent producer gain gear, left first.",建筑悬停
-building.lumber_mill.tip,同排相邻生产建筑可临时构筑工事，左优先。,"The same-row adjacent producer gains temporary Fieldworks, left first.",建筑悬停
+building.lumber_mill.tip,被动【伐木】：本格与左右紧邻格获得【工事】，非生产建筑也可立塔。,"Passive [Lumbering]: grants Fieldworks to this tile and left/right neighbors, even to non-producers.",建筑悬停（BATON_09A）
 building.town_hall.tip,规划开始：额外 CP，高星再抽牌。,"At planning start: extra CP, plus draws at higher stars.",建筑悬停
 building.archery_range.tip2,拖入征募牌预览人数。,Drag a recruit card here to preview troop count.,建筑悬停
 strategy.blacksmith_forge,精钢锻造,Master Forging,BATON_12 策略名
 strategy.blacksmith_forge.desc,同排紧邻左优先支援可训练士兵建筑：征募全部士兵获装备（1★攻+1甲+1 / 2★攻+2甲+1 / 3★攻+2甲+2）。,Supports the adjacent troop producer (left first): all soldiers recruited gain gear (1★ +1 ATK/+1 ARM / 2★ +2/+1 / 3★ +2/+2).,策略纯机制说明（CAMP_REFORGE_05B）
 strategy.lumber_gather,征集木料,Timber Levy,BATON_12 策略名
 strategy.lumber_gather.desc,~~本行防御塔 +甲/+攻（按星级）。~~（2026-12-19 退役：改由「木料工事」授予临时工事。）,~~Towers in this row gain armor/attack (by star).~~ (Retired 2026-12-19: replaced by Lumber Fieldworks.),策略纯机制说明（已退役，仅兼容读取）
-strategy.lumber_fortify,木料工事,Lumber Fieldworks,策略名：伐木场被动（CAMP_REFORGE_05B）
-strategy.lumber_fortify.desc,同排紧邻左优先支援一个合法产能建筑：授予临时工事（1/2/3 座简易哨塔，按伐木场星级；塔星级跟随发动建筑）。,Supports the adjacent producer (left first): grants temporary fieldworks (1/2/3 simple towers by lumber star; tower star follows the acting building).,策略纯机制说明（CAMP_REFORGE_05B）
+strategy.lumber_fortify,伐木,Lumbering,策略名：伐木场被动【伐木】（BATON_09A）
+strategy.lumber_fortify.desc,为本格与左右紧邻格提供【工事】（1/2/3 座取最高档，不限建筑类型），塔星级随发动建筑。,"Grants Fieldworks to this and adjacent tiles (1/2/3 towers, max tier, any building); tower star follows the builder.",策略纯机制说明（BATON_09A 伐木：自身+左右紧邻，无产能限制）
 strategy.command_post,指挥所,Command Post,BATON_12 策略名
 strategy.command_post.desc,规划开始：+CP / 额外抽牌（按星级）。,At planning start: more CP and draws (by star).,策略纯机制说明
 card.rarity.common,普通,Common,卡牌稀有度
@@ -1100,13 +1100,13 @@ card.ambush.desc,发动目标建筑的征募。\n并将 {count} 名单位替换�
 card.ambush.plus,埋伏+,Ambush+,BATON_12 卡牌名（+）
 card.ambush.plus.desc,发动目标建筑的征募。\n并将 {count} 名单位替换为 {count} 名弩手。,Recruit here. Replace up to {count} recruits with crossbowmen.,BATON_05B：替换（replace）锻造版，{count}=4
 card.resolve,坚毅,Resolve,BATON_12 卡牌名
-card.resolve.desc,发动目标建筑的工事。\n改为部署 {count} 座箭塔。随机废除一张手牌。,Build {count} arrow towers instead. Exhaust a random card in hand.,BATON_05B：工事内部走完整转换（不显示征募修饰词）；[工事] 独立色行
+card.resolve.desc,发动目标建筑的工事。\n改为部署 {count} 座箭塔。随机消耗一张手牌。,Build {count} arrow towers instead. Exhaust a random card in hand.,BATON_05B：工事内部走完整转换（不显示征募修饰词）；[工事] 独立色行
 card.resolve.plus,坚毅+,Resolve+,BATON_12 卡牌名（+）
-card.resolve.plus.desc,发动目标建筑的工事。\n改为部署 {count} 座箭塔。选择一张手牌废除。,Build {count} arrow towers instead. Choose a card in hand to exhaust.,BATON_05B：工事完整转换锻造版，{count}=2
+card.resolve.plus.desc,发动目标建筑的工事。\n改为部署 {count} 座箭塔。选择一张手牌消耗。,Build {count} arrow towers instead. Choose a card in hand to exhaust.,BATON_05B：工事完整转换锻造版，{count}=2
 card.conscript,征召,Conscript,BATON_12 卡牌名
-card.conscript.desc,发动目标建筑的征募。\n并转换为 {count} 名步兵、{count2} 名弩手。废除。,Recruit here. Convert the recruits to {count} footmen and {count2} crossbowmen. Exhaust.,BATON_05B：转换（convert）两条混编；[征募] 独立色行
+card.conscript.desc,发动目标建筑的征募。\n并转换为 {count} 名步兵、{count2} 名弩手。消耗。,Recruit here. Convert the recruits to {count} footmen and {count2} crossbowmen. Exhaust.,BATON_05B：转换（convert）两条混编；[征募] 独立色行
 card.conscript.plus,征召+,Conscript+,BATON_12 卡牌名（+）
-card.conscript.plus.desc,发动目标建筑的征募。\n并转换为 {count} 名步兵、{count2} 名弩手。废除。,Recruit here. Convert the recruits to {count} footmen and {count2} crossbowmen. Exhaust.,BATON_05B：转换（convert）锻造版，{count}=4 / {count2}=2
+card.conscript.plus.desc,发动目标建筑的征募。\n并转换为 {count} 名步兵、{count2} 名弩手。消耗。,Recruit here. Convert the recruits to {count} footmen and {count2} crossbowmen. Exhaust.,BATON_05B：转换（convert）锻造版，{count}=4 / {count2}=2
 card.charge,冲锋,Charge,BATON_12 卡牌名
 card.charge.desc,发动目标建筑的征募。\n并将 {count} 名单位替换为 {count} 名骑士。,Recruit here. Replace up to {count} recruits with knights.,BATON_05B：替换（replace）；[征募] 独立色行
 card.charge.plus,冲锋+,Charge+,BATON_12 卡牌名（+）
@@ -1116,31 +1116,31 @@ card.hold_fast.desc,发动目标建筑的工事。\n改为部署 {count} 座箭�
 card.hold_fast.plus,固守+,Hold Fast+,BATON_12 卡牌名（+）
 card.hold_fast.plus.desc,发动目标建筑的工事。\n改为部署 {count} 座箭塔。,Build {count} arrow towers instead.,BATON_05B：工事完整转换锻造版，{count}=4
 card.build_archery_range.plus,靶场+,Archery Range+,BATON_12 卡牌名（+）
-card.build_archery_range.plus.desc,建造【靶场】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Archery Range]. On the same building, stars add. Abolish.",卡牌说明（+）
+card.build_archery_range.plus.desc,建造【靶场】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Archery Range]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
 card.build_blacksmith,铁匠铺,Blacksmith,BATON_12 卡牌名
-card.build_blacksmith.desc,建造【铁匠铺】，本行兵 +甲/+攻。废除。,Build [Blacksmith]. Troops trained in this row gain armor/attack. Abolish.,卡牌说明
+card.build_blacksmith.desc,建造【铁匠铺】。同名升星；3★ 再打 +1 行动。,Build [Blacksmith]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_blacksmith.plus,铁匠铺+,Blacksmith+,BATON_12 卡牌名（+）
-card.build_blacksmith.plus.desc,建造【铁匠铺】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Blacksmith]. On the same building, stars add. Abolish.",卡牌说明（+）
+card.build_blacksmith.plus.desc,建造【铁匠铺】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Blacksmith]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
 card.build_lumber_mill,伐木场,Lumber Mill,BATON_12 卡牌名
-card.build_lumber_mill.desc,建造【伐木场】，本行塔 +甲/+攻。废除。,Build [Lumber Mill]. Towers in this row gain armor/attack. Abolish.,卡牌说明
+card.build_lumber_mill.desc,建造【伐木场】。同名升星；3★ 再打 +1 行动。,Build [Lumber Mill]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_lumber_mill.plus,伐木场+,Lumber Mill+,BATON_12 卡牌名（+）
-card.build_lumber_mill.plus.desc,建造【伐木场】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Lumber Mill]. On the same building, stars add. Abolish.",卡牌说明（+）
+card.build_lumber_mill.plus.desc,建造【伐木场】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Lumber Mill]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
 card.build_town_hall,城镇大厅,Town Hall,BATON_12 卡牌名
-card.build_town_hall.desc,建造【城镇大厅】，能量与抽牌。废除。,Build [Town Hall]. At planning start: more CP and draws. Abolish.,卡牌说明
+card.build_town_hall.desc,建造【城镇大厅】。同名升星；3★ 再打 +1 行动。,Build [Town Hall]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌
 card.build_town_hall.plus,城镇大厅+,Town Hall+,BATON_12 卡牌名（+）
-card.build_town_hall.plus.desc,建造【城镇大厅】，费用 1 CP。废除。,Build [Town Hall] for 1 CP. Abolish.,卡牌说明（+）
+card.build_town_hall.plus.desc,建造【城镇大厅】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Town Hall]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
 card.general_war_cry,战吼,War Cry,BATON_12 卡牌名
-card.general_war_cry.desc,获得 {stacks} 点力量。废除。,Gain {stacks} Strength. Abolish.,BATON_05B：动态 {stacks}
+card.general_war_cry.desc,获得 {stacks} 点士气。消耗。,Gain {stacks} Morale. Exhaust.,BATON_05B：动态 {stacks}
 card.general_war_cry.plus,战吼+,War Cry+,BATON_12 卡牌名（+）
-card.general_war_cry.plus.desc,获得 {stacks} 点力量。废除。,Gain {stacks} Strength. Abolish.,BATON_05B：动态 {stacks}（+ 版=2）
+card.general_war_cry.plus.desc,获得 {stacks} 点士气。消耗。,Gain {stacks} Morale. Exhaust.,BATON_05B：动态 {stacks}（+ 版=2）
 card.general_iron_wall,铁壁,Iron Wall,BATON_12 卡牌名
 card.general_iron_wall.desc,本回合全军获得 {stacks} 点护甲。,All your units gain {stacks} armor this round.,BATON_05B：动态 {stacks}
 card.general_iron_wall.plus,铁壁+,Iron Wall+,BATON_12 卡牌名（+）
 card.general_iron_wall.plus.desc,本回合全军获得 {stacks} 点护甲。,All your units gain {stacks} armor this round.,BATON_05B：动态 {stacks}（+ 版=3）
 card.general_intimidate,震慑,Intimidate,BATON_12 卡牌名
-card.general_intimidate.desc,使敌方虚弱 {stacks} 回合。废除。,Apply {stacks} Weak to the enemy. Abolish.,BATON_05B：动态 {stacks}
+card.general_intimidate.desc,使敌方虚弱 {stacks} 回合。消耗。,Apply {stacks} Weak to the enemy. Exhaust.,BATON_05B：动态 {stacks}
 card.general_intimidate.plus,震慑+,Intimidate+,BATON_12 卡牌名（+）
-card.general_intimidate.plus.desc,使敌方虚弱 {stacks} 回合。废除。,Apply {stacks} Weak to the enemy. Abolish.,BATON_05B：动态 {stacks}（+ 版=3）
+card.general_intimidate.plus.desc,使敌方虚弱 {stacks} 回合。消耗。,Apply {stacks} Weak to the enemy. Exhaust.,BATON_05B：动态 {stacks}（+ 版=3）
 card.general_fury,狂怒,Fury,BATON_12 卡牌名
 card.general_fury.desc,获得 {stacks} 层【狂怒】。,Gain {stacks} stacks of Fury.,BATON_05B：动态 {stacks}，去硬编码数字
 card.general_fury.plus,狂怒+,Fury+,BATON_12 卡牌名（+）
@@ -1158,25 +1158,25 @@ card.general_horn.desc,抽 {count} 张牌。,Draw {count} cards.,BATON_05B：动
 card.general_horn.plus,号角长鸣+,Horn Call+,BATON_12 卡牌名（+）
 card.general_horn.plus.desc,抽 {count} 张牌。,Draw {count} cards.,BATON_05B：动态 {count}（+ 版=4）
 card.general_mobilization,全面动员,Full Mobilization,BATON_12 卡牌名
-card.general_mobilization.desc,【永久】每次征募增派 {count} 名民兵。,[Permanent] Gain {count} militia per recruitment.,BATON_05B：统一征募用词 + 动态 {count}
+card.general_mobilization.desc,【常驻】每次征募增派 {count} 名民兵。,[Persistent] Gain {count} militia per recruitment.,BATON_05B：统一征募用词 + 动态 {count}
 card.general_mobilization.plus,全面动员+,Full Mobilization+,BATON_12 卡牌名（+）
-card.general_mobilization.plus.desc,【永久】每次征募增派 {count} 名民兵。,[Permanent] Gain {count} militia per recruitment.,BATON_05B：+ 版 {count}=4
+card.general_mobilization.plus.desc,【常驻】每次征募增派 {count} 名民兵。,[Persistent] Gain {count} militia per recruitment.,BATON_05B：+ 版 {count}=4
 card.status_slime,黏液,Slime,BATON_12 状态牌
-card.status_slime.desc,抽 {count} 张牌。废除。,Draw {count} cards. Abolish.,BATON_05B：动态 {count}
+card.status_slime.desc,1CP，抽 {count} 张牌，消耗。,"1 CP, draw {count} card(s), Exhaust.",BATON_08：保留抽 1 + 消耗
 card.attack_infantry.plus,训练+,Training+,BATON_12 卡牌名（+）
 card.attack_infantry.plus.desc,发动目标建筑的征募。,Trigger basic recruitment at the target building.,BATON_05B：锻造版同口径（建筑基础产量不因卡牌锻造改变）
 card.defense_watchtower.plus,防守+,Defend+,BATON_12 卡牌名（+）
 card.defense_watchtower.plus.desc,发动目标建筑的工事。,Trigger basic fieldworks at the target building.,BATON_05B：锻造版同口径
 card.build_barracks.plus,兵营+,Barracks+,BATON_12 卡牌名（+）
-card.build_barracks.plus.desc,建造【兵营】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Barracks]. On the same building, stars add. Abolish.",卡牌说明（+）
+card.build_barracks.plus.desc,建造【兵营】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Barracks]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
 card.build_farm.plus,农场+,Farm+,BATON_12 卡牌名（+）
-card.build_farm.plus.desc,建造【农场】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Farm]. On the same building, stars add. Abolish.",卡牌说明（+）
+card.build_farm.plus.desc,建造【农场】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Farm]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
 card.build_watchtower.plus,哨塔+,Watchtower+,BATON_12 卡牌名（+）
-card.build_watchtower.plus.desc,建造【哨塔】★2，拍在同名建筑上星级相加。废除。,"Build 2-star [Watchtower]. On the same building, stars add. Abolish.",卡牌说明（+）
-hand_picker.title,废除一张手牌,Abolish a Card,BATON_12 指定废除浮层
-hand_picker.hint,点击一张牌，把它移入废牌堆。,Click a card to move it to the exhaust pile.,BATON_12 指定废除浮层
-hand_picker.count,可选 {n} 张,{n} eligible,BATON_12 指定废除浮层
-hand_picker.source,【{card}】要求废除一张手牌。,{card} requires abolishing a hand card.,BATON_12 指定废除浮层
+card.build_watchtower.plus.desc,建造【哨塔】★2。同名升星；3★ 再打 +1 行动。,Build 2★ [Watchtower]. Star up same; 3★: +1 action.,BATON_08 三态建筑牌（+）
+hand_picker.title,消耗一张手牌,Exhaust a Card,BATON_12 指定消耗浮层
+hand_picker.hint,点击一张牌，把它移入消耗堆。,Click a card to move it to the exhaust pile.,BATON_12 指定消耗浮层
+hand_picker.count,可选 {n} 张,{n} eligible,BATON_12 指定消耗浮层
+hand_picker.source,【{card}】要求消耗一张手牌。,{card} requires exhausting a hand card.,BATON_12 指定消耗浮层
 battle.hud.permanent,常驻,Permanent,BATON_12 棋盘常驻徽标
 battle.permanent.dissolve,【{card}】融入棋盘,{card} melts into the board,BATON_12 永久牌演出
 enemy.gnoll_sentry.name,豺狼人哨兵,Gnoll Sentry,BATON_12 敌人本体名
@@ -1253,14 +1253,14 @@ enemy.black_iron_lord.action.hoof,派出 {count} 名{unit_name}。,Sends {count}
 enemy.black_iron_lord.action.will,敌方全军获得 {stacks} 层{status_name}。,Enemy army gains {stacks} {status_name}.,敌人悬停详细行动
 card.assault.tip,替换不增加总人数。,Replacement keeps the troop count unchanged.,卡牌悬停
 card.ambush.tip,弩手在后排射击。,Crossbowmen fire from the back line.,卡牌悬停
-card.resolve.tip,废除的牌本场不再抽到。,Exhausted cards leave the draw cycle for this battle.,卡牌悬停
+card.resolve.tip,消耗的牌本场不再抽到。,Exhausted cards leave the draw cycle for this battle.,卡牌悬停
 card.conscript.tip,支援部队不参与转换。,Support troops are unaffected.,卡牌悬停
 card.charge.tip,骑士在前排迎敌。,Knights fight on the front line.,卡牌悬停
 card.hold_fast.tip,箭塔成排，守住一线。,A row of arrow towers holds the line.,卡牌悬停
 card.build_blacksmith.tip,放在训练行里，兵出门就带甲。,Place it in a training row; troops leave with armor.,卡牌悬停
-card.build_lumber_mill.tip,放在立塔行里，塔立起来就更硬。,Place it in a tower row; towers rise tougher.,卡牌悬停
+card.build_lumber_mill.tip,被动【伐木】覆盖本格与左右紧邻格，提供【工事】立塔资格。,Passive [Lumbering] covers this tile and left/right neighbors with Fieldworks.,卡牌悬停（BATON_09A）
 card.build_town_hall.tip,越早铺，滚起来的 CP 越多。,"The earlier it lands, the more CP it rolls.",卡牌悬停
-card.general_war_cry.tip,力量是整场常驻的攻击加成。,Strength boosts attack for the whole battle.,卡牌悬停
+card.general_war_cry.tip,士气是整场常驻的攻击加成。,Morale boosts attack for the whole battle.,卡牌悬停
 card.general_iron_wall.tip,只持续本回合；配合重振更耐打。,Lasts this round only. Pairs well with Rally.,卡牌悬停
 card.general_intimidate.tip,虚弱削减敌方攻速。,Weak cuts enemy attack speed.,卡牌悬停
 card.general_fury.tip,狂怒期间出手更快。,Strike faster while Frenzied.,卡牌悬停
@@ -1268,9 +1268,9 @@ card.general_sacrifice.tip,用主堡生命换指挥点。,Trade keep HP for comm
 card.general_rally.tip,回血按秒结算，塔也生效。,Healing ticks each second and covers towers.,卡牌悬停
 card.general_horn.tip,抽到的牌本轮即可打出。,Drawn cards are playable this round.,卡牌悬停
 card.general_mobilization.tip,打出后常驻棋盘，不进任何牌堆。,Stays on the board forever and enters no pile.,卡牌悬停
-card.status_slime.tip,打出后移入废牌堆。,Exhausts on play.,卡牌悬停
-hand_picker.pick_tip,点击废除【{card}】,Click to abolish {card}.,BATON_12 指定废除浮层
-hand_picker.done,已移入废牌堆,Moved to the exhaust pile,BATON_12 指定废除浮层
+card.status_slime.tip,打出后移入消耗堆。,Exhausts on play.,卡牌悬停
+hand_picker.pick_tip,点击消耗【{card}】,Click to exhaust {card}.,BATON_12 指定消耗浮层
+hand_picker.done,已移入消耗堆,Moved to the exhaust pile,BATON_12 指定消耗浮层
 run.top.deck,查看完整牌组,View Full Deck,BATON_13 长局顶栏
 run.top.deck_tip,随时查看持久牌组（含锻造 +）,Inspect your persistent deck including forged cards.,BATON_13 长局顶栏
 run.top.layer,第 {layer} / {layers} 层,Layer {layer} / {layers},BATON_13 长局顶栏
@@ -1291,7 +1291,7 @@ run.map.state.available,可前往,Available,BATON_13 路线图
 run.map.state.current,当前,Current,BATON_13 路线图
 run.map.state.locked,未解锁,Locked,BATON_13 路线图
 run.map.level.shop,补给与删牌,Supplies & Card Removal,BATON_13 路线图
-run.map.level.campfire,休整或锻造,Rest or Forge,BATON_13 路线图
+run.map.level.campfire,休整或科研,Rest or Research,BATON_06B 路线图
 run.map.level.unknown,未知遭遇,Unknown Encounter,BATON_13 路线图
 run.map.node_tip,{type} · {name} · {state},{type} · {name} · {state},BATON_13 路线图悬停
 run.level.level_t1_01_gnoll_sentry,豺狼人哨兵,Gnoll Sentry,BATON_13 关卡名
@@ -1336,30 +1336,17 @@ run.shop.remove.price,本次价格 {gold} 金币,Price {gold} Gold,BATON_13 商�
 run.shop.remove.button,移除一张牌,Remove One Card,BATON_13 商店
 run.shop.remove.used,本次已移除,Already used this visit,BATON_13 商店
 run.campfire.title,营地营火,Campfire,BATON_13 营火
-run.campfire.subtitle,休整、锻铁，或花钱买一项科技,"Rest, forge, or buy a tech",BATON_E 营火第三选
+run.campfire.subtitle,休整或免费科研,Rest or Free Research,BATON_08 营火
 run.campfire.rest.title,休整,Rest,BATON_13 营火
 run.campfire.rest.desc,回复 {hp} 点生命（上限 {max}，当前 {now}）,Restore {hp} HP (cap {max} · now {now}),BATON_13 营火
 run.campfire.rest.button,休整,Rest,BATON_13 营火
 run.campfire.rest.done,已休整 · 回复 {hp} 点生命,Rested · restored {hp} HP,BATON_13 营火
-run.campfire.forge.title,锻造,Forge,BATON_13 营火
-run.campfire.forge.desc,选择一张未升级的牌，永久转为 + 版本。,Choose an unupgraded card and turn it into its + version.,BATON_13 营火
-run.campfire.forge.hint,升级会永久写入持久牌组,The upgrade is permanent in your deck,BATON_13 营火
-run.campfire.forge.none,牌组中没有可锻造的牌,No forgeable cards in your deck,BATON_13 营火
-run.campfire.forge.button,锻造一张牌,Forge a Card,BATON_13 营火
-run.campfire.forge.done,已锻造 {name},Forged {name},BATON_13 营火
-run.campfire.hint,三选一：休整 / 锻造 / 付费研究,"Choose one: Rest, Forge or Research",BATON_E 营火第三选
+run.campfire.hint,主行动二选一：休整 / 免费科研,Choose one: Rest or Free Research,BATON_08 营火
 run.campfire.continue,继续前进,Continue,BATON_13 营火
-run.campfire.compare.title,锻造预览,Forge Preview,BATON_13 营火
-run.campfire.compare.before,当前,Current,BATON_13 营火
-run.campfire.compare.after,锻造后,Forged,BATON_13 营火
-run.campfire.compare.confirm,确认锻造,Confirm Forge,BATON_13 营火
 run.picker.title.remove,选择要移除的牌,Choose a Card to Remove,BATON_13 牌组选择器
-run.picker.title.forge,选择要锻造的牌,Choose a Card to Forge,BATON_13 牌组选择器
 run.picker.count,{n} 张,{n} cards,BATON_13 牌组选择器
 run.picker.hint.remove,点选一张牌，确认后永久移除。,Click a card then confirm to remove it permanently.,BATON_13 牌组选择器
-run.picker.hint.forge,点选一张未升级的牌，预览升级前后。,Click an unupgraded card to preview the upgrade.,BATON_13 牌组选择器
 run.picker.confirm.remove,确认移除,Confirm Removal,BATON_13 牌组选择器
-run.picker.confirm.forge,预览锻造,Preview Forge,BATON_13 牌组选择器
 run.picker.empty,没有符合条件的牌,No eligible cards,BATON_13 牌组选择器
 run.common.cancel,取消,Cancel,BATON_13 通用
 run.common.close,关闭,Close,BATON_13 通用
@@ -1395,8 +1382,8 @@ run.toast.rejected,现在不能这么做,You cannot do that right now,BATON_13 �
 run.map.legend.title,图例,Legend,BATON_15 地图
 run.map.type.event,随机事件,Random Event,BATON_15 地图
 run.map.level.event,未知奇遇,Unknown Encounter,BATON_15 地图
-scroll.scroll_strength.name,力量卷轴,Scroll of Strength,BATON_15 卷轴
-scroll.scroll_strength.desc,本场战斗获得 2 点力量。,Gain 2 Strength this battle.,BATON_15 卷轴
+scroll.scroll_strength.name,士气卷轴,Scroll of Morale,BATON_15 卷轴
+scroll.scroll_strength.desc,本场战斗获得 2 点士气。,Gain 2 Morale this battle.,BATON_15 卷轴
 scroll.scroll_iron_wall.name,铁壁卷轴,Scroll of Iron Wall,BATON_15 卷轴
 scroll.scroll_iron_wall.desc,本回合全军获得 3 点护甲。,All your units gain 3 Armor this round.,BATON_15 卷轴
 scroll.scroll_haste.name,急行卷轴,Scroll of Haste,BATON_15 卷轴
@@ -1458,7 +1445,7 @@ event.scout.result.detour,你绕开那片树影，没有惊动任何人。,You s
 event.moonwell.title,林间月井泉水,The Moonwell,BATON_15 事件
 event.moonwell.desc,月光穿过枝叶，落在一泓幽蓝泉水上。水面平静得像另一片夜空。,"Moonlight slips through the leaves onto a well of blue water, calm as another night sky.",BATON_15 事件
 event.moonwell.opt.drink,畅饮泉水 · 回复 20 点生命,Drink deep · Heal 20 HP,BATON_15 事件
-event.moonwell.opt.bottle,装瓶带走 · 获得 1 卷「铁壁卷轴」或「力量卷轴」,Bottle it · Gain a Scroll of Iron Wall or Strength,BATON_15 事件
+event.moonwell.opt.bottle,装瓶带走 · 获得 1 卷「铁壁卷轴」或「士气卷轴」,Bottle it · Gain a Scroll of Iron Wall or Morale,BATON_15 事件
 event.moonwell.opt.gaze,凝视水面 · 随机升级牌组中 1 张未升级卡牌,Gaze into the water · Upgrade 1 random card,BATON_15 事件
 event.moonwell.result.drink,泉水清冽，你回复了 {hp} 点生命。,The water is cold and clear; you recover {hp} HP.,BATON_15 事件
 event.moonwell.result.bottle,你装走一瓶泉水，凝成一卷{scroll}。,You bottle the water; it condenses into a {scroll}.,BATON_15 事件
@@ -1541,10 +1528,10 @@ tech.tech_archer_training.name,箭术训练,Archery Training: archers gain range
 tech.tech_archer_training.desc,弓箭手 射程与双速提升。,Archery Training: archers gain range and dual speed.,科技说明（tech_archer_training）
 run.shop.tech.title,科技研究,Tech Research,商店：2 个固定科技位
 run.shop.tech.empty,本局已无可研究科技,No techs left this run,商店科技位空态
-run.campfire.tech.title,付费研究,Paid Research,营火第三选：付费科技
-run.campfire.tech.desc,花金币研究一项科技（不占用休整与锻造）。,Spend gold to research a tech.,营火付费研究说明
-run.campfire.tech.button,研究科技,Research,营火付费研究按钮
-run.campfire.tech.done,已研究：{name},Researched: {name},营火研究完成
+run.campfire.tech.title,免费科研,Free Research,BATON_06B 营火
+run.campfire.tech.desc,免费研究一项当前可研究的科技，占用本次营火主行动。,Research one available tech for free. Uses this campfire's primary action.,BATON_06B 营火
+run.campfire.tech.button,研究科技,Research,BATON_06B 营火
+run.campfire.tech.done,已研究：{name},Researched: {name},BATON_06B 营火
 run.campfire.tech.no_gold,金币不足,Not enough gold,营火研究缺金币
 battle.info.cc_hard,硬控,Hard CC,情报卡：硬控段标题
 battle.info.cc_soft,软控,Soft CC,情报卡：软控段标题
@@ -1573,9 +1560,9 @@ relic.veteran_seal.desc,拾取时，随机为牌库中一张策略牌刻上【�
 relic.militia_squad.name,民兵小队,Militia Squad,BATON_F 遗物
 relic.militia_squad.desc,路边的征募官留下的名册。持续效果待制作人定义。,A roster left by the roadside recruiter. Its lasting effect is pending the Producer's call.,BATON_F 遗物
 card.recruiter,征募官,Recruiter,BATON_F 事件奖励牌
-card.recruiter.desc,发动目标建筑的征募。\n并追加 {count} 名民兵。废除。,Recruit here. Append {count} militia. Exhaust.,BATON_05B：追加（add）；[征募] 独立色行
+card.recruiter.desc,发动目标建筑的征募。\n并追加 {count} 名民兵。消耗。,Recruit here. Append {count} militia. Exhaust.,BATON_05B：追加（add）；[征募] 独立色行
 card.recruiter.plus,征募官+,Recruiter+,BATON_F 事件奖励牌（+）
-card.recruiter.plus.desc,发动目标建筑的征募。\n并追加 {count} 名民兵。废除。,Recruit here. Append {count} militia. Exhaust.,BATON_05B：追加（add）锻造版，{count}=5
+card.recruiter.plus.desc,发动目标建筑的征募。\n并追加 {count} 名民兵。消耗。,Recruit here. Append {count} militia. Exhaust.,BATON_05B：追加（add）锻造版，{count}=5
 card.recruiter.tip,民兵便宜、量大、不经打。,"Cheap, plentiful militia; they do not last.",卡牌悬停
 card.curse_heavy_memory,沉重记忆,Heavy Memory,BATON_F 诅咒
 card.curse_heavy_memory.desc,无法打出。占用 1 格手牌。,Unplayable. Takes up 1 hand slot.,BATON_05B：短句
@@ -1636,7 +1623,7 @@ run.toast.no_eligible_card,牌库里没有可刻附魔的牌,No card in your dec
 run.toast.no_eligible_relic,没有可获得的遗物,No relic is available,BATON_F 长局飘字
 run.toast.relic_unknown,未知遗物,Unknown relic,BATON_F 长局飘字
 run.toast.relic_owned,已经拥有这件遗物,You already own this relic,BATON_F 长局飘字
-run.toast.tech_unavailable,没有可研究的科技,No tech is available,BATON_F 长局飘字
+run.toast.tech_unavailable,这项科技现在无法研究,Tech unavailable,BATON_06B 飘字
 run.toast.enchant_unknown,未知附魔,Unknown enchantment,BATON_F 长局飘字
 run.toast.already_enchanted,这张牌已经有附魔,This card is already enchanted,BATON_F 长局飘字
 run.toast.not_enchantable,这张牌不能附魔,This card cannot be enchanted,BATON_F 长局飘字
@@ -1672,7 +1659,7 @@ battle.blueprint.ghost_cost,实付 {cost} CP,{cost} CP,蓝图拖动幽灵：当�
 battle.blueprint.tip_cost,费用：{cost} CP,Cost: {cost} CP,蓝图栏悬停：当前费用
 battle.blueprint.tip_cost_discount,费用：{base} → {cost} CP（首轮优惠 -{discount}）,Cost: {base} → {cost} CP (first-round discount -{discount}),蓝图栏悬停：首轮优惠后的实付费用
 battle.blueprint.tip_uses,本轮剩余机会：{left}/{max},Uses left this round: {left}/{max},蓝图栏悬停：本轮剩余次数
-battle.blueprint.tip_drag,拖到空格新建，拖到同名未满星建筑直接升星,"Drag to an empty tile to build, or onto a same-type building to upgrade",蓝图栏悬停：操作提示
+battle.blueprint.tip_drag,拖到空格新建，拖到同名建筑升星；3★ 建筑 +1 行动,"Drag to an empty tile to build, onto a same building to upgrade; 3★ gains +1 action",兼容保留
 battle.blueprint.hint_build,新建 {name} · 实付 {cost} CP,Build {name} · {cost} CP,蓝图拖动：合法空格预览
 battle.blueprint.hint_upgrade,直接升星 {name} → {star}★ · 实付 {cost} CP,Upgrade {name} → {star}★ · {cost} CP,蓝图拖动：合法升星预览
 battle.blueprint.done_build,已新建 {name}（实付 {cost} CP）,Built {name} ({cost} CP),蓝图建造成功反馈
@@ -1704,7 +1691,7 @@ av.break,破盾 · HP {hp},Break · HP {hp},分伤
 av.penetrate,破盾并伤血 · 盾 {b} · 总 {a},Break + HP · {b}/{a},分伤
 av.lethal,破盾 · 击杀,Break · Lethal,分伤
 kw_recruit,消耗建筑 1 次行动，训练该建筑的部队。相邻支援可同时触发。,Spend 1 building action to train troops and trigger adjacent support.,BATON_05B 语义关键词：[征募]（卡面独立色行 + 悬停小卡共用）
-kw_fortify,消耗建筑 1 次行动，部署前排防御塔。默认不占人口。,Spend 1 building action to deploy frontline towers. They normally cost no population.,BATON_05B 语义关键词：[工事]（卡面独立色行 + 悬停小卡共用）
+kw_fortify,消耗建筑 1 次行动，部署固守单位（前排防御塔）。默认不占人口。,Spend 1 building action to deploy fortified units (frontline towers). Normally 0 population.,BATON_09A 语义关键词：[工事] 固守单位
 kw_convert,整队改为指定兵种和人数，支援部队不变。,Change the entire squad to the listed troops. Support troops stay unchanged.,BATON_05B 语义关键词：转换
 kw_replace,只替换本次训练的单位。人数不足时全部替换，支援部队不变。,Swap only available recruits. Support troops stay unchanged.,BATON_05B 语义关键词：替换
 kw_append,保留本次征募的部队，再加入指定单位。,Keep the recruits and add the listed troops.,BATON_05B 语义关键词：追加
@@ -1713,36 +1700,268 @@ kw_convert_name,转换,Convert,BATON_05B 语义关键词标题（悬停小卡 / 
 kw_replace_name,替换,Replace,BATON_05B 语义关键词标题（悬停小卡 / 卡面色字共用）
 kw_append_name,追加,Append,BATON_05B 语义关键词标题（悬停小卡 / 卡面色字共用）
 kw_echo_name,回响,Echo,BATON_05B 语义关键词标题（悬停小卡 / 卡面色字共用）
-card.badge.exhaust_suffix,废除。, Exhaust.,仅卡面有徽章时省略独立句
-card.badge.power_prefix,【永久】,[Permanent] ,仅卡面有徽章时省略前缀
-voice.slime_drop_1,咕噜，叭哩咕！,咕噜，叭哩咕！,中文语音录制稿（音轨语言固定）
-voice.slime_drop_2,噗哩，咕噜噜！,噗哩，咕噜噜！,中文语音录制稿（音轨语言固定）
-voice.slime_intent_1,咕咕，哩啪？,咕咕，哩啪？,中文语音录制稿（音轨语言固定）
-voice.slime_intent_2,啵噜，哩咕咕！,啵噜，哩咕咕！,中文语音录制稿（音轨语言固定）
-voice.slime_attack_1,噗哩啪！,噗哩啪！,中文语音录制稿（音轨语言固定）
-voice.slime_attack_2,咕噜，啪！,咕噜，啪！,中文语音录制稿（音轨语言固定）
-voice.slime_hurt_1,哎哟，咕！,哎哟，咕！,中文语音录制稿（音轨语言固定）
-voice.slime_hurt_2,呜哩哇！,呜哩哇！,中文语音录制稿（音轨语言固定）
-voice.slime_defeat_1,咕噜，咕噜……,咕噜，咕噜……,中文语音录制稿（音轨语言固定）
-voice.slime_defeat_2,呜，叭哩咕……,呜，叭哩咕……,中文语音录制稿（音轨语言固定）
-voice.gnoll_drop_1,嗷呜，闻到肉味了！,嗷呜，闻到肉味了！,中文语音录制稿（音轨语言固定）
-voice.gnoll_drop_2,嘿，猎物上门了！,嘿，猎物上门了！,中文语音录制稿（音轨语言固定）
-voice.gnoll_intent_1,嗷，盯紧他们！,嗷，盯紧他们！,中文语音录制稿（音轨语言固定）
-voice.gnoll_intent_2,嘿，别让他们跑了！,嘿，别让他们跑了！,中文语音录制稿（音轨语言固定）
-voice.gnoll_attack_1,嗷呜，扑上去！,嗷呜，扑上去！,中文语音录制稿（音轨语言固定）
-voice.gnoll_attack_2,嗷，咬住他们！,嗷，咬住他们！,中文语音录制稿（音轨语言固定）
-voice.gnoll_hurt_1,嘶，真疼！,嘶，真疼！,中文语音录制稿（音轨语言固定）
-voice.gnoll_hurt_2,呸，你等着！,呸，你等着！,中文语音录制稿（音轨语言固定）
-voice.gnoll_defeat_1,嗷，快撤！,嗷，快撤！,中文语音录制稿（音轨语言固定）
-voice.gnoll_defeat_2,我的牙啊！,我的牙啊！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_drop_1,黑铁军，列阵！,黑铁军，列阵！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_drop_2,此地由我镇守。,此地由我镇守。,中文语音录制稿（音轨语言固定）
-voice.iron_lord_intent_1,全军，听我号令！,全军，听我号令！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_intent_2,稳住阵脚！,稳住阵脚！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_attack_1,向前推进！,向前推进！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_attack_2,击溃他们！,击溃他们！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_hurt_1,这点力气？,这点力气？,中文语音录制稿（音轨语言固定）
-voice.iron_lord_hurt_2,我还站着！,我还站着！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_defeat_1,黑铁，绝不屈服！,黑铁，绝不屈服！,中文语音录制稿（音轨语言固定）
-voice.iron_lord_defeat_2,竟然败了……,竟然败了……,中文语音录制稿（音轨语言固定）
+card.badge.exhaust_suffix,消耗。, Exhaust.,仅卡面有徽章时省略独立句
+card.badge.power_prefix,【常驻】,[Persistent] ,仅卡面有徽章时省略前缀
+voice.slime_drop_1,（黏液落地）,（黏液落地）,仅湿黏有机音效（无口语）
+voice.slime_drop_2,（黏液落地）,（黏液落地）,仅湿黏有机音效（无口语）
+voice.slime_intent_1,（气泡翻滚）,（气泡翻滚）,仅湿黏有机音效（无口语）
+voice.slime_intent_2,（气泡翻滚）,（气泡翻滚）,仅湿黏有机音效（无口语）
+voice.slime_attack_1,（黏液飞溅）,（黏液飞溅）,仅湿黏有机音效（无口语）
+voice.slime_attack_2,（黏液飞溅）,（黏液飞溅）,仅湿黏有机音效（无口语）
+voice.slime_hurt_1,（气泡破裂）,（气泡破裂）,仅湿黏有机音效（无口语）
+voice.slime_hurt_2,（气泡破裂）,（气泡破裂）,仅湿黏有机音效（无口语）
+voice.slime_defeat_1,（黏液散开）,（黏液散开）,仅湿黏有机音效（无口语）
+voice.slime_defeat_2,（黏液散开）,（黏液散开）,仅湿黏有机音效（无口语）
+voice.gnoll_drop_1,封住山口！,封住山口！,中文语音录制稿（音轨语言固定）
+voice.gnoll_drop_2,猎物进圈了！,猎物进圈了！,中文语音录制稿（音轨语言固定）
+voice.gnoll_intent_1,咬住他们！,咬住他们！,中文语音录制稿（音轨语言固定）
+voice.gnoll_intent_2,绕到背后！,绕到背后！,中文语音录制稿（音轨语言固定）
+voice.gnoll_attack_1,扑上去！,扑上去！,中文语音录制稿（音轨语言固定）
+voice.gnoll_attack_2,撕开盾墙！,撕开盾墙！,中文语音录制稿（音轨语言固定）
+voice.gnoll_hurt_1,谁射的箭！,谁射的箭！,中文语音录制稿（音轨语言固定）
+voice.gnoll_hurt_2,爪子断了！,爪子断了！,中文语音录制稿（音轨语言固定）
+voice.gnoll_defeat_1,快回山里……,快回山里……,中文语音录制稿（音轨语言固定）
+voice.gnoll_defeat_2,别管我，跑！,别管我，跑！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_drop_1,铁卫，封门！,铁卫，封门！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_drop_2,此关，不退一步！,此关，不退一步！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_intent_1,前排举盾！,前排举盾！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_intent_2,长矛压低！,长矛压低！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_attack_1,全军，推进！,全军，推进！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_attack_2,踏碎敌阵！,踏碎敌阵！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_hurt_1,盾裂了！,盾裂了！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_hurt_2,稳住阵脚！,稳住阵脚！,中文语音录制稿（音轨语言固定）
+voice.iron_lord_defeat_1,把军旗带走……,把军旗带走……,中文语音录制稿（音轨语言固定）
+voice.iron_lord_defeat_2,铁卫，撤……,铁卫，撤……,中文语音录制稿（音轨语言固定）
+voice.rebel_drop_1,此路归我！,此路归我！,中文语音录制稿（音轨语言固定）
+voice.rebel_drop_2,弟兄们，收网！,弟兄们，收网！,中文语音录制稿（音轨语言固定）
+voice.rebel_hurt_1,刀口真快！,刀口真快！,中文语音录制稿（音轨语言固定）
+voice.rebel_hurt_2,掩护我！,掩护我！,中文语音录制稿（音轨语言固定）
+voice.rebel_defeat_1,分头撤！,分头撤！,中文语音录制稿（音轨语言固定）
+voice.rebel_defeat_2,别回头……,别回头……,中文语音录制稿（音轨语言固定）
 hud.card.unavailable,不可用,Unavailable,手牌不可用原因标签
+run.map.type.chest,宝箱,Treasure Chest,BATON_06B 路线图
+run.map.level.chest,宝箱房 · 蓝图三选一,Treasure Room · Blueprint Draft,BATON_06B 路线图
+run.campfire.tech.empty,本局已无可研究科技,No techs left this run,BATON_06B 营火
+run.campfire.prep.title,工程整备（免费）,Engineering Prep (Free),BATON_06B 营火
+run.campfire.prep.desc,自由调整 5 个出战槽位与图纸库；不占用主行动，休整/科研前后均可使用。,"Freely rearrange the 5 active slots and your library — free, before or after Rest/Research.",BATON_06B 营火
+run.campfire.prep.button,调整蓝图,Arrange Blueprints,BATON_06B 营火
+run.campfire.prep.overlay_title,工程整备 · 5 槽与图纸库,Engineering Prep · Slots & Library,BATON_06B 营火
+run.campfire.prep.slots_title,出战槽位（1–5）,Active Slots (1–5),BATON_06B 营火
+run.campfire.prep.library_title,图纸库（未装配）,Run Library (unequipped),BATON_06B 营火
+run.campfire.prep.slot,第 {n} 槽,Slot {n},BATON_06B 营火
+run.campfire.prep.slot_empty,第 {n} 槽 · 空,Slot {n} · Empty,BATON_06B 营火
+run.campfire.prep.hint,点选图纸库蓝图再点槽位装配；选中槽位后再点另一槽位互换；点「卸下」把选中槽位蓝图退回图纸库。,Pick a library blueprint then a slot to equip; pick two slots to swap; Unequip returns the selected slot to the library.,BATON_06B 营火
+run.campfire.prep.unequip,卸下选中槽位,Unequip Selected,BATON_06B 营火
+run.campfire.prep.close,收起,Close,BATON_06B 营火
+run.campfire.prep.done,已整备：{name} 装入第 {n} 槽,Prepared: {name} to Slot {n},BATON_06B 营火
+run.campfire.prep.unequipped,已卸下：{name} 回到图纸库,Unequipped: {name} to Library,BATON_06B 营火
+run.campfire.prep.swapped,已互换槽位,Slots swapped,BATON_06B 营火
+run.campfire.prep.empty_hint,图纸库暂无可装配蓝图,No blueprints waiting in the library,BATON_06B 营火
+run.campfire.prep.moved,已整备（{n} 次）,Prepared ({n}),BATON_06B 营火
+run.campfire.prep.enemy_locked_slots,槽位固定 1–5,Slots fixed 1–5,BATON_06B 营火
+run.chest.title,宝箱,Treasure Chest,BATON_06B 宝箱房
+run.chest.subtitle,选择一张建筑牌加入牌组，或跳过,"Pick one building card for your deck, or skip",BATON_08 宝箱房
+run.chest.gold,获得 {gold} 金币,Gained {gold} Gold,BATON_06B 宝箱房
+run.chest.gold_fallback,图纸库已齐全：改发 {gold} 金币,Library complete: +{gold} Gold instead,BATON_06B 宝箱房
+run.chest.draft_hint,建筑牌三选一（允许重复出现）,Pick one of three building cards (duplicates possible),BATON_08 宝箱房
+run.chest.exhausted,暂无可选建筑牌,No building cards available,BATON_08 宝箱房
+run.chest.equip_title,已选 {name},Picked {name},BATON_08 宝箱房
+run.chest.equip_hint,建筑牌已直接加入远征牌组,Added directly to your run deck,BATON_08 宝箱房
+run.chest.equipped,已装配到第 {n} 槽,Equipped in Slot {n},BATON_06B 宝箱房
+run.chest.stored,已存入图纸库,Stored in Run Library,BATON_06B 宝箱房
+run.chest.stored_short,存入图纸库,Store in Library,BATON_06B 宝箱房
+run.chest.continue,继续前进,Continue,BATON_08 宝箱房
+run.chest.cost,基础费用 {n} CP,Base cost {n} CP,BATON_06B 宝箱房
+run.chest.slot,第 {n} 槽,Slot {n},BATON_06B 宝箱房
+run.chest.slot_empty,第 {n} 槽 · 空,Slot {n} · Empty,BATON_06B 宝箱房
+run.chest.choice,选择 {name},Choose {name},BATON_06B 宝箱房
+run.chest.picked,已选：{name},Picked: {name},BATON_06B 宝箱房
+run.chest.library,图纸库：{n} 张,Library: {n},BATON_06B 宝箱房
+run.chest.title_equip,装配或存库,Equip or Store,BATON_06B 宝箱房
+run.toast.no_chest,宝箱已经不在了,The chest is gone,BATON_06B 飘字
+run.toast.chest_index,没有这个宝箱选项,Invalid chest choice,BATON_06B 飘字
+run.toast.already_picked,已经选过蓝图了,Blueprint already picked,BATON_06B 飘字
+run.toast.no_blueprint_available,图纸库已无可选蓝图,No blueprints available,BATON_06B 飘字
+run.toast.no_pick,请先选择一张蓝图,Pick a blueprint first,BATON_06B 飘字
+run.toast.chest_resolved,宝箱已经处理完了,Chest already resolved,BATON_06B 飘字
+run.toast.bad_slot,槽位不合法,Invalid slot,BATON_06B 飘字
+run.toast.not_owned,图纸库里还没有这张蓝图,Blueprint not owned,BATON_06B 飘字
+run.toast.unknown_blueprint,未知的蓝图,Unknown blueprint,BATON_06B 飘字
+run.toast.empty_slot,这个槽位是空的,Slot is empty,BATON_06B 飘字
+run.toast.no_blueprints,图纸库不可用,Blueprints unavailable,BATON_06B 飘字
+run.toast.duplicate,蓝图已经装配,Blueprint already equipped,BATON_06B 飘字
+enemy.bandit_robber.intent.robber_raid,拦路劫掠,Roadside Raid,BATON_06PD 第一章敌人意图名
+enemy.bandit_robber.bubble.robber_raid,留下买路钱！,Pay the toll!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_robber.action.robber_raid,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_robber.intent.robber_fortify,设卡固守,Hold the Toll Gate,BATON_06PD 第一章敌人意图名
+enemy.bandit_robber.bubble.robber_fortify,此路不通！,This road is closed!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_robber.action.robber_fortify,在敌线立起 {tower_count} 座{tower_name}。,Raises {tower_count} {tower_name} on the enemy line.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_robber.intent.robber_ambush,伏击商队,Ambush the Caravan,BATON_06PD 第一章敌人意图名
+enemy.bandit_robber.bubble.robber_ambush,一个都别想跑！,None shall escape!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_robber.action.robber_ambush,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_robber.name,拦路土匪,Roadside Bandit,BATON_06PD 第一章敌人名
+enemy.bandit_robber.desc,第一章土匪本体：拦路抢劫，进攻时偷走玩家金币。,Chapter 1 bandit core: robs gold when fielding an offensive army.,BATON_06PD 第一章敌人说明
+enemy.bandit_robber.defeat,把钱留下！,Hand over the gold!,BATON_06PD 第一章敌人失败台词
+enemy.gray_mage.intent.mage_bolt,奥术飞弹,Arcane Bolt,BATON_06PD 第一章敌人意图名
+enemy.gray_mage.bubble.mage_bolt,燃烧吧！,Burn!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gray_mage.action.mage_bolt,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gray_mage.intent.mage_volley,灰袍齐射,Gray Volley,BATON_06PD 第一章敌人意图名
+enemy.gray_mage.bubble.mage_volley,灰袍之下无生路。,No mercy under the gray robe.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gray_mage.action.mage_volley,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gray_mage.name,灰袍法师,Gray Robe Mage,BATON_06PD 第一章敌人名
+enemy.gray_mage.desc,第一章法师本体：远程魔法压制。,Chapter 1 mage core: ranged magic pressure.,BATON_06PD 第一章敌人说明
+enemy.gray_mage.defeat,法力耗尽了……,Out of mana...,BATON_06PD 第一章敌人失败台词
+enemy.bandit_brigand.intent.brigand_raid,烧杀抢掠,Raid and Burn,BATON_06PD 第一章敌人意图名
+enemy.bandit_brigand.bubble.brigand_raid,抢光他们！,Take everything!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_brigand.action.brigand_raid,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_brigand.intent.brigand_loot,疯狂劫掠,Frenzied Looting,BATON_06PD 第一章敌人意图名
+enemy.bandit_brigand.bubble.brigand_loot,下一个！,Next!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_brigand.action.brigand_loot,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_brigand.name,强盗,Brigand,BATON_06PD 第一章敌人名
+enemy.bandit_brigand.desc,第一章强盗本体：己方小队打到玩家本体就触发「肆意妄为」。,Chapter 1 brigand core: triggers Reckless when its own squad damages the player core.,BATON_06PD 第一章敌人说明
+enemy.bandit_brigand.defeat,抢够了，撤！,"Got enough, retreat!",BATON_06PD 第一章敌人失败台词
+enemy.gnoll_drummer.intent.drummer_march,战鼓催军,Drumbeat March,BATON_06PD 第一章敌人意图名
+enemy.gnoll_drummer.bubble.drummer_march,咚！咚！咚！,Boom! Boom! Boom!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_drummer.action.drummer_march,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_drummer.intent.drummer_rally,鼓点急袭,Drumbeat Rush,BATON_06PD 第一章敌人意图名
+enemy.gnoll_drummer.bubble.drummer_rally,跟着鼓点冲！,Charge to the beat!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_drummer.action.drummer_rally,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_drummer.name,豺狼人战鼓手,Gnoll War Drummer,BATON_06PD 第一章敌人名
+enemy.gnoll_drummer.desc,第一章战鼓手本体：按从上到下组装顺序，只强化已组装的友军单兵 +2 攻（仅本轮，塔不加）。,Chapter 1 drummer core: buffs already-assembled allied soldiers above it by +2 ATK this round only; towers excluded.,BATON_06PD 第一章敌人说明
+enemy.gnoll_drummer.defeat,鼓声停了……,The drums fall silent...,BATON_06PD 第一章敌人失败台词
+enemy.gnoll_vanguard.intent.vanguard_charge,先锋冲锋,Vanguard Charge,BATON_06PD 第一章敌人意图名
+enemy.gnoll_vanguard.bubble.vanguard_charge,冲垮他们！,Break them!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_vanguard.action.vanguard_charge,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_vanguard.intent.vanguard_press,持续压上,Relentless Press,BATON_06PD 第一章敌人意图名
+enemy.gnoll_vanguard.bubble.vanguard_press,一步不退！,Not one step back!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_vanguard.action.vanguard_press,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_vanguard.name,豺狼人先锋,Gnoll Vanguard,BATON_06PD 第一章敌人名
+enemy.gnoll_vanguard.desc,第一章先锋本体：正面冲锋的前排。,Chapter 1 vanguard core: frontal shock troops.,BATON_06PD 第一章敌人说明
+enemy.gnoll_vanguard.defeat,先锋倒下了！,The vanguard falls!,BATON_06PD 第一章敌人失败台词
+enemy.alliance_rebel.intent.rebel_advance,叛军推进,Rebel Advance,BATON_06PD 第一章敌人意图名
+enemy.alliance_rebel.bubble.rebel_advance,为了新主！,For the new master!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.alliance_rebel.action.rebel_advance,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.alliance_rebel.intent.rebel_fortify,叛军筑垒,Rebel Redoubt,BATON_06PD 第一章敌人意图名
+enemy.alliance_rebel.bubble.rebel_fortify,筑垒死守！,Fortify and hold!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.alliance_rebel.action.rebel_fortify,派出 {count} 名{unit_name}，并立起 {tower_count} 座{tower_name}。,Sends {count} {unit_name} and raises {tower_count} {tower_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.alliance_rebel.name,联盟叛军,Alliance Rebel,BATON_06PD 第一章敌人名
+enemy.alliance_rebel.desc,第一章叛军本体：第 3 轮起单位 2★，第 5 轮起 3★（含哨塔）。,Chapter 1 rebel core: units become 2★ from Round 3 and 3★ from Round 5 (towers included).,BATON_06PD 第一章敌人说明
+enemy.alliance_rebel.defeat,我们本不该背叛……,We should never have turned...,BATON_06PD 第一章敌人失败台词
+enemy.gnoll_shaman.intent.shaman_bolt,萨满法术,Shaman Bolt,BATON_06PD 第一章敌人意图名
+enemy.gnoll_shaman.bubble.shaman_bolt,诅咒你！,Curse you!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_shaman.action.shaman_bolt,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_shaman.intent.shaman_curse,蚀甲咒,Armor Hex,BATON_06PD 第一章敌人意图名
+enemy.gnoll_shaman.bubble.shaman_curse,护甲无用。,Armor is useless.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_shaman.action.shaman_curse,对你施加 {stacks} 层{status_name}。,Applies {stacks} {status_name} to you.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_shaman.intent.shaman_smash,萨满重击,Shaman Smash,BATON_06PD 第一章敌人意图名
+enemy.gnoll_shaman.bubble.shaman_smash,颤抖吧！,Tremble!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.gnoll_shaman.action.shaman_smash,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.gnoll_shaman.defeat,先祖遗弃了我们……,The ancestors abandon us...,BATON_06PD 第一章敌人失败台词
+enemy.bandit_ringleader.intent.leader_raid,营寨出击,Camp Sortie,BATON_06PD 第一章敌人意图名
+enemy.bandit_ringleader.bubble.leader_raid,都给我上！,Everyone attack!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_ringleader.action.leader_raid,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_ringleader.intent.leader_press,头子亲征,Ringleader Press,BATON_06PD 第一章敌人意图名
+enemy.bandit_ringleader.bubble.leader_press,看我的！,Watch me!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.bandit_ringleader.action.leader_press,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.bandit_ringleader.name,强盗头子,Bandit Ringleader,BATON_06PD 第一章敌人名
+enemy.bandit_ringleader.desc,第一章强盗头子本体：每 2 轮召集 1 名爪牙（总本体数封顶 5）；本体阵亡则全部爪牙溃散。,Chapter 1 bandit boss core: summons 1 minion every 2 rounds (5 cores cap); killing it routs all minions.,BATON_06PD 第一章敌人说明
+enemy.bandit_ringleader.defeat,我的营寨……完了……,My camp... is finished...,BATON_06PD 第一章敌人失败台词
+enemy.large_slime_core.intent.large_slam,黏液冲撞,Mucus Slam,BATON_06PD 第一章敌人意图名
+enemy.large_slime_core.bubble.large_slam,咕叽咕叽！,Squish squish!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.large_slime_core.action.large_slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.large_slime_core.intent.large_wall,黏液壁垒,Mucus Wall,BATON_06PD 第一章敌人意图名
+enemy.large_slime_core.bubble.large_wall,黏住他们。,Stick to them.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.large_slime_core.action.large_wall,在敌线立起 {tower_count} 座{tower_name}。,Raises {tower_count} {tower_name} on the enemy line.,BATON_06PD 第一章敌人悬停详细行动
+enemy.large_slime_core.name,大型史莱姆,Large Slime,BATON_06PD 第一章敌人名
+enemy.large_slime_core.desc,第一章大型史莱姆本体：执行军事计划时塞 2 张黏液；产出的大型史莱姆阵亡分裂。,Chapter 1 large slime core: shuffles 2 Slime on military actions; its large slimes split on death.,BATON_06PD 第一章敌人说明
+enemy.large_slime_core.defeat,啪叽……,Splat...,BATON_06PD 第一章敌人失败台词
+enemy.slime_king.intent.king_slam,王之碾压,King Slam,BATON_06PD 第一章敌人意图名
+enemy.slime_king.bubble.king_slam,咕噜噜！,Glorp!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_king.action.king_slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_king.intent.king_wall,王之壁垒,King Wall,BATON_06PD 第一章敌人意图名
+enemy.slime_king.bubble.king_wall,跪伏吧。,Kneel.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_king.action.king_wall,在敌线立起 {tower_count} 座{tower_name}。,Raises {tower_count} {tower_name} on the enemy line.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_king.name,史莱姆之王,Slime King,BATON_06PD 第一章敌人名
+enemy.slime_king.desc,第一章史莱姆之王（Boss 骨架）：暂不实装未拍板的吞噬 / 二阶段。,Chapter 1 Slime King (boss skeleton): devour / phase-2 not implemented yet.,BATON_06PD 第一章敌人说明
+enemy.slime_king.defeat,我会再回来的……,I shall return...,BATON_06PD 第一章敌人失败台词
+enemy.slime_medium_water.intent.mwater_slam,水弹冲撞,Water Slam,BATON_06PD 第一章敌人意图名
+enemy.slime_medium_water.bubble.mwater_slam,哗啦！,Splash!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_medium_water.action.mwater_slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_medium_water.intent.mwater_wall,水流壁垒,Water Wall,BATON_06PD 第一章敌人意图名
+enemy.slime_medium_water.bubble.mwater_wall,冲不走我。,You cannot wash me away.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_medium_water.action.mwater_wall,在敌线立起 {tower_count} 座{tower_name}。,Raises {tower_count} {tower_name} on the enemy line.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_medium_water.name,中史莱姆·水,Water Slime Medium,BATON_06PD 第一章敌人名
+enemy.slime_medium_water.desc,第一章水属性中型史莱姆本体：会分裂。,Chapter 1 water medium slime core: splits on death.,BATON_06PD 第一章敌人说明
+enemy.slime_medium_water.defeat,化成一滩水……,Back to water...,BATON_06PD 第一章敌人失败台词
+enemy.slime_medium_rock.intent.mrock_slam,岩块冲撞,Rock Slam,BATON_06PD 第一章敌人意图名
+enemy.slime_medium_rock.bubble.mrock_slam,轰！,Crash!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_medium_rock.action.mrock_slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_medium_rock.intent.mrock_wall,岩壁耸立,Rock Wall,BATON_06PD 第一章敌人意图名
+enemy.slime_medium_rock.bubble.mrock_wall,坚不可摧。,Unbreakable.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_medium_rock.action.mrock_wall,在敌线立起 {tower_count} 座{tower_name}。,Raises {tower_count} {tower_name} on the enemy line.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_medium_rock.name,中史莱姆·岩,Rock Slime Medium,BATON_06PD 第一章敌人名
+enemy.slime_medium_rock.desc,第一章岩属性中型史莱姆本体：会分裂。,Chapter 1 rock medium slime core: splits on death.,BATON_06PD 第一章敌人说明
+enemy.slime_medium_rock.defeat,碎成石块……,Cracked to stone...,BATON_06PD 第一章敌人失败台词
+enemy.slime_large_leaf.intent.mleaf_slam,叶刃冲撞,Leaf Slam,BATON_06PD 第一章敌人意图名
+enemy.slime_large_leaf.bubble.mleaf_slam,沙沙沙！,Rustle rustle!,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_large_leaf.action.mleaf_slam,派出 {count} 名{unit_name}。,Sends {count} {unit_name}.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_large_leaf.intent.mleaf_wall,藤蔓壁垒,Vine Wall,BATON_06PD 第一章敌人意图名
+enemy.slime_large_leaf.bubble.mleaf_wall,缠住你。,Entangle them.,BATON_06PD 第一章敌人气泡短句（严禁数字）
+enemy.slime_large_leaf.action.mleaf_wall,在敌线立起 {tower_count} 座{tower_name}。,Raises {tower_count} {tower_name} on the enemy line.,BATON_06PD 第一章敌人悬停详细行动
+enemy.slime_large_leaf.name,大史莱姆·叶,Leaf Slime Large,BATON_06PD 第一章敌人名
+enemy.slime_large_leaf.desc,第一章叶属性大型史莱姆本体：会分裂并塞黏液。,Chapter 1 leaf large slime core: splits and shuffles Slime.,BATON_06PD 第一章敌人说明
+enemy.slime_large_leaf.defeat,落叶归根……,Fallen leaves return to roots...,BATON_06PD 第一章敌人失败台词
+unit.bandit_robber,土匪,土匪,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.bandit_robber.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章敌人（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.bandit_brigand,强盗,强盗,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.bandit_brigand.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章敌人（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.bandit_vanguard,豺狼人先锋,豺狼人先锋,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.bandit_vanguard.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章敌人（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.rebel_legionary,联盟叛军,联盟叛军,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.rebel_legionary.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章敌人（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.gray_mage,灰袍法师,灰袍法师,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.gray_mage.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章敌人（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.large_slime,大型史莱姆,大型史莱姆,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.large_slime.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.large_slime_rock,大型史莱姆·岩,大型史莱姆·岩,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.large_slime_rock.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.large_slime_leaf,大型史莱姆·叶,大型史莱姆·叶,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.large_slime_leaf.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.medium_slime_rock,中型史莱姆·岩,中型史莱姆·岩,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.medium_slime_rock.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.medium_slime_leaf,中型史莱姆·叶,中型史莱姆·叶,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.medium_slime_leaf.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.small_slime_rock,小型史莱姆·岩,小型史莱姆·岩,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.small_slime_rock.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.small_slime_leaf,小型史莱姆·叶,小型史莱姆·叶,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.small_slime_leaf.desc,血 {hp} / 攻 {atk} / 甲 {armor}。第一章史莱姆（占位）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+unit.mini_slime,迷你史莱姆,迷你史莱姆,BATON_06PD 第一章新单位（[TUNING_PLACEHOLDER]）
+unit.mini_slime.desc,血 {hp} / 攻 {atk} / 甲 {armor}。迷你史莱姆（0 人口，不分裂）。,HP {hp} / ATK {atk} / armor {armor}. Chapter 1 enemy placeholder.,BATON_06PD 第一章新单位图鉴
+card.badge.ethereal,虚无,Ethereal,BATON_08 虚无词条卡面顶饰
+card.badge.ethereal.desc,结束规划时若仍在手牌，移入消耗堆。,"If still in hand when planning ends, it moves to the exhaust pile.",虚无词条说明
+card.badge.retain,保留,Retain,BATON_08 保留词条（数据支持，暂不渲染卡面徽章）
+card.badge.retain.desc,未打出时留在手牌，不进入弃牌堆。,Stays in hand instead of being discarded.,保留词条说明
+run.chest.skip,跳过,Skip,BATON_08 宝箱房：跳过不损失金币
+run.chest.skipped,已跳过，不损失金币,"Skipped, gold kept",BATON_08 宝箱房
+battle.build.outcome.build,新建 1★,Build 1★,建筑牌三态预览
+battle.build.outcome.upgrade,升星,Star up,建筑牌三态预览
+battle.build.outcome.extra_action,+1 行动,+1 Action,建筑牌三态预览
+unit.category.guard,固守单位,Fortified Unit,BATON_09A 战场固守单位大类标签
+unit.category.offense,进攻单位,Offense Unit,BATON_09A 战场进攻单位大类标签
+tooltip.tile.production_title,产出预览,Production,BATON_09A 悬停先显示计算后的产出结果
+tooltip.tile.strategy_list_title,地块策略,Tile Strategies,BATON_09A 地块策略全列表标题
+tile.dur.permanent,本场,Encounter,持续本场
+tile.dur.unlimited,不限,Unlimited,不限次数/轮数
+tile.dur.pre,剩,Left ,剩余前缀
+tile.unit.turn,轮, turns,轮单位后缀
+tile.unit.use,次, uses,次单位后缀
+tile.empty_fortify_note,空格可暂存工事策略，需进驻建筑并保留行动后才能打出防守。,Empty tile can hold Fieldworks; a building with an action left must enter before playing Defend.,BATON_09A 空格工事说明
+tile.ready_mark,就绪,Ready,BATON_09A 首次征募被动就绪标记
+tile.production.recruit,征募,Recruit,征募预览前缀
+tile.production.fortify,工事,Fieldworks,工事预览前缀
+tile.production.towers,座, towers,塔座数后缀
+tile.production.troops,名, troops,兵人数后缀
+tile.production.none,本格当前无可直接发动的生产命令。,No direct production command currently available on this tile.,BATON_09A
+battle.selection.active_hint,主动策略目标,Active Strategy Target,BATON_09A 主动策略目标提示
+battle.building.active_done,已发动主动策略,Active strategy executed,BATON_09A
+battle.selection.active_tip,点击准星发动主动策略（拖动建筑默认移动/交换/合并）,Click crosshair for active strategy (drag building to move/swap/merge),BATON_09A

@@ -463,12 +463,14 @@ namespace WarIsland.Model
         private static void CheckA17(CheckReport report, Ctx ctx)
         {
             CampaignSession s1 = NewSession(ctx, 2026121821);
+            s1.Match.AddCp(10, true);
             CardInstance card = Give(s1, "attack_infantry");
             s1.PlayCardAt(card.Token, A2);
             BoardBuilding before = Building(s1, A2);
             int id = before.Id;
-            BlueprintResult bp = s1.ExecuteBlueprintAt("barracks", A2);
-            bool blueprintOk = bp.Ok && Building(s1, A2)?.Star == 2
+            CardInstance upCard = Give(s1, "build_barracks");
+            int upAt = s1.Board.PlaceBuild(upCard.Token, A2);
+            bool blueprintOk = upAt == A2 && Building(s1, A2)?.Star == 2
                 && Building(s1, A2)?.ActionsLeft == 0 && Building(s1, A2)?.Id == id;
 
             CampaignSession s2 = NewSession(ctx, 2026121822);
@@ -483,7 +485,7 @@ namespace WarIsland.Model
                 && Building(s2, A2)?.ActionsLeft == 0 && Building(s2, A2)?.Id == id2;
 
             report.Expect(blueprintOk && stackOk,
-                "[A17] 直接升星不扣、不恢复行动（蓝图升星 / 建造牌叠打：星级↑，行动仍 0，身份不变）",
+                "[A17] 直接升星不扣、不恢复行动（建造牌叠打：星级↑，行动仍 0，身份不变）",
                 $"bp={blueprintOk} stack={stackOk} a={Building(s2, A2)?.ActionsLeft}");
         }
 
@@ -562,17 +564,13 @@ namespace WarIsland.Model
             BuildAt(s, "build_barracks", A1);
             int cp = s.Match.Cp;
             int hand = s.Match.Hand.Count;
-            int bpFarm = s.Board.BlueprintUsesRemaining("farm");
-            int bpBarracks = s.Board.BlueprintUsesRemaining("barracks");
             BuildingOpResult mv = s.ExecuteBuildingOp(B1, B2);
             BuildingOpResult sw = s.ExecuteBuildingOp(B3, A4);
             BuildingOpResult mg = s.ExecuteBuildingOp(A1, A2);
             bool ok = mv.Ok && sw.Ok && mg.Ok && s.Match.Cp == cp
-                && s.Match.Hand.Count == hand
-                && s.Board.BlueprintUsesRemaining("farm") == bpFarm
-                && s.Board.BlueprintUsesRemaining("barracks") == bpBarracks;
+                && s.Match.Hand.Count == hand;
             report.Expect(ok,
-                "[A21] 移动、交换、合并均不扣 CP 或蓝图次数（三种操作后钱包/手牌/次数不动）",
+                "[A21] 移动、交换、合并均不扣 CP / 手牌（三种操作后钱包/手牌不动）",
                 $"move={mv.Op}/{mv.Reason} swap={sw.Op}/{sw.Reason} merge={mg.Op}/{mg.Reason} cp={cp}->{s.Match.Cp} hand={hand}->{s.Match.Hand.Count}");
         }
 
@@ -702,15 +700,17 @@ namespace WarIsland.Model
             s.PlayCardAt(c1.Token, A2);
             PlannedSquad squad = s.Match.Army.First(x => x.SourceTile == A2);
             int starBefore = squad.Star;
-            BlueprintResult bp = s.ExecuteBlueprintAt("barracks", A2);
+            s.Match.AddCp(10, true);
+            CardInstance upCard = Give(s, "build_barracks");
+            int upAt = s.Board.PlaceBuild(upCard.Token, A2);
             CardInstance c2 = Give(s, "attack_infantry");
             PlayResult again = s.PlayCardAt(c2.Token, A2);
-            bool ok = bp.Ok && Building(s, A2)?.Star == 2 && Building(s, A2)?.ActionsLeft == 0
+            bool ok = upAt == A2 && Building(s, A2)?.Star == 2 && Building(s, A2)?.ActionsLeft == 0
                 && !again.Ok && again.Reason == TargetReasons.NoAction
                 && squad.Star == starBefore && starBefore == 1;
             report.Expect(ok,
                 "[C01] CASE_1 训练→直接升星→再次训练被拒（行动保持 0，已有士兵星级不变）",
-                $"bp={bp.Ok} star={Building(s, A2)?.Star} again={again.Reason} squad=★{squad.Star}");
+                $"up={upAt} star={Building(s, A2)?.Star} again={again.Reason} squad=★{squad.Star}");
         }
 
         // =================================================================
@@ -842,7 +842,7 @@ namespace WarIsland.Model
             return placed > 0 ? s.Board.BuildingAt(placed) : null;
         }
 
-        /// <summary>状态快照（CP / 手牌 / 部队 / 建筑身份·位置·星级·行动 / 蓝图次数）。</summary>
+        /// <summary>状态快照（CP / 手牌 / 部队 / 建筑身份·位置·星级·行动）。</summary>
         private static string CaptureState(CampaignSession s)
         {
             BoardSession board = s.Board;
@@ -854,8 +854,6 @@ namespace WarIsland.Model
             buildings.Sort((a, b) => a.Tile.CompareTo(b.Tile));
             foreach (BoardBuilding b in buildings)
                 sb.Append($"b#{b.Id}@{b.Tile}:{b.DefId}:{b.Star}:a{b.ActionsLeft}/{b.ActionsMax};");
-            foreach (string id in new[] { "barracks", "farm", "watchtower" })
-                sb.Append($"u{id}={board.BlueprintUsesRemaining(id)};");
             return sb.ToString();
         }
 

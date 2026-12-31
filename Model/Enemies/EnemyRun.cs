@@ -31,6 +31,18 @@ namespace WarIsland.Model
         public readonly Dictionary<string, int> IntentLastRound =
             new Dictionary<string, int>(StringComparer.Ordinal);
 
+        // ---- BATON_06PD 第一章被动运行态（每名本体独立记账）----
+        /// <summary>alert：本轮/本场第一次确认的正伤害已消耗（预览/取消永不消耗）。</summary>
+        public bool AlertConsumed;
+        /// <summary>feed_on_war：下回合待追加的掠夺者人数（每轮组装时消费并清零）。</summary>
+        public int FeedBonusPending;
+        /// <summary>reckless：下回合攻击意图的星级加成（+1，封顶 3★；下轮组装消费后清零）。</summary>
+        public int RecklessStarBonus;
+        /// <summary>bloodlust：本轮玩家每打一张策略牌累计的临时力量（仅本轮，回合结束清零）。</summary>
+        public int BloodlustThisRound;
+        /// <summary>Boss 半血二阶段框架：血量首次跌破阈值时置真（不锁血，效果待拍板）。</summary>
+        public bool Phase2Triggered;
+
         public string Id => Def != null ? Def.Id : "";
         public string I18nName => Def != null ? Def.I18nName : "";
         public string Portrait => Def != null ? Def.Portrait : "";
@@ -95,6 +107,14 @@ namespace WarIsland.Model
         public readonly List<EnemyIntentCardInject> InjectCards = new List<EnemyIntentCardInject>();
         /// <summary>本轮因「掠夺」额外刷出的豺狼人掠夺者层数（= 上轮掠夺击杀数）。</summary>
         public int PlunderSpawned;
+        /// <summary>BATON_06PD：本轮因 feed_on_war 额外加入的掠夺者人数。</summary>
+        public int FeedBonusSpawned;
+        /// <summary>BATON_06PD：本轮 war_drum 实际加成的已组装单兵数。</summary>
+        public int WarDrumBuffedUnits;
+        /// <summary>BATON_06PD：本轮 robbery 实际偷走的金币（≤ 玩家当前金币且 ≤ 上限）。</summary>
+        public int RobberyStolen;
+        /// <summary>BATON_06PD：本轮 slime_card 塞入弃牌堆的黏液张数。</summary>
+        public int SlimeCardsInjected;
         /// <summary>
         /// 本轮敌人本体实际获得的格挡合计。**第 6 棒起恒为 0**：
         /// 格挡已经物理化成 <see cref="Towers"/>，本体血条上不再有隐形数字。
@@ -159,6 +179,24 @@ namespace WarIsland.Model
         private int _plunderPending;
         private readonly List<EnemyIntentEvent> _events = new List<EnemyIntentEvent>();
 
+        // ---- BATON_06PD 第一章被动运行态 ----
+        private readonly StatusCatalog _statusCatalog;
+        private readonly Dictionary<string, int> _stolenByCore = new Dictionary<string, int>(StringComparer.Ordinal);
+        private int _robberyRefundReady;
+        private int _nextCpPenalty;
+        private int _playerGoldAvailable;
+        private int _lastStolenGold;
+        /// <summary>上一轮 BuildBattlePlan 实际偷走的金币。</summary>
+        public int LastStolenGold => _lastStolenGold;
+        /// <summary>已击败的强盗本体可退赃金额（确认分伤后由会话领取）。</summary>
+        public int RobberyRefundReady => _robberyRefundReady;
+        /// <summary>下一轮规划将扣除的玩家 CP（reckless，不叠加，封顶 1）。</summary>
+        public int NextRoundCpPenalty => _nextCpPenalty;
+        /// <summary>当前可用于被抢的玩家金币（由会话同步）。</summary>
+        public int PlayerGoldAvailable => _playerGoldAvailable;
+        public int LastBossRoutedMinions { get; private set; }
+        public int LastSummonedCount { get; private set; }
+
         /// <summary>战后的分伤草稿（null = 不在分伤态）。</summary>
         public DamageAllocation Draft { get; private set; }
 
@@ -181,6 +219,7 @@ namespace WarIsland.Model
             _rng = new Rng(seed);
             var hpRng = new Rng(seed ^ HpSeedSalt);
             StatusCatalog statuses = statusCatalog ?? StatusCatalog.Empty;
+            _statusCatalog = statuses;
             if (roster == null) return;
             for (int i = 0; i < roster.Count; i++)
             {
@@ -247,6 +286,8 @@ namespace WarIsland.Model
             _roundScopedBuffs.Clear();
             for (int i = 0; i < Bodies.Count; i++)
             {
+                // BATON_06PD：bloodlust 是「仅本轮」的临时力量，回合结束清零。
+                Bodies[i].BloodlustThisRound = 0;
                 if (Bodies[i].Statuses != null) Bodies[i].Statuses.EndRound();
             }
         }
@@ -481,23 +522,48 @@ namespace WarIsland.Model
             // 跨轮成长：基础人数 + round(每意图成长率 × 轮次)，封顶 squad_count_cap。
             double rate = def.CountBonusPerRound >= 0.0 ? def.CountBonusPerRound : Math.Max(Catalog.CountBonusPerRound, 0.0);
             int grow = (int)Math.Round(rate * Math.Max(RoundIndex, 0));
+
+            // BATON_06PD regular_army：第 3 轮起 2★、第 5 轮起 3★（含塔）；1-2 轮保持 1★。
+            int regularMinStar = 0;
+            if (body.HasPassive(EnemyPassives.RegularArmy))
+            {
+                int roundNum = RoundIndex + 1;
+                if (roundNum >= Catalog.RegularArmyThreeStarRound) regularMinStar = 3;
+                else if (roundNum >= Catalog.RegularArmyTwoStarRound) regularMinStar = 2;
+            }
+            // BATON_06PD reckless：触发后本核心「下一轮进攻单位」+1★（封顶 3★），本轮组装后清零。
+            int recklessBonus = 0;
+            if (body.HasPassive(EnemyPassives.Reckless) && body.RecklessStarBonus > 0 && def.SpawnUnits.Count > 0)
+                recklessBonus = body.RecklessStarBonus;
+            if (body.HasPassive(EnemyPassives.Reckless)) body.RecklessStarBonus = 0;
+
+            bool splitEnabled = body.HasPassive(EnemyPassives.SlimeSplit);
             for (int i = 0; i < def.SpawnUnits.Count; i++)
             {
                 EnemyIntentSpawn sq = def.SpawnUnits[i];
                 int count = Math.Clamp(Math.Max(sq.Count, 1) + grow, 1, Math.Max(Catalog.SquadCountCap, 1));
-                plan.Squads.Add(new WaveSquad { Unit = sq.UnitId, Count = count, Star = sq.Star });
-                plan.SpawnUnits.Add(new EnemyIntentSpawn { UnitId = sq.UnitId, Count = count, Star = sq.Star });
+                int star = Math.Clamp(sq.Star, 1, 3);
+                if (regularMinStar > 0) star = Math.Max(star, regularMinStar);
+                if (recklessBonus > 0) star = Math.Min(Catalog.RecklessStarCap, star + recklessBonus);
+                plan.Squads.Add(new WaveSquad
+                {
+                    Unit = sq.UnitId, Count = count, Star = star,
+                    OwnerCore = body.Id, SplitEnabled = splitEnabled,
+                });
+                plan.SpawnUnits.Add(new EnemyIntentSpawn { UnitId = sq.UnitId, Count = count, Star = star });
                 plan.AttackCount += count;
                 names.Add($"{sq.UnitId}×{count}");
             }
             for (int i = 0; i < def.SpawnTowers.Count; i++)
             {
                 EnemyIntentSpawn tw = def.SpawnTowers[i];
+                int tstar = Math.Clamp(tw.Star, 1, 3);
+                if (regularMinStar > 0) tstar = Math.Max(tstar, regularMinStar);
                 plan.SpawnTowers.Add(new EnemyIntentSpawn
                 {
                     UnitId = tw.UnitId,
                     Count = Math.Max(tw.Count, 1),
-                    Star = Math.Clamp(tw.Star, 1, 3),
+                    Star = tstar,
                 });
                 plan.TowerCount += Math.Max(tw.Count, 1);
             }
@@ -526,7 +592,30 @@ namespace WarIsland.Model
                     plan.BuffScope = st.Scope;
                 }
             }
-            plan.Value = IntentTypes.ValueOf(def.Type, plan.AttackCount, plan.TowerCount,
+
+            // BATON_06PD feed_on_war：上一轮本核心小队击杀玩家士兵累计的 +N 掠夺者，加入本轮出兵并清零。
+            int feedBonus = 0;
+            if (body.HasPassive(EnemyPassives.FeedOnWar) && body.FeedBonusPending > 0)
+            {
+                feedBonus = Math.Min(body.FeedBonusPending, Math.Max(Catalog.SquadCountCap, 1));
+                body.FeedBonusPending = 0;
+                string feedUnit = Catalog.FeedOnWarUnitId;
+                if (!string.IsNullOrEmpty(feedUnit) && feedBonus > 0)
+                {
+                    int fstar = regularMinStar > 0 ? regularMinStar : 1;
+                    plan.Squads.Add(new WaveSquad { Unit = feedUnit, Count = feedBonus, Star = fstar, OwnerCore = body.Id });
+                    plan.SpawnUnits.Add(new EnemyIntentSpawn { UnitId = feedUnit, Count = feedBonus, Star = fstar });
+                    plan.AttackCount += feedBonus;
+                    names.Add($"{feedUnit}×{feedBonus}");
+                    if (!IntentTypes.HasAttack(plan.Type))
+                    {
+                        plan.Type = plan.TowerCount > 0 ? IntentTypes.AttackDefend
+                            : plan.ApplyStatuses.Count > 0 ? IntentTypes.AttackBuff : IntentTypes.Attack;
+                    }
+                }
+            }
+
+            plan.Value = IntentTypes.ValueOf(plan.Type, plan.AttackCount, plan.TowerCount,
                 plan.BuffStacks, plan.DebuffStacks);
             plan.Params["n"] = plan.AttackCount;
             plan.Params["units"] = string.Join("、", names);
@@ -536,7 +625,10 @@ namespace WarIsland.Model
             plan.Params["status"] = plan.BuffStatus.Length > 0 ? plan.BuffStatus : plan.DebuffStatus;
             plan.Params["stacks"] = plan.BuffStacks > 0 ? plan.BuffStacks : plan.DebuffStacks;
             plan.Params["scope"] = plan.BuffScope == "next_round" ? "next_round" : "this_round";
-            plan.Summary = $"{def.Type}:{plan.AttackCount}u/{plan.TowerCount}t/{plan.BuffStatus}x{plan.BuffStacks}" +
+            plan.Params["feed_bonus"] = feedBonus;
+            plan.Params["temp_attack_bonus"] = body.BloodlustThisRound;
+            plan.Params["reckless_star"] = recklessBonus;
+            plan.Summary = $"{plan.Type}:{plan.AttackCount}u/{plan.TowerCount}t/{plan.BuffStatus}x{plan.BuffStacks}" +
                            $"/{plan.DebuffStatus}x{plan.DebuffStacks}";
             return plan;
         }
@@ -548,8 +640,10 @@ namespace WarIsland.Model
         /// 开战时调用一次：把 attack 汇总成混合部队，把 defend 变成盾，buff/debuff 变成挂载。
         /// 同时把上一轮排队的 `next_round` 强化放进来（强化生效的那一帧就是这里）。
         /// </summary>
-        public EnemyWavePlan BuildBattlePlan()
+        public EnemyWavePlan BuildBattlePlan(int playerGoldAvailable = -1)
         {
+            if (playerGoldAvailable >= 0) _playerGoldAvailable = Math.Max(0, playerGoldAvailable);
+            _lastStolenGold = 0;
             var plan = new EnemyWavePlan();
             // ① 上一轮"准备强化下轮部队"的 buff 现在生效。
             for (int i = 0; i < _pendingBuffs.Count; i++)
@@ -566,6 +660,20 @@ namespace WarIsland.Model
             }
             _pendingBuffs.Clear();
 
+            // BATON_06PD war_drum：top-to-bottom 组装顺序 —— 只加成位于战鼓手**上方**（已组装）的友军本体。
+            var warDrumOwners = new HashSet<string>(StringComparer.Ordinal);
+            bool anyDrum = false;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState drummer = Bodies[i];
+                if (!drummer.Alive || !drummer.HasPassive(EnemyPassives.WarDrum)) continue;
+                anyDrum = true;
+                for (int j = 0; j < i; j++)
+                {
+                    if (Bodies[j].Alive) warDrumOwners.Add(Bodies[j].Id);
+                }
+            }
+
             // ② 本轮各本体的意图。
             for (int i = 0; i < Bodies.Count; i++)
             {
@@ -573,19 +681,45 @@ namespace WarIsland.Model
                 if (!body.Alive || body.Intent == null) continue;
                 EnemyIntentPlan it = body.Intent;
 
-                if (IntentTypes.HasAttack(it.Type))
+                for (int k = 0; k < it.Squads.Count; k++)
                 {
-                    for (int k = 0; k < it.Squads.Count; k++)
+                    WaveSquad baseSq = it.Squads[k];
+                    var sq = new WaveSquad
                     {
-                        WaveSquad sq = it.Squads[k];
-                        MergeSquad(plan.Squads, sq);
-                        plan.TotalUnits += Math.Max(sq.Count, 1);
+                        Unit = baseSq.Unit,
+                        Count = Math.Max(baseSq.Count, 1),
+                        Star = baseSq.Star,
+                        OwnerCore = string.IsNullOrEmpty(baseSq.OwnerCore) ? body.Id : baseSq.OwnerCore,
+                        TempAttackBonus = baseSq.TempAttackBonus + body.BloodlustThisRound,
+                        SplitEnabled = baseSq.SplitEnabled || body.HasPassive(EnemyPassives.SlimeSplit),
+                    };
+                    MergeSquad(plan.Squads, sq);
+                    plan.TotalUnits += Math.Max(sq.Count, 1);
+                }
+
+                // BATON_06PD robbery：本核心本轮组装「进攻部队」(有出兵载荷) 才触发偷金币，一回合一次。
+                if (body.HasPassive(EnemyPassives.Robbery) && it.SpawnUnits.Count > 0)
+                {
+                    int cap = Math.Max(Catalog.RobberyGoldCap, 0);
+                    int steal = Math.Min(cap, Math.Max(0, _playerGoldAvailable));
+                    if (steal > 0)
+                    {
+                        _playerGoldAvailable -= steal;
+                        _lastStolenGold += steal;
+                        plan.RobberyStolen += steal;
+                        _stolenByCore.TryGetValue(body.Id, out int prevStolen);
+                        _stolenByCore[body.Id] = prevStolen + steal;
                     }
                 }
 
-                // 2026-11-28 第 6 棒：defend 不再往本体上写隐形格挡数字，
-                // 而是在敌方阵线**真的立起 N 座塔**（有血有甲、会还击、会被打掉）。
-                // 2026-12-05 BATON_5：载荷可以有多组（塔 id + 数量 + 星级），逐组立。
+                // BATON_06PD slime_card：大型史莱姆执行军事计划动作（出兵意图）时塞 2 张 status_slime。
+                if (body.HasPassive(EnemyPassives.SlimeCard) && it.SpawnUnits.Count > 0 && Catalog.SlimeCardCount > 0)
+                {
+                    plan.InjectCards.Add(new EnemyIntentCardInject { CardId = "status_slime", Count = Catalog.SlimeCardCount });
+                    plan.SlimeCardsInjected += Catalog.SlimeCardCount;
+                }
+
+                // 2026-11-28 第 6 棒：defend 不再往本体上写隐形格挡数字，而是在敌方阵线真的立起 N 座塔。
                 if (it.SpawnTowers.Count > 0)
                 {
                     int towerTotal = 0;
@@ -622,8 +756,6 @@ namespace WarIsland.Model
                     EnemyIntentStatus st = it.ApplyStatuses[k];
                     if (st.Target == IntentTypes.TargetPlayerArmy)
                     {
-                        // BATON_12 铁律：负面**先排队**，下一轮规划开始才落到玩家本体；
-                        // plan.Debuffs 只作 HUD 明牌展示，ApplyToBattle 不再把它拍给当前战斗。
                         var deb = new EnemyStatusApply
                         {
                             StatusId = st.StatusId,
@@ -688,6 +820,18 @@ namespace WarIsland.Model
                         CardId = inj.CardId,
                         Count = Math.Max(inj.Count, 1),
                     });
+                }
+            }
+
+            // BATON_06PD war_drum 加成落地：只给「已组装」友军本体的小队单兵 +2 攻（本轮临时；塔天然不在 Squads 里）。
+            if (anyDrum && Catalog.WarDrumAttackBonus > 0 && warDrumOwners.Count > 0)
+            {
+                for (int k = 0; k < plan.Squads.Count; k++)
+                {
+                    WaveSquad sq = plan.Squads[k];
+                    if (string.IsNullOrEmpty(sq.OwnerCore) || !warDrumOwners.Contains(sq.OwnerCore)) continue;
+                    sq.TempAttackBonus += Catalog.WarDrumAttackBonus;
+                    plan.WarDrumBuffedUnits += Math.Max(sq.Count, 1);
                 }
             }
 
@@ -774,13 +918,25 @@ namespace WarIsland.Model
         {
             for (int i = 0; i < list.Count; i++)
             {
-                if (string.Equals(list[i].Unit, sq.Unit, StringComparison.Ordinal) && list[i].Star == sq.Star)
+                if (string.Equals(list[i].Unit, sq.Unit, StringComparison.Ordinal)
+                    && list[i].Star == sq.Star
+                    && string.Equals(list[i].OwnerCore ?? "", sq.OwnerCore ?? "", StringComparison.Ordinal)
+                    && list[i].TempAttackBonus == sq.TempAttackBonus
+                    && list[i].SplitEnabled == sq.SplitEnabled)
                 {
                     list[i].Count += Math.Max(sq.Count, 1);
                     return;
                 }
             }
-            list.Add(new WaveSquad { Unit = sq.Unit, Count = Math.Max(sq.Count, 1), Star = sq.Star });
+            list.Add(new WaveSquad
+            {
+                Unit = sq.Unit,
+                Count = Math.Max(sq.Count, 1),
+                Star = sq.Star,
+                OwnerCore = sq.OwnerCore ?? "",
+                TempAttackBonus = sq.TempAttackBonus,
+                SplitEnabled = sq.SplitEnabled,
+            });
         }
 
         // =================================================================
@@ -798,7 +954,7 @@ namespace WarIsland.Model
                 Draft = null;
                 return null;
             }
-            Draft = new DamageAllocation(pool, Bodies);
+            Draft = new DamageAllocation(pool, Bodies, Catalog.AlertDamageMult);
             if (Draft.Pool <= 0)
             {
                 Draft = null;
@@ -868,18 +1024,30 @@ namespace WarIsland.Model
             if (body == null || !body.Alive || amount <= 0) return;
             int blockBefore = body.Block;
             int hpBefore = body.Hp;
-            int absorb = Math.Min(blockBefore, amount);
+
+            // BATON_06PD alert：每名本体第一次确认的正伤害按 ceil(total * mult) 结算（对本次提交的
+            // TOTAL 分配额算一次，不逐颗算）；预览/取消不消耗，只有确认提交才消耗。
+            int effective = amount;
+            if (body.HasPassive(EnemyPassives.Alert) && !body.AlertConsumed)
+            {
+                effective = (int)Math.Ceiling(amount * Catalog.AlertDamageMult);
+                body.AlertConsumed = true;
+            }
+            if (effective < 0) effective = 0;
+
+            int absorb = Math.Min(blockBefore, effective);
             body.Block -= absorb;
-            int hpLoss = amount - absorb;
+            int hpLoss = effective - absorb;
             body.Hp = Math.Max(0, body.Hp - hpLoss);
+            UpdatePhase2(body);
             bool killed = body.Hp <= 0;
             if (killed) KilledCount += 1;
             TotalAllocated += amount;
             TotalBlockAbsorbed += absorb;
-            res.TotalApplied += amount;
+            res.TotalApplied += effective;
             if (killed) res.KilledCount += 1;
             res.Hits.Add(new AllocationHit(i, body.Id, amount, absorb, hpLoss,
-                hpBefore, body.Hp, blockBefore, body.Block, killed));
+                hpBefore, body.Hp, blockBefore, body.Block, killed, effective));
             if (killed)
             {
                 _events.Add(new EnemyIntentEvent
@@ -888,9 +1056,155 @@ namespace WarIsland.Model
                     EnemyId = body.Id,
                     NameKey = body.I18nName,
                     Round = RoundIndex,
-                    Value = amount,
+                    Value = effective,
                 });
+                // BATON_06PD robbery：击败强盗本体 → 该本体账本上的被抢金币转为待领取退赃。
+                RefundRobberyFor(body.Id);
+                // BATON_06PD summon_minions：击杀 Boss 本体立即击溃/收编其余所有爪牙（含 E03 的联盟叛军）。
+                if (body.HasPassive(EnemyPassives.SummonMinions))
+                {
+                    for (int k = 0; k < Bodies.Count; k++)
+                    {
+                        EnemyBodyState other = Bodies[k];
+                        if (ReferenceEquals(other, body) || !other.Alive) continue;
+                        other.Hp = 0;
+                        KilledCount += 1;
+                        res.KilledCount += 1;
+                        res.RoutedMinions += 1;
+                        RefundRobberyFor(other.Id);
+                        _events.Add(new EnemyIntentEvent
+                        {
+                            Kind = "killed",
+                            EnemyId = other.Id,
+                            NameKey = other.I18nName,
+                            Round = RoundIndex,
+                            Value = 0,
+                        });
+                    }
+                }
             }
+        }
+
+        private static void UpdatePhase2(EnemyBodyState body)
+        {
+            if (body == null || body.Def == null || body.Phase2Triggered) return;
+            if (body.Def.Phase2HpRatio <= 0.0 || !body.Alive || body.MaxHp <= 0) return;
+            if ((double)body.Hp / body.MaxHp <= body.Def.Phase2HpRatio) body.Phase2Triggered = true;
+        }
+
+        private void RefundRobberyFor(string coreId)
+        {
+            if (string.IsNullOrEmpty(coreId)) return;
+            if (_stolenByCore.TryGetValue(coreId, out int stolen) && stolen > 0)
+            {
+                _robberyRefundReady += stolen;
+                _stolenByCore[coreId] = 0;
+            }
+        }
+
+        /// <summary>BATON_06PD：同步当前可用于被抢的玩家金币。</summary>
+        public void SetPlayerGold(int gold) => _playerGoldAvailable = Math.Max(0, gold);
+
+        /// <summary>某强盗本体累计偷走的金币（账本）。</summary>
+        public int StolenByCore(string coreId)
+        {
+            if (string.IsNullOrEmpty(coreId)) return 0;
+            return _stolenByCore.TryGetValue(coreId, out int v) ? v : 0;
+        }
+
+        /// <summary>领取击败强盗后的退赃金币（精确等于实际偷走的金额；领完清零）。</summary>
+        public int ClaimRobberyRefund()
+        {
+            int n = _robberyRefundReady;
+            _robberyRefundReady = 0;
+            return n;
+        }
+
+        /// <summary>BATON_06PD reckless：下一轮规划开始时领取 CP 扣减（不叠加，已封顶）。</summary>
+        public int ConsumeCpPenalty()
+        {
+            int n = _nextCpPenalty;
+            _nextCpPenalty = 0;
+            return n;
+        }
+
+        /// <summary>
+        /// BATON_06PD feed_on_war：按真实击杀流水累计——只认「本本体自己的小队击杀玩家非塔士兵」。
+        /// 塔 / 非战斗移除 / 重复事件不计（BattleSim 只在致命一击写一条 BattleKill）。
+        /// </summary>
+        public int RecordKills(IReadOnlyList<BattleKill> kills)
+        {
+            if (kills == null || kills.Count == 0) return 0;
+            int added = 0;
+            for (int i = 0; i < kills.Count; i++)
+            {
+                BattleKill k = kills[i];
+                if (k == null) continue;
+                if (k.KillerSide != 1 || k.VictimSide != 0 || k.VictimIsTower) continue;
+                if (string.IsNullOrEmpty(k.KillerOwnerCore)) continue;
+                EnemyBodyState body = FindBody(k.KillerOwnerCore);
+                if (body == null || !body.HasPassive(EnemyPassives.FeedOnWar)) continue;
+                int bonus = Math.Max(Catalog.FeedOnWarBonusPerKill, 0);
+                if (bonus <= 0) continue;
+                body.FeedBonusPending = Math.Min(body.FeedBonusPending + bonus, Math.Max(Catalog.SquadCountCap, 1));
+                added += bonus;
+            }
+            return added;
+        }
+
+        /// <summary>
+        /// BATON_06PD reckless：本轮结算后调用 —— 只有「本本体小队仍有幸存且敌方本轮确实对玩家本体造成 &gt;0 伤害」
+        /// 才触发：下一轮玩家 CP -1（多强盗不叠加，封顶 -1），且本本体下一轮进攻单位 +1★（封顶 3★）。
+        /// 返回本次触发的本体重数。
+        /// </summary>
+        public int NotifyRoundOutcome(int enemyBaseDamageApplied, HashSet<string> survivingOwnerCores)
+        {
+            if (enemyBaseDamageApplied <= 0 || survivingOwnerCores == null) return 0;
+            int triggered = 0;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState body = Bodies[i];
+                if (!body.Alive || !body.HasPassive(EnemyPassives.Reckless)) continue;
+                if (!survivingOwnerCores.Contains(body.Id)) continue;
+                body.RecklessStarBonus = Math.Max(body.RecklessStarBonus, Math.Max(Catalog.RecklessStarBonus, 0));
+                int cap = Math.Min(Math.Max(Catalog.RecklessCpPenalty, 0), 1);
+                _nextCpPenalty = Math.Max(_nextCpPenalty, cap);
+                triggered += 1;
+            }
+            return triggered;
+        }
+
+        /// <summary>
+        /// BATON_06PD summon_minions：每轮结算后按保守节拍（默认第 2 轮起每 2 轮 1 名）召唤爪牙，
+        /// 总本体数封顶 5（Boss 占 1 槽；E03 初始联盟叛军占 1 槽 → 最多再召 3 名）。
+        /// 新爪牙本轮不出手（Intent=null），下一轮 RollIntents 后正常组装。
+        /// </summary>
+        public int ResolveRoundEnd()
+        {
+            LastSummonedCount = 0;
+            int roundNum = RoundIndex + 1;
+            if (string.IsNullOrEmpty(Catalog.SummonMinionId)) return 0;
+            for (int i = 0; i < Bodies.Count; i++)
+            {
+                EnemyBodyState boss = Bodies[i];
+                if (!boss.Alive || !boss.HasPassive(EnemyPassives.SummonMinions)) continue;
+                if (roundNum < Catalog.SummonStartRound) continue;
+                int every = Math.Max(Catalog.SummonEveryRounds, 1);
+                if ((roundNum - Catalog.SummonStartRound) % every != 0) continue;
+                int room = Math.Max(Catalog.SummonMaxCores - Bodies.Count, 0);
+                int count = Math.Min(Math.Max(Catalog.SummonCount, 1), room);
+                for (int k = 0; k < count; k++)
+                {
+                    EnemyBodyState minion = Catalog.Spawn(Catalog.SummonMinionId, 0, null);
+                    if (minion == null) break;
+                    if (minion.Statuses == null) minion.Statuses = new StatusStack(_statusCatalog ?? StatusCatalog.Empty);
+                    minion.Intent = null;
+                    Bodies.Add(minion);
+                    LastSummonedCount += 1;
+                }
+            }
+            if (LastSummonedCount > 0) Recompute();
+            return LastSummonedCount;
         }
 
         /// <summary>

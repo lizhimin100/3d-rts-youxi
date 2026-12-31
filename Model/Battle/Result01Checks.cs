@@ -645,7 +645,11 @@ namespace WarIsland.Model
         {
             var roster = new List<EnemySpawn>();
             for (int i = 0; i < count; i++) roster.Add(new EnemySpawn { Id = "gnoll_sentry" });
-            return new EnemyRun(catalog, roster, seed, statuses);
+            EnemyRun run = new EnemyRun(catalog, roster, seed, statuses);
+            // BATON_06PD：gnoll_sentry 追加了 alert 被动；本组 R10~R12 只验证通用分伤账本，
+            // 显式标记 alert 已消耗以免 50% 减伤污染旧断言的原始数值（alert 自有专项检查）。
+            for (int i = 0; i < run.Bodies.Count; i++) run.Bodies[i].AlertConsumed = true;
+            return run;
         }
 
         private static void SetBody(EnemyBodyState b, int hp, int maxHp, int block)

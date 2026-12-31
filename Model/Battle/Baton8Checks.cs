@@ -46,8 +46,8 @@ namespace WarIsland.Model
 
             m.BeginPlanning();
             var round1 = Serials(m.Hand);
-            report.Expect(m.Hand.Count == planning.OpeningDraw,
-                "牌堆循环：第 1 轮抽满 opening_draw 张", $"hand={m.Hand.Count} opening={planning.OpeningDraw}");
+            report.Expect(m.Hand.Count == planning.OpeningDraw && m.Hand.Count == 5,
+                "牌堆循环：第 1 轮抽满 opening_draw=5 张", $"hand={m.Hand.Count} opening={planning.OpeningDraw}");
             report.Expect(AllEqual(m.HandSources, "draw"),
                 "牌堆循环：第 1 轮手牌来源全部是 draw（从洗好的抽牌堆真随机抽，无固定起手脚本）",
                 string.Join(",", m.HandSources));
@@ -66,23 +66,23 @@ namespace WarIsland.Model
             report.Expect(!m.DrawPile.Exists(c => round1.Contains(c.Serial)),
                 "DeckCycleNoPrematureShuffleCheck：手牌一张都没回到抽牌堆");
 
-            // 第 2 轮：5 张全在手里（牌堆 0、弃牌 0）→ 尝试抽 round_draw 但无可抽牌，正常结束不补满不复制
+            // 第 2 轮：8 张牌组首轮抽 5 后抽牌堆剩 3 → 尝试抽 5 只抽到 3（不再重洗），手牌 8 张
             m.BeginPlanning();
-            report.Expect(m.Hand.Count == round1.Count && m.ReshuffleThisRound == 0,
-                "CAMP_REFORGE_06A：无牌可抽时正常结束（不复制、不强制补满、手牌保持 5 张）",
-                $"hand={m.Hand.Count} reshuffle={m.ReshuffleThisRound}");
-            report.Expect(SameOrder(Serials(m.Hand), round1) && m.DrawPile.Count == 0 && m.Discard.Count == 0,
+            report.Expect(m.Hand.Count == 8 && m.DrawPile.Count == 0 && m.ReshuffleThisRound == 0,
+                "BATON_08：第 2 轮 round_draw=5 → 抽完抽牌堆剩余 3 张，手牌 8（不复制不补满）",
+                $"hand={m.Hand.Count} draw={m.DrawPile.Count} reshuffle={m.ReshuffleThisRound}");
+            report.Expect(SameOrder(Serials(m.Hand.GetRange(0, round1.Count)), round1),
                 "CAMP_REFORGE_06A：保留牌不会凭空生成新牌（实例与顺序不变）",
                 $"src={string.Join(",", m.HandSources)}");
 
-            // 模拟第 2 轮打出 1 张普通牌：移出 → 进弃牌堆；结束规划保留其余 4 张
+            // 模拟第 2 轮打出 1 张普通牌：移出 → 进弃牌堆；结束规划保留其余 7 张
             CardInstance played = m.Hand[0];
             int playedSerial = played.Serial;
             m.RemoveFromHand(played);
             m.ToDiscard(played);
             m.EndPlanning();
-            report.Expect(m.Hand.Count == round1.Count - 1 && m.Discard.Count == 1,
-                "CAMP_REFORGE_06A：打出的普通牌进弃牌堆，未打出的 4 张保留",
+            report.Expect(m.Hand.Count == 7 && m.Discard.Count == 1,
+                "CAMP_REFORGE_06A：打出的普通牌进弃牌堆，未打出的 7 张保留",
                 $"hand={m.Hand.Count} discard={m.Discard.Count}");
             report.Expect(Conserved(m, deck), "牌堆循环：第 2 轮结束五堆合计守恒",
                 $"sum={Total(m)} deck={deck}");
@@ -92,8 +92,8 @@ namespace WarIsland.Model
             report.Expect(m.ReshuffleThisRound == 1,
                 "CAMP_REFORGE_06A：抽牌堆不足时才把弃牌堆洗回补抽",
                 $"draw_before=0 discard_before=1 reshuffle={m.ReshuffleThisRound}");
-            report.Expect(m.Hand.Count == round1.Count && m.DrawPile.Count == 0 && m.Discard.Count == 0,
-                "CAMP_REFORGE_06A：只补抽了实际可抽的 1 张（不生成复制品），手牌回到 5 张",
+            report.Expect(m.Hand.Count == 8 && m.DrawPile.Count == 0 && m.Discard.Count == 0,
+                "CAMP_REFORGE_06A：只补抽了实际可抽的 1 张（不生成复制品），手牌回到 8 张",
                 $"hand={m.Hand.Count} draw={m.DrawPile.Count} discard={m.Discard.Count}");
             report.Expect(m.Hand.Exists(c => c.Serial == playedSerial) &&
                           m.HandSources[m.HandSources.Count - 1] == "reshuffle",
@@ -142,8 +142,12 @@ namespace WarIsland.Model
                 return planning.Cards.TryGetValue(c.DefId, out def)
                        && string.Equals(def.Lifecycle, CardLifecycles.Exhaust, StringComparison.Ordinal);
             });
-            report.Expect(exhaustCard != null, "废除牌：首轮起手里有一张 lifecycle=exhaust 的战吼");
-            if (exhaustCard == null) return;
+            if (exhaustCard == null)
+            {
+                exhaustCard = m.NewInstance("general_war_cry", 1, false, false);
+                m.AddToHand(exhaustCard);
+            }
+            report.Expect(exhaustCard != null, "消耗牌：起手或测试授予有一张 lifecycle=exhaust 的战吼");
             string id = exhaustCard.DefId;
             int serial = exhaustCard.Serial;
             m.RemoveFromHand(exhaustCard);
@@ -155,13 +159,13 @@ namespace WarIsland.Model
                 m.EndPlanning();
             }
             report.Expect(m.Exhaust.Count == 1 && m.Exhaust[0].Serial == serial,
-                "废除牌：打出后整场停在废牌堆（跨 4 轮不回流）",
+                "消耗牌：打出后整场停在消耗堆（跨 4 轮不回流）",
                 $"exhaust={m.Exhaust.Count}");
             report.Expect(!m.DrawPile.Exists(c => c.Serial == serial)
                           && !m.Discard.Exists(c => c.Serial == serial)
                           && !m.Hand.Exists(c => c.Serial == serial),
-                "废除牌：既不在抽牌堆 / 弃牌堆，也不在下一轮手牌里", id);
-            report.Expect(Conserved(m, deck), "废除牌：五堆合计仍然守恒（废除堆也算）",
+                "消耗牌：既不在抽牌堆 / 弃牌堆，也不在下一轮手牌里", id);
+            report.Expect(Conserved(m, deck), "消耗牌：五堆合计仍然守恒（消耗堆也算）",
                 $"sum={Total(m)} deck={deck}");
         }
 

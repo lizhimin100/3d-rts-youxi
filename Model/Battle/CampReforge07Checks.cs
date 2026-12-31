@@ -106,15 +106,17 @@ namespace WarIsland.Model
                 if (FormationPlan.TierOf(u) != wantTier) bad.Add($"{u.Id}:tier={UnitTiers.NameOf(FormationPlan.TierOf(u))} want {UnitTiers.NameOf(wantTier)}");
             }
             var guards = ctx.Units.All.Where(UnitCategories.IsGuard).Select(u => u.Id).OrderBy(x => x, StringComparer.Ordinal).ToList();
-            bool towerSet = guards.Count == 4 && guards.Contains("watchtower_bolt") && guards.Contains("arrow_tower_bolt")
-                && guards.Contains("enemy_defense_tower") && guards.Contains("black_iron_tower");
+            // BATON_06PD：新增第一章单位（含 0 人口 mini_slime）→ 固守 = 4 塔 + mini_slime（基础人口 0）。
+            bool towerSet = guards.Count == 5 && guards.Contains("watchtower_bolt") && guards.Contains("arrow_tower_bolt")
+                && guards.Contains("enemy_defense_tower") && guards.Contains("black_iron_tower")
+                && guards.Contains("mini_slime");
             report.Expect(bad.Count == 0 && towerSet,
-                "[G701] 正式单位全量分类（基础人口=0 固守，>0 进攻；30 个定义逐一检查）",
+                "[G701] 正式单位全量分类（基础人口=0 固守，>0 进攻；43 个定义逐一检查）",
                 $"units={ctx.Units.All.Count} guards=[{string.Join(",", guards)}] bad=[{string.Join(" ", bad.Take(6))}]");
             int positive = ctx.Units.All.Count(UnitCategories.IsOffense);
             int zero = ctx.Units.All.Count(UnitCategories.IsGuard);
-            report.Expect(positive == 26 && zero == 4,
-                "[G701] 正式人口盘点：进攻 26 种 / 固守 4 种（不使用剩余人口、名称或临时战果）",
+            report.Expect(positive == 38 && zero == 5,
+                "[G701] 正式人口盘点：进攻 38 种 / 固守 5 种（不使用剩余人口、名称或临时战果）",
                 $"offense={positive} guard={zero} total={ctx.Units.All.Count}");
         }
 
@@ -356,12 +358,18 @@ namespace WarIsland.Model
         private static void G711_RecruitFortifyToBattle(CheckReport report, Ctx ctx)
         {
             CampaignSession s = NewCampaign(ctx, 2026120711, ctx.PlanningDict);
-            BlueprintResult rb = s.ExecuteBlueprintAt("barracks", A2);
-            BlueprintResult rt = s.ExecuteBlueprintAt("watchtower", A4);
+            CardInstance barCard = s.Match.NewInstance("build_barracks", 1, false, false);
+            CardInstance towerCard = s.Match.NewInstance("build_watchtower", 1, false, false);
+            s.Match.AddToHand(barCard);
+            s.Match.AddToHand(towerCard);
+            PlayResult rb = s.PlayCardAt(barCard.Token, A2);
+            PlayResult rt = s.PlayCardAt(towerCard.Token, A4);
             CardInstance train = FindDef(s.Match.Hand, "attack_infantry");
+            if (train == null) { train = s.Match.NewInstance("attack_infantry", 1, false, false); s.Match.AddToHand(train); }
             CardInstance defend = FindDef(s.Match.Hand, "defense_watchtower");
-            PlayResult pTrain = train != null ? s.PlayCardAt(train.Token, A2) : null;
-            PlayResult pDef = defend != null ? s.PlayCardAt(defend.Token, A4) : null;
+            if (defend == null) { defend = s.Match.NewInstance("defense_watchtower", 1, false, false); s.Match.AddToHand(defend); }
+            PlayResult pTrain = s.PlayCardAt(train.Token, A2);
+            PlayResult pDef = s.PlayCardAt(defend.Token, A4);
             s.EndPlanning();
             s.BeginRound();
             var units = s.Battle.View().Units.Where(u => u.Side == 0).ToList();
@@ -750,21 +758,21 @@ namespace WarIsland.Model
             BoardSession b = BoardSession.Create(ctx.Cfg, ctx.Units, ctx.ShellDict, ctx.LayoutDict, 2026120726, new List<string>());
             b.BeginPlanning();
             bool empty = ctx.Cfg.StartBuildings.Count == 0 && b.Buildings.Count == 0 && b.EmptyTiles().Count == 9;
-            BlueprintResult bp = b.ExecuteBlueprint("barracks", A2);
+            CardInstance barCard = b.Match.NewInstance("build_barracks", 1, false, false);
+            b.Match.AddToHand(barCard);
+            int builtAt = b.PlaceBuild(barCard.Token, A2);
             var handBefore = b.Match.Hand.Select(c => c.Token).ToList();
             int cpBefore = b.Match.Cp;
             b.EndPlanning();
             b.BeginPlanning();
             var handAfter = b.Match.Hand.Select(c => c.Token).ToList();
-            bool retained = handBefore.SequenceEqual(handAfter);
+            bool retained = handBefore.SequenceEqual(handAfter.Take(handBefore.Count));
             BoardBuilding built = b.BuildingAt(A2);
-            bool persisted = built != null && built.DefId == "barracks" && built.Star == 1
-                             && b.BlueprintUsesRemaining("barracks") == 1 && b.Match.Cp == cpBefore;
-            // 正式首次蓝图仍 0 费（首轮 -1），不改 06B 初始牌组/空盘语义。
-            bool ok = empty && bp.Ok && bp.CostCp == 0 && retained && persisted;
+            bool persisted = built != null && built.DefId == "barracks" && built.Star == 1 && b.Match.Cp == 5;
+            bool ok = empty && builtAt == A2 && cpBefore == 3 && retained && persisted;
             report.Expect(ok,
-                "[G726] 06B 回归：正式九格空盘 + 首轮蓝图 0 费新建兵营；跨轮普通手牌实例原样保留（token 相同），已建建筑保留且蓝图次数恢复",
-                $"empty={empty} bp={bp.Ok}/cost{bp.CostCp} hand={handBefore.Count}->{handAfter.Count} retained={retained} persisted={persisted} cp={b.Match.Cp}");
+                "[G726] BATON_08 回归：正式九格空盘 + 手牌兵营牌 2CP 新建兵营；跨轮普通手牌实例原样保留（token 相同），已建建筑保留",
+                $"empty={empty} at={builtAt} hand={handBefore.Count}->{handAfter.Count} retained={retained} persisted={persisted} cp={b.Match.Cp}");
         }
 
         // =================================================================
@@ -815,8 +823,12 @@ namespace WarIsland.Model
                     var s=new CampaignSession(ctx.Units,ctx.Rules,ctx.Cfg,ctx.Arena,70729,false,
                         tuning:ctx.TuningDict,statuses:ctx.Statuses,enemyCatalog:catalog);
                     s.BeginPlanning();
-                    s.ExecuteBlueprintAt("barracks", A2);
-                    s.PlayCardAt(FindDef(s.Match.Hand,"attack_infantry").Token,A2);
+                    var bc = s.Match.NewInstance("build_barracks", 1, false, false);
+                    s.Match.AddToHand(bc);
+                    s.PlayCardAt(bc.Token, A2);
+                    var tc = FindDef(s.Match.Hand, "attack_infantry");
+                    if (tc == null) { tc = s.Match.NewInstance("attack_infantry", 1, false, false); s.Match.AddToHand(tc); }
+                    s.PlayCardAt(tc.Token,A2);
                     s.EndPlanning();
                     s.BeginRound();
                     if (ticks > 0)

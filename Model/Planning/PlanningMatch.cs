@@ -488,7 +488,37 @@ namespace WarIsland.Model
             if (_lastEndedPlanningIndex == PlanningIndex) return;
             _lastEndedPlanningIndex = PlanningIndex;
             ApplyCurseHandEnd(sink);
+            ApplyEtherealAndRetain();
             ClearTemporaryHandState();
+        }
+
+        /// <summary>
+        /// BATON_08：结束规划时处理「虚无」(ethereal) 与全局「保留」开关。
+        ///   · 带 ethereal 且仍在手牌的牌 → 移入消耗堆（不放回手牌 / 弃牌堆，不论全局保留开关）；
+        ///   · 全局 retain_unused_normal_cards == false 时：其余手牌里带 retain 的留下，其余进弃牌堆；
+        ///   · 全局 retain_unused_normal_cards == true 时：其余手牌全部留下（保留字段留待未来翻转，不渲染徽章）。
+        /// </summary>
+        private void ApplyEtherealAndRetain()
+        {
+            for (int i = Hand.Count - 1; i >= 0; i--)
+            {
+                CardInstance inst = Hand[i];
+                if (inst == null) continue;
+                if (!Cfg.Cards.TryGetValue(inst.DefId, out CardDef def)) continue;
+                if (def.Ethereal)
+                {
+                    RemoveFromHand(inst);
+                    ToExhaust(inst);
+                    Actions.Add($"ethereal:{def.Id}");
+                    continue;
+                }
+                if (!Cfg.RetainUnusedNormalCards && !def.Retain)
+                {
+                    RemoveFromHand(inst);
+                    ToDiscard(inst);
+                    Actions.Add($"discard_end:{def.Id}");
+                }
+            }
         }
 
         /// <summary>
@@ -736,6 +766,12 @@ namespace WarIsland.Model
         {
             if (amount <= 0) return;
             Cp = allowOverflow ? Cp + amount : Math.Min(Cp + amount, EffectiveCpCap);
+        }
+
+        /// <summary>BATON_06PD：敌方「肆意妄为」等施加于下一轮规划的 CP 扣减（已由 EnemyRun 封顶不叠加）。</summary>
+        public void ApplyCpPenalty(int amount)
+        {
+            if (amount > 0) Cp = Math.Max(0, Cp - amount);
         }
 
         /// <summary>

@@ -419,12 +419,12 @@ namespace WarIsland.Model
                 if (string.IsNullOrEmpty(pick) && options.Count > 0) pick = options[0].Id;
                 int goldBefore = run.Gold;
                 RunActionResult res = run.ResearchAtCampfire(pick);
-                report.Expect(res.Ok && run.HasTech(pick) && run.Gold < goldBefore,
-                    "BATON_E 营火：付费研究扣金并写入已研究", $"{pick} gold {goldBefore}->{run.Gold}");
+                report.Expect(res.Ok && res.Price == 0 && run.HasTech(pick) && run.Gold == goldBefore,
+                    "BATON_06B 营火：免费科研（不扣金）并写入已研究", $"{pick} gold {goldBefore}->{run.Gold} price={res.Price}");
                 report.Expect(!run.ResearchAtCampfire(pick).Ok,
                     "BATON_E 反向验错：营火一次只能做一件事（研究后不能再研究）");
-                report.Expect(!run.RestAtCampfire().Ok && !run.ForgeAtCampfire(0).Ok,
-                    "BATON_E 反向验错：研究占用了营火选择，休整/锻造都被拒");
+                report.Expect(!run.RestAtCampfire().Ok,
+                    "BATON_E 反向验错：研究占用了营火主行动，休整被拒");
                 run.LeaveCampfire();
             }
         }

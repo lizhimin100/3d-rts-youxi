@@ -1933,7 +1933,8 @@ namespace WarIsland.EditorStudio
                     foreach (string s in StrategyScopeIds)
                         if (s == scope) { scopeOk = true; break; }
                     if (!scopeOk) errors.Add("策略 " + sid + " 的策略对象非法：" + scope);
-                    // CAMP_REFORGE_05B：同排紧邻必须有合法目标能力；其他作用域不许残留该字段。
+                    // CAMP_REFORGE_05B / BATON_09A：same_row_adjacent 必填合法目标能力；
+                    // 可选能力作用域允许留空（不限能力）或填合法能力；其余作用域不许写。
                     string capability = Str(entry, "target_capability");
                     if (scope == "same_row_adjacent")
                     {
@@ -1942,11 +1943,21 @@ namespace WarIsland.EditorStudio
                         {
                             if (c.Length > 0 && c == capability) { capOk = true; break; }
                         }
-                        if (!capOk) errors.Add("策略 " + sid + " 用同排紧邻时必须选一个合法目标能力：" + capability);
+                        if (!capOk) errors.Add("策略 " + sid + " 用同排紧邻单格时必须选一个合法目标能力：" + capability);
+                    }
+                    else if (AllowsOptionalTargetCapability(scope))
+                    {
+                        if (capability.Length > 0)
+                        {
+                            bool capOk = false;
+                            foreach (string c in StrategyCapabilityIds)
+                                if (c.Length > 0 && c == capability) { capOk = true; break; }
+                            if (!capOk) errors.Add("策略 " + sid + " 的目标能力非法：" + capability);
+                        }
                     }
                     else if (capability.Length > 0)
                     {
-                        errors.Add("策略 " + sid + " 只有同排紧邻才写目标能力（当前 " + scope + "）");
+                        errors.Add("策略 " + sid + " 当前作用域不支持目标能力（当前 " + scope + "）");
                     }
                     JNode effects = entry.Get("effects");
                     if (effects != null && effects.IsArray)

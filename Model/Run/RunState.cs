@@ -86,13 +86,35 @@ namespace WarIsland.Model
     {
         public int NodeId = -1;
         public bool Rested;
+        /// <summary>BATON_06B legacy：旧存档/旧快照字段，保留兼容；正式流程不再锻造，恒为 false。</summary>
         public bool Forged;
-        /// <summary>第三选：**付费研究**（BATON_E）。与休整/锻造三选一。</summary>
+        /// <summary>主行动二选一：**免费科研**（BATON_06B 起与休整互斥，不花钱）。</summary>
         public bool Researched;
         public string ResearchedTechId = "";
         /// <summary>最近一次休整真正恢复的血量（封顶后可能小于 heal_amount，0 = 满血时休整）。</summary>
         public int Healed;
+        /// <summary>BATON_06B legacy：旧存档字段保留；恒为 ""。</summary>
         public string ForgedCardId = "";
+        /// <summary>BATON_06B：工程整备（免费、不占行动）实际发生的装配变更次数。</summary>
+        public int PrepActions;
+    }
+
+    /// <summary>
+    /// BATON_08 宝箱房运行态：进入即得金币 + 建筑牌三选一（从可用 build_* 建筑牌中随机抽取，
+    /// 允许重复出现；选中后直接加入远征牌组）。可跳过且不损失金币、不卡流程。
+    /// </summary>
+    public sealed class RunChestState
+    {
+        public int NodeId = -1;
+        public int Gold;
+        public bool GoldClaimed;
+        /// <summary>建筑牌候选 id 列表（长度 = chest.building_card_choices，允许重复）。</summary>
+        public readonly List<string> CardChoices = new List<string>();
+        public string PickedCardId = "";
+        public int PickedIndex = -1;
+        /// <summary>已选牌或已跳过 / 已离场。</summary>
+        public bool Resolved;
+        public bool Skipped;
     }
 
     /// <summary>当前随机事件节点的运行态（快照由桥暴露给 EventScreen）。</summary>
@@ -141,6 +163,7 @@ namespace WarIsland.Model
         public string Rarity = CardRarities.Common;
         public string CardType = "";
         public string Lifecycle = "";
+        public bool Ethereal;
         public int CostCp;
         public int BuildingStar = 1;
         public string NameKey = "";
@@ -234,6 +257,7 @@ namespace WarIsland.Model
         public RunRewardPending PendingReward { get; private set; }
         public RunShopState Shop { get; private set; }
         public RunCampfireState Campfire { get; private set; }
+        public RunChestState Chest { get; private set; }
         public RunEventState Event { get; private set; }
 
         /// <summary>连胜未掉卷轴的场数（普通战每场 +10% 递增掉率）。</summary>
@@ -280,7 +304,6 @@ namespace WarIsland.Model
         /// CAMP_REFORGE_02：本局远征的蓝图拥有与五槽装配。
         /// 生命周期 = 整场远征（跨遭遇保留）；新远征 = 新建 RunState，重置为初始装配。
         /// </summary>
-        public readonly ExpeditionBlueprints Blueprints;
 
         public bool HasRelic(string relicId)
         {
@@ -300,7 +323,6 @@ namespace WarIsland.Model
             ScrollDefs = scrolls ?? ScrollCatalog.FromDict(null, new List<string>());
             EventDefs = events ?? EventCatalog.FromDict(null, new List<string>());
             Seed = seed;
-            Blueprints = ExpeditionBlueprints.NewExpedition(Planning.Blueprints);
             _rng = new Rng(seed);
             MaxHp = Math.Max(config.MaxHp, 1);
             Hp = Math.Min(Math.Max(config.StartHp, 1), MaxHp);
@@ -421,6 +443,7 @@ namespace WarIsland.Model
                 return new RunEnterResult { Ok = false, Reason = "node_missing", NodeId = nodeId };
 
             ActiveNodeId = node.Id;
+            Chest = null;
             if (RunConfig.IsBattleType(node.Type))
             {
                 node.PlayedLevelId = ResolveNodeLevel(node);
@@ -448,6 +471,11 @@ namespace WarIsland.Model
             {
                 Event = BuildEvent(node);
                 return new RunEnterResult { Ok = true, Reason = "ok", Kind = "event", NodeId = node.Id, NodeType = node.Type };
+            }
+            if (node.Type == RunConfig.TypeChest)
+            {
+                Chest = BuildChest(node);
+                return new RunEnterResult { Ok = true, Reason = "ok", Kind = "chest", NodeId = node.Id, NodeType = node.Type };
             }
             ActiveNodeId = -1;
             return new RunEnterResult { Ok = false, Reason = "node_unknown", NodeId = nodeId };
@@ -959,15 +987,11 @@ namespace WarIsland.Model
                 if (picks.Count != needPicks) return RunActionResult.Fail("need_card");
             }
 
-            // 旧字段（锻造 / 删牌）仍然只认第一张。
+            // 旧字段（删牌）仍然只认第一张。
+            // BATON_06B：卡牌升级（upgrade_card / random_upgrade_card）已从正式事件流程移除，
+            // EventCatalog 会把这类选项放进 RetiredOptions，绝不进入 def.Options。
             int legacyIndex = picks.Count > 0 ? picks[0] : -1;
-            if (opt.UpgradeCard)
-            {
-                RunCard card = Deck[legacyIndex];
-                if (card.Upgraded) return RunActionResult.Fail("already_upgraded");
-                CardDef cdef = CardDefFor(card.CardId);
-                if (cdef == null || !cdef.HasUpgrade) return RunActionResult.Fail("no_upgrade");
-            }
+            if (opt.IsLegacyCardUpgrade) return RunActionResult.Fail("forge_removed");
 
             // ---- ③ 全部 ops 干跑：任何一条不满足都不改状态 ----
             string invalid = ValidateEventOps(opt, picks);
@@ -1021,21 +1045,7 @@ namespace WarIsland.Model
                     outcome.CardId = card.Id;
                 }
             }
-            if (opt.UpgradeCard)
-            {
-                Deck[legacyIndex].Upgraded = true;
-                outcome.CardId = Deck[legacyIndex].CardId;
-            }
-            else if (opt.RandomUpgradeCard)
-            {
-                int index = PickRandomUpgradableIndex();
-                if (index >= 0)
-                {
-                    Deck[index].Upgraded = true;
-                    outcome.CardId = Deck[index].CardId;
-                }
-            }
-            else if (opt.RemoveCard)
+            if (opt.RemoveCard)
             {
                 outcome.CardId = Deck[legacyIndex].CardId;
                 Deck.RemoveAt(legacyIndex);
@@ -1181,8 +1191,7 @@ namespace WarIsland.Model
                     {
                         CardDef addDef = CardDefFor(op.CardId);
                         if (addDef == null) return "card_unknown";
-                        // CAMP_REFORGE_06B：普通建造牌退出正式获取渠道，事件/遗物显式加牌也不得回流。
-                        if (CardPool.IsRetiredBuildCard(addDef)) return "card_retired_build";
+                        // BATON_08：普通建造牌重新进入牌组循环，事件加牌不再拦截。
                         deckCount += 1;
                         break;
                     }
@@ -1315,7 +1324,6 @@ namespace WarIsland.Model
                     {
                         CardDef card = CardDefFor(op.CardId);
                         if (card == null) break;
-                        if (CardPool.IsRetiredBuildCard(card)) break;   // CAMP_REFORGE_06B：普通建造牌不得经任何渠道回流牌组
                         Deck.Add(new RunCard { CardId = card.Id, Upgraded = false });
                         outcome.CardId = card.Id;
                         break;
@@ -1492,7 +1500,12 @@ namespace WarIsland.Model
             if (chance <= 0) return;
             if (_rng.RangeInt(1, 100) > chance) return;
             string levelId;
-            if (op.Elite && !string.IsNullOrEmpty(Config.Map.Generator.EliteLevel))
+            if (op.Elite && Config.Map.Generator.EliteLevels.Count > 0)
+            {
+                var elites = Config.Map.Generator.EliteLevels;
+                levelId = elites[_rng.RangeInt(0, elites.Count - 1)];
+            }
+            else if (op.Elite && !string.IsNullOrEmpty(Config.Map.Generator.EliteLevel))
             {
                 levelId = Config.Map.Generator.EliteLevel;
             }
@@ -1592,19 +1605,6 @@ namespace WarIsland.Model
             return candidates[_rng.RangeInt(0, candidates.Count - 1)];
         }
 
-        private int PickRandomUpgradableIndex()
-        {
-            var indexes = new List<int>();
-            for (int i = 0; i < Deck.Count; i++)
-            {
-                if (Deck[i].Upgraded) continue;
-                CardDef def = CardDefFor(Deck[i].CardId);
-                if (def != null && def.HasUpgrade) indexes.Add(i);
-            }
-            if (indexes.Count == 0) return -1;
-            return indexes[_rng.RangeInt(0, indexes.Count - 1)];
-        }
-
         public void LeaveEvent()
         {
             if (Event == null) return;
@@ -1619,8 +1619,11 @@ namespace WarIsland.Model
         public int CampfireHealAmount =>
             (int)Math.Round(MaxHp * Config.RestRatio, MidpointRounding.AwayFromZero);
 
-        /// <summary>营火是否已经用掉了这一次选择（休整 / 锻造 / 付费研究 三选一）。</summary>
-        public bool CampfireActed => Campfire != null && (Campfire.Rested || Campfire.Forged || Campfire.Researched);
+        /// <summary>
+        /// 营火主行动是否已用掉（BATON_06B：休整 / 免费科研 二选一，互斥一次）。
+        /// 工程整备不计入、不消耗行动，休整/科研前后都可使用。
+        /// </summary>
+        public bool CampfireActed => Campfire != null && (Campfire.Rested || Campfire.Researched);
 
         public RunActionResult RestAtCampfire()
         {
@@ -1633,24 +1636,12 @@ namespace WarIsland.Model
             return RunActionResult.Success("", healed);
         }
 
-        public RunActionResult ForgeAtCampfire(int deckIndex)
-        {
-            if (Campfire == null) return RunActionResult.Fail("no_campfire");
-            if (CampfireActed) return RunActionResult.Fail("campfire_done");
-            if (deckIndex < 0 || deckIndex >= Deck.Count) return RunActionResult.Fail("deck_index");
-            RunCard card = Deck[deckIndex];
-            if (card.Upgraded) return RunActionResult.Fail("already_upgraded");
-            CardDef def = CardDefFor(card.CardId);
-            if (def == null || !def.HasUpgrade) return RunActionResult.Fail("no_upgrade");
-            card.Upgraded = true;
-            Campfire.Forged = true;
-            Campfire.ForgedCardId = card.CardId;
-            return RunActionResult.Success(card.CardId);
-        }
+        // BATON_06B：ForgeAtCampfire 已物理移除（卡牌升级退出正式玩法）。
+        // 旧 RunCampfireState.Forged / ForgedCardId 字段仅作 schema 兼容保留，永不写入。
 
         /// <summary>
-        /// **营火第三选：付费研究**（BATON_E）：花金币研究一条当前可研究的科技。
-        /// 与休整 / 锻造严格三选一（研究完这一段营火就结束），且前置链必须已满足。
+        /// **营火主行动之二：免费科研**（BATON_06B）：研究一条当前可研究的科技。
+        /// 与休整严格二选一（研究完这一段营火主行动即结束），费用来自 `run_config.campfire.research_cost`（正式 = 0）。
         /// </summary>
         public RunActionResult ResearchAtCampfire(string techId)
         {
@@ -1658,7 +1649,7 @@ namespace WarIsland.Model
             if (CampfireActed) return RunActionResult.Fail("campfire_done");
             TechDef def = EligibleTech(techId);
             if (def == null) return RunActionResult.Fail("tech_unavailable");
-            int price = Math.Max(def.Cost, 0);
+            int price = Math.Max(Config.CampfireResearchCost, 0);
             if (Gold < price) return RunActionResult.Fail("no_gold");
             Gold -= price;
             ResearchedTechs.Add(def.Id);
@@ -1672,6 +1663,107 @@ namespace WarIsland.Model
             if (Campfire == null) return;
             CompleteActiveNode();
             Campfire = null;
+        }
+
+        // =================================================================
+        // BATON_08：宝箱房（固定里程碑层）—— 金币 + 建筑牌三选一（可跳过）
+        // =================================================================
+        /// <summary>BATON_09A：宝箱建筑牌候选与 CardPool.BuildCardCandidates 共用唯一实现（哨塔建造牌 camp_active=false 已被排除）。</summary>
+        private List<CardDef> BuildingCardPool()
+        {
+            return CardPool.BuildCardCandidates(Planning);
+        }
+
+        private RunChestState BuildChest(RunNode node)
+        {
+            var state = new RunChestState { NodeId = node.Id };
+            int[] range = Config.ChestGold;
+            int gold = range != null && range.Length == 2
+                ? _rng.RangeInt(Math.Max(range[0], 0), Math.Max(range[1], range[0]))
+                : 0;
+
+            // 建筑牌三选一：每格独立从可用 build_* 随机抽取（允许重复出现）。
+            List<CardDef> pool = BuildingCardPool();
+            int want = Math.Max(Config.BuildingCardChoices, 0);
+            for (int i = 0; i < want && pool.Count > 0; i++)
+            {
+                CardDef pick = pool[_rng.RangeInt(0, pool.Count - 1)];
+                state.CardChoices.Add(pick.Id);
+            }
+            if (state.CardChoices.Count == 0) state.Resolved = true;
+            state.Gold = gold;
+            ClaimChestGoldInternal(state);
+            return state;
+        }
+
+        /// <summary>领取宝箱金币（进入宝箱房时已自动领取；重复调用返回 0）。</summary>
+        public int ClaimChestGold()
+        {
+            if (Chest == null || Chest.GoldClaimed) return 0;
+            return ClaimChestGoldInternal(Chest);
+        }
+
+        private int ClaimChestGoldInternal(RunChestState state)
+        {
+            state.GoldClaimed = true;
+            if (state.Gold <= 0) return 0;
+            Gold += state.Gold;
+            GoldEarned += state.Gold;
+            return state.Gold;
+        }
+
+        /// <summary>宝箱三选一：选一张建筑牌直接加入远征牌组。</summary>
+        public RunActionResult ChooseChestCard(int index)
+        {
+            if (Chest == null) return RunActionResult.Fail("no_chest");
+            if (Chest.Resolved) return RunActionResult.Fail("chest_resolved");
+            if (Chest.CardChoices.Count == 0) return RunActionResult.Fail("no_card_available");
+            if (index < 0 || index >= Chest.CardChoices.Count) return RunActionResult.Fail("chest_index");
+            string id = Chest.CardChoices[index];
+            if (!Planning.Cards.TryGetValue(id, out CardDef def)) return RunActionResult.Fail("card_unknown");
+            Deck.Add(new RunCard { CardId = def.Id, Upgraded = false });
+            Chest.PickedCardId = id;
+            Chest.PickedIndex = index;
+            Chest.Resolved = true;
+            return RunActionResult.Success(id, index);
+        }
+
+        /// <summary>跳过宝箱建筑牌选择：不损失金币、不选牌，正常离场。</summary>
+        public RunActionResult SkipChestCards()
+        {
+            if (Chest == null) return RunActionResult.Fail("no_chest");
+            if (Chest.Resolved) return RunActionResult.Fail("chest_resolved");
+            ClaimChestGold();
+            Chest.Skipped = true;
+            Chest.Resolved = true;
+            return RunActionResult.Success("", 0);
+        }
+
+        /// <summary>离开宝箱房：金币自动入账；未选牌视为跳过（绝不卡流程）。</summary>
+        public void LeaveChest()
+        {
+            if (Chest == null) return;
+            ClaimChestGold();
+            if (!Chest.Resolved)
+            {
+                Chest.Skipped = true;
+                Chest.Resolved = true;
+            }
+            CompleteActiveNode();
+            Chest = null;
+        }
+
+        /// <summary>
+        /// **自检导航专用**：路过宝箱不吃金币、不拿牌、不消耗 RNG 后续影响，只按"已通过"记账并完成节点。
+        /// </summary>
+        public void SkipChestForNavigation()
+        {
+            if (Chest == null) return;
+            Chest.GoldClaimed = true;
+            Chest.Skipped = true;
+            Chest.Resolved = true;
+            CompleteActiveNode();
+            Chest = null;
         }
 
         private void CompleteActiveNode()
@@ -1786,7 +1878,8 @@ namespace WarIsland.Model
                     Index = i,
                     CardId = card.CardId,
                     Upgraded = card.Upgraded,
-                    CanUpgrade = !card.Upgraded && def != null && def.HasUpgrade,
+                    // BATON_06B：卡牌升级已退出正式玩法；字段保留（legacy 快照兼容），恒为 false。
+                    CanUpgrade = false,
                     EnchantmentId = card.EnchantmentId ?? "",
                 };
                 EnchantmentDef ench = Enchantments.Get(card.EnchantmentId);
@@ -1805,6 +1898,7 @@ namespace WarIsland.Model
                     row.Rarity = def.RarityOf(card.Upgraded);
                     row.CardType = def.CardType;
                     row.Lifecycle = def.Lifecycle;
+                    row.Ethereal = def.Ethereal;
                     row.CostCp = def.CostCpOf(card.Upgraded);
                     row.BuildingStar = def.BuildingStarOf(card.Upgraded);
                     row.NameKey = def.NameKeyOf(card.Upgraded);

@@ -44,12 +44,18 @@ namespace WarIsland.Model
 
             // -----------------------------------------------------------------
             // ② 每层节点类型
+            //    BATON_06B：chest_layers 是固定里程碑层（整层宝箱房），不参与随机权重与保底替换。
             // -----------------------------------------------------------------
+            var chestLayers = new HashSet<int>(gen.ChestLayers);
             var types = new List<List<string>>(layers + 1);
             types.Add(new List<string>()); // index 0 unused
             types.Add(Fill(RunConfig.TypeBattle, counts[1]));
             for (int layer = 2; layer <= layers - 2; layer++)
-                types.Add(RollLayer(rng, gen, layer, counts[layer], types[layer - 1]));
+            {
+                types.Add(chestLayers.Contains(layer)
+                    ? Fill(RunConfig.TypeChest, counts[layer])
+                    : RollLayer(rng, gen, layer, counts[layer], types[layer - 1]));
+            }
             types.Add(Fill(RunConfig.TypeCampfire, counts[layers - 1]));
             types.Add(Fill(RunConfig.TypeBoss, 1));
 
@@ -85,9 +91,13 @@ namespace WarIsland.Model
                             ? gen.StartLevels[index % Math.Max(gen.StartLevels.Count, 1)]
                             : gen.NormalLevel;
                     else if (type == RunConfig.TypeElite)
-                        node.LevelId = gen.EliteLevel;
+                        node.LevelId = gen.EliteLevels.Count > 0
+                            ? gen.EliteLevels[rng.RangeInt(0, gen.EliteLevels.Count - 1)]
+                            : gen.EliteLevel;
                     else if (type == RunConfig.TypeBoss)
-                        node.LevelId = gen.BossLevel;
+                        node.LevelId = gen.BossLevels.Count > 0
+                            ? gen.BossLevels[rng.RangeInt(0, gen.BossLevels.Count - 1)]
+                            : gen.BossLevel;
                     nodes.Add(node);
                     byLayer[layer].Add(node);
                 }
@@ -188,6 +198,7 @@ namespace WarIsland.Model
             {
                 if (type == RunConfig.TypeElite && (layer < eliteMin || layer > eliteMax)) continue;
                 if (type == RunConfig.TypeCampfire && layer > layers - 3) continue;
+                if (types[layer].Contains(RunConfig.TypeChest)) continue;
                 if (NeighborHas(types, layer, type)) continue;
                 candidates.Add(layer);
             }
@@ -207,6 +218,7 @@ namespace WarIsland.Model
                 var candidates = new List<int>();
                 for (int layer = 2; layer <= layers - 2; layer++)
                 {
+                    if (types[layer].Contains(RunConfig.TypeChest)) continue;
                     foreach (string t in types[layer])
                     {
                         if (t != type)
@@ -231,7 +243,8 @@ namespace WarIsland.Model
                 if (types[layer].Contains(RunConfig.TypeBattle)) return;
             }
             var candidates = new List<int>();
-            for (int layer = 2; layer <= layers - 2; layer++) candidates.Add(layer);
+            for (int layer = 2; layer <= layers - 2; layer++)
+                if (!types[layer].Contains(RunConfig.TypeChest)) candidates.Add(layer);
             if (candidates.Count == 0) return;
             int chosen = candidates[rng.RangeInt(0, candidates.Count - 1)];
             ReplaceOne(rng, types[chosen], RunConfig.TypeBattle);
@@ -247,7 +260,7 @@ namespace WarIsland.Model
             if (candidates.Count == 0)
             {
                 for (int i = 0; i < row.Count; i++)
-                    if (row[i] != type) candidates.Add(i);
+                    if (row[i] != type && row[i] != RunConfig.TypeChest) candidates.Add(i);
             }
             if (candidates.Count == 0) return false;
             row[candidates[rng.RangeInt(0, candidates.Count - 1)]] = type;

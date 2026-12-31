@@ -45,7 +45,6 @@
 [ext_resource type="PackedScene" path="res://Screens/hud/卡牌关键词提示.tscn" id="52_kw_tip"]
 [ext_resource type="PackedScene" path="res://Screens/hud/HandCardPicker.tscn" id="47_picker"]
 [ext_resource type="PackedScene" path="res://Screens/hud/PermanentBadge.tscn" id="48_badge"]
-[ext_resource type="PackedScene" path="res://Screens/hud/蓝图栏.tscn" id="51_bpbar"]
 [ext_resource type="Texture2D" path="res://Content/ui/fx/enemy_hit_flash.svg" id="47_avatar_flash"]
 [ext_resource type="StyleBox" path="res://Content/ui/styles/hp_trail.tres" id="49_hp_trail"]
 [ext_resource type="Texture2D" path="res://Content/ui/textures/avatar_shatter_mask.png" id="50_shatter"]
@@ -618,7 +617,7 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -238.0
+offset_left = -222.0
 offset_top = -256.0
 offset_bottom = -16.0
 offset_right = -18.0
@@ -663,7 +662,7 @@ size_flags_vertical = 8
 focus_mode = 0
 theme_override_styles/normal = ExtResource("28_plaque_n")
 theme_override_styles/hover = ExtResource("29_plaque_h")
-theme_override_styles/pressed = ExtResource("28_plaque_n")
+theme_override_styles/pressed = ExtResource("30_plaque_p")
 theme_override_styles/focus = ExtResource("28_plaque_n")
 tooltip_text = ""
 
@@ -708,7 +707,7 @@ size_flags_horizontal = 8
 focus_mode = 0
 theme_override_styles/normal = ExtResource("28_plaque_n")
 theme_override_styles/hover = ExtResource("29_plaque_h")
-theme_override_styles/pressed = ExtResource("28_plaque_n")
+theme_override_styles/pressed = ExtResource("30_plaque_p")
 theme_override_styles/focus = ExtResource("28_plaque_n")
 tooltip_text = ""
 
@@ -778,10 +777,6 @@ mouse_filter = 2
 script = ExtResource("10_hand")
 
 [node name="CardAnimationLayer" parent="." instance=ExtResource("11_anim")]
-unique_name_in_owner = true
-layout_mode = 1
-
-[node name="BlueprintBar" parent="." instance=ExtResource("51_bpbar")]
 unique_name_in_owner = true
 layout_mode = 1
 

@@ -25,6 +25,12 @@ namespace WarIsland.Model
         public string Unit = "";
         public int Count = 1;
         public int Star = 1;
+        /// <summary>BATON_06PD：该批单兵归属的敌人本体 id（top-to-bottom 顺序与击杀归因用；空 = 旧波次/无本体）。</summary>
+        public string OwnerCore = "";
+        /// <summary>BATON_06PD：本轮临时攻击加成（war_drum / bloodlust；只活本轮战斗，不写回本体状态）。</summary>
+        public int TempAttackBonus;
+        /// <summary>BATON_06PD：该批单兵是否启用史莱姆分裂链（由持有 slime_split 的本体产出时打开）。</summary>
+        public bool SplitEnabled;
     }
 
     public sealed class Wave

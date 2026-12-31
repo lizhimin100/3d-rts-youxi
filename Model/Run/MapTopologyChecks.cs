@@ -50,7 +50,7 @@ namespace WarIsland.Model
                 var errors = new List<string>();
                 int crossings = CheckCrossings(nodes, errors);
                 int isolated = CheckConnectivity(nodes, errors);
-                int layerTypeBad = CheckLayerTypes(nodes, seed, errors);
+                int layerTypeBad = CheckLayerTypes(nodes, seed, gen, errors);
                 int ruleBad = CheckTypeRules(nodes, errors);
                 int eventBad = CheckEvents(nodes, eventIds, errors);
                 totalCross += crossings;
@@ -67,7 +67,7 @@ namespace WarIsland.Model
                 if (errors.Count == 0)
                 {
                     report.Pass($"MapTopology：seed={seed} nodes={nodes.Count} edges={CountEdges(nodes)} " +
-                                "crossings=0 isolated=0 L1=battle L8=campfire L9=boss");
+                                "crossings=0 isolated=0 L1=battle L8=campfire L9=boss chest=layers");
                 }
                 else
                 {
@@ -78,7 +78,7 @@ namespace WarIsland.Model
             report.Expect(totalCross == 0, "MapTopology：50 个种子 0 条交叉边", $"crossings={totalCross}");
             report.Expect(totalIsolated == 0, "MapTopology：50 个种子 0 个孤立 / 死路节点", $"isolated={totalIsolated}");
             report.Expect(totalLayerTypeBad == 0,
-                "MapTopology：L1 全普通战 / L8 全营火 / L9 唯一黑铁领主", $"bad={totalLayerTypeBad}");
+                "MapTopology：L1 全普通战 / L8 全营火 / L9 唯一黑铁领主 / chest_layers 整层宝箱", $"bad={totalLayerTypeBad}");
             report.Expect(totalRuleBad == 0,
                 "MapTopology：精英 4~7 层且不连层 / 商店与营火不连层", $"bad={totalRuleBad}");
             report.Expect(totalEventBad == 0,
@@ -229,7 +229,7 @@ namespace WarIsland.Model
             return bad;
         }
 
-        private static int CheckLayerTypes(List<RunNode> nodes, int seed, List<string> errors)
+        private static int CheckLayerTypes(List<RunNode> nodes, int seed, RunMapGeneratorDef gen, List<string> errors)
         {
             int bad = 0;
             var byLayer = GroupByLayer(nodes);
@@ -248,10 +248,38 @@ namespace WarIsland.Model
                 errors.Add($"L9 boss={boss} 节点数={byLayer[9].Count}（应唯一）");
                 bad += 1;
             }
-            else if (byLayer[9][0].LevelId != "level_t1_05_black_iron_lord")
+            else
             {
-                errors.Add($"L9 关卡={byLayer[9][0].LevelId}（应为黑铁领主）");
-                bad += 1;
+                bool bossInPool = false;
+                if (gen.BossLevels.Count > 0)
+                {
+                    for (int bi = 0; bi < gen.BossLevels.Count; bi++)
+                        if (gen.BossLevels[bi] == byLayer[9][0].LevelId) bossInPool = true;
+                }
+                else bossInPool = byLayer[9][0].LevelId == gen.BossLevel;
+                if (!bossInPool)
+                {
+                    errors.Add($"L9 关卡={byLayer[9][0].LevelId}（应为配置的 Boss 关卡池）");
+                    bad += 1;
+                }
+            }
+            // BATON_06B：固定里程碑层整层宝箱；其它层零宝箱。
+            for (int layer = 1; layer < byLayer.Count; layer++)
+            {
+                bool shouldChest = gen.ChestLayers != null && gen.ChestLayers.Contains(layer);
+                foreach (RunNode node in byLayer[layer])
+                {
+                    if (shouldChest && node.Type != RunConfig.TypeChest)
+                    {
+                        errors.Add($"L{layer} 应为宝箱层，却出现 {node.Type}");
+                        bad += 1;
+                    }
+                    if (!shouldChest && node.Type == RunConfig.TypeChest)
+                    {
+                        errors.Add($"L{layer} 不在 chest_layers 却出现宝箱");
+                        bad += 1;
+                    }
+                }
             }
             return bad;
         }

@@ -87,6 +87,8 @@ namespace WarIsland.Model
         public int SourceBuildingId;
         public int SourceTile;
         public int SourceStar = 1;
+        /// <summary>0 = 建筑被动 grant_capability 授予；>0 = 来自某地块绑定主动策略实例（InstanceId）。</summary>
+        public int TileInstanceId;
     }
 
     /// <summary>
@@ -102,7 +104,12 @@ namespace WarIsland.Model
         public string ToDef = "";
         public int ToStar = 1;
         public string StrategyId = "";
+        public string StrategyLabel = "";
         public string TargetCapability = "";
+        /// <summary>building / tile（来源是建筑绑定策略还是地块绑定实例）。</summary>
+        public string SourceKind = "building";
+        /// <summary>来源地块实例 id（SourceKind=tile 时有效；0 = 非实例）。</summary>
+        public int SourceInstanceId;
         /// <summary>按来源星级解析后的效果清单（只读副本）。</summary>
         public readonly List<StrategyEffect> Effects = new List<StrategyEffect>();
     }
@@ -223,6 +230,7 @@ namespace WarIsland.Model
                         SourceBuildingId = src.SourceBuildingId,
                         SourceTile = src.SourceTile,
                         SourceStar = src.SourceStar,
+                        TileInstanceId = src.TileInstanceId,
                     });
                 }
                 else if (src.Count > hit.Count)
@@ -311,20 +319,25 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 求当前棋盘上每一格的被动策略加成。
-        /// <paramref name="trigger"/> 决定哪些被动策略生效（训练用 on_recruit）。
+        /// 求当前棋盘上每一格的被动策略加成 + 地块绑定策略授予（建筑绑定 + 地块绑定统一真源）。
+        /// <paramref name="trigger"/> 决定哪些被动策略生效（征募用 on_recruit）。
+        /// 本方法**纯只读**：绝不修改任何 TileStrategyInstance 的轮数或次数（预览安全）。
         /// </summary>
         public static Dictionary<int, CellBuff> Evaluate(
             PlanningConfig cfg,
             BoardArena arena,
             IReadOnlyList<BoardBuilding> buildings,
-            string trigger)
+            string trigger,
+            IReadOnlyList<TileStrategyInstance> tileStrategies = null,
+            int formalRecruitsThisRound = 0,
+            ICollection<int> enabledTileInstanceIds = null)
         {
             var map = new Dictionary<int, CellBuff>();
             if (cfg == null || buildings == null) return map;
 
             foreach (BoardBuilding b in buildings)
             {
+                if (b == null) continue;
                 if (!cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) continue;
 
                 CellBuff self = BuffAt(map, b.Tile);
@@ -335,28 +348,82 @@ namespace WarIsland.Model
                     if (!cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
                     if (!sdef.IsPassive) continue;
                     if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
+                    if (sdef.FirstPerRound && formalRecruitsThisRound > 0) continue;
 
-                    List<int> cells = ResolveTargets(cfg, arena, buildings, b, sdef);
+                    List<int> cells = ResolveTargets(cfg, arena, buildings, b.Tile, sdef, 0);
                     for (int c = 0; c < cells.Count; c++)
-                        ApplyEffects(BuffAt(map, cells[c]), sdef, b.Star, b);
+                        ApplyEffects(BuffAt(map, cells[c]), sdef, b.Star, b.DefId, b.Id, b.Tile, 0);
+                }
+            }
+
+            if (tileStrategies != null)
+            {
+                foreach (TileStrategyInstance inst in tileStrategies)
+                {
+                    if (!IsTileInstanceEnabled(inst, enabledTileInstanceIds)) continue;
+                    if (!cfg.TileStrategyTable.TryGetValue(inst.StrategyId, out TileStrategyDef sdef)) continue;
+                    if (sdef.FirstPerRound && formalRecruitsThisRound > 0) continue;
+                    string srcDef = string.IsNullOrEmpty(inst.SourceBuilding) ? "tile_strategy" : inst.SourceBuilding;
+
+                    if (sdef.IsPassive)
+                    {
+                        BuffAt(map, inst.Tile).Tags.Add(sdef.Id);
+                        if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
+                        List<int> cells = ResolveTargets(cfg, arena, buildings, inst.Tile, sdef, inst.TargetTile);
+                        for (int c = 0; c < cells.Count; c++)
+                            ApplyEffects(BuffAt(map, cells[c]), sdef, inst.Star, srcDef, -inst.InstanceId, inst.Tile, inst.InstanceId);
+                    }
+                    else if (sdef.IsActive)
+                    {
+                        // 地块绑定的主动策略实例：向目标格登记主动命令资格（BestGrant 取最高档，不给额外行动）。
+                        List<int> cells = ResolveTargets(cfg, arena, buildings, inst.Tile, sdef, inst.TargetTile);
+                        string unitId = GrantUnitOf(sdef);
+                        foreach (int tc in cells)
+                        {
+                            CellBuff tb = BuffAt(map, tc);
+                            tb.Tags.Add(sdef.Id);
+                            AddGrant(tb, sdef.Id, unitId, Math.Max(inst.Star, 1), srcDef, -inst.InstanceId, inst.Tile, inst.Star, inst.InstanceId);
+                        }
+                    }
                 }
             }
             return map;
         }
 
+        private static bool IsTileInstanceEnabled(TileStrategyInstance inst, ICollection<int> enabledIds)
+        {
+            if (inst == null || inst.Tile <= 0 || string.IsNullOrEmpty(inst.StrategyId)) return false;
+            if (inst.UsesRemaining.HasValue && inst.UsesRemaining.Value <= 0) return false;
+            if (enabledIds != null && !enabledIds.Contains(inst.InstanceId)) return false;
+            return true;
+        }
+
+        private static string GrantUnitOf(TileStrategyDef sdef)
+        {
+            if (sdef == null) return "";
+            if (!string.IsNullOrEmpty(sdef.DisplayUnit)) return sdef.DisplayUnit;
+            for (int i = 0; i < sdef.UnitIds.Count; i++)
+                if (!string.IsNullOrEmpty(sdef.UnitIds[i])) return sdef.UnitIds[i];
+            return "";
+        }
+
         /// <summary>
-        /// 求当前棋盘的全部**正式支援关系**（被动策略在触发时机记到哪一格 / 带了哪些解析后效果）。
-        /// 产线求值、格子情报、拖拽预览与自检都读这一份；`onlyFromTile > 0` = 只看某来源格。
+        /// 正式支援关系清单（建筑对建筑 + 地块绑定实例对建筑；自环与非占用目标格不进建筑支援链，
+        /// 空格 / 本格的【工事】指示由 Evaluate 的 CapabilityGrants / Tags 与 TileStrategyViews 表达）。
         /// </summary>
         public static List<SupportLink> Links(
             PlanningConfig cfg,
             BoardArena arena,
             IReadOnlyList<BoardBuilding> buildings,
             string trigger,
-            int onlyFromTile = 0)
+            int onlyFromTile = 0,
+            IReadOnlyList<TileStrategyInstance> tileStrategies = null,
+            int formalRecruitsThisRound = 0,
+            ICollection<int> enabledTileInstanceIds = null)
         {
             var links = new List<SupportLink>();
             if (cfg == null || arena == null || buildings == null) return links;
+
             foreach (BoardBuilding b in buildings)
             {
                 if (b == null || b.Tile <= 0) continue;
@@ -367,9 +434,11 @@ namespace WarIsland.Model
                     if (!cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
                     if (!sdef.IsPassive) continue;
                     if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
-                    List<int> targets = ResolveTargets(cfg, arena, buildings, b, sdef);
+                    if (sdef.FirstPerRound && formalRecruitsThisRound > 0) continue;
+                    List<int> targets = ResolveTargets(cfg, arena, buildings, b.Tile, sdef, 0);
                     for (int t = 0; t < targets.Count; t++)
                     {
+                        if (targets[t] == b.Tile) continue;   // 建筑对自身格不算跨建筑支援链
                         BoardBuilding to = FindBuilding(buildings, targets[t]);
                         if (to == null) continue;
                         var link = new SupportLink
@@ -381,7 +450,10 @@ namespace WarIsland.Model
                             ToDef = to.DefId,
                             ToStar = to.Star,
                             StrategyId = sdef.Id,
+                            StrategyLabel = sdef.Label,
                             TargetCapability = sdef.TargetCapability,
+                            SourceKind = "building",
+                            SourceInstanceId = 0,
                         };
                         IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(b.Star);
                         for (int e = 0; e < effects.Count; e++) link.Effects.Add(effects[e]);
@@ -389,21 +461,56 @@ namespace WarIsland.Model
                     }
                 }
             }
+
+            if (tileStrategies != null)
+            {
+                foreach (TileStrategyInstance inst in tileStrategies)
+                {
+                    if (!IsTileInstanceEnabled(inst, enabledTileInstanceIds)) continue;
+                    if (onlyFromTile > 0 && inst.Tile != onlyFromTile) continue;
+                    if (!cfg.TileStrategyTable.TryGetValue(inst.StrategyId, out TileStrategyDef sdef)) continue;
+                    if (!sdef.IsPassive) continue;
+                    if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
+                    if (sdef.FirstPerRound && formalRecruitsThisRound > 0) continue;
+                    List<int> targets = ResolveTargets(cfg, arena, buildings, inst.Tile, sdef, inst.TargetTile);
+                    for (int t = 0; t < targets.Count; t++)
+                    {
+                        BoardBuilding to = FindBuilding(buildings, targets[t]);
+                        if (to == null) continue;
+                        var link = new SupportLink
+                        {
+                            FromTile = inst.Tile,
+                            FromDef = inst.SourceBuilding ?? "",
+                            FromStar = inst.Star,
+                            ToTile = to.Tile,
+                            ToDef = to.DefId,
+                            ToStar = to.Star,
+                            StrategyId = sdef.Id,
+                            StrategyLabel = string.IsNullOrEmpty(inst.LabelOverride) ? sdef.Label : inst.LabelOverride,
+                            TargetCapability = sdef.TargetCapability,
+                            SourceKind = "tile",
+                            SourceInstanceId = inst.InstanceId,
+                        };
+                        IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(inst.Star);
+                        for (int e = 0; e < effects.Count; e++) link.Effects.Add(effects[e]);
+                        links.Add(link);
+                    }
+                }
+            }
+
             links.Sort((x, y) =>
             {
                 int c = arena.OrderOf(x.FromTile).CompareTo(arena.OrderOf(y.FromTile));
                 if (c != 0) return c;
-                return arena.OrderOf(x.ToTile).CompareTo(arena.OrderOf(y.ToTile));
+                c = arena.OrderOf(x.ToTile).CompareTo(arena.OrderOf(y.ToTile));
+                if (c != 0) return c;
+                c = string.CompareOrdinal(x.StrategyId, y.StrategyId);
+                if (c != 0) return c;
+                return x.SourceInstanceId.CompareTo(y.SourceInstanceId);
             });
             return links;
         }
 
-        /// <summary>
-        /// 一条被动策略的**目标格清单**（唯一判定口）：
-        ///   · `same_row_adjacent` —— 同排紧邻单格、左优先、首个满足 `target_capability` 的合法建筑；
-        ///     都不合法 = 空（不越格、不跨行、不环绕、不因目标已行动而改选）；
-        ///   · 其余作用域沿用 <see cref="ScopeCells"/>（self / same_row / 轴向邻居的独立语义不变）。
-        /// </summary>
         public static List<int> ResolveTargets(
             PlanningConfig cfg,
             BoardArena arena,
@@ -411,32 +518,94 @@ namespace WarIsland.Model
             BoardBuilding from,
             TileStrategyDef sdef)
         {
-            var list = new List<int>();
-            if (cfg == null || arena == null || buildings == null || from == null || sdef == null) return list;
-            if (sdef.TargetScope != StrategyScopes.SameRowAdjacent)
-                return ScopeCells(cfg, arena, from.Tile, sdef.TargetScope);
+            return from == null
+                ? new List<int>()
+                : ResolveTargets(cfg, arena, buildings, from.Tile, sdef, 0);
+        }
 
-            // 同排紧邻：左优先 → 右；跨行/越格/环绕一律不看。
-            int left = Grid9Topology.Left(from.Tile);
-            int right = Grid9Topology.Right(from.Tile);
-            int[] candidates = { left, right };
-            for (int i = 0; i < candidates.Length; i++)
+        /// <summary>
+        /// 一条策略（建筑绑定或地块绑定）的**目标格清单唯一判定口**。
+        /// 锚点统一为 fromTile（建筑格 / 实例宿主格）；targetTile 供 targeted_tile 显式指定目标使用。
+        ///   · self / self_only → 本格；
+        ///   · same_row_adjacent → 同排左右紧邻左优先单格（必须满足 target_capability，R1 原样保留）；
+        ///   · same_row_both_adjacent → 同排左右紧邻两格（cap 空 = 两格都覆盖，含空格；cap 非空 = 按能力筛建筑）；
+        ///   · self_and_same_row_both_adjacent → 本格 + 左右紧邻格（cap 空 = 全部覆盖，含空格与自身）；
+        ///   · same_row_leftmost / same_row_rightmost → 同排除本格外最左 / 最右合法格（取 1 格）；
+        ///   · same_row_all → 同排除本格外全部合法格；
+        ///   · cross_neighbors → 错位跨行直接邻居（A 排 ↔ 半格错位的 B 排；不含同排左右）；
+        ///   · targeted_tile → 显式 targetTile（未给时回落 fromTile）。
+        /// </summary>
+        public static List<int> ResolveTargets(
+            PlanningConfig cfg,
+            BoardArena arena,
+            IReadOnlyList<BoardBuilding> buildings,
+            int fromTile,
+            TileStrategyDef sdef,
+            int targetTile = 0)
+        {
+            var list = new List<int>();
+            if (cfg == null || arena == null || sdef == null || fromTile <= 0 || !arena.IsActive(fromTile)) return list;
+            string scope = sdef.TargetScope;
+            string cap = sdef.TargetCapability;
+
+            if (scope == StrategyScopes.SameRowAdjacent)
             {
-                int tile = candidates[i];
-                if (tile <= 0 || tile == from.Tile || !arena.IsActive(tile)) continue;
-                BoardBuilding target = FindBuilding(buildings, tile);
-                if (target == null) continue;
-                if (!cfg.Buildings.TryGetValue(target.DefId, out BuildingDef targetDef)) continue;
-                // 资格只看目标建筑的**固有**能力（装载时派生），绝不读临时授予 → 无递归。
-                if (!targetDef.HasCapability(sdef.TargetCapability)) continue;
-                list.Add(tile);
-                break;
+                int[] candidates = { Grid9Topology.Left(fromTile), Grid9Topology.Right(fromTile) };
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    int t = candidates[i];
+                    if (t <= 0 || t == fromTile || !arena.IsActive(t)) continue;
+                    if (!MatchesCapability(cfg, buildings, t, cap)) continue;
+                    list.Add(t);
+                    break;
+                }
+                return list;
+            }
+
+            if (scope == StrategyScopes.TargetedTile)
+            {
+                int tt = targetTile > 0 ? targetTile : fromTile;
+                if (tt > 0 && arena.IsActive(tt) && MatchesCapability(cfg, buildings, tt, cap)) list.Add(tt);
+                return list;
+            }
+
+            if (scope == StrategyScopes.SameRowLeftmost || scope == StrategyScopes.SameRowRightmost)
+            {
+                int row = arena.RowOf(fromTile);
+                if (row < 0) return list;
+                bool leftmost = scope == StrategyScopes.SameRowLeftmost;
+                for (int step = 0; step < Grid9Topology.MaxCols; step++)
+                {
+                    int col = leftmost ? step : Grid9Topology.MaxCols - 1 - step;
+                    int t = arena.TileAt(col, row);
+                    if (t <= 0 || t == fromTile || !arena.IsActive(t)) continue;
+                    if (!MatchesCapability(cfg, buildings, t, cap)) continue;
+                    list.Add(t);
+                    break;
+                }
+                return list;
+            }
+
+            foreach (int t in ScopeCells(cfg, arena, fromTile, scope))
+            {
+                if (MatchesCapability(cfg, buildings, t, cap)) list.Add(t);
             }
             return list;
         }
 
+        private static bool MatchesCapability(PlanningConfig cfg, IReadOnlyList<BoardBuilding> buildings, int tile, string cap)
+        {
+            if (string.IsNullOrEmpty(cap)) return true;
+            BoardBuilding target = FindBuilding(buildings, tile);
+            if (target == null) return false;
+            if (!cfg.Buildings.TryGetValue(target.DefId, out BuildingDef def)) return false;
+            // 只读目标建筑固有能力（装载时派生），绝不读临时授予 → 无递归。
+            return def.HasCapability(cap);
+        }
+
         private static BoardBuilding FindBuilding(IReadOnlyList<BoardBuilding> buildings, int tile)
         {
+            if (buildings == null) return null;
             for (int i = 0; i < buildings.Count; i++)
             {
                 BoardBuilding b = buildings[i];
@@ -446,8 +615,8 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// 单点贡献：`fromTile` 上的建筑在 `trigger` 时给 `toTile` 记了哪些账（没有 = 空 CellBuff）。
-        /// 规划期的「邻格效果预览」只点亮**真的给了我加成**的那几格。
+        /// 单点贡献：`fromTile` 上的建筑 / 地块绑定实例在 `trigger` 时给 `toTile` 记了哪些账。
+        /// 与 Evaluate 共用同一份 ResolveTargets + ApplyEffects（含 FirstPerRound 就绪条件）。
         /// </summary>
         public static CellBuff Contribution(
             PlanningConfig cfg,
@@ -455,64 +624,131 @@ namespace WarIsland.Model
             IReadOnlyList<BoardBuilding> buildings,
             int fromTile,
             int toTile,
-            string trigger)
+            string trigger,
+            IReadOnlyList<TileStrategyInstance> tileStrategies = null,
+            int formalRecruitsThisRound = 0)
         {
             var buff = new CellBuff();
             if (cfg == null || arena == null || buildings == null ||
                 fromTile <= 0 || toTile <= 0 || fromTile == toTile)
                 return buff;
 
-            BoardBuilding b = null;
-            for (int i = 0; i < buildings.Count; i++)
+            BoardBuilding b = FindBuilding(buildings, fromTile);
+            if (b != null && cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def))
             {
-                if (buildings[i] != null && buildings[i].Tile == fromTile) { b = buildings[i]; break; }
+                for (int i = 0; i < def.Strategies.Count; i++)
+                {
+                    if (!cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
+                    if (!sdef.IsPassive) continue;
+                    if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
+                    if (sdef.FirstPerRound && formalRecruitsThisRound > 0) continue;
+                    List<int> cells = ResolveTargets(cfg, arena, buildings, b.Tile, sdef, 0);
+                    if (!cells.Contains(toTile)) continue;
+                    ApplyEffects(buff, sdef, b.Star, b.DefId, b.Id, b.Tile, 0);
+                }
             }
-            if (b == null || !cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def)) return buff;
 
-            for (int i = 0; i < def.Strategies.Count; i++)
+            if (tileStrategies != null)
             {
-                if (!cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef sdef)) continue;
-                if (!sdef.IsPassive) continue;
-                if (!string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
-                List<int> cells = ResolveTargets(cfg, arena, buildings, b, sdef);
-                if (!cells.Contains(toTile)) continue;
-                ApplyEffects(buff, sdef, b.Star, b);
+                foreach (TileStrategyInstance inst in tileStrategies)
+                {
+                    if (!IsTileInstanceEnabled(inst, null) || inst.Tile != fromTile) continue;
+                    if (!cfg.TileStrategyTable.TryGetValue(inst.StrategyId, out TileStrategyDef sdef)) continue;
+                    if (!sdef.IsPassive || !string.Equals(sdef.TriggerEvent, trigger, StringComparison.Ordinal)) continue;
+                    if (sdef.FirstPerRound && formalRecruitsThisRound > 0) continue;
+                    List<int> cells = ResolveTargets(cfg, arena, buildings, inst.Tile, sdef, inst.TargetTile);
+                    if (!cells.Contains(toTile)) continue;
+                    string srcDef = string.IsNullOrEmpty(inst.SourceBuilding) ? "tile_strategy" : inst.SourceBuilding;
+                    ApplyEffects(buff, sdef, inst.Star, srcDef, -inst.InstanceId, inst.Tile, inst.InstanceId);
+                }
             }
             return buff;
         }
 
         /// <summary>
-        /// 作用域 → 目标格清单（self = 本格；same_row = 整行全宽；其余走棋盘二维邻接）。
-        /// `same_row_adjacent` 需要目标建筑能力（见 <see cref="ResolveTargets"/>），这里返回空。
+        /// 作用域 → 几何目标格清单（不含 target_capability 筛选；能力筛选由 ResolveTargets 统一叠加）。
+        /// same_row_adjacent 必须走 ResolveTargets（左优先单格）故这里返回空；cross_neighbors = 错位跨行直接邻居。
         /// </summary>
         public static List<int> ScopeCells(PlanningConfig cfg, BoardArena arena, int tile, string scope)
         {
             var list = new List<int>();
-            if (tile <= 0 || arena == null) return list;
-            if (scope == StrategyScopes.SameRowAdjacent) return list;
-            if (scope == StrategyScopes.Self)
+            if (tile <= 0 || arena == null || !arena.IsActive(tile)) return list;
+
+            if (scope == StrategyScopes.Self || scope == StrategyScopes.SelfOnly || scope == StrategyScopes.TargetedTile)
             {
                 list.Add(tile);
                 return list;
             }
+            if (scope == StrategyScopes.SameRowAdjacent) return list;
+
             if (scope == StrategyScopes.SameRow)
             {
-                // BATON_12：整行 = 该建筑所在 row 的全部格子（含本格），按列序返回。
                 int row = arena.RowOf(tile);
                 if (row < 0) return list;
-                int cols = cfg != null && cfg.Cols > 0 ? cfg.Cols : 6;
+                int cols = cfg != null && cfg.Cols > 0 ? cfg.Cols : Grid9Topology.MaxCols;
                 for (int col = 0; col < cols; col++)
                 {
                     int t = arena.TileAt(col, row);
-                    if (t > 0) list.Add(t);
+                    if (t > 0 && arena.IsActive(t)) list.Add(t);
                 }
                 return list;
             }
+            if (scope == StrategyScopes.SameRowBothAdjacent)
+            {
+                AddIfActive(list, arena, Grid9Topology.Left(tile));
+                AddIfActive(list, arena, Grid9Topology.Right(tile));
+                SortByOrder(arena, list);
+                return list;
+            }
+            if (scope == StrategyScopes.SelfAndSameRowBothAdjacent)
+            {
+                AddIfActive(list, arena, tile);
+                AddIfActive(list, arena, Grid9Topology.Left(tile));
+                AddIfActive(list, arena, Grid9Topology.Right(tile));
+                SortByOrder(arena, list);
+                return list;
+            }
+            if (scope == StrategyScopes.SameRowLeftmost ||
+                scope == StrategyScopes.SameRowRightmost ||
+                scope == StrategyScopes.SameRowAll)
+            {
+                int row = arena.RowOf(tile);
+                if (row < 0) return list;
+                bool leftmost = scope != StrategyScopes.SameRowRightmost;
+                for (int step = 0; step < Grid9Topology.MaxCols; step++)
+                {
+                    int col = leftmost ? step : Grid9Topology.MaxCols - 1 - step;
+                    int t = arena.TileAt(col, row);
+                    if (t <= 0 || t == tile || !arena.IsActive(t)) continue;
+                    list.Add(t);
+                    if (scope != StrategyScopes.SameRowAll) break;
+                }
+                SortByOrder(arena, list);
+                return list;
+            }
+            if (scope == StrategyScopes.CrossNeighbors)
+            {
+                foreach (int n in Grid9Topology.CrossNeighbors(tile)) AddIfActive(list, arena, n);
+                SortByOrder(arena, list);
+                return list;
+            }
+
             string axis = StrategyScopes.AxisOf(scope);
             if (string.IsNullOrEmpty(axis)) return list;
-            list.AddRange(Neighbors(cfg, arena, tile, axis, 1));
-            list.RemoveAll(x => x <= 0 || x == tile);
+            foreach (int n in Neighbors(cfg, arena, tile, axis, 1))
+                if (n > 0 && n != tile && arena.IsActive(n)) list.Add(n);
+            SortByOrder(arena, list);
             return list;
+        }
+
+        private static void AddIfActive(List<int> list, BoardArena arena, int tile)
+        {
+            if (tile > 0 && arena.IsActive(tile) && !list.Contains(tile)) list.Add(tile);
+        }
+
+        private static void SortByOrder(BoardArena arena, List<int> list)
+        {
+            list.Sort((a, b) => arena.OrderOf(a).CompareTo(arena.OrderOf(b)));
         }
 
         /// <summary>`GetNeighbors(col,row,AxisMask)` 的棋盘层入口（带半径）。</summary>
@@ -532,7 +768,8 @@ namespace WarIsland.Model
             return list;
         }
 
-        private static void ApplyEffects(CellBuff buff, TileStrategyDef sdef, int star, BoardBuilding from)
+        private static void ApplyEffects(CellBuff buff, TileStrategyDef sdef, int star,
+            string sourceDef, int sourceId, int sourceTile, int tileInstanceId)
         {
             if (buff == null || sdef == null) return;
             IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(star);
@@ -550,18 +787,15 @@ namespace WarIsland.Model
                         }
                         break;
                     case StrategyOps.ExternalAdd:
-                        // CAMP_REFORGE_05A：外部追加 = 固定兵种 + 固定人数（不是"每条结果 +N 人"）。
-                        // 来源建筑实例一起记进账本，快照与预览才能说清"这 2 名步兵是这座农场给的"。
+                        // 外部追加：每个独立实例各记一条来源账（SourceId 用实例唯一负数 id，永不互相吞并）。
                         buff.ExternalAdds.Add(new StrategyExternalAdd
                         {
                             UnitId = e.UnitId,
                             Count = Math.Max(e.Count, 1),
-                            SourceBuilding = from != null ? from.DefId : "",
-                            SourceBuildingId = from != null ? from.Id : 0,
-                            SourceTile = from != null ? from.Tile : 0,
+                            SourceBuilding = sourceDef ?? "",
+                            SourceBuildingId = sourceId,
+                            SourceTile = sourceTile,
                         });
-                        // 展示口径：粮食层数照旧记在 UnitsAdd（状态栏 well_fed / 邻格提示读它），
-                        // 但**产量不再读这个数** —— 产量只认 ExternalAdds。
                         buff.UnitsAdd += e.Count;
                         if (!string.IsNullOrEmpty(e.Layer))
                         {
@@ -570,17 +804,8 @@ namespace WarIsland.Model
                         }
                         break;
                     case StrategyOps.GrantCapability:
-                        // CAMP_REFORGE_05B：临时能力授予（伐木场 → 目标格临时工事资格 + 来源星级档位）。
-                        buff.CapabilityGrants.Add(new StrategyCapabilityGrant
-                        {
-                            Capability = e.Capability,
-                            UnitId = e.UnitId,
-                            Count = Math.Max(e.Count, 1),
-                            SourceBuilding = from != null ? from.DefId : "",
-                            SourceBuildingId = from != null ? from.Id : 0,
-                            SourceTile = from != null ? from.Tile : 0,
-                            SourceStar = from != null ? Math.Max(from.Star, 1) : 1,
-                        });
+                        AddGrant(buff, e.Capability, e.UnitId, Math.Max(e.Count, 1),
+                            sourceDef, sourceId, sourceTile, star, tileInstanceId);
                         break;
                     case StrategyOps.BonusSpawn:
                         buff.BonusSpawns.Add(new StrategyBonusSpawn { UnitId = e.UnitId, Count = e.Count });
@@ -593,11 +818,27 @@ namespace WarIsland.Model
                         break;
                     case StrategyOps.CpBonus:
                     case StrategyOps.DrawBonus:
-                        // 指挥所是"规划开始"的钩子，由 BoardSession 直接读策略表；
-                        // 这里不做 per-cell 记账（它不属于任何一个格子的产出）。
+                        // planning_start 的 CP / 抽牌钩子由 BoardSession 规划开始直接读策略表处理。
                         break;
                 }
             }
+        }
+
+        private static void AddGrant(CellBuff buff, string capability, string unitId, int count,
+            string sourceDef, int sourceId, int sourceTile, int star, int tileInstanceId)
+        {
+            if (buff == null || string.IsNullOrEmpty(capability)) return;
+            buff.CapabilityGrants.Add(new StrategyCapabilityGrant
+            {
+                Capability = capability,
+                UnitId = unitId ?? "",
+                Count = Math.Max(count, 1),
+                SourceBuilding = sourceDef ?? "",
+                SourceBuildingId = sourceId,
+                SourceTile = sourceTile,
+                SourceStar = Math.Max(star, 1),
+                TileInstanceId = tileInstanceId,
+            });
         }
 
         private static void AddStatus(CellBuff buff, string targetUnits, string statusId, int stacks)
@@ -621,11 +862,12 @@ namespace WarIsland.Model
             return buff;
         }
 
-        /// <summary>某格是否挂载某个策略（主动/被动都算；格子详情与自检读它）。</summary>
+        /// <summary>某格是否挂载/吃到某个策略（主动/被动/地块绑定都算；格子详情与自检读它）。</summary>
         public static bool CellHasTag(
-            PlanningConfig cfg, BoardArena arena, IReadOnlyList<BoardBuilding> buildings, int tile, string tag)
+            PlanningConfig cfg, BoardArena arena, IReadOnlyList<BoardBuilding> buildings, int tile, string tag,
+            IReadOnlyList<TileStrategyInstance> tileStrategies = null)
         {
-            var map = Evaluate(cfg, arena, buildings, OnRecruit);
+            var map = Evaluate(cfg, arena, buildings, OnRecruit, tileStrategies);
             return map.TryGetValue(tile, out CellBuff buff) && buff.HasTag(tag);
         }
     }

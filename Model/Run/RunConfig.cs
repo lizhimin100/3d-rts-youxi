@@ -15,10 +15,16 @@ namespace WarIsland.Model
         public int[] MidNodes = { 3, 4 };
         public int[] PrebossNodes = { 1, 2 };
         public int[] EliteLayers = { 4, 7 };
+        /// <summary>BATON_06B：固定里程碑层（整层为宝箱房）；空 = 无宝箱层（旧配置兼容）。</summary>
+        public readonly List<int> ChestLayers = new List<int>();
 
         public string NormalLevel = "auto_normal";
         public string EliteLevel = "";
         public string BossLevel = "";
+        /// <summary>BATON_06PD：第一章多精英遭遇池（非空时精英节点从池中确定性抽取；EliteLevel 作旧字段兼容）。</summary>
+        public readonly List<string> EliteLevels = new List<string>();
+        /// <summary>BATON_06PD：第一章多 Boss 遭遇池（非空时关底节点从池中确定性抽取；BossLevel 作旧字段兼容）。</summary>
+        public readonly List<string> BossLevels = new List<string>();
         public readonly List<string> StartLevels = new List<string>();
         public readonly Dictionary<string, double> TypeWeights = DefaultWeights();
 
@@ -57,6 +63,7 @@ namespace WarIsland.Model
         public const string TypeShop = "shop";
         public const string TypeCampfire = "campfire";
         public const string TypeEvent = "event";
+        public const string TypeChest = "chest";
         public const string TypeBoss = "boss";
 
         public int MaxHp = 80;
@@ -88,6 +95,12 @@ namespace WarIsland.Model
         public int RemovePerVisit = 1;
 
         public double RestRatio = 0.30;
+        /// <summary>BATON_06B：营火科研费用（正式数据 = 0，免费科研）。</summary>
+        public int CampfireResearchCost = 0;
+
+        // BATON_08：宝箱房奖励（金币 + 建筑牌 N 选 1；允许重复、可跳过；无蓝图库耗尽兜底）。
+        public int[] ChestGold = { 18, 26 };
+        public int BuildingCardChoices = 3;
 
         public readonly RunMapDef Map = new RunMapDef();
 
@@ -98,7 +111,8 @@ namespace WarIsland.Model
 
         public static bool IsKnownType(string type)
         {
-            return IsBattleType(type) || type == TypeShop || type == TypeCampfire || type == TypeEvent;
+            return IsBattleType(type) || type == TypeShop || type == TypeCampfire ||
+                   type == TypeEvent || type == TypeChest;
         }
 
         private static Dictionary<string, double> DefaultWeights(double common, double uncommon, double rare)
@@ -199,8 +213,17 @@ namespace WarIsland.Model
             if (campfire != null)
             {
                 cfg.RestRatio = JVal.Double(campfire, "rest_ratio", cfg.RestRatio);
+                cfg.CampfireResearchCost = JVal.Int(campfire, "research_cost", cfg.CampfireResearchCost);
             }
             else notes.Add("run_config 缺 campfire");
+
+            var chest = JVal.Dict(d, "chest");
+            if (chest != null)
+            {
+                cfg.ChestGold = JVal.IntArray(chest, "gold", 2) ?? cfg.ChestGold;
+                cfg.BuildingCardChoices = JVal.Int(chest, "building_card_choices", cfg.BuildingCardChoices);
+            }
+            else notes.Add("run_config 缺 chest");
 
             var map = JVal.Dict(d, "map");
             if (map != null)
@@ -217,9 +240,19 @@ namespace WarIsland.Model
                     g.MidNodes = JVal.IntArray(gen, "mid_nodes", 2) ?? g.MidNodes;
                     g.PrebossNodes = JVal.IntArray(gen, "preboss_nodes", 2) ?? g.PrebossNodes;
                     g.EliteLayers = JVal.IntArray(gen, "elite_layers", 2) ?? g.EliteLayers;
+                    int[] chestLayers = JVal.IntArray(gen, "chest_layers");
+                    if (chestLayers != null)
+                    {
+                        g.ChestLayers.Clear();
+                        for (int i = 0; i < chestLayers.Length; i++) g.ChestLayers.Add(chestLayers[i]);
+                    }
                     g.NormalLevel = JVal.Str(gen, "normal_level", g.NormalLevel);
                     g.EliteLevel = JVal.Str(gen, "elite_level", g.EliteLevel);
                     g.BossLevel = JVal.Str(gen, "boss_level", g.BossLevel);
+                    var elites = JVal.StringArray(gen, "elite_levels");
+                    if (elites != null) g.EliteLevels.AddRange(elites);
+                    var bosses = JVal.StringArray(gen, "boss_levels");
+                    if (bosses != null) g.BossLevels.AddRange(bosses);
                     var starts = JVal.StringArray(gen, "start_levels");
                     if (starts != null) g.StartLevels.AddRange(starts);
                     var tw = JVal.Dict(gen, "weights");
@@ -279,6 +312,10 @@ namespace WarIsland.Model
             if (RemoveIncrement < 0) errors.Add("run_config：remove_increment 不能为负");
             if (RemovePerVisit < 1) errors.Add("run_config：remove_per_visit 必须 ≥ 1");
             if (RestRatio <= 0.0 || RestRatio > 1.0) errors.Add("run_config：rest_ratio 必须在 (0,1]");
+            if (CampfireResearchCost < 0) errors.Add("run_config：campfire.research_cost 不能为负");
+            if (ChestGold == null || ChestGold.Length != 2 || ChestGold[0] > ChestGold[1] || ChestGold[0] < 0)
+                errors.Add("run_config：chest.gold 必须是 [min,max] 且 0 ≤ min ≤ max");
+            if (BuildingCardChoices < 1) errors.Add("run_config：chest.building_card_choices 必须 ≥ 1");
 
             RunMapGeneratorDef g = Map.Generator;
             if (g.Layers < 3) errors.Add("run_config：map.generator.layers 必须 ≥ 3");
@@ -292,6 +329,14 @@ namespace WarIsland.Model
                 errors.Add("run_config：map.generator.elite_layers 必须是 [min,max] 且落在层数内");
             if (string.IsNullOrEmpty(g.EliteLevel))
                 errors.Add("run_config：map.generator.elite_level 不能为空");
+            var seenChestLayers = new HashSet<int>();
+            foreach (int layer in g.ChestLayers)
+            {
+                if (layer < 2 || layer > g.Layers - 2)
+                    errors.Add($"run_config：map.generator.chest_layers 的 {layer} 必须在 2..{g.Layers - 2}（不占首层 / 战前营火层 / Boss 层）");
+                if (!seenChestLayers.Add(layer))
+                    errors.Add($"run_config：map.generator.chest_layers 重复 {layer}");
+            }
             if (string.IsNullOrEmpty(g.BossLevel))
                 errors.Add("run_config：map.generator.boss_level 不能为空");
             if (g.StartLevels.Count == 0)
@@ -348,6 +393,16 @@ namespace WarIsland.Model
                 errors.Add($"run_config：elite_level 引用了不存在的关卡 {g.EliteLevel}");
             if (levels.Get(g.BossLevel) == null)
                 errors.Add($"run_config：boss_level 引用了不存在的关卡 {g.BossLevel}");
+            foreach (string levelId in g.EliteLevels)
+            {
+                if (levels.Get(levelId) == null)
+                    errors.Add($"run_config：elite_levels 引用了不存在的关卡 {levelId}");
+            }
+            foreach (string levelId in g.BossLevels)
+            {
+                if (levels.Get(levelId) == null)
+                    errors.Add($"run_config：boss_levels 引用了不存在的关卡 {levelId}");
+            }
             foreach (string levelId in Map.NormalPool)
             {
                 if (levels.Get(levelId) == null)

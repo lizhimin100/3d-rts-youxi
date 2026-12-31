@@ -16,9 +16,11 @@ namespace WarIsland.Model
         public readonly int BlockBefore;
         public readonly int BlockAfter;
         public readonly bool Killed;
+        /// <summary>BATON_06PD：经 alert 等被动减伤后真正生效的伤害（commit 后用）。</summary>
+        public readonly int Effective;
 
         public AllocationHit(int index, string enemyId, int requested, int blockAbsorbed, int hpLost,
-            int hpBefore, int hpAfter, int blockBefore, int blockAfter, bool killed)
+            int hpBefore, int hpAfter, int blockBefore, int blockAfter, bool killed, int effective = 0)
         {
             Index = index;
             EnemyId = enemyId ?? "";
@@ -30,6 +32,7 @@ namespace WarIsland.Model
             BlockBefore = blockBefore;
             BlockAfter = blockAfter;
             Killed = killed;
+            Effective = effective;
         }
     }
 
@@ -40,6 +43,8 @@ namespace WarIsland.Model
         public string Reason = "ok";
         public int TotalApplied;
         public int KilledCount;
+        /// <summary>BATON_06PD：Boss 阵亡时被连带击溃的其余敌人本体数（summon_minions 溃散）。</summary>
+        public int RoutedMinions;
         public readonly List<AllocationHit> Hits = new List<AllocationHit>();
 
         public static AllocationResult Fail(string reason)
@@ -83,6 +88,9 @@ namespace WarIsland.Model
         public readonly int[] MaxHp;
         public readonly int[] Block;
         public readonly int[] Threat;
+        /// <summary>BATON_06PD：alert 被动是否对本轮草稿生效（只读预览副本；确认提交才由 EnemyRun 消耗本体 Alert）。</summary>
+        public readonly bool[] AlertActive;
+        public readonly double AlertMult;
 
         public int Allocated { get; private set; }
         public int Remaining => Pool - Allocated;
@@ -100,9 +108,10 @@ namespace WarIsland.Model
         /// <summary>最近一次操作的原因（ok / over_pool / dead_target / negative / lethal_enough）。</summary>
         public string LastReason = "ok";
 
-        public DamageAllocation(int pool, IReadOnlyList<EnemyBodyState> bodies)
+        public DamageAllocation(int pool, IReadOnlyList<EnemyBodyState> bodies, double alertMult = 0.5)
         {
             int n = bodies != null ? bodies.Count : 0;
+            AlertMult = alertMult;
             Alloc = new int[n];
             Cap = new int[n];
             Alive = new bool[n];
@@ -112,9 +121,11 @@ namespace WarIsland.Model
             MaxHp = new int[n];
             Block = new int[n];
             Threat = new int[n];
+            AlertActive = new bool[n];
             for (int i = 0; i < n; i++)
             {
                 EnemyBodyState b = bodies[i];
+                AlertActive[i] = b.Alive && b.HasPassive(EnemyPassives.Alert) && !b.AlertConsumed;
                 Ids[i] = b.Def != null ? b.Def.Id : "";
                 NameKeys[i] = b.Def != null ? b.Def.I18nName : "";
                 Hp[i] = b.Hp;
@@ -123,6 +134,9 @@ namespace WarIsland.Model
                 Threat[i] = b.Def != null ? b.Def.Threat : 1;
                 Alive[i] = b.Alive;
                 Cap[i] = b.Alive ? Math.Max(b.Hp, 0) + Math.Max(b.Block, 0) : 0;
+                // alert：致死阈值按「先 50% 减伤」折算所需原始分配额，[满]/自动分配才能真正打死。
+                if (AlertActive[i] && AlertMult > 0.0 && Cap[i] > 0)
+                    Cap[i] = (int)Math.Ceiling(Cap[i] / AlertMult);
             }
             // BATON_F_FIX：**不再**把池子压到"敌人总共能吸收的点数"。
             // 单兵不可拆，压下去就会出现"1 血敌人 + 全体 4 点光点 = 一个也派不上"的死局。
@@ -279,6 +293,31 @@ namespace WarIsland.Model
             LastReason = "ok";
             if (Remaining <= 0 && !HasDraftPoints) Pending = false;
             return amount;
+        }
+
+        /// <summary>BATON_06PD：alert 减伤后的有效伤害（只读预览；不改 AlertActive / 本体 Alert 消耗）。</summary>
+        public int EffectiveDamage(int index, int amount)
+        {
+            if (amount <= 0) return 0;
+            if (index >= 0 && index < AlertActive.Length && AlertActive[index])
+                return (int)Math.Ceiling(amount * AlertMult);
+            return amount;
+        }
+
+        /// <summary>当前草稿分配给第 i 名敌人的**实际生效**伤害（UI 预览用）。</summary>
+        public int EffectiveAlloc(int index)
+        {
+            if (index < 0 || index >= Alloc.Length) return 0;
+            return EffectiveDamage(index, Alloc[index]);
+        }
+
+        /// <summary>第 i 名敌人在当前草稿下的预览血量（扣格挡 → 扣有效伤害；只读）。</summary>
+        public int PreviewHpAfter(int index)
+        {
+            if (index < 0 || index >= Alloc.Length) return 0;
+            int eff = EffectiveAlloc(index);
+            int absorb = Math.Min(Block[index], eff);
+            return Math.Max(0, Hp[index] - (eff - absorb));
         }
 
         /// <summary>确认前的完整校验（唯一实现，自检直接调它做反向验错）。</summary>

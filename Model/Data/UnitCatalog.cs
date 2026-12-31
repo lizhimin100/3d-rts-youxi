@@ -65,6 +65,14 @@ namespace WarIsland.Model
         public double ProjectileSpeed;
 
         public string PassiveTrait = "";
+        /// <summary>
+        /// BATON_06PD 史莱姆分裂链（数据驱动）：本兵种阵亡时在战场原位裂成 `SplitCount` 名 `SplitUnitId`。
+        /// 仅持有 `slime_split` 被动的敌人本体所产出的单位才会启用（由敌人组装层把开关写进单位），
+        /// 分裂只发生在战场实体层，绝不生成新的敌人本体头像。
+        /// </summary>
+        public string SplitUnitId = "";
+        public int SplitCount;
+        public bool CanSplit => SplitCount > 0 && !string.IsNullOrEmpty(SplitUnitId);
         public bool UsePlaceholderMesh;
         public string Note = "";
 
@@ -646,6 +654,12 @@ namespace WarIsland.Model
                 };
                 double[] popWeight = JVal.DoubleArray(ud, "pop_weight", 3);
                 if (popWeight != null) u.PopWeight = popWeight;
+                var splitDef = JVal.Dict(ud, "split");
+                if (splitDef != null)
+                {
+                    u.SplitUnitId = JVal.Str(splitDef, "unit_id", "");
+                    u.SplitCount = Math.Max(JVal.Int(splitDef, "count", 0), 0);
+                }
 
                 if (UnitTiers.IsValid(u.FormationTierName)) u.Tier = UnitTiers.Parse(u.FormationTierName);
 

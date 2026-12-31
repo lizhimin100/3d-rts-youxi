@@ -125,11 +125,22 @@ namespace WarIsland.Model
             for (int i = 0; i < enemies.Bodies.Count; i++)
             {
                 EnemyBodyState body = enemies.Bodies[i];
-                if (!body.Alive || body.Statuses == null) continue;
-                if (!body.HasPassive(EnemyPassives.Rage)) continue;
-                body.Statuses.Apply("strength", 1);
-                body.Statuses.Apply("next_turn_lose_strength", 1);
-                hit += 1;
+                if (!body.Alive) continue;
+                bool touched = false;
+                if (body.HasPassive(EnemyPassives.Rage) && body.Statuses != null)
+                {
+                    body.Statuses.Apply("strength", 1);
+                    body.Statuses.Apply("next_turn_lose_strength", 1);
+                    touched = true;
+                }
+                // BATON_06PD bloodlust：仅当正式类目 = Strategy 的牌被打出时触发；
+                // 只累计「本轮临时力量」，绝不写进永久本体状态（回合结束由 EnemyRun.EndRoundStatuses 清零）。
+                if (body.HasPassive(EnemyPassives.Bloodlust))
+                {
+                    body.BloodlustThisRound += Math.Max(enemies.Catalog.BloodlustStrengthPerStrategy, 0);
+                    touched = true;
+                }
+                if (touched) hit += 1;
             }
             return hit;
         }

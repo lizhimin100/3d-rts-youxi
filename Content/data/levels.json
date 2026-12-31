@@ -1266,7 +1266,7 @@
 		},
 		{
 			"id": "level_t1_01_gnoll_sentry",
-			"display_name": "第一层 · 1 · 豺狼人哨兵",
+			"display_name": "W01 边境哨兵",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
 			"player_base_hp": 28.0,
@@ -1593,7 +1593,9 @@
 			},
 			"rounds_note": "6 轮递增：18 / 22 / 26 / 30 / 34 / 38 名，每轮一条波次（第 0 帧全员列阵）。",
 			"base_hp_note": "2026-11-28：低数值体系下每轮幸存 pop_weight 合计约 3~10；基地血 20 / 21.2（玩家/敌方）让一局落在 5 轮上下（--simulate 100 局实测 5.2 轮、胜率 55%）；自检区间 18~120。",
-			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。"
+			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。",
+			"encounter_code": "W01",
+			"encounter_tier": "weak"
 		},
 		{
 			"id": "level_t1_02_slime_trio",
@@ -1934,7 +1936,7 @@
 		},
 		{
 			"id": "level_t1_03_gnoll_plunderer",
-			"display_name": "第一层 · 3 · 豺狼人掠夺者",
+			"display_name": "W02 掠夺者",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
 			"player_base_hp": 28.0,
@@ -2261,11 +2263,13 @@
 			},
 			"rounds_note": "6 轮递增：18 / 22 / 26 / 30 / 34 / 38 名，每轮一条波次（第 0 帧全员列阵）。",
 			"base_hp_note": "2026-11-28：低数值体系下每轮幸存 pop_weight 合计约 3~10；基地血 20 / 21.2（玩家/敌方）让一局落在 5 轮上下（--simulate 100 局实测 5.2 轮、胜率 55%）；自检区间 18~120。",
-			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。"
+			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。",
+			"encounter_code": "W02",
+			"encounter_tier": "weak"
 		},
 		{
 			"id": "level_t1_04_gnoll_chieftain",
-			"display_name": "第一层 · 精英 · 豺狼人头目",
+			"display_name": "E01 豺狼人头目",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
 			"player_base_hp": 28.0,
@@ -2592,11 +2596,13 @@
 			},
 			"rounds_note": "6 轮递增：18 / 22 / 26 / 30 / 34 / 38 名，每轮一条波次（第 0 帧全员列阵）。",
 			"base_hp_note": "2026-11-28：低数值体系下每轮幸存 pop_weight 合计约 3~10；基地血 20 / 21.2（玩家/敌方）让一局落在 5 轮上下（--simulate 100 局实测 5.2 轮、胜率 55%）；自检区间 18~120。",
-			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。"
+			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。",
+			"encounter_code": "E01",
+			"encounter_tier": "elite"
 		},
 		{
 			"id": "level_t1_05_black_iron_lord",
-			"display_name": "第一层 · 关底 · 黑铁领主",
+			"display_name": "B01 黑铁领主",
 			"player_faction": "alliance",
 			"enemy_faction": "bandit",
 			"player_base_hp": 28.0,
@@ -2923,7 +2929,964 @@
 			},
 			"rounds_note": "6 轮递增：18 / 22 / 26 / 30 / 34 / 38 名，每轮一条波次（第 0 帧全员列阵）。",
 			"base_hp_note": "2026-11-28：低数值体系下每轮幸存 pop_weight 合计约 3~10；基地血 20 / 21.2（玩家/敌方）让一局落在 5 轮上下（--simulate 100 局实测 5.2 轮、胜率 55%）；自检区间 18~120。",
-			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。"
+			"player_base_hp_note": "2026-11-28 第 5 棒：敌人改成 1~3 名本体 + 意图出兵后，20 点血只够挨两轮全灭就死；26 点让「丢两轮 + 赢四轮」成为可行的败中求胜线。",
+			"encounter_code": "B01",
+			"encounter_tier": "boss"
+		},
+		{
+			"id": "level_c1_w03_slime_pair",
+			"display_name": "W03 林间史莱姆",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "W03",
+			"encounter_tier": "weak",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "slime_small_left"
+				},
+				{
+					"id": "slime_small_right"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 W03 林间史莱姆：双小史莱姆（水属性占位；随机属性待制作人拍板）。"
+		},
+		{
+			"id": "level_c1_w04_robber",
+			"display_name": "W04 拦路土匪",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "W04",
+			"encounter_tier": "weak",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "bandit_robber"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 W04 拦路土匪。"
+		},
+		{
+			"id": "level_c1_w05_gray_mage",
+			"display_name": "W05 灰袍法师",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "W05",
+			"encounter_tier": "weak",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "gray_mage"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 W05 灰袍法师。"
+		},
+		{
+			"id": "level_c1_s01_outlaws",
+			"display_name": "S01 亡命之徒",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S01",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "bandit_brigand"
+				},
+				{
+					"id": "bandit_robber"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S01 亡命之徒（强盗 → 土匪）。"
+		},
+		{
+			"id": "level_c1_s02_warband",
+			"display_name": "S02 豺狼人战团",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S02",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "gnoll_sentry"
+				},
+				{
+					"id": "gnoll_drummer"
+				},
+				{
+					"id": "gnoll_vanguard"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S02 豺狼人战团（哨兵 → 战鼓手 → 先锋；严格 top-to-bottom）。"
+		},
+		{
+			"id": "level_c1_s03_slime_pack",
+			"display_name": "S03 史莱姆群",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S03",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "slime_small_left"
+				},
+				{
+					"id": "slime_small_right"
+				},
+				{
+					"id": "slime_medium"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S03 史莱姆群（小 → 小 → 中）。"
+		},
+		{
+			"id": "level_c1_s04_traitor_rebels",
+			"display_name": "S04 通敌叛军",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S04",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "bandit_robber"
+				},
+				{
+					"id": "alliance_rebel"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S04 通敌叛军（土匪 → 联盟叛军）。"
+		},
+		{
+			"id": "level_c1_s05_blood_hunt",
+			"display_name": "S05 血腥狩猎",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S05",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "gnoll_plunderer"
+				},
+				{
+					"id": "gnoll_shaman"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S05 血腥狩猎（掠夺者 → 萨满）。"
+		},
+		{
+			"id": "level_c1_s06_gray_legion",
+			"display_name": "S06 灰色军团",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S06",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "alliance_rebel"
+				},
+				{
+					"id": "gray_mage"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S06 灰色军团（联盟叛军 → 灰袍法师）。"
+		},
+		{
+			"id": "level_c1_s07_gnoll_raid",
+			"display_name": "S07 豺狼人突袭",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "S07",
+			"encounter_tier": "strong",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "gnoll_vanguard"
+				},
+				{
+					"id": "gnoll_plunderer"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 S07 豺狼人突袭（先锋 → 掠夺者）。"
+		},
+		{
+			"id": "level_c1_e02_slime_nest",
+			"display_name": "E02 史莱姆巢穴",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "E02",
+			"encounter_tier": "elite",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "slime_medium_water"
+				},
+				{
+					"id": "slime_medium_rock"
+				},
+				{
+					"id": "slime_large_leaf"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 E02 史莱姆巢穴（水/岩/叶：中 + 中 + 大）。"
+		},
+		{
+			"id": "level_c1_e03_bandit_camp",
+			"display_name": "E03 强盗营寨",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "E03",
+			"encounter_tier": "elite",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "bandit_ringleader"
+				},
+				{
+					"id": "alliance_rebel"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 E03 强盗营寨（强盗头子 → 联盟叛军）。"
+		},
+		{
+			"id": "level_c1_b02_slime_king",
+			"display_name": "B02 史莱姆之王",
+			"player_faction": "alliance",
+			"enemy_faction": "bandit",
+			"player_base_hp": 28.0,
+			"enemy_base_hp": 21.2,
+			"round_seconds": 60.0,
+			"encounter_code": "B02",
+			"encounter_tier": "boss",
+			"enemies_note": "BATON_06PD 第一章遭遇名册：顺序 = 右侧敌人舞台从上到下（top-to-bottom 组装顺序）。",
+			"enemies": [
+				{
+					"id": "slime_king"
+				},
+				{
+					"id": "slime_medium"
+				},
+				{
+					"id": "large_slime_core"
+				}
+			],
+			"lane": {
+				"length": 4000.0,
+				"width": 420.0,
+				"spawn_offset": 250.0,
+				"template": "even",
+				"note": "composed from map shell; lengths are game units (x R1 = meters)",
+				"segments": [
+					{
+						"name_key": "editor.level.segment_1",
+						"length": 600.0,
+						"width": 420.0,
+						"role": "player"
+					},
+					{
+						"name_key": "editor.level.segment_2",
+						"length": 2000.0,
+						"width": 420.0,
+						"role": "neutral"
+					},
+					{
+						"name_key": "editor.level.segment_3",
+						"length": 1400.0,
+						"width": 420.0,
+						"role": "enemy"
+					}
+				]
+			},
+			"rounds": [
+				{
+					"label": "第 1 轮",
+					"enemy_waves": [
+						{
+							"t": 0.0,
+							"squads": [
+								{
+									"unit": "bandit_scout",
+									"count": 1,
+									"star": 1.0
+								}
+							],
+							"note": "旧波次占位（有 enemies 编组时忽略，仅满足关卡 schema 校验）。"
+						}
+					]
+				}
+			],
+			"battlefield": {
+				"deploy_player": 12000,
+				"deploy_enemy": 13600,
+				"width": 4000,
+				"edge": 240,
+				"note": "2026-11-28 第 1 棒：独立紧凑战斗地图。两条部署线 12000→13600（1600 游戏数值 = 24 米），双方对冲约 2.7 秒正面接敌；宽度 4000（60 米）刚好铺开 30+ 人的横排，不再空旷跑图。3 秒倒计时留给阵型与远程齐射（射程 650 = 9.75 米）。"
+			},
+			"note": "[TUNING_PLACEHOLDER] 第一章 B02 史莱姆之王（王 → 中史莱姆 → 大史莱姆）；Boss 骨架，不实装吞噬 / 二阶段。"
 		}
 	],
 	"assemblies": [

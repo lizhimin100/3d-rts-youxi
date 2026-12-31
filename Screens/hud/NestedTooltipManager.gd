@@ -401,6 +401,8 @@ func _rebuild_l1() -> void:
 		_l1_body.add_child(summary)
 		var flow := HFlowContainer.new()
 		flow.custom_minimum_size.x = content_w
+		flow.add_theme_constant_override("h_separation", 10)
+		flow.add_theme_constant_override("v_separation", 4)
 		flow.mouse_filter = MOUSE_FILTER_IGNORE
 		_l1_body.add_child(flow)
 		for tag in _payload.tags:

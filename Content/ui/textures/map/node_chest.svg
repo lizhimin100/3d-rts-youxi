@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- 宝箱房：暖木箱 + 暗金包角 + 锁扣。透明底。 -->
+  <path d="M10 28 C10 20 18 14 32 14 C46 14 54 20 54 28 L54 32 L10 32 Z"
+        fill="#B97A3C" stroke="#1B120B" stroke-width="3.4" stroke-linejoin="round"/>
+  <rect x="8" y="31" width="48" height="24" rx="4" fill="#9C5F2C" stroke="#1B120B" stroke-width="3.4"/>
+  <path d="M8 34 L56 34" stroke="#F0C46A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M15 31 L15 55 M49 31 L49 55" stroke="#F0C46A" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M15 31 L15 55 M49 31 L49 55" stroke="#1B120B" stroke-width="1.2" opacity="0.35"/>
+  <rect x="27" y="28" width="10" height="14" rx="2.5" fill="#F5E8CE" stroke="#1B120B" stroke-width="3"/>
+  <circle cx="32" cy="34" r="2.2" fill="#1B120B"/>
+  <path d="M32 36 L32 40" stroke="#1B120B" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M20 42 C24 40 28 40 32 41" stroke="#E8C468" stroke-width="2" fill="none" opacity="0.8"/>
+</svg>

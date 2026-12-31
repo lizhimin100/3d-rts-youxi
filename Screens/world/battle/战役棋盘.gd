@@ -46,6 +46,15 @@ var _aim: MeshInstance3D = null
 var _selection: MeshInstance3D = null
 ## CAMP_REFORGE_04：建筑拖动的来源格 / 目标格高亮（移动=绿 / 交换=蓝 / 合并=金 / 非法=红）。
 var _bld: MeshInstance3D = null
+## BATON_09A D5：统一建筑选中后的全目标高亮层（形状 + 颜色双通道）。
+var _sel_ops: MeshInstance3D = null
+var _sel_ops_data: Dictionary = {}
+var _s_gold := 0
+var _s_dashed := 0
+var _s_arrows := 0
+var _s_converge := 0
+var _s_crosshair := 0
+var _s_warn := 0
 var _bld_from := 0
 var _bld_to := 0
 var _bld_op := ""
@@ -66,6 +75,7 @@ var _dirty_marks := true
 var _build_aim := false
 var _empty_cells: Array = []
 var _stack_cells: Array = []
+var _empower_cells: Array = []
 var _neighbor_cells: Array = []
 var _neighbor_units_add := 0
 var _neighbor_range_add := 0.0
@@ -91,6 +101,7 @@ func _ready() -> void:
 	_aim = _make_mesh_node("Aim")
 	_selection = _make_mesh_node("Selection")
 	_bld = _make_mesh_node("BuildingAim")
+	_sel_ops = _make_mesh_node("SelectionOps")
 	# 脉动只在"叠合格 / 邻格环"存在时开（见 set_build_aim）；平时零开销。
 	set_process(false)
 
@@ -299,11 +310,12 @@ func set_armed(armed: bool, free_tiles: Array) -> void:
 ##   stack  —— 同名同星未满建筑格（亮金脉动框 = 打上去会合星）；
 ##   hover  —— 指针当前格（最亮 + 邻格光环预览）；
 ##   preview—— Model 给的邻格加成 { tiles, units_add, range_add }。
-func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}) -> void:
+func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}, empower: Array = []) -> void:
 	_build_aim = true
 	_armed = false
 	_empty_cells = empty.duplicate()
 	_stack_cells = stack.duplicate()
+	_empower_cells = empower.duplicate()
 	_hover = hover
 	_neighbor_cells = []
 	_neighbor_units_add = 0
@@ -318,11 +330,12 @@ func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary =
 
 
 func clear_build_aim() -> void:
-	if not _build_aim and _stack_cells.is_empty() and _neighbor_cells.is_empty():
+	if not _build_aim and _stack_cells.is_empty() and _empower_cells.is_empty() and _neighbor_cells.is_empty():
 		return
 	_build_aim = false
 	_empty_cells = []
 	_stack_cells = []
+	_empower_cells = []
 	_neighbor_cells = []
 	_neighbor_units_add = 0
 	_neighbor_range_add = 0.0
@@ -334,7 +347,7 @@ func clear_build_aim() -> void:
 func _has_pulse() -> bool:
 	if _stack_cells.size() > 0 and Juice.board_stack_pulse_hz() > 0.0:
 		return true
-	return _neighbor_cells.size() > 0
+	return _neighbor_cells.size() > 0 or _empower_cells.size() > 0
 
 
 func _process(delta: float) -> void:
@@ -348,10 +361,10 @@ func _process(delta: float) -> void:
 
 ## 探针（截图 / --check 读运行时真值）：`aim=1 empty=18 stack=1 hover=8 neighbor=2 +1人`
 func build_aim_report() -> String:
-	return "aim=%d empty=%d stack=%d hover=%d neighbor=%d add=%d+%s" % [
+	return "aim=%d empty=%d stack=%d hover=%d neighbor=%d add=%d+%s empower=%d" % [
 		1 if _build_aim else 0, _empty_cells.size(), _stack_cells.size(), _hover,
 		_neighbor_cells.size(), _neighbor_units_add,
-		str(int(_neighbor_range_add))]
+		str(int(_neighbor_range_add)), _empower_cells.size()]
 
 
 func set_hover_tile(index: int) -> void:
@@ -881,7 +894,8 @@ func _draw_build_aim(st: SurfaceTool, lift: float) -> void:
 		var idx := int(tile.get("index", 0))
 		var is_empty: bool = _empty_cells.has(idx)
 		var is_stack: bool = _stack_cells.has(idx)
-		if not is_empty and not is_stack:
+		var is_empower: bool = _empower_cells.has(idx)
+		if not is_empty and not is_stack and not is_empower:
 			continue
 		var x := float(tile.get("x", 0.0))
 		var z := float(tile.get("z", 0.0))
@@ -903,6 +917,12 @@ func _draw_build_aim(st: SurfaceTool, lift: float) -> void:
 			_flat_rect(st, x, z, hw, hd, y + 0.002, fillc)
 			_flat_ring_rect(st, x, z, hw, hd, 0.17, y + 0.008, sc)
 			_merge_chevron(st, x, z, hw, hd, y + 0.012, sc)
+		if is_empower:
+			# BATON_08 第三态：同名 3★ 建筑（打一张 → 本轮 +1 行动）；用邻格色细环与升星金粗框区分。
+			var ec := Juice.board_neighbor_ring()
+			ec.a = Juice.board_neighbor_ring_alpha()
+			_flat_rect(st, x, z, hw, hd, y + 0.002, Color(ec.r, ec.g, ec.b, 0.10))
+			_flat_ring_rect(st, x, z, hw, hd, 0.12, y + 0.010, ec)
 	if _neighbor_cells.size() > 0:
 		var ncol := Juice.board_neighbor_ring().srgb_to_linear()
 		ncol.a = Juice.board_neighbor_ring_alpha()
@@ -929,6 +949,237 @@ func _stack_pulse() -> float:
 		return 1.0
 	var s := 0.5 + 0.5 * sin(TAU * hz * _pulse_t)
 	return lerpf(Juice.board_stack_pulse_min(), 1.0, s)
+
+
+# ===========================================================================
+# BATON_09A D5：统一建筑选择目标高亮（模型一次给齐合法目标，本层只画几何形状）
+#   选中 = 实心亮金粗框；移动空格 = 柔和虚线框；异名交换 = 双向箭头；
+#   同名合并 = 汇聚金箭头 + 目标星形预览（2★+2★→3★ 叠加红橙警示内框 = 损失 1★）；
+#   主动策略目标 = 青色准星十字圆环（重叠格画在右上角，与中心移动/交换/合并符号同时可见）。
+# ===========================================================================
+func set_building_selection(data: Dictionary) -> void:
+	_sel_ops_data = data.duplicate(true)
+	_rebuild_selection_ops()
+
+
+func clear_building_selection() -> void:
+	_sel_ops_data = {}
+	_s_gold = 0
+	_s_dashed = 0
+	_s_arrows = 0
+	_s_converge = 0
+	_s_crosshair = 0
+	_s_warn = 0
+	if _sel_ops != null:
+		_sel_ops.mesh = null
+
+
+func selection_ops_report() -> String:
+	var from_t := int(_sel_ops_data.get("from_tile", 0))
+	# on = 行动高亮层开关（仅当建筑有剩余行动才为 1）；选中框 gold 只是查看态标识，0 行动建筑同样画选中框但不画任何动作目标。
+	var on := 1 if from_t > 0 and bool(_sel_ops_data.get("ok", false)) and bool(_sel_ops_data.get("has_action", false)) else 0
+	return "sel=%d on=%d act_left=%d move=%d swap=%d merge=%d merge_warn=%d active=%d overlap=%d gold=%d dashed=%d arrows=%d converge=%d crosshair=%d warn_ring=%d" % [
+		from_t, on, int(_sel_ops_data.get("actions_left", 0)),
+		(_sel_ops_data.get("moves", []) as Array).size(),
+		(_sel_ops_data.get("swaps", []) as Array).size(),
+		(_sel_ops_data.get("merges", []) as Array).size(),
+		_s_warn,
+		(_sel_ops_data.get("active", []) as Array).size(),
+		(_sel_ops_data.get("overlap", []) as Array).size(),
+		_s_gold, _s_dashed, _s_arrows, _s_converge, _s_crosshair, _s_warn,
+	]
+
+
+func _rebuild_selection_ops() -> void:
+	_s_gold = 0
+	_s_dashed = 0
+	_s_arrows = 0
+	_s_converge = 0
+	_s_crosshair = 0
+	_s_warn = 0
+	if _sel_ops == null:
+		return
+	if _sel_ops_data.is_empty() or not bool(_sel_ops_data.get("ok", false)):
+		_sel_ops.mesh = null
+		return
+	var from_t := int(_sel_ops_data.get("from_tile", 0))
+	if from_t <= 0:
+		_sel_ops.mesh = null
+		return
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var base_y := _lift() + 0.024
+	var active_arr: Array = _sel_ops_data.get("active", [])
+	var overlap_set := {}
+	for t_ov in (_sel_ops_data.get("overlap", []) as Array):
+		overlap_set[int(t_ov)] = true
+
+	# ① 选中建筑：实心亮金粗外框 + 四角金块
+	var src := _tile_row(from_t)
+	if not src.is_empty():
+		var sx := float(src.get("x", 0.0))
+		var sz := float(src.get("z", 0.0))
+		var sy := float(src.get("terrain_y", 0.0)) + base_y
+		var shw := maxf(float(src.get("w", 7.0)) * 0.5 - 0.08, 0.4)
+		var shd := maxf(float(src.get("d", 7.0)) * 0.5 - 0.08, 0.4)
+		_flat_ring_rect(st, sx, sz, shw, shd, 0.28, sy, Color(1.0, 0.80, 0.20, 0.98))
+		_s_gold += 1
+
+	# ② 移动到空格：柔和虚线框（四条边各 5 段短线，形状与实线框明确不同）
+	for m_raw in (_sel_ops_data.get("moves", []) as Array):
+		var row := _tile_row(int(m_raw))
+		if row.is_empty():
+			continue
+		_draw_dashed_box(st, row, 0.62, base_y + 0.004, Color(0.32, 1.0, 0.62, 0.98))
+		_s_dashed += 1
+
+	# ③ 异名交换：双向箭头（左右向外箭头 + 横杆 + 浅蓝细框）
+	for s_raw in (_sel_ops_data.get("swaps", []) as Array):
+		var row2 := _tile_row(int(s_raw))
+		if row2.is_empty():
+			continue
+		var x := float(row2.get("x", 0.0))
+		var z := float(row2.get("z", 0.0))
+		var y := float(row2.get("terrain_y", 0.0)) + base_y + 0.004
+		var hw := maxf(float(row2.get("w", 7.0)) * 0.5 - 0.4, 0.4)
+		var hd := maxf(float(row2.get("d", 7.0)) * 0.5 - 0.4, 0.4)
+		_flat_ring_rect(st, x, z, hw, hd, 0.18, y, Color(0.32, 0.82, 1.0, 0.96))
+		_flat_rect(st, x, z, hw * 0.62, 0.22, y + 0.003, Color(0.30, 0.86, 1.0, 1.0))
+		var tip_l := Vector3(x - hw * 0.86, y + 0.003, z)
+		_tri(st, tip_l, Vector3(x - hw * 0.38, y + 0.003, z - 0.78), Vector3(x - hw * 0.38, y + 0.003, z + 0.78), Color(0.30, 0.86, 1.0, 1.0))
+		var tip_r := Vector3(x + hw * 0.86, y + 0.003, z)
+		_tri(st, tip_r, Vector3(x + hw * 0.38, y + 0.003, z + 0.78), Vector3(x + hw * 0.38, y + 0.003, z - 0.78), Color(0.30, 0.86, 1.0, 1.0))
+		_s_arrows += 1
+
+	# ④ 同名合并：汇聚金箭头 + 目标星预览（1~3 颗小金星）；2★+2★→3★ 加红橙警示内框
+	for mm in (_sel_ops_data.get("merges", []) as Array):
+		if not (mm is Dictionary):
+			continue
+		var md: Dictionary = mm
+		var row3 := _tile_row(int(md.get("tile", 0)))
+		if row3.is_empty():
+			continue
+		var x3 := float(row3.get("x", 0.0))
+		var z3 := float(row3.get("z", 0.0))
+		var y3 := float(row3.get("terrain_y", 0.0)) + base_y + 0.006
+		var hw3 := maxf(float(row3.get("w", 7.0)) * 0.5 - 0.35, 0.4)
+		var hd3 := maxf(float(row3.get("d", 7.0)) * 0.5 - 0.35, 0.4)
+		var gold := Color(1.0, 0.82, 0.26, 0.98)
+		_flat_ring_rect(st, x3, z3, hw3, hd3, 0.14, y3, Color(1.0, 0.80, 0.24, 0.88))
+		# 左汇聚箭头 → 朝右指向中心
+		_flat_rect(st, x3 - hw3 * 0.32, z3, hw3 * 0.18, 0.11, y3 + 0.002, gold)
+		_tri(st, Vector3(x3 - hw3 * 0.02, y3 + 0.002, z3),
+			Vector3(x3 - hw3 * 0.26, y3 + 0.002, z3 - 0.42),
+			Vector3(x3 - hw3 * 0.26, y3 + 0.002, z3 + 0.42), gold)
+		# 右汇聚箭头 → 朝左指向中心
+		_flat_rect(st, x3 + hw3 * 0.32, z3, hw3 * 0.18, 0.11, y3 + 0.002, gold)
+		_tri(st, Vector3(x3 + hw3 * 0.02, y3 + 0.002, z3),
+			Vector3(x3 + hw3 * 0.26, y3 + 0.002, z3 + 0.42),
+			Vector3(x3 + hw3 * 0.26, y3 + 0.002, z3 - 0.42), gold)
+		# 目标星级预览：沿格子上沿排 star_after 颗小五角星
+		var stars := clampi(int(md.get("star_after", 1)), 1, 3)
+		var gap_s := 0.95
+		var start_x := x3 - float(stars - 1) * gap_s * 0.5
+		for si in range(stars):
+			_star_poly(st, start_x + si * gap_s, z3 - hd3 * 0.64, 0.36, 0.16, y3 + 0.003, Color(1.0, 0.90, 0.36, 1.0))
+		_s_converge += 1
+		if bool(md.get("loses_star", false)):
+			_flat_ring_rect(st, x3, z3, hw3 - 0.28, hd3 - 0.28, 0.20, y3 + 0.004, Color(1.0, 0.28, 0.18, 0.96))
+			_s_warn += 1
+
+	# ⑤ 主动策略目标：青色准星十字 + 圆环（重叠格偏右上避免遮挡中心 move/swap/merge 符号）
+	for a_raw in active_arr:
+		var t_a := int(a_raw)
+		var row4 := _tile_row(t_a)
+		if row4.is_empty():
+			continue
+		var x4 := float(row4.get("x", 0.0))
+		var z4 := float(row4.get("z", 0.0))
+		var y4 := float(row4.get("terrain_y", 0.0)) + base_y + 0.008
+		var hw4 := maxf(float(row4.get("w", 7.0)) * 0.5, 0.5)
+		var hd4 := maxf(float(row4.get("d", 7.0)) * 0.5, 0.5)
+		var cx := x4
+		var cz := z4
+		if overlap_set.has(t_a):
+			cx = x4 + hw4 * 0.50
+			cz = z4 - hd4 * 0.50
+		_draw_crosshair(st, cx, cz, 0.95, y4 + 0.002, Color(0.22, 0.96, 0.90, 0.96))
+		_s_crosshair += 1
+
+	_sel_ops.mesh = st.commit()
+	_sel_ops.material_override = _line_mat()
+
+
+func _in_other_ops(t: int) -> bool:
+	for m in (_sel_ops_data.get("moves", []) as Array):
+		if int(m) == t:
+			return true
+	for s in (_sel_ops_data.get("swaps", []) as Array):
+		if int(s) == t:
+			return true
+	return false
+
+
+## 主动准星中心的屏幕坐标：与地面 SelectionOps 网格里画准星的点严格同一点。
+func selection_marker_world_pos(tile: int, overlap: bool) -> Vector3:
+	var row := _tile_row(tile)
+	if row.is_empty():
+		return Vector3.INF
+	var x := float(row.get("x", 0.0))
+	var z := float(row.get("z", 0.0))
+	var y := float(row.get("terrain_y", 0.0)) + _lift() + 0.026
+	if overlap:
+		x += maxf(float(row.get("w", 7.0)) * 0.5, 0.5) * 0.50
+		z -= maxf(float(row.get("d", 7.0)) * 0.5, 0.5) * 0.50
+	return Vector3(x, y, z)
+
+
+func _draw_dashed_box(st: SurfaceTool, row: Dictionary, inset: float, y_off: float, col: Color) -> void:
+	var x := float(row.get("x", 0.0))
+	var z := float(row.get("z", 0.0))
+	var y := float(row.get("terrain_y", 0.0)) + y_off
+	var hw := maxf(float(row.get("w", 7.0)) * 0.5 - inset, 0.3)
+	var hd := maxf(float(row.get("d", 7.0)) * 0.5 - inset, 0.3)
+	_sel_dash_edge(st, Vector2(x - hw, z - hd), Vector2(x + hw, z - hd), y, 0.24, 7, col)
+	_sel_dash_edge(st, Vector2(x + hw, z - hd), Vector2(x + hw, z + hd), y, 0.24, 7, col)
+	_sel_dash_edge(st, Vector2(x + hw, z + hd), Vector2(x - hw, z + hd), y, 0.24, 7, col)
+	_sel_dash_edge(st, Vector2(x - hw, z + hd), Vector2(x - hw, z - hd), y, 0.24, 7, col)
+
+
+func _sel_dash_edge(st: SurfaceTool, a: Vector2, b: Vector2, y: float, width: float, segs: int, col: Color) -> void:
+	for i in range(segs):
+		var t0 := (float(i) + 0.12) / float(segs)
+		var t1 := (float(i) + 0.72) / float(segs)
+		var p0 := a.lerp(b, t0)
+		var p1 := a.lerp(b, t1)
+		var dir := (p1 - p0).normalized()
+		var perp := Vector2(-dir.y, dir.x) * (width * 0.5)
+		var q0 := Vector3(p0.x - perp.x, y, p0.y - perp.y)
+		var q1 := Vector3(p1.x - perp.x, y, p1.y - perp.y)
+		var q2 := Vector3(p1.x + perp.x, y, p1.y + perp.y)
+		var q3 := Vector3(p0.x + perp.x, y, p0.y + perp.y)
+		_tri(st, q0, q1, q2, col)
+		_tri(st, q0, q2, q3, col)
+
+
+func _star_poly(st: SurfaceTool, cx: float, cz: float, r_out: float, r_in: float, y: float, col: Color) -> void:
+	var pts: Array[Vector3] = []
+	for i in range(10):
+		var ang := -PI * 0.5 + float(i) * PI / 5.0
+		var r := r_out if i % 2 == 0 else r_in
+		pts.append(Vector3(cx + cos(ang) * r, y, cz + sin(ang) * r))
+	var center := Vector3(cx, y, cz)
+	for i in range(10):
+		_tri(st, center, pts[i], pts[(i + 1) % 10], col)
+
+
+func _draw_crosshair(st: SurfaceTool, cx: float, cz: float, scale_m: float, y: float, col: Color) -> void:
+	_flat_ring(st, cx, cz, scale_m * 0.68, scale_m * 0.50, y, col)
+	_flat_rect(st, cx, cz - scale_m * 0.52, 0.09 * scale_m, scale_m * 0.28, y, col)
+	_flat_rect(st, cx, cz + scale_m * 0.52, 0.09 * scale_m, scale_m * 0.28, y, col)
+	_flat_rect(st, cx - scale_m * 0.52, cz, scale_m * 0.28, 0.09 * scale_m, y, col)
+	_flat_rect(st, cx + scale_m * 0.52, cz, scale_m * 0.28, 0.09 * scale_m, y, col)
 
 
 ## 极简"升星箭头"：格子中上方一个向上的小三角，不写文字也不挡视线。

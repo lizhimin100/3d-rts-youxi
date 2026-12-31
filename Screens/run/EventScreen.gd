@@ -278,12 +278,20 @@ func _hide_tip() -> void:
 
 
 ## 选项真正关联的卡牌 id：只认 events.json 里带具体 card_id 的 add_card / add_curse。
+## BATON_06B：按 option id 对齐原始事件定义（legacy 升级选项已退役，不再用下标硬对）。
 func _option_card_ids(index: int) -> Array:
 	var ids: Array = []
-	var def_opts: Array = _event_def.get("options", [])
-	if index < 0 or index >= def_opts.size():
+	var options: Array = _event.get("options", [])
+	if index < 0 or index >= options.size():
 		return ids
-	var opt: Dictionary = def_opts[index]
+	var opt_id := String((options[index] as Dictionary).get("id", ""))
+	var opt: Dictionary = {}
+	for raw_def in _event_def.get("options", []):
+		if raw_def is Dictionary and String((raw_def as Dictionary).get("id", "")) == opt_id:
+			opt = raw_def
+			break
+	if opt.is_empty():
+		return ids
 	for raw in opt.get("ops", []):
 		var op: Dictionary = raw
 		var kind := String(op.get("op", ""))

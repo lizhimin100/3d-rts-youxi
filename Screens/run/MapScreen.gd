@@ -10,7 +10,7 @@ signal node_selected(node_id: int)
 const Juice := preload("res://Screens/world/art/juice_config.gd")
 const NODE_SCENE := preload("res://Screens/run/RunMapNode.tscn")
 const MAP_ICON_DIR := "res://Content/ui/textures/map/"
-const MAP_TYPES := ["battle", "elite", "shop", "campfire", "event", "boss"]
+const MAP_TYPES := ["battle", "elite", "shop", "campfire", "event", "chest", "boss"]
 
 ## 布局参数（编辑器可调）；对比度 / 透明度 / 虚线宽色 / 底托描边一律读
 ## `juice_config.json` 的 `map_visual` 段 —— 本脚本不写死任何观感数值。

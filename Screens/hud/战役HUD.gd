@@ -140,8 +140,6 @@ var _pop_base_taken := false
 @onready var _banner: Control = %PhaseBanner
 @onready var _fx: Control = %FxLayer
 @onready var _anim: Control = %CardAnimationLayer
-## CAMP_REFORGE_06B：规划期常驻建筑蓝图栏（5 固定槽；布局在 蓝图栏.tscn）。
-@onready var _blueprint_bar: Control = %BlueprintBar
 @onready var _picker: Control = %HandCardPicker
 @onready var _perm_badges: Control = %PermanentBadges
 ## 底部左右两个"纯卡堆"（无底板无边框，只有图标 + 角标）
@@ -190,7 +188,6 @@ func dock_probe() -> String:
 @onready var _tooltip_z: int = _tooltip.z_index
 
 func _ready() -> void:
-	_blueprint_bar.detail_requested.connect(show_tile_chain)
 	_anim.call("capture_hand_layout")
 	_skip = _speed_btn.duplicate() as Button
 	_skip.name = "SkipBattle"
@@ -407,6 +404,7 @@ func _pile_card_meta(row: Dictionary) -> Dictionary:
 		"kind": kind,
 		"card_type": card_type,
 		"lifecycle": String(row.get("lifecycle", d.get("lifecycle", "normal"))),
+		"ethereal": bool(row.get("ethereal", d.get("ethereal", false))),
 		"cost_cp": int(row.get("cost_cp", d.get("cost_cp", 0))),
 		"units": 0,
 		"star": star,
@@ -506,14 +504,25 @@ func _update_ascend_hint(tile: int, token: String) -> void:
 		_hide_ascend_hint()
 		return
 	var check: Dictionary = _check_target(token, tile)
-	if not bool(check.get("ok", false)) or not bool(check.get("will_max_star", false)):
+	if not bool(check.get("ok", false)):
 		_hide_ascend_hint()
 		return
-	var dest := int(check.get("upgrade_to_star", 0))
-	if dest < 3:
-		_hide_ascend_hint()
+	# BATON_08 三态建造牌预览：空格新建 / 同名升星 / 同名 3★ +1 行动。
+	var outcome := String(check.get("build_outcome", ""))
+	if outcome == "extra_action":
+		_show_tile_hint(tile, I18n.t("battle.build.outcome.extra_action"))
 		return
-	_show_tile_hint(tile, I18n.t("battle.hud.ascend_to_max"))
+	if outcome == "upgrade":
+		var dest := int(check.get("upgrade_to_star", 0))
+		if dest >= 3:
+			_show_tile_hint(tile, I18n.t("battle.hud.ascend_to_max"))
+		else:
+			_show_tile_hint(tile, I18n.t("battle.build.outcome.upgrade") + " " + str(dest) + "★")
+		return
+	if outcome == "build":
+		_show_tile_hint(tile, I18n.t("battle.build.outcome.build"))
+		return
+	_hide_ascend_hint()
 
 
 func _show_tile_hint(tile: int, text: String, lift_px: float = 46.0) -> void:
@@ -570,6 +579,13 @@ func show_building_hint(info: Dictionary) -> void:
 	if not sup.is_empty():
 		text += "\n" + sup
 	_show_tile_hint(to, text, 104.0)
+
+
+func show_active_strategy_hint(to_tile: int, _ok: bool = true) -> void:
+	if to_tile <= 0:
+		hide_building_hint()
+		return
+	_show_tile_hint(to_tile, I18n.t("battle.selection.active_hint"), 104.0)
 
 
 func hide_building_hint() -> void:
@@ -1078,86 +1094,26 @@ func refresh(state: Dictionary, view: Dictionary, phase: String, seconds: float,
 	if phase == "result":
 		_result_label.text = String(extra.get("status", ""))
 	_refresh_phase_fx(phase)
-	_refresh_blueprint(state, phase, extra)
 	_sync_hand(state, phase, extra)
 	_sync_picker(state)
 	_sync_permanent_badges(state, extra)
 
 
-## CAMP_REFORGE_06B：把 Model 的蓝图快照交给常驻蓝图栏（5 槽固定显示；执行阶段锁定）。
-func _refresh_blueprint(_state: Dictionary, phase: String, extra: Dictionary) -> void:
-	if _blueprint_bar == null or not is_instance_valid(_blueprint_bar):
-		return
-	var bp: Dictionary = extra.get("blueprint_state", {})
-	var buildings: Dictionary = extra.get("buildings", {})
-	_blueprint_bar.call("apply", bp, buildings, phase, phase != PHASE_PLANNING)
-	_blueprint_bar.visible = not phase.begins_with("allocation")
-
-
-## 常驻蓝图栏节点（战役战场接线拖放信号用）。
-func blueprint_bar() -> Control:
-	return _blueprint_bar
-
-
-## 常驻蓝图栏探针（截图/自检读；权威数值仍以 Model 的 blueprint_probe 为准）。
+## BATON_08：独立蓝图栏已从活动 HUD 卸载（文件留盘休眠）。保留最小探针空壳供旧探针调用。
 func blueprint_probe() -> String:
-	if _blueprint_bar == null or not is_instance_valid(_blueprint_bar):
-		return "slots=0"
-	return "%s | %s" % [String(_blueprint_bar.call("probe")), String(_blueprint_bar.call("slots_probe"))]
+	return "slots=0"
 
 
-## 蓝图栏真实渲染探针（图标/名称/费用/次数/已用印章/禁用态/幽灵）；规则数值仍以 Model 探针为准。
 func blueprint_render_probe() -> String:
-	if _blueprint_bar == null or not is_instance_valid(_blueprint_bar):
-		return ""
-	return String(_blueprint_bar.call("render_probe"))
+	return ""
 
 
-## 取消蓝图栏上正在进行的拖动（阶段切换 / ESC / 外部强制取消）。
-func cancel_blueprint_drag() -> void:
-	if _blueprint_bar != null and is_instance_valid(_blueprint_bar):
-		_blueprint_bar.call("cancel_active", true)
-
-
-## 蓝图拖动时悬停在目标格上的提示条（复用格子上方既有提示条；文案全部来自 Model 预览与 ui.csv）。
-func show_blueprint_hint(info: Dictionary) -> void:
-	if _ascend_hint == null:
-		return
-	var tile := int(info.get("tile", 0))
-	if tile <= 0:
-		hide_blueprint_hint()
-		return
-	var id := String(info.get("blueprint_id", ""))
-	var bname := _blueprint_display_name(id)
-	if not bool(info.get("valid", false)):
-		_show_tile_hint(tile, I18n.t("battle.blueprint.reason." + String(info.get("reason", "illegal_tile"))), 104.0)
-		return
-	var cost := int(info.get("cost_cp", 0))
-	if String(info.get("action", "")) == "upgrade":
-		_show_tile_hint(tile, I18n.t("battle.blueprint.hint_upgrade", {
-			"name": bname, "star": int(info.get("result_star", 0)), "cost": cost}), 104.0)
-	else:
-		_show_tile_hint(tile, I18n.t("battle.blueprint.hint_build", {"name": bname, "cost": cost}), 104.0)
-
-
-func hide_blueprint_hint() -> void:
-	_hide_ascend_hint()
-
-
-## CAMP_REFORGE_06B 探针：当前蓝图拖动提示条的真实显示文案（隐藏 / 被生产提示占用时返回 none）。
 func blueprint_hint_probe() -> String:
-	if _ascend_hint == null or not _ascend_hint.visible or _production_visible:
-		return "none"
-	return _ascend_hint.text
+	return "none"
 
 
-func _blueprint_display_name(blueprint_id: String) -> String:
-	var key := "building." + blueprint_id
-	if I18n.has(key):
-		return I18n.t(key)
-	var defs: Dictionary = _last_extra.get("buildings", {})
-	var def: Dictionary = defs.get(blueprint_id, {}) if defs.get(blueprint_id, {}) is Dictionary else {}
-	return String(def.get("display_name", blueprint_id))
+func cancel_blueprint_drag() -> void:
+	pass
 
 
 ## 取某个实体的模板变量（找不到返回空字典：模板里的 {x} 会原样保留，不会崩）。
@@ -1711,6 +1667,7 @@ func _card_meta(token: String, state: Dictionary, phase: String, extra: Dictiona
 		"kind": kind,
 		"card_type": card_type,
 		"lifecycle": String(row.get("lifecycle", d.get("lifecycle", "normal"))),
+		"ethereal": bool(row.get("ethereal", d.get("ethereal", false))),
 		"star": star,
 		"cost_cp": cost,
 		"units": units,

@@ -13,6 +13,8 @@ var fade: Tween
 var duck: Tween
 var reduction := 0.0
 var duck_until_ms := 0
+var voice_active := false
+var spoken_key := ""
 var previous_sample := {}
 var disabled := true
 var samples := {}
@@ -30,13 +32,14 @@ func _ready() -> void:
 		add_child(p)
 		music.append(p)
 
-func voice(enemy: Dictionary, action: String, hits := 0) -> void:
-	if not enemy.get("alive", true) and action not in ["hurt", "defeat"]:
-		return
-	for tag in bank.voices:
-		if String(enemy.id).contains(tag):
-			cue(bank.voices[tag] + "_" + action, 0.5, 0, 0, hits)
-			return
+func voice(enemy: Dictionary, action: String, hits := 0) -> String:
+	spoken_key = ""
+	if enemy.get("alive", true) or action in ["hurt", "defeat"]:
+		for tag in bank.voices:
+			if String(enemy.id).contains(tag):
+				cue(bank.voices[tag] + "_" + action, 0.5, 0, 0, hits)
+				break
+	return spoken_key
 
 func world(key: String, actor: Node3D) -> void:
 	if disabled and not App.test_mode:
@@ -85,22 +88,41 @@ func cue(key: String, x := 0.5, depth := 0.0, progress := 0.0, hits := 0) -> voi
 	p.position = size * Vector2(0.5 + (clampf(x, 0, 1) - 0.5) * float(mix.pan), 0.5)
 	p.pitch_scale = rng.randf_range(ev.pitch_min, ev.pitch_max) + progress * float(mix.launch_pitch)
 	p.volume_db = ev.db_offset + mix[ev.bus] + depth * float(mix.depth_db) + intensity * float(mix.hit_gain)
-	if ev.bus != "VO_ENEMY":
+	if ev.bus == "VO_ENEMY":
+		p.volume_db = ev.db_offset + mix.VO_ENEMY
+	else:
 		p.pitch_scale += intensity * float(mix.hit_step)
 	p.set_meta("end_ms", now+ceili(stream.get_length()*1000/p.pitch_scale))
+	if ev.bus == "VO_ENEMY":
+		spoken_key = "voice." + path.get_file().get_basename()
 	if App.test_mode:
 		print("[audio04] ",key," bus=",ev.bus," pitch=",p.pitch_scale," db=",p.volume_db," slots=",pool[ev.bus].size())
 		return
 	p.play()
-	if ev.bus == "VO_ENEMY" or ev.get("duck",false):
-		if duck:
-			duck.kill()
-		duck = create_tween()
-		duck.tween_method(_reduce, reduction, float(mix.duck_db), mix.duck_attack)
-		# 后来的短促撞击不能缩短仍在播放的敌声让位时间。
+	if ev.bus == "VO_ENEMY":
+		if not p.finished.is_connected(_voice_finished):
+			p.finished.connect(_voice_finished)
+		if not voice_active:
+			voice_active = true
+			_ramp(bank.voice_duck.db, bank.voice_duck.attack)
+	elif ev.get("duck", false) and not voice_active and reduction >= float(mix.duck_db):
 		duck_until_ms = maxi(duck_until_ms, int(p.get_meta("end_ms")))
+		_ramp(mix.duck_db, mix.duck_attack)
 		duck.tween_interval(maxf(mix.duck_hold, (duck_until_ms - now) / 1000.0 - mix.duck_attack))
 		duck.tween_method(_reduce, float(mix.duck_db), 0.0, mix.duck_release)
+
+func _ramp(target: float, seconds: float) -> void:
+	if duck:
+		duck.kill()
+	duck = create_tween().set_ignore_time_scale(true)
+	duck.tween_method(_reduce, reduction, target, seconds)
+
+func _voice_finished() -> void:
+	for player: AudioStreamPlayer2D in pool.get("VO_ENEMY", []):
+		if player.playing:
+			return
+	voice_active = false
+	_ramp(0.0, bank.voice_duck.release)
 
 # 每条总线共用一个有界池。同类超额顶掉最早者，低优先级不能抢占击杀声。
 func _reserve(key: String, bus: String, priority: int, limit: int, now: int) -> AudioStreamPlayer2D:

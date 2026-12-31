@@ -1,0 +1,208 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Screens/run/ChestScreen.gd" id="1_script"]
+[ext_resource type="Theme" path="res://Content/ui/main_theme.tres" id="2_theme"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel.tres" id="3_panel"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_panel_soft.tres" id="4_soft"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_normal.tres" id="5_btn_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_hover.tres" id="6_btn_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_pressed.tres" id="7_btn_p"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_normal.tres" id="8_gold_n"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_hover.tres" id="9_gold_h"]
+[ext_resource type="StyleBox" path="res://Content/ui/styles/run_button_gold_pressed.tres" id="10_gold_p"]
+[ext_resource type="Texture2D" path="res://Content/ui/icons/fx_glow.svg" id="11_glow"]
+[ext_resource type="PackedScene" path="res://Screens/hud/ActionToast.tscn" id="12_toast"]
+[ext_resource type="PackedScene" path="res://Screens/ui/ProceedArrowButton.tscn" id="13_arrow"]
+
+[node name="ChestScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_script")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.043, 0.035, 0.027, 1)
+
+[node name="Glow" type="TextureRect" parent="."]
+modulate = Color(0.851, 0.71, 0.361, 0.14)
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -360.0
+offset_top = 40.0
+offset_right = 360.0
+offset_bottom = 400.0
+grow_horizontal = 2
+mouse_filter = 2
+texture = ExtResource("11_glow")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 24.0
+offset_bottom = 68.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.851, 0.71, 0.361, 1)
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.043, 0.035, 0.027, 1)
+theme_override_font_sizes/font_size = 34
+text = ""
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 70.0
+offset_bottom = 98.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 17
+text = ""
+horizontal_alignment = 1
+
+[node name="GoldLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 108.0
+offset_bottom = 142.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.953, 0.82, 0.45, 1)
+theme_override_font_sizes/font_size = 22
+text = ""
+horizontal_alignment = 1
+
+[node name="HintLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 148.0
+offset_bottom = 174.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"BattleDim"
+theme_override_colors/font_color = Color(0.71, 0.65, 0.56, 1)
+theme_override_font_sizes/font_size = 15
+text = ""
+horizontal_alignment = 1
+
+[node name="ChoicesRow" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -540.0
+offset_top = -160.0
+offset_right = 540.0
+offset_bottom = 210.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 26
+alignment = 1
+
+[node name="SkipButton" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -118.0
+offset_right = 150.0
+offset_bottom = -66.0
+grow_horizontal = 2
+grow_vertical = 0
+focus_mode = 0
+theme_override_colors/font_color = Color(0.953, 0.906, 0.808, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = ExtResource("5_btn_n")
+theme_override_styles/hover = ExtResource("6_btn_h")
+theme_override_styles/pressed = ExtResource("7_btn_p")
+text = ""
+
+[node name="ResultLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -460.0
+offset_top = 60.0
+offset_right = 460.0
+offset_bottom = 170.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_type_variation = &"BattleTitle"
+theme_override_colors/font_color = Color(0.953, 0.82, 0.45, 1)
+theme_override_font_sizes/font_size = 24
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="ChestProceedArrow" parent="." instance=ExtResource("13_arrow")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -336.0
+offset_top = -124.0
+offset_right = -36.0
+offset_bottom = -36.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="Toast" parent="." instance=ExtResource("12_toast")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -64.0
+offset_right = 260.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0

@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using WarIsland.Model;
@@ -390,11 +391,13 @@ namespace WarIsland.Bridge
             if (session == null) return Err("会话已失效");
             RunState run = Run(runHandle);
             if (run == null) return Err("远征已失效");
-            bool ok = session.ApplyRunBlueprints(run.Blueprints);
+            // BATON_08：独立蓝图系统已退役 —— 兼容入口不绑定任何蓝图状态。
+            _ = run;
+            _ = session;
             return new Godot.Collections.Dictionary
             {
-                { "ok", ok },
-                { "slots", ok ? session.Board.Blueprints.Slots.Count : 0 },
+                { "ok", true },
+                { "slots", 0 },
             };
         }
 
@@ -439,8 +442,7 @@ namespace WarIsland.Bridge
                 });
             }
             var owned = new Godot.Collections.Array();
-            if (session.Board.Blueprints != null)
-                foreach (string id in session.Board.Blueprints.Owned) owned.Add(id);
+            // BATON_08：独立蓝图库已退役，恒空。
             return new Godot.Collections.Dictionary
             {
                 { "ok", true },
@@ -579,6 +581,8 @@ namespace WarIsland.Bridge
                 { "shop_ids", ToGodotArray(c.ShopIds) },
                 { "build_cards_defined", c.BuildCardCount },
                 { "build_ids", ToGodotArray(c.BuildCardIds) },
+                { "chest_candidates", ToGodotArray(c.ChestCandidateIds) },
+                { "camp_retired_ids", ToGodotArray(c.CampRetiredCardIds) },
                 { "build_cards_formally_obtainable", c.BuildCardsFormallyObtainable },
                 { "status_cards", c.StatusCardCount },
                 { "status_ids", ToGodotArray(c.StatusIds) },
@@ -742,6 +746,9 @@ namespace WarIsland.Bridge
                 { "upgrade_to_star", check.UpgradeToStar },
                 { "will_max_star", check.WillMaxStar },
                 { "at_max_star", check.AtMaxStar },
+                { "build_outcome", check.BuildOutcome },
+                { "tile_actions", check.TileActions },
+                { "actions_after", check.ActionsAfter },
                 { "needs_tile", CardTargetModes.NeedsTile(check.Mode) },
                 { "line", check.Line() },
             };
@@ -866,6 +873,293 @@ namespace WarIsland.Bridge
             return d;
         }
 
+        // =====================================================================
+        // BATON_09A：地块策略容器 / 主动建筑行动 / 统一选择目标（只装箱，规则全在 Model）
+        // =====================================================================
+        public Godot.Collections.Array CampaignActiveTargets(int handle, int fromTile)
+        {
+            var arr = new Godot.Collections.Array();
+            var session = Session(handle);
+            if (session == null) return arr;
+            foreach (int t in session.GetValidActiveTargets(fromTile)) arr.Add(t);
+            return arr;
+        }
+
+        public Godot.Collections.Dictionary CampaignActiveExecute(
+            int handle, int fromTile, int toTile, string actionId)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BuildingActiveResult r = session.ExecuteBuildingActive(fromTile, toTile, actionId ?? "");
+            var d = InfoDict(session);
+            d["active"] = new Godot.Collections.Dictionary
+            {
+                { "ok", r.Ok },
+                { "reason", r.Reason },
+                { "from_tile", r.FromTile },
+                { "to_tile", r.ToTile },
+                { "action_id", r.ActionId },
+                { "strategy_id", r.StrategyId },
+                { "granted_instance_id", r.GrantedInstanceId },
+                { "actions_left", r.ActionsLeft },
+                { "line", r.Line() },
+            };
+            return d;
+        }
+
+        public Godot.Collections.Dictionary CampaignSelectionTargets(int handle, int fromTile)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            BuildingSelectionTargets s = session.GetSelectionTargets(fromTile);
+            var moves = new Godot.Collections.Array();
+            foreach (int t in s.Moves) moves.Add(t);
+            var swaps = new Godot.Collections.Array();
+            foreach (int t in s.Swaps) swaps.Add(t);
+            var merges = new Godot.Collections.Array();
+            foreach (BuildingMergeTarget mt in s.Merges)
+            {
+                merges.Add(new Godot.Collections.Dictionary
+                {
+                    { "tile", mt.Tile }, { "star_after", mt.StarAfter }, { "loses_star", mt.LosesStar },
+                });
+            }
+            var active = new Godot.Collections.Array();
+            foreach (int t in s.Active) active.Add(t);
+            var overlap = new Godot.Collections.Array();
+            foreach (int t in s.Overlap) overlap.Add(t);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", s.Valid },
+                { "has_action", s.HasAction },
+                { "from_tile", s.FromTile },
+                { "actions_left", s.ActionsLeft },
+                { "star", s.Star },
+                { "def_id", s.DefId },
+                { "moves", moves },
+                { "swaps", swaps },
+                { "merges", merges },
+                { "active", active },
+                { "overlap", overlap },
+            };
+        }
+
+        private static Godot.Collections.Array StrategyViewsToGodot(IEnumerable<TileStrategyView> views)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (TileStrategyView v in views)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "strategy_id", v.StrategyId },
+                    { "label", v.Label },
+                    { "kind", v.Kind },
+                    { "source_kind", v.SourceKind },
+                    { "tile", v.Tile },
+                    { "source_tile", v.SourceTile },
+                    { "source_building", v.SourceBuilding },
+                    { "source_building_id", v.SourceBuildingId },
+                    { "instance_id", v.InstanceId },
+                    { "count", v.Count },
+                    { "star", v.Star },
+                    { "is_active", v.IsActive },
+                    { "first_per_round", v.FirstPerRound },
+                    { "ready", v.Ready },
+                    { "turns_remaining", v.TurnsRemaining.HasValue ? v.TurnsRemaining.Value : -1 },
+                    { "uses_remaining", v.UsesRemaining.HasValue ? v.UsesRemaining.Value : -1 },
+                    { "has_turns", v.TurnsRemaining.HasValue },
+                    { "has_uses", v.UsesRemaining.HasValue },
+                    { "target_tile", v.TargetTile },
+                    { "icon_unit_id", v.IconUnitId },
+                });
+            }
+            return arr;
+        }
+
+        private static Godot.Collections.Array ProductionRowsToGodot(IEnumerable<TileProductionSummaryRow> rows)
+        {
+            var arr = new Godot.Collections.Array();
+            foreach (TileProductionSummaryRow r in rows)
+            {
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "command", r.Command },
+                    { "unit_id", r.UnitId },
+                    { "display_name", r.DisplayName },
+                    { "star", r.Star },
+                    { "units", r.Units },
+                    { "is_tower", r.IsTower },
+                });
+            }
+            return arr;
+        }
+
+        /// <summary>全部激活格的合并策略视图与生产预览（图标墙一次拉齐 9 格；含空格上的地块策略）。</summary>
+        public Godot.Collections.Array CampaignAllTileStrategies(int handle)
+        {
+            var arr = new Godot.Collections.Array();
+            var session = Session(handle);
+            if (session == null) return arr;
+            BoardSession board = session.Board;
+            foreach (Grid9Cell cell in Grid9Topology.Cells)
+            {
+                if (!board.Arena.IsActive(cell.Tile)) continue;
+                BoardBuilding bb = board.BuildingAt(cell.Tile);
+                List<TileStrategyView> views = board.TileStrategyViews(cell.Tile);
+                var prodRows = new List<TileProductionSummaryRow>();
+                foreach (string cmd in new[] { TileStrategies.Recruit, TileStrategies.Fortify })
+                {
+                    foreach (PlannedSquad sq in board.PreviewCommandRows(cell.Tile, cmd))
+                    {
+                        TileProductionSummaryRow hit = prodRows.Find(x =>
+                            x.Command == cmd && x.UnitId == sq.UnitId && x.Star == sq.Star);
+                        if (hit == null)
+                        {
+                            UnitDef ud = board.Units.Get(sq.UnitId);
+                            prodRows.Add(new TileProductionSummaryRow
+                            {
+                                Command = cmd,
+                                UnitId = sq.UnitId,
+                                DisplayName = ud != null ? ud.DisplayName : sq.UnitId,
+                                Star = Math.Max(sq.Star, 1),
+                                Units = sq.Units,
+                                IsTower = sq.IsTower,
+                            });
+                        }
+                        else hit.Units += sq.Units;
+                    }
+                }
+                bool firstReady = false;
+                foreach (TileStrategyView v in views)
+                    if (v.FirstPerRound && v.Ready) firstReady = true;
+                arr.Add(new Godot.Collections.Dictionary
+                {
+                    { "tile", cell.Tile },
+                    { "cell_id", cell.Id },
+                    { "empty", bb == null },
+                    { "star", bb != null ? bb.Star : 0 },
+                    { "actions_left", bb != null ? bb.ActionsLeft : 0 },
+                    { "building", bb != null ? bb.DefId : "" },
+                    { "strategy_views", StrategyViewsToGodot(views) },
+                    { "production_rows", ProductionRowsToGodot(prodRows) },
+                    { "tile_bound_count", board.TileStrategiesAt(cell.Tile).Count },
+                    { "formal_recruits_this_round", board.FormalRecruitsThisRound },
+                    { "formal_fortifies_this_round", board.FormalFortifiesThisRound },
+                    { "first_recruit_ready", firstReady },
+                });
+            }
+            return arr;
+        }
+
+        // 自检 / 截图内部夹具钩子（不写正式 JSON；与 CampaignDebugGrantCard 同级隔离）
+        public Godot.Collections.Dictionary CampaignDebugAddTileStrategy(
+            int handle, int tile, string strategyId, int star, int turnsRemaining, int usesRemaining, string labelOverride)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            int? turns = turnsRemaining > 0 ? (int?)turnsRemaining : null;
+            int? uses = usesRemaining > 0 ? (int?)usesRemaining : null;
+            TileStrategyInstance inst = session.Board.AddTileStrategy(
+                tile, strategyId, star, turns, uses, source: "fixture", labelOverride: labelOverride ?? "");
+            if (inst == null) return Err("添加地块策略实例失败（格子或策略 id 非法 / 轮数次数必须 >=1 或 <=0 表不限）");
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", true },
+                { "instance_id", inst.InstanceId },
+                { "tile", inst.Tile },
+                { "count_at_tile", session.Board.TileStrategiesAt(inst.Tile).Count },
+                { "total", session.Board.TileStrategyStore.Count },
+            };
+        }
+
+        public Godot.Collections.Dictionary CampaignDebugRemoveTileStrategy(int handle, int instanceId)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            bool ok = session.Board.RemoveTileStrategy(instanceId);
+            return new Godot.Collections.Dictionary { { "ok", ok } };
+        }
+
+        public Godot.Collections.Dictionary CampaignDebugRegisterTestStrategy(
+            int handle, Godot.Collections.Dictionary entry)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            string id = Str(entry, "id", "");
+            if (string.IsNullOrEmpty(id)) return Err("测试策略缺 id");
+            var sdef = new TileStrategyDef
+            {
+                Id = id,
+                Label = Str(entry, "label", id),
+                TriggerMode = Str(entry, "trigger_mode", "passive"),
+                TargetScope = Str(entry, "target_scope", "self"),
+                TargetCapability = Str(entry, "target_capability", ""),
+                TriggerEvent = Str(entry, "trigger_event", "on_recruit"),
+                DisplayUnit = Str(entry, "display_unit", ""),
+                TargetUnits = Str(entry, "target_units", "all"),
+                FirstPerRound = Bool(entry, "first_per_round", false),
+            };
+            if (entry.TryGetValue("unit_ids", out Variant uiv) && uiv.VariantType == Variant.Type.Array)
+            {
+                var uia = uiv.AsGodotArray();
+                for (int i = 0; i < uia.Count; i++) sdef.UnitIds.Add(uia[i].ToString());
+            }
+            if (entry.TryGetValue("effects", out Variant efv) && efv.VariantType == Variant.Type.Array)
+            {
+                var efa = efv.AsGodotArray();
+                for (int i = 0; i < efa.Count; i++)
+                {
+                    if (efa[i].VariantType != Variant.Type.Dictionary) continue;
+                    var ed = efa[i].AsGodotDictionary();
+                    var eff = new StrategyEffect
+                    {
+                        Op = Str(ed, "op", ""),
+                        UnitId = Str(ed, "unit_id", ""),
+                        Count = Int(ed, "count", 0),
+                        StatusId = Str(ed, "status_id", ""),
+                        Stacks = Int(ed, "stacks", 1),
+                        Capability = Str(ed, "capability", ""),
+                        Layer = Str(ed, "layer", ""),
+                        RangeAdd = ed.TryGetValue("range_add", out Variant rv) ? rv.AsDouble() : 0.0,
+                    };
+                    if (ed.TryGetValue("star_values", out Variant svv) && svv.VariantType == Variant.Type.Array)
+                    {
+                        var sva = svv.AsGodotArray();
+                        if (sva.Count == 3)
+                        {
+                            eff.StarValues = new double[3];
+                            for (int k = 0; k < 3; k++) eff.StarValues[k] = sva[k].AsDouble();
+                        }
+                    }
+                    sdef.Effects.Add(eff);
+                }
+            }
+            session.Board.Cfg.TileStrategyTable[sdef.Id] = sdef;
+            return new Godot.Collections.Dictionary { { "ok", true }, { "id", sdef.Id } };
+        }
+
+        public Godot.Collections.Dictionary CampaignDebugAddActiveAction(
+            int handle, string buildingDefId, Godot.Collections.Dictionary actionDict)
+        {
+            var session = Session(handle);
+            if (session == null) return Err("会话已失效");
+            if (!session.Board.Cfg.Buildings.TryGetValue(buildingDefId ?? "", out BuildingDef bd))
+                return Err("未知建筑定义：" + buildingDefId);
+            var aa = new BuildingActiveActionDef
+            {
+                Id = Str(actionDict, "id", "act"),
+                StrategyId = Str(actionDict, "strategy_id", ""),
+                TargetScope = Str(actionDict, "target_scope", "targeted_tile"),
+                TargetCapability = Str(actionDict, "target_capability", ""),
+                GrantStar = Int(actionDict, "grant_star", 0),
+                GrantTurns = Int(actionDict, "grant_turns", 0),
+                GrantUses = Int(actionDict, "grant_uses", 0),
+                Label = Str(actionDict, "label", ""),
+            };
+            bd.ActiveActions.Add(aa);
+            return new Godot.Collections.Dictionary { { "ok", true }, { "id", aa.Id }, { "count", bd.ActiveActions.Count } };
+        }
+
         /// <summary>打建造牌并落到指定战术格子（tile=0 = 自动挑下一个顺次填充位）。</summary>
         public Godot.Collections.Dictionary CampaignBuild(int handle, string cardId, int tile)
         {
@@ -914,6 +1208,7 @@ namespace WarIsland.Bridge
                 { "ok", false },
                 { "empty", new Godot.Collections.Array() },
                 { "stack", new Godot.Collections.Array() },
+                { "empower", new Godot.Collections.Array() },
             };
             var session = Session(handle);
             if (session == null) return d;
@@ -925,12 +1220,15 @@ namespace WarIsland.Bridge
             foreach (int t in targets.Empty) empty.Add(t);
             var stack = new Godot.Collections.Array();
             foreach (int t in targets.Stack) stack.Add(t);
+            var empower = new Godot.Collections.Array();
+            foreach (int t in targets.Empower) empower.Add(t);
             string building = "";
             string cardId = inst != null ? inst.DefId : (token ?? "");
             if (session.Board.Cfg.Cards.TryGetValue(cardId, out CardDef cdef)) building = cdef.Building ?? "";
             d["ok"] = true;
             d["empty"] = empty;
             d["stack"] = stack;
+            d["empower"] = empower;
             // CAMP_REFORGE_05B：建造牌要落的建筑定义 → 悬停空格时按"假设新建筑"推演同排支援预览。
             d["building"] = building;
             return d;
@@ -1084,9 +1382,32 @@ namespace WarIsland.Bridge
                     { "effects", effects },
                 });
             }
+            var tileStrategiesDicts = StrategyViewsToGodot(info.StrategyViews);
+            var prodSummary = new Godot.Collections.Array();
+            foreach (TileProductionSummaryRow pr in info.ProductionRows)
+            {
+                prodSummary.Add(new Godot.Collections.Dictionary
+                {
+                    { "command", pr.Command },
+                    { "unit_id", pr.UnitId },
+                    { "display_name", pr.DisplayName },
+                    { "star", pr.Star },
+                    { "units", pr.Units },
+                    { "is_tower", pr.IsTower },
+                });
+            }
+            bool tileFirstReady = false;
+            foreach (TileStrategyView v in info.StrategyViews)
+                if (v.FirstPerRound && v.Ready) tileFirstReady = true;
             return new Godot.Collections.Dictionary
             {
                 { "ok", true },
+                { "strategy_views", tileStrategiesDicts },
+                { "production_rows", prodSummary },
+                { "tile_bound_count", info.TileBoundCount },
+                { "formal_recruits_this_round", info.FormalRecruitsThisRound },
+                { "formal_fortifies_this_round", info.FormalFortifiesThisRound },
+                { "first_recruit_ready", tileFirstReady },
                 { "tile", info.Tile },
                 { "cell_id", info.CellId },
                 { "col", info.Col },
@@ -1269,6 +1590,7 @@ namespace WarIsland.Bridge
                     { "upgraded", inst.Upgraded },
                     { "card_type", card.CardType },
                     { "lifecycle", card.Lifecycle },
+                    { "ethereal", card.Ethereal },
                     { "star", inst.Star },
                     { "free_this_turn", inst.FreeThisTurn },
                     { "cost_cp", session.Match.CostOf(inst) },
@@ -1816,6 +2138,13 @@ namespace WarIsland.Bridge
                 { "cp_cap", st.CpCap },
                 { "cp_cap_bonus", st.CpCapBonus },
                 { "cp_cap_effective", st.CpCap + st.CpCapBonus },
+                // BATON_06PD：抢劫金币账本 / 退赃 / 强盗 CP 惩罚（下一轮预览用）
+                { "player_gold", session.PlayerGold },
+                { "robbery_refund_ready", session.RobberyRefundReady },
+                { "robbery_refund_claimed", session.RobberyRefundClaimed },
+                { "enemy_next_cp_penalty", session.Enemies != null ? session.Enemies.NextRoundCpPenalty : 0 },
+                { "cp_next_preview", Math.Max(0, st.CpStart + st.CpCapBonus -
+                    (session.Enemies != null ? session.Enemies.NextRoundCpPenalty : 0)) },
                 { "extra_draw", st.ExtraDraw },
                 { "army_pop", st.ArmyPop },
                 { "live_army_pop", st.LiveArmyPop },
@@ -2041,6 +2370,10 @@ namespace WarIsland.Bridge
                     { "max_hp", r.MaxHp },
                     { "block", r.Block },
                     { "alive", r.Alive },
+                    // BATON_06PD：alert 减伤后的精确预览（分配器实时显示用）
+                    { "effective_amount", r.EffectiveAmount },
+                    { "preview_hp", r.PreviewHp },
+                    { "alert_active", r.AlertActive },
                 });
             }
             return new Godot.Collections.Dictionary
@@ -2418,6 +2751,7 @@ namespace WarIsland.Bridge
                     { "abolish", c.Abolish },
                     { "card_type", c.CardType },
                     { "lifecycle", c.Lifecycle },
+                    { "ethereal", c.Ethereal },
                     { "unit_id", c.UnitId },
                     { "unit_name", c.UnitName },
                     { "required_tile_strategy", c.RequiredTileStrategy },
@@ -3260,6 +3594,41 @@ namespace WarIsland.Bridge
             };
         }
 
+        /// <summary>BATON_09A 地块策略容器 / 伐木场 / 作用域 / 次数与轮数 / 主动建筑 / 逆向保护自检。</summary>
+        public Godot.Collections.Dictionary Baton09aSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary statusDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            string levelId)
+        {
+            IDictionary<string, object> asm = AssemblyOf(levelsDict, levelId);
+            CheckReport report = Baton09aChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict),
+                asm != null ? FindRow(ToPlainDict(shellsDict), "shells", StrOf(asm, "shell")) : null,
+                asm != null ? FindRow(ToPlainDict(layoutsDict), "layouts", StrOf(asm, "player_layout")) : null,
+                null,
+                ToPlainDict(statusDict), ToPlainDict(tuningDict),
+                ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict));
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
         /// <summary>
         /// CAMP_REFORGE_03 正式九格验收（G01~G17）：拓扑/几何/邻接/合法格/
         /// 占用拒绝/九格铺满/开局/蓝图/生产预览/取消/目标/陈列/新遭遇/模拟落点。
@@ -3473,6 +3842,261 @@ namespace WarIsland.Bridge
                 asm != null ? FindRow(ToPlainDict(encountersDict), "encounters", StrOf(asm, "enemy_encounter")) : null,
                 ToPlainDict(statusDict), ToPlainDict(tuningDict),
                 ToPlainDict(runConfigDict), ToPlainDict(scrollsDict), ToPlainDict(eventsDict), levelId);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// BATON_06PD 专项自检（纯 Model）：5CP 改革 + VisibleTextAudit + 第一章 10 敌人被动 + 17 遭遇接线。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton06pdSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary enemiesDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellDict,
+            Godot.Collections.Dictionary layoutDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary textsDict)
+        {
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (textsDict != null)
+            {
+                foreach (var key in textsDict.Keys)
+                    texts[key.ToString()] = PlainText(textsDict[key]);
+            }
+            if (!TryResolveShellLayout(levelsDict, shellDict, layoutDict, "level_t1_01_gnoll_sentry",
+                    out IDictionary<string, object> shellRow, out IDictionary<string, object> layoutRow,
+                    out string layoutError))
+                return ErrorReport(layoutError);
+            CheckReport report = Baton06pdChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(statusesDict), ToPlainDict(enemiesDict), ToPlainDict(levelsDict),
+                shellRow, layoutRow, ToPlainDict(runConfigDict), texts);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// BATON_07A 专项自检（纯 Model）：隔离对战实验室 / 合法命令适配 / 四有限理性档案 / 报告 schema。
+        /// </summary>
+        public Godot.Collections.Dictionary BattleLabSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary enemiesDict,
+            Godot.Collections.Dictionary textsDict)
+        {
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (textsDict != null)
+            {
+                foreach (var key in textsDict.Keys)
+                    texts[key.ToString()] = PlainText(textsDict[key]);
+            }
+            CheckReport report = BattleLabChecks.Run(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict), ToPlainDict(shellsDict), ToPlainDict(layoutsDict),
+                ToPlainDict(encountersDict), ToPlainDict(tuningDict), ToPlainDict(statusesDict),
+                ToPlainDict(enemiesDict), texts);
+            var lines = new Godot.Collections.Array();
+            foreach (string line in report.Lines) lines.Add(line);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", report.Ok },
+                { "checks", report.Checks },
+                { "errors", ToGodotArray(report.Errors) },
+                { "lines", lines },
+            };
+        }
+
+        /// <summary>
+        /// BATON_07A 有限理性诊断运行（纯 Model）：返回 JSON-ready 报告字典（含 raw traces / summary / comparison）。
+        /// </summary>
+        public Godot.Collections.Dictionary PlaytestRun(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary shellsDict,
+            Godot.Collections.Dictionary layoutsDict,
+            Godot.Collections.Dictionary encountersDict,
+            Godot.Collections.Dictionary tuningDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary enemiesDict,
+            Godot.Collections.Dictionary textsDict,
+            string profile,
+            string encountersCsv,
+            int games,
+            int seedBase,
+            string officialCommand,
+            string codeRevision,
+            string dataRevision,
+            Godot.Collections.Dictionary configDict = null)
+        {
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (textsDict != null)
+            {
+                foreach (var key in textsDict.Keys)
+                    texts[key.ToString()] = PlainText(textsDict[key]);
+            }
+            var loadErrors = new List<string>();
+            BattleLabWorld world = BattleLabWorld.Load(
+                ToPlainDict(unitsDict), ToPlainDict(combatDict), ToPlainDict(planningDict),
+                ToPlainDict(levelsDict), ToPlainDict(shellsDict), ToPlainDict(layoutsDict),
+                ToPlainDict(encountersDict), ToPlainDict(tuningDict), ToPlainDict(statusesDict),
+                ToPlainDict(enemiesDict), texts, loadErrors);
+            if (loadErrors.Count > 0)
+            {
+                return new Godot.Collections.Dictionary
+                {
+                    { "schema_version", PlaytestRunner.SchemaVersion },
+                    { "ok", false },
+                    { "errors", ToGodotArray(loadErrors) },
+                };
+            }
+            var encounters = new List<string>();
+            if (!string.IsNullOrEmpty(encountersCsv))
+            {
+                foreach (string part in encountersCsv.Split(new[] { ',', ' ', '|' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string t = part.Trim();
+                    if (t.Length > 0) encounters.Add(t);
+                }
+            }
+            BattleLabConfig cfg = ParseLabConfig(configDict);
+            Dictionary<string, object> report = PlaytestRunner.Run(world, profile, encounters, games, seedBase,
+                officialCommand, codeRevision, dataRevision, cfg);
+            return ToGodotValue(report).AsGodotDictionary();
+        }
+
+        private static BattleLabConfig ParseLabConfig(Godot.Collections.Dictionary d)
+        {
+            if (d == null) return null;
+            var cfg = new BattleLabConfig
+            {
+                Encounter = Str(d, "encounter", ""),
+                StartRound = Int(d, "start_round", 1),
+                Seed = Int(d, "seed", 1),
+                Mode = Str(d, "mode", BattleLabModes.ResolveOnly),
+                Profile = Str(d, "profile", ""),
+            };
+            if (d.TryGetValue("buildings", out Variant bv) && bv.VariantType == Variant.Type.Array)
+            {
+                foreach (Variant item in bv.AsGodotArray())
+                {
+                    if (item.VariantType != Variant.Type.Dictionary) continue;
+                    var row = item.AsGodotDictionary();
+                    int tile = Int(row, "tile", 0);
+                    if (tile <= 0) tile = Grid9Topology.TileOf(Str(row, "cell", ""));
+                    cfg.Buildings.Add(new LabBuildingConfig
+                    {
+                        Tile = tile,
+                        BuildingId = Str(row, "building", ""),
+                        Star = Int(row, "star", 1),
+                    });
+                }
+            }
+            if (d.TryGetValue("army", out Variant av) && av.VariantType == Variant.Type.Array)
+            {
+                foreach (Variant item in av.AsGodotArray())
+                {
+                    if (item.VariantType != Variant.Type.Dictionary) continue;
+                    var row = item.AsGodotDictionary();
+                    cfg.Army.Add(new LabArmyConfig
+                    {
+                        UnitId = Str(row, "unit", Str(row, "unit_id", "")),
+                        Star = Int(row, "star", 1),
+                        Count = Int(row, "count", 1),
+                    });
+                }
+            }
+            if (d.TryGetValue("statuses", out Variant sv) && sv.VariantType == Variant.Type.Array)
+            {
+                foreach (Variant item in sv.AsGodotArray())
+                {
+                    if (item.VariantType != Variant.Type.Dictionary) continue;
+                    var row = item.AsGodotDictionary();
+                    cfg.Statuses.Add(new LabStatusConfig
+                    {
+                        StatusId = Str(row, "status", Str(row, "status_id", "")),
+                        Stacks = Int(row, "stacks", 1),
+                    });
+                }
+            }
+            return cfg;
+        }
+
+        private static Variant ToGodotValue(object v)
+        {
+            if (v == null) return Variant.From((string)null);
+            if (v is string s) return Variant.From(s);
+            if (v is bool b) return Variant.From(b);
+            if (v is int i) return Variant.From(i);
+            if (v is long l) return Variant.From(l);
+            if (v is double d) return Variant.From(d);
+            if (v is float f) return Variant.From((double)f);
+            if (v is IDictionary dict)
+            {
+                var gd = new Godot.Collections.Dictionary();
+                foreach (DictionaryEntry kv in dict) gd[kv.Key.ToString()] = ToGodotValue(kv.Value);
+                return Variant.From(gd);
+            }
+            if (v is IEnumerable list)
+            {
+                var ga = new Godot.Collections.Array();
+                foreach (object o in list) ga.Add(ToGodotValue(o));
+                return Variant.From(ga);
+            }
+            return Variant.From(v.ToString());
+        }
+
+        /// <summary>
+        /// BATON_06B 专项自检（纯 Model）：营火/事件去锻造 + 宝箱房里程碑蓝图三选一 + 免费工程整备与免费科研。
+        /// 规则全在 Model（RunState / RunConfig / MapGenerator / EventCatalog / RunNavigator）。
+        /// </summary>
+        public Godot.Collections.Dictionary Baton06bSelfCheck(
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary combatDict,
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary levelsDict,
+            Godot.Collections.Dictionary runConfigDict,
+            Godot.Collections.Dictionary scrollsDict,
+            Godot.Collections.Dictionary eventsDict,
+            Godot.Collections.Dictionary techsDict)
+        {
+            var notes = new List<string>();
+            var rules = CombatRules.FromDict(ToPlainDict(combatDict));
+            var units = UnitCatalog.FromDict(ToPlainDict(unitsDict), rules, notes);
+            var planning = PlanningConfig.FromDict(ToPlainDict(planningDict), units, notes);
+            var levels = LevelSet.FromDict(ToPlainDict(levelsDict), units, notes);
+            var cfg = RunConfig.FromDict(ToPlainDict(runConfigDict), notes);
+            var scrolls = ScrollCatalog.FromDict(ToPlainDict(scrollsDict), notes);
+            var events = EventCatalog.FromDict(ToPlainDict(eventsDict), notes);
+            var techs = TechCatalog.FromDict(ToPlainDict(techsDict), notes);
+            CheckReport report = Baton06bChecks.Run(cfg, planning, levels, scrolls, events, techs,
+                ToPlainDict(runConfigDict), ToPlainDict(eventsDict));
             var lines = new Godot.Collections.Array();
             foreach (string line in report.Lines) lines.Add(line);
             return new Godot.Collections.Dictionary
@@ -4305,19 +4929,7 @@ namespace WarIsland.Bridge
             return d;
         }
 
-        public Godot.Collections.Dictionary RunCampfireForge(int handle, int deckIndex)
-        {
-            RunState run = Run(handle);
-            if (run == null) return Err("长局会话已失效");
-            RunActionResult res = run.ForgeAtCampfire(deckIndex);
-            var d = RunInfoDict(run);
-            d["ok"] = res.Ok;
-            d["reason"] = res.Reason;
-            d["card_id"] = res.CardId;
-            return d;
-        }
-
-        /// <summary>营火第三选：付费研究（BATON_E）。</summary>
+        /// <summary>营火主行动之二：免费科研（BATON_06B；费用读 run_config.campfire.research_cost，正式 = 0）。</summary>
         public Godot.Collections.Dictionary RunCampfireResearch(int handle, string techId)
         {
             RunState run = Run(handle);
@@ -4336,6 +4948,43 @@ namespace WarIsland.Bridge
             RunState run = Run(handle);
             if (run == null) return Err("长局会话已失效");
             run.LeaveCampfire();
+            var d = RunInfoDict(run);
+            d["ok"] = true;
+            return d;
+        }
+
+        // =================================================================
+        // BATON_08：宝箱房（金币 + 建筑牌三选一 → 直接入牌组 / 可跳过）
+        // =================================================================
+        public Godot.Collections.Dictionary RunChestChoose(int handle, int index)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.ChooseChestCard(index);
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            d["card_id"] = res.CardId;
+            d["index"] = res.Amount;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunChestSkip(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            RunActionResult res = run.SkipChestCards();
+            var d = RunInfoDict(run);
+            d["ok"] = res.Ok;
+            d["reason"] = res.Reason;
+            return d;
+        }
+
+        public Godot.Collections.Dictionary RunChestLeave(int handle)
+        {
+            RunState run = Run(handle);
+            if (run == null) return Err("长局会话已失效");
+            run.LeaveChest();
             var d = RunInfoDict(run);
             d["ok"] = true;
             return d;
@@ -4706,6 +5355,7 @@ namespace WarIsland.Bridge
                 { "pending_reward", RunRewardDict(run.PendingReward) },
                 { "shop", RunShopDict(run) },
                 { "campfire", RunCampfireDict(run) },
+                { "chest", RunChestDict(run) },
                 { "researched_techs", ScrollArray(run.ResearchedTechs) },
                 { "relics", RunRelicArray(run) },
                 { "queued_battle", RunQueuedBattleDict(run) },
@@ -4769,6 +5419,7 @@ namespace WarIsland.Bridge
                     { "rarity", row.Rarity },
                     { "card_type", row.CardType },
                     { "lifecycle", row.Lifecycle },
+                    { "ethereal", row.Ethereal },
                     { "cost_cp", row.CostCp },
                     { "building_star", row.BuildingStar },
                     { "name_key", row.NameKey },
@@ -4941,22 +5592,41 @@ namespace WarIsland.Bridge
         private static Godot.Collections.Dictionary RunCampfireDict(RunState run)
         {
             if (run.Campfire == null) return null;
-            bool canForge = false;
-            foreach (RunDeckRow row in run.DeckRows())
-                if (row.CanUpgrade) { canForge = true; break; }
             return new Godot.Collections.Dictionary
             {
                 { "node_id", run.Campfire.NodeId },
                 { "heal_amount", run.CampfireHealAmount },
                 { "rested", run.Campfire.Rested },
                 { "healed", run.Campfire.Healed },
-                { "forged", run.Campfire.Forged },
-                { "forged_card_id", run.Campfire.ForgedCardId },
-                { "can_forge", canForge },
+                // BATON_06B legacy：锻造已退出正式玩法；字段保留供旧快照读取方兼容，恒 false / ""。
+                { "forged", false },
+                { "forged_card_id", "" },
+                { "can_forge", false },
                 { "researched", run.Campfire.Researched },
                 { "researched_tech_id", run.Campfire.ResearchedTechId },
                 { "acted", run.CampfireActed },
+                { "prep_actions", run.Campfire.PrepActions },
                 { "tech_options", TechOptionsArray(run) },
+            };
+        }
+
+        /// <summary>BATON_08：宝箱房只读快照（ChestScreen 的唯一数据源）。</summary>
+        private static Godot.Collections.Dictionary RunChestDict(RunState run)
+        {
+            if (run.Chest == null) return null;
+            RunChestState c = run.Chest;
+            var choices = new Godot.Collections.Array();
+            foreach (string id in c.CardChoices) choices.Add(id);
+            return new Godot.Collections.Dictionary
+            {
+                { "node_id", c.NodeId },
+                { "gold", c.Gold },
+                { "gold_claimed", c.GoldClaimed },
+                { "choices", choices },
+                { "picked_card_id", c.PickedCardId ?? "" },
+                { "picked_index", c.PickedIndex },
+                { "resolved", c.Resolved },
+                { "skipped", c.Skipped },
             };
         }
 
@@ -4980,7 +5650,7 @@ namespace WarIsland.Bridge
             return arr;
         }
 
-        /// <summary>营火「付费研究」的候选表：全部当前可研究的科技 + 价格 + 稀有度。</summary>
+        /// <summary>营火科研候选表（BATON_06B：免费科研，price = 实际费用 0；原科技标价保留在 shop_cost）。</summary>
         private static Godot.Collections.Array TechOptionsArray(RunState run)
         {
             var arr = new Godot.Collections.Array();
@@ -4996,7 +5666,8 @@ namespace WarIsland.Bridge
                     { "desc_key", d.DescKey },
                     { "rarity", d.Rarity },
                     { "category", d.Category },
-                    { "price", d.Cost },
+                    { "price", 0 },
+                    { "shop_cost", d.Cost },
                     { "prereq", d.Prereq },
                 });
             }
@@ -5667,6 +6338,37 @@ namespace WarIsland.Bridge
                 { "static", def.Static },
                 { "display_name", def.DisplayName },
                 { "errors", ToGodotArray(notes.ToArray()) },
+            };
+        }
+
+        /// <summary>
+        /// BATON_06PD：可见文案审计（不残留 {占位符} / 不残留旧术语 力量·敏捷）。
+        /// 纯逻辑在 Model/Text/VisibleTextAudit.cs；这里只把 Godot 字典转成纯 .NET 值。
+        /// </summary>
+        public Godot.Collections.Dictionary VisibleTextAuditRun(
+            Godot.Collections.Dictionary planningDict,
+            Godot.Collections.Dictionary enemiesDict,
+            Godot.Collections.Dictionary unitsDict,
+            Godot.Collections.Dictionary statusesDict,
+            Godot.Collections.Dictionary textsDict)
+        {
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (textsDict != null)
+            {
+                foreach (var key in textsDict.Keys)
+                    texts[key.ToString()] = PlainText(textsDict[key]);
+            }
+            VisibleTextAuditResult res = VisibleTextAudit.Run(
+                ToPlainDict(planningDict), ToPlainDict(enemiesDict),
+                ToPlainDict(unitsDict), ToPlainDict(statusesDict), texts);
+            var errors = new Godot.Collections.Array();
+            foreach (string e in res.Errors) errors.Add(e);
+            return new Godot.Collections.Dictionary
+            {
+                { "ok", res.Ok },
+                { "checked", res.Checked },
+                { "errors", errors },
+                { "status_slime_text", res.StatusSlimeText },
             };
         }
 

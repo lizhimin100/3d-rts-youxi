@@ -14,8 +14,24 @@ namespace WarIsland.Model
         public const string Plunder = "plunder";
         public const string Rage = "rage";
         public const string BlackIron = "black_iron";
+        // ---- BATON_06PD 第一章 10 个被动（与旧 3 个并存；旧敌人数据继续兼容）----
+        public const string Alert = "alert";
+        public const string FeedOnWar = "feed_on_war";
+        public const string WarDrum = "war_drum";
+        public const string Robbery = "robbery";
+        public const string Reckless = "reckless";
+        public const string RegularArmy = "regular_army";
+        public const string SlimeSplit = "slime_split";
+        public const string SlimeCard = "slime_card";
+        public const string SummonMinions = "summon_minions";
+        public const string Bloodlust = "bloodlust";
 
-        public static readonly string[] All = { Plunder, Rage, BlackIron };
+        public static readonly string[] All =
+        {
+            Plunder, Rage, BlackIron,
+            Alert, FeedOnWar, WarDrum, Robbery, Reckless,
+            RegularArmy, SlimeSplit, SlimeCard, SummonMinions, Bloodlust,
+        };
 
         public static bool IsValid(string v)
         {
@@ -103,8 +119,10 @@ namespace WarIsland.Model
         public int Threat = 1;
         /// <summary>这名敌人**专属**的意图池（轮换抽取）。</summary>
         public readonly List<EnemyIntentDef> IntentPool = new List<EnemyIntentDef>();
-        /// <summary>专属被动（掠夺 / 愤怒 / 黑铁）。</summary>
+        /// <summary>专属被动（旧：掠夺 / 愤怒 / 黑铁；BATON_06PD：第一章 10 个被动）。</summary>
         public readonly List<string> Passives = new List<string>();
+        /// <summary>BATON_06PD：Boss 半血二阶段框架（占位，不锁血；0 = 无）。</summary>
+        public double Phase2HpRatio;
         /// <summary>意图剧本（首回合必出 + 后续循环）；空 = 纯权重抽取。</summary>
         public EnemyIntentScript Script = new EnemyIntentScript();
 
@@ -277,6 +295,24 @@ namespace WarIsland.Model
 
         /// <summary>敌方规模的跨轮成长（`enemies.json` 的 `scaling.per_round_count_bonus`）。</summary>
         public double CountBonusPerRound;
+        // ---- BATON_06PD 第一章被动的可调参数（`enemies.json › passive_params`，缺省 = 规格基线）----
+        public double AlertDamageMult = 0.5;
+        public int FeedOnWarBonusPerKill = 1;
+        public string FeedOnWarUnitId = "bandit_plunderer";
+        public int WarDrumAttackBonus = 2;
+        public int RobberyGoldCap = 10;
+        public int RecklessCpPenalty = 1;
+        public int RecklessStarBonus = 1;
+        public int RecklessStarCap = 3;
+        public int RegularArmyTwoStarRound = 3;
+        public int RegularArmyThreeStarRound = 5;
+        public int SlimeCardCount = 2;
+        public int SummonMaxCores = 5;
+        public int SummonEveryRounds = 2;
+        public int SummonStartRound = 2;
+        public int SummonCount = 1;
+        public string SummonMinionId = "bandit_robber";
+        public int BloodlustStrengthPerStrategy = 2;
         /// <summary>单条出兵清单的人数上限（防止成长后把战场塞爆）。</summary>
         public int SquadCountCap = 24;
 
@@ -355,6 +391,27 @@ namespace WarIsland.Model
                 cat.CountBonusPerRound = Math.Max(JVal.Double(scaling, "per_round_count_bonus", 0.0), 0.0);
                 cat.SquadCountCap = Math.Clamp(JVal.Int(scaling, "squad_count_cap", 24), 1, 24);
             }
+            var pp = JVal.Dict(doc, "passive_params");
+            if (pp != null)
+            {
+                cat.AlertDamageMult = Math.Clamp(JVal.Double(pp, "alert_damage_mult", cat.AlertDamageMult), 0.0, 1.0);
+                cat.FeedOnWarBonusPerKill = Math.Max(JVal.Int(pp, "feed_on_war_bonus_per_kill", cat.FeedOnWarBonusPerKill), 0);
+                cat.FeedOnWarUnitId = JVal.Str(pp, "feed_on_war_unit", cat.FeedOnWarUnitId);
+                cat.WarDrumAttackBonus = Math.Max(JVal.Int(pp, "war_drum_attack_bonus", cat.WarDrumAttackBonus), 0);
+                cat.RobberyGoldCap = Math.Max(JVal.Int(pp, "robbery_gold_cap", cat.RobberyGoldCap), 0);
+                cat.RecklessCpPenalty = Math.Max(JVal.Int(pp, "reckless_cp_penalty", cat.RecklessCpPenalty), 0);
+                cat.RecklessStarBonus = Math.Max(JVal.Int(pp, "reckless_star_bonus", cat.RecklessStarBonus), 0);
+                cat.RecklessStarCap = Math.Clamp(JVal.Int(pp, "reckless_star_cap", cat.RecklessStarCap), 1, 3);
+                cat.RegularArmyTwoStarRound = Math.Max(JVal.Int(pp, "regular_army_round_2star", cat.RegularArmyTwoStarRound), 1);
+                cat.RegularArmyThreeStarRound = Math.Max(JVal.Int(pp, "regular_army_round_3star", cat.RegularArmyThreeStarRound), cat.RegularArmyTwoStarRound);
+                cat.SlimeCardCount = Math.Max(JVal.Int(pp, "slime_card_count", cat.SlimeCardCount), 0);
+                cat.SummonMaxCores = Math.Max(JVal.Int(pp, "summon_max_cores", cat.SummonMaxCores), 1);
+                cat.SummonEveryRounds = Math.Max(JVal.Int(pp, "summon_every_rounds", cat.SummonEveryRounds), 1);
+                cat.SummonStartRound = Math.Max(JVal.Int(pp, "summon_start_round", cat.SummonStartRound), 1);
+                cat.SummonCount = Math.Max(JVal.Int(pp, "summon_count", cat.SummonCount), 1);
+                cat.SummonMinionId = JVal.Str(pp, "summon_minion_id", cat.SummonMinionId);
+                cat.BloodlustStrengthPerStrategy = Math.Max(JVal.Int(pp, "bloodlust_strength_per_strategy", cat.BloodlustStrengthPerStrategy), 0);
+            }
             foreach (object o in rows)
             {
                 var d = JVal.AsDict(o);
@@ -397,6 +454,11 @@ namespace WarIsland.Model
                 }
                 var passives = JVal.StringArray(d, "passives");
                 if (passives != null) def.Passives.AddRange(passives);
+                var phase2 = JVal.Dict(d, "phase2");
+                if (phase2 != null)
+                {
+                    def.Phase2HpRatio = Math.Clamp(JVal.Double(phase2, "hp_ratio", 0.0), 0.0, 1.0);
+                }
                 def.Script = ParseScript(JVal.Dict(d, "script"));
                 if (string.IsNullOrEmpty(def.Id)) continue;
                 if (cat._byId.ContainsKey(def.Id))

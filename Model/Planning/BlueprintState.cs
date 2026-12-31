@@ -29,7 +29,7 @@ namespace WarIsland.Model
     /// 蓝图正式配置（唯一数值来源 = planning.json › blueprints）。
     ///
     /// 口径：
-    ///   · 固定 5 槽、每轮默认 1 次、首轮费用 -1（最低 0）；
+    ///   · 固定 5 槽、每轮默认 1 次、首轮不再减免（BATON_06PD：所有蓝图自第 1 轮按基础费用实价扣费）；
     ///   · 蓝图身份 = 建筑稳定 id（复用已有建筑定义与费用映射）；
     ///   · 直接升星费用与所属蓝图新建基础费用相同：一律复用 <see cref="TryBaseCost"/>，
     ///     不维护第二份必须永远相等的正式费用（制作人 2026-12-17 拍板）。
@@ -39,7 +39,7 @@ namespace WarIsland.Model
         public bool Loaded;
         public int SlotCount = 5;
         public int UsesPerRound = 1;
-        public int FirstRoundDiscount = 1;
+        public int FirstRoundDiscount = 0;
         public readonly List<string> InitialLoadout = new List<string>();
         public readonly List<string> InitialOwned = new List<string>();
         public readonly Dictionary<string, int> Costs = new Dictionary<string, int>(StringComparer.Ordinal);

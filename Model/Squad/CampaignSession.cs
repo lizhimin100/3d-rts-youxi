@@ -22,6 +22,7 @@ namespace WarIsland.Model
         public string CardType = "";
         /// <summary>normal / exhaust / power / temp_free_this_turn。</summary>
         public string Lifecycle = "";
+        public bool Ethereal;
         public string UnitId = "";
         public string UnitName = "";
         /// <summary>strategy 卡要求的落点策略（HUD 用来解释"为什么不能打在这"）。</summary>
@@ -194,6 +195,12 @@ namespace WarIsland.Model
         public int MaxHp;
         public int Block;
         public bool Alive = true;
+        /// <summary>BATON_06PD：当前分配经被动（alert 等）减伤后的实际生效伤害（分配器预览用）。</summary>
+        public int EffectiveAmount;
+        /// <summary>BATON_06PD：当前分配下该敌人的预览剩余血量（扣格挡 → 扣有效伤害）。</summary>
+        public int PreviewHp;
+        /// <summary>BATON_06PD：该敌人本轮是否仍受 alert 减伤（确认提交前恒真，预览/取消不消耗）。</summary>
+        public bool AlertActive;
     }
 
     /// <summary>战后分伤快照（草稿 + 可用点数 + 最近一次拒绝原因）。</summary>
@@ -237,6 +244,14 @@ namespace WarIsland.Model
         public string CellId = "";
         /// <summary>CAMP_REFORGE_05B：本格的正式支援关系（我支援谁 / 谁支援我，含解析后的实际效果）。</summary>
         public readonly List<TileSupportLinkInfo> SupportLinks = new List<TileSupportLinkInfo>();
+        /// <summary>BATON_09A D5：本格统一合并后的策略列表（建筑绑定 + 地块绑定，供图标墙与悬停读取）。</summary>
+        public readonly List<TileStrategyView> StrategyViews = new List<TileStrategyView>();
+        /// <summary>BATON_09A：本格地块绑定实例数（不含建筑绑定）。</summary>
+        public int TileBoundCount;
+        public int FormalRecruitsThisRound;
+        public int FormalFortifiesThisRound;
+        /// <summary>BATON_09A D5：本格当前生产命令的计算后预览（先产出入/座数再列策略）。</summary>
+        public readonly List<TileProductionSummaryRow> ProductionRows = new List<TileProductionSummaryRow>();
         /// <summary>本格建筑是否带「同排紧邻单格」支援策略（无支援对象时界面可提示"当前无合法目标"）。</summary>
         public bool SupportCapable;
         public int Star;
@@ -251,6 +266,17 @@ namespace WarIsland.Model
     }
 
     /// <summary>格子上待命的一批单位（按兵种聚合）。</summary>
+    /// <summary>格子生产预览汇总行（按命令 + 兵种 + 星级聚合；人数/座数来自 Model 真产线预览，界面不重算）。</summary>
+    public sealed class TileProductionSummaryRow
+    {
+        public string Command = "";
+        public string UnitId = "";
+        public string DisplayName = "";
+        public int Star = 1;
+        public int Units;
+        public bool IsTower;
+    }
+
     public sealed class TileGarrison
     {
         public string UnitId = "";
@@ -427,6 +453,19 @@ namespace WarIsland.Model
         }
 
         /// <summary>本关是否走"多敌人本体"口径。</summary>
+        /// <summary>BATON_06PD：本场可被「抢劫」的玩家金币（由长局/调用方同步；独立对战默认 0）。</summary>
+        public int PlayerGold { get; private set; }
+        /// <summary>BATON_06PD：本场已领取的强盗退赃金币（精确等于实际被偷金额）。</summary>
+        public int RobberyRefundClaimed { get; private set; }
+        /// <summary>BATON_06PD：当前待领取退赃（打败强盗本体后生成）。</summary>
+        public int RobberyRefundReady => Enemies != null ? Enemies.RobberyRefundReady : 0;
+        /// <summary>BATON_06PD：同步玩家当前金币（长局开战前调用；抢劫最多偷到 0 为止）。</summary>
+        public void SetPlayerGold(int gold)
+        {
+            PlayerGold = Math.Max(0, gold);
+            if (Enemies != null) Enemies.SetPlayerGold(PlayerGold);
+        }
+
         public bool HasEnemies => Enemies != null && Enemies.Bodies.Count > 0;
         /// <summary>敌人本体是否全部阵亡（**整场胜利的唯一判据**）。</summary>
         public bool AllEnemiesDead => HasEnemies && Enemies.AllDead;
@@ -492,6 +531,16 @@ namespace WarIsland.Model
             _lastPool = 0;
             _lastLivePop = 0;
             Board.BeginPlanning();
+            // BATON_06PD reckless：上一轮强盗本体小队打掉玩家血 → 下一轮规划 CP -1（不叠加）。
+            if (Enemies != null)
+            {
+                int cpPenalty = Enemies.ConsumeCpPenalty();
+                if (cpPenalty > 0)
+                {
+                    Board.Match.ApplyCpPenalty(cpPenalty);
+                    _log.Add($"enemy-cp-penalty:{cpPenalty}");
+                }
+            }
             _plan = new ArmyPlan();
             Battle = NewPlanningBattle();
             Battle.SetArmyModifiers(_plan.Modifiers);
@@ -598,61 +647,31 @@ namespace WarIsland.Model
         }
 
         /// <summary>
-        /// CAMP_REFORGE_02：把本局远征的蓝图状态（拥有 + 装配）绑定到本场遭遇。
-        /// 必须在第一轮 BeginPlanning 之前调用（战斗中不做动态换装）。
+        /// BATON_08：独立蓝图系统退役。保留签名供旧调用点兼容，不再绑定 / 读取任何蓝图状态。
         /// </summary>
         public bool ApplyRunBlueprints(ExpeditionBlueprints blueprints)
         {
-            bool ok = Board.BindBlueprints(blueprints);
-            if (ok) _log.Add($"run-blueprints:slots={Board.Blueprints.Slots.Count}");
-            return ok;
+            _ = blueprints;
+            _log.Add("run-blueprints:retired");
+            return true;
         }
 
-        /// <summary>
-        /// CAMP_REFORGE_06B：常驻蓝图栏 5 槽的只读快照（槽位 / 装配 / 当前真实费用 / 本轮剩余次数 / 可用性）。
-        /// 执行阶段锁定：槽位只读展示，全部不可发动（reason=not_planning），绝不改棋盘 / CP / 次数。
-        /// </summary>
-        public List<BlueprintSlotInfo> BlueprintSlots()
-        {
-            List<BlueprintSlotInfo> list = Board.BlueprintSlots();
-            if (_executing)
-            {
-                foreach (BlueprintSlotInfo s in list)
-                {
-                    if (s == null || s.Empty || !s.Owned) continue;
-                    s.CanUse = false;
-                    s.Planning = false;
-                    s.Reason = BlueprintReasons.NotPlanning;
-                }
-            }
-            return list;
-        }
+        /// <summary>BATON_08：旧蓝图栏 5 槽快照（已退役，恒空）。</summary>
+        public List<BlueprintSlotInfo> BlueprintSlots() => new List<BlueprintSlotInfo>();
 
-        /// <summary>CAMP_REFORGE_06B：蓝图拖拽的合法目标集合（空格新建 / 同名未满星直接升星；只读）。</summary>
-        public BlueprintTargets BlueprintTargetsFor(string blueprintId)
-        {
-            if (_executing) return new BlueprintTargets();
-            return Board.BlueprintTargetsFor(blueprintId);
-        }
+        /// <summary>BATON_08：旧蓝图拖拽目标（已退役，恒空）。</summary>
+        public BlueprintTargets BlueprintTargetsFor(string blueprintId) => new BlueprintTargets();
 
-        /// <summary>蓝图正式预览（只读；不扣 CP / 次数，不生成建筑）。</summary>
+        /// <summary>BATON_08：旧蓝图预览（已退役，恒不可用）。</summary>
         public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
         {
-            // BoardSession 已掌握 _planningActive；执行阶段同样委托它，保留 CP / 次数 / 费用快照。
             return Board.PreviewBlueprint(blueprintId, tile);
         }
 
-        /// <summary>蓝图正式执行（规划期唯一入口；重新核实状态，成功后同步战场建筑账本）。</summary>
+        /// <summary>BATON_08：旧蓝图执行（已退役，恒拒绝且零副作用）。</summary>
         public BlueprintResult ExecuteBlueprintAt(string blueprintId, int tile)
         {
-            // 是否处于规划阶段只由 BoardSession 判定；失败路径也返回完整零副作用快照。
-            BlueprintResult result = Board.ExecuteBlueprint(blueprintId, tile);
-            if (result.Ok)
-            {
-                SyncArenaBuildings();
-                _log.Add($"blueprint:{result.BlueprintId}@{tile}<{result.Action}>cp={result.CostCp}");
-            }
-            return result;
+            return Board.ExecuteBlueprint(blueprintId, tile);
         }
 
         /// <summary>拆除：空出的格子成为下一个顺次填充位。</summary>
@@ -704,6 +723,42 @@ namespace WarIsland.Model
                 _log.Add($"building-op:{result.Line()}");
             }
             return result;
+        }
+
+        /// <summary>BATON_09A D4：建筑主动行动合法目标格（转发 BoardSession.GetValidActiveTargets，执行期恒空）。</summary>
+        public List<int> GetValidActiveTargets(int fromTile)
+        {
+            if (_executing) return new List<int>();
+            return Board.GetValidActiveTargets(fromTile);
+        }
+
+        /// <summary>BATON_09A D4：执行建筑主动行动（转发 BoardSession.ExecuteBuildingActive，消耗 1 次建筑行动）。</summary>
+        public BuildingActiveResult ExecuteBuildingActive(int fromTile, int toTile, string actionId = "")
+        {
+            if (_executing)
+            {
+                return new BuildingActiveResult
+                {
+                    Ok = false,
+                    Reason = BuildingOpReasons.NotPlanning,
+                    FromTile = fromTile,
+                    ToTile = toTile,
+                };
+            }
+            BuildingActiveResult r = Board.ExecuteBuildingActive(fromTile, toTile, actionId);
+            if (r.Ok)
+            {
+                SyncArenaBuildings();
+                _log.Add("building-active:" + r.Line());
+            }
+            return r;
+        }
+
+        /// <summary>BATON_09A D5：统一建筑选择目标（一次给齐移动/交换/合并/主动/重叠；执行期恒空有效位）。</summary>
+        public BuildingSelectionTargets GetSelectionTargets(int fromTile)
+        {
+            if (_executing) return new BuildingSelectionTargets { FromTile = fromTile };
+            return Board.GetSelectionTargets(fromTile);
         }
 
         /// <summary>
@@ -773,6 +828,12 @@ namespace WarIsland.Model
                     _log.Add($"allocation:begin:pool={draft.Pool}:alive={Enemies.AliveCount}" +
                              $":prefilled=none");
                 }
+            }
+            // BATON_06PD summon_minions：本轮结算完再召唤（不影响已结算的本轮军队，下一轮正常组装）。
+            if (HasEnemies)
+            {
+                int summoned = Enemies.ResolveRoundEnd();
+                if (summoned > 0) _log.Add($"summon_minions:+{summoned}");
             }
         }
 
@@ -957,6 +1018,17 @@ namespace WarIsland.Model
             }
             _allocSummary = $"{via}:{res.TotalApplied}@[" + string.Join(",", parts) + "]";
             _log.Add("allocation:" + _allocSummary);
+            // BATON_06PD robbery：击败强盗本体 → 精确退赃（专用战后奖励行）。
+            if (Enemies.RobberyRefundReady > 0)
+            {
+                int refund = Enemies.ClaimRobberyRefund();
+                if (refund > 0)
+                {
+                    PlayerGold += refund;
+                    RobberyRefundClaimed += refund;
+                    _log.Add($"robbery:refund:{refund}");
+                }
+            }
             if (Enemies.AllDead)
             {
                 _outcome = "win";
@@ -994,7 +1066,14 @@ namespace WarIsland.Model
             {
                 // 多敌人本体：敌方本轮出兵 = 所有 attack 意图的汇总（一道波次，t=0）。
                 // defend → 战场立塔；buff/debuff → **落到本体状态栈**（BATON_9）。
-                intentPlan = Enemies.BuildBattlePlan();
+                // BATON_06PD robbery：把当前玩家金币喂给组装层（进攻军队才偷，最多 10 且不为负）。
+                Enemies.SetPlayerGold(PlayerGold);
+                intentPlan = Enemies.BuildBattlePlan(PlayerGold);
+                if (Enemies.LastStolenGold > 0)
+                {
+                    PlayerGold = Math.Max(0, PlayerGold - Enemies.LastStolenGold);
+                    _log.Add($"robbery:stolen:{Enemies.LastStolenGold}");
+                }
                 // BATON_12：敌方行动里的「塞牌」（黏液）落到玩家弃牌堆 —— 不进奖励池，只在本场循环。
                 if (intentPlan.InjectCards.Count > 0)
                 {
@@ -1070,6 +1149,16 @@ namespace WarIsland.Model
             else
             {
                 _enemyHp = rr.EnemyBaseHpAfter;
+            }
+            if (HasEnemies)
+            {
+                // BATON_06PD feed_on_war：真实击杀流水（只认本本体小队击杀玩家非塔士兵）。
+                int fed = Enemies.RecordKills(Battle.Kills);
+                if (fed > 0) _log.Add($"feed_on_war:+{fed}");
+                // BATON_06PD reckless：仅当本轮敌方对玩家本体实际造成 >0 伤害且该本体小队仍存活。
+                int reckless = Enemies.NotifyRoundOutcome(rr.EnemyBaseDamageApplied > 0.0 ? 1 : 0,
+                    Battle.SurvivingOwnerCores(1));
+                if (reckless > 0) _log.Add($"reckless:triggered:{reckless}");
             }
             _roundResults.Add(rr);
             _lastRoundDraw = rr.Draw;
@@ -1183,6 +1272,13 @@ namespace WarIsland.Model
                 }
             }
 
+            info.StrategyViews.AddRange(Board.TileStrategyViews(tile));
+            info.TileBoundCount = Board.TileStrategiesAt(tile).Count;
+            info.FormalRecruitsThisRound = Board.FormalRecruitsThisRound;
+            info.FormalFortifiesThisRound = Board.FormalFortifiesThisRound;
+            AppendProductionSummary(info, Board.PreviewCommandRows(tile, TileStrategies.Recruit), TileStrategies.Recruit);
+            AppendProductionSummary(info, Board.PreviewCommandRows(tile, TileStrategies.Fortify), TileStrategies.Fortify);
+
             CellBuff buff = Board.BuffAt(tile);
             info.UnitsAdd = buff.UnitsAdd;
             info.RangeAdd = buff.RangeAdd;
@@ -1218,20 +1314,47 @@ namespace WarIsland.Model
                 return c != 0 ? c : string.CompareOrdinal(x.UnitId, y.UnitId);
             });
 
-            // CAMP_REFORGE_05B：正式支援关系（产线同源 TriggerBus.Links；我支援谁 / 谁支援我）。
+            // CAMP_REFORGE_05B：正式支援关系（产线同源 TriggerBus.Links；我支援谁 / 谁支援我；自环只列一次）。
             if (b != null)
             {
                 List<SupportLink> links = Board.AllSupportLinks();
                 for (int i = 0; i < links.Count; i++)
                 {
                     SupportLink link = links[i];
-                    if (link.FromTile == tile)
+                    if (link.FromTile == tile && link.ToTile != tile)
                         AddSupportLinkInfo(info, link, "out", link.ToTile, link.ToDef, link.ToStar);
                     if (link.ToTile == tile)
                         AddSupportLinkInfo(info, link, "in", link.FromTile, link.FromDef, link.FromStar);
                 }
             }
             return info;
+        }
+
+        private void AppendProductionSummary(TileInfo info, List<PlannedSquad> squads, string command)
+        {
+            if (squads == null || squads.Count == 0) return;
+            foreach (PlannedSquad sq in squads)
+            {
+                if (sq == null || sq.Units <= 0) continue;
+                TileProductionSummaryRow row = info.ProductionRows.Find(x =>
+                    string.Equals(x.Command, command, StringComparison.Ordinal) &&
+                    string.Equals(x.UnitId, sq.UnitId, StringComparison.Ordinal) &&
+                    x.Star == sq.Star);
+                if (row == null)
+                {
+                    UnitDef ud = Board.Units.Get(sq.UnitId);
+                    row = new TileProductionSummaryRow
+                    {
+                        Command = command,
+                        UnitId = sq.UnitId,
+                        Star = Math.Max(sq.Star, 1),
+                        IsTower = sq.IsTower,
+                        DisplayName = ud != null ? ud.DisplayName : sq.UnitId,
+                    };
+                    info.ProductionRows.Add(row);
+                }
+                row.Units += sq.Units;
+            }
         }
 
         private static void AddSupportLinkInfo(TileInfo info, SupportLink link, string direction,
@@ -1348,6 +1471,7 @@ namespace WarIsland.Model
                     Abolish = card.AbolishOf(inst.Upgraded),
                     CardType = card.CardType,
                     Lifecycle = card.Lifecycle,
+                    Ethereal = card.Ethereal,
                     UnitId = previewUnit.Length > 0 ? previewUnit : card.Unit,
                     UnitName = Board.Units.Get(previewUnit.Length > 0 ? previewUnit : card.Unit) != null
                         ? Board.Units.Get(previewUnit.Length > 0 ? previewUnit : card.Unit).DisplayName
@@ -1484,6 +1608,9 @@ namespace WarIsland.Model
                     MaxHp = d.MaxHp[i],
                     Block = d.Block[i],
                     Alive = d.Alive[i],
+                    EffectiveAmount = d.EffectiveAlloc(i),
+                    PreviewHp = d.PreviewHpAfter(i),
+                    AlertActive = d.AlertActive[i],
                 });
             }
             state.Allocation = info;

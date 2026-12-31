@@ -396,7 +396,15 @@ namespace WarIsland.Model
             TargetCheck check = b.CheckTarget(def.Token, A2);
             ProductionPreview pv = b.PreviewProduction(def.Token, A2);
             ProductionRow towerRow = pv.Rows.Count == 1 ? pv.Rows[0] : null;
-            bool previewOk = check.Ok && cells == 1 && onlyTile == A2 && avail == 1 && onlyAvail == A2 &&
+            // 09A：伐木场 A1 自身也在覆盖内 → A1 自身与 A2 兵营共 2 个合法工事格（onlyTile 多格归零）；
+            // 对指定目标格 A2 的 CheckTarget / PreviewProduction / PlayAt 仍精确成立，且 A1 伐木自身也能立塔。
+            CardInstance selfDefProbe = Give(b, "defense_watchtower");
+            TargetCheck selfCheck = b.CheckTarget(selfDefProbe.Token, A1);
+            ProductionPreview selfPv = b.PreviewProduction(selfDefProbe.Token, A1);
+            b.Match.RemoveFromHand(selfDefProbe);
+            bool selfEntryOk = selfCheck.Ok && selfPv.Valid && selfPv.Rows.Sum(r => r.Squad.Units) == 3 &&
+                               selfPv.Rows.All(r => r.Squad.Star == 3);
+            bool previewOk = check.Ok && selfEntryOk && cells == 2 && onlyTile == 0 && avail == 2 && onlyAvail == 0 &&
                              pv.Valid && towerRow != null &&
                              towerRow.Squad.IsTower && towerRow.Squad.UnitId == "watchtower_bolt" &&
                              towerRow.Squad.Units == 3 && towerRow.Squad.Star == 2 &&
@@ -422,8 +430,8 @@ namespace WarIsland.Model
             bool noSecondAction = !trainCheck.Ok && trainCheck.Reason == TargetReasons.NoAction &&
                                   !trainPlay.Ok && CaptureState(b) == before;
             report.Expect(grantOk && previewOk && acted && noSecondAction,
-                "[Q07/CASE_05] 3★伐木场支援 2★兵营：1CP 防守 = 3 座 2★哨塔（只扣兵营 1 次行动/1CP）；随后训练因行动耗尽被拒",
-                $"grant={grantOk} cells={cells} only={onlyTile} preview={previewOk} played={play.Produced}/{play.Towers} " +
+                "[Q07/CASE_05][09A] 3★伐木场覆盖自身+A2兵营：A2 防守=3座2★塔（扣兵营行动/1CP），伐木自身也可立3座3★塔；行动耗尽后训练被拒",
+                $"grant={grantOk} cells={cells} selfEntry={selfEntryOk} preview={previewOk} played={play.Produced}/{play.Towers} " +
                 $"star={(towerRow == null ? 0 : towerRow.Squad.Star)} noSecond={noSecondAction}");
         }
 
@@ -865,7 +873,7 @@ namespace WarIsland.Model
             ExpectError("同排紧邻能力非法", d => SetStrategyField(d, "grain_supply", "target_capability", "ghost"),
                 "必须写合法 target_capability");
             ExpectError("非紧邻残留能力", d => SetStrategyField(d, "grain_supply", "target_scope", StrategyScopes.SameRow),
-                "只有 same_row_adjacent 才写 target_capability");
+                "只有 same_row_adjacent / same_row_both_adjacent 才写 target_capability");
             ExpectError("授予缺能力名", d => RemoveEffectField(d, "lumber_fortify", 0, "capability"),
                 "缺 capability");
             ExpectError("授予未知能力", d => SetEffectField(d, "lumber_fortify", 0, "capability", "ghost"),

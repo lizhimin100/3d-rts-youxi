@@ -117,6 +117,47 @@ namespace WarIsland.Model
     }
 
     /// <summary>布局卡上的一个开局槽位（tile = 战术格，star = 开局星级）。</summary>
+    /// <summary>BATON_09A D5：同名合并目标的预览（含 2★+2★→3★ 损失 1★ 警示）。</summary>
+    public sealed class BuildingMergeTarget
+    {
+        public int Tile;
+        public int StarAfter;
+        public bool LosesStar;
+    }
+
+    /// <summary>BATON_09A D5：选中一座建筑后的全部合法目标（一次算好，界面只画不重推）。</summary>
+    public sealed class BuildingSelectionTargets
+    {
+        public bool Valid;
+        public bool HasAction;
+        public int FromTile;
+        public int ActionsLeft;
+        public int Star;
+        public string DefId = "";
+        public readonly List<int> Moves = new List<int>();
+        public readonly List<int> Swaps = new List<int>();
+        public readonly List<BuildingMergeTarget> Merges = new List<BuildingMergeTarget>();
+        public readonly List<int> Active = new List<int>();
+        public readonly List<int> Overlap = new List<int>();
+
+        public bool HasAnyTarget => Moves.Count > 0 || Swaps.Count > 0 || Merges.Count > 0 || Active.Count > 0;
+    }
+
+    /// <summary>BATON_09A D4：建筑主动行动执行结果。</summary>
+    public sealed class BuildingActiveResult
+    {
+        public bool Ok;
+        public string Reason = "ok";
+        public int FromTile;
+        public int ToTile;
+        public string ActionId = "";
+        public string StrategyId = "";
+        public int GrantedInstanceId;
+        public int ActionsLeft;
+        public string Line() =>
+            $"active:{ActionId}@{FromTile}->{ToTile}:{(Ok ? "ok" : Reason)} strat={StrategyId} inst={GrantedInstanceId} act={ActionsLeft}";
+    }
+
     public sealed class BoardLayoutSlot
     {
         public int Tile;
@@ -154,12 +195,16 @@ namespace WarIsland.Model
     /// </summary>
     public sealed class BuildTargets
     {
+        /// <summary>空格：新建对应建筑（1★）。</summary>
         public readonly List<int> Empty = new List<int>();
+        /// <summary>同名 1★ / 2★ 建筑：直接星级相加升星（建筑实例与剩余行动数保持不变）。</summary>
         public readonly List<int> Stack = new List<int>();
+        /// <summary>BATON_08：同名 3★ 建筑：本轮该建筑行动次数 +1（可叠加）。</summary>
+        public readonly List<int> Empower = new List<int>();
 
-        public bool Any => Empty.Count > 0 || Stack.Count > 0;
+        public bool Any => Empty.Count > 0 || Stack.Count > 0 || Empower.Count > 0;
 
-        public string Describe() => $"empty={Empty.Count} stack={Stack.Count}";
+        public string Describe() => $"empty={Empty.Count} stack={Stack.Count} empower={Empower.Count}";
     }
 
     /// <summary>
@@ -206,6 +251,15 @@ namespace WarIsland.Model
         private readonly Dictionary<string, int> _blueprintUsesLeft = new Dictionary<string, int>(StringComparer.Ordinal);
         /// <summary>当前是否处于规划阶段（BeginPlanning 置真 / EndPlanning 置假）。</summary>
         private bool _planningActive;
+        /// <summary>BATON_09A D2：持久地块级策略容器（新遭遇随新 BoardSession 创建而重置；跨规划轮保留；建筑移动/合并/升星不动它）。</summary>
+        private readonly TileStrategyContainer _tileStrategies = new TileStrategyContainer();
+        public TileStrategyContainer TileStrategyStore => _tileStrategies;
+        /// <summary>D3：本轮已执行的正式征募次数（BeginPlanning 归零；仅真实产出的征募结算计入，回响 2 次计 2）。</summary>
+        public int FormalRecruitsThisRound { get; private set; }
+        /// <summary>D3：本轮已执行的正式工事次数（BeginPlanning 归零；不影响征募类首次/次数策略）。</summary>
+        public int FormalFortifiesThisRound { get; private set; }
+        /// <summary>最近一次 BeginPlanning 第 3 步重算合并策略的格数（探针只读）。</summary>
+        public int LastMergedRecomputeCount { get; private set; }
 
         public int PlanningIndex => Match.PlanningIndex;
         /// <summary>当前是否处于规划阶段（BeginPlanning 置真 / EndPlanning 置假；蓝图与建筑操作的门禁）。</summary>
@@ -275,7 +329,8 @@ namespace WarIsland.Model
             Units = units ?? throw new ArgumentNullException(nameof(units));
             Arena = arena ?? throw new ArgumentNullException(nameof(arena));
             Match = new PlanningMatch(cfg, units, seed, deck);
-            Blueprints = ExpeditionBlueprints.NewExpedition(Cfg.Blueprints);
+            // BATON_08：独立蓝图系统退役 —— 活动棋盘不再装配 / 读取任何蓝图状态。
+            Blueprints = null;
         }
 
         /// <summary>
@@ -429,14 +484,23 @@ namespace WarIsland.Model
 
             int useStar = Math.Clamp(star, 1, Cfg.MaxStar);
             var stacks = new List<int>();
+            var empower = new List<int>();
             foreach (BoardBuilding b in _byTile.Values)
             {
-                // BATON_9：同名 + 未满星即可（不再要求同星；星级相加封顶 3★）。
+                if (!string.Equals(b.DefId, buildingDefId, StringComparison.Ordinal)) continue;
+                // BATON_09 / BATON_08：同名 3★ → +1 行动；同名 1★/2★ → 星级相加。
+                if (b.Star >= Cfg.MaxStar)
+                {
+                    empower.Add(b.Tile);
+                    continue;
+                }
                 if (!MergePipeline.CanUpgrade(Cfg, b, buildingDefId, useStar)) continue;
                 stacks.Add(b.Tile);
             }
             stacks.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            empower.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
             targets.Stack.AddRange(stacks);
+            targets.Empower.AddRange(empower);
             _ = freeThisTurn;   // 特许落子权已并入"任意空格"，保留参数只为调用点可读
             return targets;
         }
@@ -453,10 +517,11 @@ namespace WarIsland.Model
             return new BuildTargets();
         }
 
-        /// <summary>当前棋盘每格的建筑加成账本（征召 + HUD 读的都是这一份）。</summary>
+        /// <summary>当前棋盘每格的策略加成账本（建筑绑定 + 地块绑定唯一合并口；征募与 HUD 都读这一份）。</summary>
         public Dictionary<int, CellBuff> CellBuffs(string trigger = TriggerBus.OnRecruit)
         {
-            return TriggerBus.Evaluate(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), trigger);
+            return TriggerBus.Evaluate(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), trigger,
+                _tileStrategies.All(Arena), FormalRecruitsThisRound);
         }
 
         public CellBuff BuffAt(int tile, string trigger = TriggerBus.OnRecruit)
@@ -465,31 +530,408 @@ namespace WarIsland.Model
             return map.TryGetValue(tile, out CellBuff buff) ? buff : new CellBuff();
         }
 
+        /// <summary>往某格放入一个持久地块策略实例（无上限、同名独立并存；参数非法则拒绝并返回 null）。</summary>
+        public TileStrategyInstance AddTileStrategy(int tile, string strategyId, int star = 1,
+            int? turnsRemaining = null, int? usesRemaining = null, string source = "card",
+            string sourceBuilding = "", int targetTile = 0, string labelOverride = "")
+        {
+            if (tile <= 0 || !Arena.IsActive(tile)) return null;
+            if (string.IsNullOrEmpty(strategyId) || !Cfg.TileStrategyTable.ContainsKey(strategyId)) return null;
+            if (turnsRemaining.HasValue && turnsRemaining.Value < 1) return null;
+            if (usesRemaining.HasValue && usesRemaining.Value < 1) return null;
+            var inst = new TileStrategyInstance
+            {
+                Tile = tile,
+                StrategyId = strategyId,
+                Star = Math.Clamp(star, 1, Cfg.MaxStar),
+                TurnsRemaining = turnsRemaining,
+                UsesRemaining = usesRemaining,
+                Source = string.IsNullOrEmpty(source) ? "card" : source,
+                SourceBuilding = sourceBuilding ?? "",
+                TargetTile = targetTile,
+                LabelOverride = labelOverride ?? "",
+            };
+            _tileStrategies.Add(inst);
+            _log.Add($"tile_strategy:+{strategyId}@{tile}#{inst.InstanceId}★{inst.Star}turns={(turnsRemaining.HasValue ? turnsRemaining.Value.ToString() : "inf")}uses={(usesRemaining.HasValue ? usesRemaining.Value.ToString() : "inf")}({inst.Source})");
+            return inst;
+        }
+
+        public bool RemoveTileStrategy(int instanceId)
+        {
+            TileStrategyInstance old = _tileStrategies.Find(instanceId);
+            bool ok = _tileStrategies.RemoveInstance(instanceId);
+            if (ok && old != null)
+                _log.Add($"tile_strategy:-{old.StrategyId}@{old.Tile}#{instanceId}(removed)");
+            return ok;
+        }
+
+        public List<TileStrategyInstance> TileStrategiesAt(int tile) => _tileStrategies.At(tile);
+        public List<TileStrategyInstance> AllTileStrategies() => _tileStrategies.All(Arena);
+
         /// <summary>
-        /// 规划期「邻格光环预览」的唯一数据源：四邻里**真的给了这一格加成**的建筑，
-        /// 以及每座建筑各记了什么账（农场只作用上下格，所以悬停左右格时农场不出现）。
+        /// D5 / D2：某格「当前生效策略」的统一合并视图（建筑绑定 + 地块绑定）——
+        /// 图标墙、悬停策略列表、BattleLab PublicState 唯一读它。
+        /// 顺序：建筑自身主动策略 → 建筑宿主被动（如【伐木】）→ 被动授予的主动资格（如【工事】）→ 地块绑定实例（每实例一条）。
+        /// 建筑自身的【工事】与覆盖它的【工事】资格合并为一条（取最高有效档），保证伐木场自身悬停只显示干净的【伐木】+【工事】。
+        /// </summary>
+        public List<TileStrategyView> TileStrategyViews(int tile)
+        {
+            var result = new List<TileStrategyView>();
+            if (tile <= 0 || !Arena.IsActive(tile)) return result;
+            var listedNonTile = new HashSet<string>(StringComparer.Ordinal);
+            BoardBuilding b = BuildingAt(tile);
+            var allInst = _tileStrategies.All(Arena);
+            _ = allInst;
+
+            if (b != null && Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def))
+            {
+                // 1) 建筑自身主动策略
+                for (int i = 0; i < def.ActiveStrategies.Count; i++)
+                {
+                    string sid = def.ActiveStrategies[i];
+                    if (!listedNonTile.Add(sid)) continue;
+                    Cfg.TileStrategyTable.TryGetValue(sid, out TileStrategyDef sdef);
+                    int cnt = sid == TileStrategies.Fortify ? Math.Clamp(b.Star, 1, Cfg.MaxStar) : 0;
+                    StrategyCapabilityGrant bg = BuffAt(tile).BestGrant(sid);
+                    if (bg != null && bg.Count > cnt) cnt = bg.Count;
+                    result.Add(new TileStrategyView
+                    {
+                        StrategyId = sid,
+                        Label = sdef != null ? sdef.Label : sid,
+                        Kind = "building_active",
+                        SourceKind = "building",
+                        Tile = tile,
+                        SourceTile = b.Tile,
+                        SourceBuilding = b.DefId,
+                        SourceBuildingId = b.Id,
+                        Star = Math.Clamp(b.Star, 1, Cfg.MaxStar),
+                        Count = cnt,
+                        IsActive = true,
+                        Ready = true,
+                        IconUnitId = sdef != null ? sdef.DisplayUnit : "",
+                    });
+                }
+
+                // 2) 建筑宿主被动（【伐木】/【粮食给养】/【精钢锻造】/【指挥所】等）
+                for (int i = 0; i < def.Strategies.Count; i++)
+                {
+                    string sid = def.Strategies[i];
+                    if (!Cfg.TileStrategyTable.TryGetValue(sid, out TileStrategyDef sdef) || !sdef.IsPassive) continue;
+                    if (!listedNonTile.Add(sid)) continue;
+                    result.Add(new TileStrategyView
+                    {
+                        StrategyId = sid,
+                        Label = sdef.Label,
+                        Kind = "building_passive",
+                        SourceKind = "building",
+                        Tile = tile,
+                        SourceTile = b.Tile,
+                        SourceBuilding = b.DefId,
+                        SourceBuildingId = b.Id,
+                        Star = Math.Clamp(b.Star, 1, Cfg.MaxStar),
+                        IsActive = false,
+                        FirstPerRound = sdef.FirstPerRound,
+                        Ready = !(sdef.FirstPerRound && FormalRecruitsThisRound > 0),
+                        IconUnitId = sdef.DisplayUnit,
+                    });
+                }
+            }
+
+            // 3) 授予的主动资格（仅建筑被动来源 TileInstanceId==0；地块绑定来源在第 4 步按实例逐条列）
+            CellBuff buff = BuffAt(tile);
+            for (int i = 0; i < buff.CapabilityGrants.Count; i++)
+            {
+                StrategyCapabilityGrant g = buff.CapabilityGrants[i];
+                if (g == null || g.TileInstanceId != 0) continue;
+                if (listedNonTile.Contains(g.Capability)) continue;
+                StrategyCapabilityGrant best = buff.BestGrant(g.Capability);
+                if (best == null) continue;
+                if (!listedNonTile.Add(g.Capability)) continue;
+                Cfg.TileStrategyTable.TryGetValue(g.Capability, out TileStrategyDef sdef);
+                result.Add(new TileStrategyView
+                {
+                    StrategyId = g.Capability,
+                    Label = sdef != null && !string.IsNullOrEmpty(sdef.Label) ? sdef.Label : g.Capability,
+                    Kind = "granted",
+                    SourceKind = "building",
+                    Tile = tile,
+                    SourceTile = best.SourceTile,
+                    SourceBuilding = best.SourceBuilding,
+                    SourceBuildingId = best.SourceBuildingId,
+                    Star = best.SourceStar,
+                    Count = best.Count,
+                    IsActive = true,
+                    Ready = true,
+                    IconUnitId = string.IsNullOrEmpty(best.UnitId) ? (sdef != null ? sdef.DisplayUnit : "") : best.UnitId,
+                });
+            }
+
+            // 4) 地块绑定实例（同名/重复作为独立实例各列一条，各自带剩余轮数与次数）
+            List<TileStrategyInstance> local = _tileStrategies.At(tile);
+            for (int i = 0; i < local.Count; i++)
+            {
+                TileStrategyInstance inst = local[i];
+                if (!inst.Alive) continue;
+                if (!Cfg.TileStrategyTable.TryGetValue(inst.StrategyId, out TileStrategyDef sdef)) continue;
+                bool isCapGrant = sdef.IsPassive && HasOp(sdef, StrategyOps.GrantCapability, inst.Star);
+                result.Add(new TileStrategyView
+                {
+                    StrategyId = inst.StrategyId,
+                    Label = string.IsNullOrEmpty(inst.LabelOverride) ? sdef.Label : inst.LabelOverride,
+                    Kind = "tile_bound",
+                    SourceKind = "tile",
+                    Tile = tile,
+                    SourceTile = inst.Tile,
+                    SourceBuilding = inst.SourceBuilding,
+                    InstanceId = inst.InstanceId,
+                    Star = inst.Star,
+                    Count = sdef.IsActive ? inst.Star : (isCapGrant ? inst.Star : 0),
+                    IsActive = sdef.IsActive,
+                    FirstPerRound = sdef.FirstPerRound,
+                    Ready = !(sdef.FirstPerRound && FormalRecruitsThisRound > 0) &&
+                            (inst.UsesRemaining == null || inst.UsesRemaining.Value > 0),
+                    TurnsRemaining = inst.TurnsRemaining,
+                    UsesRemaining = inst.UsesRemaining,
+                    TargetTile = inst.TargetTile,
+                    IconUnitId = string.IsNullOrEmpty(sdef.DisplayUnit) && isCapGrant ? FirstGrantUnit(sdef, inst.Star) : sdef.DisplayUnit,
+                });
+            }
+            return result;
+        }
+
+        private static bool HasOp(TileStrategyDef sdef, string op, int star)
+        {
+            if (sdef == null) return false;
+            IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(star);
+            for (int i = 0; i < effects.Count; i++) if (effects[i].Op == op) return true;
+            return false;
+        }
+
+        private static string FirstGrantUnit(TileStrategyDef sdef, int star)
+        {
+            if (sdef == null) return "";
+            IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(star);
+            for (int i = 0; i < effects.Count; i++)
+                if (effects[i].Op == StrategyOps.GrantCapability && !string.IsNullOrEmpty(effects[i].UnitId))
+                    return effects[i].UnitId;
+            return "";
+        }
+
+        /// <summary>
+        /// D5 悬停「计算后的生产结果预览」：按当前棋盘与本轮计数（含首征就绪与已消耗次数）推演在 `tile` 执行
+        /// `command`（recruit / fortify）会产出的军团/塔列表。纯只读，不要求手牌里有这张牌，不扣任何状态。
+        /// </summary>
+        public List<PlannedSquad> PreviewCommandRows(int tile, string command)
+        {
+            var list = new List<PlannedSquad>();
+            BoardBuilding b = BuildingAt(tile);
+            if (b == null || string.IsNullOrEmpty(command)) return list;
+            if (!Cfg.TileStrategyTable.TryGetValue(command, out TileStrategyDef sdef) || !sdef.IsActive) return list;
+            var synthetic = new CardDef
+            {
+                Id = "__hover_" + command,
+                CardType = CardKinds.Strategy,
+                Kind = CardKind.Strategy,
+                RequiredTileStrategy = command,
+                Production = new CardProductionDef { Present = true, Mode = ProductionModes.Base },
+            };
+            if (!IsStrategyCell(tile, synthetic)) return list;
+            var inst = new CardInstance { DefId = synthetic.Id, Star = 1 };
+            ResolveProduction(inst, synthetic, new List<int> { tile }, row => list.Add(row.Squad), null);
+            return list;
+        }
+
+        // -----------------------------------------------------------------
+        // D4 主动建筑行动（消耗本建筑 1 次行动，授予目标格一个地块策略）
+        // -----------------------------------------------------------------
+        private List<int> ResolveActiveActionTargets(BuildingActiveActionDef aa, int fromTile)
+        {
+            var set = new HashSet<int>();
+            var result = new List<int>();
+            if (aa == null || fromTile <= 0 || !Arena.IsActive(fromTile)) return result;
+            if (!Cfg.TileStrategyTable.ContainsKey(aa.StrategyId)) return result;
+            string cap = aa.TargetCapability;
+            if (aa.TargetScope == StrategyScopes.TargetedTile)
+            {
+                foreach (TacticalTile t in Arena.Tiles)
+                {
+                    if (t == null || !Arena.IsActive(t.Index)) continue;
+                    if (!string.IsNullOrEmpty(cap))
+                    {
+                        BoardBuilding tb = BuildingAt(t.Index);
+                        if (tb == null || !Cfg.Buildings.TryGetValue(tb.DefId, out BuildingDef bd) || !bd.HasCapability(cap))
+                            continue;
+                    }
+                    if (set.Add(t.Index)) result.Add(t.Index);
+                }
+            }
+            else
+            {
+                var pseudo = new TileStrategyDef
+                {
+                    TargetScope = aa.TargetScope,
+                    TargetCapability = cap,
+                };
+                List<int> cells = TriggerBus.ResolveTargets(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), fromTile, pseudo, 0);
+                foreach (int c in cells) if (set.Add(c)) result.Add(c);
+            }
+            result.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
+            return result;
+        }
+
+        /// <summary>某建筑本轮当前可发动主动行动的所有合法目标格（去重、按棋盘序；非规划期/0 行动恒空）。</summary>
+        public List<int> GetValidActiveTargets(int fromTile)
+        {
+            var merged = new HashSet<int>();
+            var result = new List<int>();
+            if (!_planningActive) return result;
+            BoardBuilding b = BuildingAt(fromTile);
+            if (b == null || b.ActionsLeft <= 0) return result;
+            if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def) || def.ActiveActions.Count == 0) return result;
+            for (int i = 0; i < def.ActiveActions.Count; i++)
+            {
+                foreach (int t in ResolveActiveActionTargets(def.ActiveActions[i], fromTile))
+                    if (merged.Add(t)) result.Add(t);
+            }
+            result.Sort((a, b2) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b2)));
+            return result;
+        }
+
+        /// <summary>
+        /// 正式执行一次建筑主动行动：先完整校验（规划期 / 建筑存在 / ≥1 行动 / 目标在合法清单内），
+        /// 成功后写入地块策略实例并消耗发动建筑 1 次行动。失败 = 零副作用。
+        /// </summary>
+        public BuildingActiveResult ExecuteBuildingActive(int fromTile, int toTile, string actionId = "")
+        {
+            var r = new BuildingActiveResult { FromTile = fromTile, ToTile = toTile, ActionsLeft = ActionsLeftAt(fromTile) };
+            if (!_planningActive) { r.Reason = BuildingOpReasons.NotPlanning; return r; }
+            BoardBuilding b = BuildingAt(fromTile);
+            if (b == null) { r.Reason = BuildingOpReasons.NoSource; return r; }
+            if (b.ActionsLeft <= 0) { r.Reason = BuildingOpReasons.NoAction; return r; }
+            if (!Cfg.Buildings.TryGetValue(b.DefId, out BuildingDef def) || def.ActiveActions.Count == 0)
+            {
+                r.Reason = "no_active_action";
+                return r;
+            }
+
+            BuildingActiveActionDef chosen = null;
+            for (int i = 0; i < def.ActiveActions.Count; i++)
+            {
+                BuildingActiveActionDef aa = def.ActiveActions[i];
+                if (!string.IsNullOrEmpty(actionId) && !string.Equals(aa.Id, actionId, StringComparison.Ordinal)) continue;
+                if (ResolveActiveActionTargets(aa, fromTile).Contains(toTile)) { chosen = aa; break; }
+            }
+            if (chosen == null)
+            {
+                r.Reason = "invalid_target";
+                _log.Add($"building_active:{fromTile}->{toTile}=invalid_target");
+                return r;
+            }
+
+            int star = chosen.GrantStar > 0 ? Math.Clamp(chosen.GrantStar, 1, Cfg.MaxStar) : Math.Clamp(b.Star, 1, Cfg.MaxStar);
+            int? turns = chosen.GrantTurns > 0 ? (int?)chosen.GrantTurns : null;
+            int? uses = chosen.GrantUses > 0 ? (int?)chosen.GrantUses : null;
+            TileStrategyInstance inst = AddTileStrategy(toTile, chosen.StrategyId, star, turns, uses,
+                source: "active_building", sourceBuilding: b.DefId, targetTile: toTile);
+            if (inst == null)
+            {
+                r.Reason = "grant_failed";
+                return r;
+            }
+            SpendBuildingAction(fromTile, "active:" + chosen.Id);
+            r.Ok = true;
+            r.Reason = "ok";
+            r.ActionId = chosen.Id;
+            r.StrategyId = chosen.StrategyId;
+            r.GrantedInstanceId = inst.InstanceId;
+            r.ActionsLeft = ActionsLeftAt(fromTile);
+            _log.Add($"building_active:{b.DefId}@{fromTile}->{toTile}:{chosen.Id}→{chosen.StrategyId}#{inst.InstanceId}");
+            return r;
+        }
+
+        // -----------------------------------------------------------------
+        // D5 统一建筑选择（一次给齐移动/交换/合并/主动目标与重叠清单）
+        // -----------------------------------------------------------------
+        public BuildingSelectionTargets GetSelectionTargets(int fromTile)
+        {
+            var s = new BuildingSelectionTargets { FromTile = fromTile };
+            BoardBuilding b = BuildingAt(fromTile);
+            if (b == null || !_planningActive) return s;
+            s.Valid = true;
+            s.ActionsLeft = b.ActionsLeft;
+            s.HasAction = b.ActionsLeft > 0;
+            s.Star = b.Star;
+            s.DefId = b.DefId;
+            if (!s.HasAction) return s;
+
+            foreach (TacticalTile tile in Arena.Tiles)
+            {
+                if (tile == null || !Arena.IsActive(tile.Index) || tile.Index == fromTile) continue;
+                BuildingOpPreview pv = PreviewBuildingOp(fromTile, tile.Index, b.Id, 0);
+                if (pv.Valid)
+                {
+                    switch (pv.Op)
+                    {
+                        case BuildingOpKinds.Move: s.Moves.Add(tile.Index); break;
+                        case BuildingOpKinds.Swap: s.Swaps.Add(tile.Index); break;
+                        case BuildingOpKinds.Merge:
+                            s.Merges.Add(new BuildingMergeTarget { Tile = tile.Index, StarAfter = pv.ToStarAfter, LosesStar = pv.LosesStar });
+                            break;
+                    }
+                }
+            }
+            s.Active.AddRange(GetValidActiveTargets(fromTile));
+            var nonActiveTargets = new HashSet<int>(s.Moves);
+            foreach (int t in s.Swaps) nonActiveTargets.Add(t);
+            foreach (BuildingMergeTarget m in s.Merges) nonActiveTargets.Add(m.Tile);
+            foreach (int t in s.Active) if (nonActiveTargets.Contains(t)) s.Overlap.Add(t);
+            return s;
+        }
+
+        /// <summary>D3 BeginPlanning 第 2 步：09B 策略移动 / 旋转钩子的专用挂载点（09A 保持零行为）。</summary>
+        private void RunRoundStartStrategyMotionHook()
+        {
+            // BATON_09B 在这里挂载「存活地块策略的跨行环绕 / 两格旋转」；09A 按 Non-Goals 保持零行为。
+        }
+
+        /// <summary>D3 BeginPlanning 第 3 步：重算建筑绑定 + 地块绑定合并策略。</summary>
+        private void RecomputeMergedStrategies()
+        {
+            int n = 0;
+            foreach (TacticalTile t in Arena.Tiles)
+            {
+                if (t == null || !Arena.IsActive(t.Index)) continue;
+                TileStrategyViews(t.Index);
+                n++;
+            }
+            LastMergedRecomputeCount = n;
+        }
+
+        /// <summary>
+        /// 规划期「邻格光环预览」：邻格上真的给这一格记了账的建筑 / 地块策略来源（含空邻格上的地块绑定实例）。
         /// </summary>
         public List<NeighborContribution> NeighborContributions(int tile, string trigger = TriggerBus.OnRecruit)
         {
             var list = new List<NeighborContribution>();
             if (tile <= 0) return list;
             var buildings = new List<BoardBuilding>(_byTile.Values);
-            for (int dir = 0; dir < 4; dir++)
+            var allInst = _tileStrategies.All(Arena);
+            var seenFrom = new HashSet<int>();
+            for (int dir = 0; dir < 8; dir++)
             {
                 int n = Arena.Neighbor(tile, dir);
-                if (n <= 0) continue;
+                if (n <= 0 || n == tile || !seenFrom.Add(n)) continue;
                 BoardBuilding nb = BuildingAt(n);
-                if (nb == null) continue;
-                CellBuff delta = TriggerBus.Contribution(Cfg, Arena, buildings, n, tile, trigger);
+                CellBuff delta = TriggerBus.Contribution(Cfg, Arena, buildings, n, tile, trigger, allInst, FormalRecruitsThisRound);
                 bool touched = delta.UnitsAdd != 0 || Math.Abs(delta.RangeAdd) > 1e-9 ||
                                delta.Layers.Count > 0 || delta.UnitStatuses.Count > 0 ||
                                delta.TroopStatuses.Count > 0 || delta.TowerStatuses.Count > 0 ||
-                               delta.CapabilityGrants.Count > 0;
+                               delta.CapabilityGrants.Count > 0 || delta.BonusSpawns.Count > 0;
                 if (!touched) continue;
                 var row = new NeighborContribution
                 {
                     FromTile = n,
-                    DefId = nb.DefId,
+                    DefId = nb != null ? nb.DefId : "",
                     UnitsAdd = delta.UnitsAdd,
                     RangeAdd = delta.RangeAdd,
                 };
@@ -500,11 +942,6 @@ namespace WarIsland.Model
             return list;
         }
 
-        /// <summary>
-        /// CAMP_REFORGE_05B：建造牌悬停空格时的**假设建筑**邻格支援预览（纯只读推演）。
-        /// 把「如果这里新建 buildingDefId（1★）」放进克隆建筑表，按正式 TriggerBus.Links 求来源支援；
-        /// 例如农场 B2 旁预览落兵营 B3 → 农场会真的支援这座新兵营（给养 +2）。
-        /// </summary>
         public List<NeighborContribution> NeighborContributionsForBuilding(int tile, string buildingDefId,
             int star = 1, string trigger = TriggerBus.OnRecruit)
         {
@@ -522,7 +959,7 @@ namespace WarIsland.Model
                 ActionsMax = 1,
                 ActionsLeft = 1,
             });
-            List<SupportLink> links = TriggerBus.Links(Cfg, Arena, buildings, trigger);
+            List<SupportLink> links = TriggerBus.Links(Cfg, Arena, buildings, trigger, 0, _tileStrategies.All(Arena), FormalRecruitsThisRound);
             var bySource = new Dictionary<int, NeighborContribution>();
             for (int i = 0; i < links.Count; i++)
             {
@@ -549,12 +986,10 @@ namespace WarIsland.Model
             return list;
         }
 
-        /// <summary>
-        /// CAMP_REFORGE_05B：当前棋盘的全部正式支援关系（纯只读；产线 / 情报 / 拖拽预览 / 自检共用）。
-        /// </summary>
         public List<SupportLink> AllSupportLinks(string trigger = TriggerBus.OnRecruit)
         {
-            return TriggerBus.Links(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), trigger);
+            return TriggerBus.Links(Cfg, Arena, new List<BoardBuilding>(_byTile.Values), trigger,
+                0, _tileStrategies.All(Arena), FormalRecruitsThisRound);
         }
 
         /// <summary>
@@ -634,8 +1069,18 @@ namespace WarIsland.Model
         // =================================================================
         public void BeginPlanning()
         {
-            // 指挥所（城镇大厅，BATON_12）：每轮规划**开始前**按建筑星级结算 CP 上限 / 额外抽牌。
-            // 必须先算、再 Match.BeginPlanning —— 抽牌数与 CP 上限都在那一步定死。
+            // D3 BeginPlanning 严格时序（09B 预挂槽）：
+            // 1) 先递减并移除到期轮数策略（打出轮算第 1 轮：1 轮在 R2 BeginPlanning 失效；2 轮在 R3 失效；EndPlanning 不减）。
+            List<TileStrategyInstance> expired = _tileStrategies.TickTurnsAtPlanningStart();
+            for (int i = 0; i < expired.Count; i++)
+                _log.Add($"tile_strategy:expired_turn:{expired[i].StrategyId}@{expired[i].Tile}#{expired[i].InstanceId}");
+            // 2) 09B 起始回合移动 / 旋转策略钩子槽（09A 空钩子，不实现 09B 内容）。
+            RunRoundStartStrategyMotionHook();
+            // 3) 重置本轮正式计数并重算建筑绑定 + 地块绑定合并策略。
+            FormalRecruitsThisRound = 0;
+            FormalFortifiesThisRound = 0;
+            RecomputeMergedStrategies();
+
             ComputeCommandPost(out int capBonus, out int drawBonus, out int cpBonus);
             Match.CpCapBonus = capBonus;
             Match.ExtraDraw = drawBonus;
@@ -643,7 +1088,6 @@ namespace WarIsland.Model
             Match.BeginPlanning();
             _planningActive = true;
             ResetBuildingActions();
-            ResetBlueprintUses();
             MergeCardsGranted = 0;
             _towerSquads.Clear();
             LastEconomyCp = MechanicBus.CollectCp(Cfg, new List<BoardBuilding>(_byTile.Values));
@@ -653,322 +1097,65 @@ namespace WarIsland.Model
                      (cpBonus > 0 ? $":command+{cpBonus}(cap+{capBonus},draw+{drawBonus})" : ""));
         }
 
-        /// <summary>CAMP_REFORGE_02：每轮开始按已装配蓝图重置本轮剩余次数（未用不累积）。</summary>
-        private void ResetBlueprintUses()
-        {
-            _blueprintUsesLeft.Clear();
-            if (Cfg.Blueprints == null || Blueprints == null) return;
-            int uses = Math.Max(Cfg.Blueprints.UsesPerRound, 0);
-            IReadOnlyList<string> slots = Blueprints.Slots;
-            for (int i = 0; i < slots.Count; i++)
-            {
-                string id = slots[i];
-                if (string.IsNullOrEmpty(id)) continue;
-                _blueprintUsesLeft[id] = uses;
-            }
-        }
+        // BATON_08：独立蓝图系统退役。下列方法仅作为旧调用点的兼容存根保留，
+        // 活动运行时永不读取蓝图槽位 / 费用 / 次数 / 折扣；建造统一走手牌建造牌。
 
-        /// <summary>
-        /// 绑定远征级蓝图状态（拥有 + 装配）。必须在第一轮 BeginPlanning 之前调用；
-        /// 本棒不做战斗中动态换装，规划开始后拒绝重绑。
-        /// </summary>
+        /// <summary>BATON_08：旧蓝图绑定（已退役，恒拒绝且不改状态）。</summary>
         public bool BindBlueprints(ExpeditionBlueprints blueprints)
         {
-            if (blueprints == null) return false;
-            if (_planningActive || Match.PlanningIndex > 0) return false;
-            Blueprints = blueprints;
-            _blueprintUsesLeft.Clear();
-            return true;
+            _ = blueprints;
+            _log.Add("bind-blueprints:retired");
+            return false;
         }
 
-        /// <summary>某蓝图本轮剩余使用次数（未装配 / 未开始本轮 = 0）。</summary>
-        public int BlueprintUsesRemaining(string blueprintId)
-        {
-            if (string.IsNullOrEmpty(blueprintId)) return 0;
-            return _blueprintUsesLeft.TryGetValue(blueprintId, out int n) ? n : 0;
-        }
+        /// <summary>BATON_08：返回某蓝图本轮剩余次数（已退役，恒 0）。</summary>
+        public int BlueprintUsesRemaining(string blueprintId) => 0;
 
-        /// <summary>首轮优惠折扣（唯一口径；预览、执行与常驻蓝图栏共用）。</summary>
-        private int BlueprintDiscountFor(bool firstRound)
-        {
-            return firstRound ? Math.Max(Cfg.Blueprints.FirstRoundDiscount, 0) : 0;
-        }
-
-        /// <summary>实付 CP = max(0, 基础费用 - 折扣)（唯一口径）。</summary>
-        private static int BlueprintPayable(int baseCost, int discount)
-        {
-            return Math.Max(0, baseCost - discount);
-        }
-
-        /// <summary>
-        /// CAMP_REFORGE_06B：常驻蓝图栏单槽的只读快照（槽位 / 装配 / 当前真实费用 / 本轮剩余次数 / 可用性）。
-        /// 与 <see cref="EvaluateBlueprint"/> 共用同一份费用与次数口径，界面不许自己重算。
-        /// </summary>
+        /// <summary>BATON_08：旧蓝图栏单槽快照（已退役，恒空槽）。</summary>
         public BlueprintSlotInfo BlueprintSlot(int slot)
         {
-            IReadOnlyList<string> slots = Blueprints != null ? Blueprints.Slots : null;
-            string id = slots != null && slot >= 0 && slot < slots.Count ? (slots[slot] ?? "") : "";
-            var info = new BlueprintSlotInfo { Slot = slot, BlueprintId = id };
-            if (string.IsNullOrEmpty(id))
+            return new BlueprintSlotInfo
             {
-                info.Empty = true;
-                info.Reason = BlueprintReasons.EmptySlot;
-                return info;
-            }
-            if (Cfg.Blueprints == null || !Cfg.Blueprints.IsKnownBlueprint(id))
-            {
-                info.Reason = BlueprintReasons.UnknownBlueprint;
-                return info;
-            }
-            info.Owned = Blueprints != null && Blueprints.IsOwned(id);
-            info.Equipped = true;
-            info.UsesMax = Math.Max(Cfg.Blueprints.UsesPerRound, 0);
-            info.Planning = _planningActive && Match.PlanningIndex > 0;
-            info.FirstRound = Match.PlanningIndex == 1;
-            info.UsesRemaining = BlueprintUsesRemaining(id);
-            if (!Cfg.Blueprints.TryBaseCost(id, out int baseCost))
-            {
-                info.Reason = BlueprintReasons.CostMissing;
-                return info;
-            }
-            info.BaseCostCp = baseCost;
-            info.Discount = BlueprintDiscountFor(info.FirstRound);
-            info.CostCp = BlueprintPayable(baseCost, info.Discount);
-            info.CanAfford = Match.Cp >= info.CostCp;
-            if (!info.Owned)
-            {
-                info.Reason = BlueprintReasons.NotOwned;
-                return info;
-            }
-            if (!info.Planning)
-            {
-                info.Reason = BlueprintReasons.NotPlanning;
-                return info;
-            }
-            if (info.UsesRemaining <= 0)
-            {
-                info.Reason = BlueprintReasons.UsesExhausted;
-                return info;
-            }
-            if (!info.CanAfford)
-            {
-                info.Reason = BlueprintReasons.NoCp;
-                return info;
-            }
-            info.CanUse = true;
-            info.Reason = BlueprintReasons.Ok;
-            return info;
+                Slot = slot,
+                BlueprintId = "",
+                Empty = true,
+                Reason = BlueprintReasons.EmptySlot,
+            };
         }
 
-        /// <summary>常驻蓝图栏全部槽位（固定 SlotCount 槽；空槽也返回，顺序 = 装配顺序）。</summary>
-        public List<BlueprintSlotInfo> BlueprintSlots()
-        {
-            var list = new List<BlueprintSlotInfo>();
-            int count = Cfg.Blueprints != null ? Math.Max(Cfg.Blueprints.SlotCount, 0) : 0;
-            for (int i = 0; i < count; i++) list.Add(BlueprintSlot(i));
-            return list;
-        }
+        /// <summary>BATON_08：旧蓝图栏槽位列表（已退役，恒空）。</summary>
+        public List<BlueprintSlotInfo> BlueprintSlots() => new List<BlueprintSlotInfo>();
 
-        /// <summary>
-        /// CAMP_REFORGE_06B：蓝图拖拽的合法目标（只读；与 EvaluateBlueprint 同一口径）：
-        /// 空格 = 可新建；同名且未满星 = 可直接升星。次数耗尽 / 非规划 / 未拥有 / 未装配一律返回空集合。
-        /// </summary>
-        public BlueprintTargets BlueprintTargetsFor(string blueprintId)
-        {
-            var targets = new BlueprintTargets();
-            string id = blueprintId ?? "";
-            if (string.IsNullOrEmpty(id) || Cfg.Blueprints == null || Blueprints == null) return targets;
-            if (!Cfg.Blueprints.IsKnownBlueprint(id) || !Blueprints.IsOwned(id)) return targets;
-            if (Blueprints.SlotOf(id) < 0) return targets;
-            if (!_planningActive || Match.PlanningIndex <= 0) return targets;
-            if (BlueprintUsesRemaining(id) <= 0) return targets;
-            if (!Cfg.Blueprints.TryBaseCost(id, out int baseCost)) return targets;
-            int discount = BlueprintDiscountFor(Match.PlanningIndex == 1);
-            if (Match.Cp < BlueprintPayable(baseCost, discount)) return targets;
+        /// <summary>BATON_08：旧蓝图拖拽目标（已退役，恒空集合）。</summary>
+        public BlueprintTargets BlueprintTargetsFor(string blueprintId) => new BlueprintTargets();
 
-            List<int> empties = Arena.EmptyTiles(_byTile.Keys);
-            empties.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
-            targets.Empty.AddRange(empties);
-
-            var upgrades = new List<int>();
-            foreach (BoardBuilding b in _byTile.Values)
-            {
-                if (b == null) continue;
-                if (!string.Equals(b.DefId, id, StringComparison.Ordinal)) continue;
-                if (b.Star >= Cfg.MaxStar) continue;
-                upgrades.Add(b.Tile);
-            }
-            upgrades.Sort((a, b) => Arena.OrderOf(a).CompareTo(Arena.OrderOf(b)));
-            targets.Upgrade.AddRange(upgrades);
-            return targets;
-        }
-
-        /// <summary>蓝图正式预览：只读判定，不改 CP / 次数 / 棋盘 / 事件。</summary>
+        /// <summary>BATON_08：旧蓝图预览（已退役，恒不可用）。</summary>
         public BlueprintPreview PreviewBlueprint(string blueprintId, int tile)
         {
-            return EvaluateBlueprint(blueprintId, tile);
+            return new BlueprintPreview
+            {
+                BlueprintId = blueprintId ?? "",
+                Tile = tile,
+                Reason = BlueprintReasons.UnknownBlueprint,
+                CpNow = Match.Cp,
+                CpAfter = Match.Cp,
+            };
         }
 
-        /// <summary>
-        /// 蓝图正式执行：先用与预览相同的判定重新核实当前状态，再一次性兑现
-        /// 建筑结果 + 真实规划 CP + 蓝图剩余机会；任何失败都零扣费 / 零扣次 / 零棋盘变化。
-        /// 不触碰普通手牌与抽牌 / 弃牌 / 废除堆。
-        /// </summary>
+        /// <summary>BATON_08：旧蓝图执行（已退役，恒拒绝且零副作用；建造走手牌建造牌 PlaceBuild）。</summary>
         public BlueprintResult ExecuteBlueprint(string blueprintId, int tile)
         {
-            BlueprintPreview p = EvaluateBlueprint(blueprintId, tile);
+            BlueprintPreview p = PreviewBlueprint(blueprintId, tile);
             var result = new BlueprintResult
             {
                 Ok = false,
                 Reason = p.Reason,
                 BlueprintId = p.BlueprintId,
                 Tile = tile,
-                Action = p.Action,
-                CurrentStar = p.CurrentStar,
-                ResultStar = p.ResultStar,
-                BaseCostCp = p.BaseCostCp,
-                CostCp = p.CostCp,
-                UsesRemaining = p.UsesRemaining,
                 CpAfter = Match.Cp,
             };
-            if (!p.Valid)
-            {
-                _log.Add($"blueprint:{p.BlueprintId}@{tile}={p.Reason}");
-                return result;
-            }
-            if (!Match.SpendCp(p.CostCp))
-            {
-                result.Reason = BlueprintReasons.NoCp;
-                _log.Add($"blueprint:{p.BlueprintId}@{tile}={BlueprintReasons.NoCp}");
-                return result;
-            }
-            _blueprintUsesLeft[p.BlueprintId] = p.UsesRemainingAfter;
-            if (p.IsUpgrade)
-            {
-                BoardBuilding existing = BuildingAt(tile);
-                int oldStar = existing.Star;
-                existing.Stack = 0;
-                existing.Star = p.ResultStar;
-                MergeUpgrades += 1;
-                SyncPlanBuilding(existing);
-                Emit("upgraded", tile, existing.DefId, existing.Star);
-                _log.Add($"blueprint_upgrade:{existing.DefId}@{tile}=★{oldStar}→★{existing.Star}cp-{p.CostCp}");
-            }
-            else
-            {
-                var bb = NewBoardBuilding(tile, p.BlueprintId, p.ResultStar, "blueprint");
-                _byTile[tile] = bb;
-                Match.AddBuilding(tile, p.BlueprintId, bb.Star);
-                Emit("placed", tile, p.BlueprintId, bb.Star);
-                _log.Add($"blueprint_build:{p.BlueprintId}@{tile}★{bb.Star}cp-{p.CostCp}");
-            }
-            result.Ok = true;
-            result.Reason = BlueprintReasons.Ok;
-            result.UsesRemaining = p.UsesRemainingAfter;
-            result.CpAfter = Match.Cp;
+            _log.Add($"blueprint:{p.BlueprintId}@{tile}=retired");
             return result;
-        }
-
-        /// <summary>预览与执行共用的唯一判定（纯读）。</summary>
-        private BlueprintPreview EvaluateBlueprint(string blueprintId, int tile)
-        {
-            string id = blueprintId ?? "";
-            var p = new BlueprintPreview { BlueprintId = id, Tile = tile };
-            // 失败预览也必须携带当时的权威 CP 快照，绝不回落成 0 / 负数。
-            p.CpNow = Match.Cp;
-            p.CpAfter = Match.Cp;
-            if (string.IsNullOrEmpty(id))
-            {
-                p.Reason = BlueprintReasons.EmptySlot;
-                return p;
-            }
-            if (Cfg.Blueprints == null || !Cfg.Blueprints.IsKnownBlueprint(id))
-            {
-                p.Reason = BlueprintReasons.UnknownBlueprint;
-                return p;
-            }
-            if (Blueprints == null || !Blueprints.IsOwned(id))
-            {
-                p.Reason = BlueprintReasons.NotOwned;
-                return p;
-            }
-            int slot = Blueprints.SlotOf(id);
-            p.Slot = slot;
-            if (slot < 0)
-            {
-                p.Reason = BlueprintReasons.NotEquipped;
-                return p;
-            }
-            p.FirstRound = Match.PlanningIndex == 1;
-            int uses = BlueprintUsesRemaining(id);
-            p.UsesRemaining = uses;
-            p.UsesRemainingAfter = uses;
-            p.CpNow = Match.Cp;
-            p.CpAfter = Match.Cp;
-            if (!_planningActive || Match.PlanningIndex <= 0)
-            {
-                p.Reason = BlueprintReasons.NotPlanning;
-                return p;
-            }
-            if (uses <= 0)
-            {
-                p.Reason = BlueprintReasons.UsesExhausted;
-                return p;
-            }
-            if (tile <= 0 || !Arena.IsActive(tile))
-            {
-                p.Reason = BlueprintReasons.IllegalTile;
-                return p;
-            }
-            BoardBuilding here = BuildingAt(tile);
-            int baseCost;
-            if (here == null)
-            {
-                p.Action = "build";
-                p.CurrentStar = 0;
-                p.ResultStar = MergePipeline.StarForEmpty(Cfg, 1);
-                if (!Cfg.Blueprints.TryBaseCost(id, out baseCost))
-                {
-                    p.Reason = BlueprintReasons.CostMissing;
-                    return p;
-                }
-            }
-            else
-            {
-                p.CurrentStar = here.Star;
-                p.ResultStar = here.Star;
-                if (!string.Equals(here.DefId, id, StringComparison.Ordinal))
-                {
-                    p.Reason = BlueprintReasons.WrongBuilding;
-                    return p;
-                }
-                p.Action = "upgrade";
-                if (here.Star >= Cfg.MaxStar)
-                {
-                    p.Reason = BlueprintReasons.MaxStar;
-                    return p;
-                }
-                p.ResultStar = MergePipeline.StarSum(Cfg, here.Star, 1);
-                if (!Cfg.Blueprints.TryUpgradeCost(id, out baseCost))
-                {
-                    p.Reason = BlueprintReasons.CostMissing;
-                    return p;
-                }
-            }
-            p.BaseCostCp = baseCost;
-            p.Discount = BlueprintDiscountFor(p.FirstRound);
-            p.CostCp = BlueprintPayable(baseCost, p.Discount);
-            p.CpNow = Match.Cp;
-            p.CpAfter = Match.Cp >= p.CostCp ? Match.Cp - p.CostCp : Match.Cp;
-            if (Match.Cp < p.CostCp)
-            {
-                p.Reason = BlueprintReasons.NoCp;
-                return p;
-            }
-            p.Valid = true;
-            p.Reason = BlueprintReasons.Ok;
-            p.UsesRemainingAfter = uses - 1;
-            return p;
         }
 
         /// <summary>
@@ -1034,16 +1221,28 @@ namespace WarIsland.Model
             int cost = Match.CostOf(inst);
             if (Match.Cp < cost) { _log.Add($"build:{token}=no_cp"); return 0; }
 
-            // ① 同名未满星建筑：**星级相加**（1+1=2 / 2+1=3 / 1+2=3 / 2+2=3 封顶）
+            // ① 同名建筑：BATON_08 三态 —— 1★/2★ 星级相加；3★ 本轮 +1 行动；异名拒绝。
             BoardBuilding existing = BuildingAt(tile);
             if (existing != null)
             {
                 int cardStar = BuildStarOf(card, inst);
+                if (!string.Equals(existing.DefId, card.Building, StringComparison.Ordinal))
+                {
+                    _log.Add($"build:{token}@{tile}=wrong_building({existing.DefId}★{existing.Star})");
+                    return 0;
+                }
+                if (existing.Star >= Cfg.MaxStar)
+                {
+                    if (!Match.SpendCp(cost)) { _log.Add($"build:{token}=no_cp"); return 0; }
+                    Match.RemoveFromHand(inst);
+                    ConsumeAfterPlay(inst);
+                    GrantBuildingActions(tile, 1);
+                    _log.Add($"build_extra_action:{existing.DefId}@{tile}★{existing.Star}+1 (cp-{cost})");
+                    return tile;
+                }
                 if (!MergePipeline.CanUpgrade(Cfg, existing, card.Building, cardStar))
                 {
-                    _log.Add(MergePipeline.IsMaxStar(Cfg, existing)
-                        ? $"build:{token}@{tile}=max_star({existing.DefId}★{existing.Star})"
-                        : $"build:{token}@{tile}=not_upgradeable({existing.DefId}★{existing.Star})");
+                    _log.Add($"build:{token}@{tile}=not_upgradeable({existing.DefId}★{existing.Star})");
                     return 0;
                 }
                 if (!Match.SpendCp(cost)) { _log.Add($"build:{token}=no_cp"); return 0; }
@@ -1389,7 +1588,7 @@ namespace WarIsland.Model
             for (int i = 0; i < def.Strategies.Count; i++)
             {
                 if (Cfg.TileStrategyTable.TryGetValue(def.Strategies[i], out TileStrategyDef s) &&
-                    s.IsPassive && s.TargetScope == StrategyScopes.SameRowAdjacent)
+                    s.IsPassive && StrategyScopes.IsAdjacentScope(s.TargetScope))
                     return true;
             }
             return false;
@@ -1586,33 +1785,48 @@ namespace WarIsland.Model
                 if (here != null)
                 {
                     check.TileStar = here.Star;
-                    if (MergePipeline.CanUpgrade(Cfg, here, card.Building, cardStar))
+                    check.TileActions = here.ActionsLeft;
+                    bool sameName = string.Equals(here.DefId, card.Building, StringComparison.Ordinal);
+                    if (!sameName)
                     {
+                        // 异名占用格：干净拒绝（零副作用、不扣 CP）。
+                        check.Reason = TargetReasons.NotBuildingTile;
+                        return check;
+                    }
+                    if (here.Star >= Cfg.MaxStar)
+                    {
+                        // BATON_08 第三态：同名 3★ → 本轮该建筑 +1 行动（合法目标，不是拒绝）。
                         check.Ok = true;
                         check.Reason = TargetReasons.Ok;
-                        check.UpgradeToStar = MergePipeline.StarSum(Cfg, here.Star, cardStar);
-                        check.WillMaxStar = check.UpgradeToStar >= Cfg.MaxStar;
-                    }
-                    else if (string.Equals(here.DefId, card.Building, StringComparison.Ordinal) &&
-                             here.Star >= Cfg.MaxStar)
-                    {
-                        // 同名但已经 3★ —— 给玩家一个明确的"已满星"，而不是含糊的"这格不行"。
-                        check.Reason = TargetReasons.MaxStarReached;
-                        check.AtMaxStar = true;
+                        check.BuildOutcome = BuildOutcomes.ExtraAction;
                         check.UpgradeToStar = here.Star;
                         check.WillMaxStar = true;
+                        check.AtMaxStar = true;
+                        check.ActionsAfter = here.ActionsLeft + 1;
+                        return check;
                     }
-                    else
+                    if (MergePipeline.CanUpgrade(Cfg, here, card.Building, cardStar))
                     {
-                        check.Reason = TargetReasons.NotBuildingTile;
+                        // BATON_08 第二态：同名 1★/2★ → 星级相加升星；不消耗 / 不恢复已有行动数。
+                        check.Ok = true;
+                        check.Reason = TargetReasons.Ok;
+                        check.BuildOutcome = BuildOutcomes.Upgrade;
+                        check.UpgradeToStar = MergePipeline.StarSum(Cfg, here.Star, cardStar);
+                        check.WillMaxStar = check.UpgradeToStar >= Cfg.MaxStar;
+                        check.ActionsAfter = here.ActionsLeft;
+                        return check;
                     }
+                    check.Reason = TargetReasons.NotBuildingTile;
                     return check;
                 }
                 if (!CanPlaceAt(tile)) { check.Reason = TargetReasons.NotEmptyTile; return check; }
+                // BATON_08 第一态：空格 → 新建 1★（新建筑本轮 1 次行动）。
                 check.Ok = true;
                 check.Reason = TargetReasons.Ok;
+                check.BuildOutcome = BuildOutcomes.Build;
                 check.UpgradeToStar = MergePipeline.StarForEmpty(Cfg, cardStar);
                 check.WillMaxStar = check.UpgradeToStar >= Cfg.MaxStar;
+                check.ActionsAfter = BoardBuilding.ActionsPerRoundDefault;
                 return check;
             }
 
@@ -1769,7 +1983,7 @@ namespace WarIsland.Model
             result.Valid = true;
             result.Reason = TargetReasons.Ok;
             result.Building = BuildingAt(tile).DefId;
-            ResolveProduction(inst, card, new List<int> { tile }, result.Rows.Add, null);
+            ResolveProduction(inst, card, new List<int> { tile }, result.Rows.Add, null, new List<int>(), null);
             result.Complete = true;
             return result;
         }
@@ -1975,9 +2189,11 @@ namespace WarIsland.Model
                 return 0;
             }
 
-            // 先只读推演：真的会有产出，才一次性扣 CP / 手牌 / 建筑行动（失败零变化、零事件）。
+            // 先只读推演：真的会有产出，才一次性扣 CP / 手牌 / 建筑行动 / 策略次数与本轮计数（失败零变化、零事件）。
             var pending = new List<ProductionRow>();
-            ResolveProduction(inst, card, targets, pending.Add, null);
+            var usedSeq = new List<int>();
+            var formalEvents = new List<KeyValuePair<int, string>>();
+            ResolveProduction(inst, card, targets, pending.Add, null, usedSeq, formalEvents);
             if (pending.Count == 0)
             {
                 _log.Add($"activate:{token}=no_production");
@@ -1987,6 +2203,26 @@ namespace WarIsland.Model
             if (!Match.SpendCp(cost)) { _log.Add($"activate:{token}=no_cp"); return 0; }
             Match.RemoveFromHand(inst);
             ConsumeAfterPlay(inst);
+
+            // 真账本落盘（仅扣 CP 成功后）：UsesRemaining 只按实际触发顺序减，减到 0 的实例当场移除。
+            for (int i = 0; i < usedSeq.Count; i++)
+            {
+                int id = usedSeq[i];
+                TileStrategyInstance ti = _tileStrategies.Find(id);
+                if (ti == null || !ti.UsesRemaining.HasValue) continue;
+                int left = ti.UsesRemaining.Value - 1;
+                ti.UsesRemaining = left;
+                _log.Add($"tile_strategy:use:{ti.StrategyId}@{ti.Tile}#{id}→{left}");
+                if (left <= 0) _tileStrategies.RemoveInstance(id);
+            }
+            for (int i = 0; i < formalEvents.Count; i++)
+            {
+                string cmd = formalEvents[i].Value;
+                if (string.Equals(cmd, TileStrategies.Fortify, StringComparison.Ordinal))
+                    FormalFortifiesThisRound += 1;
+                else if (string.Equals(cmd, TileStrategies.Recruit, StringComparison.Ordinal))
+                    FormalRecruitsThisRound += 1;
+            }
 
             int total = 0;
             var paidTiles = new HashSet<int>();
@@ -2033,32 +2269,48 @@ namespace WarIsland.Model
         /// **只读**：不改 CP / 手牌 / 行动 / 随机；预览传 `log = null` 就是"问一遍会产什么"。
         /// </summary>
         private void ResolveProduction(CardInstance inst, CardDef card, List<int> targets,
-            Action<ProductionRow> emit, List<string> log)
+            Action<ProductionRow> emit, List<string> log,
+            List<int> usedSeq = null, List<KeyValuePair<int, string>> formalEventsOut = null)
         {
             string token = inst.Token;
-            var buffs = CellBuffs();
             string command = card.RequiredTileStrategy;
+            bool isFortifyCommand = string.Equals(command, TileStrategies.Fortify, StringComparison.Ordinal);
             string mode = card.ProductionModeOf(inst.Upgraded);
             IReadOnlyList<ProductionEntry> cmdEntries = card.ProductionEntriesOf(inst.Upgraded);
 
-            // BATON_F：活力 = 本张牌产出的兵/塔数量额外 +N（**首次主体效果，只兑现一次**）；
-            // 回响 = 主效果整段再执行一遍（不是乘倍率，是第二次真实征募，各来源独立响应）。
             int vigorBonus = string.Equals(inst.EnchantEffect, EnchantmentEffects.Vigor, StringComparison.Ordinal)
                 ? Math.Max(inst.EnchantValue, 1) : 0;
             int passes = string.Equals(inst.EnchantEffect, EnchantmentEffects.Echo, StringComparison.Ordinal)
                 ? 1 + Math.Max(inst.EnchantValue, 1) : 1;
+
+            // 局部模拟账本：多遍回响时次数用完 / 首征已触发对后续 pass 的预览也必须准确；
+            // 真实实例只在 PlayActivate 扣费成功后按 usedSeq / formalEventsOut 落盘。
+            var allTileInst = _tileStrategies.All(Arena);
+            var simUses = new Dictionary<int, int>();
+            foreach (TileStrategyInstance ti in allTileInst)
+                if (ti.UsesRemaining.HasValue) simUses[ti.InstanceId] = ti.UsesRemaining.Value;
+            var enabledIds = new HashSet<int>();
+            int simRecruits = FormalRecruitsThisRound;
 
             for (int pass = 0; pass < passes; pass++)
             {
                 if (pass > 0) log?.Add($"enchant_echo:{card.Id}:#{pass + 1}");
                 foreach (int cell in targets)
                 {
+                    enabledIds.Clear();
+                    foreach (TileStrategyInstance ti in allTileInst)
+                    {
+                        if (ti.UsesRemaining == null) { enabledIds.Add(ti.InstanceId); continue; }
+                        if (simUses.TryGetValue(ti.InstanceId, out int u) && u > 0) enabledIds.Add(ti.InstanceId);
+                    }
+                    var buffs = TriggerBus.Evaluate(Cfg, Arena, new List<BoardBuilding>(_byTile.Values),
+                        TriggerBus.OnRecruit, allTileInst, simRecruits, enabledIds);
+
                     BoardBuilding b = BuildingAt(cell);
                     if (b == null) continue;
                     CellBuff buff = buffs.TryGetValue(cell, out CellBuff cb) ? cb : new CellBuff();
-                    int star = Math.Clamp(b.Star, 1, Cfg.MaxStar);   // 三权分立：星级只由建筑决定
+                    int star = Math.Clamp(b.Star, 1, Cfg.MaxStar);
 
-                    // ①②③ 基础主体 → 命令方式 → 首次主体效果（只读推演）
                     var rows = new List<PlannedSquad>();
                     string reason = BuildProductionRows(card, b, star, command, mode, cmdEntries,
                         pass == 0 ? vigorBonus : 0, buff, rows);
@@ -2075,19 +2327,14 @@ namespace WarIsland.Model
                         if (!rows[i].IsTower) towerOutput = false;
                     }
 
-                    // ④ 外部追加：一次正式征募里**每个来源只响应一次**，与主体有几条结果无关；
-                    //    征募给养不进工事（towerOutput = 本次命令产的是塔）。
                     if (!towerOutput) AppendExternalAdds(rows, buff, b, cell, star, log, token);
 
-                    // ⑤ 局部装备 + ⑥ 结果锁定：逐条挂状态 / 射程，并按来源交付
-                    int firstVigor = 0;
                     for (int i = 0; i < rows.Count; i++)
                     {
                         PlannedSquad sq = rows[i];
                         UnitDef unit = Units.Get(sq.UnitId);
                         if (!sq.IsTower)
                         {
-                            // 粮食层数只是展示口径（状态栏 well_fed）；产量已经在外部追加里单独成条。
                             sq.UnitsAdd = buff.UnitsAdd;
                             if (unit != null && unit.Projectile) sq.RangeAdd = buff.RangeAdd;
                         }
@@ -2096,7 +2343,6 @@ namespace WarIsland.Model
                         int vigor = 0;
                         if (i == 0 && vigorBonus > 0 && pass == 0 && ProductionOrigins.IsBody(sq.Origin))
                             vigor = vigorBonus;
-                        if (vigor > 0) firstVigor = vigor;
                         emit(new ProductionRow(sq, sq.Origin, pass, vigor));
                         log?.Add($"{(sq.IsTower ? "tower" : "spawn")}:{sq.Origin}:{sq.UnitId}@{cell}×{sq.Units}★{sq.Star}" +
                                  $"({b.DefId}#{b.Id})" +
@@ -2104,12 +2350,18 @@ namespace WarIsland.Model
                                      ? $"[from {sq.OriginBuilding}#{sq.OriginBuildingId}@{sq.OriginTile}]" : "") +
                                  (sq.RangeAdd > 0.0 ? $"+{sq.RangeAdd:0}射程" : ""));
                     }
-                    _ = firstVigor;
+
+                    if (rows.Count > 0)
+                    {
+                        formalEventsOut?.Add(new KeyValuePair<int, string>(cell, command));
+                        if (!isFortifyCommand) simRecruits += 1;
+                        ConsumeSimUsesForCell(cell, towerOutput, allTileInst, simUses, usedSeq);
+                    }
                 }
 
-                // ④' 常驻「每次征募额外产 X 名」（全面动员）：整场全局、一次征募一次，
-                //     不随主体结果条数翻倍；不给工事命令。
-                if (Match.PowerMods.OnTrainBonus.Count > 0 && !IsTowerCommand(card, targets, command, buffs))
+                var powerBuffs = TriggerBus.Evaluate(Cfg, Arena, new List<BoardBuilding>(_byTile.Values),
+                    TriggerBus.OnRecruit, allTileInst, simRecruits, enabledIds);
+                if (Match.PowerMods.OnTrainBonus.Count > 0 && !IsTowerCommand(card, targets, command, powerBuffs))
                 {
                     int star = 1;
                     int sourceTile = targets.Count > 0 ? targets[0] : 0;
@@ -2142,7 +2394,50 @@ namespace WarIsland.Model
                         log?.Add($"power_spawn:{unit.Id}×{squad.Units}★{star}(permanent)");
                     }
                 }
-            }   // end pass（回响 = 第二遍真实征募）
+            }   // end pass
+        }
+
+        private void ConsumeSimUsesForCell(int cell, bool towerOutput, List<TileStrategyInstance> allTileInst,
+            Dictionary<int, int> simUses, List<int> usedSeq)
+        {
+            var buildings = new List<BoardBuilding>(_byTile.Values);
+            for (int i = 0; i < allTileInst.Count; i++)
+            {
+                TileStrategyInstance inst = allTileInst[i];
+                if (inst.UsesRemaining == null) continue;
+                if (!simUses.TryGetValue(inst.InstanceId, out int cur) || cur <= 0) continue;
+                if (!Cfg.TileStrategyTable.TryGetValue(inst.StrategyId, out TileStrategyDef sdef)) continue;
+                if (!sdef.IsPassive || !string.Equals(sdef.TriggerEvent, TriggerBus.OnRecruit, StringComparison.Ordinal)) continue;
+                if (!InstanceResolvesOnProduction(sdef, inst.Star, towerOutput)) continue;
+                if (!TriggerBus.ResolveTargets(Cfg, Arena, buildings, inst.Tile, sdef, inst.TargetTile).Contains(cell)) continue;
+
+                simUses[inst.InstanceId] = cur - 1;
+                usedSeq?.Add(inst.InstanceId);
+            }
+        }
+
+        private static bool InstanceResolvesOnProduction(TileStrategyDef sdef, int star, bool towerOutput)
+        {
+            IReadOnlyList<StrategyEffect> effects = sdef.EffectsOf(star);
+            for (int i = 0; i < effects.Count; i++)
+            {
+                StrategyEffect e = effects[i];
+                if (towerOutput)
+                {
+                    if (e.Op == StrategyOps.GrantUnitBuff &&
+                        (sdef.TargetUnits == StrategyUnitFilters.Towers || sdef.TargetUnits == StrategyUnitFilters.All))
+                        return true;
+                }
+                else
+                {
+                    if (e.Op == StrategyOps.ExternalAdd || e.Op == StrategyOps.BonusSpawn ||
+                        e.Op == StrategyOps.BonusSpawnCount || e.Op == StrategyOps.RangeAdd)
+                        return true;
+                    if (e.Op == StrategyOps.GrantUnitBuff && sdef.TargetUnits != StrategyUnitFilters.Towers)
+                        return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>

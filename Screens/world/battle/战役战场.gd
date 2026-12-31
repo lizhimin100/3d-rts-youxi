@@ -26,6 +26,8 @@ const PLANNING_SCENE := "res://Screens/world/battle/" + "\u89c4\u5212\u68cb\u76d
 const BATTLE_SCENE := "res://Screens/world/battle/" + "\u4e2d\u7acb\u6218\u6597\u573a\u666f.tscn"
 const BLOOD_PATH := "res://Screens/world/units/" + "\u5355\u4f4d\u8840\u6761.gd"
 const HUD_SCENE := "res://Screens/hud/" + "\u6218\u5f79HUD.tscn"
+const TILE_ICON_SCENE := "res://Screens/world/battle/TileStrategyGrid.tscn"
+const ACTIVE_HOTSPOT_SCENE := "res://Screens/world/battle/ActiveStrategyHotspot.tscn"
 const COUNTDOWN_SCENE := "res://Screens/hud/" + "\u6218\u6597\u5012\u8ba1\u65f6.tscn"
 const TRANSITION_SCENE := "res://Screens/hud/" + "\u573a\u666f\u8f6c\u573a.tscn"
 ## 第 5 棒：敌人本体栏 / 意图浮窗 / 结算分伤面板 / 光点动效层。
@@ -320,24 +322,8 @@ var _bld_swallow_release := false
 var building_aim_probe := "from=0 to=0 op=none valid=0"
 var action_probe := "ready=0 spent=0 extra=0"
 
-# --- CAMP_REFORGE_06B：常驻建筑蓝图（规划期拖放新建 / 同类型直接升星；执行阶段锁定）---
-## 最近一次 Model 蓝图快照（CampaignBlueprintState）；HUD 蓝图栏 / 探针 / 正式执行口径都读它。
-var _bp_state: Dictionary = {}
 ## 最近一次只读棋盘行（CampaignBoard 快照，探针用：格子 / 建筑 / 星级 / 行动）。
 var _board_rows: Array = []
-## 正在拖动的蓝图 id（"" = 没有拖动）。
-var _bp_drag_id := ""
-var _bp_drag_tile := 0
-## 最近一次权威预览（CampaignBlueprintPreview）与拖拽期间的目标集合。
-var _bp_preview: Dictionary = {}
-var _bp_target_empty: Array = []
-var _bp_target_upgrade: Array = []
-## 探针：蓝图栏 / 拖动 / 预览 / 棋盘格（截图与自检直接断言，数据全部来自 Model 权威快照）。
-var blueprint_probe := ""
-var blueprint_drag_probe := "drag=0 id=- tile=0 action=none reason=ok"
-var blueprint_preview_probe := "tile=0 valid=0 action=none reason=ok"
-var blueprint_hint_probe := "none"
-var hud_blueprint_probe := ""
 var board_cells_probe := ""
 ## CAMP_REFORGE_05A 拖牌生产预览探针：`base:alliance_footman×4★1|external_farm:...`（none = 没有预览）。
 var production_probe := "none"
@@ -345,6 +331,23 @@ var production_probe := "none"
 var keyword_tooltip_probe := "open=0"
 ## CAMP_REFORGE_05B 支援关系探针：`tile=3 out=2:grain_supply in=none`（悬停/选中/建筑拖动预览读它）。
 var support_probe := "tile=0 out=none in=none"
+
+# --- BATON_09A D5：统一建筑选中态 + 4×2 地块策略图标墙 + 主动策略准星热点 ---
+var _sel_bld_from := 0
+var _sel_bld_id := 0
+var _sel_targets: Dictionary = {}
+var _tile_grids: Dictionary = {}
+var _hotspots: Dictionary = {}
+var _icon_overlay: Control = null
+var _icon_tex_cache: Dictionary = {}
+var _icon_focus_tile := 0
+var selection_probe := "sel=0 id=0 act=0 move=0 swap=0 merge=0 warn=0 active=0 overlap=0 hot=0 modal=0"
+var tile_icon_probe := "grids=0 shown=0"
+var tile_icon_detail := ""
+var hand_ids_probe := ""
+var tile_bound_probe := ""
+var tile_views_probe := ""
+var last_tooltip_probe := ""
 # --- 格子详情：悬停（去抖 0.12s）+ 点击锁定（2026-11-28 第 6 棒）---
 ## 指针当前压着的格子（0 = 没压着）
 var _hover_tile_id := 0
@@ -588,16 +591,7 @@ func _load_data() -> bool:
 
 
 func _new_session() -> bool:
-	# CAMP_REFORGE_06B：新遭遇重建营地 —— 先清掉旧拖动态与蓝图探针，避免残留到新会话。
-	_bp_drag_id = ""
-	_bp_drag_tile = 0
-	_bp_preview = {}
-	_bp_target_empty = []
-	_bp_target_upgrade = []
-	_bp_state = {}
 	_board_rows = []
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_blueprint_drag"):
-		_hud.call("cancel_blueprint_drag")
 	var res: Dictionary = _mdl.call("CampaignNew",
 		_units_doc, _combat, _planning, _level, _shell, _layout, _encounter, _tuning,
 		_status_doc, _seed, true, _talent_doc, _enemies_doc)
@@ -620,12 +614,6 @@ func _new_session() -> bool:
 	# 但「单位科技解锁技能」与四维加成都要在出兵那一刻已经生效。
 	if _run_active:
 		_mdl.call("CampaignBindTechs", _handle, _techs_doc, _run_techs)
-	# CAMP_REFORGE_02：本局远征蓝图（拥有 + 装配）也必须在首次 BeginPlanning 之前绑定。
-	if _run_active and _run_handle > 0:
-		var bp_bind: Dictionary = _mdl.call("CampaignApplyRunBlueprints", _handle, _run_handle)
-		if not bool(bp_bind.get("ok", false)):
-			_fatal("run blueprints bind failed")
-			return false
 	_mdl.call("CampaignBeginPlanning", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
 	_view = _mdl.call("BattleSnapshot", _handle)
@@ -751,6 +739,11 @@ func _build_hud() -> void:
 	_blood.name = "UnitBlood"
 	_blood.set_script(load(BLOOD_PATH) as Script)
 	canvas.add_child(_blood)
+	_icon_overlay = Control.new()
+	_icon_overlay.name = "TileIconOverlay"
+	_icon_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icon_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	canvas.add_child(_icon_overlay)
 	var hud_packed := load(HUD_SCENE) as PackedScene
 	if hud_packed == null:
 		_fatal("HUD scene missing: " + HUD_SCENE)
@@ -760,16 +753,6 @@ func _build_hud() -> void:
 	canvas.add_child(_hud)
 	if _hud.has_method("tooltip_manager"):
 		_tooltip = _hud.call("tooltip_manager") as Control
-	# CAMP_REFORGE_06B：常驻蓝图栏的拖放信号接到战场（预览 / 正式执行只走 Model 权威判定）。
-	if _hud.has_method("blueprint_bar"):
-		var bp_bar: Control = _hud.call("blueprint_bar") as Control
-		if bp_bar != null:
-			bp_bar.connect("target_hover", _bp_hover)
-			bp_bar.connect("drag_started", _on_bp_drag_started)
-			bp_bar.connect("drag_moved", _on_bp_drag_moved)
-			bp_bar.connect("drag_dropped", _on_bp_drag_dropped)
-			bp_bar.connect("drag_cancelled", _on_bp_drag_cancelled)
-			bp_bar.connect("slot_rejected", _on_bp_slot_rejected)
 	var cd_packed := load(COUNTDOWN_SCENE) as PackedScene
 	if cd_packed != null:
 		_countdown = cd_packed.instantiate() as Control
@@ -823,6 +806,11 @@ func _build_hud() -> void:
 
 
 ## 每帧检查指针是否压在右侧敌人头像上：不依赖 GUI 的 mouse_entered（快速划过也不会漏）。
+	# BATON_09A：把策略图标与可点击准星层移到 HUD 最上层，保证画出的准星热点不被下方/平级面板挡点击。
+	if _icon_overlay != null and is_instance_valid(_icon_overlay):
+		_icon_overlay.get_parent().move_child(_icon_overlay, _icon_overlay.get_parent().get_child_count() - 1)
+
+
 func _update_enemy_hover() -> void:
 	if _enemy_bar == null or not is_instance_valid(_enemy_bar) or _tooltip == null:
 		return
@@ -916,6 +904,7 @@ func _enter_planning_scene() -> void:
 		AudioManager.cue("bp_discount_chime")
 		for enemy in _state.get("enemies", []):
 			AudioManager.voice(enemy, "drop")
+	_ensure_tile_overlays()
 	_telegraph()
 
 
@@ -928,6 +917,8 @@ func _telegraph() -> void:
 
 
 func _enter_battle_scene() -> void:
+	_clear_building_selection()
+	_set_grids_phase_visible(false)
 	if _planning_scene != null and is_instance_valid(_planning_scene):
 		_planning_scene.queue_free()
 	_planning_scene = null
@@ -1090,9 +1081,9 @@ func _process(delta: float) -> void:
 	# 兜底：换场 / 进入执行 / 会话失效时，建筑拖动绝不留在半途。
 	if _bld_drag_from > 0 and (phase_name != "planning" or _active_scene != "planning"):
 		_reset_building_drag()
-	# CAMP_REFORGE_06B 兜底：换场 / 进入执行 / 会话失效时，蓝图拖动绝不留在半途。
-	if _bp_drag_id != "" and (phase_name != "planning" or _active_scene != "planning" or _handle == 0):
-		_cancel_bp_drag(true)
+	if _sel_bld_from > 0 and (phase_name != "planning" or _active_scene != "planning"):
+		_clear_building_selection()
+	_position_tile_overlays()
 	if phase_name == "battle" and not _switching:
 		# §2.3：真实 delta 必须先截断再喂内核 —— 与 Model 的 MaxStepDelta 同一口径。
 		# 卡顿帧（delta 0.4s）只推进 0.05s 模型时间，不会再"跳帧式前进"。
@@ -1124,7 +1115,6 @@ func _process(delta: float) -> void:
 			_finish_round()
 	_hud_tick += delta
 	_update_enemy_hover()
-	_position_bp_marks()
 	_update_tile_hover(delta)
 	_update_battle_focus(delta)
 	_refresh(false)
@@ -1259,27 +1249,53 @@ func _building_tile_payload(tile: int, info: Dictionary) -> Dictionary:
 	var strategies: Array = info.get("tags", [])
 	var payload := TooltipData.building_summary(bid, star, bdef.get("strategies", strategies))
 	payload.merge({"source": "tile", "tile": tile})
-	var support := TooltipData.support_lines(info, bool(info.get("support_capable", false)))
+	# D5：summary 依次放「计算后的生产结果 → 原策略摘要 → 地块/建筑策略全列表（含剩余轮数/次数）」；
+	# tags 保持原有关键词标签（Keyword0 = 主动策略名，点进去只展开该词条解释），不破坏连环提示契约。
+	var prod_lines := _production_summary_lines(info)
+	var strat_lines := _strategy_view_lines(info)
+	var origin_tip := String(payload.get("summary", ""))
+	var merged_summary := prod_lines
+	if not origin_tip.is_empty():
+		merged_summary += "\n" + origin_tip
+	if not strat_lines.is_empty():
+		merged_summary += "\n" + I18n.t("tooltip.tile.strategy_list_title") + ":\n" + "\n".join(strat_lines)
+	payload["summary"] = merged_summary
+	var support_tags: Array = []
+	var filtered_links: Array = []
+	for raw_l in (info.get("support_links", []) as Array):
+		var ld: Dictionary = raw_l
+		if String(ld.get("strategy_id", "")) == "lumber_fortify":
+			continue
+		filtered_links.append(ld)
+	var copy_info: Dictionary = info.duplicate()
+	copy_info["support_links"] = filtered_links
+	var support := TooltipData.support_lines(copy_info, bool(info.get("support_capable", false)) and bid != "lumber_mill")
 	if not support.is_empty():
-		payload.tags.append({"title": I18n.t("tooltip.tile.support_title"), "desc": "\n".join(support), "color": "83D8B1"})
+		support_tags.append({"title": I18n.t("tooltip.tile.support_title"), "desc": "\n".join(support), "color": "83D8B1"})
+	(payload["tags"] as Array).append_array(support_tags)
 	var uid := _output_unit_of(bid)
 	if not uid.is_empty() and I18n.has("unit." + uid + ".desc"):
-		payload.tags.append({"title": I18n.t("unit." + uid), "desc": I18n.t("unit." + uid + ".desc", _unit_card_vars(uid, star)), "color": "89C9FF"})
+		(payload["tags"] as Array).append({"title": I18n.t("unit." + uid), "desc": I18n.t("unit." + uid + ".desc", _unit_card_vars(uid, star)), "color": "89C9FF"})
+	_update_tooltip_probe(tile, payload, info, prod_lines, strat_lines)
 	return payload
 
 
-func _strategy_def(sid: String) -> Dictionary:
-	if sid.is_empty():
-		return {}
-	var table: Dictionary = _planning.get("tile_strategies", {})
-	for row in table.get("entries", []):
-		var d: Dictionary = row
-		if String(d.get("id", "")) == sid:
-			return d
-	return {}
+func _empty_tile_payload(tile: int, info: Dictionary) -> Dictionary:
+	var placeable := bool(info.get("placeable", false))
+	var prod_lines := _production_summary_lines(info)
+	var strat_lines := _strategy_view_lines(info)
+	var summary_txt := prod_lines
+	if not strat_lines.is_empty():
+		summary_txt += "\n" + I18n.t("tooltip.tile.strategy_list_title") + ":\n" + "\n".join(strat_lines)
+	elif not placeable:
+		summary_txt = I18n.t("tile.not_placeable")
+	var tags: Array = [{"title": I18n.t("battle.card.build"), "desc": I18n.t("tile.empty_fortify_note") if not strat_lines.is_empty() else I18n.t("battle.card.desc_build")}]
+	var payload := {"source": "tile", "tile": tile, "title": I18n.t("tile.empty"),
+		"title_key": "tile.empty", "summary": summary_txt, "tags": tags}
+	_update_tooltip_probe(tile, payload, info, prod_lines, strat_lines)
+	return payload
 
 
-## 建筑对应的代表单位（纯展示）：优先策略表的 display_unit，其次被动 bonus_spawn。
 func _output_unit_of(bid: String) -> String:
 	var bdef: Dictionary = _building_defs.get(bid, {})
 	var trains: Array = bdef.get("trains", [])
@@ -1310,12 +1326,611 @@ func _output_unit_of(bid: String) -> String:
 
 
 ## 纯空格：只给 Level 1（空格状态 + 相邻可用光环预览），不堆 Level 2。
-func _empty_tile_payload(tile: int, info: Dictionary) -> Dictionary:
-	var placeable := bool(info.get("placeable", false))
-	return {"source": "tile", "tile": tile, "title_key": "tile.empty",
-		"summary": I18n.t("tile.placeable") if placeable else I18n.t("tile.not_placeable"),
-		"tags": [{"title": I18n.t("battle.card.build"), "desc": I18n.t("battle.blueprint.tip_drag")}]}
+func _strategy_def(sid: String) -> Dictionary:
+	if sid.is_empty():
+		return {}
+	var table: Dictionary = _planning.get("tile_strategies", {})
+	for row in table.get("entries", []):
+		var d: Dictionary = row
+		if String(d.get("id", "")) == sid:
+			return d
+	return {}
 
+
+## 建筑对应的代表单位（纯展示）：优先策略表的 display_unit，其次被动 bonus_spawn。
+func _production_summary_lines(info: Dictionary) -> String:
+	var recruit_parts: Array[String] = []
+	var fortify_parts: Array[String] = []
+	for raw_r in (info.get("production_rows", []) as Array):
+		var r: Dictionary = raw_r
+		var uid := String(r.get("unit_id", ""))
+		var uname := I18n.t("unit." + uid) if I18n.has("unit." + uid) else String(r.get("display_name", uid))
+		var seg := "%s x%d (%d★)" % [uname, int(r.get("units", 0)), int(r.get("star", 1))]
+		if String(r.get("command", "")) == "fortify":
+			fortify_parts.append(seg)
+		else:
+			recruit_parts.append(seg)
+	var lines: Array[String] = []
+	if not recruit_parts.is_empty():
+		lines.append(I18n.t("tile.production.recruit") + ": " + ", ".join(recruit_parts))
+	if not fortify_parts.is_empty():
+		lines.append(I18n.t("tile.production.fortify") + ": " + ", ".join(fortify_parts))
+	if lines.is_empty():
+		var has_fortify_view := false
+		for raw_v in (info.get("strategy_views", []) as Array):
+			if String((raw_v as Dictionary).get("strategy_id", "")) == "fortify":
+				has_fortify_view = true
+		if bool(info.get("empty", true)) and has_fortify_view:
+			lines.append(I18n.t("tile.production.fortify") + ": " + I18n.t("tile.empty_fortify_note"))
+		else:
+			lines.append(I18n.t("tile.production.none"))
+	elif not bool(info.get("empty", true)) and int(info.get("actions_left", 0)) <= 0:
+		lines.append(I18n.t("battle.building.no_action"))
+	return "\n".join(lines)
+
+
+func _strategy_view_lines(info: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for raw_v in (info.get("strategy_views", []) as Array):
+		var v: Dictionary = raw_v
+		var sid := String(v.get("strategy_id", ""))
+		var key := "strategy." + sid
+		var label := I18n.t(key) if I18n.has(key) else String(v.get("label", sid))
+		var parts: Array[String] = []
+		var cnt := int(v.get("count", 0))
+		if cnt > 0:
+			parts.append("x" + str(cnt))
+		if String(v.get("kind", "")) == "tile_bound":
+			var turn_txt := ""
+			if bool(v.get("has_turns", false)):
+				turn_txt = I18n.t("tile.dur.pre") + str(int(v.get("turns_remaining", 0))) + I18n.t("tile.unit.turn")
+			else:
+				turn_txt = I18n.t("tile.dur.permanent")
+			var use_txt := ""
+			if bool(v.get("has_uses", false)):
+				use_txt = I18n.t("tile.dur.pre") + str(int(v.get("uses_remaining", 0))) + I18n.t("tile.unit.use")
+			else:
+				use_txt = I18n.t("tile.dur.unlimited") + I18n.t("tile.unit.use")
+			parts.append(turn_txt + "/" + use_txt)
+		if bool(v.get("first_per_round", false)) and bool(v.get("ready", false)):
+			parts.append(I18n.t("tile.ready_mark"))
+		var line := "[" + label + "]"
+		if not parts.is_empty():
+			line += " " + " ".join(parts)
+		out.append(line)
+	return out
+
+
+func _update_tooltip_probe(tile: int, payload: Dictionary, info: Dictionary, prod_lines: String, strat_lines: Array[String]) -> void:
+	var fort_tag := "[" + I18n.t("strategy.fortify") + "]"
+	var lum_tag := "[" + I18n.t("strategy.lumber_fortify") + "]"
+	var all_txt := String(payload.get("summary", ""))
+	for tg in (payload.get("tags", []) as Array):
+		all_txt += "\n" + String((tg as Dictionary).get("desc", ""))
+	var prod_first := 1 if (prod_lines.length() > 0 and String(payload.get("summary", "")).begins_with(prod_lines)) else 0
+	last_tooltip_probe = "tile=%d prod_first=%d lumber_tag=%d fortify_tag=%d strat_lines=%d views=%d tags=%d" % [
+		tile, prod_first, all_txt.count(lum_tag), all_txt.count(fort_tag),
+		strat_lines.size(), (info.get("strategy_views", []) as Array).size(), (payload.get("tags", []) as Array).size(),
+	]
+
+
+# ===========================================================================
+# BATON_09A：统一建筑选择（单击 / 拖拽共用状态机）+ 4×2 图标墙 + 主动准星热点
+# ===========================================================================
+func _tile_has_building(tile: int) -> bool:
+	if tile <= 0 or _handle == 0:
+		return false
+	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	return int(info.get("building_instance", 0)) > 0
+
+
+func _select_building(tile: int, open_inspector: bool) -> bool:
+	if tile <= 0 or _handle == 0 or _active_scene != "planning" or phase_name != "planning":
+		return false
+	var info: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile)
+	if not bool(info.get("ok", false)) or int(info.get("building_instance", 0)) <= 0:
+		return false
+	_sel_bld_from = tile
+	_sel_bld_id = int(info.get("building_instance", 0))
+	if armed_card != "":
+		cancel_arm()
+	_close_inspector()
+	_refresh_selection_state()
+	if open_inspector:
+		_show_inspector(tile, true)
+		# 选中框由统一选择层画金色实线框，避免与旧详情框重影；详情面板本身照常显示
+		if _planning_scene != null and is_instance_valid(_planning_scene):
+			_planning_scene.call("set_selected_tile", 0)
+	_update_sel_and_icon_probes()
+	return true
+
+
+func _clear_building_selection() -> void:
+	_sel_bld_from = 0
+	_sel_bld_id = 0
+	_sel_targets = {}
+	# 取消选中时若格子详情浮窗仍处于锁定态，一并解锁收起；悬停链同步收起，避免残留锁阻挡后续悬停/点击。
+	if _inspector_locked or _inspector_tile > 0:
+		_close_inspector()
+	_close_tooltips(true)
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("clear_building_selection")
+		_planning_scene.call("clear_building_aim")
+		building_aim_probe = String(_planning_scene.call("building_aim_text"))
+	for t in _hotspots.keys():
+		var hs: Control = _hotspots[t]
+		if hs != null and is_instance_valid(hs):
+			hs.visible = false
+			hs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_building_hint"):
+		_hud.call("hide_building_hint")
+	_update_sel_and_icon_probes()
+
+
+func _refresh_selection_state() -> void:
+	if _handle == 0:
+		return
+	if _sel_bld_from <= 0 or not _tile_has_building(_sel_bld_from) or phase_name != "planning" or _active_scene != "planning":
+		_clear_building_selection()
+		return
+	_sel_targets = _mdl.call("CampaignSelectionTargets", _handle, _sel_bld_from)
+	_sel_bld_id = int(_mdl.call("CampaignTileInfo", _handle, _sel_bld_from).get("building_instance", _sel_bld_id))
+	if _planning_scene != null and is_instance_valid(_planning_scene):
+		_planning_scene.call("set_building_selection", _sel_targets)
+	_sync_hotspots_visibility()
+	_update_sel_and_icon_probes()
+
+
+func _sel_has_op_on(tile: int) -> bool:
+	for m in (_sel_targets.get("moves", []) as Array):
+		if int(m) == tile:
+			return true
+	for s in (_sel_targets.get("swaps", []) as Array):
+		if int(s) == tile:
+			return true
+	for mm in (_sel_targets.get("merges", []) as Array):
+		if mm is Dictionary and int((mm as Dictionary).get("tile", 0)) == tile:
+			return true
+	return false
+
+
+func _sel_has_active_on(tile: int) -> bool:
+	for a in (_sel_targets.get("active", []) as Array):
+		if int(a) == tile:
+			return true
+	return false
+
+
+func _is_pos_in_hotspot(tile: int, pos: Vector2) -> bool:
+	var hs: Control = _hotspots.get(tile)
+	if hs != null and is_instance_valid(hs) and hs.visible:
+		return (hs as Control).get_global_rect().has_point(pos)
+	return false
+
+
+func _try_selected_tile_click(to_tile: int, pos: Vector2) -> bool:
+	if _sel_bld_from <= 0 or to_tile <= 0:
+		return false
+	_sel_targets = _mdl.call("CampaignSelectionTargets", _handle, _sel_bld_from)
+	var has_act := _sel_has_active_on(to_tile)
+	var has_op := _sel_has_op_on(to_tile)
+	# 重叠判定：点在主动准星热区上 → 主动策略；其余点击在无重叠冲突时执行唯一合法动作
+	if has_act and _is_pos_in_hotspot(to_tile, pos):
+		_execute_active_strategy(_sel_bld_from, to_tile)
+		return true
+	if has_op:
+		if _run_building_op(_sel_bld_from, to_tile, _sel_bld_id, 0):
+			return true
+		if has_act:
+			return _execute_active_strategy(_sel_bld_from, to_tile)
+		return true
+	if has_act:
+		_execute_active_strategy(_sel_bld_from, to_tile)
+		return true
+	return false
+
+
+func _run_building_op(from_tile: int, to_tile: int, from_id: int = 0, to_id: int = 0) -> bool:
+	var res: Dictionary = _mdl.call("CampaignBuildingOp", _handle, from_tile, to_tile, from_id, to_id)
+	var op: Dictionary = res.get("op", {})
+	if bool(op.get("ok", false)):
+		_state = res
+		_arena = _mdl.call("BattleArenaInfo", _handle)
+		if _planning_scene != null and is_instance_valid(_planning_scene):
+			_planning_scene.call("update_arena", _arena)
+		_drain_board_events()
+		_view = _mdl.call("BattleSnapshot", _handle)
+		if String(op.get("op", "")) != "merge":
+			AudioManager.cue("building_move_swap")
+		_camp_feedback(to_tile)
+		status_text = I18n.t("battle.building.done_" + String(op.get("op", "move")))
+		_sel_bld_from = to_tile
+		_sel_bld_id = int(_mdl.call("CampaignTileInfo", _handle, to_tile).get("building_instance", 0))
+		_refresh(true)
+		_refresh_selection_state()
+		return true
+	return false
+
+
+func _execute_active_strategy(from_tile: int, to_tile: int) -> bool:
+	var res: Dictionary = _mdl.call("CampaignActiveExecute", _handle, from_tile, to_tile, "")
+	var act: Dictionary = res.get("active", {})
+	if bool(act.get("ok", false)):
+		_state = res
+		_arena = _mdl.call("BattleArenaInfo", _handle)
+		if _planning_scene != null and is_instance_valid(_planning_scene):
+			_planning_scene.call("update_arena", _arena)
+		_drain_board_events()
+		_view = _mdl.call("BattleSnapshot", _handle)
+		_camp_feedback(to_tile)
+		status_text = I18n.t("battle.building.active_done")
+		_refresh(true)
+		_refresh_selection_state()
+		return true
+	status_text = I18n.t("battle.building.failed")
+	_refresh(true)
+	_refresh_selection_state()
+	return false
+
+
+func _on_active_hotspot_pressed(tile: int) -> void:
+	if _sel_bld_from <= 0 or tile <= 0:
+		return
+	_sel_targets = _mdl.call("CampaignSelectionTargets", _handle, _sel_bld_from)
+	if _sel_has_active_on(tile):
+		_execute_active_strategy(_sel_bld_from, tile)
+
+
+func _ensure_tile_overlays() -> void:
+	if _icon_overlay == null or not is_instance_valid(_icon_overlay):
+		return
+	var tiles_list: Array = []
+	for raw_t in (_arena.get("tiles", []) as Array):
+		var td: Dictionary = raw_t
+		if String(td.get("side", "player")) == "player" and String(td.get("role", "build")) == "build":
+			tiles_list.append(int(td.get("index", 0)))
+	if tiles_list.is_empty():
+		for n in range(2, 11):
+			tiles_list.append(n)
+	var grid_packed := load(TILE_ICON_SCENE) as PackedScene
+	var hs_packed := load(ACTIVE_HOTSPOT_SCENE) as PackedScene
+	if grid_packed == null or hs_packed == null:
+		return
+	for tn in tiles_list:
+		var tile := int(tn)
+		if tile <= 0:
+			continue
+		if not _tile_grids.has(tile):
+			var g := grid_packed.instantiate() as Control
+			g.name = "TileStrategyGrid_%d" % tile
+			g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_icon_overlay.add_child(g)
+			_tile_grids[tile] = g
+		if not _hotspots.has(tile):
+			var hs := hs_packed.instantiate() as Button
+			hs.name = "ActiveHotspot_%d" % tile
+			hs.visible = false
+			hs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_icon_overlay.add_child(hs)
+			hs.connect("pressed", _on_active_hotspot_pressed.bind(tile))
+			_hotspots[tile] = hs
+
+
+func _set_grids_phase_visible(on: bool) -> void:
+	for t in _tile_grids.keys():
+		var g: Control = _tile_grids[t]
+		if g != null and is_instance_valid(g) and not on:
+			g.visible = false
+	if not on:
+		for t2 in _hotspots.keys():
+			var hs: Control = _hotspots[t2]
+			if hs != null and is_instance_valid(hs):
+				hs.visible = false
+				hs.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _sync_tile_overlays() -> void:
+	if _handle == 0 or _mdl == null:
+		return
+	_ensure_tile_overlays()
+	var all_data: Array = _mdl.call("CampaignAllTileStrategies", _handle)
+	var by_tile := {}
+	for e in all_data:
+		if e is Dictionary:
+			by_tile[int((e as Dictionary).get("tile", 0))] = e
+	var in_plan := _active_scene == "planning" and phase_name == "planning"
+	for tile_v in _tile_grids.keys():
+		var tile := int(tile_v)
+		var g: Control = _tile_grids[tile]
+		if g == null or not is_instance_valid(g):
+			continue
+		if not by_tile.has(tile) or not in_plan:
+			g.visible = false
+			continue
+		var entry: Dictionary = by_tile[tile]
+		var views: Array = entry.get("strategy_views", [])
+		var sig := str(hash(entry))
+		if String(g.get_meta("sig", "")) != sig:
+			var texs: Array = []
+			for vv in views:
+				texs.append(_icon_texture_for_view(vv as Dictionary, String(entry.get("building", ""))))
+			g.call("set_items", tile, bool(entry.get("empty", true)), views, texs)
+			g.set_meta("sig", sig)
+		g.visible = views.size() > 0
+	_sync_hotspots_visibility()
+	_update_sel_and_icon_probes()
+
+
+func _icon_texture_for_view(v: Dictionary, b_on_tile: String) -> Texture2D:
+	var kind := String(v.get("kind", ""))
+	var sb := String(v.get("source_building", ""))
+	var uid := String(v.get("icon_unit_id", ""))
+	var candidates: Array[String] = []
+	if kind == "building_passive" or kind == "building_active":
+		if not sb.is_empty():
+			candidates.append("building:" + sb)
+		if not uid.is_empty():
+			candidates.append("unit:" + uid)
+	else:
+		if not uid.is_empty():
+			candidates.append("unit:" + uid)
+		if not sb.is_empty():
+			candidates.append("building:" + sb)
+	if not b_on_tile.is_empty():
+		candidates.append("building:" + b_on_tile)
+	for ckey in candidates:
+		if _icon_tex_cache.has(ckey):
+			var cached: Texture2D = _icon_tex_cache[ckey]
+			if cached != null:
+				return cached
+			continue
+		var p := ""
+		if ckey.begins_with("unit:"):
+			var urow: Dictionary = _unit_defs.get(ckey.substr(5), {})
+			p = String(urow.get("icon_path", ""))
+		else:
+			var brow: Dictionary = _building_defs.get(ckey.substr(9), {})
+			p = String(brow.get("icon_path", ""))
+		if not p.is_empty() and ResourceLoader.exists(p):
+			var tex := load(p) as Texture2D
+			if tex != null:
+				_icon_tex_cache[ckey] = tex
+				return tex
+		_icon_tex_cache[ckey] = null
+	return null
+
+
+func _sync_hotspots_visibility() -> void:
+	var active_set := {}
+	for a in (_sel_targets.get("active", []) as Array):
+		active_set[int(a)] = true
+	var overlap_set := {}
+	for o in (_sel_targets.get("overlap", []) as Array):
+		overlap_set[int(o)] = true
+	var in_plan := _active_scene == "planning" and phase_name == "planning"
+	var can_act := _sel_bld_from > 0 and bool(_sel_targets.get("has_action", false)) and not _card_busy()
+	for tile_v in _hotspots.keys():
+		var tile := int(tile_v)
+		var hs: Control = _hotspots[tile]
+		if hs == null or not is_instance_valid(hs):
+			continue
+		var show := in_plan and can_act and active_set.has(tile)
+		hs.visible = show
+		hs.mouse_filter = Control.MOUSE_FILTER_STOP if show else Control.MOUSE_FILTER_IGNORE
+		if show and hs.has_method("setup_marker"):
+			hs.call("setup_marker", _sel_bld_from, tile, overlap_set.has(tile), I18n.t("battle.selection.active_tip"))
+
+
+func _position_tile_overlays() -> void:
+	if _active_scene != "planning" or _planning_scene == null or not is_instance_valid(_planning_scene):
+		return
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x < 10.0 or vp.y < 10.0:
+		return
+	# 图标墙独立定位：只有自身可见才摆位，不影响准星热点。
+	for tile_v in _tile_grids.keys():
+		var tile := int(tile_v)
+		var g: Control = _tile_grids[tile]
+		if g == null or not is_instance_valid(g) or not g.visible:
+			continue
+		var p := screen_pos_of_tile(tile)
+		if p.x < 0.0:
+			continue
+		var w := maxf(g.custom_minimum_size.x, 94.0)
+		var h := maxf(g.custom_minimum_size.y, 46.0)
+		# 放在格心左上方，避开格心处的模型底座、交换箭头、合并汇聚箭头与地面准星。
+		var gx := clampf(p.x - w * 0.5 - 10.0, 4.0, maxf(vp.x - w - 4.0, 4.0))
+		var gy := clampf(p.y - 82.0, maxf(4.0, _hud_top_bar_bottom() + 4.0), maxf(vp.y - h - 4.0, 4.0))
+		g.position = Vector2(gx, gy)
+	# 准星热点独立定位：即使空格没有图标墙，热点也必须贴在地面准星中心上，绝不漏摆到 (0,0)。
+	for hs_v in _hotspots.keys():
+		var ht := int(hs_v)
+		var hs: Control = _hotspots[ht]
+		if hs == null or not is_instance_valid(hs) or not hs.visible:
+			continue
+		var p2 := screen_pos_of_tile(ht)
+		if p2.x < 0.0:
+			continue
+		var hw := 44.0
+		var hh := 44.0
+		var center := p2
+		if _planning_scene.has_method("selection_marker_screen_pos"):
+			var overlap_flag := bool(_sel_targets.get("overlap", []).has(ht))
+			var mc: Vector2 = _planning_scene.call("selection_marker_screen_pos", ht, overlap_flag)
+			if mc.x >= 0.0:
+				center = mc
+		var hx := clampf(center.x - hw * 0.5, 4.0, maxf(vp.x - hw - 4.0, 4.0))
+		var hy := clampf(center.y - hh * 0.5, maxf(4.0, _hud_top_bar_bottom() + 2.0), maxf(vp.y - hh - 4.0, 4.0))
+		hs.position = Vector2(hx, hy)
+		hs.size = Vector2(hw, hh)
+
+
+func _visible_modal_count() -> int:
+	var n := 0
+	for w in get_tree().root.find_children("*", "AcceptDialog", true, false):
+		if (w as AcceptDialog).visible:
+			n += 1
+	return n
+
+
+func _update_sel_and_icon_probes() -> void:
+	var merges: Array = _sel_targets.get("merges", [])
+	var warn := 0
+	for mm in merges:
+		if mm is Dictionary and bool((mm as Dictionary).get("loses_star", false)):
+			warn += 1
+	var hot_vis := 0
+	for hv in _hotspots.values():
+		if hv is Control and is_instance_valid(hv) and (hv as Control).visible:
+			hot_vis += 1
+	var ground_txt := "sel=0 on=0 act_left=0 move=0 swap=0 merge=0 merge_warn=0 active=0 overlap=0 gold=0 dashed=0 arrows=0 converge=0 crosshair=0 warn_ring=0"
+	if _planning_scene != null and is_instance_valid(_planning_scene) and _planning_scene.has_method("building_selection_text"):
+		ground_txt = String(_planning_scene.call("building_selection_text"))
+	selection_probe = "sel=%d id=%d act=%d move=%d swap=%d merge=%d warn=%d active=%d overlap=%d hot=%d modal=%d | %s" % [
+		_sel_bld_from, _sel_bld_id, int(_sel_targets.get("actions_left", 0)),
+		(_sel_targets.get("moves", []) as Array).size(),
+		(_sel_targets.get("swaps", []) as Array).size(),
+		merges.size(), warn,
+		(_sel_targets.get("active", []) as Array).size(),
+		(_sel_targets.get("overlap", []) as Array).size(),
+		hot_vis, _visible_modal_count(), ground_txt,
+	]
+	var shown_grids := 0
+	var briefs: Array[String] = []
+	for gk in _tile_grids.keys():
+		var g: Control = _tile_grids[gk]
+		if g != null and is_instance_valid(g) and g.visible and int(g.get("total_count")) > 0:
+			shown_grids += 1
+			briefs.append("%d:%d" % [int(gk), int(g.get("total_count"))])
+	tile_icon_probe = "grids=%d shown=%d totals=%s" % [_tile_grids.size(), shown_grids, ",".join(briefs)]
+	if _tile_grids.has(_icon_focus_tile):
+		var fg: Control = _tile_grids[_icon_focus_tile]
+		tile_icon_detail = String(fg.call("probe")) if fg != null and is_instance_valid(fg) else ""
+	else:
+		tile_icon_detail = ""
+
+	var hids: Array[String] = []
+	for hraw in (_state.get("hand", []) as Array):
+		hids.append(str(hraw))
+	hids.sort()
+	hand_ids_probe = ",".join(hids)
+	var tb_parts: Array[String] = []
+	var tv_parts: Array[String] = []
+	for e2 in all_data_list():
+		if not (e2 is Dictionary):
+			continue
+		var ed2: Dictionary = e2
+		var tt := int(ed2.get("tile", 0))
+		var tc := int(ed2.get("tile_bound_count", 0))
+		if tc > 0:
+			tb_parts.append("t%d=%d" % [tt, tc])
+		var sids: Array[String] = []
+		for vv3 in (ed2.get("strategy_views", []) as Array):
+			sids.append(str((vv3 as Dictionary).get("strategy_id", "")))
+		if sids.size() > 0:
+			tv_parts.append("t%d:%s" % [tt, ",".join(sids)])
+	tile_bound_probe = ",".join(tb_parts) if tb_parts.size() > 0 else "none"
+	tile_views_probe = "|".join(tv_parts) if tv_parts.size() > 0 else "none"
+
+
+func all_data_list() -> Array:
+	if _handle == 0 or _mdl == null:
+		return []
+	return _mdl.call("CampaignAllTileStrategies", _handle)
+
+
+# 自检 / 截图内部夹具钩子（只写当前测试会话内存，绝不碰正式 JSON）
+func debug_select_building(tile: int) -> bool:
+	return _select_building(tile, true)
+
+
+func debug_clear_building_selection() -> bool:
+	_clear_building_selection()
+	return true
+
+
+func debug_add_tile_strategy(tile: int, strategy_id: String, star: int, turns: int, uses: int, label_text: String = "") -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugAddTileStrategy", _handle, tile, strategy_id, star, turns, uses, label_text)
+	_refresh(true)
+	_refresh_selection_state()
+	return bool(res.get("ok", false))
+
+
+func debug_remove_tile_strategy(instance_id: int) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugRemoveTileStrategy", _handle, instance_id)
+	_refresh(true)
+	return bool(res.get("ok", false))
+
+
+func debug_register_test_strategy(entry: Dictionary) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugRegisterTestStrategy", _handle, entry)
+	_refresh(true)
+	return bool(res.get("ok", false))
+
+
+func debug_add_active_action(building_def_id: String, action: Dictionary) -> bool:
+	if _handle == 0 or _mdl == null:
+		return false
+	var res: Dictionary = _mdl.call("CampaignDebugAddActiveAction", _handle, building_def_id, action)
+	_refresh(true)
+	_refresh_selection_state()
+	return bool(res.get("ok", false))
+
+
+func active_hotspot_center(tile: int) -> Vector2:
+	if _planning_scene != null and _planning_scene.has_method("selection_marker_screen_pos"):
+		return _planning_scene.call("selection_marker_screen_pos", tile, bool(_sel_targets.get("overlap", []).has(tile)))
+	return Vector2(-1.0, -1.0)
+
+
+func active_hotspot_rect(tile: int) -> Rect2:
+	if _hotspots.has(tile):
+		var hs: Control = _hotspots[tile]
+		if hs != null and is_instance_valid(hs):
+			return hs.get_global_rect()
+	return Rect2()
+
+
+func icon_grid_rect(tile: int) -> Rect2:
+	if _tile_grids.has(tile):
+		var g: Control = _tile_grids[tile]
+		if g != null and is_instance_valid(g):
+			return g.get_global_rect()
+	return Rect2()
+
+
+## 截图/展示用：收起选中建筑的详情浮窗与悬停提示，把指针移到非棋盘区，保留建筑选中与全部目标高亮。
+func debug_selection_clean_view() -> bool:
+	_close_inspector()
+	_close_tooltips(true)
+	_mouse_pos = Vector2(24.0, 980.0)
+	_hover_tile_id = 0
+	_hover_timer = 0.0
+	_refresh_selection_state()
+	return true
+
+
+func debug_focus_icon_tile(tile: int) -> bool:
+	_icon_focus_tile = tile
+	_sync_tile_overlays()
+	_update_sel_and_icon_probes()
+	return true
+
+
+func icon_grid_report(tile: int) -> String:
+	if _tile_grids.has(tile):
+		return String((_tile_grids[tile] as Control).call("probe"))
+	return ""
+
+
+func tile_tooltip_info(tile: int) -> Dictionary:
+	return tile_chain_payload(tile)
 
 
 # ===========================================================================
@@ -1504,7 +2119,6 @@ func force_clear_popups() -> void:
 	_close_tooltips(true)
 	_clear_tile_detail()
 	_reset_building_drag()
-	_cancel_bp_drag(true)
 	cancel_arm()
 	cancel_selected_card()
 	set_aim_tile(0, "none")
@@ -1522,9 +2136,6 @@ func _card_busy() -> bool:
 		return true
 	# 建筑拖动期间同样不许格子浮窗抢戏（拖动结束立刻恢复）。
 	if _bld_drag_from > 0:
-		return true
-	# CAMP_REFORGE_06B：蓝图拖动期间同样不许格子浮窗抢戏。
-	if _bp_drag_id != "":
 		return true
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("is_card_busy"):
 		if bool(_hud.call("is_card_busy")):
@@ -1696,7 +2307,6 @@ func begin_execution() -> bool:
 	if _handle == 0 or phase_name != "planning" or _switching or _closing:
 		return false
 	_reset_building_drag()
-	_cancel_bp_drag(true)
 	cancel_arm()
 	cancel_selected_card()
 	set_aim_tile(0, "none")
@@ -1745,7 +2355,6 @@ func _swap_to_battle() -> void:
 	if _handle == 0:
 		_switching = false
 		return
-	_clear_bp_marks()
 	_mdl.call("CampaignEndPlanning", _handle)
 	_mdl.call("CampaignBeginRound", _handle)
 	_state = _mdl.call("CampaignInfo", _handle)
@@ -3015,7 +3624,7 @@ func _on_orb_hit(index: int) -> void:
 		row["lethal_marked"] = true
 		_enemy_bar.call("defeat_stamp", index)
 		AudioManager.cue("enemy_entity_kill")
-		AudioManager.voice(_state.enemies[index], "defeat")
+		row["spoken_defeat"] = AudioManager.voice(_state.enemies[index], "defeat")
 	# 累积跳字 + 轻反馈：同一颗数字原位变大，不再另起浮字。
 	_enemy_bar.call("cumulative_hit", index, 1, int(row.get("wave_hp", 1)))
 	# 第一颗撞上给"重接触"（大闪/大爆裂），但不把整段伤害提前结算；
@@ -3053,7 +3662,8 @@ func _schedule_final_shatter(index: int, row: Dictionary) -> void:
 	if phase_name != "allocation":
 		return
 	if _enemy_bar != null and is_instance_valid(_enemy_bar):
-		_enemy_bar.call("shatter", index, _defeat_text(index))
+		var line := String(row.get("spoken_defeat", ""))
+		_enemy_bar.call("shatter", index, I18n.t(line) if not line.is_empty() else _defeat_text(index))
 
 
 
@@ -3305,15 +3915,17 @@ func _refresh(force: bool) -> void:
 	if phase_name == "allocation":
 		# BATON_F_FIX：框选/点选按**实时屏幕投影**判定（相机静止但单位还在动）。
 		_sync_settle_mark_positions()
-	# CAMP_REFORGE_06B：蓝图栏与棋盘探针读 Model 权威快照（与 HUD 刷新同节拍，界面不自己推规则）。
+	# 棋盘探针读 Model 权威快照（与 HUD 刷新同节拍，界面不自己推规则）。
 	if _handle > 0 and _mdl != null and (force or _hud_tick >= 0.1):
-		_bp_state = _mdl.call("CampaignBlueprintState", _handle)
 		_board_rows = _mdl.call("CampaignBoard", _handle)
+		_sync_tile_overlays()
 	if _hud != null and is_instance_valid(_hud):
 		if force or _hud_tick >= 0.1:
 			_hud.call("refresh", _state, _view, phase_name, phase_left, _selected.size(), _extra_hud())
 			_hud_tick = 0.0
 	text_probes()
+	_position_tile_overlays()
+	_update_sel_and_icon_probes()
 	visual_probe = "space[%s] terrain[%s] board[%s] visual_ok=%d" % [
 		space_probe, terrain_probe, board_probe, 1 if _visual_ok() else 0]
 	if phase_name == "planning" and _planning_scene != null and is_instance_valid(_planning_scene):
@@ -3369,16 +3981,10 @@ func text_probes() -> void:
 	pile_probe = "draw=%d disc=%d exh=%d reshuffle=%d" % [
 		draw_count, discard_count, int(_state.get("exhaust_pile", 0)),
 		int(_state.get("reshuffle_count", 0))]
-	# CAMP_REFORGE_06B：蓝图栏 / 拖动 / 预览 / 棋盘格探针（全部读 Model 权威快照）。
-	blueprint_probe = _bp_probe_text()
 	board_cells_probe = _board_cells_text()
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("probe_text"):
 		hand_probe = String(_hud.call("probe_text"))
 		hand_dock_probe = String(_hud.call("dock_probe"))
-	blueprint_hint_probe = String(_hud.call("blueprint_hint_probe")) \
-		if _hud != null and is_instance_valid(_hud) and _hud.has_method("blueprint_hint_probe") else "none"
-	hud_blueprint_probe = String(_hud.call("blueprint_render_probe")) \
-		if _hud != null and is_instance_valid(_hud) and _hud.has_method("blueprint_render_probe") else ""
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("toast_probe"):
 		toast_probe = String(_hud.call("toast_probe"))
 	scene_probe = "active=%s switching=%d" % [_active_scene, 1 if _switching else 0]
@@ -3617,7 +4223,6 @@ func _extra_hud() -> Dictionary:
 		"talent_meta": _talent_meta,
 		"text_vars": _text_vars,
 		"scene": _active_scene,
-		"blueprint_state": _bp_state,
 	}
 
 
@@ -3824,6 +4429,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			if _bld_drag_from > 0:
 				_cancel_building_drag()
+				_clear_building_selection()
 				return
 			_right_click(mb.position)
 			return
@@ -3833,8 +4439,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		# 建筑拖动按"已经按下过建筑"的状态机推进，不依赖 button_mask：
 		# 无头注入的 MouseMotion 不带按键位，靠 mask 判断会让拖动在自检里永远不成立。
 		if _bld_drag_from > 0:
-			if mm.position.distance_to(_drag_from) > 6.0:
+			if mm.position.distance_to(_drag_from) > 6.0 and not _bld_drag_active:
 				_bld_drag_active = true
+				_select_building(_bld_drag_from, false)
 			if _bld_drag_active:
 				_update_building_aim(mm.position)
 		if mm.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -3859,14 +4466,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				select_all_squads()
 			KEY_ESCAPE:
-				if _bp_drag_id != "":
-					_cancel_bp_drag(true)
-				elif _bld_drag_from > 0:
+				if _bld_drag_from > 0:
 					_cancel_building_drag()
+					_clear_building_selection()
 				elif _has_selected_card():
 					cancel_selected_card()
 				elif armed_card != "":
 					cancel_arm()
+				elif _inspector_locked:
+					_clear_building_selection()
+					_clear_tile_detail()
+					_close_tooltips(true)
+				elif _sel_bld_from > 0:
+					_clear_building_selection()
 				else:
 					_clear_tile_detail()
 					_close_tooltips(true)
@@ -3876,7 +4488,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## 顿帧改的是全局 Engine.time_scale：节点被释放时必须复位，否则整局都会变慢。
 func _exit_tree() -> void:
-	AudioManager.transition("")
+	if AudioManager.current != "MAP_MARCH":
+		AudioManager.transition("")
 
 
 func _zoom(factor: float) -> void:
@@ -3909,12 +4522,25 @@ func _finish_left(pos: Vector2) -> void:
 		box_select_screen(Rect2(_drag_from, pos - _drag_from).abs())
 		_dragging = false
 		return
-	# ④ 规划期：点格子看详情；点空白关浮窗
+	# ④ 规划期：有选中建筑时先解析目标点击（准星/唯一合法动作直接执行）；否则点选建筑查看、点棋盘外取消
 	if _active_scene == "planning":
 		var tile2 := _tile_at_screen(pos)
+		if _sel_bld_from > 0 and tile2 > 0 and tile2 != _sel_bld_from:
+			if _try_selected_tile_click(tile2, pos):
+				_dragging = false
+				return
 		if tile2 > 0:
-			select_tile(tile2)
+			# 点在格子上：若该格有建筑且不是当前选中目标则选中新建筑，否则看详情
+			var info_t: Dictionary = _mdl.call("CampaignTileInfo", _handle, tile2)
+			var b_inst := int(info_t.get("building_instance", 0))
+			if b_inst > 0 and (_sel_bld_from == 0 or tile2 != _sel_bld_from) and not _sel_has_op_on(tile2):
+				_select_building(tile2, true)
+			elif b_inst > 0 and _sel_bld_from == 0:
+				_select_building(tile2, true)
+			else:
+				select_tile(tile2)
 		else:
+			_clear_building_selection()
 			_clear_tile_detail()
 			pick_at_screen(pos)
 		return
@@ -3922,6 +4548,9 @@ func _finish_left(pos: Vector2) -> void:
 
 
 func _right_click(pos: Vector2) -> void:
+	if _sel_bld_from > 0:
+		_clear_building_selection()
+		return
 	if _has_selected_card():
 		cancel_selected_card()
 		return
@@ -3941,7 +4570,7 @@ func _begin_building_press(pos: Vector2) -> void:
 	_bld_swallow_release = false
 	if _active_scene != "planning" or phase_name != "planning" or _switching or _closing:
 		return
-	if _has_selected_card() or armed_card != "" or _bp_drag_id != "":
+	if _has_selected_card() or armed_card != "":
 		return
 	var tile := _tile_at_screen(pos)
 	if tile <= 0 or _handle == 0:
@@ -3989,6 +4618,9 @@ func _update_building_aim(pos: Vector2) -> void:
 		building_aim_probe = String(_planning_scene.call("building_aim_text"))
 	if _hud != null and is_instance_valid(_hud) and _hud.has_method("show_building_hint"):
 		_hud.call("show_building_hint", prev)
+		if not bool(prev.get("ok", false)) and to > 0 and _sel_bld_from > 0 and _sel_has_active_on(to) \
+				and _hud.has_method("show_active_strategy_hint"):
+			_hud.call("show_active_strategy_hint", to, true)
 
 
 ## 松手：未越过阈值 = 点击看详情；越过阈值 = 正式执行（Model 重新核实身份与行动）。
@@ -4001,31 +4633,30 @@ func _finish_building_drag(pos: Vector2) -> void:
 	_reset_building_drag()
 	if not active:
 		if from > 0 and _active_scene == "planning" and phase_name == "planning":
-			select_tile(from)
+			var click_tile := _tile_at_screen(pos)
+			if click_tile <= 0:
+				click_tile = from
+			if _sel_bld_from > 0 and click_tile != _sel_bld_from and _try_selected_tile_click(click_tile, pos):
+				return
+			var pick_t := from if click_tile == from or not _tile_has_building(click_tile) else click_tile
+			_select_building(pick_t, true)
 		return
 	if from <= 0 or _handle == 0:
 		return
-	# 拖回原格 / 棋盘外松手 = 取消：不发命令、不改状态、不留提示。
 	if to <= 0 or to == from:
 		status_text = ""
+		_refresh_selection_state()
 		return
-	var res: Dictionary = _mdl.call("CampaignBuildingOp", _handle, from, to, from_id, to_id)
-	var op: Dictionary = res.get("op", {})
-	var ok := bool(op.get("ok", false))
-	if ok:
-		_state = res
-		_arena = _mdl.call("BattleArenaInfo", _handle)
-		if _planning_scene != null and is_instance_valid(_planning_scene):
-			_planning_scene.call("update_arena", _arena)
-		_drain_board_events()
-		_view = _mdl.call("BattleSnapshot", _handle)
-		if op.get("op") != "merge":
-			AudioManager.cue("building_move_swap")
-		_camp_feedback(to)
-		status_text = I18n.t("battle.building.done_" + String(op.get("op", "move")))
-	else:
-		status_text = I18n.t("battle.building.failed")
+	# 拖动默认执行移动 / 交换 / 合并（D5 重叠规则）
+	if _run_building_op(from, to, from_id, to_id):
+		return
+	# 无移动/交换/合并时若属于主动目标则执行主动策略，否则给失败反馈并保留选中
+	if _sel_bld_from > 0 and _sel_has_active_on(to):
+		_execute_active_strategy(_sel_bld_from, to)
+		return
+	status_text = I18n.t("battle.building.failed")
 	_refresh(true)
+	_refresh_selection_state()
 
 
 func _cancel_building_drag() -> void:
@@ -4055,263 +4686,6 @@ func _reset_building_drag() -> void:
 # CAMP_REFORGE_06B：常驻建筑蓝图 —— 拖放新建 / 同类直接升星（规则与判定全在 Model）
 # ===========================================================================
 ## 拖动开始（蓝图栏越过阈值后发来）：只清掉互斥输入并让 Model 给出合法目标高亮，不改任何权威状态。
-var _bp_marks := {}
-
-
-func _bp_hover(id: String) -> void:
-	if _bp_drag_id != "" or phase_name != "planning" or not is_instance_valid(_planning_scene):
-		return
-	_clear_bp_visuals()
-	if id != "":
-		_bp_targets(id)
-		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
-
-
-func _bp_targets(id: String) -> void:
-	_clear_bp_marks()
-	_bp_target_empty = []
-	_bp_target_upgrade = []
-	for row in _mdl.call("PreviewBlueprintTargets", _handle, id):
-		if row.op_kind == "INVALID":
-			continue
-		var build: bool = row.op_kind == "BUILD"
-		if build:
-			_bp_target_empty.append(row.tile_id)
-		else:
-			_bp_target_upgrade.append(row.tile_id)
-		var label := Label.new()
-		label.text = I18n.t("hud_bp_build") if build else I18n.t("hud_bp_upgrade", {"from": row.from_star, "to": row.to_star})
-		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		label.add_theme_color_override("font_color", Color("98ffcd") if build else Color("ffda75"))
-		label.add_theme_font_size_override("font_size", 18)
-		label.add_theme_constant_override("outline_size", 6)
-		_hud.add_child(label)
-		_bp_marks[row.tile_id] = label
-		if build:
-			var icon := TextureRect.new()
-			icon.texture = load(_building_defs[id].icon_path)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.size = Vector2(46, 46)
-			icon.position = Vector2(-4, -46)
-			icon.modulate = Color(0.65, 1, 0.84, 0.6)
-			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			label.add_child(icon)
-	_position_bp_marks()
-
-
-func _position_bp_marks() -> void:
-	for tile in _bp_marks:
-		var label: Label = _bp_marks[tile]
-		label.global_position = screen_pos_of_tile(tile) - label.get_minimum_size() * 0.5
-
-
-func _clear_bp_marks() -> void:
-	for label in _bp_marks.values():
-		label.hide()
-		label.queue_free()
-	_bp_marks.clear()
-
-
-func _on_bp_drag_started(blueprint_id: String) -> void:
-	AudioManager.cue("bp_drag_start")
-	if _handle == 0 or _mdl == null or phase_name != "planning" or _active_scene != "planning":
-		_cancel_bp_drag(true)
-		return
-	# 互斥：普通手牌选定 / 建筑拖动 一律让位，绝不同时响应同一次操作。
-	if _has_selected_card():
-		cancel_selected_card()
-	if _bld_drag_from > 0:
-		_reset_building_drag()
-	_clear_tile_detail()
-	_reset_hover()
-	_bp_drag_id = blueprint_id
-	_bp_drag_tile = 0
-	_bp_preview = {}
-	_bp_targets(blueprint_id)
-	if _planning_scene != null and is_instance_valid(_planning_scene):
-		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
-		build_aim_probe = build_aim_text()
-	status_text = ""
-	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
-	blueprint_drag_probe = "drag=1 id=%s tile=0 action=none reason=ok" % blueprint_id
-
-
-## 拖动中：每帧只问 Model 权威预览（只读），同步棋盘高亮 / 提示条 / 探针。
-func _on_bp_drag_moved(blueprint_id: String, pos: Vector2) -> void:
-	if _bp_drag_id != blueprint_id or _bp_drag_id == "" or _handle == 0 or _mdl == null:
-		return
-	var tile := _tile_at_screen(pos)
-	_bp_drag_tile = tile
-	if tile <= 0:
-		_bp_preview = {}
-		_set_bp_aim_highlight(0)
-		if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_blueprint_hint"):
-			_hud.call("hide_blueprint_hint")
-		blueprint_preview_probe = "tile=0 valid=0 action=none reason=illegal_tile"
-		blueprint_drag_probe = "drag=1 id=%s tile=0 action=none reason=illegal_tile" % blueprint_id
-		return
-	var prev: Dictionary = _mdl.call("CampaignBlueprintPreview", _handle, blueprint_id, tile)
-	_bp_preview = prev
-	# 悬停空格的邻格支援预览复用 05B 同一份 Model 推演（假设新建；升星不假设新建）。
-	var neighbor: Dictionary = {}
-	var action := String(prev.get("action", ""))
-	if bool(prev.get("valid", false)) and action == "build":
-		neighbor = _mdl.call("CampaignNeighborPreview", _handle, tile, blueprint_id)
-	_set_bp_aim_highlight(tile, neighbor)
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("show_blueprint_hint"):
-		_hud.call("show_blueprint_hint", prev)
-	blueprint_preview_probe = "tile=%d valid=%d action=%s star=%d cost=%d cp=%d reason=%s" % [
-		tile, 1 if bool(prev.get("valid", false)) else 0,
-		action if not action.is_empty() else "none",
-		int(prev.get("result_star", 0)), int(prev.get("cost_cp", 0)),
-		int(prev.get("cp_after", int(prev.get("cp_now", 0)))),
-		String(prev.get("reason", "ok"))]
-	blueprint_drag_probe = "drag=1 id=%s tile=%d action=%s reason=%s" % [
-		blueprint_id, tile, action if not action.is_empty() else "none",
-		String(prev.get("reason", "ok"))]
-
-
-func _set_bp_aim_highlight(hover: int, neighbor: Dictionary = {}) -> void:
-	if _planning_scene == null or not is_instance_valid(_planning_scene):
-		return
-	if hover <= 0:
-		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, 0, {})
-	else:
-		_planning_scene.call("set_build_aim", _bp_target_empty, _bp_target_upgrade, hover, neighbor)
-	build_aim_probe = build_aim_text()
-
-
-## 松手：重新问 Model 权威执行（不信任拖动期间缓存的预览）；非法目标零副作用。
-func _on_bp_drag_dropped(blueprint_id: String, pos: Vector2) -> void:
-	if _bp_drag_id != blueprint_id or _bp_drag_id == "":
-		return
-	var tile := _tile_at_screen(pos)
-	_bp_drag_id = ""
-	_bp_drag_tile = tile
-	_bp_preview = {}
-	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
-	_clear_bp_visuals()
-	if _handle == 0 or _mdl == null or phase_name != "planning":
-		_refresh(true)
-		return
-	if tile <= 0:
-		# 拖出棋盘 / 拖回蓝图栏 / 界面外：取消，不扣任何资源。
-		status_text = ""
-		blueprint_drag_probe = "drag=0 id=- tile=0 action=none reason=illegal_tile"
-		_refresh(true)
-		return
-	var res: Dictionary = _mdl.call("CampaignBlueprintExecute", _handle, blueprint_id, tile)
-	var bp: Dictionary = res.get("blueprint", {})
-	var ok := bool(bp.get("ok", false))
-	if ok:
-		_state = res
-		_arena = _mdl.call("BattleArenaInfo", _handle)
-		if _planning_scene != null and is_instance_valid(_planning_scene):
-			_planning_scene.call("update_arena", _arena)
-		_drain_board_events()
-		_view = _mdl.call("BattleSnapshot", _handle)
-		_camp_feedback(tile)
-		var bname := _building_display_name(blueprint_id)
-		var cost := int(bp.get("cost_cp", 0))
-		if String(bp.get("action", "")) == "upgrade":
-			status_text = I18n.t("battle.blueprint.done_upgrade", {
-				"name": bname, "star": int(bp.get("result_star", 0)), "cost": cost})
-		else:
-			status_text = I18n.t("battle.blueprint.done_build", {"name": bname, "cost": cost})
-	else:
-		status_text = I18n.t("battle.blueprint.reason." + String(bp.get("reason", "illegal_tile")))
-	blueprint_drag_probe = "drag=0 id=- tile=%d action=%s reason=%s" % [
-		tile, String(bp.get("action", "none")) if not String(bp.get("action", "")).is_empty() else "none",
-		String(bp.get("reason", "ok"))]
-	_refresh(true)
-
-
-func _on_bp_drag_cancelled(blueprint_id: String) -> void:
-	if _bp_drag_id != blueprint_id and blueprint_id != "":
-		return
-	_bp_drag_id = ""
-	_bp_drag_tile = 0
-	_bp_preview = {}
-	_clear_bp_visuals()
-	blueprint_drag_probe = "drag=0 id=- tile=0 action=none reason=ok"
-	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
-	_refresh(true)
-
-
-func _on_bp_slot_rejected(blueprint_id: String, reason: String) -> void:
-	if reason.contains("cp"):
-		AudioManager.cue("cp_insufficient")
-	status_text = I18n.t("battle.blueprint.reason." + reason)
-	blueprint_drag_probe = "drag=0 id=%s tile=0 action=none reason=%s" % [blueprint_id, reason]
-	_refresh(true)
-
-
-## 外部强制取消（ESC / 阶段切换 / 换场 / 新遭遇）：同时收起蓝图栏与战场的拖动态。
-func _cancel_bp_drag(notify: bool = true) -> void:
-	if _bp_drag_id == "" and _bp_preview.is_empty():
-		# 仍让蓝图栏复位（比如只有按下态未越过阈值）
-		if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_blueprint_drag"):
-			_hud.call("cancel_blueprint_drag")
-		return
-	_bp_drag_id = ""
-	_bp_drag_tile = 0
-	_bp_preview = {}
-	_clear_bp_visuals()
-	blueprint_drag_probe = "drag=0 id=- tile=0 action=none reason=ok"
-	blueprint_preview_probe = "tile=0 valid=0 action=none reason=ok"
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("cancel_blueprint_drag"):
-		_hud.call("cancel_blueprint_drag")
-	_refresh(true)
-
-
-func _clear_bp_visuals() -> void:
-	_clear_bp_marks()
-	_bp_target_empty = []
-	_bp_target_upgrade = []
-	if _planning_scene != null and is_instance_valid(_planning_scene):
-		_planning_scene.call("clear_build_aim")
-		build_aim_probe = build_aim_text()
-	if _hud != null and is_instance_valid(_hud) and _hud.has_method("hide_blueprint_hint"):
-		_hud.call("hide_blueprint_hint")
-
-
-func _building_display_name(blueprint_id: String) -> String:
-	var key := "building." + blueprint_id
-	if I18n.has(key):
-		return I18n.t(key)
-	var def: Dictionary = _building_defs.get(blueprint_id, {}) if _building_defs.get(blueprint_id, {}) is Dictionary else {}
-	return String(def.get("display_name", blueprint_id))
-
-
-func _bp_probe_text() -> String:
-	var slots: Array = _bp_state.get("slots", [])
-	var eq := 0
-	var used := 0
-	var can := 0
-	var parts := PackedStringArray()
-	for i in slots.size():
-		var row: Dictionary = slots[i]
-		if bool(row.get("empty", true)):
-			parts.append("%d:-" % i)
-			continue
-		eq += 1
-		var left := int(row.get("uses_remaining", 0))
-		if left <= 0:
-			used += 1
-		if bool(row.get("can_use", false)):
-			can += 1
-		parts.append("%d:%s:c%d:u%d/%d:%s" % [i, String(row.get("blueprint_id", "")),
-			int(row.get("cost_cp", 0)), left, int(row.get("uses_max", 0)),
-			String(row.get("reason", ""))])
-	return "slots=%d eq=%d used=%d can=%d cp=%d first=%d plan=%d drag=%d id=%s tile=%d | %s" % [
-		slots.size(), eq, used, can, int(_bp_state.get("cp", 0)),
-		1 if bool(_bp_state.get("first_round", false)) else 0,
-		1 if bool(_bp_state.get("planning", false)) else 0,
-		1 if _bp_drag_id != "" else 0, _bp_drag_id if _bp_drag_id != "" else "-",
-		_bp_drag_tile, ";".join(parts)]
-
-
 func _board_cells_text() -> String:
 	var list: Array = _board_rows.duplicate()
 	list.sort_custom(func(a, b): return int((a as Dictionary).get("tile", 0)) < int((b as Dictionary).get("tile", 0)))
@@ -4329,11 +4703,15 @@ func _board_cells_text() -> String:
 func debug_apply_transition_camp() -> bool:
 	if _handle == 0 or _mdl == null or phase_name != "planning" or _active_scene != "planning":
 		return false
-	var steps := [["barracks", 3], ["farm", 7], ["watchtower", 5]]
+	# BATON_08：旧夹具改用真实手牌建筑牌（空格新建 1★）搭出过渡营地 A2 兵营 + B1 农场 + A4 哨塔。
+	var steps := [["build_barracks", 3], ["build_farm", 7], ["build_watchtower", 5]]
 	for step in steps:
-		var res: Dictionary = _mdl.call("CampaignBlueprintExecute", _handle, String(step[0]), int(step[1]))
-		var bp: Dictionary = res.get("blueprint", {})
-		if not bool(bp.get("ok", false)):
+		var grant: Dictionary = _mdl.call("CampaignDebugGrantCard", _handle, String(step[0]))
+		if not bool(grant.get("ok", false)):
+			return false
+		var res: Dictionary = _mdl.call("CampaignPlayAt", _handle, String(grant.get("token", "")), int(step[1]))
+		var play: Dictionary = res.get("play", {})
+		if not bool(play.get("ok", false)):
 			return false
 		_state = res
 	_arena = _mdl.call("BattleArenaInfo", _handle)
@@ -5720,7 +6098,7 @@ func _hud_rects() -> Array:
 	var out: Array = []
 	if _hud == null or not is_instance_valid(_hud):
 		return out
-	for n in ["TopBar", "BottomLeftPanel", "CpCrest", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail", "BlueprintBar"]:
+	for n in ["TopBar", "BottomLeftPanel", "CpCrest", "BottomRightPanel", "HandArea", "UnitInfo", "TileDetail"]:
 		var c := _hud.find_child(String(n), true, false) as Control
 		if c != null and c.is_visible_in_tree():
 			out.append(c.get_global_rect())
@@ -5892,11 +6270,12 @@ func set_build_aim(token: String, hover_tile: int) -> void:
 	var packed: Dictionary = _mdl.call("CampaignBuildTargets", _handle, token)
 	var empty: Array = packed.get("empty", [])
 	var stack: Array = packed.get("stack", [])
+	var empower: Array = packed.get("empower", [])
 	var preview: Dictionary = {}
 	if hover_tile > 0 and empty.has(hover_tile):
 		# CAMP_REFORGE_05B：把建造牌要落的建筑定义一起交给 Model，悬停空格时按"假设新建筑"推演同排支援。
 		preview = _mdl.call("CampaignNeighborPreview", _handle, hover_tile, String(packed.get("building", "")))
-	_planning_scene.call("set_build_aim", empty, stack, hover_tile, preview)
+	_planning_scene.call("set_build_aim", empty, stack, hover_tile, preview, empower)
 	build_aim_probe = build_aim_text()
 
 

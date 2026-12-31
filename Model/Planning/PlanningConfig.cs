@@ -136,48 +136,68 @@ namespace WarIsland.Model
     public static class StrategyScopes
     {
         public const string Self = "self";
+        /// <summary>BATON_09A：self 的等价别名（D4 列表写作 self_only，两者解析结果一致）。</summary>
+        public const string SelfOnly = "self_only";
         public const string VerticalNeighbors = "vertical_neighbors";
         public const string HorizontalNeighbors = "horizontal_neighbors";
+        /// <summary>跨行错位相邻（九格棋盘 A 排与错开半格的 B 排之间；仅对面一排的直接邻居，不含同排左右）。</summary>
         public const string CrossNeighbors = "cross_neighbors";
-        /// <summary>
-        /// 整行（BATON_12）：建筑所在 row 的全部格子（含本格）。
-        /// 不是"相邻"，是"同一行全宽"，所以不能退化成 horizontal_neighbors。
-        /// CAMP_REFORGE_05B 起没有任何正式策略挂载它（保留语义与解析，供其它正式策略独立使用）。
-        /// </summary>
+        /// <summary>整行（含本格；05B 起无正式策略挂载，语义独立保留）。</summary>
         public const string SameRow = "same_row";
-        /// <summary>
-        /// 同排紧邻单格（CAMP_REFORGE_05B）：只找**同排左右紧邻格**，左优先，选第一个
-        /// 「存在建筑且满足 `target_capability`」的合法目标；都不合法 = 本来源当前不支援任何建筑。
-        /// 不越格、不跨行、不环绕；不因目标已行动 / 没手牌 / 没 CP / 已生产而改选。
-        /// </summary>
+        /// <summary>同排紧邻单格、左优先（农场 / 铁匠铺 R1 铁律：必填 target_capability）。</summary>
         public const string SameRowAdjacent = "same_row_adjacent";
+        /// <summary>同排紧邻左右两格（不含本格）；填 target_capability 时按能力筛，留空则覆盖左右全部已激活格。</summary>
+        public const string SameRowBothAdjacent = "same_row_both_adjacent";
+        /// <summary>自身 + 同排左紧邻 + 同排右紧邻（BATON_09A 伐木场【伐木】：不含 target_capability 限制，覆盖空格）。</summary>
+        public const string SelfAndSameRowBothAdjacent = "self_and_same_row_both_adjacent";
+        /// <summary>同排最左合法目标格（不含本格，取 1 格；target_capability 可空 = 任意已激活格）。</summary>
+        public const string SameRowLeftmost = "same_row_leftmost";
+        /// <summary>同排最右合法目标格（不含本格，取 1 格；target_capability 可空 = 任意已激活格）。</summary>
+        public const string SameRowRightmost = "same_row_rightmost";
+        /// <summary>同排全部合法目标格（不含本格；与含本格的旧 same_row 区分）。</summary>
+        public const string SameRowAll = "same_row_all";
+        /// <summary>玩家显式指定的目标格（主动建筑行动 / 指定格策略牌；targetTile 参数给出）。</summary>
+        public const string TargetedTile = "targeted_tile";
 
         public static bool IsValid(string v)
         {
-            return v == Self || v == VerticalNeighbors || v == HorizontalNeighbors ||
-                   v == CrossNeighbors || v == SameRow || v == SameRowAdjacent;
+            return v == Self || v == SelfOnly ||
+                   v == VerticalNeighbors || v == HorizontalNeighbors ||
+                   v == CrossNeighbors || v == SameRow ||
+                   v == SameRowAdjacent || v == SameRowBothAdjacent ||
+                   v == SelfAndSameRowBothAdjacent ||
+                   v == SameRowLeftmost || v == SameRowRightmost || v == SameRowAll ||
+                   v == TargetedTile;
         }
 
-        /// <summary>作用域 → 棋盘轴向（self / same_row / same_row_adjacent 返回空，由 ScopeCells/ResolveTargets 处理）。</summary>
+        /// <summary>05B 旧「同排紧邻」族（target_capability 必填的单格/双格）；不含新作用域。</summary>
+        public static bool IsAdjacentScope(string v) => v == SameRowAdjacent || v == SameRowBothAdjacent;
+
+        /// <summary>是否强制要求非空合法 target_capability（目前仅 same_row_adjacent 单格左优先）。</summary>
+        public static bool RequiresTargetCapability(string v) => v == SameRowAdjacent;
+
+        /// <summary>允许写 target_capability 做目标建筑筛选的作用域（留空 = 不按能力筛选）。</summary>
+        public static bool AllowsTargetCapability(string v)
+        {
+            return v == SameRowAdjacent || v == SameRowBothAdjacent ||
+                   v == SelfAndSameRowBothAdjacent ||
+                   v == SameRowLeftmost || v == SameRowRightmost || v == SameRowAll ||
+                   v == CrossNeighbors || v == TargetedTile;
+        }
+
+        /// <summary>作用域 → 棋盘轴向（self / same_row / 精确作用域返回空，由 ScopeCells / ResolveTargets 处理）。</summary>
         public static string AxisOf(string scope)
         {
             switch (scope)
             {
                 case VerticalNeighbors: return AxisNames.Vertical;
                 case HorizontalNeighbors: return AxisNames.Horizontal;
-                case CrossNeighbors: return AxisNames.All;
+                case CrossNeighbors: return AxisNames.Vertical;
                 default: return "";
             }
         }
     }
 
-    /// <summary>
-    /// 建筑的**正式能力词表**（CAMP_REFORGE_05B，`same_row_adjacent` 的合法目标筛选）。
-    ///
-    /// 能力由「主动策略 + 基础产量 + 兵种定义」派生（<see cref="PlanningConfig"/> 装载时算一次），
-    /// **不是硬编码建筑 id**；资格判定只看本建筑自身能力，绝不读临时授予的能力 ——
-    /// 因此「伐木场授予临时工事」不会形成互相授予的无限递归。
-    /// </summary>
     public static class BuildingCapabilities
     {
         /// <summary>合法产能建筑：至少有 1 条主动策略能按基础产量产出已启用单位。</summary>
@@ -441,6 +461,40 @@ namespace WarIsland.Model
         public const string ArcheryMastery = "archery_mastery";
     }
 
+    /// <summary>
+    /// BATON_09A D4 建筑主动行动定义（planning.json › buildings[].active_actions[] 的一行）：
+    /// 建筑有 ≥1 剩余行动时可对合法目标格发动，消耗 1 次建筑行动并生成一个 TileStrategyInstance。
+    /// </summary>
+    public sealed class BuildingActiveActionDef
+    {
+        public string Id = "";
+        /// <summary>授予的地块策略 id（必须存在于 tile_strategies.entries）。</summary>
+        public string StrategyId = "";
+        /// <summary>合法目标作用域（targeted_tile / self / cross_neighbors / same_row_* 等，走 TriggerBus.ResolveTargets）。</summary>
+        public string TargetScope = StrategyScopes.TargetedTile;
+        /// <summary>可选目标建筑能力筛选（留空 = 不限能力）。</summary>
+        public string TargetCapability = "";
+        /// <summary>授予实例的星级档：0 = 跟随发动建筑星级；1..3 = 固定档位。</summary>
+        public int GrantStar;
+        /// <summary>授予实例持续轮数：0 = 本场常驻（TurnsRemaining=null）；>0 = 轮数。</summary>
+        public int GrantTurns;
+        /// <summary>授予实例可用次数：0 = 不限次数（UsesRemaining=null）；>0 = 次数。</summary>
+        public int GrantUses;
+        public string Label = "";
+
+        public BuildingActiveActionDef Clone() => new BuildingActiveActionDef
+        {
+            Id = Id,
+            StrategyId = StrategyId,
+            TargetScope = TargetScope,
+            TargetCapability = TargetCapability,
+            GrantStar = GrantStar,
+            GrantTurns = GrantTurns,
+            GrantUses = GrantUses,
+            Label = Label,
+        };
+    }
+
     public sealed class BuildingDef
     {
         public string Id = "";
@@ -465,6 +519,11 @@ namespace WarIsland.Model
         public int ArmorType;
         public double Hp;
         public bool Buildable;
+        /// <summary>
+        /// BATON_09A D4：建筑声明的主动行动（可选；不进入手牌/策略牌 required_tile_strategy 系统）。
+        /// 每次执行消耗本建筑 1 次行动，按 target_scope 解析合法目标格并授予一个地块策略实例。
+        /// </summary>
+        public readonly List<BuildingActiveActionDef> ActiveActions = new List<BuildingActiveActionDef>();
 
         public BuildingEconomy Economy;
 
@@ -645,6 +704,11 @@ namespace WarIsland.Model
         public int BuildingStar = 1;
         /// <summary>卡组里的副本数（一张卡 = 几张牌；0 = 只存在于奖励池，不进初始牌堆）。</summary>
         public int Count = 1;
+        /// <summary>
+        /// BATON_09A D1：是否属于「现役营地建筑牌」（默认 true）。
+        /// false = 已从现役营地建筑牌与宝箱三选一池退役，但定义保留供显式测试夹具/显式授予使用。
+        /// </summary>
+        public bool CampActive = true;
 
         /// <summary>
         /// 永久牌（BATON_12「融入棋盘」）：打出后移出本场循环、挂棋盘常驻徽标。
@@ -673,6 +737,11 @@ namespace WarIsland.Model
 
         /// <summary>诅咒标记（不进奖励池、不可附魔；事件 `add_curse` 只接受这一类）。</summary>
         public bool Curse;
+
+        /// <summary>BATON_08「虚无」：结束规划时若仍在手牌，移入消耗堆（不放回手牌/弃牌堆）。</summary>
+        public bool Ethereal;
+        /// <summary>BATON_08「保留」：全局 retain_unused_normal_cards=false 时仍留在手牌。</summary>
+        public bool Retain;
 
         /// <summary>回合结束仍在手牌时的惩罚类型："" / lose_hp / draw_penalty。</summary>
         public string CurseHandEndMode = "";
@@ -797,6 +866,11 @@ namespace WarIsland.Model
         public readonly List<List<StrategyEffect>> EffectsByStar = new List<List<StrategyEffect>>();
         /// <summary>本策略作用到哪些单位：all / troops / towers（BATON_12）。</summary>
         public string TargetUnits = StrategyUnitFilters.All;
+        /// <summary>
+        /// BATON_09A：每轮首次正式征募触发（D3 顺序触发语义）。
+        /// 仅被动策略可用；BoardSession.FormalRecruitsThisRound == 0 时才生效与就绪。
+        /// </summary>
+        public bool FirstPerRound;
 
         /// <summary>三档解析缓存（1★/2★/3★；配置装载后不可变，缓存安全）。</summary>
         private readonly List<StrategyEffect>[] _resolvedByStar = new List<StrategyEffect>[3];
@@ -880,18 +954,18 @@ namespace WarIsland.Model
     public sealed class PlanningConfig
     {
         /// <summary>
-        /// 2026-11-27 StS 口径：每轮固定 3 CP，不跨轮结余。
-        /// `CpStart` 必须等于 `CpPerPlanning`（首轮也一样），`CpCap` = 3。
+        /// BATON_06PD：每轮基础 5 CP，不跨轮结余（5 是基础值，城镇大厅通过 CpCapBonus 抬高有效上限）。
+        /// `CpStart` 必须等于 `CpPerPlanning`（首轮也一样）；`CpCap` = 5。
         /// </summary>
-        public int CpStart = 3;
-        public int CpPerPlanning = 3;
-        public int CpCap = 3;
+        public int CpStart = 5;
+        public int CpPerPlanning = 5;
+        public int CpCap = 5;
 
         // ---- CAMP_REFORGE_06A（2026-12-19）：手牌与牌堆循环正式口径（数值唯一真源 = planning.json › hand / deck）----
         /// <summary>首轮规划开始时尝试抽几张（hand.opening_draw）。</summary>
         public int OpeningDraw = 5;
-        /// <summary>第 2 轮起每轮规划开始时尝试抽几张（hand.round_draw）。</summary>
-        public int RoundDraw = 3;
+        /// <summary>第 2 轮起每轮规划开始时尝试抽几张（hand.round_draw；BATON_08 = 5）。</summary>
+        public int RoundDraw = 5;
         public int MaxHand = 10;
         /// <summary>未打出的普通手牌跨规划回合保留（hand.retain_unused_normal_cards；06A 正式口径恒为 true）。</summary>
         public bool RetainUnusedNormalCards = true;
@@ -1097,8 +1171,8 @@ namespace WarIsland.Model
                 if (mult != null) cfg.StarCostMult = mult;
             }
 
-            // ---- CAMP_REFORGE_02：蓝图正式配置（唯一数值源 = planning.json › blueprints）----
-            cfg.Blueprints = BlueprintConfig.FromDict(JVal.Dict(d, "blueprints"), notes);
+            // 仅兼容历史数据；缺少旧块不产生正式数据告警。
+            cfg.Blueprints = BlueprintConfig.FromDict(JVal.Dict(d, "blueprints"), null);
 
             // ---- 星级档位（2026-12-02：star_tiers 是唯一真源；旧的 star 段已删除）----
             var tiers = JVal.Dict(d, "star_tiers");
@@ -1167,6 +1241,7 @@ namespace WarIsland.Model
                             TriggerEvent = JVal.Str(ed, "trigger_event", TriggerBus.OnRecruit),
                             DisplayUnit = JVal.Str(ed, "display_unit", ""),
                             TargetUnits = JVal.Str(ed, "target_units", StrategyUnitFilters.All),
+                            FirstPerRound = JVal.Bool(ed, "first_per_round", false),
                         };
                         var cts = JVal.StringArray(ed, "card_types");
                         if (cts != null) def.CardTypes.AddRange(cts);
@@ -1280,6 +1355,26 @@ namespace WarIsland.Model
                     // BATON_9：建筑只挂**策略 id**；旧 tile_strategy / grants / effects 三段已删除。
                     var strategyIds = JVal.StringArray(bd, "strategies");
                     if (strategyIds != null) b.Strategies.AddRange(strategyIds);
+                    var activeActs = JVal.List(bd, "active_actions");
+                    if (activeActs != null)
+                    {
+                        foreach (object ao in activeActs)
+                        {
+                            var ad = JVal.AsDict(ao);
+                            if (ad == null) continue;
+                            b.ActiveActions.Add(new BuildingActiveActionDef
+                            {
+                                Id = JVal.Str(ad, "id", ""),
+                                StrategyId = JVal.Str(ad, "strategy_id", ""),
+                                TargetScope = JVal.Str(ad, "target_scope", StrategyScopes.TargetedTile),
+                                TargetCapability = JVal.Str(ad, "target_capability", ""),
+                                GrantStar = JVal.Int(ad, "grant_star", 0),
+                                GrantTurns = JVal.Int(ad, "grant_turns", 0),
+                                GrantUses = JVal.Int(ad, "grant_uses", 0),
+                                Label = JVal.Str(ad, "label", ""),
+                            });
+                        }
+                    }
                     string legacyStrategy = JVal.Str(bd, "tile_strategy", "");
                     if (b.Strategies.Count == 0 && !string.IsNullOrEmpty(legacyStrategy))
                     {
@@ -1388,11 +1483,14 @@ namespace WarIsland.Model
                         CostCp = JVal.Int(cd, "cost_cp", 0),
                         BuildingStar = Math.Clamp(JVal.Int(cd, "building_star", 1), 1, 3),
                         Count = JVal.Int(cd, "count", 1),
+                        CampActive = JVal.Bool(cd, "camp_active", true),
                         Permanent = JVal.Bool(cd, "permanent", false),
                         Abolish = JVal.Str(cd, "abolish", ""),
                         StatusCard = JVal.Bool(cd, "status_card", false),
                         Unplayable = JVal.Bool(cd, "unplayable", false),
                         Curse = JVal.Bool(cd, "curse", false),
+                        Ethereal = JVal.Bool(cd, "ethereal", false),
+                        Retain = JVal.Bool(cd, "retain", false),
                     };
                     var curseEnd = JVal.Dict(cd, "curse_hand_end");
                     if (curseEnd != null)
@@ -1816,14 +1914,13 @@ namespace WarIsland.Model
                 errors.Add($"cp start/per 不能超过 cap（{CpStart}/{CpPerPlanning} > {CpCap}）");
             // 不跨轮结余：每轮都是"从 per_planning 满血开局"，首轮没有额外起手费。
             if (CpStart != CpPerPlanning)
-                errors.Add($"cp.start={CpStart} 必须等于 cp.per_planning={CpPerPlanning}（3 CP 经济不跨轮结余）");
+                errors.Add($"cp.start={CpStart} 必须等于 cp.per_planning={CpPerPlanning}（CP 经济不跨轮结余）");
             if (OpeningDraw < 1 || RoundDraw < 1 || MaxHand < Math.Max(OpeningDraw, RoundDraw))
                 errors.Add($"hand 配置非法（opening_draw={OpeningDraw} round_draw={RoundDraw} max={MaxHand}）");
-            if (!RetainUnusedNormalCards)
-                errors.Add("hand.retain_unused_normal_cards 必须为 true（CAMP_REFORGE_06A：未打出的普通手牌跨规划回合保留）");
+            // 保留开关允许两种取值；当前发行数据的默认值由起手契约单独验证。
             if (ManualDiscard)
                 errors.Add("hand.manual_discard 必须为 false（CAMP_REFORGE_06A 不提供手动弃牌）");
-            Blueprints.Validate(this, errors);
+            // 旧蓝图仅供兼容，不再以槽位、费用或次数阻止载入。
 
             if (MergeRequired != 2)
                 errors.Add($"merge.required={MergeRequired}，规格是 2 合 1（2026-12-05 BATON_4 起原地升星）");
@@ -1944,6 +2041,22 @@ namespace WarIsland.Model
                 if (b.Kind != BuildingKinds.Producer && b.Kind != BuildingKinds.Defense &&
                     b.ActiveStrategies.Count > 0)
                     errors.Add($"非产能/防御建筑 {b.Id} 不该挂主动策略（{string.Join("/", b.ActiveStrategies)}）");
+                var seenActiveIds = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < b.ActiveActions.Count; i++)
+                {
+                    BuildingActiveActionDef aa = b.ActiveActions[i];
+                    if (string.IsNullOrWhiteSpace(aa.Id) || !seenActiveIds.Add(aa.Id))
+                        errors.Add($"建筑 {b.Id} 的 active_actions[{i}] id 为空或重复（{aa.Id}）");
+                    if (string.IsNullOrEmpty(aa.StrategyId) || !TileStrategyTable.ContainsKey(aa.StrategyId))
+                        errors.Add($"建筑 {b.Id} 主动行动 {aa.Id} 的 strategy_id 不在策略表（{aa.StrategyId}）");
+                    if (!StrategyScopes.IsValid(aa.TargetScope))
+                        errors.Add($"建筑 {b.Id} 主动行动 {aa.Id} 的 target_scope={aa.TargetScope} 非法");
+                    if (!string.IsNullOrEmpty(aa.TargetCapability) &&
+                        !BuildingCapabilities.IsValidTargetFilter(aa.TargetCapability))
+                        errors.Add($"建筑 {b.Id} 主动行动 {aa.Id} 的 target_capability={aa.TargetCapability} 非法");
+                    if (aa.GrantStar < 0 || aa.GrantStar > MaxStar || aa.GrantTurns < 0 || aa.GrantUses < 0)
+                        errors.Add($"建筑 {b.Id} 主动行动 {aa.Id} 的 grant_star/grant_turns/grant_uses 越界（须 ≥0，grant_star ≤ {MaxStar}）");
+                }
                 if (b.Economy != null)
                 {
                     if (b.Kind != BuildingKinds.Economy)
@@ -1960,7 +2073,9 @@ namespace WarIsland.Model
                 if (!StrategyTriggerModes.IsValid(s.TriggerMode))
                     errors.Add($"策略 {kv.Key} 的 trigger_mode='{s.TriggerMode}' 非法（active/passive）");
                 if (!StrategyScopes.IsValid(s.TargetScope))
-                    errors.Add($"策略 {kv.Key} 的 target_scope='{s.TargetScope}' 非法（self/vertical_neighbors/horizontal_neighbors/cross_neighbors/same_row/same_row_adjacent）");
+                    errors.Add($"策略 {kv.Key} 的 target_scope='{s.TargetScope}' 非法（self/self_only/vertical_neighbors/horizontal_neighbors/cross_neighbors/same_row/same_row_adjacent/same_row_both_adjacent/self_and_same_row_both_adjacent/same_row_leftmost/same_row_rightmost/same_row_all/targeted_tile）");
+                if (s.FirstPerRound && !s.IsPassive)
+                    errors.Add($"策略 {kv.Key} 的 first_per_round 只能用于被动策略");
                 if (s.IsActive)
                 {
                     if (s.CardTypes.Count == 0)
@@ -1972,8 +2087,8 @@ namespace WarIsland.Model
                     }
                     if (s.Effects.Count > 0 || s.EffectsByStar.Count > 0)
                         errors.Add($"主动策略 {kv.Key} 不该带 effects（主动策略的产出由卡牌 spawn_entries 决定）");
-                    if (s.TargetScope != StrategyScopes.Self)
-                        errors.Add($"主动策略 {kv.Key} 的 target_scope 必须是 self");
+                    if (s.TargetScope != StrategyScopes.Self && s.TargetScope != StrategyScopes.SelfOnly)
+                        errors.Add($"主动策略 {kv.Key} 的 target_scope 必须是 self / self_only");
                 }
                 else
                 {
@@ -2017,16 +2132,22 @@ namespace WarIsland.Model
                     }
                     if (s.CardTypes.Count > 0)
                         errors.Add($"被动策略 {kv.Key} 不该写 card_types（它不接受卡牌）");
-                    // CAMP_REFORGE_05B：同排紧邻单格必须有合法的目标能力筛选；其余作用域不许写。
-                    if (s.TargetScope == StrategyScopes.SameRowAdjacent)
+                    // BATON_09A：same_row_adjacent 仍强制要求合法 target_capability（R1 农场/铁匠铺左优先单格）；
+                    // 双邻 / 自身+双邻 / 最左 / 最右 / 同排全部 / 跨行错位相邻可选填 target_capability（空 = 不按能力筛）；
+                    // 其余作用域（self / same_row / targeted_tile 等）不许写 target_capability。
+                    if (StrategyScopes.RequiresTargetCapability(s.TargetScope))
                     {
                         if (!BuildingCapabilities.IsValidTargetFilter(s.TargetCapability))
-                            errors.Add($"策略 {kv.Key} 的 target_scope=same_row_adjacent 必须写合法 target_capability" +
+                            errors.Add($"策略 {kv.Key} 的 target_scope={s.TargetScope} 必须写合法 target_capability" +
                                        $"（{string.Join("/", BuildingCapabilities.TargetFilters)}），现在是 '{s.TargetCapability}'");
                     }
                     else if (!string.IsNullOrEmpty(s.TargetCapability))
                     {
-                        errors.Add($"策略 {kv.Key} 只有 same_row_adjacent 才写 target_capability（当前作用域 {s.TargetScope}）");
+                        if (!StrategyScopes.AllowsTargetCapability(s.TargetScope))
+                            errors.Add($"策略 {kv.Key} 只有 same_row_adjacent / same_row_both_adjacent 才写 target_capability（当前作用域 {s.TargetScope} 不支持 target_capability）");
+                        else if (!BuildingCapabilities.IsValidTargetFilter(s.TargetCapability))
+                            errors.Add($"策略 {kv.Key} 的 target_scope={s.TargetScope} 必须写合法 target_capability" +
+                                       $"（{string.Join("/", BuildingCapabilities.TargetFilters)}），现在是 '{s.TargetCapability}'");
                     }
                     // grant_capability：被授予的能力必须是一条真实存在的**主动策略**，且允许产出它带的兵种。
                     var seenGrant = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
@@ -2040,7 +2161,7 @@ namespace WarIsland.Model
                     errors.Add($"策略 {kv.Key} 的 target_units='{s.TargetUnits}' 非法（all/troops/towers）");
                 if (s.TargetUnits != StrategyUnitFilters.All && s.IsActive)
                     errors.Add($"主动策略 {kv.Key} 不该写 target_units（它只负责准入）");
-                if ((s.TargetScope == StrategyScopes.SameRow || s.TargetScope == StrategyScopes.SameRowAdjacent) && s.IsActive)
+                if ((s.TargetScope == StrategyScopes.SameRow || StrategyScopes.IsAdjacentScope(s.TargetScope)) && s.IsActive)
                     errors.Add($"主动策略 {kv.Key} 不能用 {s.TargetScope}（同排被动只给被动策略）");
             }
 
@@ -2220,8 +2341,8 @@ namespace WarIsland.Model
                             {
                                 errors.Add($"建造牌 {c.Id} → 建筑 {c.Building} 不可建造");
                             }
-                            if (c.Lifecycle != CardLifecycles.Exhaust)
-                                errors.Add($"建造牌 {c.Id} 必须 lifecycle=exhaust（打出即移出本局）");
+                            if (c.Lifecycle != CardLifecycles.Normal)
+                                errors.Add($"建造牌 {c.Id} 必须 lifecycle=normal（BATON_08：打出后进入弃牌堆，不再废除）");
                             if (c.TargetMode == CardTargetModes.FriendlyRecruitTile ||
                                 c.TargetMode == CardTargetModes.StrategyTile)
                                 errors.Add($"建造牌 {c.Id} 不能用 {c.TargetMode}（那是策略卡的落点口径）");
@@ -2278,8 +2399,8 @@ namespace WarIsland.Model
             //   · 仍须有可产兵 / 可立塔的策略牌与至少一张建造牌定义；具体份数以数据为准，不在此写死档位。
             int buildDefs = 0;
             foreach (var kv in Cards) if (kv.Value.Kind == CardKind.Build) buildDefs += 1;
-            if (buildCards > 0)
-                errors.Add($"普通建造牌不得进入正式初始牌组（cards[].count 必须为 0，现在合计 {buildCards} 张）");
+            // BATON_08：普通建造牌重新进入正式初始牌组 / 奖励循环（不再强制 count=0）。
+            _ = buildCards;
             if (buildDefs == 0) errors.Add("缺少建造牌定义（建造功能与后续迁移数据必须保留）");
             if (troopDecks == 0) errors.Add("没有产兵策略牌（strategy）");
             if (towerDecks == 0) errors.Add("没有立塔策略牌（strategy）");

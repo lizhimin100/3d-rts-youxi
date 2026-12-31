@@ -10,7 +10,7 @@ attack_us = 700.0
 release_ms = 120.0
 
 [sub_resource type="AudioEffectCompressor" id="VoiceComp"]
-threshold = -17.0
+threshold = -12.0
 ratio = 3.0
 attack_us = 950.0
 release_ms = 155.0
@@ -34,7 +34,7 @@ bus/3/name = &"SFX_WORLD"
 bus/3/solo = false
 bus/3/mute = false
 bus/3/bypass_fx = false
-bus/3/volume_db = 0.0
+bus/3/volume_db = -4.0
 bus/3/send = &"Master"
 bus/3/effect/0/effect = SubResource("WorldComp")
 bus/3/effect/0/enabled = true

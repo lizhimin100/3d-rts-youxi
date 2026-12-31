@@ -260,6 +260,12 @@ namespace WarIsland.Model
         }
 
         public bool NeedsCardPick => PickCount > 0;
+
+        /// <summary>
+        /// BATON_06B：legacy 卡牌升级选项（upgrade_card / random_upgrade_card）。
+        /// 字段保留用于旧数据 / 旧存档兼容解析，但不再进入正式选项列表（EventDef.Options）。
+        /// </summary>
+        public bool IsLegacyCardUpgrade => UpgradeCard || RandomUpgradeCard;
     }
 
     public sealed class EventDef
@@ -268,7 +274,10 @@ namespace WarIsland.Model
         public string TitleKey = "";
         public string DescKey = "";
         public string Art = "";
+        /// <summary>正式生效的选项（BATON_06B 起不含 legacy 卡牌升级选项）。</summary>
         public readonly List<EventOptionDef> Options = new List<EventOptionDef>();
+        /// <summary>BATON_06B：数据里仍带 legacy 升级标记、但已被移出正式流程的选项（仅作兼容与审计）。</summary>
+        public readonly List<EventOptionDef> RetiredOptions = new List<EventOptionDef>();
     }
 
     /// <summary>`Content/data/events.json` 的解析结果（纯 C#，零 Godot）。</summary>
@@ -344,7 +353,10 @@ namespace WarIsland.Model
                                 if (op != null) opt.Ops.Add(op);
                             }
                         }
-                        def.Options.Add(opt);
+                        if (opt.IsLegacyCardUpgrade)
+                            def.RetiredOptions.Add(opt);
+                        else
+                            def.Options.Add(opt);
                     }
                 }
                 catalog._byId[def.Id] = def;
@@ -389,8 +401,21 @@ namespace WarIsland.Model
                 if (def.Options.Count < 2 || def.Options.Count > 3)
                     errors.Add($"events：{def.Id} 必须有 2~3 个选项（当前 {def.Options.Count}）");
                 var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (EventOptionDef opt in def.RetiredOptions)
+                {
+                    string rtag = $"{def.Id}/{opt.Id}";
+                    if (string.IsNullOrEmpty(opt.Id) || !seen.Add(opt.Id))
+                        errors.Add($"events：{rtag} 的 option id 缺失或重复");
+                    if (string.IsNullOrEmpty(opt.LabelKey) || string.IsNullOrEmpty(opt.ResultKey))
+                        errors.Add($"events：{rtag}（legacy 升级项）缺 label_key / result_key");
+                }
                 foreach (EventOptionDef opt in def.Options)
                 {
+                    if (opt.IsLegacyCardUpgrade)
+                    {
+                        errors.Add($"events：{def.Id}/{opt.Id} 仍是卡牌升级选项（BATON_06B 起正式流程禁止 forge/upgrade）");
+                        continue;
+                    }
                     string tag = $"{def.Id}/{opt.Id}";
                     if (string.IsNullOrEmpty(opt.Id) || !seen.Add(opt.Id))
                         errors.Add($"events：{tag} 的 option id 缺失或重复");

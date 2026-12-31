@@ -285,12 +285,12 @@ namespace WarIsland.Model
             string withCard = CaptureState(s);
             int badTile = b.PlaceBuild(card.Token, 11);
             int badTile2 = b.PlaceBuild(card.Token, 299);
-            BlueprintPreview bp = s.PreviewBlueprint("farm", 11);
-            bool rejected = badTile == 0 && badTile2 == 0 && !bp.Valid && bp.Reason == BlueprintReasons.IllegalTile
+            TargetCheck badCheck = b.CheckTarget(card.Token, 11);
+            bool rejected = badTile == 0 && badTile2 == 0 && !badCheck.Ok
                 && withCard == CaptureState(s) && b.DrainEvents().Count == 0;
             report.Expect(coordsRejected && arenaRejected && rejected,
-                "[G06] 越界与不存在格拒绝（tile=0/1/11/999、col/row 越界、无效蓝图目标全部拒绝且无副作用）",
-                $"coords={coordsRejected} arena={arenaRejected} rejected={rejected} bp={bp.Reason}");
+                "[G06] 越界与不存在格拒绝（tile=0/1/11/999、col/row 越界、无效建造目标全部拒绝且无副作用）",
+                $"coords={coordsRejected} arena={arenaRejected} rejected={rejected} reason={badCheck.Reason}");
         }
 
         // =================================================================
@@ -392,22 +392,20 @@ namespace WarIsland.Model
             CampaignSession s = NewSession(ctx, 2026121710);
             BoardSession b = s.Board;
             int farmTile = Grid9Topology.TileOf("B1");
-            int barracksTile = Grid9Topology.TileOf("A2");
             BoardBuilding farmObj = b.BuildingAt(farmTile);
-            BlueprintResult up = s.ExecuteBlueprintAt("farm", farmTile);
-            BlueprintResult build = s.ExecuteBlueprintAt("barracks", Grid9Topology.TileOf("A1"));
-            BoardBuilding newBarracks = b.BuildingAt(Grid9Topology.TileOf("A1"));
-            bool upOk = up.Ok && up.Action == "upgrade" && up.CostCp == 0 && b.BuildingAt(farmTile)?.Star == 2
-                && ReferenceEquals(b.BuildingAt(farmTile), farmObj);
-            bool buildOk = build.Ok && build.Action == "build" && build.CostCp == 0
-                && newBarracks?.DefId == "barracks" && newBarracks.Star == 1;
-            BlueprintPreview upPreview = s.PreviewBlueprint("watchtower", Grid9Topology.TileOf("A4"));
-            bool shared = b.BlueprintUsesRemaining("farm") == 0 && b.BlueprintUsesRemaining("barracks") == 0
-                && b.BlueprintUsesRemaining("watchtower") == 1 && upPreview.Valid
-                && upPreview.IsUpgrade && upPreview.CostCp == 0;
-            report.Expect(upOk && buildOk && shared,
-                "[G10] 正式蓝图在九格新建及升星（农场升星 1→2 / 兵营新建于 A1，费用复用基础同价，次数独立）",
-                $"up={upOk}/{up.Reason} build={buildOk}/{build.Reason} uses={b.BlueprintUsesRemaining("farm")}/{b.BlueprintUsesRemaining("barracks")}/{b.BlueprintUsesRemaining("watchtower")}");
+            CardInstance farmCard = b.Match.NewInstance("build_farm", 1, false, false);
+            CardInstance barCard = b.Match.NewInstance("build_barracks", 1, false, false);
+            b.Match.AddToHand(farmCard);
+            b.Match.AddToHand(barCard);
+            int cp0 = b.Match.Cp;
+            bool upOk = s.PlayBuildCardAt(farmCard.Token, farmTile) && b.Match.Cp == cp0 - 1
+                && b.BuildingAt(farmTile)?.Star == 2 && ReferenceEquals(b.BuildingAt(farmTile), farmObj);
+            int a1 = Grid9Topology.TileOf("A1");
+            bool buildOk = s.PlayBuildCardAt(barCard.Token, a1) && b.Match.Cp == cp0 - 3
+                && b.BuildingAt(a1)?.DefId == "barracks" && b.BuildingAt(a1).Star == 1;
+            report.Expect(upOk && buildOk,
+                "[G10] 手牌建筑牌在九格新建及升星（农场 1→2 花 1CP / 兵营新建于 A1 花 2CP）",
+                $"up={upOk} build={buildOk} cp={b.Match.Cp}");
         }
 
         // =================================================================
@@ -453,11 +451,10 @@ namespace WarIsland.Model
             {
                 b.PreviewProduction(hand.Token, tile);
                 b.CheckTarget(build.Token, Grid9Topology.TileOf("B2"));
-                s.PreviewBlueprint("farm", Grid9Topology.TileOf("B1"));
             }
             string after = CaptureState(s);
             bool ok = c0.Ok && before == after && b.DrainEvents().Count == 0
-                && b.Match.Cp == 3 && b.Match.Hand.Count == 6 && b.Match.Army.Count == 0;
+                && b.Match.Cp == 5 && b.Match.Hand.Count == 6 && b.Match.Army.Count == 0;
             report.Expect(ok, "[G12] 取消拖牌/反复预览无副作用（CP / 手牌 / 次数 / 棋盘 / 事件全不变）",
                 $"before==after:{before == after} cp={b.Match.Cp} hand={b.Match.Hand.Count}");
         }
@@ -547,22 +544,21 @@ namespace WarIsland.Model
         {
             CampaignSession first = NewSession(ctx, 2026121716);
             BoardSession fb = first.Board;
-            first.ExecuteBlueprintAt("farm", Grid9Topology.TileOf("B1"));
-            CardInstance c = fb.Match.NewInstance("build_barracks", 1, true, true);
+            CardInstance farm = fb.Match.NewInstance("build_farm", 1, false, false);
+            fb.Match.AddToHand(farm);
+            first.PlayBuildCardAt(farm.Token, Grid9Topology.TileOf("B1"));
+            CardInstance c = fb.Match.NewInstance("build_barracks", 1, false, false);
             fb.Match.AddToHand(c);
-            fb.PlaceBuild(c.Token, Grid9Topology.TileOf("A1"));
+            first.PlayBuildCardAt(c.Token, Grid9Topology.TileOf("A1"));
             bool dirty = fb.Buildings.Count == 4 || fb.BuildingAt(Grid9Topology.TileOf("B1"))?.Star == 2;
             CampaignSession second = NewSession(ctx, 2026121717);
             BoardSession sb = second.Board;
             bool clean = sb.Buildings.Count == 3 && sb.BuildingAt(Grid9Topology.TileOf("A1")) == null
                 && sb.BuildingAt(Grid9Topology.TileOf("B1"))?.Star == 1
-                && sb.Match.Cp == 3 && sb.Match.Hand.Count == 5
-                && sb.BlueprintUsesRemaining("farm") == 1
-                && sb.BlueprintUsesRemaining("barracks") == 1
-                && sb.BlueprintUsesRemaining("watchtower") == 1;
-            dirty = fb.Buildings.Count == 4 || fb.BuildingAt(Grid9Topology.TileOf("B1"))?.Star == 2;
+                && sb.Match.Cp == 5 && sb.Match.Hand.Count == 5
+                && sb.BlueprintSlots().Count == 0;
             report.Expect(dirty && clean,
-                "[G16] 新遭遇重新初始化无残留（棋盘/建筑/CP/手牌/次数恢复初始，无幽灵建筑）",
+                "[G16] 新遭遇重新初始化无残留（棋盘/建筑/CP/手牌恢复初始，无幽灵建筑）",
                 $"dirty={dirty} clean={clean} n={sb.Buildings.Count} cp={sb.Match.Cp} hand={sb.Match.Hand.Count}");
         }
 
@@ -578,12 +574,11 @@ namespace WarIsland.Model
                 -1.0, -1.0, ctx.TuningDict, ctx.Statuses, null, null, null, -1.0);
             s.BeginPlanning();
             BoardSession b = s.Board;
+            CardInstance planBar = b.Match.NewInstance("build_barracks", 1, false, false);
+            b.Match.AddToHand(planBar);
             int before = b.Buildings.Count;
             ScriptedPlanner.Plan(b);
             bool builtFromEmpty = before == 0 && b.Buildings.Count > before;
-            bool blueprintUsed = b.BlueprintUsesRemaining("barracks") == 0 ||
-                                 b.BlueprintUsesRemaining("farm") == 0 ||
-                                 b.BlueprintUsesRemaining("watchtower") == 0;
             bool allLegal = b.Buildings.All(x => Grid9Topology.IsLegalTile(x.Tile));
             bool noOld = b.Arena.Tiles.All(t => t.Index >= 2 && t.Index <= 10);
             bool layoutActive = true;
@@ -597,9 +592,9 @@ namespace WarIsland.Model
                     if (!Grid9Topology.IsLegalTile(t)) layoutActive = false;
                 }
             }
-            report.Expect(builtFromEmpty && blueprintUsed && allLegal && noOld && layoutActive,
-                "[G17] 正式空盘可被真实 ScriptedPlanner 经蓝图命令建起营地（不依赖旧预放建筑 / 旧建造牌，落点全在九格内）",
-                $"n={before}->{b.Buildings.Count} built={builtFromEmpty} bpUsed={blueprintUsed} allLegal={allLegal} noOld={noOld} layoutActive={layoutActive}");
+            report.Expect(builtFromEmpty && allLegal && noOld && layoutActive,
+                "[G17] 正式空盘可被真实 ScriptedPlanner 经手牌建筑牌建起营地（不依赖旧预放建筑，落点全在九格内）",
+                $"n={before}->{b.Buildings.Count} built={builtFromEmpty} allLegal={allLegal} noOld={noOld} layoutActive={layoutActive}");
         }
 
         // =================================================================

@@ -210,7 +210,7 @@ namespace WarIsland.EditorStudio
 				Write = (r, text) => WriteUpgrade(r.Node, text),
 			});
 			sheet.Columns.Add(InfoCol("upgrade_info", "升级摘要", 200f, r => UpgradeInfoText(r.Node),
-				"从 upgrade 对象拼出的人读摘要：+CP / ★星级 / 产出 / ops / 废除；无升级显示「—」"));
+				"从 upgrade 对象拼出的人读摘要：+CP / ★星级 / 产出 / ops / 消耗；无升级显示「—」"));
 			sheet.Columns.Add(TextCol("desc", "卡面正文", 260f, r => "card." + r.Id + ".desc", true,
 				"卡面下半段正文（多行）；可写 {count} / {unit} / {unit_name} / {cost}"));
 			sheet.Columns.Add(TextCol("tip", "悬停提示", 260f, r => "card." + r.Id + ".tip", true,
@@ -272,7 +272,7 @@ namespace WarIsland.EditorStudio
 
 		/// <summary>
 		/// 只读摘要：把 upgrade 对象的常见字段拼成一句人读文本
-		/// （+CP · ★星级 · 产出 · ops · 废除）；无升级 → 「—」。
+		/// （+CP · ★星级 · 产出 · ops · 消耗）；无升级 → 「—」。
 		/// </summary>
 		private static string UpgradeInfoText(JNode card)
 		{
@@ -321,7 +321,7 @@ namespace WarIsland.EditorStudio
 
 			JNode abolish = up.Get("abolish");
 			if (abolish != null && abolish.Kind == JKind.String && abolish.AsString().Length > 0)
-				parts.Add("废除:" + abolish.AsString());
+				parts.Add("消耗:" + abolish.AsString());
 
 			return parts.Count == 0 ? "—" : string.Join(" · ", parts);
 		}
@@ -586,8 +586,18 @@ namespace WarIsland.EditorStudio
 		/// <summary>策略对象的契约值（顺序 = 下拉顺序，写入永远写原始值）。BATON_12 增加 same_row；CAMP_REFORGE_05B 增加 same_row_adjacent。</summary>
 		public static readonly string[] StrategyScopeIds =
 		{
-			"self", "vertical_neighbors", "horizontal_neighbors", "cross_neighbors", "same_row", "same_row_adjacent",
+			"self", "self_only", "vertical_neighbors", "horizontal_neighbors", "cross_neighbors", "same_row",
+			"same_row_adjacent", "same_row_both_adjacent", "self_and_same_row_both_adjacent",
+			"same_row_leftmost", "same_row_rightmost", "same_row_all", "targeted_tile",
 		};
+
+		/// <summary>BATON_09A：允许可选 target_capability 的作用域（留空 = 不按能力筛选）。</summary>
+		public static bool AllowsOptionalTargetCapability(string scope)
+		{
+			return scope == "same_row_both_adjacent" || scope == "self_and_same_row_both_adjacent" ||
+				   scope == "same_row_leftmost" || scope == "same_row_rightmost" || scope == "same_row_all" ||
+				   scope == "cross_neighbors" || scope == "targeted_tile";
+		}
 
 		private static List<string> StrategyScopeOptions() => new List<string>(StrategyScopeIds);
 
@@ -772,11 +782,16 @@ namespace WarIsland.EditorStudio
 			{
 				string err = WriteEnum(entry, "target_scope", v, StrategyScopeIds);
 				if (err != null) return err;
-				// CAMP_REFORGE_05B：切到同排紧邻时补默认目标能力；切走时移除该字段（避免残留）。
+				// CAMP_REFORGE_05B / 09A：仅 same_row_adjacent 切到时补默认目标能力；
+				// 支持可选能力的作用域保留已有值（不强行写 producer）；不支持能力筛选的作用域移除该字段。
 				if (v == "same_row_adjacent")
 				{
 					if (Str(entry, "target_capability").Length == 0)
 						entry.Set("target_capability", JNode.NewString("producer"));
+				}
+				else if (AllowsOptionalTargetCapability(v))
+				{
+					// 保留已有 target_capability；未设置时不新增（空 = 不按能力筛）。
 				}
 				else entry.Remove("target_capability");
 			}
@@ -1864,9 +1879,9 @@ namespace WarIsland.EditorStudio
 			list.Add(Need("keyword", "strategy", "card.badge.strategy", "card.badge.strategy.desc", "",
 				"策略牌：卡面类型徽章悬停说明", "auras", "核心词条"));
 			list.Add(Need("keyword", "exhaust", "card.badge.exhaust", "card.badge.exhaust.desc", "",
-				"废除：卡面顶饰名 + 说明", "auras", "核心词条"));
+				"消耗：卡面顶饰名 + 说明", "auras", "核心词条"));
 			list.Add(Need("keyword", "power", "card.badge.power", "card.badge.power.desc", "",
-				"永久：卡面顶饰名 + 说明", "auras", "核心词条"));
+				"常驻：卡面顶饰名 + 说明", "auras", "核心词条"));
 			list.Add(Need("keyword", "free", "card.badge.free", "card.badge.free.desc", "",
 				"免费：卡面角标名 + 说明", "auras", "核心词条"));
 			// BATON_05B：卡面语义关键词（独立动作标签 + 生产修饰 + 回响）——游戏悬停小卡与工作台共用同一份词条定义。

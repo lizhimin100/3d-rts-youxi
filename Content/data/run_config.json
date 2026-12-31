@@ -8,61 +8,147 @@
 	},
 	"deck": {
 		"source": "planning.json › cards[].count",
-		"note": "CAMP_REFORGE_06A：初始牌组完整继承 planning.json 的 cards[].count（5 张 = 3 训练 + 1 防守 + 1 战吼，均 1 CP），全部未升级。CAMP_REFORGE_06B：普通建造牌（card_type=build）退出所有正式获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现），数据定义保留供历史兼容与显式测试授予；本文件不再抄第二份卡表。"
+		"note": "BATON_08：初始牌组完整继承 planning.json 的 cards[].count（8 张 = 建造牌 兵营×2/农场×1/哨塔×1 + 训练×2 + 防守×1 + 战吼×1），全部未升级。普通建造牌重新进入牌组与宝箱获取循环；本文件不再抄第二份卡表。"
 	},
 	"rewards": {
 		"gold": {
-			"battle": [23, 30],
-			"elite": [42, 52]
+			"battle": [
+				23,
+				30
+			],
+			"elite": [
+				42,
+				52
+			]
 		},
 		"choice_count": 3,
 		"rarity_weights": {
-			"battle": { "common": 70, "uncommon": 25, "rare": 5 },
-			"elite": { "common": 25, "uncommon": 50, "rare": 25 }
+			"battle": {
+				"common": 70,
+				"uncommon": 25,
+				"rare": 5
+			},
+			"elite": {
+				"common": 25,
+				"uncommon": 50,
+				"rare": 25
+			}
 		},
 		"scroll": {
-			"battle_chance": 0.40,
-			"elite_chance": 0.80,
-			"miss_step": 0.10,
+			"battle_chance": 0.4,
+			"elite_chance": 0.8,
+			"miss_step": 0.1,
 			"slots": 3,
-			"pool": ["scroll_strength", "scroll_iron_wall", "scroll_haste", "scroll_draw", "scroll_vulnerable"],
+			"pool": [
+				"scroll_strength",
+				"scroll_iron_wall",
+				"scroll_haste",
+				"scroll_draw",
+				"scroll_vulnerable"
+			],
 			"note": "普通战基础 40%，每漏一场 +10%；精英战 80%；3 槽背包。卷轴效果 / 商店标价见 scrolls.json。"
 		},
 		"note": "普通战侧重普通/罕见，精英战显著提高罕见/稀有；具体卡池 = planning.json 里 count=0、非状态/非诅咒且不是普通建造牌（card_type≠build）的正式奖励池（统一由 Model CardPool 判定）。"
 	},
 	"shop": {
 		"card_slots": 6,
-		"price_base": { "common": 55, "uncommon": 80, "rare": 120 },
-		"price_jitter": [0.85, 1.15],
-		"rarity_weights": { "common": 60, "uncommon": 30, "rare": 10 },
+		"price_base": {
+			"common": 55,
+			"uncommon": 80,
+			"rare": 120
+		},
+		"price_jitter": [
+			0.85,
+			1.15
+		],
+		"rarity_weights": {
+			"common": 60,
+			"uncommon": 30,
+			"rare": 10
+		},
 		"remove_base": 50,
 		"remove_increment": 25,
 		"remove_per_visit": 1,
 		"note": "每张卡独立乘以 [0.85, 1.15] 后四舍五入取整；删牌价格 50 -> 75 -> 100 …，每次进商店限删 1 次。卷轴货架 2~3 卷、50~65 金 ±10% 见 scrolls.json。"
 	},
 	"campfire": {
-		"rest_ratio": 0.30,
-		"note": "休整回复 RoundToInt(max_hp × 0.30)，封顶 max_hp；锻造把牌组里一张未升级牌永久转为 + 版本。"
+		"rest_ratio": 0.3,
+		"research_cost": 0,
+		"note": "BATON_08：营火主行动二选一 = 休整（回复 RoundToInt(max_hp × 0.30)，封顶 max_hp）或 免费科研（research_cost=0，研究一条可研究科技）。独立蓝图系统已退役：工程整备 UI/操作移除；锻造/卡牌升级自 BATON_06B 起已移除（legacy 字段保留兼容）。"
+	},
+	"chest": {
+		"gold": [
+			18,
+			26
+		],
+		"building_card_choices": 3,
+		"note": "BATON_08 宝箱房（固定里程碑层，见 map.generator.chest_layers）：进入即得金币 + 建筑牌三选一（从全部可用 build_* 建筑牌中随机抽取，允许重复出现；选中后直接加入远征牌组，可跳过且不损失金币、不卡流程）。"
 	},
 	"map": {
-		"normal_pool": [ "level_t1_02_slime_trio", "level_t1_03_gnoll_plunderer" ],
+		"normal_pool": [
+			"level_t1_01_gnoll_sentry",
+			"level_t1_03_gnoll_plunderer",
+			"level_c1_w03_slime_pair",
+			"level_c1_w04_robber",
+			"level_c1_w05_gray_mage",
+			"level_c1_s01_outlaws",
+			"level_c1_s02_warband",
+			"level_c1_s03_slime_pack",
+			"level_c1_s04_traitor_rebels",
+			"level_c1_s05_blood_hunt",
+			"level_c1_s06_gray_legion",
+			"level_c1_s07_gnoll_raid"
+		],
 		"generator": {
 			"layers": 9,
 			"columns": 4,
-			"start_nodes": [2, 3],
-			"mid_nodes": [3, 4],
-			"preboss_nodes": [1, 2],
-			"elite_layers": [4, 7],
+			"start_nodes": [
+				2,
+				3
+			],
+			"mid_nodes": [
+				3,
+				4
+			],
+			"preboss_nodes": [
+				1,
+				2
+			],
+			"elite_layers": [
+				4,
+				7
+			],
+			"chest_layers": [
+				3,
+				6
+			],
 			"start_levels": [
 				"level_t1_01_gnoll_sentry",
-				"level_t1_02_slime_trio",
-				"level_t1_03_gnoll_plunderer"
+				"level_t1_03_gnoll_plunderer",
+				"level_c1_w03_slime_pair",
+				"level_c1_w04_robber",
+				"level_c1_w05_gray_mage"
 			],
 			"normal_level": "auto_normal",
 			"elite_level": "level_t1_04_gnoll_chieftain",
 			"boss_level": "level_t1_05_black_iron_lord",
-			"weights": { "battle": 46, "elite": 16, "shop": 12, "campfire": 12, "event": 22 },
-			"note": "L1 2~3 个普通战；L2~L7 3~4 个节点自由交错；L8 1~2 个战前营火；L9 唯一黑铁领主。elite 只在 4~7 层且相邻层不连续；shop / campfire 相邻层不连续；连线由切分法生成，天然不交叉。"
+			"weights": {
+				"battle": 46,
+				"elite": 16,
+				"shop": 12,
+				"campfire": 12,
+				"event": 22
+			},
+			"note": "L1 2~3 个普通战；L2~L7 3~4 个节点自由交错；L8 1~2 个战前营火；L9 唯一黑铁领主。BATON_06B：chest_layers 列出的固定里程碑层整层为宝箱房（META V5.0 第一章层结构），不参与随机权重 / 保底替换。elite 只在 4~7 层且相邻层不连续；shop / campfire 相邻层不连续；连线由切分法生成，天然不交叉。 BATON_06PD：第一章 17 场遭遇接入当前 9 层地图 —— start_levels/normal_pool 覆盖 Weak(5)+Strong(7)；elite_levels 覆盖 E01~E03（elite_level 保留 E01 兼容旧事件额外战斗）；boss_levels 覆盖 B01~B02（boss_level 保留 B01）。",
+			"elite_levels": [
+				"level_t1_04_gnoll_chieftain",
+				"level_c1_e02_slime_nest",
+				"level_c1_e03_bandit_camp"
+			],
+			"boss_levels": [
+				"level_t1_05_black_iron_lord",
+				"level_c1_b02_slime_king"
+			]
 		},
 		"note": "map.generator 是拓扑唯一参数源；旧版固定 layers[] 已退役。"
 	}

@@ -11,7 +11,7 @@ extends Control
 ##
 ## 交互：
 ##   · 点卡体 = 点绿勾「选择」= 收入牌组（同一入口，防重复点击）；
-##   · 放大镜「查看」= 打开查看子层（放大卡 + 关联迷你情报卡 + 「升级查看」对照）；
+##   · 放大镜「查看」= 打开查看子层（放大卡 + 关联迷你情报卡）；卡牌升级对照已随锻造移除（BATON_06B）；
 ##   · 「跳过」= 只关闭选牌弹窗回战利品面板；**不消费奖励** —— 卡牌奖励行保持可点，直到玩家真的选牌或离场。
 
 signal card_chosen_requested(index: int)
@@ -45,13 +45,8 @@ const SELECT_ICON := "res://Content/ui/icons/reward_select.svg"
 @onready var _inspect_close: Button = %InspectClose
 @onready var _base_label: Label = %BaseLabel
 @onready var _base_slot: Control = %BaseSlot
-@onready var _plus_col: VBoxContainer = %PlusCol
-@onready var _plus_label: Label = %PlusLabel
-@onready var _plus_slot: Control = %PlusSlot
-@onready var _compare_arrow: Label = %CompareArrow
 @onready var _mini_title: Label = %MiniTitle
 @onready var _mini_row: HBoxContainer = %MiniRow
-@onready var _upgrade_button: Button = %UpgradeButton
 @onready var _fly_layer: Control = %FlyLayer
 
 var _planning: Dictionary = {}
@@ -67,7 +62,6 @@ var _open := false
 var _locked := false
 var _hover_index := -1
 var _inspect_index := -1
-var _upgrade_open := false
 var _fly_state := "idle"
 var _fly_progress := 0.0
 var _fly_card: Control = null
@@ -100,7 +94,6 @@ func _ready() -> void:
 	_back_button.pressed.connect(_on_back)
 	_skip_button.pressed.connect(_on_skip)
 	_inspect_close.pressed.connect(_close_inspect)
-	_upgrade_button.pressed.connect(_toggle_upgrade)
 	_inspect_dim.gui_input.connect(_on_inspect_dim_input)
 	_apply_static_texts()
 
@@ -130,8 +123,6 @@ func _apply_static_texts() -> void:
 	_inspect_close.text = I18n.t("run.reward.inspect.close")
 	_mini_title.text = I18n.t("run.reward.inspect.mini_title")
 	_base_label.text = I18n.t("run.reward.inspect.base")
-	_plus_label.text = I18n.t("run.reward.inspect.plus")
-	_compare_arrow.text = ">"
 
 
 # ===========================================================================
@@ -149,7 +140,6 @@ func open(info: Dictionary, planning: Dictionary, units_doc: Dictionary, all_var
 	_locked = false
 	_hover_index = -1
 	_inspect_index = -1
-	_upgrade_open = false
 	_fly_state = "idle"
 	_fly_card = null
 	_close_left = -1.0
@@ -570,16 +560,12 @@ func _spawn_trail(pos: Vector2) -> void:
 
 
 # ===========================================================================
-# 查看子层（放大卡 + 关联迷你情报卡 + 升级查看对照）
+# 查看子层（放大卡 + 关联迷你情报卡）
 # ===========================================================================
 func _open_inspect(index: int) -> void:
 	if _locked or index < 0 or index >= _items.size():
 		return
 	_inspect_index = index
-	_upgrade_open = false
-	_compare_arrow.visible = false
-	_plus_col.visible = false
-	_upgrade_button.text = I18n.t("run.reward.inspect.upgrade")
 	_build_inspect(String(_items[index]["card_id"]))
 	_inspect_layer.visible = true
 	_inspect_layer.modulate.a = 0.0
@@ -592,20 +578,17 @@ func _open_inspect(index: int) -> void:
 
 func _build_inspect(card_id: String) -> void:
 	_purge(_base_slot)
-	_purge(_plus_slot)
 	_purge(_mini_row)
 	var size := Juice.reward_inspect_card_size()
 	_base_slot.custom_minimum_size = size
-	_plus_slot.custom_minimum_size = size
 	_build_inspect_card(_base_slot, card_id, false, size)
-	_build_inspect_card(_plus_slot, card_id, true, size)
 	_build_mini_cards(card_id)
 	_inspect_title.text = String(_meta_of(card_id, false).get("display_name", ""))
 
 
 func _build_inspect_card(slot: Control, card_id: String, upgraded: bool, size: Vector2) -> void:
 	var card: Control = (load(CARD_SCENE_PATH) as PackedScene).instantiate()
-	card.name = "InspectCardPlus" if upgraded else "InspectCard"
+	card.name = "InspectCard"
 	slot.add_child(card)
 	card.call("set_preview", true)
 	card.call("setup", _meta_of(card_id, upgraded))
@@ -710,24 +693,12 @@ func _strategy_card_data(sid: String) -> Dictionary:
 	}
 
 
-func _toggle_upgrade() -> void:
-	if _inspect_index < 0:
-		return
-	_upgrade_open = not _upgrade_open
-	_plus_col.visible = _upgrade_open
-	_compare_arrow.visible = _upgrade_open
-	_upgrade_button.text = I18n.t("run.reward.inspect.upgrade_hide") if _upgrade_open \
-		else I18n.t("run.reward.inspect.upgrade")
-
-
 func _close_inspect() -> void:
 	if _inspect_index < 0:
 		return
 	_inspect_index = -1
-	_upgrade_open = false
 	_inspect_layer.visible = false
 	_purge(_base_slot)
-	_purge(_plus_slot)
 	_purge(_mini_row)
 
 
@@ -779,7 +750,7 @@ func probe_text() -> String:
 	return ("open=%d vis=%d locked=%d choices=%d hover=%d inspect=%d insp=%d upgrade=%d " +
 		"fly=%s deck_target=%d,%d closed=%d skip_calls=%d") % [
 		1 if _open else 0, 1 if visible else 0, 1 if _locked else 0, _choices.size(), _hover_index,
-		_inspect_index, 1 if _inspect_index >= 0 else 0, 1 if _upgrade_open else 0,
+		_inspect_index, 1 if _inspect_index >= 0 else 0, 0,
 		_fly_state + "@%.2f" % _fly_progress,
 		int(_deck_rect.position.x), int(_deck_rect.position.y), _closed_count, _skip_calls]
 
@@ -824,11 +795,6 @@ func debug_open_inspect(index: int) -> bool:
 		return false
 	_open_inspect(index)
 	return _inspect_index == index
-
-
-func debug_toggle_upgrade() -> bool:
-	_toggle_upgrade()
-	return _upgrade_open
 
 
 ## 截图钩子：打开"第一张有关联情报的奖励卡"的查看子层（产出兵种 / 建筑 / 地块策略任一即可）。

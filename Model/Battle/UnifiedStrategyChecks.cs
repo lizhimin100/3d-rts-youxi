@@ -62,10 +62,10 @@ namespace WarIsland.Model
             TileStrategyDef lumber = cfg.TileStrategyTable.TryGetValue("lumber_fortify", out TileStrategyDef lm) ? lm : null;
             report.Expect(forgeDef != null && forgeDef.TargetScope == StrategyScopes.SameRowAdjacent &&
                           forgeDef.TargetCapability == BuildingCapabilities.Troops &&
-                          lumber != null && lumber.TargetScope == StrategyScopes.SameRowAdjacent &&
-                          lumber.TargetCapability == BuildingCapabilities.Producer &&
+                          lumber != null && lumber.TargetScope == StrategyScopes.SelfAndSameRowBothAdjacent &&
+                          string.IsNullOrEmpty(lumber.TargetCapability) &&
                           FirstGrant(lumber, 1) == 1 && FirstGrant(lumber, 3) == 3,
-                "统一策略：铁匠铺=同排紧邻(可训练士兵) / 伐木场=同排紧邻(合法产能) 授予临时工事 1/2/3",
+                "统一策略：铁匠铺=同排紧邻(可训练士兵) / 伐木场【伐木】=自身+同排紧邻(不限能力) 授予工事 1/2/3",
                 $"forge={(forgeDef == null ? "missing" : forgeDef.TargetScope + "/" + forgeDef.TargetCapability)} " +
                 $"lumber={(lumber == null ? "missing" : lumber.TargetScope + "/" + lumber.TargetCapability)}");
 

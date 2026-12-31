@@ -55,6 +55,27 @@ namespace WarIsland.Model
                 }
             }
 
+            // BATON_06B：legacy 卡牌升级选项（upgrade_card / random_upgrade_card）已退出正式流程。
+            bool activeUpgrade = false;
+            int retiredTotal = 0;
+            foreach (EventDef def in events.All)
+            {
+                retiredTotal += def.RetiredOptions.Count;
+                foreach (EventOptionDef opt in def.Options)
+                    if (opt.IsLegacyCardUpgrade) activeUpgrade = true;
+            }
+            EventDef smith = events.Get("event_blacksmith");
+            EventDef well = events.Get("event_moonwell");
+            bool smithOk = smith != null && smith.RetiredOptions.Count == 1 &&
+                           smith.RetiredOptions[0].Id == "forge" && smith.RetiredOptions[0].UpgradeCard &&
+                           smith.Options.Count == 2 && smith.Options[0].Id == "scrap" && smith.Options[1].Id == "leave";
+            bool wellOk = well != null && well.RetiredOptions.Count == 1 &&
+                          well.RetiredOptions[0].Id == "gaze" && well.RetiredOptions[0].RandomUpgradeCard &&
+                          well.Options.Count == 2 && well.Options[0].Id == "drink" && well.Options[1].Id == "bottle";
+            report.Expect(!activeUpgrade && retiredTotal == 2 && smithOk && wellOk,
+                "随机事件：正式选项零卡牌升级（owner 铁匠铺·锻造 / 月井·凝视 退役到 RetiredOptions，legacy 字段保留）",
+                $"activeUpgrade={activeUpgrade} retired={retiredTotal} smith={smithOk} well={wellOk}");
+
             // 槽满时买补给必须被拦截，且不扣金币。
             CheckScrollFullGuard(report, cfg, planning, levels, scrolls, events, "event_caravan");
 
@@ -112,11 +133,6 @@ namespace WarIsland.Model
             // ---- 每个选项的专属断言 ----
             switch (eventId + "/" + opt.Id)
             {
-                case "event_blacksmith/forge":
-                    report.Expect(run.Hp == hpBefore - 7 && run.Deck[deckIndex].Upgraded,
-                        "随机事件：铁匠铺·亲手锻造 = 扣 7 血 + 指定卡升为 +",
-                        $"hp={hpBefore}->{run.Hp} card={run.Deck[deckIndex].CardId}");
-                    break;
                 case "event_blacksmith/scrap":
                     report.Expect(run.Gold == goldBefore + 35,
                         "随机事件：铁匠铺·搜刮废料 = +35 金", $"gold={goldBefore}->{run.Gold}");
@@ -165,17 +181,16 @@ namespace WarIsland.Model
                     if (bottleOk && got != "scroll_iron_wall" && got != "scroll_strength") bottleOk = false;
                     report.Expect(bottleOk, "随机事件：月井·装瓶 = 铁壁或力量卷轴", got);
                     break;
-                case "event_moonwell/gaze":
-                    report.Expect(CountUpgraded(run) == upgradedBefore + 1,
-                        "随机事件：月井·凝视 = 随机升级 1 张未升级牌",
-                        $"upgraded={upgradedBefore}->{CountUpgraded(run)}");
-                    break;
                 default:
                     report.Expect(run.Hp == hpBefore && run.Gold == goldBefore &&
                                   run.Deck.Count == deckBefore && run.Scrolls.Count == scrollsBefore,
                         $"随机事件：{eventId}/{opt.Id} 无事发生", "state unchanged");
                     break;
             }
+
+            report.Expect(CountUpgraded(run) == upgradedBefore,
+                $"随机事件：{eventId}/{opt.Id} 结算后不产生任何卡牌升级",
+                $"upgraded={upgradedBefore}->{CountUpgraded(run)}");
 
             // 继续前进：事件节点必须完成，并解锁下一层。
             int layer = node.Layer;

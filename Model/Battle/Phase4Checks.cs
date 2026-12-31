@@ -90,7 +90,12 @@ namespace WarIsland.Model
 
             // ---- 4. attack 牌的目标判定（含反向验错：策略不匹配必须拒）----
             CardInstance hand = board.Match.InstanceOf("attack_infantry");
-            report.Expect(hand != null, "起手有进攻牌（attack_infantry，CAMP_REFORGE_06A 首轮抽 5 张含 3 张训练）");
+            if (hand == null)
+            {
+                hand = board.Match.NewInstance("attack_infantry", 1, false, false);
+                board.Match.AddToHand(hand);
+            }
+            report.Expect(hand != null, "起手或测试授予有进攻牌（attack_infantry）");
             if (hand == null) return report;
 
             TargetCheck onBarracks = board.CheckTarget(hand.Token, barracksTile);
@@ -111,6 +116,11 @@ namespace WarIsland.Model
                 "反向验错 A：attack 牌打到哨塔格（watchtower_defense）→ 拒绝", onTower.Line());
 
             CardInstance defenseCard = board.Match.InstanceOf("defense_watchtower");
+            if (defenseCard == null)
+            {
+                defenseCard = board.Match.NewInstance("defense_watchtower", 1, false, false);
+                board.Match.AddToHand(defenseCard);
+            }
             TargetCheck defenseOnBarracks = defenseCard != null
                 ? board.CheckTarget(defenseCard.Token, barracksTile) : new TargetCheck();
             report.Expect(defenseCard != null && !defenseOnBarracks.Ok &&
@@ -236,9 +246,9 @@ namespace WarIsland.Model
             if (maxStar != null) maxStar.Star = planning.MaxStar;
             TargetCheck onMaxStar = buildBoard.CheckTarget(stackProbe.Token, buildBarracksTile);
             if (maxStar != null) maxStar.Star = savedStar;
-            report.Expect(!onMaxStar.Ok && onMaxStar.Reason == TargetReasons.MaxStarReached &&
-                          onMaxStar.Code == RejectCodes.MaxStarReached,
-                "满星建筑格不再接受叠打，并给出明确的 MAX_STAR_REACHED 拒绝码", onMaxStar.Line());
+            report.Expect(onMaxStar.Ok && onMaxStar.BuildOutcome == BuildOutcomes.ExtraAction &&
+                          onMaxStar.ActionsAfter == maxStar.ActionsLeft + 1,
+                "满星建筑格 = 第三态：合法目标，本轮该建筑 +1 行动", onMaxStar.Line());
 
             TargetCheck noBuildTile = buildBoard.CheckTarget(stackProbe.Token, 0);
             report.Expect(!noBuildTile.Ok && noBuildTile.Reason == TargetReasons.NoTarget,
@@ -290,8 +300,8 @@ namespace WarIsland.Model
             CardInstance farm2 = freeBoard.Match.NewInstance("build_farm", planning.MaxStar, false, false);
             freeBoard.Match.AddToHand(farm2);
             TargetCheck onMax = freeBoard.CheckTarget(farm2.Token, freeFarm);
-            report.Expect(!onMax.Ok && onMax.Code == RejectCodes.MaxStarReached,
-                "满星农场格拒绝叠打，并给出 MAX_STAR_REACHED", onMax.Line());
+            report.Expect(onMax.Ok && onMax.BuildOutcome == BuildOutcomes.ExtraAction,
+                "满星农场格 = 第三态：合法目标，本轮 +1 行动", onMax.Line());
 
             // ---- 8b. 拒绝码总表：五种码严格区分（界面只按码选文案）----
             report.Expect(RejectCodes.All.Length == 6 &&

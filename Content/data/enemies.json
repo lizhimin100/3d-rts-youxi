@@ -155,7 +155,10 @@
             "sentry_ambush"
           ]
         ]
-      }
+      },
+      "passives": [
+        "alert"
+      ]
     },
     {
       "id": "slime_medium",
@@ -226,7 +229,10 @@
             "slime_slam"
           ]
         ]
-      }
+      },
+      "passives": [
+        "slime_split"
+      ]
     },
     {
       "id": "slime_small_left",
@@ -292,7 +298,10 @@
             "slime_mucus_small"
           ]
         ]
-      }
+      },
+      "passives": [
+        "slime_split"
+      ]
     },
     {
       "id": "slime_small_right",
@@ -358,7 +367,10 @@
             "slime_mucus_small"
           ]
         ]
-      }
+      },
+      "passives": [
+        "slime_split"
+      ]
     },
     {
       "id": "gnoll_plunderer",
@@ -373,7 +385,8 @@
       "hp_min": 67,
       "hp_max": 70,
       "passives": [
-        "plunder"
+        "plunder",
+        "feed_on_war"
       ],
       "intent_pool": [
         {
@@ -481,7 +494,8 @@
       "hp_max": 112,
       "passives": [
         "plunder",
-        "rage"
+        "rage",
+        "bloodlust"
       ],
       "intent_pool": [
         {
@@ -726,6 +740,10 @@
             "bi_will"
           ]
         ]
+      },
+      "phase2": {
+        "hp_ratio": 0.5,
+        "note": "[TUNING_PLACEHOLDER] 半血二阶段框架占位：不锁血、不新增专属动作；二阶段效果待制作人拍板。"
       }
     },
     {
@@ -879,6 +897,1010 @@
           "action_desc_key": "enemy.gnoll_warlord.action.sunder"
         }
       ]
+    },
+    {
+      "id": "bandit_robber",
+      "name_key": "enemy.bandit_robber.name",
+      "desc_key": "enemy.bandit_robber.desc",
+      "defeat_bubble_key": "enemy.bandit_robber.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人掠夺者/豺狼人掠夺者.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 40,
+      "hp_max": 46,
+      "intent_pool": [
+        {
+          "intent_id": "robber_raid",
+          "intent_name_key": "enemy.bandit_robber.intent.robber_raid",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_robber",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_robber.bubble.robber_raid",
+          "action_desc_key": "enemy.bandit_robber.action.robber_raid"
+        },
+        {
+          "intent_id": "robber_fortify",
+          "intent_name_key": "enemy.bandit_robber.intent.robber_fortify",
+          "categories": [
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 1,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_robber.bubble.robber_fortify",
+          "action_desc_key": "enemy.bandit_robber.action.robber_fortify"
+        },
+        {
+          "intent_id": "robber_ambush",
+          "intent_name_key": "enemy.bandit_robber.intent.robber_ambush",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_robber",
+              "count": 4,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_robber.bubble.robber_ambush",
+          "action_desc_key": "enemy.bandit_robber.action.robber_ambush"
+        }
+      ],
+      "passives": [
+        "robbery"
+      ],
+      "script": {
+        "opening": [
+          "robber_raid",
+          "robber_fortify"
+        ],
+        "cycle": [
+          [
+            "robber_ambush"
+          ],
+          [
+            "robber_fortify",
+            "robber_raid"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 W04 土匪本体：保守血线 40~46；被动 robbery（进攻军队偷 min(10, 玩家金币)）。"
+    },
+    {
+      "id": "gray_mage",
+      "name_key": "enemy.gray_mage.name",
+      "desc_key": "enemy.gray_mage.desc",
+      "defeat_bubble_key": "enemy.gray_mage.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人萨满/豺狼人萨满.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 46,
+      "hp_max": 52,
+      "intent_pool": [
+        {
+          "intent_id": "mage_bolt",
+          "intent_name_key": "enemy.gray_mage.intent.mage_bolt",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "gray_mage",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gray_mage.bubble.mage_bolt",
+          "action_desc_key": "enemy.gray_mage.action.mage_bolt"
+        },
+        {
+          "intent_id": "mage_volley",
+          "intent_name_key": "enemy.gray_mage.intent.mage_volley",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "gray_mage",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gray_mage.bubble.mage_volley",
+          "action_desc_key": "enemy.gray_mage.action.mage_volley"
+        }
+      ],
+      "passives": [],
+      "script": {
+        "opening": [
+          "mage_bolt",
+          "mage_volley"
+        ],
+        "cycle": [
+          [
+            "mage_bolt"
+          ],
+          [
+            "mage_volley"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 W05 灰袍法师本体：保守血线 46~52；无专属被动。"
+    },
+    {
+      "id": "bandit_brigand",
+      "name_key": "enemy.bandit_brigand.name",
+      "desc_key": "enemy.bandit_brigand.desc",
+      "defeat_bubble_key": "enemy.bandit_brigand.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人掠夺者/豺狼人掠夺者.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 48,
+      "hp_max": 54,
+      "intent_pool": [
+        {
+          "intent_id": "brigand_raid",
+          "intent_name_key": "enemy.bandit_brigand.intent.brigand_raid",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_brigand",
+              "count": 3,
+              "star": 1
+            },
+            {
+              "unit_id": "bandit_scout",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_brigand.bubble.brigand_raid",
+          "action_desc_key": "enemy.bandit_brigand.action.brigand_raid"
+        },
+        {
+          "intent_id": "brigand_loot",
+          "intent_name_key": "enemy.bandit_brigand.intent.brigand_loot",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_brigand",
+              "count": 4,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_brigand.bubble.brigand_loot",
+          "action_desc_key": "enemy.bandit_brigand.action.brigand_loot"
+        }
+      ],
+      "passives": [
+        "reckless"
+      ],
+      "script": {
+        "opening": [
+          "brigand_raid",
+          "brigand_loot"
+        ],
+        "cycle": [
+          [
+            "brigand_raid"
+          ],
+          [
+            "brigand_loot"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 S01 强盗本体：保守血线 48~54；被动 reckless（自身小队造成 >0 本体伤害 → 下轮玩家 CP -1 且自身进攻 +1★）。"
+    },
+    {
+      "id": "gnoll_drummer",
+      "name_key": "enemy.gnoll_drummer.name",
+      "desc_key": "enemy.gnoll_drummer.desc",
+      "defeat_bubble_key": "enemy.gnoll_drummer.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人酋长/豺狼人酋长.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 55,
+      "hp_max": 60,
+      "intent_pool": [
+        {
+          "intent_id": "drummer_march",
+          "intent_name_key": "enemy.gnoll_drummer.intent.drummer_march",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_sentry",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gnoll_drummer.bubble.drummer_march",
+          "action_desc_key": "enemy.gnoll_drummer.action.drummer_march"
+        },
+        {
+          "intent_id": "drummer_rally",
+          "intent_name_key": "enemy.gnoll_drummer.intent.drummer_rally",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_sentry",
+              "count": 4,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gnoll_drummer.bubble.drummer_rally",
+          "action_desc_key": "enemy.gnoll_drummer.action.drummer_rally"
+        }
+      ],
+      "passives": [
+        "war_drum"
+      ],
+      "script": {
+        "opening": [
+          "drummer_march"
+        ],
+        "cycle": [
+          [
+            "drummer_rally"
+          ],
+          [
+            "drummer_march"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 S02 战鼓手本体：保守血线 55~60；被动 war_drum。"
+    },
+    {
+      "id": "gnoll_vanguard",
+      "name_key": "enemy.gnoll_vanguard.name",
+      "desc_key": "enemy.gnoll_vanguard.desc",
+      "defeat_bubble_key": "enemy.gnoll_vanguard.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人哨兵/豺狼人哨兵.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 3,
+      "hp_min": 62,
+      "hp_max": 66,
+      "intent_pool": [
+        {
+          "intent_id": "vanguard_charge",
+          "intent_name_key": "enemy.gnoll_vanguard.intent.vanguard_charge",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_vanguard",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gnoll_vanguard.bubble.vanguard_charge",
+          "action_desc_key": "enemy.gnoll_vanguard.action.vanguard_charge"
+        },
+        {
+          "intent_id": "vanguard_press",
+          "intent_name_key": "enemy.gnoll_vanguard.intent.vanguard_press",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_vanguard",
+              "count": 2,
+              "star": 1
+            },
+            {
+              "unit_id": "bandit_sentry",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gnoll_vanguard.bubble.vanguard_press",
+          "action_desc_key": "enemy.gnoll_vanguard.action.vanguard_press"
+        }
+      ],
+      "passives": [],
+      "script": {
+        "opening": [
+          "vanguard_charge"
+        ],
+        "cycle": [
+          [
+            "vanguard_press"
+          ],
+          [
+            "vanguard_charge"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 S02/S07 先锋本体：保守血线 62~66；无专属被动。"
+    },
+    {
+      "id": "alliance_rebel",
+      "name_key": "enemy.alliance_rebel.name",
+      "desc_key": "enemy.alliance_rebel.desc",
+      "defeat_bubble_key": "enemy.alliance_rebel.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人哨兵/豺狼人哨兵.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 3,
+      "hp_min": 70,
+      "hp_max": 78,
+      "intent_pool": [
+        {
+          "intent_id": "rebel_advance",
+          "intent_name_key": "enemy.alliance_rebel.intent.rebel_advance",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "rebel_legionary",
+              "count": 3,
+              "star": 1
+            },
+            {
+              "unit_id": "bandit_sentry",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.alliance_rebel.bubble.rebel_advance",
+          "action_desc_key": "enemy.alliance_rebel.action.rebel_advance"
+        },
+        {
+          "intent_id": "rebel_fortify",
+          "intent_name_key": "enemy.alliance_rebel.intent.rebel_fortify",
+          "categories": [
+            "attack",
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "rebel_legionary",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 1,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.alliance_rebel.bubble.rebel_fortify",
+          "action_desc_key": "enemy.alliance_rebel.action.rebel_fortify"
+        }
+      ],
+      "passives": [
+        "regular_army"
+      ],
+      "script": {
+        "opening": [
+          "rebel_advance",
+          "rebel_fortify"
+        ],
+        "cycle": [
+          [
+            "rebel_advance"
+          ],
+          [
+            "rebel_fortify"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 S04/S06/E03 叛军本体：保守血线 70~78；被动 regular_army。"
+    },
+    {
+      "id": "gnoll_shaman",
+      "name_key": "enemy.gnoll_shaman.name",
+      "desc_key": "enemy.gnoll_shaman.desc",
+      "defeat_bubble_key": "enemy.gnoll_shaman.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人萨满/豺狼人萨满.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 52,
+      "hp_max": 58,
+      "intent_pool": [
+        {
+          "intent_id": "shaman_bolt",
+          "intent_name_key": "enemy.gnoll_shaman.intent.shaman_bolt",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_chief",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gnoll_shaman.bubble.shaman_bolt",
+          "action_desc_key": "enemy.gnoll_shaman.action.shaman_bolt"
+        },
+        {
+          "intent_id": "shaman_curse",
+          "intent_name_key": "enemy.gnoll_shaman.intent.shaman_curse",
+          "categories": [
+            "debuff"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [],
+          "apply_statuses": [
+            {
+              "status_id": "fragile",
+              "stacks": 1,
+              "target": "player_army",
+              "scope": "this_round"
+            }
+          ],
+          "bubble_text_key": "enemy.gnoll_shaman.bubble.shaman_curse",
+          "action_desc_key": "enemy.gnoll_shaman.action.shaman_curse"
+        },
+        {
+          "intent_id": "shaman_smash",
+          "intent_name_key": "enemy.gnoll_shaman.intent.shaman_smash",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_chief",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.gnoll_shaman.bubble.shaman_smash",
+          "action_desc_key": "enemy.gnoll_shaman.action.shaman_smash"
+        }
+      ],
+      "passives": [],
+      "script": {
+        "opening": [
+          "shaman_bolt",
+          "shaman_curse"
+        ],
+        "cycle": [
+          [
+            "shaman_smash"
+          ],
+          [
+            "shaman_bolt"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 S05 萨满本体：保守血线 52~58；无专属被动。"
+    },
+    {
+      "id": "bandit_ringleader",
+      "name_key": "enemy.bandit_ringleader.name",
+      "desc_key": "enemy.bandit_ringleader.desc",
+      "defeat_bubble_key": "enemy.bandit_ringleader.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/豺狼人/豺狼人酋长/豺狼人酋长.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 4,
+      "hp_min": 120,
+      "hp_max": 128,
+      "intent_pool": [
+        {
+          "intent_id": "leader_raid",
+          "intent_name_key": "enemy.bandit_ringleader.intent.leader_raid",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_brigand",
+              "count": 2,
+              "star": 1
+            },
+            {
+              "unit_id": "bandit_scout",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_ringleader.bubble.leader_raid",
+          "action_desc_key": "enemy.bandit_ringleader.action.leader_raid"
+        },
+        {
+          "intent_id": "leader_press",
+          "intent_name_key": "enemy.bandit_ringleader.intent.leader_press",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "bandit_brigand",
+              "count": 3,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.bandit_ringleader.bubble.leader_press",
+          "action_desc_key": "enemy.bandit_ringleader.action.leader_press"
+        }
+      ],
+      "passives": [
+        "summon_minions"
+      ],
+      "script": {
+        "opening": [
+          "leader_raid"
+        ],
+        "cycle": [
+          [
+            "leader_press"
+          ],
+          [
+            "leader_raid"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 E03 强盗头子本体：保守血线 120~128；被动 summon_minions（第 2 轮起每 2 轮召 1 爪牙，总本体 ≤5）。"
+    },
+    {
+      "id": "large_slime_core",
+      "name_key": "enemy.large_slime_core.name",
+      "desc_key": "enemy.large_slime_core.desc",
+      "defeat_bubble_key": "enemy.large_slime_core.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/史莱姆/大型史莱姆/大型史莱姆_水.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 3,
+      "hp_min": 58,
+      "hp_max": 64,
+      "intent_pool": [
+        {
+          "intent_id": "large_slam",
+          "intent_name_key": "enemy.large_slime_core.intent.large_slam",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "large_slime",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.large_slime_core.bubble.large_slam",
+          "action_desc_key": "enemy.large_slime_core.action.large_slam"
+        },
+        {
+          "intent_id": "large_wall",
+          "intent_name_key": "enemy.large_slime_core.intent.large_wall",
+          "categories": [
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 1,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.large_slime_core.bubble.large_wall",
+          "action_desc_key": "enemy.large_slime_core.action.large_wall"
+        }
+      ],
+      "passives": [
+        "slime_card",
+        "slime_split"
+      ],
+      "script": {
+        "opening": [
+          "large_slam"
+        ],
+        "cycle": [
+          [
+            "large_wall"
+          ],
+          [
+            "large_slam"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 B02 大型史莱姆本体：保守血线 58~64；被动 slime_card + slime_split。"
+    },
+    {
+      "id": "slime_king",
+      "name_key": "enemy.slime_king.name",
+      "desc_key": "enemy.slime_king.desc",
+      "defeat_bubble_key": "enemy.slime_king.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/史莱姆/史莱姆老大/史莱姆老大.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 5,
+      "hp_min": 160,
+      "hp_max": 170,
+      "intent_pool": [
+        {
+          "intent_id": "king_slam",
+          "intent_name_key": "enemy.slime_king.intent.king_slam",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "large_slime",
+              "count": 2,
+              "star": 1
+            },
+            {
+              "unit_id": "medium_slime",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_king.bubble.king_slam",
+          "action_desc_key": "enemy.slime_king.action.king_slam"
+        },
+        {
+          "intent_id": "king_wall",
+          "intent_name_key": "enemy.slime_king.intent.king_wall",
+          "categories": [
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_king.bubble.king_wall",
+          "action_desc_key": "enemy.slime_king.action.king_wall"
+        }
+      ],
+      "passives": [
+        "slime_split",
+        "slime_card"
+      ],
+      "script": {
+        "opening": [
+          "king_slam"
+        ],
+        "cycle": [
+          [
+            "king_wall"
+          ],
+          [
+            "king_slam"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 B02 史莱姆之王 Boss 骨架：保守血线 160~170；不锁血、无吞噬。"
+    },
+    {
+      "id": "slime_medium_water",
+      "name_key": "enemy.slime_medium_water.name",
+      "desc_key": "enemy.slime_medium_water.desc",
+      "defeat_bubble_key": "enemy.slime_medium_water.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/史莱姆/中型史莱姆/中型史莱姆_水.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 42,
+      "hp_max": 44,
+      "intent_pool": [
+        {
+          "intent_id": "mwater_slam",
+          "intent_name_key": "enemy.slime_medium_water.intent.mwater_slam",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "medium_slime",
+              "count": 4,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_medium_water.bubble.mwater_slam",
+          "action_desc_key": "enemy.slime_medium_water.action.mwater_slam"
+        },
+        {
+          "intent_id": "mwater_wall",
+          "intent_name_key": "enemy.slime_medium_water.intent.mwater_wall",
+          "categories": [
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 1,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_medium_water.bubble.mwater_wall",
+          "action_desc_key": "enemy.slime_medium_water.action.mwater_wall"
+        }
+      ],
+      "passives": [
+        "slime_split"
+      ],
+      "script": {
+        "opening": [
+          "mwater_slam"
+        ],
+        "cycle": [
+          [
+            "mwater_wall"
+          ],
+          [
+            "mwater_slam"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 E02 中史莱姆·水：保守血线 42~44；被动 slime_split。"
+    },
+    {
+      "id": "slime_medium_rock",
+      "name_key": "enemy.slime_medium_rock.name",
+      "desc_key": "enemy.slime_medium_rock.desc",
+      "defeat_bubble_key": "enemy.slime_medium_rock.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/史莱姆/中型史莱姆/中型史莱姆_岩石.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 2,
+      "hp_min": 42,
+      "hp_max": 44,
+      "intent_pool": [
+        {
+          "intent_id": "mrock_slam",
+          "intent_name_key": "enemy.slime_medium_rock.intent.mrock_slam",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "medium_slime_rock",
+              "count": 4,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_medium_rock.bubble.mrock_slam",
+          "action_desc_key": "enemy.slime_medium_rock.action.mrock_slam"
+        },
+        {
+          "intent_id": "mrock_wall",
+          "intent_name_key": "enemy.slime_medium_rock.intent.mrock_wall",
+          "categories": [
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 1,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_medium_rock.bubble.mrock_wall",
+          "action_desc_key": "enemy.slime_medium_rock.action.mrock_wall"
+        }
+      ],
+      "passives": [
+        "slime_split"
+      ],
+      "script": {
+        "opening": [
+          "mrock_slam"
+        ],
+        "cycle": [
+          [
+            "mrock_wall"
+          ],
+          [
+            "mrock_slam"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 E02 中史莱姆·岩：保守血线 42~44；被动 slime_split。"
+    },
+    {
+      "id": "slime_large_leaf",
+      "name_key": "enemy.slime_large_leaf.name",
+      "desc_key": "enemy.slime_large_leaf.desc",
+      "defeat_bubble_key": "enemy.slime_large_leaf.defeat",
+      "faction": "bandit",
+      "icon_path": "res://美术/单位/史莱姆/大型史莱姆/大型史莱姆_树叶.png",
+      "start_block": 0,
+      "block_cap": 0,
+      "threat": 3,
+      "hp_min": 58,
+      "hp_max": 64,
+      "intent_pool": [
+        {
+          "intent_id": "mleaf_slam",
+          "intent_name_key": "enemy.slime_large_leaf.intent.mleaf_slam",
+          "categories": [
+            "attack"
+          ],
+          "weight": 1.0,
+          "spawn_units": [
+            {
+              "unit_id": "large_slime_leaf",
+              "count": 2,
+              "star": 1
+            }
+          ],
+          "spawn_towers": [],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_large_leaf.bubble.mleaf_slam",
+          "action_desc_key": "enemy.slime_large_leaf.action.mleaf_slam"
+        },
+        {
+          "intent_id": "mleaf_wall",
+          "intent_name_key": "enemy.slime_large_leaf.intent.mleaf_wall",
+          "categories": [
+            "defense"
+          ],
+          "weight": 1.0,
+          "spawn_units": [],
+          "spawn_towers": [
+            {
+              "unit_id": "enemy_defense_tower",
+              "count": 1,
+              "star": 1
+            }
+          ],
+          "apply_statuses": [],
+          "bubble_text_key": "enemy.slime_large_leaf.bubble.mleaf_wall",
+          "action_desc_key": "enemy.slime_large_leaf.action.mleaf_wall"
+        }
+      ],
+      "passives": [
+        "slime_split",
+        "slime_card"
+      ],
+      "script": {
+        "opening": [
+          "mleaf_slam"
+        ],
+        "cycle": [
+          [
+            "mleaf_wall"
+          ],
+          [
+            "mleaf_slam"
+          ]
+        ]
+      },
+      "note": "[TUNING_PLACEHOLDER] 第一章 E02 大史莱姆·叶：保守血线 58~64；被动 slime_split + slime_card。"
     }
-  ]
+  ],
+  "passive_params": {
+    "note": "BATON_06PD 第一章 10 被动可调参数（缺省即规格基线；制作人调参只改这里）。",
+    "alert_damage_mult": 0.5,
+    "feed_on_war_bonus_per_kill": 1,
+    "feed_on_war_unit": "bandit_plunderer",
+    "war_drum_attack_bonus": 2,
+    "robbery_gold_cap": 10,
+    "reckless_cp_penalty": 1,
+    "reckless_star_bonus": 1,
+    "reckless_star_cap": 3,
+    "regular_army_round_2star": 3,
+    "regular_army_round_3star": 5,
+    "slime_card_count": 2,
+    "summon_max_cores": 5,
+    "summon_every_rounds": 2,
+    "summon_start_round": 2,
+    "summon_count": 1,
+    "summon_minion_id": "bandit_robber",
+    "bloodlust_strength_per_strategy": 2
+  }
 }

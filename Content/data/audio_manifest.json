@@ -348,7 +348,7 @@
     },
     "slime_drop": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -361,7 +361,7 @@
     },
     "slime_intent": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -374,7 +374,7 @@
     },
     "slime_attack": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -387,7 +387,7 @@
     },
     "slime_defeat": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -400,7 +400,7 @@
     },
     "gnoll_drop": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -413,7 +413,7 @@
     },
     "gnoll_intent": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -426,7 +426,7 @@
     },
     "gnoll_attack": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -439,7 +439,7 @@
     },
     "gnoll_defeat": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -452,7 +452,7 @@
     },
     "iron_lord_drop": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -465,7 +465,7 @@
     },
     "iron_lord_intent": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -478,7 +478,7 @@
     },
     "iron_lord_attack": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -491,7 +491,7 @@
     },
     "iron_lord_defeat": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 1600,
@@ -548,7 +548,7 @@
     },
     "gnoll_hurt": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 3200,
@@ -561,7 +561,7 @@
     },
     "slime_hurt": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 3200,
@@ -574,7 +574,7 @@
     },
     "iron_lord_hurt": {
       "bus": "VO_ENEMY",
-      "db_offset": -8,
+      "db_offset": -9,
       "pitch_min": 1.0,
       "pitch_max": 1.0,
       "cooldown_ms": 3200,
@@ -584,14 +584,71 @@
         "res://Content/audio/vo_enemy/iron_lord_hurt_2.wav"
       ],
       "priority": 2
+    },
+    "rebel_drop": {
+      "bus": "VO_ENEMY",
+      "db_offset": -9,
+      "pitch_min": 1.0,
+      "pitch_max": 1.0,
+      "cooldown_ms": 1600,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/vo_enemy/rebel_drop_1.wav",
+        "res://Content/audio/vo_enemy/rebel_drop_2.wav"
+      ],
+      "priority": 2
+    },
+    "rebel_hurt": {
+      "bus": "VO_ENEMY",
+      "db_offset": -9,
+      "pitch_min": 1.0,
+      "pitch_max": 1.0,
+      "cooldown_ms": 3200,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/vo_enemy/rebel_hurt_1.wav",
+        "res://Content/audio/vo_enemy/rebel_hurt_2.wav"
+      ],
+      "priority": 2
+    },
+    "rebel_defeat": {
+      "bus": "VO_ENEMY",
+      "db_offset": -9,
+      "pitch_min": 1.0,
+      "pitch_max": 1.0,
+      "cooldown_ms": 1600,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/vo_enemy/rebel_defeat_1.wav",
+        "res://Content/audio/vo_enemy/rebel_defeat_2.wav"
+      ],
+      "priority": 5
+    },
+    "MAP_MARCH": {
+      "bus": "BGM",
+      "db_offset": -14,
+      "pitch_min": 1,
+      "pitch_max": 1,
+      "cooldown_ms": 0,
+      "max_polyphony": 1,
+      "variants": [
+        "res://Content/audio/bgm/MAP_MARCH_1.wav"
+      ]
     }
   },
   "voices": {
     "gnoll": "gnoll",
     "slime": "slime",
-    "iron_lord": "iron_lord"
+    "iron_lord": "iron_lord",
+    "rebel": "rebel",
+    "bandit": "rebel"
   },
   "weapons": {
     "alliance_crossbowman": "crossbow_twang"
+  },
+  "voice_duck": {
+    "db": -10,
+    "attack": 0.04,
+    "release": 0.45
   }
 }

@@ -73,6 +73,7 @@ var enchantment_effect := ""
 var target_mode := "none_global"
 ## 生命周期（Model 给：normal / exhaust / power / temp_free_this_turn）
 var lifecycle := "normal"
+var ethereal := false
 var star := 1
 ## 已锻造（BATON_13 营火）：卡名亮金 + `+` 尾缀；数值/费用仍以 Model 行为准。
 var upgraded := false
@@ -173,6 +174,7 @@ func setup(meta: Dictionary) -> void:
 	reason = String(meta.get("reason", "ok"))
 	target_mode = String(meta.get("target_mode", "none_global"))
 	lifecycle = String(meta.get("lifecycle", "normal"))
+	ethereal = bool(meta.get("ethereal", false))
 	star = int(meta.get("star", 1))
 	upgraded = bool(meta.get("upgraded", false))
 	free = bool(meta.get("free_this_turn", false))
@@ -237,6 +239,8 @@ func primary_info() -> Dictionary:
 	if lifecycle in ["exhaust", "power"]:
 		var key := "card.badge." + lifecycle
 		tags.append({"title": I18n.t(key), "desc": I18n.t(key + ".desc"), "color": "E8AA84"})
+	if ethereal:
+		tags.append({"title": I18n.t("card.badge.ethereal"), "desc": I18n.t("card.badge.ethereal.desc")})
 	if not playable and not preview and I18n.has("battle.reason." + reason):
 		tags.append({"title": I18n.t("hud.card.unavailable"), "desc": I18n.t("battle.reason." + reason), "color": "FF9886"})
 	return {"source": "card", "title": _title.text + "  " + "★".repeat(star),
@@ -330,10 +334,15 @@ func _apply_kind() -> void:
 	_type_bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	_type_bar.tooltip_text = ""
 	# 词条顶饰：power = 永久（整场常驻）/ exhaust = 废除（打出后进废牌堆）。
-	_crest.visible = lifecycle == "power" or lifecycle == "exhaust"
+	_crest.visible = ethereal or lifecycle in ["power", "exhaust"]
 	if _crest.visible:
 		_crest.mouse_filter = Control.MOUSE_FILTER_PASS
-		_crest_label.text = I18n.t("card.badge.exhaust" if lifecycle == "exhaust" else "card.badge.power")
+		var badges := PackedStringArray()
+		if lifecycle in ["power", "exhaust"]:
+			badges.append(I18n.t("card.badge." + lifecycle))
+		if ethereal:
+			badges.append(I18n.t("card.badge.ethereal"))
+		_crest_label.text = "·".join(badges)
 	_crest.tooltip_text = ""
 
 

@@ -784,9 +784,9 @@ namespace WarIsland.Model
                             knight.PopCountOf(1) == 4 && royal != null && royal.Id != knight.Id;
             BlueprintConfig bp = ctx.Planning.Blueprints;
             bool blueprintOk = bp != null && bp.SlotCount == 5 && bp.UsesPerRound == 1 &&
-                               bp.FirstRoundDiscount == 1;
+                               bp.FirstRoundDiscount == 0;
             report.Expect(actionsOk && moveOk && knightOk && blueprintOk,
-                "[P21] 04（每座 1 次行动 / 移动扣 1 次）+ KNIGHT_01（28/5/2/5.4/2.2/4）+ 蓝图（5 槽 1 次首轮 -1）回归",
+                "[P21] 04（每座 1 次行动 / 移动扣 1 次）+ KNIGHT_01（28/5/2/5.4/2.2/4）+ 蓝图（5 槽 1 次首轮无减免）回归",
                 $"actions={actionsOk} move={moveOk} knight={knightOk} blueprint={blueprintOk}");
         }
 

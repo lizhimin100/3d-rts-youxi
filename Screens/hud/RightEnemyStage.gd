@@ -319,7 +319,7 @@ func _build_probe(enemies: Array, allocation: Dictionary, phase: String) -> Stri
 
 
 func probe_text() -> String:
-	return _probe
+	return _probe + " " + bubble_probe()
 
 
 func is_single() -> bool:

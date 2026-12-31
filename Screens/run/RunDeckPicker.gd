@@ -1,7 +1,7 @@
 extends Control
-## 职责：可选择的完整牌组网格（商店删牌 / 营火锻造）—— 复用同一份卡面。
+## 职责：可选择的完整牌组网格（商店删牌 / 事件挑牌）—— 复用同一份卡面。
 ## 属于：Screens/run
-## 纪律：只做选择与确认；真正删牌 / 锻造由 RunRoot 调 Model。
+## 纪律：只做选择与确认；真正删牌 / 变化 / 附魔由 RunRoot 调 Model。
 
 signal card_confirmed(deck_index: int)
 ## BATON_F：多选（变化 2 张 / 连删）——一次把所有牌组下标交回。
@@ -54,7 +54,8 @@ func is_open() -> bool:
 	return _open
 
 
-## mode = remove / forge / enchant / transform；rows = RunState.RunDeck 行（带 index / can_upgrade）。
+## mode = remove / enchant / transform；rows = RunState.RunDeck 行（带 index）。
+## BATON_06B：forge（锻造预览）模式已随营火锻造移除。
 ## BATON_F：pick_count > 1 = 多选（按点选顺序回传）；filter_type / enchant_id 只用于筛选可挑的牌。
 func open(mode: String, rows: Array, planning: Dictionary, units_doc: Dictionary, all_vars: Dictionary,
 		pick_count: int = 1, filter_type: String = "", enchant_id: String = "") -> void:
@@ -66,8 +67,6 @@ func open(mode: String, rows: Array, planning: Dictionary, units_doc: Dictionary
 	_rows = []
 	for raw in rows:
 		var row: Dictionary = raw
-		if mode == "forge" and not bool(row.get("can_upgrade", false)):
-			continue
 		if not filter_type.is_empty() and String(row.get("card_type", "")) != filter_type:
 			continue
 		if mode == "enchant":
@@ -134,10 +133,6 @@ func _on_picked(index: int) -> void:
 	for i in range(_cards.size()):
 		_cards[i].call("set_selected", i == _selected)
 	selection_changed.emit(index)
-	# 锻造：点一张就直接进入「原卡 → + 卡」对比确认窗（营火需求就是点选后立刻预览）。
-	if _mode == "forge":
-		_on_confirm()
-		return
 	_confirm.disabled = false
 
 

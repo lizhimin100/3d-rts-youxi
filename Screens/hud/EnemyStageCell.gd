@@ -243,7 +243,9 @@ func chain_payload() -> Dictionary:
 	if int(e.get("block", 0)) > 0:
 		tags.append({"title": "%s ×%d" % [I18n.t("tooltip.enemy.block"), e.block],
 			"desc": I18n.t("tooltip.enemy.block_desc", {"cap": e.block_cap})})
-	var payload := {"source": "enemy", "dir": -1, "title_key": e.get("name_key", ""), "summary": action, "tags": tags}
+	var payload := {"source": "enemy", "dir": -1, "title_key": e.get("name_key", ""), "summary": I18n.t("tooltip.enemy.subtitle", {
+		"hp": e.get("hp", 0), "max": e.get("max_hp", 1), "threat": e.get("threat", 0)
+	}), "tags": tags}
 	_chain_sig = _sig
 	_chain_cache = payload
 	return payload

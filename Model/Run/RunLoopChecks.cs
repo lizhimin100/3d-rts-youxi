@@ -78,8 +78,8 @@ namespace WarIsland.Model
                 else if (rc.CardId == "general_war_cry") deckCry += 1;
                 else if (planning.Cards.TryGetValue(rc.CardId, out CardDef rcDef) && rcDef.Kind == CardKind.Build) deckBuild += 1;
             }
-            report.Expect(run.Deck.Count == 5 && deckTraining == 3 && deckDefense == 1 && deckCry == 1 && deckBuild == 0,
-                "CAMP_REFORGE_06A 初始牌组 = 3 训练 + 1 防守 + 1 战吼（无普通建造牌）",
+            report.Expect(run.Deck.Count == 8 && deckTraining == 2 && deckDefense == 1 && deckCry == 1 && deckBuild == 4,
+                "BATON_08 初始牌组 = 8 张（训练×2 + 防守×1 + 战吼×1 + 普通建造牌×4）",
                 $"deck={run.Deck.Count} 训{deckTraining}/防{deckDefense}/吼{deckCry}/建{deckBuild}");
             bool allBase = true;
             foreach (RunCard c in run.Deck) if (c.Upgraded) allBase = false;
@@ -209,8 +209,8 @@ namespace WarIsland.Model
                 report.Expect(rest.Ok && rest.Amount == Math.Min(24, 80 - hpBeforeRest) &&
                               run.Hp == hpBeforeRest + rest.Amount,
                     "休整按 24 回复（封顶 80）", $"hp={hpBeforeRest}->{run.Hp} +{rest.Amount}");
-                report.Expect(!run.RestAtCampfire().Ok && !run.ForgeAtCampfire(0).Ok,
-                    "营火二选一：休整后不能再锻造 / 再休整");
+                report.Expect(!run.RestAtCampfire().Ok && !run.ResearchAtCampfire("").Ok,
+                    "营火主行动二选一：休整后不能再休整 / 再科研（BATON_06B 无锻造）");
                 run.LeaveCampfire();
             }
 
@@ -239,8 +239,10 @@ namespace WarIsland.Model
                 "全部分支最终收束到唯一 Boss 节点", boss != null ? $"layer={boss.Layer}" : "不可达");
             if (boss != null)
             {
-                report.Expect(boss.LevelId == "level_t1_05_black_iron_lord",
-                    "第 9 层 Boss = 黑铁领主", boss.LevelId);
+                bool bossPoolOk = boss.LevelId == "level_t1_05_black_iron_lord"
+                    || run.Config.Map.Generator.BossLevels.Contains(boss.LevelId);
+                report.Expect(bossPoolOk,
+                    "第 9 层 Boss 来自第一章 Boss 遭遇池（B01 黑铁领主 / B02 史莱姆之王）", boss.LevelId);
                 run.BattleFinished("win", 80);
                 report.Expect(run.Finished && run.Victory && run.LayerReached == 9,
                     "击败黑铁领主 → 征服第一层胜利", $"finished={run.Finished} layer={run.LayerReached}");
@@ -269,64 +271,72 @@ namespace WarIsland.Model
             }
 
             // =============================================================
-            // ⑨ 营火锻造：未升级牌永久转 +，并带进后续战斗
+            // ⑨ BATON_06B：营火不再锻造（API 物理移除 / legacy 字段保留）；
+            //    免费工程整备可自由换装；旧存档的升级牌仍可带进战斗
             // =============================================================
-            var forgeRun = RunState.Create(cfg, planning, levels, scrolls, events, 13015);
-            RunNode forgeFire = RunNavigator.NavigateTo(forgeRun, n => n.Type == RunConfig.TypeCampfire, 70);
-            report.Expect(forgeFire != null && forgeRun.Campfire != null, "锻造用营火可抵达");
-            if (forgeRun.Campfire != null)
+            var campRun = RunState.Create(cfg, planning, levels, scrolls, events, 13015);
+            RunNode campFire = RunNavigator.NavigateTo(campRun, n => n.Type == RunConfig.TypeCampfire, 70);
+            report.Expect(campFire != null && campRun.Campfire != null, "营火可抵达（13015）");
+            report.Expect(typeof(RunState).GetMethod("ForgeAtCampfire") == null,
+                "BATON_06B：RunState.ForgeAtCampfire 已从正式 API 移除");
+            report.Expect(typeof(RunCampfireState).GetField("Forged") != null &&
+                          typeof(RunCampfireState).GetField("ForgedCardId") != null,
+                "BATON_06B：RunCampfireState.Forged / ForgedCardId legacy 字段保留（schema 兼容）");
+            if (campRun.Campfire != null)
             {
-                int forgeIndex = FirstUpgradable(forgeRun);
-                string forgeId = forgeIndex >= 0 ? forgeRun.Deck[forgeIndex].CardId : "";
-                report.Expect(forgeIndex >= 0 && forgeRun.ForgeAtCampfire(forgeIndex).Ok,
-                    "营火锻造：选一张未升级牌转为 + 版本", forgeId);
-                report.Expect(forgeRun.Deck[forgeIndex].Upgraded &&
-                              !forgeRun.DeckRows()[forgeIndex].CanUpgrade &&
-                              !forgeRun.ForgeAtCampfire(forgeIndex).Ok,
-                    "锻造后永久变 +，不能再锻同一张 / 同一营火只能行动一次");
-                List<DeckCardSpec> forgedDeck = forgeRun.BattleDeck();
-                report.Expect(forgedDeck[forgeIndex].Upgraded,
-                    "持久牌组把 + 状态带进战斗牌组副本", $"upgraded={forgedDeck[forgeIndex].Upgraded}");
-
-                // 单场隔离：黏液清零 / 废除的建造牌战后回归。
-                var notesDeck = new List<string>();
-                var battleBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5513,
-                    notesDeck, forgedDeck);
-                battleBoard.BeginPlanning();
-                report.Expect(CountZone(battleBoard.Match, forgeId, true) > 0,
-                    "战斗牌组里能找到已锻造的 + 牌", forgeId);
-                report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 0,
-                    "战斗开局没有临时牌（黏液）");
-                // CAMP_REFORGE_06A：普通建造牌不在正式牌组；用牌组里真实存在的废除牌「战吼」验证
-                // 单场废除不污染持久牌组、新遭遇重新初始化。
-                battleBoard.Match.AddCp(30);
-                CardInstance cryInst = battleBoard.Match.NewInstance("general_war_cry", 1, false, false);
-                battleBoard.Match.AddToHand(cryInst);
-                int exhaustBefore = battleBoard.Match.Exhaust.Count;
-                PlayResult cryPlay = battleBoard.PlayAt(cryInst.Token, 0);
-                report.Expect(cryPlay.Ok && battleBoard.Match.Exhaust.Count == exhaustBefore + 1,
-                    "战斗中打出一张废除牌（战吼：生命周期 = 废除）", $"ok={cryPlay.Ok} exhaust={battleBoard.Match.Exhaust.Count}");
-                report.Expect(CountZone(battleBoard.Match, "general_war_cry", null) > 0 &&
-                              battleBoard.Match.Exhaust.Count > 0,
-                    "废除牌真的进了废牌堆");
-                battleBoard.Match.AddCardToDiscard("status_slime", 1);
-                report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 1,
-                    "敌方意图塞入黏液 → 只进战斗弃牌堆");
-
-                var cleanBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5514,
-                    new List<string>(), forgedDeck);
-                cleanBoard.BeginPlanning();
-                report.Expect(CountZone(cleanBoard.Match, "status_slime", null) == 0,
-                    "下一场战斗：黏液自动清零、不污染持久牌组");
-                report.Expect(CountZone(cleanBoard.Match, "general_war_cry", null) == 1 &&
-                              cleanBoard.Match.Exhaust.Count == 0,
-                    "下一场战斗：上一场废除的战吼正常回归手牌（新遭遇不继承废除状态）",
-                    $"cry={CountZone(cleanBoard.Match, "general_war_cry", null)} exhaust={cleanBoard.Match.Exhaust.Count}");
-                report.Expect(CountZone(cleanBoard.Match, forgeId, true) > 0,
-                    "下一场战斗：锻造 + 状态仍在");
-                report.Expect(forgeRun.Deck.Count == forgeRun.BattleDeck().Count && forgeRun.Deck.Count >= 1,
-                    "持久牌组本身没有被单场战斗改写", $"deck={forgeRun.Deck.Count}");
+                report.Expect(typeof(RunState).GetMethod("CampfireEquipBlueprint") == null &&
+                              typeof(RunState).GetMethod("CampfireUnequipBlueprint") == null &&
+                              typeof(RunState).GetMethod("CampfireSwapBlueprints") == null &&
+                              campRun.Campfire.PrepActions == 0,
+                    "BATON_08：营火工程整备已退役（无装配 API，PrepActions 恒 0）");
+                RunActionResult restNow = campRun.RestAtCampfire();
+                report.Expect(restNow.Ok && campRun.Campfire.Rested && campRun.CampfireActed &&
+                              campRun.Campfire.PrepActions == 0,
+                    "营火主行动：休整可用，且无工程整备动作",
+                    $"rest={restNow.Ok} heal={restNow.Amount}");
+                campRun.LeaveCampfire();
             }
+
+            // legacy：旧存档里已升级的牌（+）仍可进入战斗（BattleDeck 保留 upgraded 字段）
+            campRun.Deck[0].Upgraded = true;
+            string forgeId = campRun.Deck[0].CardId;
+            List<DeckCardSpec> forgedDeck = campRun.BattleDeck();
+            report.Expect(forgedDeck[0].Upgraded,
+                "旧存档的 + 牌仍能写入战斗牌组副本", $"upgraded={forgedDeck[0].Upgraded}");
+            var notesDeck = new List<string>();
+            var battleBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5513,
+                notesDeck, forgedDeck);
+            battleBoard.BeginPlanning();
+            report.Expect(CountZone(battleBoard.Match, forgeId, true) > 0,
+                "战斗牌组里能找到旧存档的 + 牌", forgeId);
+            report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 0,
+                "战斗开局没有临时牌（黏液）");
+            battleBoard.Match.AddCp(30);
+            CardInstance cryInst = battleBoard.Match.NewInstance("general_war_cry", 1, false, false);
+            battleBoard.Match.AddToHand(cryInst);
+            int exhaustBefore = battleBoard.Match.Exhaust.Count;
+            PlayResult cryPlay = battleBoard.PlayAt(cryInst.Token, 0);
+            report.Expect(cryPlay.Ok && battleBoard.Match.Exhaust.Count == exhaustBefore + 1,
+                "战斗中打出一张消耗牌（战吼：生命周期 = 消耗）", $"ok={cryPlay.Ok} exhaust={battleBoard.Match.Exhaust.Count}");
+            report.Expect(CountZone(battleBoard.Match, "general_war_cry", null) > 0 &&
+                          battleBoard.Match.Exhaust.Count > 0,
+                "消耗牌真的进了消耗堆");
+            battleBoard.Match.AddCardToDiscard("status_slime", 1);
+            report.Expect(CountZone(battleBoard.Match, "status_slime", null) == 1,
+                "敌方意图塞入黏液 → 只进战斗弃牌堆");
+            var cleanBoard = BoardSession.Create(planning, units, shellDict, layoutDict, 5514,
+                new List<string>(), forgedDeck);
+            cleanBoard.BeginPlanning();
+            report.Expect(CountZone(cleanBoard.Match, "status_slime", null) == 0,
+                "下一场战斗：黏液自动清零、不污染持久牌组");
+            report.Expect(CountZone(cleanBoard.Match, "general_war_cry", null) == 1 &&
+                          cleanBoard.Match.Exhaust.Count == 0,
+                "下一场战斗：上一场消耗的战吼正常回归手牌（新遭遇不继承消耗状态）",
+                $"cry={CountZone(cleanBoard.Match, "general_war_cry", null)} exhaust={cleanBoard.Match.Exhaust.Count}");
+            report.Expect(CountZone(cleanBoard.Match, forgeId, true) > 0,
+                "下一场战斗：legacy + 状态仍在");
+            report.Expect(campRun.Deck.Count == campRun.BattleDeck().Count && campRun.Deck.Count >= 1,
+                "持久牌组本身没有被单场战斗改写", $"deck={campRun.Deck.Count}");
 
             // =============================================================
             // ⑩ 第二次商店：删牌 50 → 75

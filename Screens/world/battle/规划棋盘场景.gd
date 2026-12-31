@@ -237,9 +237,9 @@ func mini_tower_first() -> String:
 	return "key=none"
 
 
-func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}) -> void:
+func set_build_aim(empty: Array, stack: Array, hover: int, preview: Dictionary = {}, empower: Array = []) -> void:
 	if board != null and is_instance_valid(board):
-		board.call("set_build_aim", empty, stack, hover, preview)
+		board.call("set_build_aim", empty, stack, hover, preview, empower)
 
 
 func clear_build_aim() -> void:
@@ -263,6 +263,35 @@ func building_aim_text() -> String:
 	if board != null and is_instance_valid(board):
 		return String(board.call("building_aim_report"))
 	return "from=0 to=0 op=none valid=0"
+
+
+## BATON_09A：统一建筑选择目标高亮（数据全部来自 Model CampaignSelectionTargets）。
+func set_building_selection(data: Dictionary) -> void:
+	if board != null and is_instance_valid(board):
+		board.call("set_building_selection", data)
+
+
+func clear_building_selection() -> void:
+	if board != null and is_instance_valid(board):
+		board.call("clear_building_selection")
+
+
+func selection_marker_screen_pos(tile: int, overlap: bool) -> Vector2:
+	if board == null or not is_instance_valid(board) or camera == null:
+		return Vector2(-1.0, -1.0)
+	var cam: Camera3D = camera.get("camera")
+	if cam == null:
+		return Vector2(-1.0, -1.0)
+	var w: Vector3 = board.call("selection_marker_world_pos", tile, overlap)
+	if w == Vector3.INF:
+		return Vector2(-1.0, -1.0)
+	return cam.unproject_position(w)
+
+
+func building_selection_text() -> String:
+	if board != null and is_instance_valid(board):
+		return String(board.call("selection_ops_report"))
+	return "sel=0 on=0 act_left=0 move=0 swap=0 merge=0 merge_warn=0 active=0 overlap=0 gold=0 dashed=0 arrows=0 converge=0 crosshair=0 warn_ring=0"
 
 
 ## CAMP_REFORGE_04：建筑行动标记探针（由建筑层在每次 rebuild 时量）。

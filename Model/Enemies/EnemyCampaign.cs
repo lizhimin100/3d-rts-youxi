@@ -109,6 +109,8 @@ namespace WarIsland.Model
                 // BATON_12：下回合状态 + 敌方延迟 Debuff（与手动局同一顺序）。
                 player.BeginRound();
                 enemies.FlushPendingDebuffs(player);
+                int cpPenalty = enemies.ConsumeCpPenalty();
+                if (cpPenalty > 0) board.Match.ApplyCpPenalty(cpPenalty);
                 CampaignRun.CountBuildCards(board, result, true);
                 int handAtStart = board.Match.Hand.Count;
                 ScriptedPlanner.Plan(board);
@@ -168,6 +170,9 @@ namespace WarIsland.Model
                     if (k.KillerSide == 1 && k.KillerPlunder && !k.VictimIsTower) plunder += 1;
                 }
                 if (plunder > 0) enemies.AddPlunderKills(plunder);
+                // BATON_06PD：feed_on_war 击杀记账 + reckless 触发判定（与手动局同一条规则）。
+                enemies.RecordKills(battle.Kills);
+                enemies.NotifyRoundOutcome(1, battle.SurvivingOwnerCores(1));
 
                 // ④ 结算：只产出"可分伤点数"，不扣敌基地血（敌人血在本体上）。
                 RoundResult rr = RoundResolver.Settle(ri, round.Label, battle, tuning,
@@ -192,6 +197,8 @@ namespace WarIsland.Model
                         if (!ar.Ok) result.Notes.Add("分伤被拒：" + ar.Reason);
                     }
                 }
+                // BATON_06PD：本轮结算后召唤爪牙（下一轮正常组装）。
+                enemies.ResolveRoundEnd();
                 result.RoundResults.Add(rr);
                 result.PlayerBaseDamageDealt += rr.PlayerBaseDamageApplied;
                 result.PlayerBaseDamageTaken += rr.EnemyBaseDamageApplied;

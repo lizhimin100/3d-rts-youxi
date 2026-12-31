@@ -27,6 +27,7 @@ const EVENTS_JSON := "res://Content/data/events.json"
 @onready var _map: Control = %MapScreen
 @onready var _shop: Control = %ShopScreen
 @onready var _campfire: Control = %CampfireScreen
+@onready var _chest: Control = %ChestScreen
 @onready var _event: Control = %EventScreen
 @onready var _reward: Control = %RewardOverlay
 ## BATON_A：战后三选一卡牌奖励的独立居中弹窗（本文件只发意图，卡牌入袋规则在 Model）。
@@ -37,8 +38,6 @@ const EVENTS_JSON := "res://Content/data/events.json"
 @onready var _battle_slot: Node = %BattleSlot
 ## BATON_H2：只读大地图浮层（独立 CanvasLayer：战斗场景里 RunLayer 隐藏时它照样能开）。
 @onready var _map_overlay: Control = %MapOverlay
-## BATON_H2：全局虚幻锻锤升级演出（营火 / 事件 / 任意升级入口共用这一份）。
-@onready var _upgrade_fx: Control = %UpgradeFx
 ## BATON_05A：长局层自己的右→左黑幕转场（地图↔战斗 / 战利品→地图 等场景切换）。
 @onready var _transition: Control = %SceneTransition
 ## BATON_15B：金币旁**唯一**那组 3 槽卷轴栏。地图 / 商店 / 营火挂在长局顶栏上，
@@ -73,7 +72,7 @@ var _data_ok := false
 ## BATON_H2：只读地图浮层是否打开；战斗内打开时由它负责暂停 / 恢复。
 var _map_open := false
 var _map_paused_tree := false
-## BATON_H2：升级演出（1.1~1.3s）期间的阻塞标志：演出没播完，营火/事件不刷新界面。
+## BATON_06B：锻造/升级演出已退出正式 UI（字段保留仅兼容旧探针字符串）。
 var _upgrade_playing := false
 
 ## 截图 / 自检探针（shot_runner 读场景属性）。
@@ -97,6 +96,9 @@ var deck_probe := ""
 var map_overlay_probe := ""
 var upgrade_probe := ""
 var event_tip_probe := ""
+## BATON_06B：宝箱房 / 营火整备实时读数（shot 断言读它）。
+var chest_probe := ""
+var campfire_probe := ""
 ## CAMP_REFORGE_06B：正式奖励候选全集 / 当前商店货架读数（普通建造牌退出正式获取渠道的实景证据；数据来自 Model）。
 var pool_probe := ""
 ## BATON_05A：战利品页背景（"battle" = 仍压在战斗竞技场上；"map" = 地图；"" = 无）。
@@ -271,8 +273,6 @@ func _wire() -> void:
 	_card_modal.connect("skip_requested", _on_reward_skip)
 	_card_modal.connect("deck_hit", _on_reward_deck_hit)
 	_card_modal.connect("closed", _on_card_modal_closed)
-	if _upgrade_fx != null and is_instance_valid(_upgrade_fx):
-		_upgrade_fx.connect("finished", _on_upgrade_finished)
 	if _map_overlay != null and is_instance_valid(_map_overlay):
 		_map_overlay.connect("closed", _on_map_overlay_closed)
 	_shop.connect("buy_requested", _on_shop_buy)
@@ -281,10 +281,11 @@ func _wire() -> void:
 	_shop.connect("remove_requested", _on_shop_remove)
 	_shop.connect("leave_requested", _on_shop_leave)
 	_campfire.connect("rest_requested", _on_campfire_rest)
-	_campfire.connect("forge_pick_requested", _on_campfire_forge)
-	_campfire.connect("forge_confirmed", _on_forge_confirmed)
 	_campfire.connect("tech_researched", _on_campfire_tech)
 	_campfire.connect("leave_requested", _on_campfire_leave)
+	_chest.connect("choice_requested", _on_chest_choice)
+	_chest.connect("skip_requested", _on_chest_skip)
+	_chest.connect("leave_requested", _on_chest_leave)
 	_run_end.connect("restart_requested", _on_restart)
 	_deck_picker.connect("card_confirmed", _on_picker_confirmed)
 	_deck_picker.connect("cards_confirmed", _on_picker_cards_confirmed)
@@ -473,8 +474,11 @@ func _probe_update() -> void:
 		deck_probe = String(_topbar.call("deck_shake_probe"))
 	if _map_overlay != null and is_instance_valid(_map_overlay) and _map_overlay.has_method("probe_text"):
 		map_overlay_probe = String(_map_overlay.call("probe_text"))
-	if _upgrade_fx != null and is_instance_valid(_upgrade_fx) and _upgrade_fx.has_method("probe_text"):
-		upgrade_probe = String(_upgrade_fx.call("probe_text"))
+	upgrade_probe = ""
+	if _campfire != null and is_instance_valid(_campfire) and _campfire.has_method("probe_text"):
+		campfire_probe = String(_campfire.call("probe_text"))
+	if _chest != null and is_instance_valid(_chest) and _chest.has_method("probe_text"):
+		chest_probe = String(_chest.call("probe_text"))
 	if _event != null and is_instance_valid(_event) and _event.has_method("tip_probe"):
 		event_tip_probe = String(_event.call("tip_probe"))
 	var modal_open := 0
@@ -497,7 +501,25 @@ func _probe_update() -> void:
 		battle_alive, map_vis, 1 if bool(_reward.call("is_open")) else 0, modal_open]
 	run_transition_probe = String(_transition.call("probe")) \
 		if _transition != null and is_instance_valid(_transition) else ""
-	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d map_open=%d upgrade=%d event_tip=%d" % [
+	var chest_vis := 1 if (_chest != null and is_instance_valid(_chest) and _chest.visible) else 0
+	var chest_pick := 0
+	var chest_res := 0
+	var chest_eq := -1
+	var chest_info: Variant = _info.get("chest", null)
+	if chest_info is Dictionary:
+		var cdict: Dictionary = chest_info
+		chest_pick = 1 if not String(cdict.get("picked_card_id", "")).is_empty() else 0
+		chest_res = 1 if bool(cdict.get("resolved", false)) else 0
+		chest_eq = -1
+	var camp_res := 0
+	var camp_prep := 0
+	var camp_info: Variant = _info.get("campfire", null)
+	if camp_info is Dictionary:
+		var fdict: Dictionary = camp_info
+		camp_res = 1 if bool(fdict.get("researched", false)) else 0
+		camp_prep = int(fdict.get("prep_actions", 0))
+	var camp_prep_open := 0
+	run_probe = "hp=%d max=%d gold=%d layer=%d layers=%d deck=%d finished=%d victory=%d reward=%d choices=%d scrolls=%d shop=%d sold=%d removed=%d campfire=%d rested=%d forged=%d end=%d battle=%d phase=%s hand=%d picker_sel=%d event=%d resolved=%d event_id=%s scroll_menu=%d mount=%s tick=%d modal=%d tech=%d tbuy=%d map_open=%d upgrade=%d event_tip=%d chest=%d chest_pick=%d chest_res=%d chest_eq=%d research=%d prep=%d prep_open=%d" % [
 		int(_info.get("hp", 0)), int(_info.get("max_hp", 1)), int(_info.get("gold", 0)),
 		_display_layer(), int(_info.get("layers", 9)),
 		int(_info.get("deck_count", 0)),
@@ -515,7 +537,8 @@ func _probe_update() -> void:
 		_shop_tech_sold(),
 		1 if _map_open else 0,
 		1 if _upgrade_playing else 0,
-		1 if event_tip_probe.begins_with("tip=1") else 0]
+		1 if event_tip_probe.begins_with("tip=1") else 0,
+		chest_vis, chest_pick, chest_res, chest_eq, camp_res, camp_prep, camp_prep_open]
 
 
 ## BATON_E：商店里已经买走的科技格数（probe 用，避免和卡牌 else "sold=" 混读）。
@@ -533,7 +556,12 @@ func _shop_tech_sold() -> int:
 	return n
 
 
+func _exit_tree() -> void:
+	if AudioManager.current == "MAP_MARCH":
+		AudioManager.transition("")
+
 func _show_map() -> void:
+	AudioManager.transition("MAP_MARCH")
 	_run_layer.visible = true
 	if _topbar != null and is_instance_valid(_topbar):
 		_topbar.visible = true
@@ -541,6 +569,7 @@ func _show_map() -> void:
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = false
+	_chest.visible = false
 	_event.visible = false
 	_run_end.visible = false
 	_map.call("set_map", _info)
@@ -621,6 +650,7 @@ func _show_shop() -> void:
 	_map.visible = true
 	_shop.visible = true
 	_campfire.visible = false
+	_chest.visible = false
 	_event.visible = false
 	_shop.call("set_shop", _info, _planning, _units, _card_vars, _scroll_meta)
 	_refresh_topbar(true)
@@ -635,8 +665,25 @@ func _show_campfire() -> void:
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = true
+	_chest.visible = false
 	_event.visible = false
 	_campfire.call("set_campfire", _info, _planning, _units, _card_vars)
+	_refresh_topbar(true)
+	_probe_update()
+
+
+## BATON_06B：宝箱房（金币 + 未拥有蓝图三选一 → 装配 / 存库）。
+func _show_chest() -> void:
+	_run_layer.visible = true
+	if _topbar != null and is_instance_valid(_topbar):
+		_topbar.visible = true
+	_reward_backdrop = ""
+	_map.visible = true
+	_shop.visible = false
+	_campfire.visible = false
+	_event.visible = false
+	_chest.visible = true
+	_chest.call("set_chest", _info, _planning)
 	_refresh_topbar(true)
 	_probe_update()
 
@@ -649,6 +696,7 @@ func _show_event() -> void:
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = false
+	_chest.visible = false
 	_event.visible = true
 	_event.call("set_event", _info, _planning, _units, _card_vars, _events_doc)
 	_event.call("refresh", _info)
@@ -671,7 +719,7 @@ func _on_node_selected(node_id: int) -> void:
 	match kind:
 		"battle":
 			_start_battle(String(enter.get("level_id", "")), String(enter.get("node_type", "")))
-		"shop", "campfire", "event":
+		"shop", "campfire", "event", "chest":
 			_play_run_transition(_enter_room.bind(kind))
 
 
@@ -681,6 +729,7 @@ func _enter_room(kind: String) -> void:
 		"shop": _show_shop()
 		"campfire": _show_campfire()
 		"event": _show_event()
+		"chest": _show_chest()
 
 
 # ===========================================================================
@@ -729,6 +778,8 @@ func _force_clear_popups() -> void:
 		_shop.call("force_clear_popups")
 	if _campfire != null and is_instance_valid(_campfire) and _campfire.has_method("force_clear_popups"):
 		_campfire.call("force_clear_popups")
+	if _chest != null and is_instance_valid(_chest) and _chest.has_method("force_clear_popups"):
+		_chest.call("force_clear_popups")
 	if _card_modal != null and is_instance_valid(_card_modal) and _card_modal.has_method("force_clear_popups"):
 		_card_modal.call("force_clear_popups")
 	if _battle != null and is_instance_valid(_battle) and _battle.has_method("force_clear_popups"):
@@ -768,7 +819,7 @@ func _sync_battle_proxies() -> void:
 	b07_phase = str(_battle.get("phase_name"))
 	b07_battle_phase = str(_battle.get("battle_phase"))
 	b07_built_count = int(_battle.get("built_count"))
-	b07_blueprint_probe = str(_battle.get("blueprint_probe"))
+	b07_blueprint_probe = ""
 	b07_hand_probe = str(_battle.get("hand_probe"))
 	b07_production_probe = str(_battle.get("production_probe"))
 	b07_planned_towers = int(_battle.get("planned_towers"))
@@ -888,6 +939,7 @@ func _show_reward_over_battle() -> void:
 	_map.visible = false
 	_shop.visible = false
 	_campfire.visible = false
+	_chest.visible = false
 	_event.visible = false
 	_run_end.visible = false
 	_deck_picker.visible = false
@@ -1083,29 +1135,6 @@ func _finish_reward_leave() -> void:
 
 
 # ===========================================================================
-# BATON_H2 全局虚幻锻锤升级演出（营火 / 事件共用；未来商店 / 奖励升级也走这里）
-# ===========================================================================
-func _play_upgrade_fx(card_id: String) -> void:
-	if card_id.is_empty():
-		return
-	if _upgrade_fx == null or not is_instance_valid(_upgrade_fx):
-		return
-	if bool(_upgrade_fx.call("is_playing")):
-		return
-	var anchor := Rect2()
-	if _topbar != null and _topbar.has_method("deck_anchor_rect"):
-		anchor = _topbar.call("deck_anchor_rect") as Rect2
-	_upgrade_playing = true
-	_upgrade_fx.call("play", card_id, _planning, _units, _card_vars, anchor)
-	_probe_update()
-
-
-func _on_upgrade_finished() -> void:
-	_upgrade_playing = false
-	_probe_update()
-
-
-# ===========================================================================
 # 商店
 # ===========================================================================
 func _on_shop_buy(slot: int) -> void:
@@ -1180,11 +1209,6 @@ func _on_campfire_rest() -> void:
 	_show_campfire()
 
 
-func _on_campfire_forge() -> void:
-	_picker_context = "campfire_forge"
-	_deck_picker.call("open", "forge", _info.get("deck", []), _planning, _units, _card_vars)
-
-
 func _on_picker_selection(_index: int) -> void:
 	_probe_update()
 
@@ -1201,10 +1225,6 @@ func _on_picker_confirmed(deck_index: int) -> void:
 			_shop.call("show_toast", _reason_text(String(res.get("reason", ""))))
 		_refresh_all()
 		_show_shop()
-	elif _picker_context == "campfire_forge":
-		var row := _deck_row(deck_index)
-		if not row.is_empty():
-			_campfire.call("show_compare", row, _planning, _units, _card_vars)
 	elif _picker_context == "event_pick":
 		var pending := _event_pending_option
 		_picker_context = ""
@@ -1225,26 +1245,7 @@ func _on_picker_cards_confirmed(indices: Array) -> void:
 	_picker_context = ""
 
 
-func _on_forge_confirmed(deck_index: int) -> void:
-	# 升级前的那一行（牌组快照）—— 升级演出要用它做"原卡"卡面。
-	var before_row := _deck_row(deck_index)
-	var res: Dictionary = _mdl.call("RunCampfireForge", _handle, deck_index)
-	_info = res
-	if bool(res.get("ok", false)):
-		var card_id := String(res.get("card_id", ""))
-		if card_id.is_empty():
-			card_id = String(before_row.get("card_id", ""))
-		_campfire.call("show_toast", I18n.t("run.campfire.forge.done", {
-			"name": I18n.t("card." + card_id)}), 1.5)
-		# BATON_H2：营火锻造 → 全局虚幻锻锤升级演出（与事件升级共用同一份）。
-		_play_upgrade_fx(card_id)
-	else:
-		_campfire.call("show_toast", _reason_text(String(res.get("reason", ""))))
-	_refresh_all()
-	_show_campfire()
-
-
-## BATON_E：营火第三选 —— 付费研究（选择器回传 tech_id）。
+## 营火主行动之二：免费科研（选择器回传 tech_id）。
 func _on_campfire_tech(tech_id: String) -> void:
 	var res: Dictionary = _mdl.call("RunCampfireResearch", _handle, tech_id)
 	_info = res
@@ -1257,6 +1258,7 @@ func _on_campfire_tech(tech_id: String) -> void:
 	_show_campfire()
 
 
+## BATON_06B 工程整备：把图纸库蓝图装到槽位（免费、不占主行动；休整/科研前后均可）。
 func _on_campfire_leave() -> void:
 	_play_run_transition(_finish_campfire_leave)
 
@@ -1274,6 +1276,38 @@ func _deck_row(index: int) -> Dictionary:
 		if int(row.get("index", -1)) == index:
 			return row
 	return {}
+
+
+# ===========================================================================
+# BATON_06B：宝箱房（选蓝图 → 装配到 1–5 槽 / 存入图纸库）
+# ===========================================================================
+func _on_chest_choice(index: int) -> void:
+	var res: Dictionary = _mdl.call("RunChestChoose", _handle, index)
+	_info = res
+	if not bool(res.get("ok", false)):
+		_chest.call("show_toast", _reason_text(String(res.get("reason", ""))))
+	_refresh_all()
+	_show_chest()
+
+
+func _on_chest_skip() -> void:
+	var res: Dictionary = _mdl.call("RunChestSkip", _handle)
+	_info = res
+	if not bool(res.get("ok", false)):
+		_chest.call("show_toast", _reason_text(String(res.get("reason", ""))))
+	_refresh_all()
+	_show_chest()
+
+
+func _on_chest_leave() -> void:
+	_play_run_transition(_finish_chest_leave)
+
+
+func _finish_chest_leave() -> void:
+	var res: Dictionary = _mdl.call("RunChestLeave", _handle)
+	_info = res
+	_refresh_all()
+	_show_map()
 
 
 # ===========================================================================
@@ -1355,33 +1389,8 @@ func _apply_event_result(index: int, res: Dictionary) -> void:
 	_event_pending_option = -1
 	_scroll_sig = ""
 	_event.call("refresh", _info)
-	# BATON_H2：事件里的「锻造 / 随机升级」→ 与营火同一支虚幻锻锤演出。
-	if _event_option_upgrades(index):
-		var ev_snap: Variant = res.get("event", {})
-		if ev_snap is Dictionary:
-			var cid := String((ev_snap as Dictionary).get("result_card_id", ""))
-			if not cid.is_empty():
-				_play_upgrade_fx(cid)
 	_refresh_topbar(true)
 	_probe_update()
-
-
-## 当前事件的选择项是否是"升级卡牌"（只读 events.json 的 upgrade_card / random_upgrade_card）。
-func _event_option_upgrades(index: int) -> bool:
-	if _events_doc.is_empty() or index < 0:
-		return false
-	var ev: Dictionary = _info.get("event", {})
-	var event_id := String(ev.get("event_id", ""))
-	for raw in _events_doc.get("events", []):
-		var row: Dictionary = raw
-		if String(row.get("id", "")) != event_id:
-			continue
-		var opts: Array = row.get("options", [])
-		if index >= opts.size():
-			return false
-		var opt: Dictionary = opts[index]
-		return bool(opt.get("upgrade_card", false)) or bool(opt.get("random_upgrade_card", false))
-	return false
 
 
 func _on_event_continue() -> void:
@@ -1414,6 +1423,7 @@ func _show_run_end() -> void:
 	_map.visible = true
 	_shop.visible = false
 	_campfire.visible = false
+	_chest.visible = false
 	_event.visible = false
 	_run_end.visible = true
 	_run_end.call("open", _info, _planning, bool(_info.get("victory", false)))
@@ -1592,16 +1602,6 @@ func map_overlay_open() -> bool:
 	return _map_open
 
 
-## 播一次升级演出（默认用一张真实存在 upgrade 段的卡：attack_infantry）。
-func debug_play_upgrade(card_id: String = "attack_infantry") -> bool:
-	_play_upgrade_fx(card_id)
-	return _upgrade_playing
-
-
-func upgrade_playing() -> bool:
-	return _upgrade_playing
-
-
 ## BATON_A 截图钩子：点亮第 index 张奖励卡的悬停态（放大 + 金色光晕）。
 func debug_reward_hover(index: int) -> void:
 	if _card_modal != null and is_instance_valid(_card_modal):
@@ -1625,15 +1625,6 @@ func debug_reward_inspect_best() -> bool:
 		ok = bool(_card_modal.call("debug_inspect_first_with_intel"))
 		_probe_update()
 	return ok
-
-
-## BATON_A 截图钩子：「升级查看」对照开关。
-func debug_reward_upgrade() -> bool:
-	var on := false
-	if _card_modal != null and is_instance_valid(_card_modal):
-		on = bool(_card_modal.call("debug_toggle_upgrade"))
-		_probe_update()
-	return on
 
 
 ## 真实开一场长局战斗（用于验证 RunRoot → 战役场景的牌组/血量注入）。
@@ -1672,6 +1663,13 @@ func debug_show_campfire() -> void:
 	_start_new_run("13013")
 	if not _debug_navigate("campfire", "").is_empty():
 		_show_campfire()
+
+
+## BATON_06B 截图钩子：沿真实出边走到第一个宝箱房并进入（金币已入账、蓝图三选一待选）。
+func debug_show_chest() -> void:
+	_start_new_run("13013")
+	if not _debug_navigate("chest", "").is_empty():
+		_show_chest()
 
 
 func debug_show_event(event_id: String = "event_blacksmith") -> void:

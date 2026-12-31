@@ -297,13 +297,13 @@ namespace WarIsland.Model
                     $"upgrades={twin.MergeUpgrades}");
             }
 
-            // ③ 满星再打 → 明确的 MAX_STAR_REACHED（不是含糊的"这格不行"）
+            // ③ 满星再打 → BATON_08：合法目标，本轮该建筑 +1 行动
             board.BeginPlanning();
-            CardInstance c3 = board.Match.NewInstance("build_barracks", 3, false, false);
+            CardInstance c3 = board.Match.NewInstance("build_barracks", 1, false, false);
             board.Match.AddToHand(c3);
             TargetCheck full = board.CheckTarget(c3.Token, tile);
-            report.Expect(!full.Ok && full.Code == RejectCodes.MaxStarReached,
-                "星级相加 反向验错：3★ 后再打同名同星 → MAX_STAR_REACHED", full.Line());
+            report.Expect(full.Ok && full.BuildOutcome == BuildOutcomes.ExtraAction && full.ActionsAfter == 2,
+                "星级相加：3★ 后再打同名 → +1 行动（合法目标，不再 MAX_STAR_REACHED）", full.Line());
 
             // ④ BATON_9 星级相加：2★ 建筑 + 1★ 牌 → 直接 3★（不再限制同星；封顶 3★）
             BoardSession cross = BoardSession.Create(planning, units, shellsDict, layoutsDict, 4223, new List<string>());

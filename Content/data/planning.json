@@ -2,24 +2,24 @@
 	"version": "7.0",
 	"note": "BATON_12（2026-12-06）：第一层完整卡牌库 + 4 座新建筑 + 8 项新机制钩子。口径：① 短局只消耗 CP，没有人口上限；② 棋盘严格 (col,row) 二维；③ 建筑只挂 strategies[]，每条策略 = 作用域(target_scope) + 触发方式(active/passive) + 原子效果(effects / effects_by_star)；④ 通用「征募 recruit」由所有产能建筑共享；⑤ 被动策略按**建筑星级**读 effects[].star_values（显式 1★/2★/3★ 三档，0 = 该档不生效）；⑥ 建造牌 building_star 与格子星级**相加** min(3, 格星 + 卡星)；⑦ 卡牌带 rarity 与 upgrade（锻造 + 的覆盖字段）；⑧ 通用牌效果是 ops[] 原子操作，不再一牌一段代码。",
 	"cp": {
-		"start": 3,
-		"per_planning": 3,
-		"cap": 3,
-		"note": "每轮规划固定 3 CP，不跨轮结余。城镇大厅「指挥所」在规划开始时按星级抬高上限并回 CP（1★ +1 / 2★ +1 且抽 1 / 3★ +2 且抽 1）。"
+		"start": 5,
+		"per_planning": 5,
+		"cap": 5,
+		"note": "BATON_06PD（5 CP 改革）：每轮规划基础 5 CP，不跨轮结余。5 是基础值而非硬上限：城镇大厅「指挥所」在规划开始时按星级通过 cap_bonus 抬高上限并回 CP（1★ +1 / 2★ +1 且抽 1 / 3★ +2 且抽 1）；敌方「肆意妄为」在下一轮规划扣 1 CP（不叠加）；卡牌/遗物/事件照常在 5 之上增减。"
 	},
 	"hand": {
 		"opening_draw": 5,
-		"round_draw": 3,
+		"round_draw": 5,
 		"max": 10,
 		"retain_unused_normal_cards": true,
 		"manual_discard": false,
-		"note": "CAMP_REFORGE_06A（2026-12-19）：首轮抽 5 张，后续每轮尝试抽 3 张；手牌上限 10；未打出的普通手牌跨规划回合保留（实例身份 / 永久升级 / 来源不变），结束规划只清理本轮临时费用与免费标志；不提供手动弃牌。抽牌堆不足时才洗回弃牌堆补抽，无牌可抽正常结束。"
+		"note": "BATON_08（2026-12-29）：首轮抽 5 张，后续每轮抽 5 张（round_draw=5）；手牌上限 10；未打出的普通手牌跨规划回合保留（retain_unused_normal_cards=true，实例身份 / 永久升级 / 来源不变）；带虚无(ethereal) 的牌在结束规划时移入消耗堆；带保留(retain) 的牌在全局关闭保留时仍留手；结束规划只清理本轮临时费用与免费标志；不提供手动弃牌。抽牌堆不足时才洗回弃牌堆补抽，无牌可抽正常结束。"
 	},
 	"blueprints": {
-		"note": "CAMP_REFORGE_02 蓝图正式配置（制作人批准）：固定 5 槽装配、每轮 1 次使用、首轮费用 -1（最低 0）。基础费用只映射已存在且可建造的建筑；民兵营 / 骑士营 / 礼拜堂尚无正式建筑定义，未伪造。直接升星费用与所属蓝图新建基础费用相同（唯一真源 = 本表 costs，不另设第二份升星费用）。CAMP_REFORGE_06B：蓝图常驻规划界面，不占手牌、不参与抽牌/弃牌/洗牌；每张已装配蓝图独立记本轮次数（未用不跨轮累积），执行阶段锁定；同类型已有未满星建筑可直接升星（费用同新建、同享首轮优惠、消耗本轮蓝图机会）。",
+		"note": "BATON_06PD 蓝图正式配置：固定 5 槽装配、每轮 1 次使用、首轮不再减免费用（所有蓝图自第 1 轮起按 base CP 实价扣费）。基础费用只映射已存在且可建造的建筑；民兵营 / 骑士营 / 礼拜堂尚无正式建筑定义，未伪造。直接升星费用与所属蓝图新建基础费用相同（唯一真源 = 本表 costs，不另设第二份升星费用）。蓝图常驻规划界面，不占手牌、不参与抽牌/弃牌/洗牌；每张已装配蓝图独立记本轮次数（未用不跨轮累积），执行阶段锁定；同类型已有未满星建筑可直接升星（费用同新建、消耗本轮蓝图机会）。",
 		"slots": 5,
 		"uses_per_round": 1,
-		"first_round_discount": 1,
+		"first_round_discount": 0,
 		"initial_loadout": [
 			"barracks",
 			"farm",
@@ -210,7 +210,7 @@
 		"note": "邻接查询 GetNeighbors(col,row,AxisMask) 的唯一数据源；same_row 作用域由 TriggerBus 直接展开整行（不读这里）。"
 	},
 	"tile_strategies": {
-		"note": "统一策略表（BATON_B / CAMP_REFORGE_05B）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects[].star_values = 显式 1★/2★/3★ 三档值（0 = 该档不生效），代码里不再做线性乘法；旧 effects_by_star 仍兼容但新数据不用。原子操作：bonus_spawn / bonus_spawn_count / external_add / grant_capability / grant_unit_buff / range_add / cp_bonus / draw_bonus。作用域：self / vertical_neighbors / horizontal_neighbors / cross_neighbors / same_row / same_row_adjacent（05B：同排左右紧邻单格、左优先、按 target_capability 筛目标；不越格不跨行不环绕）。",
+		"note": "统一策略表（BATON_B / CAMP_REFORGE_05B）：active = 需打出匹配策略牌发动；passive = 自动作用于 target_scope，按 trigger_event 记账。effects[].star_values = 显式 1★/2★/3★ 三档值（0 = 该档不生效），代码里不再做线性乘法；旧 effects_by_star 仍兼容但新数据不用。原子操作：bonus_spawn / bonus_spawn_count / external_add / grant_capability / grant_unit_buff / range_add / cp_bonus / draw_bonus。作用域：self / self_only / vertical_neighbors / horizontal_neighbors / cross_neighbors（跨行错位相邻）/ same_row / same_row_adjacent（同排紧邻左优先单格）/ same_row_both_adjacent / self_and_same_row_both_adjacent / same_row_leftmost / same_row_rightmost / same_row_all / targeted_tile（指定格）。",
 		"entries": [
 			{
 				"id": "recruit",
@@ -300,15 +300,14 @@
 			},
 			{
 				"id": "lumber_fortify",
-				"label": "木料工事",
+				"label": "伐木",
 				"trigger_mode": "passive",
-				"target_scope": "same_row_adjacent",
-				"target_capability": "producer",
+				"target_scope": "self_and_same_row_both_adjacent",
 				"trigger_event": "on_recruit",
 				"effects": [
 					{ "op": "grant_capability", "capability": "fortify", "unit_id": "watchtower_bolt", "star_values": [1, 2, 3] }
 				],
-				"note": "伐木场（CAMP_REFORGE_05B）：同排左右紧邻格左优先选唯一合法产能建筑，授予临时工事资格（1★ 1 座 / 2★ 2 座 / 3★ 3 座简易哨塔；数量按伐木场星级，塔星级跟随实际发动工事的产能建筑）。多个伐木场同时支援同一目标时基础工事座数取最高有效档位，不累加、不增加行动；不写进建筑基础定义。"
+				"note": "BATON_09A 混合伐木场【伐木】：target_scope=self_and_same_row_both_adjacent，覆盖本格 + 同排左紧邻 + 同排右紧邻（不设 producer 限制：农场/铁匠铺/城镇大厅/兵营/靶场/伐木场自身都可执行【工事】）。grant_capability 的 star_values=[1,2,3] 为被覆盖格的基础工事座数档位，多座伐木场覆盖同一格时取最高有效档（不累加），塔星级跟随实际发动工事的建筑星级；空格也显示【工事】策略指示，但空格不可直接打出工事牌。不增加建筑行动，不写进建筑基础定义。"
 			},
 			{
 				"id": "command_post",
@@ -450,7 +449,7 @@
 			"model_scale": 1.0,
 			"use_placeholder_mesh": false,
 			"strategies": ["lumber_fortify"],
-			"strategies_note": "木料工事（被动，同排左右紧邻左优先单格）：支援最近的合法产能建筑，授予临时工事资格（1★1 / 2★2 / 3★3 座简易哨塔；塔星级跟随实际发动工事的建筑）；多个伐木场取最高有效档位，不累加、不增加行动。"
+			"strategies_note": "【伐木】（被动，self_and_same_row_both_adjacent）：本格与左右同排紧邻格获得【工事】资格（1★1 / 2★2 / 3★3 座简易哨塔；不限产能建筑；多座伐木场取最高档不累加；塔星级跟随发动建筑；空格仅显示指示不可直接出牌）。"
 		},
 		{
 			"id": "town_hall",
@@ -482,7 +481,7 @@
 			"production": { "mode": "base" },
 			"target_mode": "strategy_tile",
 			"cost_cp": 1,
-			"count": 3,
+			"count": 2,
 			"icon_path": "res://美术/单位/联盟/步兵/方块人_联盟步兵_图标.png",
 			"note": "CAMP_REFORGE_05A：通用征募命令 —— 卡面不写死兵种与人数，产出由落点建筑的 base_production 按星级决定（兵营 4/5/6 名步兵、靶场 2/3/4 名弩手）。CAMP_REFORGE_06A：正式初始牌组份数 3。",
 			"upgrade": {
@@ -518,11 +517,11 @@
 			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "barracks",
-			"cost_cp": 1,
-			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），count=0；仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"cost_cp": 2,
+			"count": 2,
+			"note": "BATON_08（2026-12-29）：普通建造牌重新进入正式初始牌组/宝箱获取循环；lifecycle=normal（打出后进入弃牌堆，不废除），落空格=新建1★、落同名1★/2★=星级相加、落同名3★=该建筑本轮 +1 行动。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -539,11 +538,11 @@
 			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "farm",
 			"cost_cp": 1,
-			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），count=0；仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"count": 1,
+			"note": "BATON_08（2026-12-29）：普通建造牌重新进入正式初始牌组/宝箱获取循环；lifecycle=normal（打出后进入弃牌堆，不废除），落空格=新建1★、落同名1★/2★=星级相加、落同名3★=该建筑本轮 +1 行动。",
 			"icon_path": "res://Content/art/图标/建筑/farm.png",
 			"building_star": 1,
 			"upgrade": {
@@ -560,11 +559,12 @@
 			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "watchtower",
+			"camp_active": false,
 			"cost_cp": 1,
 			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），count=0；仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"note": "BATON_09A（2026-12-30）：哨塔建筑牌退出营地现役建造牌与宝箱三选一池（camp_active=false，count=0），初始牌组改由 build_lumber_mill×1 接替；定义保留供显式测试夹具与历史过渡营地脚本调用，lifecycle=normal。战场防御塔统一归入固守单位（规则不变）。",
 			"icon_path": "res://Content/art/图标/建筑/watchtower.png",
 			"building_star": 1,
 			"upgrade": {
@@ -735,11 +735,11 @@
 			"rarity": "common",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "archery_range",
 			"cost_cp": 2,
 			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"note": "BATON_08（2026-12-29）：普通建造牌重新进入正式初始牌组/宝箱获取循环；lifecycle=normal（打出后进入弃牌堆，不废除），落空格=新建1★、落同名1★/2★=星级相加、落同名3★=该建筑本轮 +1 行动。",
 			"icon_path": "res://Content/art/图标/建筑/barracks.png",
 			"building_star": 1,
 			"upgrade": {
@@ -756,11 +756,11 @@
 			"rarity": "uncommon",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "blacksmith",
 			"cost_cp": 1,
 			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"note": "BATON_08（2026-12-29）：普通建造牌重新进入正式初始牌组/宝箱获取循环；lifecycle=normal（打出后进入弃牌堆，不废除），落空格=新建1★、落同名1★/2★=星级相加、落同名3★=该建筑本轮 +1 行动。",
 			"icon_path": "res://Content/art/图标/建筑/blacksmith.png",
 			"building_star": 1,
 			"upgrade": {
@@ -777,11 +777,11 @@
 			"rarity": "uncommon",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "lumber_mill",
 			"cost_cp": 1,
-			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"count": 1,
+			"note": "BATON_09A（2026-12-30）：1CP 混合伐木场进入正式初始牌组（×1，替换退役哨塔建筑牌），lifecycle=normal（打出进弃牌堆），落空格=新建1★、同名未满=星级相加、同名3★=+1行动；被动【伐木】为本格与左右同排紧邻格提供【工事】。",
 			"icon_path": "res://Content/art/图标/建筑/lumbercamp.png",
 			"building_star": 1,
 			"upgrade": {
@@ -798,11 +798,11 @@
 			"rarity": "rare",
 			"card_type": "build",
 			"target_mode": "empty_build_tile",
-			"lifecycle": "exhaust",
+			"lifecycle": "normal",
 			"building": "town_hall",
 			"cost_cp": 2,
 			"count": 0,
-			"note": "CAMP_REFORGE_06B：普通建造牌正式退出所有获取渠道（初始牌组 / 奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现均不流入），仅保留定义、历史兼容与显式测试授予（建造功能走常驻建筑蓝图）。",
+			"note": "BATON_08（2026-12-29）：普通建造牌重新进入正式初始牌组/宝箱获取循环；lifecycle=normal（打出后进入弃牌堆，不废除），落空格=新建1★、落同名1★/2★=星级相加、落同名3★=该建筑本轮 +1 行动。",
 			"icon_path": "res://Content/art/图标/建筑/townhall.png",
 			"building_star": 1,
 			"upgrade": {
@@ -1090,8 +1090,8 @@
 		}
 	],
 	"deck": {
-		"size": 5,
-		"note": "CAMP_REFORGE_06A（2026-12-19）：正式初始牌组 5 张 = 训练 attack_infantry ×3 + 防守 defense_watchtower ×1 + 战吼 general_war_cry ×1（均 1 CP，全部未升级）。CAMP_REFORGE_06B：普通建造牌（card_type=build）正式退出所有获取渠道（初始牌组 / 战斗与精英奖励 / 商店 / 事件 / 随机获得 / 转化 / 发现），数据定义保留供历史兼容与显式测试授予；其余非状态/非诅咒且 count=0 的牌为正式奖励与商店候选池（统一由 Model CardPool 判定）。"
+		"size": 8,
+		"note": "BATON_09A（2026-12-30）：正式初始牌组 8 张 = 兵营 build_barracks ×2（2 CP）+ 农场 build_farm ×1（1 CP）+ 伐木场 build_lumber_mill ×1（1 CP）+ 训练 attack_infantry ×2（1 CP）+ 防守 defense_watchtower ×1（1 CP）+ 战吼 general_war_cry ×1（1 CP）；全部未升级。哨塔建筑牌 build_watchtower 退役（count=0 / camp_active=false），不进初始牌组与宝箱三选一；普通奖励/商店仍不混入 build_*（统一由 Model CardPool 判定）。"
 	},
 	"placement": {
 		"note": "建筑落位的表现层规格（唯一消费者 RtsTileSpec）。footprint_ratio = 水平占地 / 单格边长，合法区间 38%~44%。",
